@@ -1868,7 +1868,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Restore a document from the trash
-		 * @description Editors of the document's space and admins. The document is back as it was when it went to the trash; processing that ran then starts again. One merged into another takes its versions back with their old numbers; the other keeps its pages and current version. 409: `not_in_trash`; `merged_into_trashed` while the other lies in the trash (restore that one first); `duplicate_of` if one of its files lies in Lekto again; `no_trashed_twin` if `replacing` is no document held for this one's file.
+		 * @description Editors of the document's space and admins. The document is back as it was when it went to the trash; processing that ran then starts again. One merged into another takes its versions back with their old numbers; the other keeps its pages and current version. 409: `not_in_trash`; `merged_into_trashed` while the other lies in the trash (restore that one first; `merged_into_trashed_unseen` if the caller may not read it); `duplicate_of` if one of its files lies in Lekto again; `no_trashed_twin` if `replacing` is no document held for this one's file.
 		 */
 		post: operations['restore_document_api_v1_documents__id__restore_post'];
 		delete?: never;
@@ -11699,6 +11699,7 @@ export interface components {
 			| 'in_trash'
 			| 'not_in_trash'
 			| 'merged_into_trashed'
+			| 'merged_into_trashed_unseen'
 			| 'no_trashed_twin'
 			| 'no_text_yet'
 			| 'no_structure_yet'
@@ -14100,11 +14101,11 @@ export interface components {
 			trashed_by: string | null;
 			/** @description `deleted`: a person deleted it; `merged`: it was merged into another document (`merged_into`), which took its versions; `split`: it was split into other documents (`split_into`). */
 			reason: components['schemas']['TrashReason'];
-			/** @description With `merged` only. */
+			/** @description With `merged` only, if the caller may read that document. */
 			merged_into: components['schemas']['TrashedInto'] | null;
 			/**
 			 * Split Into
-			 * @description With `split` only.
+			 * @description With `split` only: those of the parts the caller may read.
 			 */
 			split_into: components['schemas']['TrashedInto'][];
 			/**
@@ -14134,7 +14135,7 @@ export interface components {
 		TrashReason: 'deleted' | 'merged' | 'split';
 		/**
 		 * TrashedInto
-		 * @description A document a document in the trash went into.
+		 * @description A document a document in the trash went into, one the caller may read.
 		 */
 		TrashedInto: {
 			/**
@@ -14144,7 +14145,7 @@ export interface components {
 			id: string;
 			/**
 			 * Title
-			 * @description Its title then.
+			 * @description Its title now.
 			 */
 			title: string;
 		};

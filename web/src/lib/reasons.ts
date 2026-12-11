@@ -326,6 +326,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	in_trash: entry(m.reason_in_trash),
 	not_in_trash: entry(m.reason_not_in_trash),
 	merged_into_trashed: entry(m.reason_merged_into_trashed),
+	merged_into_trashed_unseen: entry(m.reason_merged_into_trashed_unseen),
 	no_trashed_twin: entry(m.reason_no_trashed_twin),
 	no_text_yet: entry(m.reason_no_text_yet),
 	no_structure_yet: entry(m.reason_no_structure_yet),

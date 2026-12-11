@@ -17,12 +17,11 @@ Why it is built so: `.knowledge/plans/trash.md`.
 import logging
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from uuid import UUID
 
 from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.errors import InvalidTransitionError, NotFoundError, PermissionDeniedError
 from lekto.core.domain.ids import DocumentId, SpaceId
-from lekto.core.domain.permissions import can_edit_document, document_access
+from lekto.core.domain.permissions import can_edit_document, can_read_document, document_access
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import Space
@@ -42,7 +41,7 @@ from lekto.core.services._access import (
     readable_document,
 )
 from lekto.core.services._jobs import enqueue_nodes
-from lekto.core.services._trash import purge_document, purge_trashed
+from lekto.core.services._trash import purge_document, purge_trashed, went_into
 from lekto.core.services.documents import DocumentView
 from lekto.core.services.editing import MOVED
 
@@ -102,7 +101,8 @@ class TrashService:
                         extra={"document_id": str(document.id), "user_id": str(actor.id)},
                     )
                     continue
-                items.append(DocumentView(document, access))
+                into = await went_into(uow, user, document, spaces)
+                items.append(DocumentView(document, access, into))
         last = found[limit - 1] if len(found) > limit else None
         following = None
         if last is not None and last.trash is not None:
@@ -126,13 +126,14 @@ class TrashService:
 
         NotFoundError if the caller cannot read it; InvalidTransitionError if it does not lie
         in the trash (`not_in_trash`), if the one it was merged into lies there
-        (`merged_into_trashed`) or if `replacing` is no such document (`no_trashed_twin`);
+        (`merged_into_trashed`, `merged_into_trashed_unseen`) or if `replacing` is no such
+        document (`no_trashed_twin`);
         DuplicateDocumentError if one of its files lies in Lekto again."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             document, space = await self._trashed(uow, user, id, Action.RESTORE_DOCUMENT)
             now = self._clock.now()
-            back = await self._versions_back(uow, document)
+            back = await self._versions_back(uow, user, document)
             if replacing is not None:
                 await self._discard_twin(uow, user, document, back, replacing, now)
             moving = {version.sha256 for version, _ in back}
@@ -210,21 +211,25 @@ class TrashService:
         return document, space
 
     async def _versions_back(
-        self, uow: UnitOfWork, document: Document
+        self, uow: UnitOfWork, user: User, document: Document
     ) -> list[tuple[DocumentVersion, int]]:
         """The versions a document merged into another gives back, each with its number then;
-        none for any other. InvalidTransitionError (`merged_into_trashed`) while the other lies
-        in the trash."""
+        none for any other. InvalidTransitionError while the other lies in the trash: it names
+        the other if `user` may read it (`merged_into_trashed`), else not
+        (`merged_into_trashed_unseen`)."""
         trash = document.trash
         if trash is None or trash.reason is not TrashReason.MERGED:
             return []
-        into = DocumentId(UUID(str(trash.detail["document"])))
+        [into] = trash.into()
         target = await uow.documents.find_with_trash(into)
         if target is None:  # it goes for good with its sources (`purge_trashed`)
             raise NotFoundError("document", into)
         if target.trash is not None:
+            space = await uow.spaces.get(target.space_id)
             raise InvalidTransitionError(
                 because(ReasonCode.MERGED_INTO_TRASHED, title=target.title)
+                if can_read_document(user, target, space)
+                else because(ReasonCode.MERGED_INTO_TRASHED_UNSEEN)
             )
         back = []
         for version in await uow.document_versions.of_document(target.id):

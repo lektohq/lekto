@@ -46,8 +46,10 @@
 		[
 			`${trashReason(trash, users)}.`,
 			m.trash_banner_until({ date: formatDate(trash.purge_at) }),
-			trash.reason === 'merged' && trash.merged_into
-				? m.trash_banner_merged({ title: quoted(trash.merged_into.title) })
+			trash.reason === 'merged'
+				? trash.merged_into
+					? m.trash_banner_merged({ title: quoted(trash.merged_into.title) })
+					: m.trash_banner_merged_unseen()
 				: trash.reason === 'split'
 					? m.trash_banner_split()
 					: null

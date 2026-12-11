@@ -19,7 +19,7 @@ from mcp_types import ImageContent, Tool
 from lekto.adapters.inbound.limits import MAX_SELECTED
 from lekto.adapters.inbound.mcp.names import OTHER_SPACE
 from lekto.adapters.inbound.mcp.server import instructions
-from lekto.adapters.inbound.mcp.tools.trash import _into, span
+from lekto.adapters.inbound.mcp.tools.trash import span
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.classification import FieldCheck, checks_to_json
@@ -34,7 +34,6 @@ from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
-from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.services.objects import page_key, text_key
 from tests import builders
 from tests.api import auth, serving
@@ -717,6 +716,30 @@ async def test_a_read_token_sees_the_trash_but_neither_deletes_nor_restores(
         assert error(refused) == "this API token may only read", tool
 
 
+async def test_the_trash_names_what_a_document_went_into_to_its_readers_only(api: Api) -> None:
+    owner, colleague = await api.user(), await api.user()
+    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
+    await api.services.spaces.set_member(Actor(owner.id), shared.id, colleague.id, SpaceRole.EDIT)
+    # The target lies in the owner's personal space, the merged one in a space of two.
+    stack = await upload(api, auth(owner))
+    scan = await upload(api, auth(owner), content=unique_pdf("scan"), space=str(shared.id))
+    merge = [{"pages": [{"page": 1}, {"source": 1, "page": 1}], "replaces": True}]
+    merged = await api.client.post(
+        f"{PREFIX}/documents/{stack}/edit",
+        files=[("parts", (None, json.dumps(merge))), ("documents", (None, json.dumps([scan])))],
+        headers=auth(owner),
+    )
+    assert merged.status_code == 202, merged.text
+    await api.drain()
+    title = (await api.services.documents.get(Actor(owner.id), DocumentId(UUID(stack)))).title
+
+    [mine] = data(await call(api, auth(owner), "trash_list"))["items"]
+    assert mine["into"] == [{"id": short_id(UUID(stack)), "title": title}]
+    [theirs] = data(await call(api, auth(colleague), "trash_list"))["items"]
+    assert theirs["id"] == short_id(UUID(scan))
+    assert theirs["reason"] == "merged" and "into" not in theirs
+
+
 @pytest.mark.parametrize(
     ("kept", "said"),
     [
@@ -727,27 +750,6 @@ async def test_a_read_token_sees_the_trash_but_neither_deletes_nor_restores(
 )
 def test_the_trash_s_time_is_said_in_days_or_hours(kept: timedelta, said: str) -> None:
     assert span(kept) == said
-
-
-def test_the_trash_names_what_a_document_went_into() -> None:
-    target, part = new_id(), new_id()
-    merged = Trash(
-        at=builders.NOW,
-        by=None,
-        reason=TrashReason.MERGED,
-        detail={"document": str(target), "title": "Vertrag"},
-    )
-    assert [out.model_dump() for out in _into(merged)] == [
-        {"id": short_id(target), "title": "Vertrag"}
-    ]
-    split = Trash(
-        at=builders.NOW,
-        by=None,
-        reason=TrashReason.SPLIT,
-        detail={"documents": [{"id": str(part), "title": "Teil 1"}, "nonsense"]},
-    )
-    assert [out.id for out in _into(split)] == [short_id(part)]
-    assert _into(Trash(at=builders.NOW, by=None, reason=TrashReason.DELETED)) == []
 
 
 async def test_facts_decide_adds_and_rejects_a_fact(api: Api, scene: Scene) -> None:

@@ -690,7 +690,10 @@ async def list_trash(
     )
     kept = context.trash.kept
     return TrashPage(
-        items=[DocumentDetails.of(view.document, view.access, kept=kept) for view in page.items],
+        items=[
+            DocumentDetails.of(view.document, view.access, kept=kept, into=view.into)
+            for view in page.items
+        ],
         next_cursor=None if page.next is None else encode_trash_cursor(page.next),
     )
 
@@ -740,7 +743,7 @@ async def purge_document(id: UUID, user: CurrentUser, context: Context) -> None:
 )
 async def get_document(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
     view = await context.documents.view(user, DocumentId(id))
-    return DocumentDetails.of(view.document, view.access, kept=context.trash.kept)
+    return DocumentDetails.of(view.document, view.access, kept=context.trash.kept, into=view.into)
 
 
 Confirm = Annotated[
@@ -870,7 +873,8 @@ Replacing = Annotated[
         "that ran then starts again. One merged into another takes its versions back with "
         "their old numbers; the other keeps its pages and current version. 409: "
         "`not_in_trash`; `merged_into_trashed` while the other lies in the trash (restore "
-        "that one first); `duplicate_of` if one of its files lies in Lekto again; "
+        "that one first; `merged_into_trashed_unseen` if the caller may not read it); "
+        "`duplicate_of` if one of its files lies in Lekto again; "
         "`no_trashed_twin` if `replacing` is no document held for this one's file."
     ),
     response_model=DocumentDetails,

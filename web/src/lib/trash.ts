@@ -36,11 +36,15 @@ export async function restoreDocument(id: string, replacing?: string): Promise<D
 }
 
 /** Why a document lies in the trash: "Gelöscht von Erika Mustermann", "Zusammengeführt in
- * „Nebenkosten 2025“", "Geteilt in 2 Dokumente „A“ und „B“". */
+ * „Nebenkosten 2025“", "Geteilt in 2 Dokumente „A“ und „B“"; the API names only the documents
+ * the person may read. */
 export function trashReason(trash: Trash, users: readonly UserName[]): string {
-	if (trash.reason === 'merged' && trash.merged_into)
-		return m.trash_reason_merged({ title: quoted(trash.merged_into.title) });
-	if (trash.reason === 'split' && trash.split_into.length > 0) {
+	if (trash.reason === 'merged')
+		return trash.merged_into
+			? m.trash_reason_merged({ title: quoted(trash.merged_into.title) })
+			: m.trash_reason_merged_unseen();
+	if (trash.reason === 'split') {
+		if (trash.split_into.length === 0) return m.trash_reason_split_unseen();
 		const titles = formatList(trash.split_into.map((part) => quoted(part.title)));
 		return trash.split_into.length === 1
 			? m.trash_reason_split_one({ titles })

@@ -20,7 +20,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import DocumentDeleted, DocumentRestored
 from lekto.core.domain.pipeline import Lane, Node, Outcome, ProcessingStatus
-from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.trash import KEPT_AT_ZERO
@@ -329,6 +329,62 @@ async def test_a_split_document_comes_back_beside_its_parts(world: World) -> Non
     assert (await world.documents.get(Actor(owner.id), document.id)).sha256 == document.sha256
     for view in result.documents:
         assert (await world.documents.get(Actor(owner.id), view.document.id)).trash is None
+
+
+async def test_the_trash_names_what_a_document_went_into_to_its_readers_only(
+    world: World,
+) -> None:
+    # The target lies in the owner's personal space, the merged one in a space of two.
+    owner, stack = await received(world)
+    colleague = await world.user()
+    shared = await world.spaces.create(
+        Actor(owner.id), "Shared", members={colleague.id: SpaceRole.EDIT}
+    )
+    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
+    await world.drain()
+    await world.documents.move(Actor(owner.id), scan.id, shared.id)
+    await world.editing.edit(
+        Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]
+    )
+    await world.drain()
+    title = (await world.documents.get(Actor(owner.id), stack.id)).title
+
+    [mine] = (await world.trash.query(Actor(owner.id))).items
+    assert dict(mine.into) == {stack.id: title}
+    assert dict((await world.documents.view(Actor(owner.id), scan.id)).into) == {stack.id: title}
+    [theirs] = (await world.trash.query(Actor(colleague.id))).items
+    assert theirs.document.id == scan.id
+    assert not theirs.into
+    assert not (await world.documents.view(Actor(colleague.id), scan.id)).into
+    # While the target lies in the trash too, only who may read it hears its title.
+    await world.documents.delete(Actor(owner.id), stack.id)
+    with pytest.raises(InvalidTransitionError) as refused:
+        await world.trash.restore(Actor(colleague.id), scan.id)
+    assert refused.value.reason == because(ReasonCode.MERGED_INTO_TRASHED_UNSEEN)
+    with pytest.raises(InvalidTransitionError) as refused:
+        await world.trash.restore(Actor(owner.id), scan.id)
+    assert refused.value.reason == because(ReasonCode.MERGED_INTO_TRASHED, title=title)
+
+
+async def test_the_trash_names_the_parts_its_reader_may_read(world: World) -> None:
+    owner, document = await received(world)
+    reader = await world.user()
+    shared = await world.spaces.create(
+        Actor(owner.id), "Office", members={reader.id: SpaceRole.READ}
+    )
+    await world.documents.move(Actor(owner.id), document.id, shared.id)
+    assert await _lane(world, document) is Lane.GREEN
+    result = await world.editing.edit(Actor(owner.id), document.id, [part(1), part(2, 3)])
+    parts = {view.document.id: view.document.title for view in result.documents}
+
+    assert dict((await world.documents.view(Actor(owner.id), document.id)).into) == parts
+    # The parts run anew: a reader sees them once they are green.
+    [seen] = (await world.trash.query(Actor(reader.id))).items
+    assert seen.document.id == document.id
+    assert not seen.into
+    await world.drain()
+    [seen] = (await world.trash.query(Actor(reader.id))).items
+    assert dict(seen.into) == parts
 
 
 async def test_a_space_with_documents_in_the_trash_stays(world: World) -> None:
