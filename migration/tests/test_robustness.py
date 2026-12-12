@@ -204,13 +204,15 @@ async def test_a_document_a_person_moved_stays_when_its_member_is_deactivated_in
     bob = setup.lekto.add_user("bob")
     add_document(setup, 30, 1, permissions=SHARED_WITH_BOB)
     assert await setup.migrate() == 0
+    johndoe = next(u for u in setup.lekto.users.values() if u["username"] == "johndoe")
     document = titled(setup, "Extra 30")
     document["space_id"] = personal_id(ADMIN["id"])  # a person filed it elsewhere
     setup.lekto.users[bob]["active"] = False  # the plan now puts it in a personal space
     assert await setup.run("check") == 0
-    assert [(d["what"], d["action"]) for d in row(setup, "check", 30)["differences"]] == [
-        ("space", "kept")
-    ]
+    differences = row(setup, "check", 30)["differences"]
+    assert [(d["what"], d["action"]) for d in differences] == [("space", "kept")]
+    assert differences[0]["lekto"] == personal_id(ADMIN["id"])
+    assert differences[0]["plan"] == personal_id(johndoe["id"])
     assert await setup.run("prepare") == 0
     assert await setup.run("run") == 0
     assert document["space_id"] == personal_id(ADMIN["id"])
