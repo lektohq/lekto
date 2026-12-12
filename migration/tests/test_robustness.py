@@ -218,6 +218,23 @@ async def test_a_document_a_person_moved_stays_when_its_member_is_deactivated_in
     assert document["space_id"] == personal_id(ADMIN["id"])
 
 
+async def test_a_member_deleted_since_is_not_known_until_a_run_has_to_wake_them(
+    setup: Setup,
+) -> None:
+    add_document(setup, 30, 1, permissions=SHARED_WITH_GONE)
+    assert await setup.migrate() == 0
+    shared = titled(setup, "Extra 30")["space_id"]
+    gone = next(u for u in setup.lekto.users.values() if u["username"] == "gone")
+    setup.lekto.delete_user(gone["id"])
+    for _ in range(2):  # no new document needs gone, so nothing wakes them
+        assert await setup.run("check") == 0
+        assert row(setup, "check", 30)["status"] == "same"
+        assert await setup.run("prepare") == 0
+        assert await setup.run("run") == 0
+        assert titled(setup, "Extra 30")["space_id"] == shared
+    assert not any("refuses" in m for m in setup.messages)
+
+
 async def test_an_uploader_lekto_refuses_to_activate_is_inactive_from_the_next_run_on(
     setup: Setup,
 ) -> None:

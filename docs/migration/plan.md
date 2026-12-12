@@ -145,8 +145,11 @@ them from a user the migration deactivated.
 The same holds for a document already migrated into a shared space with such a user: the plan now
 leaves them out, so it names another space for it, and `check` lists the space as a difference to
 update. The next `run` moves the document there, into the uploader's personal space if nobody else
-is left; the old shared space stays, empty. A document a person has moved in Lekto since stays
-where they put it (`check` lists the space as kept).
+is left; the old shared space stays, empty. For a user the migration created and an admin deleted
+since, this holds only once a `prepare` or `run` has had to wake them (for a new document of theirs
+or shared with them) and Lekto refused; until then `check` says nothing and the document stays in
+its shared space. A document a person has moved in Lekto since stays where they put it (`check`
+lists the space as kept).
 
 ### Shared spaces
 
