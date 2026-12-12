@@ -277,10 +277,12 @@ Before the count on a desktop, after it on a phone. -->
 
 <!-- A list of documents (web/DESIGN.md, "Beam"): the title with the lines below it is the link,
 named by the title, without the eye; a click shows the document in the Beam, a double click or a
-long press opens it. -->
+long press opens it. In the selection mode it is the label of the row's box instead, which starts
+it: a tap chooses it. -->
 {#snippet title(document: Document, below: Snippet<[Document]>, className: string)}
 	<DocumentLink
 		href="{BASE}/documents/{document.id}"
+		choosing={selecting}
 		labelledby="{uid}-{document.id}"
 		onview={() =>
 			openBeam(
@@ -288,16 +290,38 @@ long press opens it. -->
 				document.id,
 				m.trash_title()
 			)}
-		class={cn('group flex min-w-0 flex-col rounded-lg', className)}
+		class={selecting
+			? cn(
+					'flex min-w-0 flex-1 gap-3 rounded-lg',
+					phone.current ? 'items-start' : 'min-h-10 items-center'
+				)
+			: cn('group flex min-w-0 flex-col rounded-lg', className)}
 	>
-		<span
-			id="{uid}-{document.id}"
-			class="truncate text-sm font-medium underline-offset-2 group-hover:underline"
-		>
-			{document.title}
-		</span>
-		{@render below(document)}
+		{#if selecting}
+			<ChoiceBox
+				class={cn('shrink-0', phone.current && 'mt-0.5')}
+				checked={Boolean(chosen[document.id])}
+				aria-label={m.bulk_select_document({ title: document.title })}
+				onchange={(event) => toggle(document.id, event.currentTarget.checked)}
+			/>
+			<span class={cn('flex min-w-0 flex-1 flex-col', className)}>
+				{@render heading(document, below)}
+			</span>
+		{:else}
+			{@render heading(document, below)}
+		{/if}
 	</DocumentLink>
+{/snippet}
+
+<!-- The title, underlined under the pointer where it is a link, and the lines below it. -->
+{#snippet heading(document: Document, below: Snippet<[Document]>)}
+	<span
+		id="{uid}-{document.id}"
+		class="truncate text-sm font-medium underline-offset-2 group-hover:underline"
+	>
+		{document.title}
+	</span>
+	{@render below(document)}
 {/snippet}
 
 <!-- Below the title of a row on a phone: contact · type · space, why and since when, until when. -->
@@ -376,14 +400,6 @@ long press opens it. -->
 				<ul class="divide-y" aria-label={m.trash_title()}>
 					{#each list.items as document (document.id)}
 						<li class={cn('flex items-start gap-3 px-4 py-3', chosen[document.id] && 'bg-panel')}>
-							{#if selecting}
-								<ChoiceBox
-									class="mt-0.5 shrink-0"
-									checked={Boolean(chosen[document.id])}
-									aria-label={m.bulk_select_document({ title: document.title })}
-									onchange={(event) => toggle(document.id, event.currentTarget.checked)}
-								/>
-							{/if}
 							{@render title(document, phoneLines, 'flex-1 gap-0.5')}
 							{#if !selecting}{@render restoreButton(document)}{/if}
 						</li>
@@ -395,8 +411,7 @@ long press opens it. -->
 				<Table.Root class="table-fixed" label={m.trash_title()} aria-label={m.trash_title()}>
 					<Table.Header>
 						<Table.Row>
-							{#if selecting}<Table.Head class="w-12 pl-4"></Table.Head>{/if}
-							<Table.Head class={cn(!selecting && 'pl-4')}>{m.trash_col_document()}</Table.Head>
+							<Table.Head class="pl-4">{m.trash_col_document()}</Table.Head>
 							<Table.Head class="w-36">{m.field_space()}</Table.Head>
 							<Table.Head class="w-56">{m.trash_col_trashed()}</Table.Head>
 							<Table.Head class="w-32">{m.trash_col_purge()}</Table.Head>
@@ -407,16 +422,7 @@ long press opens it. -->
 						{#each list.items as document (document.id)}
 							{@const trash = document.trash}
 							<Table.Row class={cn('h-14', chosen[document.id] && 'bg-panel')}>
-								{#if selecting}
-									<Table.Cell class="pl-4">
-										<ChoiceBox
-											checked={Boolean(chosen[document.id])}
-											aria-label={m.bulk_select_document({ title: document.title })}
-											onchange={(event) => toggle(document.id, event.currentTarget.checked)}
-										/>
-									</Table.Cell>
-								{/if}
-								<Table.Cell class={cn(!selecting && 'pl-4')}>
+								<Table.Cell class="pl-4">
 									{@render title(document, tableLines, 'min-h-10 justify-center')}
 								</Table.Cell>
 								<Table.Cell class="truncate text-sm">{spaceOf(document)}</Table.Cell>

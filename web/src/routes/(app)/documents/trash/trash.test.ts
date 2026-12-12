@@ -11,6 +11,7 @@ import { documentOf, OWNER } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { formatMoment, quoted } from '#lib/i18n.ts';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
+import { DOUBLE_MS } from '#lib/view-or-open.ts';
 import Page from './+page.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -118,6 +119,49 @@ describe('the trash', () => {
 				name: m.trash_restore_named({ title: 'Werbung' })
 			});
 			expect(link.contains(restore)).toBe(false);
+		}
+	);
+
+	it.each([false, true])(
+		'chooses a document in the selection mode with a tap on its title or the lines below it (phone: %s)',
+		async (onPhone) => {
+			phone.override(onPhone);
+			signIn('user', { id: OWNER });
+			start([trashed('d1', 'Werbung')]);
+			const user = userEvent.setup();
+			await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+			vi.mocked(goto).mockClear();
+			const box = screen.getByRole('checkbox', {
+				name: m.bulk_select_document({ title: 'Werbung' })
+			}) as HTMLInputElement;
+			// Past the wait for a double click, so a click that would show it had done so.
+			const tap = async (target: HTMLElement) => {
+				await user.click(target);
+				await new Promise((resolve) => setTimeout(resolve, DOUBLE_MS + 100));
+			};
+			const beam = () =>
+				vi
+					.mocked(goto)
+					.mock.calls.some(([, options]) =>
+						Boolean((options as { state?: { beam?: unknown } } | undefined)?.state?.beam)
+					);
+			// The line below the title: on a phone the reason, on a desktop "Kein Kontakt".
+			await tap(
+				onPhone
+					? screen.getByText(new RegExp(m.trash_reason_deleted({ name: 'Erika Mustermann' })))
+					: screen.getByText(m.doc_no_contact())
+			);
+			expect({ beam: beam(), chosen: box.checked }).toEqual({ beam: false, chosen: true });
+			expect(
+				screen.getByRole('region', { name: m.selection_selected({ count: '1' }) })
+			).toBeTruthy();
+			// The title chooses it too: a second tap lets it go.
+			await tap(screen.getByText('Werbung'));
+			expect({ beam: beam(), chosen: box.checked }).toEqual({ beam: false, chosen: false });
+			expect(goto).not.toHaveBeenCalled();
+			// No link in the mode: the title and the lines below it are the label of the box.
+			expect(screen.queryByRole('link', { name: 'Werbung' })).toBeNull();
+			expect(box.closest('label')?.textContent).toContain('Werbung');
 		}
 	);
 
