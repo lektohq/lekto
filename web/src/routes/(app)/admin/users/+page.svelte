@@ -169,7 +169,8 @@
 								{user.active ? m.user_active() : m.user_inactive()}
 							</Badge>
 						</span>
-						<span class="truncate text-sm text-muted-foreground">
+						<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
+						<span class="text-sm break-words text-muted-foreground">
 							{[
 								userLabel(user) === user.username ? null : user.username,
 								user.role === 'admin' ? m.role_admin() : m.role_user(),

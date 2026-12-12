@@ -66,6 +66,16 @@ describe('the users', () => {
 		await userEvent.click(within(rows[1]).getByRole('button', { name: 'john' }));
 		expect(await screen.findByRole('dialog')).toBeTruthy();
 	});
+
+	it('wrap the line below the name rather than cut the role and the date away', async () => {
+		render(Page);
+		const rows = await screen.findAllByRole('listitem');
+		const line = within(rows[0]).getByText(new RegExp(m.role_admin()));
+		expect(line.textContent).toContain(
+			m.user_created_on({ date: formatDate(USERS[0].created_at!) })
+		);
+		expect(line.className).not.toContain('truncate');
+	});
 });
 
 describe('the deleted users', () => {
