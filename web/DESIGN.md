@@ -628,8 +628,10 @@ moves a row by dragging it; the keyboard and a finger take the arrows.
 
 **Choosing many** (the open identifiers): a list whose items are decided many at once puts a
 `ChoiceBox` at the start of each row and one in its head that chooses the page. **The chosen look**,
-in one place: a chosen row of a table is `bg-panel`; a chosen card or list row is `bg-panel` with
-`border-primary` (a border, no ring). While something is chosen, the **selection bar**
+in one place: a chosen row of a table, or of a list inside a card (rows without a border of their
+own, `divide-y`: the open identifiers and the trash on a phone), is `bg-panel`; a chosen card or
+row with a border of its own (a card of the documents, `DocumentRow`, `PageTile`) is `bg-panel`
+with `border-primary` (a border, no ring). While something is chosen, the **selection bar**
 (`SelectionBar`) names how many and what an action will leave out, then "Auswahl aufheben" (`ghost`)
 and the actions (`outline`, the primary `default` last), all `sm`. The actions are tools: each has
 its icon before its word, on a phone above it. Where a menu chooses many at once, "Auswählen"
