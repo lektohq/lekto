@@ -161,8 +161,9 @@
 		chosen = next;
 	}
 
-	// In the selection mode a click anywhere in a row of the table chooses it or lets it go; the
-	// box and its label (the title with the line below) turn it themselves.
+	// In the selection mode a click anywhere in a row (of the table, or of the list on a phone)
+	// chooses it or lets it go; the box and its label (the title with the lines below) turn it
+	// themselves.
 	function chooseRow(event: MouseEvent, id: string) {
 		if (event.target instanceof Element && event.target.closest('label, input')) return;
 		toggle(id, !chosen[id]);
@@ -406,7 +407,16 @@ it: a tap chooses it. -->
 			<Card.Root size="flush" class="overflow-hidden">
 				<ul class="divide-y" aria-label={m.trash_title()}>
 					{#each list.items as document (document.id)}
-						<li class={cn('flex items-start gap-3 px-4 py-3', chosen[document.id] && 'bg-panel')}>
+						<!-- In the mode the whole row chooses, its edge too; the box is the keyboard's way. -->
+						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+						<li
+							class={cn(
+								'flex items-start gap-3 px-4 py-3',
+								selecting && 'cursor-pointer',
+								chosen[document.id] && 'bg-panel'
+							)}
+							onclick={selecting ? (event) => chooseRow(event, document.id) : undefined}
+						>
 							{@render title(document, phoneLines, 'flex-1 gap-0.5')}
 							{#if !selecting}{@render restoreButton(document)}{/if}
 						</li>

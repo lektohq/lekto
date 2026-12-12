@@ -209,6 +209,45 @@ describe('the trash', () => {
 		expect(goto).not.toHaveBeenCalled();
 	});
 
+	it('chooses a document in the selection mode with a tap anywhere in its row on a phone, once', async () => {
+		phone.override(true);
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung')]);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		vi.mocked(goto).mockClear();
+		const box = screen.getByRole('checkbox', {
+			name: m.bulk_select_document({ title: 'Werbung' })
+		}) as HTMLInputElement;
+		const row = box.closest('li') as HTMLElement;
+		const count = () =>
+			screen.getByRole('region', { name: /ausgewählt|selected/ }).getAttribute('aria-label');
+		const click = async (target: HTMLElement) => {
+			await user.click(target);
+			await new Promise((resolve) => setTimeout(resolve, DOUBLE_MS + 100));
+		};
+		// The row itself, beside the label: a tap chooses it, a second lets it go.
+		await click(row);
+		expect({ chosen: box.checked, count: count() }).toEqual({
+			chosen: true,
+			count: m.selection_selected({ count: '1' })
+		});
+		expect(row.className).toContain('bg-panel');
+		await click(row);
+		expect({ chosen: box.checked, count: count() }).toEqual({
+			chosen: false,
+			count: m.selection_selected({ count: '0' })
+		});
+		// The title and the box each turn it once, not twice.
+		for (const target of [screen.getByText('Werbung'), box]) {
+			await click(target);
+			expect(box.checked).toBe(true);
+			await click(target);
+			expect(box.checked).toBe(false);
+		}
+		expect(goto).not.toHaveBeenCalled();
+	});
+
 	it('leaves the cells of a row to themselves outside the selection mode', async () => {
 		phone.override(false);
 		signIn('user', { id: OWNER });
