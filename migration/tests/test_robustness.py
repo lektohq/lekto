@@ -137,6 +137,85 @@ async def test_a_member_lekto_refuses_to_activate_holds_up_no_document_of_anothe
     assert document["space_id"] == personal_id(johndoe["id"])
 
 
+def assert_planned_into_the_personal_space(
+    line: dict[str, Any], shared: str, owner: dict[str, Any]
+) -> None:
+    """`check` shows a migrated document the plan moves: its space now, and the one planned."""
+    assert line["status"] == "differs"
+    assert [(d["what"], d["action"]) for d in line["differences"]] == [("space", "update")]
+    assert line["differences"][0]["lekto"] == shared
+    assert line["differences"][0]["plan"] == personal_id(owner["id"])
+    assert any("not an active user in Lekto: not a member" in note for note in line["notes"])
+
+
+SHARED_WITH_GONE = {"view": {"users": [], "groups": []}, "change": {"users": [4], "groups": []}}
+SHARED_WITH_BOB = {"view": {"users": [], "groups": []}, "change": {"users": [3], "groups": []}}
+
+
+async def test_a_migrated_document_moves_out_of_the_space_of_a_member_deleted_since(
+    setup: Setup,
+) -> None:
+    add_document(setup, 30, 1, permissions=SHARED_WITH_GONE)
+    assert await setup.migrate() == 0
+    johndoe = next(u for u in setup.lekto.users.values() if u["username"] == "johndoe")
+    shared = titled(setup, "Extra 30")["space_id"]
+    assert setup.lekto.spaces[shared]["name"] == "Geteilt: gone (bearbeiten), johndoe (bearbeiten)"
+    gone = next(u for u in setup.lekto.users.values() if u["username"] == "gone")
+    setup.lekto.delete_user(gone["id"])
+    add_document(setup, 31, 1, permissions=SHARED_WITH_GONE)  # a run has to wake gone for it
+    assert await setup.run("prepare") == 0
+    # The run learns that Lekto refuses to wake gone; the migrated document stays for now.
+    assert await setup.run("run") == 0
+    assert any("gone: Lekto refuses to activate them" in m for m in setup.messages)
+    assert titled(setup, "Extra 30")["space_id"] == shared
+    # From now on the plan goes without gone: check shows the move, the next run does it.
+    assert await setup.run("check") == 0
+    assert_planned_into_the_personal_space(row(setup, "check", 30), shared, johndoe)
+    assert titled(setup, "Extra 30")["space_id"] == shared  # check changes nothing
+    assert await setup.run("run") == 0
+    assert titled(setup, "Extra 30")["space_id"] == personal_id(johndoe["id"])
+    assert shared in setup.lekto.spaces  # the old space stays, without a document
+    assert not any(d["space_id"] == shared for d in setup.lekto.documents.values())
+
+
+async def test_a_migrated_document_moves_out_of_the_space_of_a_member_deactivated_in_lekto(
+    setup: Setup,
+) -> None:
+    bob = setup.lekto.add_user("bob")  # in Lekto before the migration: not the migration's own
+    add_document(setup, 30, 1, permissions=SHARED_WITH_BOB)
+    assert await setup.migrate() == 0
+    johndoe = next(u for u in setup.lekto.users.values() if u["username"] == "johndoe")
+    shared = titled(setup, "Extra 30")["space_id"]
+    assert setup.lekto.spaces[shared]["name"] == "Geteilt: bob (bearbeiten), johndoe (bearbeiten)"
+    setup.lekto.users[bob]["active"] = False  # an admin deactivates bob
+    assert await setup.run("check") == 0
+    assert_planned_into_the_personal_space(row(setup, "check", 30), shared, johndoe)
+    assert titled(setup, "Extra 30")["space_id"] == shared  # check changes nothing
+    assert await setup.run("prepare") == 0
+    assert await setup.run("run") == 0
+    assert titled(setup, "Extra 30")["space_id"] == personal_id(johndoe["id"])
+    assert shared in setup.lekto.spaces
+    assert not any(d["space_id"] == shared for d in setup.lekto.documents.values())
+
+
+async def test_a_document_a_person_moved_stays_when_its_member_is_deactivated_in_lekto(
+    setup: Setup,
+) -> None:
+    bob = setup.lekto.add_user("bob")
+    add_document(setup, 30, 1, permissions=SHARED_WITH_BOB)
+    assert await setup.migrate() == 0
+    document = titled(setup, "Extra 30")
+    document["space_id"] = personal_id(ADMIN["id"])  # a person filed it elsewhere
+    setup.lekto.users[bob]["active"] = False  # the plan now puts it in a personal space
+    assert await setup.run("check") == 0
+    assert [(d["what"], d["action"]) for d in row(setup, "check", 30)["differences"]] == [
+        ("space", "kept")
+    ]
+    assert await setup.run("prepare") == 0
+    assert await setup.run("run") == 0
+    assert document["space_id"] == personal_id(ADMIN["id"])
+
+
 async def test_an_uploader_lekto_refuses_to_activate_is_inactive_from_the_next_run_on(
     setup: Setup,
 ) -> None:
