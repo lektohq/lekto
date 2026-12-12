@@ -476,17 +476,19 @@ async def test_a_deleted_user_keeps_their_names_and_changes_nothing(world: World
     assert (await world.users.get(as_admin, alice.id)).label == "Jane Doe"
 
 
-CHOICES = [
-    "member",
-    "hand_over_to_the_old_space",
-    "new_editor",
-    "mailbox_fallback",
-    "folder_fallback",
-    "mail_rule_for",
-    "folder_rule_for",
-    "contact_identifier",
-    "uploaded_by",
-]
+# The error each case ends in; {user} and {space} stand for the deleted user and their old space.
+REFUSALS: dict[str, tuple[type[Exception], str]] = {
+    "member": (NotFoundError, "user {user} not found"),
+    "hand_over_to_the_old_space": (NotFoundError, "space {space} not found"),
+    "new_editor": (NotFoundError, "user {user} not found"),
+    "mailbox_fallback": (ValidationError, "fallback_user_id: no such active user"),
+    "folder_fallback": (ValidationError, "fallback_user_id: no such active user"),
+    "mail_rule_for": (ValidationError, "user_id: no such active user"),
+    "folder_rule_for": (ValidationError, "user_id: no such active user"),
+    "contact_identifier": (NotFoundError, "user {user} not found"),
+    "uploaded_by": (NotFoundError, "user {user} not found"),
+}
+CHOICES = list(REFUSALS)
 
 
 @pytest.mark.parametrize("choice", CHOICES)
@@ -518,53 +520,57 @@ async def test_a_deleted_user_is_no_choice(world: World, choice: str) -> None:
             as_admin, name="Scanner", path="/inbox", changes=changes
         )
 
-    with pytest.raises((NotFoundError, ValidationError)):
-        match choice:
-            case "member":
-                space = await world.spaces.create(as_admin, "Household")
-                await world.spaces.set_member(as_admin, space.id, gone.id, SpaceRole.READ)
-            case "hand_over_to_the_old_space":
-                document = builders.processed(admin, await world.personal_space(admin))
-                async with world.uow() as uow:
-                    await uow.documents.add(document)
-                    await uow.commit()
-                await world.documents.move(as_admin, document.id, personal.id)
-            case "new_editor":
-                leaving = await world.account("leaving")
-                archive = await world.spaces.create(Actor(leaving.id), "Archive")
-                async with world.uow() as uow:
-                    await uow.documents.add(builders.processed(leaving, archive))
-                    await uow.commit()
-                await world.users.delete_user(
-                    as_admin,
-                    leaving.id,
-                    {archive.id: Settlement(Settle.EDITOR, editor=gone.id)},
-                )
-            case "mailbox_fallback":
-                await mailbox(
-                    MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=gone.id)
-                )
-            case "folder_fallback":
-                await folder(
-                    IntakeFolderChanges(fallback=Fallback.EVERYTHING, fallback_user_id=gone.id)
-                )
-            case "mail_rule_for":
-                box = await mailbox()
-                await world.mail_rules.create(
-                    as_admin, box.id, MailRuleChanges(name="Strom", user_id=gone.id)
-                )
-            case "folder_rule_for":
-                scanner = await folder()
-                await world.folder_rules.create(
-                    as_admin, scanner.id, gone.id, FolderRuleChanges(name="Scan")
-                )
-            case "contact_identifier":
-                number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=gone.id)
-                await world.master_data.create_contact(as_admin, "Employer", identifiers=[number])
-            case "uploaded_by":
-                await world.pipeline().receive(
-                    as_admin, incoming(b"%PDF-1.7 for gone"), filename="a.pdf", uploaded_by=gone.id
-                )
+    call: Awaitable[object]
+    match choice:
+        case "member":
+            space = await world.spaces.create(as_admin, "Household")
+            call = world.spaces.set_member(as_admin, space.id, gone.id, SpaceRole.READ)
+        case "hand_over_to_the_old_space":
+            document = builders.processed(admin, await world.personal_space(admin))
+            async with world.uow() as uow:
+                await uow.documents.add(document)
+                await uow.commit()
+            call = world.documents.move(as_admin, document.id, personal.id)
+        case "new_editor":
+            leaving = await world.account("leaving")
+            archive = await world.spaces.create(Actor(leaving.id), "Archive")
+            async with world.uow() as uow:
+                await uow.documents.add(builders.processed(leaving, archive))
+                await uow.commit()
+            call = world.users.delete_user(
+                as_admin,
+                leaving.id,
+                {archive.id: Settlement(Settle.EDITOR, editor=gone.id)},
+            )
+        case "mailbox_fallback":
+            call = mailbox(MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=gone.id))
+        case "folder_fallback":
+            call = folder(
+                IntakeFolderChanges(fallback=Fallback.EVERYTHING, fallback_user_id=gone.id)
+            )
+        case "mail_rule_for":
+            box = await mailbox()
+            call = world.mail_rules.create(
+                as_admin, box.id, MailRuleChanges(name="Strom", user_id=gone.id)
+            )
+        case "folder_rule_for":
+            scanner = await folder()
+            call = world.folder_rules.create(
+                as_admin, scanner.id, gone.id, FolderRuleChanges(name="Scan")
+            )
+        case "contact_identifier":
+            number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=gone.id)
+            call = world.master_data.create_contact(as_admin, "Employer", identifiers=[number])
+        case "uploaded_by":
+            call = world.pipeline().receive(
+                as_admin, incoming(b"%PDF-1.7 for gone"), filename="a.pdf", uploaded_by=gone.id
+            )
+        case _:
+            raise AssertionError(choice)
+
+    error, pattern = REFUSALS[choice]
+    with pytest.raises(error, match=pattern.format(user=gone.id, space=personal.id)):
+        await call
 
 
 async def test_a_restored_user_who_is_not_active_receives_no_hand_over(world: World) -> None:
