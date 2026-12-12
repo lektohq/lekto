@@ -2283,10 +2283,11 @@ LayerChart stand here without one.
   counts), no console error. It creates what the pages show (a contact, a type with a title
   pattern, a tag, a rule, a webhook, a paused mailbox, a document, a document in the trash, a
   deleted user where the instance has none yet) and deletes it again (all but the deleted user, who
-  stays: at most one per instance), visits their pages too,
-  and opens one of each frame: the navigation sheet and the filter sheet of the phone, a dialog, a
-  form dialog, an editor, a question, a menu. A new frame gets its entry in
-  `FRAMES`, a new page in `PATHS`. CI runs it for every pull request that touches `web/`.
+  stays: at most one per instance), visits their pages too, measures the trash also in its
+  selection mode, and opens one of each frame: the navigation sheet and the filter sheet of the
+  phone, a dialog, a form dialog, an editor, a question, a menu. A new frame gets its entry in
+  `FRAMES`, a new page in `PATHS`, a page in another state in `STATES`. CI runs it for every pull
+  request that touches `web/`.
 - **Living style guide:** `/dev/components` (development builds) shows every component in every
   variant and size, in light and dark. A new component or variant is added there first. A
   guard holds it: a component this document names stands on the page, or in the guard's list of
