@@ -2282,7 +2282,8 @@ LayerChart stand here without one.
   No horizontal overflow, 44 px targets on the phone and 24 px wider (a larger invisible hit area
   counts), no console error. It creates what the pages show (a contact, a type with a title
   pattern, a tag, a rule, a webhook, a paused mailbox, a document, a document in the trash, a
-  deleted user) and deletes it again (all but the deleted user, who stays), visits their pages too,
+  deleted user where the instance has none yet) and deletes it again (all but the deleted user, who
+  stays: at most one per instance), visits their pages too,
   and opens one of each frame: the navigation sheet and the filter sheet of the phone, a dialog, a
   form dialog, an editor, a question, a menu. A new frame gets its entry in
   `FRAMES`, a new page in `PATHS`. CI runs it for every pull request that touches `web/`.

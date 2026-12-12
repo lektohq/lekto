@@ -4,13 +4,13 @@
 // pixels, a larger invisible hit area counts) and at least 24 pixels wider, no page logs an
 // error, and none falls to the error page. Every area, with something in it: the spec creates
 // what the pages show (a contact, a type with a title pattern, a tag, a rule, a webhook, a
-// paused mailbox, a document, a document in the trash, a deleted user) and deletes it again, as
-// far as the API lets it: a deleted user stays deleted. The deleted users stand unfolded when
-// measured. And every frame a page opens, one of each:
-// the navigation sheet and the filter sheet of the phone, a dialog, a form dialog, an editor, a
-// question, a menu. In a window lower than the sidebar beside the documents, the sidebar scrolls
-// and none of its parts is cut. Signs in as the admin of the environment, as `areas.spec.ts`
-// does. CI runs it (`.github/workflows/ci.yml`, job `e2e`).
+// paused mailbox, a document, a document in the trash, a deleted user where the instance has
+// none yet) and deletes it again, as far as the API lets it: a deleted user stays deleted, at
+// most one per instance. The deleted users stand unfolded when measured. And every frame a page
+// opens, one of each: the navigation sheet and the filter sheet of the phone, a dialog, a form
+// dialog, an editor, a question, a menu. In a window lower than the sidebar beside the
+// documents, the sidebar scrolls and none of its parts is cut. Signs in as the admin of the
+// environment, as `areas.spec.ts` does. CI runs it (`.github/workflows/ci.yml`, job `e2e`).
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { watch } from './watch.ts';
@@ -320,16 +320,19 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 			.not.toBeNull();
 	}
 	await call('delete', `/documents/${made.trashed}`);
-	// A deleted user, with an empty personal space.
-	const user = (
-		await call('post', '/users', { username: NAME, role: 'user', password: `${NAME}-password` })
-	).id;
-	const removal = (await (await api.get(`/api/v1/users/${user}/removal`)).json()) as {
-		blocking_spaces: { space_id: string }[];
-	};
-	await call('delete', `/users/${user}`, {
-		spaces: removal.blocking_spaces.map(({ space_id }) => ({ space_id, remove: true }))
-	});
+	// A deleted user, with an empty personal space; none where the instance has one already.
+	const users = (await (await api.get('/api/v1/users')).json()) as { deleted_at: string | null }[];
+	if (!users.some((user) => user.deleted_at)) {
+		const user = (
+			await call('post', '/users', { username: NAME, role: 'user', password: `${NAME}-password` })
+		).id;
+		const removal = (await (await api.get(`/api/v1/users/${user}/removal`)).json()) as {
+			blocking_spaces: { space_id: string }[];
+		};
+		await call('delete', `/users/${user}`, {
+			spaces: removal.blocking_spaces.map(({ space_id }) => ({ space_id, remove: true }))
+		});
+	}
 	await call('patch', `/documents/${made.document}`, {
 		contact_id: made.contact,
 		document_type_id: made.type,
