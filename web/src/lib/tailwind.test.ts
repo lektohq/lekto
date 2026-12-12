@@ -24,7 +24,7 @@ describe('class merging', () => {
 	});
 
 	it('keeps the primary button light on petrol in every size', () => {
-		for (const size of ['default', 'sm', 'xs', 'lg'] as const) {
+		for (const size of ['default', 'sm', 'lg'] as const) {
 			expect(buttonVariants({ variant: 'default', size })).toContain('text-primary-foreground');
 		}
 	});

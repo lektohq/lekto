@@ -2035,7 +2035,7 @@ worker, and Lekto works as a website.
 - The components implement this (`Button`, `IconButton`, `Chip`, `Segmented`, `TabBar`, `Select`,
   `Switch`, `ChoiceBox`, `InfoTip`, `BackLink`, `InboxMark`, the rows of `ui/dropdown-menu` and
   `ui/command`, the ✕ of `ui/dialog`, `ui/sheet` and a toast). Every small size of `Button`
-  (`xs`, `sm`, `sm-phone-icon`, `icon-sm`) brings its hit area. Pages do not add sizes
+  (`sm`, `sm-phone-icon`, `icon-sm`) brings its hit area. Pages do not add sizes
   by hand.
 - **Exceptions**, each marked `data-small-target` in the markup, which the
   layout spec skips and `design-system.test.ts` allows only here:
@@ -2286,7 +2286,8 @@ LayerChart stand here without one.
 - **Living style guide:** `/dev/components` (development builds) shows every component in every
   variant and size, in light and dark. A new component or variant is added there first. A
   guard holds it: a component this document names stands on the page, or in the guard's list of
-  parts of one feature that need that feature's data; the list may only shrink.
+  parts of one feature that need that feature's data; the list may only shrink. Each size of
+  `Button` stands on the page too, and has a caller.
 - **Visual spec** (Playwright, `tests/e2e/visual.spec.ts`): each section of `/dev/components` as
   an image, light and dark, on a desktop and a phone, compared with its reference image; CI only
   (Chromium, job `e2e`). A change that shows brings its new images in the same pull request

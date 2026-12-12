@@ -453,6 +453,10 @@
 				<Pencil aria-hidden="true" />
 				<span class="max-sm:sr-only">{m.dev_sample_button()}</span>
 			</Button>
+			<Button size="stack" variant="outline">
+				<Pencil aria-hidden="true" />
+				{m.dev_sample_button()}
+			</Button>
 			<Button size="inline" variant="link">{m.dev_sample_button()}</Button>
 			<IconButton label={m.dev_sample_button()}><Pencil aria-hidden="true" /></IconButton>
 			<IconButton label={m.dev_sample_button()} variant="outline">

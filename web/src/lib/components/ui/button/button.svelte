@@ -27,7 +27,6 @@
 				// On a phone every button takes a finger's 44 pixels (web/DESIGN.md, "Touch targets"):
 				// the default ones grow, the small ones get a larger invisible hit area.
 				default: 'h-10 gap-2 px-4 max-sm:h-11',
-				xs: "relative h-6 gap-1 rounded-md px-2 text-xs max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2.5 in-data-[slot=button-group]:rounded-lg [&_svg:not([class*='size-'])]:size-3",
 				sm: SM,
 				/** `sm` whose word is for a screen reader on a phone (`max-sm:sr-only`): there its icon
 				 * alone, 44 px wide. */

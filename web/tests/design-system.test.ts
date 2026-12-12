@@ -17,6 +17,7 @@ import de from '../messages/de.json';
 import en from '../messages/en.json';
 import index from '../COMPONENTS.md?raw';
 import design from '../DESIGN.md?raw';
+import { buttonVariants } from '../src/lib/components/ui/button/button.svelte';
 
 const sources = import.meta.glob<string>('/src/**/*.svelte', {
 	query: '?raw',
@@ -1595,6 +1596,42 @@ describe('the design system (web/DESIGN.md)', () => {
 				return null;
 			})
 		).toEqual([]);
+	});
+
+	it('shows every size of a button in the style guide and has a caller for it', () => {
+		// DESIGN.md, "Living style guide": each size of `Button` stands on `/dev/components` and is
+		// used somewhere else; the sizes are read from `buttonVariants`.
+		const guide = sources['/src/routes/(app)/dev/components/+page.svelte'];
+		const sizeOf = (tag: string) => /\ssize="([\w-]+)"/.exec(tag)?.[1];
+		const shown = (name: string) => tags(guide, name).map(sizeOf);
+		const others = Object.entries(sources).filter(
+			([path]) =>
+				path !== '/src/routes/(app)/dev/components/+page.svelte' &&
+				!path.startsWith('/src/lib/components/ui/button/')
+		);
+		// A caller names the size on a `Button`, or computes it there and holds its name as a literal.
+		const computed = (tag: string) => /\ssize=\{|\s\{size\}/.test(tag);
+		const used = (size: string) =>
+			others.some(([path, source]) => {
+				if (size === 'icon' || size === 'icon-sm')
+					return path.endsWith('/components/IconButton.svelte');
+				const buttons = tags(source, 'Button');
+				if (size === 'default') return buttons.some((tag) => !sizeOf(tag) && !computed(tag));
+				return (
+					buttons.some((tag) => sizeOf(tag) === size) ||
+					(buttons.some(computed) && (source.includes(`'${size}'`) || source.includes(`"${size}"`)))
+				);
+			});
+		const sizes = Object.keys(buttonVariants.variants.size);
+		expect(sizes).toContain('stack');
+		const unshown = sizes.filter((size) => {
+			if (size === 'default') return !shown('Button').includes(undefined);
+			if (size === 'icon') return !shown('IconButton').includes(undefined);
+			if (size === 'icon-sm') return !shown('IconButton').includes('sm');
+			return !shown('Button').includes(size);
+		});
+		expect(unshown).toEqual([]);
+		expect(sizes.filter((size) => !used(size))).toEqual([]);
 	});
 
 	it('names every table, for the region it is while it scrolls sideways', () => {
