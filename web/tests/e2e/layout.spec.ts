@@ -187,9 +187,10 @@ async function measure(root: Locator, target: number) {
 				}
 			}
 			// A larger invisible hit area (`after:absolute after:-inset-*`) counts: around the
-			// element when it is positioned, else around the box it is placed in.
+			// element when it is positioned, else around the box it is placed in; not where it is
+			// not drawn (`display: none`).
 			const after = getComputedStyle(element, '::after');
-			if (after.position === 'absolute' && after.content !== 'none') {
+			if (after.position === 'absolute' && after.content !== 'none' && after.display !== 'none') {
 				const placed = getComputedStyle(element).position !== 'static';
 				const base = placed ? box : (element.offsetParent?.getBoundingClientRect() ?? box);
 				w = Math.max(w, base.width - px(after.left) - px(after.right));
