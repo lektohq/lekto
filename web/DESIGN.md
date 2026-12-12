@@ -1284,8 +1284,9 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   with an X, the `SelectionChooser` as in the documents list ("Diese Seite auswählen", "Keine
   auswählen", "Auswahl beenden"), the count, the hint while none is chosen, then "Endgültig löschen"
   (`outline`, destructive text, admins only) and "Wiederherstellen" (`default`, last; it works once
-  a chosen document may be restored, the API skips the others). "Endgültig löschen" asks. A reader,
-  who may neither, is offered no "Auswählen".
+  a chosen document may be restored, the API skips the others). "Endgültig löschen" asks. In the
+  mode a tap anywhere in a row chooses it, as in the documents list; the box stays the way of the
+  keyboard. A reader, who may neither, is offered no "Auswählen".
 - **A document in the trash** is read only: no pen, no menu, no move, no form, the badge "Im
   Papierkorb" (`muted`, `Trash2`) in place of the lane. `document/TrashBanner` below the head
   says since when and why it lies there and when it goes, with "Endgültig löschen"

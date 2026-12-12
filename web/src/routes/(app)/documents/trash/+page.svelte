@@ -161,6 +161,13 @@
 		chosen = next;
 	}
 
+	// In the selection mode a click anywhere in a row of the table chooses it or lets it go; the
+	// box and its label (the title with the line below) turn it themselves.
+	function chooseRow(event: MouseEvent, id: string) {
+		if (event.target instanceof Element && event.target.closest('label, input')) return;
+		toggle(id, !chosen[id]);
+	}
+
 	function endSelecting() {
 		selectionMode = false;
 		chosen = {};
@@ -421,7 +428,10 @@ it: a tap chooses it. -->
 					<Table.Body>
 						{#each list.items as document (document.id)}
 							{@const trash = document.trash}
-							<Table.Row class={cn('h-14', chosen[document.id] && 'bg-panel')}>
+							<Table.Row
+								class={cn('h-14', selecting && 'cursor-pointer', chosen[document.id] && 'bg-panel')}
+								onclick={selecting ? (event) => chooseRow(event, document.id) : undefined}
+							>
 								<Table.Cell class="pl-4">
 									{@render title(document, tableLines, 'min-h-10 justify-center')}
 								</Table.Cell>

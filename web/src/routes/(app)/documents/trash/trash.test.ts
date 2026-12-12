@@ -165,6 +165,62 @@ describe('the trash', () => {
 		}
 	);
 
+	it('chooses a document in the selection mode with a click anywhere in its row of the table, once', async () => {
+		phone.override(false);
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung')]);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		vi.mocked(goto).mockClear();
+		const box = screen.getByRole('checkbox', {
+			name: m.bulk_select_document({ title: 'Werbung' })
+		}) as HTMLInputElement;
+		const row = box.closest('tr') as HTMLElement;
+		expect(row.className).toContain('cursor-pointer');
+		const count = () =>
+			screen.getByRole('region', { name: /ausgewählt|selected/ }).getAttribute('aria-label');
+		// Past the wait for a double click, so a click that would show it had done so.
+		const click = async (target: HTMLElement) => {
+			await user.click(target);
+			await new Promise((resolve) => setTimeout(resolve, DOUBLE_MS + 100));
+		};
+		// Space, Gelöscht and Endgültig weg: a click chooses it, a second lets it go.
+		const cells = within(row).getAllByRole('cell');
+		expect(cells).toHaveLength(4);
+		for (const cell of cells.slice(1)) {
+			await click(cell);
+			expect({ chosen: box.checked, count: count() }).toEqual({
+				chosen: true,
+				count: m.selection_selected({ count: '1' })
+			});
+			await click(cell);
+			expect({ chosen: box.checked, count: count() }).toEqual({
+				chosen: false,
+				count: m.selection_selected({ count: '0' })
+			});
+		}
+		// The title, the line below it and the box each turn it once, not twice.
+		for (const target of [screen.getByText('Werbung'), screen.getByText(m.doc_no_contact()), box]) {
+			await click(target);
+			expect(box.checked).toBe(true);
+			await click(target);
+			expect(box.checked).toBe(false);
+		}
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('leaves the cells of a row to themselves outside the selection mode', async () => {
+		phone.override(false);
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung')]);
+		const link = await screen.findByRole('link', { name: 'Werbung' });
+		const row = link.closest('tr') as HTMLElement;
+		expect(row.className).not.toContain('cursor-pointer');
+		await userEvent.click(within(row).getAllByRole('cell')[2]);
+		expect(screen.queryByRole('checkbox')).toBeNull();
+		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
+	});
+
 	it('says when it is empty, without the selection', async () => {
 		signIn('user', { id: OWNER });
 		start([]);
