@@ -232,10 +232,18 @@ describe('the trash', () => {
 			});
 			await user.click(screen.getByRole('menuitem', { name: item }));
 		};
+		const boxes = ['Werbung', 'Prospekt'].map(
+			(title) =>
+				screen.getByRole('checkbox', {
+					name: m.bulk_select_document({ title })
+				}) as HTMLInputElement
+		);
 		await choose(m.bulk_select_page());
 		expect(screen.getByRole('region', { name: m.selection_selected({ count: '2' }) })).toBeTruthy();
+		expect(boxes.map((box) => box.checked)).toEqual([true, true]);
 		await choose(m.bulk_select_none());
 		expect(screen.getByRole('region', { name: m.selection_selected({ count: '0' }) })).toBeTruthy();
+		expect(boxes.map((box) => box.checked)).toEqual([false, false]);
 		await choose(m.bulk_mode_end());
 		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
 	});
