@@ -24,7 +24,7 @@ from lekto_migration.lekto import ApiError, Lekto, TooOldError
 from lekto_migration.paperless import Paperless, PaperlessError
 from lekto_migration.plan import norm
 from lekto_migration.resolve import Resolved, resolve
-from lekto_migration.session import Loaded, MigrationError, Progress
+from lekto_migration.session import DELETED, REFUSED, Loaded, MigrationError, Progress
 from lekto_migration.state import DOCUMENT_DONE, DocumentRow, State
 
 DONE_PIPELINE = ("completed", "failed", "review")
@@ -101,7 +101,9 @@ class Run:
 
     async def _wake(self) -> None:
         """Users the migration created and deactivated before who upload documents still to come
-        or are members of their spaces: active for this run, deactivated again at its end."""
+        or are members of their spaces: active for this run, deactivated again at its end. One
+        Lekto refuses (an admin deleted them since: 409) stays inactive, and their documents of
+        this run fail; the state remembers them, so later commands take them as inactive."""
         directory = self._loaded.directory
         needed = set()
         for item in self._pending():
@@ -112,7 +114,15 @@ class Run:
             if user is None or user.get("active") is not False:
                 continue
             if str(user["id"]) in self._loaded.ours:
-                await self._target.set_active(str(user["id"]), True)
+                try:
+                    await self._target.set_active(str(user["id"]), True)
+                except ApiError as error:
+                    self._progress(f"cannot activate {user['username']}: {error}")
+                    if error.status == 409:
+                        id, name = str(user["id"]), str(user["username"])
+                        self._state.put_object(REFUSED, id, name, id, "refused", [DELETED])
+                        self._progress(f"{name}: {DELETED} (from the next run)")
+                    continue
                 user["active"] = True
                 self._sleeping.append((str(user["id"]), str(user["username"])))
 

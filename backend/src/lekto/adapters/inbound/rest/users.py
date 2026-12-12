@@ -1,4 +1,5 @@
-"""`/users`: accounts. Admins manage them; everyone reads the active users' names
+"""`/users`: accounts. Admins manage them; everyone reads every user's name and state, so that
+history names deactivated and deleted users too
 (`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 from uuid import UUID
@@ -50,8 +51,9 @@ def _account(account: Account, personal_space: SpaceId | None) -> AccountOut:
     openapi_extra=right(TokenRight.SPACES_READ),
     summary="List users",
     description=(
-        "Admins see all users with role and state; others see the active users' id, name and "
-        "personal space."
+        "Every user, deactivated and deleted ones too: id, name, state (`active`, `deleted_at`) "
+        "and personal space; admins also role and creation. Offer only active users for a "
+        "choice (a member, a hand-over)."
     ),
     response_model=list[UserOut],
     response_model_exclude_none=True,
@@ -93,7 +95,7 @@ async def create_user(body: UserCreate, admin: Authenticated, context: Context) 
     openapi_extra=right(TokenRight.SPACES_READ),
     summary="A user",
     description=(
-        "Admins see the account with its sign-in methods; others only active users' id, name and "
+        "Admins see the account with its sign-in methods; others the user's id, name, state and "
         "personal space."
     ),
     response_model=AccountOut | UserOut,
@@ -151,7 +153,8 @@ async def change_profile(
         ADMINS_ONLY + " Deactivating ends the user's sessions and blocks their API tokens. "
         "The last active admin stays an active admin (409). Changing a role, or deactivating an "
         "admin, needs a session, as for `/auth/*`: an API token only deactivates and "
-        "reactivates users (e.g. a migration)."
+        "reactivates users (e.g. a migration). A deleted user: 409 (`user_deleted`), restore "
+        "them first."
     ),
     response_model=UserOut,
     responses=problem_responses(401, 403, 404, 409, 422),
@@ -173,8 +176,8 @@ async def update_user(id: UUID, body: UserPatch, admin: Authenticated, context: 
     summary="Reset a user's password",
     description=ADMINS_ONLY
     + " Ends all the user's sessions; API tokens stay unless `revoke_tokens`. Not for the "
-    "own account (403): that is `POST /auth/password`." + SESSION_ONLY_NOTE,
-    responses=problem_responses(401, 403, 404, 422),
+    "own account (403): that is `POST /auth/password`. A deleted user: 409." + SESSION_ONLY_NOTE,
+    responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def reset_password(
     id: UUID, body: PasswordReset, admin: SessionPrincipal, context: Context
@@ -214,10 +217,10 @@ async def unlink(id: UUID, admin: SessionPrincipal, context: Context) -> Removed
     description=(
         ADMINS_ONLY + " The spaces deleting the user must settle: their "
         "personal space while it holds documents, and each shared space they alone edit. "
-        "Empty: nothing stops it."
+        "Empty: nothing stops it. A deleted user: 409."
     ),
     response_model=UserRemovalOut,
-    responses=problem_responses(401, 403, 404, 422),
+    responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def removal(id: UUID, user: CurrentUser, context: Context) -> UserRemovalOut:
     spaces = await context.users.removal(user, UserId(id))
@@ -233,9 +236,12 @@ async def removal(id: UUID, user: CurrentUser, context: Context) -> UserRemovalO
         "one left open: 409 with `blocking_spaces`): the personal space's documents move into "
         "another space (`move_to`); a shared space the user alone edits goes if empty "
         "(`remove`), moves its documents and goes (`move_to`), or gets another editor "
-        "(`editor`). Documents move as an admin moves them by hand. All or nothing. Removes "
-        "the personal space with its rules, the user's memberships and sign-in data; the "
-        "documents they uploaded stay, without uploader. It cannot be undone." + SESSION_ONLY_NOTE
+        "(`editor`). Documents move as an admin moves them by hand. All or nothing. The user "
+        "stays, deleted (`deleted_at`): inactive, their names taken, named where history names "
+        "them. Removes the personal space with its rules, the user's memberships, lenses, "
+        "webhooks, actions on many documents, sign-in data, push settings and profile. A "
+        "deleted user: 409; `POST /users/{id}/restore` "
+        "brings them back." + SESSION_ONLY_NOTE
     ),
     responses=problem_responses(401, 403, 404, 409, 422),
 )
@@ -246,3 +252,21 @@ async def delete_user(
         {} if body is None else {SpaceId(item.space_id): item.settlement() for item in body.spaces}
     )
     await context.users.delete_user(admin.actor, UserId(id), settle)
+
+
+@router.post(
+    "/{id}/restore",
+    summary="Restore a deleted user",
+    description=(
+        ADMINS_ONLY + " The user comes back deactivated, with the role `user` (also a deleted "
+        "admin), a new, empty personal space and nothing else: no password, profile, spaces, "
+        "lenses or webhooks; activate them and give a role with `PATCH /users/{id}`. Not "
+        "deleted: 409 (`user_not_deleted`)." + SESSION_ONLY_NOTE
+    ),
+    response_model=UserOut,
+    responses=problem_responses(401, 403, 404, 409, 422),
+)
+async def restore_user(id: UUID, admin: SessionPrincipal, context: Context) -> UserOut:
+    restored = await context.users.restore(admin.actor, UserId(id))
+    personal = (await context.users.personal_spaces(admin.actor)).get(restored.id)
+    return UserOut.of(restored, personal_space=personal)

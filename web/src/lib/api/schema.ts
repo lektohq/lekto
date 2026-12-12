@@ -365,7 +365,7 @@ export interface paths {
 		};
 		/**
 		 * List users
-		 * @description Admins see all users with role and state; others see the active users' id, name and personal space.
+		 * @description Every user, deactivated and deleted ones too: id, name, state (`active`, `deleted_at`) and personal space; admins also role and creation. Offer only active users for a choice (a member, a hand-over).
 		 */
 		get: operations['list_users_api_v1_users_get'];
 		put?: never;
@@ -389,21 +389,21 @@ export interface paths {
 		};
 		/**
 		 * A user
-		 * @description Admins see the account with its sign-in methods; others only active users' id, name and personal space.
+		 * @description Admins see the account with its sign-in methods; others the user's id, name, state and personal space.
 		 */
 		get: operations['get_user_api_v1_users__id__get'];
 		put?: never;
 		post?: never;
 		/**
 		 * Delete a user
-		 * @description Admins only. The body settles each space that stops it (`GET /users/{id}/removal`; one left open: 409 with `blocking_spaces`): the personal space's documents move into another space (`move_to`); a shared space the user alone edits goes if empty (`remove`), moves its documents and goes (`move_to`), or gets another editor (`editor`). Documents move as an admin moves them by hand. All or nothing. Removes the personal space with its rules, the user's memberships and sign-in data; the documents they uploaded stay, without uploader. It cannot be undone. Needs a session; API tokens are refused (403).
+		 * @description Admins only. The body settles each space that stops it (`GET /users/{id}/removal`; one left open: 409 with `blocking_spaces`): the personal space's documents move into another space (`move_to`); a shared space the user alone edits goes if empty (`remove`), moves its documents and goes (`move_to`), or gets another editor (`editor`). Documents move as an admin moves them by hand. All or nothing. The user stays, deleted (`deleted_at`): inactive, their names taken, named where history names them. Removes the personal space with its rules, the user's memberships, lenses, webhooks, actions on many documents, sign-in data, push settings and profile. A deleted user: 409; `POST /users/{id}/restore` brings them back. Needs a session; API tokens are refused (403).
 		 */
 		delete: operations['delete_user_api_v1_users__id__delete'];
 		options?: never;
 		head?: never;
 		/**
 		 * Change role or state
-		 * @description Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing a role, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration).
+		 * @description Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing a role, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). A deleted user: 409 (`user_deleted`), restore them first.
 		 */
 		patch: operations['update_user_api_v1_users__id__patch'];
 		trace?: never;
@@ -443,7 +443,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Reset a user's password
-		 * @description Admins only. Ends all the user's sessions; API tokens stay unless `revoke_tokens`. Not for the own account (403): that is `POST /auth/password`. Needs a session; API tokens are refused (403).
+		 * @description Admins only. Ends all the user's sessions; API tokens stay unless `revoke_tokens`. Not for the own account (403): that is `POST /auth/password`. A deleted user: 409. Needs a session; API tokens are refused (403).
 		 */
 		post: operations['reset_password_api_v1_users__id__password_post'];
 		delete?: never;
@@ -501,11 +501,31 @@ export interface paths {
 		};
 		/**
 		 * What stops deleting a user
-		 * @description Admins only. The spaces deleting the user must settle: their personal space while it holds documents, and each shared space they alone edit. Empty: nothing stops it.
+		 * @description Admins only. The spaces deleting the user must settle: their personal space while it holds documents, and each shared space they alone edit. Empty: nothing stops it. A deleted user: 409.
 		 */
 		get: operations['removal_api_v1_users__id__removal_get'];
 		put?: never;
 		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/users/{id}/restore': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Restore a deleted user
+		 * @description Admins only. The user comes back deactivated, with the role `user` (also a deleted admin), a new, empty personal space and nothing else: no password, profile, spaces, lenses or webhooks; activate them and give a role with `PATCH /users/{id}`. Not deleted: 409 (`user_not_deleted`). Needs a session; API tokens are refused (403).
+		 */
+		post: operations['restore_user_api_v1_users__id__restore_post'];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -3725,8 +3745,16 @@ export interface components {
 			 */
 			personal_space_id?: string | null;
 			role?: components['schemas']['Role'] | null;
-			/** Active */
-			active?: boolean | null;
+			/**
+			 * Active
+			 * @description False: the account is deactivated or deleted; it signs in to nothing and is offered for no choice (a member, a hand-over).
+			 */
+			active: boolean;
+			/**
+			 * Deleted At
+			 * @description When an admin deleted the user ("Jane Doe (deleted)" where history names them); null or missing: not deleted. An admin restores them (`POST /users/{id}/restore`).
+			 */
+			deleted_at?: string | null;
 			/** Created At */
 			created_at?: string | null;
 			/** Has Password */
@@ -11682,6 +11710,8 @@ export interface components {
 			| 'username_taken'
 			| 'last_admin'
 			| 'user_deletion_blocked'
+			| 'user_deleted'
+			| 'user_not_deleted'
 			| 'display_name_taken'
 			| 'username_of_other'
 			| 'lenses_limit'
@@ -14207,8 +14237,7 @@ export interface components {
 		};
 		/**
 		 * UserOut
-		 * @description A user. Others than admins see only `id`, `username`, `display_name` and
-		 *     `personal_space_id`.
+		 * @description A user. Others than admins see neither `role` nor `created_at`.
 		 */
 		UserOut: {
 			/**
@@ -14232,8 +14261,16 @@ export interface components {
 			 */
 			personal_space_id?: string | null;
 			role?: components['schemas']['Role'] | null;
-			/** Active */
-			active?: boolean | null;
+			/**
+			 * Active
+			 * @description False: the account is deactivated or deleted; it signs in to nothing and is offered for no choice (a member, a hand-over).
+			 */
+			active: boolean;
+			/**
+			 * Deleted At
+			 * @description When an admin deleted the user ("Jane Doe (deleted)" where history names them); null or missing: not deleted. An admin restores them (`POST /users/{id}/restore`).
+			 */
+			deleted_at?: string | null;
 			/** Created At */
 			created_at?: string | null;
 		};
@@ -17945,6 +17982,23 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
 			/** @description Content Too Large */
 			413: {
 				headers: {
@@ -18276,6 +18330,147 @@ export interface operations {
 					 *       "title": "Not Found",
 					 *       "status": 404,
 					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	restore_user_api_v1_users__id__restore_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['UserOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

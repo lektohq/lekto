@@ -12,9 +12,9 @@ const trash = (more: Partial<Trash> = {}): Trash => ({
 	purge_at: '2027-01-08T10:00:00Z',
 	...more
 });
-const users = [{ id: 'u1', username: 'erika', display_name: 'Erika Mustermann' }] as Parameters<
-	typeof trashReason
->[1];
+const users = [
+	{ id: 'u1', username: 'erika', display_name: 'Erika Mustermann', active: true }
+] as Parameters<typeof trashReason>[1];
 
 describe('why a document lies in the trash', () => {
 	it('names who deleted it, or no one once the account is gone', () => {

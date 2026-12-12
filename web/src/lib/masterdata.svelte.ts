@@ -130,24 +130,34 @@ export function spaceLabel(
 	return userName(users, space.personal_of);
 }
 
-/** A user's name by id; "unknown" for one the list lacks (none, or a user deleted since). */
+/** A user's name by id (`userLabel`); "unknown" for one the list lacks. */
 export function userName(users: readonly UserName[], id: string | null | undefined): string {
 	const user = id ? byId(users).get(id) : undefined;
 	return user ? userLabel(user) : m.user_unknown();
 }
 
-/** How a user is shown: their display name, else their username. */
-export function userLabel(user: { username: string; display_name?: string | null }): string {
-	return user.display_name ?? user.username;
+/** Who a user is, as `userLabel` and `userChoice` name them. */
+type Named = { username: string; display_name?: string | null; deleted_at?: string | null };
+
+/** How a user is shown: their display name, else their username; a deleted user's with
+ * "(gelöscht)" after it, where the history names them. */
+export function userLabel(user: Named): string {
+	return deletedMark(user, user.display_name ?? user.username);
 }
 
 /** How a user is offered for a choice (a member, a hand-over, whose number): the display name
- * with the username beside it where they differ ("Jane Doe (erika)"). */
-export function userChoice(user: { username: string; display_name?: string | null }): string {
-	const shown = userLabel(user);
-	return shown.toLowerCase() === user.username.toLowerCase()
-		? shown
-		: `${shown} (${user.username})`;
+ * with the username beside it where they differ ("Jane Doe (erika)"). A choice offers active
+ * users; a deleted one stands there only as the choice made before ("(gelöscht)" after it). */
+export function userChoice(user: Named): string {
+	const shown = user.display_name ?? user.username;
+	return deletedMark(
+		user,
+		shown.toLowerCase() === user.username.toLowerCase() ? shown : `${shown} (${user.username})`
+	);
+}
+
+function deletedMark(user: Named, name: string): string {
+	return user.deleted_at ? m.user_deleted_name({ name }) : name;
 }
 
 /** The user whose personal space `spaceId` is, as far as `users` tell. */

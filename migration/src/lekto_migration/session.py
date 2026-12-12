@@ -22,6 +22,11 @@ from lekto_migration.survey import defaults
 
 Progress = Callable[[str], None]
 Ask = Callable[[str], bool]
+REFUSED = "refused"  # the kind of state object of a user Lekto refused to activate
+DELETED = (
+    "Lekto refuses to activate them (deleted since): inactive, not a member; "
+    "the fallback uploads their documents"
+)
 
 
 class MigrationError(Exception):
@@ -40,6 +45,11 @@ class Loaded:
     actions: list[Action]
     outdated: list[str] = field(default_factory=list)  # Paperless objects the plan lacks
     ours: set[str] = field(default_factory=set)  # Lekto users the migration created
+    # Users of `ours` Lekto refused to activate (deleted since: 409), by id: inactive.
+    refused: set[str] = field(default_factory=set)
+    now: datetime | None = None
+    recorded: frozenset[str] = frozenset()  # the spaces an earlier `prepare` made or completed
+    profiled: frozenset[str] = frozenset()  # the users whose profile it filled or tried to
 
 
 async def admin(target: Lekto, *, write: bool, progress: Progress) -> dict[str, Any]:
@@ -135,41 +145,64 @@ async def load(
     if config.limit is not None:
         chosen = chosen[: config.limit]
     ours = {str(o["lekto_id"]) for o in state.objects("user") if o["status"] == "new"}
-    inactive = frozenset(
-        key
-        for key, user in directory.users.items()
-        if user.get("active") is False and str(user["id"]) not in ours
-    )
-    fields = field_infos(plan, directory, snapshot)
-    context = Context(
-        plan=plan,
-        snapshot=snapshot,
-        fields=fields,
-        admin=str(directory.admin["username"]),
-        inactive=inactive,
-        now=now,
-    )
-    expected = {int(d["id"]): expect(d, context) for d in chosen}
-    recorded = frozenset(str(o["lekto_id"]) for o in state.objects("space") if o["lekto_id"])
-    profiled = frozenset(str(o["lekto_id"]) for o in state.objects("profile") if o["lekto_id"])
-    actions = needs(
-        plan,
-        directory,
-        snapshot,
-        list(expected.values()),
-        fields,
-        recorded=recorded,
-        profiled=profiled,
-    )
-    progress(f"the plan takes {len(chosen)} of {len(snapshot.documents)} documents over")
-    return Loaded(
+    refused = {str(o["lekto_id"]) for o in state.objects(REFUSED) if o["lekto_id"]} & ours
+    for user in directory.users.values():
+        if str(user["id"]) in refused and user.get("active") is not False and write:
+            # Active again (an admin restored them): Lekto lets the migration change them.
+            state.drop_object(REFUSED, str(user["id"]))
+            refused.discard(str(user["id"]))
+    loaded = Loaded(
         snapshot=snapshot,
         plan=plan,
         directory=directory,
         selected=chosen,
-        expected=expected,
-        fields=fields,
-        actions=actions,
+        expected={},
+        fields=field_infos(plan, directory, snapshot),
+        actions=[],
         outdated=outdated(plan, snapshot, directory),
         ours=ours,
+        refused=refused,
+        now=now,
+        recorded=frozenset(str(o["lekto_id"]) for o in state.objects("space") if o["lekto_id"]),
+        profiled=frozenset(str(o["lekto_id"]) for o in state.objects("profile") if o["lekto_id"]),
     )
+    replan(loaded)
+    progress(f"the plan takes {len(chosen)} of {len(snapshot.documents)} documents over")
+    return loaded
+
+
+def replan(loaded: Loaded) -> list[Action]:
+    """What each selected document becomes and what Lekto needs for them (`expected`,
+    `actions`), from what `loaded` holds. Users inactive in Lekto neither upload nor become
+    members, unless the migration created them (it wakes them), and Lekto has not refused
+    that (`refused`)."""
+    directory = loaded.directory
+    inactive = frozenset(
+        key
+        for key, user in directory.users.items()
+        if user.get("active") is False
+        and (str(user["id"]) not in loaded.ours or str(user["id"]) in loaded.refused)
+    )
+    context = Context(
+        plan=loaded.plan,
+        snapshot=loaded.snapshot,
+        fields=loaded.fields,
+        admin=str(directory.admin["username"]),
+        inactive=inactive,
+        now=loaded.now,
+    )
+    loaded.expected = {int(d["id"]): expect(d, context) for d in loaded.selected}
+    loaded.actions = needs(
+        loaded.plan,
+        directory,
+        loaded.snapshot,
+        list(loaded.expected.values()),
+        loaded.fields,
+        recorded=loaded.recorded,
+        profiled=loaded.profiled,
+    )
+    for action in loaded.actions:
+        user = directory.find("user", action.name) if action.kind == "user" else None
+        if user is not None and user.get("active") is False and str(user["id"]) in loaded.refused:
+            action.notes.append(DELETED)
+    return loaded.actions

@@ -14,6 +14,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.context import ApiContext
 from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, Names
+from lekto.adapters.inbound.mcp.names import people as names_of_people
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.mcp.tools.spaces import space_name
@@ -402,7 +403,7 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         document = await context.documents.resolve(user, id)
         log = await context.documents.processing_log(user, document)
         latest = max((entry.run for entry in log), default=0)
-        users = {person.id: person.label for person in await context.users.list_users(user)}
+        users = await names_of_people(context, user)
         return compact(
             LogOut(
                 entries=[log_out(entry, users) for entry in log if every_run or entry.run == latest]

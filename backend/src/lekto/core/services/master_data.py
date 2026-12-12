@@ -1355,10 +1355,21 @@ async def _check_contact(uow: UnitOfWork, contact: Contact, *, names: bool = Tru
 async def _check_contact_identifiers(uow: UnitOfWork, contact: Contact) -> None:
     """No identifier of the contact is one another contact entered by hand, or a person's (a
     user's profile). Another contact's learned or rejected one gives way, in `uow`
-    (`claim_identifiers`). A user an identifier names exists."""
+    (`claim_identifiers`). A user an identifier names exists and is not deleted; one it names
+    anew is active, one it named before stays while the user is deactivated (NotFoundError
+    otherwise, as the user list)."""
+    stored = await uow.contacts.find(contact.id)
+    named = (
+        set()
+        if stored is None
+        else {(item.key, item.user_id) for item in stored.identifiers if item.user_id is not None}
+    )
     for item in contact.identifiers:
-        if item.user_id is not None:
-            await uow.users.get(item.user_id)
+        if item.user_id is None:
+            continue
+        user = await uow.users.find(item.user_id)
+        if user is None or user.deleted or not (user.active or (item.key, user.id) in named):
+            raise NotFoundError("user", item.user_id)
     await claim_identifiers(uow, [contact])
 
 

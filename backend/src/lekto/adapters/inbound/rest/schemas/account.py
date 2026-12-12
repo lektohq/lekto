@@ -56,8 +56,7 @@ class LoginRequest(RequestBody):
 
 
 class UserOut(BaseModel):
-    """A user. Others than admins see only `id`, `username`, `display_name` and
-    `personal_space_id`."""
+    """A user. Others than admins see neither `role` nor `created_at`."""
 
     id: UUID
     username: str = Field(examples=["alice"])
@@ -73,7 +72,19 @@ class UserOut(BaseModel):
         ),
     )
     role: Role | None = None
-    active: bool | None = None
+    active: bool = Field(
+        description=(
+            "False: the account is deactivated or deleted; it signs in to nothing and is offered "
+            "for no choice (a member, a hand-over)."
+        )
+    )
+    deleted_at: datetime | None = Field(
+        default=None,
+        description=(
+            'When an admin deleted the user ("Jane Doe (deleted)" where history names them); '
+            "null or missing: not deleted. An admin restores them (`POST /users/{id}/restore`)."
+        ),
+    )
     created_at: datetime | None = None
 
     @classmethod
@@ -86,6 +97,7 @@ class UserOut(BaseModel):
             personal_space_id=personal_space,
             role=user.role,
             active=user.active,
+            deleted_at=user.deleted_at,
             created_at=user.created_at,
         )
 
@@ -98,6 +110,7 @@ class UserOut(BaseModel):
             personal_space_id=personal_space,
             role=user.role,
             active=user.active,
+            deleted_at=user.deleted_at,
             created_at=user.created_at,
             **more,
         )

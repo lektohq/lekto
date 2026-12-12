@@ -543,6 +543,14 @@ class MemoryNamedRepository[K: UUID, E: MasterData](MemoryRepository[K, E]):
 
 
 class MemoryContactRepository(MemoryNamedRepository[ContactId, Contact], ContactRepository):
+    async def remove_identifiers_of(self, user: UserId) -> None:
+        for contact in self._all():
+            if any(item.user_id == user for item in contact.identifiers):
+                updated = _copy(contact)
+                updated.identifiers = [item for item in contact.identifiers if item.user_id != user]
+                updated.version += 1
+                self._uow._write(self._table, contact.id, updated)
+
     async def find_by_identifier(self, kind: IdentifierKind, value: str) -> Contact | None:
         key = (kind, value)
         return next(
@@ -580,50 +588,6 @@ class MemoryUserRepository(MemoryRepository[UserId, User], UserRepository):
     async def find_by_username(self, username: str) -> User | None:
         key = name_key(username)
         return next((_copy(row) for row in self._all() if name_key(row.username) == key), None)
-
-    async def remove(self, id: UserId) -> None:
-        """As the SQL schema's foreign keys: the user's documents keep no uploader (and those
-        they put in the trash no one who did), the relations they decided no decider, the
-        versions they made no maker (SET NULL); the contacts' identifiers that named them, their
-        profile and their bulk operations go with them (CASCADE)."""
-        await self.get(id)
-        self._uow._check_unreferenced(self._table, id)
-        for row in self._uow._rows(DOCUMENTS):
-            if row.uploaded_by == id:
-                changed = _copy(row)
-                changed.uploaded_by = None
-                self._uow._write(DOCUMENTS, row.id, changed)
-        # `trashed_by` has no key in SQL; the user repository forgets it there as here.
-        for row in self._uow._rows(DOCUMENTS):
-            if row.trash is not None and row.trash.by == id:
-                changed = _copy(row)
-                changed.trash = dataclasses.replace(row.trash, by=None)
-                self._uow._write(DOCUMENTS, row.id, changed)
-        for relation in self._uow._rows(DOCUMENT_RELATIONS):
-            if relation.relation.decided_by == id:
-                undecided = dataclasses.replace(relation.relation, decided_by=None)
-                self._uow._write(
-                    DOCUMENT_RELATIONS,
-                    relation.id,
-                    RelationRow(relation.id, undecided, relation.version),
-                )
-        for version in self._uow._rows(DOCUMENT_VERSIONS):
-            if version.version.created_by == id:
-                made = dataclasses.replace(version.version, created_by=None)
-                self._uow._write(DOCUMENT_VERSIONS, version.id, VersionRow(version.id, made))
-        for operation in self._uow._rows(BULK_OPERATIONS):
-            if operation.user_id == id:
-                self._uow._write(BULK_OPERATIONS, operation.id, _REMOVED)
-        for contact in self._uow._rows(CONTACTS):
-            if any(item.user_id == id for item in contact.identifiers):
-                updated = _copy(contact)
-                updated.identifiers = [item for item in contact.identifiers if item.user_id != id]
-                self._uow._write(CONTACTS, contact.id, updated)
-        if self._uow._row(PROFILES, id) is not None:
-            self._uow._write(PROFILES, id, _REMOVED)
-        if self._uow._row(PUSH_PREFERENCES, id) is not None:
-            self._uow._write(PUSH_PREFERENCES, id, _REMOVED)
-        self._uow._write(self._table, id, _REMOVED)
 
 
 class MemorySpaceRepository(MemoryRepository[SpaceId, Space], SpaceRepository):

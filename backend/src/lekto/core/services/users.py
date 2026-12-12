@@ -1,6 +1,8 @@
 """Accounts: created and managed by admins; the first admin comes from configuration.
 
-The last active admin can be neither demoted, deactivated nor deleted. A change that takes away
+Deleting keeps the user, deleted (`User.deleted_at`): history keeps naming them and their names
+stay taken; an admin restores them. The last active admin can be neither demoted, deactivated
+nor deleted. A change that takes away
 admin rights also writes the other active admins (version check): of two admins demoting each
 other at the same time, one fails.
 
@@ -87,25 +89,24 @@ class UserService:
     # --- reading --------------------------------------------------------------------------------
 
     async def list_users(self, actor: Actor) -> list[SeenUser]:
-        """Admins see all users, whole; others see the active ones by id and name
-        (`SeenUser`)."""
+        """Every user, deactivated and deleted ones too, so that history names them; admins see
+        them whole, others by id, name and state (`SeenUser`). A choice offers only the active
+        ones."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             users = await uow.users.list_all()
         admin = user.may(TokenRight.ADMIN_MANAGE)
-        visible = users if admin else [u for u in users if u.active]
-        seen = [SeenUser.of(u, by_admin=admin) for u in visible]
+        seen = [SeenUser.of(u, by_admin=admin) for u in users]
         return sorted(seen, key=lambda u: sort_key(u.label))
 
     async def get(self, actor: Actor, id: UserId) -> SeenUser:
-        """Like `list_users`: a deactivated user is not found for others than admins."""
+        """Like `list_users`."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             found = await uow.users.find(id)
-        admin = user.may(TokenRight.ADMIN_MANAGE)
-        if found is None or not (found.active or admin):
+        if found is None:
             raise NotFoundError("user", id)
-        return SeenUser.of(found, by_admin=admin)
+        return SeenUser.of(found, by_admin=user.may(TokenRight.ADMIN_MANAGE))
 
     async def personal_spaces(self, actor: Actor) -> dict[UserId, SpaceId]:
         """The personal space of every user, by user: where a document is handed over to them
@@ -201,10 +202,10 @@ class UserService:
 
         `session`: whether the caller is signed in with a session. An API token changes no role
         and neither deactivates nor reactivates an admin; it only deactivates and reactivates
-        users, as a migration does."""
+        users, as a migration does. ConflictError for a deleted user (`restore` first)."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
-            user = await uow.users.get(id)
+            user = (await uow.users.get(id)).require_undeleted()
             if not session and (
                 (role is not None and role is not user.role)
                 or (user.is_admin and active is not None and active is not user.active)
@@ -233,16 +234,18 @@ class UserService:
     ) -> None:
         """Admins only, not for their own account (that is `AuthService.change_password`, which
         needs the current password). All sessions of the user end and no browser stays a known
-        device of theirs; API tokens stay unless `revoke_tokens`."""
+        device of theirs; API tokens stay unless `revoke_tokens`. ConflictError for a deleted
+        user."""
         _not_own(actor, id, Action.RESET_OWN_PASSWORD)
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
-            user = await uow.users.get(id)
+            user = (await uow.users.get(id)).require_undeleted()
         password_hash = await self._hash(user.username, password)
         assert password_hash is not None
         now = self._clock.now()
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
+            (await uow.users.get(id)).require_undeleted()
             credential = await uow.credentials.find(id)
             if credential is None:
                 await uow.credentials.add(
@@ -286,10 +289,10 @@ class UserService:
 
     async def removal(self, actor: Actor, id: UserId) -> list[BlockingSpace]:
         """Admins: the spaces that stop deleting the user until the deletion settles them
-        (`delete_user`); empty if nothing does."""
+        (`delete_user`); empty if nothing does. ConflictError for a deleted user."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
-            await uow.users.get(id)
+            (await uow.users.get(id)).require_undeleted()
             return [blocking for blocking, _ in await _blocking(uow, id)]
 
     async def delete_user(
@@ -306,11 +309,14 @@ class UserService:
         hand, signed in with a session: an API token deletes no user (REST). All at once: nothing
         happens if one fails.
 
-        Removes the personal space with its rules, the user's memberships of other spaces,
-        their webhooks, lenses and applications of rules, all their sign-in data and what they
-        saw in the inbox; the documents they uploaded keep no uploader. Rules that file into a
-        space that goes are disabled; mail and folder rules for them pause, and a mailbox's or
-        folder's fallback for them becomes nothing (`rules.references`)."""
+        Keeps the user, deleted (`User.delete`): inactive, with their names, where history names
+        them. Removes the personal space with its rules, the user's memberships of other spaces,
+        their webhooks, lenses, actions on many documents and applications of rules, all their
+        sign-in data, their push devices and settings, their profile and the contacts'
+        identifiers that name them, and what they saw in the inbox. Rules that file into a space
+        that goes are disabled; mail and folder rules for them pause, and a mailbox's or folder's
+        fallback for them becomes nothing (`rules.references`). ConflictError if the user is
+        deleted already."""
         chosen = dict(settle or {})
         async with self._uow() as uow:
             # Before the work: a non-admin is refused before the documents of the spaces named
@@ -319,7 +325,7 @@ class UserService:
         prepared = await self._arrivals(chosen)
         async with self._uow() as uow:
             admin = await require_admin(uow, actor, Action.MANAGE_USERS)
-            user = await uow.users.get(id)
+            user = (await uow.users.get(id)).require_undeleted()
             if user.is_active_admin:
                 await _keep_an_admin(uow, user)
             blocking = await _blocking(uow, id)
@@ -395,12 +401,35 @@ class UserService:
             await uow.api_tokens.remove_for_user(id)
             await uow.known_devices.remove_for_user(id)
             await uow.push_devices.remove_for_user(id)
+            await uow.push_preferences.remove_for_user(id)
             await uow.external_identities.remove_for_user(id)
             await uow.credentials.remove(id)
             await uow.inbox.remove_for_user(id)
-            await uow.users.remove(id)
+            await uow.bulk_operations.remove_for_user(id)
+            if await uow.profiles.find(id) is not None:
+                await uow.profiles.remove(id)
+            await uow.contacts.remove_identifiers_of(id)
+            user.delete(now)
+            await uow.users.update(user)
             await uow.commit()
         log.info("user deleted", extra={"user_id": str(id)})
+
+    async def restore(self, actor: Actor, id: UserId) -> User:
+        """Admins only: bring a deleted user back, inactive, with the role `user` (also a deleted
+        admin), a new, empty personal space and nothing else (no password, profile, spaces,
+        lenses or webhooks); an admin activates them and gives a role (`update`). ConflictError
+        if the user is not deleted."""
+        async with self._uow() as uow:
+            await require_admin(uow, actor, Action.MANAGE_USERS)
+            user = await uow.users.get(id)
+            if not user.deleted:
+                raise ConflictError(because(ReasonCode.USER_NOT_DELETED, username=user.username))
+            user.restore()
+            await uow.users.update(user)
+            await uow.spaces.add(Space.create_personal(user=id, now=self._clock.now()))
+            await uow.commit()
+        log.info("user restored", extra={"user_id": str(id)})
+        return user
 
     async def _arrivals(self, chosen: Mapping[SpaceId, Settlement]) -> dict[DocumentId, Prepared]:
         """Outside a transaction: for each document a deletion moves, what the rules of the

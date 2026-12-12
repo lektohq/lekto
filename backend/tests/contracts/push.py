@@ -161,16 +161,19 @@ class PushPreferencesRepositoryContract:
             with pytest.raises(ConcurrencyError):
                 await uow.push_preferences.save(stale)
 
-    async def test_they_go_with_their_user(self, uow_factory: UnitOfWorkFactory) -> None:
-        user = await a_user(uow_factory)
+    async def test_they_are_removed_for_their_user(self, uow_factory: UnitOfWorkFactory) -> None:
+        user, other = await a_user(uow_factory), await a_user(uow_factory)
         async with uow_factory() as uow:
             await uow.push_preferences.save(PushPreferences(id=user.id))
+            await uow.push_preferences.save(PushPreferences(id=other.id))
             await uow.commit()
         async with uow_factory() as uow:
-            await uow.users.remove(user.id)
+            assert await uow.push_preferences.remove_for_user(user.id) == 1
             await uow.commit()
         async with uow_factory() as uow:
             assert await uow.push_preferences.find(user.id) is None
+            assert await uow.push_preferences.find(other.id) is not None
+            assert await uow.push_preferences.remove_for_user(user.id) == 0
 
 
 class PushSenderContract:

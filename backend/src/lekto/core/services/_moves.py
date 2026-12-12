@@ -79,7 +79,7 @@ async def move_target(uow: UnitOfWork, user: User, id: SpaceId) -> Space:
 
 
 async def check_receiver(uow: UnitOfWork, target: Space, *, by: User | None = None) -> None:
-    """NotFoundError if `target` is the personal space of a user who is gone or deactivated: no
+    """NotFoundError if `target` is the personal space of a user who is deactivated: no
     document is handed over to them (unless `by` is a member of the space)."""
     if target.personal_of is None or (by is not None and target.role_of(by.id) is not None):
         return

@@ -4,11 +4,14 @@
 // pixels, a larger invisible hit area counts) and at least 24 pixels wider, no page logs an
 // error, and none falls to the error page. Every area, with something in it: the spec creates
 // what the pages show (a contact, a type with a title pattern, a tag, a rule, a webhook, a
-// paused mailbox, a document) and deletes it again. And every frame a page opens, one of each:
-// the navigation sheet and the filter sheet of the phone, a dialog, a form dialog, an editor, a
-// question, a menu. In a window lower than the sidebar beside the documents, the sidebar scrolls
-// and none of its parts is cut. Signs in as the admin of the environment, as `areas.spec.ts`
-// does. CI runs it (`.github/workflows/ci.yml`, job `e2e`).
+// paused mailbox, a document, a document in the trash, a deleted user where the instance has
+// none yet) and deletes it again, as far as the API lets it: a deleted user stays deleted, at
+// most one per instance. The deleted users stand unfolded when measured, the trash also in its
+// selection mode (`STATES`). And every frame a page opens, one of each: the navigation sheet
+// and the filter sheet of the phone, a dialog, a form dialog, an editor, a question, a menu. In
+// a window lower than the sidebar beside the documents, the sidebar scrolls and none of its
+// parts is cut. Signs in as the admin of the environment, as `areas.spec.ts` does. CI runs it
+// (`.github/workflows/ci.yml`, job `e2e`).
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { watch } from './watch.ts';
@@ -17,17 +20,19 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
 const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
 const NAME = `e2e-layout-${Date.now()}`;
-const PDF = `%PDF-1.4
+/** A one-page PDF; `mark` makes its bytes its own. */
+const pdf = (mark: string) => `%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj
 trailer<</Root 1 0 R>>
 %%EOF
-% ${NAME}`;
+% ${mark}`;
 
 const PATHS = [
 	'/ui/',
 	'/ui/inbox',
 	'/ui/documents',
+	'/ui/documents/trash',
 	'/ui/spaces',
 	'/ui/rules',
 	'/ui/rules/new',
@@ -50,13 +55,39 @@ const PATHS = [
 	'/ui/settings'
 ];
 
+/** What a page folds away, unfolded before it is measured. */
+const UNFOLD: Record<string, (page: Page) => Promise<void>> = {
+	'/ui/admin/users': (page) => page.getByRole('button', { name: /^Deleted · / }).click()
+};
+
+/** A page measured once more in another state: its name, its path and how it gets there. */
+const STATES: { name: string; path: string; enter: (page: Page) => Promise<void> }[] = [
+	{
+		name: '/ui/documents/trash (selection mode)',
+		path: '/ui/documents/trash',
+		enter: async (page) => {
+			await page.getByRole('button', { name: 'Select', exact: true }).click();
+			await page.getByRole('checkbox').first().waitFor();
+		}
+	}
+];
+
 /** The marker of the error page (`src/routes/+error.svelte`), whichever title it shows: a fault,
  * a missing page, no connection. */
 const ERROR_PAGE = 'error-page';
 
 let api: APIRequestContext;
 let csrf = '';
-const made = { contact: '', type: '', tag: '', rule: '', webhook: '', mailbox: '', document: '' };
+const made = {
+	contact: '',
+	type: '',
+	tag: '',
+	rule: '',
+	webhook: '',
+	mailbox: '',
+	document: '',
+	trashed: ''
+};
 
 async function call(method: 'post' | 'patch' | 'delete', path: string, data?: object) {
 	const response = await api[method](`/api/v1${path}`, {
@@ -156,9 +187,10 @@ async function measure(root: Locator, target: number) {
 				}
 			}
 			// A larger invisible hit area (`after:absolute after:-inset-*`) counts: around the
-			// element when it is positioned, else around the box it is placed in.
+			// element when it is positioned, else around the box it is placed in; not where it is
+			// not drawn (`display: none`).
 			const after = getComputedStyle(element, '::after');
-			if (after.position === 'absolute' && after.content !== 'none') {
+			if (after.position === 'absolute' && after.content !== 'none' && after.display !== 'none') {
 				const placed = getComputedStyle(element).position !== 'static';
 				const base = placed ? box : (element.offsetParent?.getBoundingClientRect() ?? box);
 				w = Math.max(w, base.width - px(after.left) - px(after.right));
@@ -281,20 +313,40 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 			enabled: false
 		})
 	).id;
-	const upload = await api.post('/api/v1/documents', {
-		headers: { 'X-CSRF-Token': csrf },
-		multipart: {
-			file: { name: `${NAME}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(PDF) }
-		}
-	});
-	expect(upload.status(), await upload.text()).toBe(202);
-	made.document = (await upload.json()).id;
+	const upload = async (name: string) => {
+		const response = await api.post('/api/v1/documents', {
+			headers: { 'X-CSRF-Token': csrf },
+			multipart: {
+				file: { name: `${name}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(pdf(name)) }
+			}
+		});
+		expect(response.status(), await response.text()).toBe(202);
+		return (await response.json()).id as string;
+	};
+	made.document = await upload(NAME);
+	made.trashed = await upload(`${NAME} trash`);
 	// Out of processing (green, yellow or red, depending on the services), then what it shows.
-	await expect
-		.poll(async () => (await (await api.get(`/api/v1/documents/${made.document}`)).json()).lane, {
-			timeout: 200_000
-		})
-		.not.toBeNull();
+	for (const id of [made.document, made.trashed]) {
+		await expect
+			.poll(async () => (await (await api.get(`/api/v1/documents/${id}`)).json()).lane, {
+				timeout: 200_000
+			})
+			.not.toBeNull();
+	}
+	await call('delete', `/documents/${made.trashed}`);
+	// A deleted user, with an empty personal space; none where the instance has one already.
+	const users = (await (await api.get('/api/v1/users')).json()) as { deleted_at: string | null }[];
+	if (!users.some((user) => user.deleted_at)) {
+		const user = (
+			await call('post', '/users', { username: NAME, role: 'user', password: `${NAME}-password` })
+		).id;
+		const removal = (await (await api.get(`/api/v1/users/${user}/removal`)).json()) as {
+			blocking_spaces: { space_id: string }[];
+		};
+		await call('delete', `/users/${user}`, {
+			spaces: removal.blocking_spaces.map(({ space_id }) => ({ space_id, remove: true }))
+		});
+	}
 	await call('patch', `/documents/${made.document}`, {
 		contact_id: made.contact,
 		document_type_id: made.type,
@@ -307,7 +359,10 @@ test.afterAll(async () => {
 	if (!api) return;
 	const gone = (path: string, id: string) =>
 		id ? call('delete', `${path}/${id}`).catch(() => {}) : null;
+	// Into the trash, then out of it for good, as the one there already.
 	await gone('/documents', made.document);
+	await gone('/documents/trash', made.document);
+	await gone('/documents/trash', made.trashed);
 	await gone('/mailboxes', made.mailbox);
 	await gone('/webhooks', made.webhook);
 	await gone('/rules', made.rule);
@@ -328,16 +383,21 @@ for (const size of WIDTHS) {
 		await signIn(page);
 
 		const findings: string[] = [];
-		for (const path of [...PATHS, ...madePaths()]) {
+		const pages = [
+			...[...PATHS, ...madePaths()].map((path) => ({ name: path, path, enter: UNFOLD[path] })),
+			...STATES
+		];
+		for (const { name, path, enter } of pages) {
 			await page.goto(path);
 			await page.waitForLoadState('networkidle');
+			await enter?.(page);
 			// A page that fell to the error page is a finding.
 			const fallen = await page.getByTestId(ERROR_PAGE).count();
-			if (fallen > 0) findings.push(`${path}: the error page`);
+			if (fallen > 0) findings.push(`${name}: the error page`);
 			const { overflow, small } = await measure(page.locator('html'), size.target);
-			if (overflow > 1) findings.push(`${path}: ${overflow} px wider than the window`);
-			for (const control of small) findings.push(`${path}: ${control}`);
-			for (const step of await squeezed(page)) findings.push(`${path}: ${step}`);
+			if (overflow > 1) findings.push(`${name}: ${overflow} px wider than the window`);
+			for (const control of small) findings.push(`${name}: ${control}`);
+			for (const step of await squeezed(page)) findings.push(`${name}: ${step}`);
 		}
 		// What a page opens above itself: the frame alone, the page behind it was measured.
 		for (const frame of FRAMES) {

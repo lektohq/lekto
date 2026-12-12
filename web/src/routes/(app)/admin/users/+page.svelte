@@ -3,11 +3,15 @@
 	import Check from '@lucide/svelte/icons/check';
 	import { PROFILE_LIMITS } from '#lib/profile.ts';
 	import Plus from '@lucide/svelte/icons/plus';
-	import { onMount } from 'svelte';
+	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+	import { onMount, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
+	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
 	import Select from '#lib/components/Select.svelte';
@@ -18,7 +22,7 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { describeError } from '#lib/errors.ts';
-	import { formatDate } from '#lib/i18n.ts';
+	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { userLabel } from '#lib/masterdata.svelte.ts';
 	import { home } from '#lib/navigation.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -33,6 +37,21 @@
 	let users = $state<User[] | null>(null);
 	let problem = $state<string | null>(null);
 	let managing = $state<string | null>(null);
+	let restoring = $state<User | null>(null);
+	// The names of the kept users, and the one the focus goes to as the restore dialog closes: the
+	// restored user's, their row among the deleted being gone.
+	const names: Record<string, HTMLElement | null> = $state({});
+	let restoredName = $state<HTMLElement | null>(null);
+	let deletedOpen = $state(false);
+	// The deleted users stand apart, folded away, the last deleted first; they have no editor.
+	const kept = $derived((users ?? []).filter((user) => !user.deleted_at));
+	const deleted = $derived(
+		(users ?? [])
+			.filter((user) => user.deleted_at)
+			.toSorted((a, b) => (b.deleted_at ?? '').localeCompare(a.deleted_at ?? ''))
+	);
+	// A deleted user's name without "(gelöscht)": the badge says it here.
+	const plainName = (user: User) => user.display_name ?? user.username;
 	let creating = $state(false);
 	let username = $state('');
 	let displayName = $state('');
@@ -74,6 +93,36 @@
 		toast.success(m.user_created());
 		await load();
 	}
+
+	function askRestore(user: User) {
+		restoredName = null;
+		restoring = user;
+	}
+
+	// The list read anew, and the focus to go to the user's name once the dialog closes.
+	async function reload(id: string) {
+		await load();
+		await tick();
+		restoredName = names[id] ?? null;
+	}
+
+	// Run by the restore dialog (`ConfirmDialog`): it closes when it succeeds. A conflict (the
+	// user is no longer deleted) closes it too and reads the list anew; its message still shows.
+	async function restore() {
+		if (!restoring) return;
+		const { id } = restoring;
+		try {
+			await unwrap(api.POST('/api/v1/users/{id}/restore', { params: { path: { id } } }));
+		} catch (failure) {
+			if (failure instanceof ApiError && failure.status === 409) {
+				await reload(id);
+				restoring = null;
+			}
+			throw failure;
+		}
+		toast.success(m.user_restored());
+		await reload(id);
+	}
 </script>
 
 <svelte:head><title>{m.nav_users()} · {m.app_name()}</title></svelte:head>
@@ -101,13 +150,14 @@
 		<Loading />
 	{:else}
 		<ul class="flex flex-col gap-2">
-			{#each users as user (user.id)}
+			{#each kept as user (user.id)}
 				<!-- The name opens the account's editor and takes the whole row; the pencil stands
 				above it (web/DESIGN.md, "Lists"). -->
 				<Card.Root as="li" size="row" class="relative flex flex-wrap items-center gap-3">
 					<div class="flex min-w-0 flex-1 flex-col gap-1">
 						<span class="flex flex-wrap items-center gap-2">
 							<button
+								bind:this={names[user.id]}
 								type="button"
 								class="truncate text-left font-medium after:absolute after:inset-0 hover:underline"
 								onclick={() => (managing = user.id)}
@@ -119,7 +169,8 @@
 								{user.active ? m.user_active() : m.user_inactive()}
 							</Badge>
 						</span>
-						<span class="truncate text-sm text-muted-foreground">
+						<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
+						<span class="text-sm break-words text-muted-foreground">
 							{[
 								userLabel(user) === user.username ? null : user.username,
 								user.role === 'admin' ? m.role_admin() : m.role_user(),
@@ -137,8 +188,68 @@
 				</Card.Root>
 			{/each}
 		</ul>
+		{#if deleted.length > 0}
+			<!-- Below a column of cards, not at the end of one: without the line above
+			(web/DESIGN.md, "The deleted users"). -->
+			<FoldedGroup
+				bind:open={deletedOpen}
+				class="border-t-0"
+				count={m.users_deleted_count({ count: formatNumber(deleted.length) })}
+				hint={m.users_deleted_hint()}
+			>
+				<ul class="flex flex-col gap-2 pt-2">
+					{#each deleted as user (user.id)}
+						<!-- No editor: restoring is all there is to do. -->
+						<Card.Root as="li" size="row" class="flex flex-wrap items-center gap-3 bg-surface">
+							<div class="flex min-w-0 flex-1 flex-col gap-1">
+								<span class="flex flex-wrap items-center gap-2">
+									<span class="truncate font-medium">{plainName(user)}</span>
+									<Badge variant="muted">
+										{m.user_deleted_badge()}
+									</Badge>
+								</span>
+								<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
+								<span class="text-sm break-words text-muted-foreground">
+									{[
+										plainName(user) === user.username ? null : user.username,
+										user.role === 'admin' ? m.role_admin() : m.role_user(),
+										user.deleted_at
+											? m.user_deleted_on({ date: formatDate(user.deleted_at) })
+											: null
+									]
+										.filter(Boolean)
+										.join(' · ')}
+								</span>
+							</div>
+							<!-- On a phone only the icon, its name for a screen reader (as in the trash). -->
+							<Button
+								variant="outline"
+								size="sm-phone-icon"
+								class="shrink-0"
+								aria-label={m.user_restore_named({ name: plainName(user) })}
+								onclick={() => askRestore(user)}
+							>
+								<RotateCcw aria-hidden="true" />
+								<span class="max-sm:sr-only">{m.user_restore()}</span>
+							</Button>
+						</Card.Root>
+					{/each}
+				</ul>
+			</FoldedGroup>
+		{/if}
 	{/if}
 </div>
+
+<ConfirmDialog
+	bind:open={() => restoring !== null, (open) => !open && (restoring = null)}
+	title={m.user_restore_named({ name: restoring ? plainName(restoring) : '' })}
+	description={m.user_restore_confirm({ name: restoring ? plainName(restoring) : '' })}
+	detail={m.user_restore_next()}
+	confirmLabel={m.user_restore()}
+	destructive={false}
+	returnTo={restoredName}
+	onconfirm={restore}
+/>
 
 <FormDialog
 	bind:open={creating}

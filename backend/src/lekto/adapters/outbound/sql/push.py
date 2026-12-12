@@ -87,6 +87,10 @@ class SqlPushPreferencesRepository(
         else:
             await self.update(preferences)
 
+    async def remove_for_user(self, user: UserId) -> int:
+        result = await self._tx.write(delete(self.table).where(self.table.c.user_id == user))
+        return result.rowcount
+
     def _values(self, entity: PushPreferences) -> Values:
         return {
             "user_id": entity.id,

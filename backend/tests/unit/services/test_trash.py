@@ -603,7 +603,7 @@ async def test_a_deleted_user_s_documents_in_the_trash_move_too(world: World) ->
     moved = (await world.trash.query(Actor(staying.id))).items
     assert [view.document.id for view in moved] == [document.id]
     assert moved[0].document.space_id == target.id
-    assert moved[0].document.trash is not None and moved[0].document.trash.by is None
+    assert moved[0].document.trash is not None and moved[0].document.trash.by == leaving.id
 
 
 async def test_bulk_restores_and_admins_delete_for_good(world: World) -> None:

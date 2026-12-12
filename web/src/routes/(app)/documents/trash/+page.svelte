@@ -4,7 +4,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -68,6 +68,7 @@
 		return { items: page.items, next: page.next_cursor };
 	});
 	const lookup = new PageLookup(reportError);
+	const uid = $props.id();
 	let total = $state<number | null>(null);
 	let selectionMode = $state(false);
 	let chosen = $state<Record<string, true>>({});
@@ -158,6 +159,14 @@
 		if (on) next[id] = true;
 		else delete next[id];
 		chosen = next;
+	}
+
+	// In the selection mode a click anywhere in a row (of the table, or of the list on a phone)
+	// chooses it or lets it go; the box and its label (the title with the lines below) turn it
+	// themselves.
+	function chooseRow(event: MouseEvent, id: string) {
+		if (event.target instanceof Element && event.target.closest('label, input')) return;
+		toggle(id, !chosen[id]);
 	}
 
 	function endSelecting() {
@@ -274,28 +283,84 @@ Before the count on a desktop, after it on a phone. -->
 	</SelectionBar>
 {/snippet}
 
-<!-- A list of documents (web/DESIGN.md, "Beam"): the title is the link, without the eye; a click
-shows the document in the Beam, a double click or a long press opens it. -->
-{#snippet title(document: Document)}
+<!-- A list of documents (web/DESIGN.md, "Beam"): the title with the lines below it is the link,
+named by the title, without the eye; a click shows the document in the Beam, a double click or a
+long press opens it. In the selection mode it is the label of the row's box instead, which starts
+it: a tap chooses it. -->
+{#snippet title(document: Document, below: Snippet<[Document]>, className: string)}
 	<DocumentLink
 		href="{BASE}/documents/{document.id}"
+		choosing={selecting}
+		labelledby="{uid}-{document.id}"
 		onview={() =>
 			openBeam(
 				list.items.map((item) => item.id),
 				document.id,
 				m.trash_title()
 			)}
-		class="block max-w-full truncate text-sm font-medium underline-offset-2 hover:underline"
+		class={selecting
+			? cn(
+					'flex min-w-0 flex-1 gap-3 rounded-lg',
+					phone.current ? 'items-start' : 'min-h-10 items-center'
+				)
+			: cn('group flex min-w-0 flex-col rounded-lg', className)}
+	>
+		{#if selecting}
+			<ChoiceBox
+				class={cn('shrink-0', phone.current && 'mt-0.5')}
+				checked={Boolean(chosen[document.id])}
+				aria-label={m.bulk_select_document({ title: document.title })}
+				onchange={(event) => toggle(document.id, event.currentTarget.checked)}
+			/>
+			<span class={cn('flex min-w-0 flex-1 flex-col', className)}>
+				{@render heading(document, below)}
+			</span>
+		{:else}
+			{@render heading(document, below)}
+		{/if}
+	</DocumentLink>
+{/snippet}
+
+<!-- The title, underlined under the pointer where it is a link, and the lines below it. -->
+{#snippet heading(document: Document, below: Snippet<[Document]>)}
+	<span
+		id="{uid}-{document.id}"
+		class="truncate text-sm font-medium underline-offset-2 group-hover:underline"
 	>
 		{document.title}
-	</DocumentLink>
+	</span>
+	{@render below(document)}
+{/snippet}
+
+<!-- Below the title of a row on a phone: contact · type · space, why and since when, until when. -->
+{#snippet phoneLines(document: Document)}
+	<span class="truncate text-meta text-muted-foreground">
+		{[metaOf(document), spaceOf(document)].filter(Boolean).join(' · ')}
+	</span>
+	{#if document.trash}
+		<span class="text-meta text-muted-foreground">
+			{trashReason(document.trash, users)} · {formatDate(document.trash.trashed_at)}
+		</span>
+		<span class="text-meta text-muted-foreground">
+			{m.trash_col_purge()}: {formatDate(document.trash.purge_at)} ({leftUntil(
+				document.trash.purge_at
+			)})
+		</span>
+	{/if}
+{/snippet}
+
+<!-- Below the title in the table: contact · type. -->
+{#snippet tableLines(document: Document)}
+	{#if metaOf(document)}
+		<span class="truncate text-xs text-muted-foreground">{metaOf(document)}</span>
+	{/if}
 {/snippet}
 
 {#snippet restoreButton(document: Document)}
 	{#if restorable(document)}
 		<Button
 			variant="outline"
-			size="sm"
+			size="sm-phone-icon"
 			class="shrink-0"
 			busy={restoring === document.id}
 			disabled={restoring !== null && restoring !== document.id}
@@ -342,32 +407,17 @@ shows the document in the Beam, a double click or a long press opens it. -->
 			<Card.Root size="flush" class="overflow-hidden">
 				<ul class="divide-y" aria-label={m.trash_title()}>
 					{#each list.items as document (document.id)}
-						{@const trash = document.trash}
-						<li class={cn('flex items-start gap-3 px-4 py-3', chosen[document.id] && 'bg-panel')}>
-							{#if selecting}
-								<ChoiceBox
-									class="mt-0.5 shrink-0"
-									checked={Boolean(chosen[document.id])}
-									aria-label={m.bulk_select_document({ title: document.title })}
-									onchange={(event) => toggle(document.id, event.currentTarget.checked)}
-								/>
-							{/if}
-							<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-								{@render title(document)}
-								<span class="truncate text-meta text-muted-foreground">
-									{[metaOf(document), spaceOf(document)].filter(Boolean).join(' · ')}
-								</span>
-								{#if trash}
-									<span class="text-meta text-muted-foreground">
-										{trashReason(trash, users)} · {formatDate(trash.trashed_at)}
-									</span>
-									<span class="text-meta text-muted-foreground">
-										{m.trash_col_purge()}: {formatDate(trash.purge_at)} ({leftUntil(
-											trash.purge_at
-										)})
-									</span>
-								{/if}
-							</div>
+						<!-- In the mode the whole row chooses, its edge too; the box is the keyboard's way. -->
+						<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+						<li
+							class={cn(
+								'flex items-start gap-3 px-4 py-3',
+								selecting && 'cursor-pointer',
+								chosen[document.id] && 'bg-panel'
+							)}
+							onclick={selecting ? (event) => chooseRow(event, document.id) : undefined}
+						>
+							{@render title(document, phoneLines, 'flex-1 gap-0.5')}
 							{#if !selecting}{@render restoreButton(document)}{/if}
 						</li>
 					{/each}
@@ -378,8 +428,7 @@ shows the document in the Beam, a double click or a long press opens it. -->
 				<Table.Root class="table-fixed" label={m.trash_title()} aria-label={m.trash_title()}>
 					<Table.Header>
 						<Table.Row>
-							{#if selecting}<Table.Head class="w-12 pl-4"></Table.Head>{/if}
-							<Table.Head class={cn(!selecting && 'pl-4')}>{m.trash_col_document()}</Table.Head>
+							<Table.Head class="pl-4">{m.trash_col_document()}</Table.Head>
 							<Table.Head class="w-36">{m.field_space()}</Table.Head>
 							<Table.Head class="w-56">{m.trash_col_trashed()}</Table.Head>
 							<Table.Head class="w-32">{m.trash_col_purge()}</Table.Head>
@@ -389,23 +438,12 @@ shows the document in the Beam, a double click or a long press opens it. -->
 					<Table.Body>
 						{#each list.items as document (document.id)}
 							{@const trash = document.trash}
-							<Table.Row class={cn('h-14', chosen[document.id] && 'bg-panel')}>
-								{#if selecting}
-									<Table.Cell class="pl-4">
-										<ChoiceBox
-											checked={Boolean(chosen[document.id])}
-											aria-label={m.bulk_select_document({ title: document.title })}
-											onchange={(event) => toggle(document.id, event.currentTarget.checked)}
-										/>
-									</Table.Cell>
-								{/if}
-								<Table.Cell class={cn(!selecting && 'pl-4')}>
-									<span class="flex min-w-0 flex-col">
-										{@render title(document)}
-										{#if metaOf(document)}
-											<span class="truncate text-xs text-muted-foreground">{metaOf(document)}</span>
-										{/if}
-									</span>
+							<Table.Row
+								class={cn('h-14', selecting && 'cursor-pointer', chosen[document.id] && 'bg-panel')}
+								onclick={selecting ? (event) => chooseRow(event, document.id) : undefined}
+							>
+								<Table.Cell class="pl-4">
+									{@render title(document, tableLines, 'min-h-10 justify-center')}
 								</Table.Cell>
 								<Table.Cell class="truncate text-sm">{spaceOf(document)}</Table.Cell>
 								<!-- Why it lies there, and when it was put there below, as the purge's date

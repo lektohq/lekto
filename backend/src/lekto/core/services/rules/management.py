@@ -553,8 +553,8 @@ async def _managed_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:
 
 
 async def _author(uow: UnitOfWork, rule: Rule) -> User | None:
-    """Who saved the rule's current version, for checking its references; None if their
-    account is gone."""
+    """Who saved the rule's current version, for checking its references; None if no user is
+    named (one deleted is there, inactive)."""
     by = rule.current.created_by
     return None if by is None else await uow.users.find(by)
 

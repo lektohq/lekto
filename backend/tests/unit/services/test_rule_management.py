@@ -476,6 +476,32 @@ async def test_rules_hand_nothing_over_to_a_deactivated_user(world: World) -> No
         await r.rules.change(Actor(owner.id), rule.id, again)
 
 
+@pytest.mark.parametrize("leaves", ["deactivated", "deleted"])
+async def test_a_rule_whose_author_left_is_not_enabled_to_hand_over(
+    world: World, leaves: str
+) -> None:
+    """A shared space's rule that hands over into another user's personal space, saved last by
+    an editor since deactivated or deleted: no one enables it again as it is (no active author
+    hands over)."""
+    r = await rule_world(world)
+    author, editor, partner = await world.user(), await world.user(), await world.user()
+    household = await world.spaces.create(Actor(author.id), "Household")
+    await world.spaces.set_member(Actor(author.id), household.id, editor.id, SpaceRole.EDIT)
+    theirs = await world.personal_space(partner)
+    rule = await r.space_rule(
+        author, household.id, definition("To them", channel_api(), SetSpace(theirs.id))
+    )
+    await r.rules.set_enabled(Actor(editor.id), rule.id, False)
+    if leaves == "deactivated":
+        await world.users.update(Actor(r.admin.id), author.id, active=False)
+    else:
+        await world.users.delete_user(Actor(r.admin.id), author.id)
+
+    with pytest.raises(NotFoundError):
+        await r.rules.set_enabled(Actor(editor.id), rule.id, True)
+    assert not (await r.rules.get(Actor(editor.id), rule.id)).enabled
+
+
 @pytest.mark.parametrize(
     ("action", "message"),
     [

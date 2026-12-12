@@ -35,6 +35,7 @@ from lekto.core.domain.rules import (
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.services._push_queue import PUSH_JOB
+from lekto.core.services._templates import webhook_values
 from lekto.core.services.rules import retroactive, running
 from lekto.core.services.rules.retroactive import BATCH
 from lekto.core.services.rules.running import Prepared, prepare
@@ -357,7 +358,10 @@ async def test_an_application_ends_when_its_rule_is_deleted(world: World) -> Non
     await run_jobs(r)
 
     done = await r.applications.get(Actor(owner.id), application.id)
-    assert (done.status, done.error) == (ProgressStatus.FAILED, "the rule or its user is gone")
+    assert (done.status, done.error) == (
+        ProgressStatus.FAILED,
+        "the rule is deleted or its user is not active",
+    )
     assert (await r.stored(document)).tag_ids == set()
     with pytest.raises(NotFoundError):
         await r.applications.preview(Actor(owner.id), rule.id)
@@ -628,3 +632,27 @@ async def test_applying_a_rule_moves_nothing_where_the_person_could_not_move_it(
     await r.applications.start(Actor(colleague.id), rules[1].id, version=1, documents=[document.id])
     await run_jobs(r)
     assert (await r.stored(document)).space_id == closed.id
+
+
+async def test_templates_name_a_deleted_uploader_without_more(world: World) -> None:
+    """A rule's title and a webhook's body name the uploader by their name, also once the
+    uploader is deleted."""
+    r = await rule_world(world)
+    alice, editor = await world.user("alice"), await world.user()
+    household = await world.spaces.create(Actor(editor.id), "Household")
+    await world.spaces.set_member(Actor(editor.id), household.id, alice.id, SpaceRole.EDIT)
+    document = await r.arrive(alice, space=household.id)
+    await world.users.delete_user(Actor(r.admin.id), alice.id)
+    rule = await r.space_rule(
+        editor,
+        household.id,
+        definition("By", channel_api(), SetTitle("Scan of {{ uploaded_by }}")),
+    )
+
+    await r.applications.start(Actor(editor.id), rule.id, version=1, documents=[document.id])
+    assert await run_jobs(r) == 1
+
+    stored = await r.stored(document)
+    assert stored.title == "Scan of alice"
+    async with world.uow() as uow:
+        assert (await webhook_values(uow, stored, None))["uploaded_by"] == "alice"

@@ -4,12 +4,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
 import { documentOf, OWNER } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { formatMoment, quoted } from '#lib/i18n.ts';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
+import { DOUBLE_MS } from '#lib/view-or-open.ts';
 import Page from './+page.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -48,6 +50,7 @@ function start(items: Document[], routes: Parameters<typeof fakeApi>[0] = {}) {
 
 afterEach(() => {
 	session.clear();
+	phone.override(null);
 });
 
 describe('the trash', () => {
@@ -96,6 +99,167 @@ describe('the trash', () => {
 		);
 	});
 
+	it.each([false, true])(
+		'takes a finger on the title and the lines below it, named by the title (phone: %s)',
+		async (onPhone) => {
+			phone.override(onPhone);
+			signIn('user', { id: OWNER });
+			start([trashed('d1', 'Werbung')]);
+			// As a row or a card of the documents: the link is the title with what stands below it,
+			// not the line of the title alone; on a desktop as tall as a target there.
+			const link = await screen.findByRole('link', { name: 'Werbung' });
+			expect(link.textContent).toContain(m.doc_no_contact());
+			if (onPhone) {
+				expect(link.textContent).toContain(m.trash_reason_deleted({ name: 'Erika Mustermann' }));
+			} else {
+				expect(link.className).toContain('min-h-10');
+			}
+			// The restore button stands beside it, not inside.
+			const restore = screen.getByRole('button', {
+				name: m.trash_restore_named({ title: 'Werbung' })
+			});
+			expect(link.contains(restore)).toBe(false);
+		}
+	);
+
+	it.each([false, true])(
+		'chooses a document in the selection mode with a tap on its title or the lines below it (phone: %s)',
+		async (onPhone) => {
+			phone.override(onPhone);
+			signIn('user', { id: OWNER });
+			start([trashed('d1', 'Werbung')]);
+			const user = userEvent.setup();
+			await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+			vi.mocked(goto).mockClear();
+			const box = screen.getByRole('checkbox', {
+				name: m.bulk_select_document({ title: 'Werbung' })
+			}) as HTMLInputElement;
+			// Past the wait for a double click, so a click that would show it had done so.
+			const tap = async (target: HTMLElement) => {
+				await user.click(target);
+				await new Promise((resolve) => setTimeout(resolve, DOUBLE_MS + 100));
+			};
+			const beam = () =>
+				vi
+					.mocked(goto)
+					.mock.calls.some(([, options]) =>
+						Boolean((options as { state?: { beam?: unknown } } | undefined)?.state?.beam)
+					);
+			// The line below the title: on a phone the reason, on a desktop "Kein Kontakt".
+			await tap(
+				onPhone
+					? screen.getByText(new RegExp(m.trash_reason_deleted({ name: 'Erika Mustermann' })))
+					: screen.getByText(m.doc_no_contact())
+			);
+			expect({ beam: beam(), chosen: box.checked }).toEqual({ beam: false, chosen: true });
+			expect(
+				screen.getByRole('region', { name: m.selection_selected({ count: '1' }) })
+			).toBeTruthy();
+			// The title chooses it too: a second tap lets it go.
+			await tap(screen.getByText('Werbung'));
+			expect({ beam: beam(), chosen: box.checked }).toEqual({ beam: false, chosen: false });
+			expect(goto).not.toHaveBeenCalled();
+			// No link in the mode: the title and the lines below it are the label of the box.
+			expect(screen.queryByRole('link', { name: 'Werbung' })).toBeNull();
+			expect(box.closest('label')?.textContent).toContain('Werbung');
+		}
+	);
+
+	it('chooses a document in the selection mode with a click anywhere in its row of the table, once', async () => {
+		phone.override(false);
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung')]);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		vi.mocked(goto).mockClear();
+		const box = screen.getByRole('checkbox', {
+			name: m.bulk_select_document({ title: 'Werbung' })
+		}) as HTMLInputElement;
+		const row = box.closest('tr') as HTMLElement;
+		expect(row.className).toContain('cursor-pointer');
+		const count = () =>
+			screen.getByRole('region', { name: /ausgewählt|selected/ }).getAttribute('aria-label');
+		// Past the wait for a double click, so a click that would show it had done so.
+		const click = async (target: HTMLElement) => {
+			await user.click(target);
+			await new Promise((resolve) => setTimeout(resolve, DOUBLE_MS + 100));
+		};
+		// Space, Gelöscht and Endgültig weg: a click chooses it, a second lets it go.
+		const cells = within(row).getAllByRole('cell');
+		expect(cells).toHaveLength(4);
+		for (const cell of cells.slice(1)) {
+			await click(cell);
+			expect({ chosen: box.checked, count: count() }).toEqual({
+				chosen: true,
+				count: m.selection_selected({ count: '1' })
+			});
+			await click(cell);
+			expect({ chosen: box.checked, count: count() }).toEqual({
+				chosen: false,
+				count: m.selection_selected({ count: '0' })
+			});
+		}
+		// The title, the line below it and the box each turn it once, not twice.
+		for (const target of [screen.getByText('Werbung'), screen.getByText(m.doc_no_contact()), box]) {
+			await click(target);
+			expect(box.checked).toBe(true);
+			await click(target);
+			expect(box.checked).toBe(false);
+		}
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('chooses a document in the selection mode with a tap anywhere in its row on a phone, once', async () => {
+		phone.override(true);
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung')]);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		vi.mocked(goto).mockClear();
+		const box = screen.getByRole('checkbox', {
+			name: m.bulk_select_document({ title: 'Werbung' })
+		}) as HTMLInputElement;
+		const row = box.closest('li') as HTMLElement;
+		const count = () =>
+			screen.getByRole('region', { name: /ausgewählt|selected/ }).getAttribute('aria-label');
+		const click = async (target: HTMLElement) => {
+			await user.click(target);
+			await new Promise((resolve) => setTimeout(resolve, DOUBLE_MS + 100));
+		};
+		// The row itself, beside the label: a tap chooses it, a second lets it go.
+		await click(row);
+		expect({ chosen: box.checked, count: count() }).toEqual({
+			chosen: true,
+			count: m.selection_selected({ count: '1' })
+		});
+		expect(row.className).toContain('bg-panel');
+		await click(row);
+		expect({ chosen: box.checked, count: count() }).toEqual({
+			chosen: false,
+			count: m.selection_selected({ count: '0' })
+		});
+		// The title and the box each turn it once, not twice.
+		for (const target of [screen.getByText('Werbung'), box]) {
+			await click(target);
+			expect(box.checked).toBe(true);
+			await click(target);
+			expect(box.checked).toBe(false);
+		}
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('leaves the cells of a row to themselves outside the selection mode', async () => {
+		phone.override(false);
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung')]);
+		const link = await screen.findByRole('link', { name: 'Werbung' });
+		const row = link.closest('tr') as HTMLElement;
+		expect(row.className).not.toContain('cursor-pointer');
+		await userEvent.click(within(row).getAllByRole('cell')[2]);
+		expect(screen.queryByRole('checkbox')).toBeNull();
+		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
+	});
+
 	it('says when it is empty, without the selection', async () => {
 		signIn('user', { id: OWNER });
 		start([]);
@@ -108,9 +272,14 @@ describe('the trash', () => {
 		const api = start([trashed('d1', 'Werbung')], {
 			'POST /api/v1/documents/d1/restore': () => json(documentOf({ id: 'd1' }))
 		});
-		await userEvent.click(
-			await screen.findByRole('button', { name: m.trash_restore_named({ title: 'Werbung' }) })
-		);
+		const restore = await screen.findByRole('button', {
+			name: m.trash_restore_named({ title: 'Werbung' })
+		});
+		// Small; on a phone its word is for a screen reader and the icon alone is a finger wide.
+		expect(restore.className).toContain('h-8');
+		expect(restore.className).toContain('max-sm:w-11');
+		expect(within(restore).getByText(m.trash_restore()).className).toContain('max-sm:sr-only');
+		await userEvent.click(restore);
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents/d1/restore'));
 	});
 
@@ -158,10 +327,18 @@ describe('the trash', () => {
 			});
 			await user.click(screen.getByRole('menuitem', { name: item }));
 		};
+		const boxes = ['Werbung', 'Prospekt'].map(
+			(title) =>
+				screen.getByRole('checkbox', {
+					name: m.bulk_select_document({ title })
+				}) as HTMLInputElement
+		);
 		await choose(m.bulk_select_page());
 		expect(screen.getByRole('region', { name: m.selection_selected({ count: '2' }) })).toBeTruthy();
+		expect(boxes.map((box) => box.checked)).toEqual([true, true]);
 		await choose(m.bulk_select_none());
 		expect(screen.getByRole('region', { name: m.selection_selected({ count: '0' }) })).toBeTruthy();
+		expect(boxes.map((box) => box.checked)).toEqual([false, false]);
 		await choose(m.bulk_mode_end());
 		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
 	});

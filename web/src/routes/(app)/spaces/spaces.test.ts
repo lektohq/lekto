@@ -9,7 +9,7 @@ import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import { calls, fakeApi, problem } from '#lib/testing/api.ts';
-import { choose, selectedValue } from '#lib/testing/select.ts';
+import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import Page from './+page.svelte';
 
 type Space = components['schemas']['SpaceOut'];
@@ -243,6 +243,34 @@ describe('spaces', () => {
 		const dialog = await screen.findByRole('alertdialog');
 		await user.click(within(dialog).getByRole('button', { name: m.space_leave_action() }));
 		await waitFor(() => expect(calls(api)).toContain('DELETE /api/v1/spaces/house/members/u2'));
+	});
+
+	it('offers only active users to add, no deactivated or deleted one', async () => {
+		const user = userEvent.setup();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/spaces': () => [HOUSE, JOHN],
+				'GET /api/v1/users': () => [
+					...USERS,
+					{ id: 'u4', username: 'jane', role: 'user', active: false },
+					{
+						id: 'u5',
+						username: 'mustermann',
+						role: 'user',
+						active: false,
+						deleted_at: '2026-12-01T08:00:00Z'
+					}
+				]
+			})
+		);
+		render(Page);
+		await user.click(
+			await screen.findByRole('button', { name: m.space_members({ name: 'Haushalt' }) })
+		);
+		const dialog = await screen.findByRole('dialog');
+		const offered = await optionsOf(within(dialog).getByLabelText(m.members_add()));
+		expect(offered.map((option) => option.value)).toEqual(['', 'u3']);
 	});
 
 	it('keeps a deactivated member without a role to change, for removing', async () => {

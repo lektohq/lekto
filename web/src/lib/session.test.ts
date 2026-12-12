@@ -9,7 +9,7 @@ import { connectSession, recheckSession, session } from './session.svelte.ts';
 const fetchMock = vi.fn<(request: Request) => Promise<Response>>();
 
 function me(id: string, token: string): Response {
-	return json(meOf({ user: { id, username: id, role: 'user' }, csrf_token: token }));
+	return json(meOf({ user: { id, username: id, role: 'user', active: true }, csrf_token: token }));
 }
 
 const stale = () =>
@@ -157,7 +157,7 @@ describe('a stale CSRF token', () => {
 describe('another user in the same tab', () => {
 	const signedIn = (id: string) =>
 		({
-			user: { id, username: id, role: 'user' },
+			user: { id, username: id, role: 'user', active: true },
 			method: 'password',
 			expires_at: '2026-10-09T12:00:00Z',
 			csrf_token: 'token'

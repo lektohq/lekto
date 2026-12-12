@@ -252,7 +252,7 @@ async def test_the_persons_a_document_names(api: Api) -> None:
     assert TAX_ID not in str(output)
 
 
-async def test_a_deleted_user_takes_their_profile_along(api: Api) -> None:
+async def test_a_deleted_user_takes_their_profile_along_and_keeps_their_name(api: Api) -> None:
     erika, admin = await api.user("erika"), await api.admin()
     await change_profile(api, erika, {"display_name": "E. Mustermann", "aliases": ["Ann"]})
     bank = await api.services.master_data.create_contact(
@@ -269,10 +269,13 @@ async def test_a_deleted_user_takes_their_profile_along(api: Api) -> None:
         assert await uow.profiles.find(erika.id) is None
         contact = await uow.contacts.get(bank.id)
     assert contact.identifiers == []  # her number went with her
-    # The display name is free again.
+    # The display name stays hers: history names her by it.
     bob = await api.user("bob")
     reused = await change_profile(api, bob, {"display_name": "E. Mustermann"})
-    assert reused.status_code == 200, reused.text
+    assert reused.status_code == 409, reused.text
+    shown = await api.client.get(f"{PREFIX}/users/{erika.id}", headers=auth(bob))
+    assert shown.json()["display_name"] == "E. Mustermann"
+    assert shown.json()["deleted_at"] is not None
 
 
 async def test_what_is_private_finds_a_person_only_for_them_and_admins(api: Api) -> None:

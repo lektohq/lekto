@@ -144,6 +144,7 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'upload_summary_skipped',
 	'upload_summary_uploaded',
 	'user_delete_space',
+	'users_deleted_count',
 	'webhook_failing',
 	'webhook_volume_run',
 	'webhook_volume_times',

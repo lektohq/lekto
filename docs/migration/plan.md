@@ -135,7 +135,21 @@ Users inactive in Paperless are deactivated at the end of a run (with
 `deactivate_inactive_users`). They keep their place in the spaces, so they get back what Paperless
 allowed them if they are let in again. While `prepare` makes such a user a member, or `run`
 uploads in their name, they are active, and deactivated afterwards. Users inactive in Lekto
-before the migration neither upload nor become members.
+before the migration neither upload nor become members. A user the migration created and an
+admin deleted since stays deleted: Lekto refuses to activate them, and from then on they count as
+inactive in Lekto. `prepare` leaves them out of the spaces it makes, and the other documents go
+on; a `run` that meets them first fails their documents of that run, and the next one has
+`fallback_owner` (else you) upload them. Until `prepare` or `run` meets them, `check` cannot tell
+them from a user the migration deactivated.
+
+The same holds for a document already migrated into a shared space with such a user: the plan now
+leaves them out, so it names another space for it, and `check` lists the space as a difference to
+update. The next `run` moves the document there, into the uploader's personal space if nobody else
+is left; the old shared space stays, empty. For a user the migration created and an admin deleted
+since, this holds only once a `prepare` or `run` has had to wake them (for a new document of theirs
+or shared with them) and Lekto refused; until then `check` says nothing and the document stays in
+its shared space. A document a person has moved in Lekto since stays where they put it (`check`
+lists the space as kept).
 
 ### Shared spaces
 

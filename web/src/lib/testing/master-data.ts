@@ -99,7 +99,7 @@ export function spaceOf(given: Given<Space>): Space {
 
 /** A user by their name. */
 export function userOf(given: Given<UserName>): UserName {
-	return { username: given.id, ...given };
+	return { username: given.id, active: true, ...given };
 }
 
 /** The master data of a page; each list empty unless given, each thing as the API sends it. */

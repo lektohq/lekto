@@ -97,7 +97,10 @@
 	const withUsers = $derived(users !== null);
 	const userOptions = $derived([
 		{ value: '', label: m.identifier_user_none() },
-		...(users ?? []).map((user) => ({ value: user.id, label: userChoice(user) }))
+		// The active users, and one a number already names.
+		...(users ?? [])
+			.filter((user) => user.active || rows.some((row) => row.user_id === user.id))
+			.map((user) => ({ value: user.id, label: userChoice(user) }))
 	]);
 	const contactOptions = $derived(
 		(contacts ?? []).map((contact) => ({ value: contact.id, label: contact.name }))

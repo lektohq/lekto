@@ -46,10 +46,11 @@ every frame at four widths against the layout rules of `DESIGN.md` ("Enforcement
 of its own; a worker beside the API takes its document out of processing; `texts.spec.ts` reads
 what the libraries say on a German page (a date field with its calendar, a toast) and fails on
 their English defaults; `visual.spec.ts` compares the building blocks with their reference
-images ("Visual spec" below). CI runs them all, in Chromium and in Firefox (there without the service
-worker, `playwright.config.ts`), for every pull request that touches `web/` or the backend's code
-(`backend/src/`; job `e2e`, one per browser); locally (`--project chromium` or `firefox` for one of
-them):
+images ("Visual spec" below). `smoke.spec.ts` leaves a deleted user in the instance per run,
+`layout.spec.ts` at most one per instance (it creates none where one is deleted already). CI runs
+them all, in Chromium and in Firefox (there without the service worker, `playwright.config.ts`),
+for every pull request that touches `web/` or the backend's code (`backend/src/`; job `e2e`, one
+per browser); locally (`--project chromium` or `firefox` for one of them):
 
 ```sh
 pnpm build

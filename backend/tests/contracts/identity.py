@@ -444,21 +444,6 @@ class IdentityRepositoriesContract:
             assert await uow.login_failures.find("account:bob") is None
             assert await uow.login_failures.find("source:192.0.2.1") is not None  # blocked
 
-    async def test_removing_a_user_with_identity_data(self, uow_factory: UnitOfWorkFactory) -> None:
-        """The services remove identity data first; the repositories then remove the user."""
-        user = await a_user(uow_factory)
-        async with uow_factory() as uow:
-            await uow.credentials.add(Credential(user_id=user.id, password_hash="h"))
-            await uow.sessions.add(a_session(user))
-            await uow.commit()
-        async with uow_factory() as uow:
-            await uow.sessions.remove_for_user(user.id)
-            await uow.credentials.remove(user.id)
-            await uow.users.remove(user.id)
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert await uow.users.find(user.id) is None
-
 
 # --- cryptography -------------------------------------------------------------------------------
 

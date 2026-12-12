@@ -384,7 +384,8 @@ async def test_expired_tokens_are_refused(api: Api) -> None:
         ("POST", f"/users/{UUID(int=1)}/password", {"password": NEW_PASSWORD}),
         ("DELETE", f"/users/{UUID(int=1)}/totp", None),
         ("DELETE", f"/users/{UUID(int=1)}/oidc", None),
-        ("DELETE", f"/users/{UUID(int=1)}", None),  # takes the account away, for good
+        ("DELETE", f"/users/{UUID(int=1)}", None),  # takes the sign-in data away
+        ("POST", f"/users/{UUID(int=1)}/restore", None),  # brings the account back
         ("PUT", "/auth/me/preferences", {"character_keys": False}),
     ],
 )

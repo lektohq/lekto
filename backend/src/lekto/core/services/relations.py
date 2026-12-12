@@ -178,7 +178,7 @@ async def referred_types(
     """For each of `readers` (the authors of rules), the types of the documents `document`
     refers to by a set relation (the direction as the dates are now; a suggestion does not
     count) that they may read: what the rules' condition `relation` sees. A rule tells
-    nothing of a document its author may not read (one whose account is gone reads none)."""
+    nothing of a document its author may not read (a deleted author reads none)."""
     relations = [
         relation
         for relation in await uow.document_relations.of_document(document.id)

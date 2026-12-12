@@ -26,7 +26,7 @@ Each area has a right to read and one to change (`…:read`, `…:write`).
 | `documents` | documents with their files, text, facts and relations; the inbox, search, expected documents, events (`GET /events`). Besides `documents:read` and `documents:write`: `documents:count`, the numbers alone (`GET /inbox/summary`, `GET /documents/count`), which reading includes; `documents:upload`, uploading |
 | `master_data` | contacts, document types, tags, fields, identifiers |
 | `rules` | rules, their applications, the preview of templates |
-| `spaces` | spaces and their members, the list of users to share with |
+| `spaces` | spaces and their members, the list of users with their state (also deactivated and deleted ones, by name) |
 | `webhooks` | your own webhooks and their deliveries |
 | `lenses` | your saved views |
 | `push` | the devices and settings of notifications |

@@ -96,6 +96,39 @@ class FakeLekto:
         self.spaces[personal_id(id)] = _personal(id)
         return id
 
+    def delete_user(self, id: str, move_to: str | None = None) -> None:
+        """Delete a user as Lekto does: inactive, `deleted_at` set, out of every space, their
+        personal space gone with its documents moved to `move_to` (default: the admin's
+        personal space), a shared space they alone edited edited by the admin, their profile
+        (the e-mail address) gone; the display name stays on the user."""
+        user = self.users[id]
+        if user.get("deleted_at"):
+            raise AssertionError(f"{user['username']} is deleted already")
+        user["active"] = False
+        user["deleted_at"] = "2026-12-11T09:00:00Z"
+        personal = self.spaces.pop(personal_id(id), None)
+        if personal is not None:
+            for document in self.documents.values():
+                if document["space_id"] == personal["id"]:
+                    document["space_id"] = move_to or personal_id(ADMIN["id"])
+        for space in self.spaces.values():
+            members = [m for m in space["members"] if m["user_id"] != id]
+            if len(members) == len(space["members"]):
+                continue
+            if not any(m["role"] == "edit" for m in members):
+                members = [
+                    *(m for m in members if m["user_id"] != ADMIN["id"]),
+                    {"user_id": ADMIN["id"], "role": "edit"},
+                ]
+            space["members"] = members
+        self.profiles.pop(id, None)
+
+    def restore_user(self, id: str) -> None:
+        """Bring a deleted user back as Lekto does: inactive, with a new, empty personal space."""
+        user = self.users[id]
+        user.pop("deleted_at")
+        self.spaces[personal_id(id)] = _personal(id)
+
     # --- routing -----------------------------------------------------------------------------
 
     def _handle(self, request: httpx2.Request) -> httpx2.Response:
@@ -147,9 +180,15 @@ class FakeLekto:
                 return self._answer(200, f"/{found[1]}", store[found[2]])
         if found := re.fullmatch(r"/users/([^/]+)/profile", path):
             return self._profile(found[1], method, body)
+        if found := re.fullmatch(r"/users/([^/]+)/(password|removal)", path):
+            return self._account(found[1], found[2])
+        if method == "DELETE" and (found := re.fullmatch(r"/users/([^/]+)", path)):
+            return self._account(found[1], "delete")
         if found := re.fullmatch(r"/(users|fields)/([^/]+)", path):
             store = self.users if found[1] == "users" else self.fields
             if method == "PATCH" and found[2] in store:
+                if store[found[2]].get("deleted_at"):
+                    return _problem(409, f"'{store[found[2]]['username']}' is deleted")
                 if "active" in body:
                     store[found[2]]["active"] = body["active"]
                 if "choices" in body:
@@ -199,12 +238,27 @@ class FakeLekto:
             del me["api_version"]
         return httpx2.Response(200, json=me)
 
+    def _account(self, user: str, what: str) -> httpx2.Response:
+        """Setting a password, what stops deleting a user (none here) and deleting them: a
+        deleted user is a conflict, as in Lekto."""
+        if user not in self.users:
+            return _problem(404, "user not found")
+        if self.users[user].get("deleted_at"):
+            return _problem(409, f"'{self.users[user]['username']}' is deleted")
+        if what == "removal":
+            return httpx2.Response(200, json={"blocking_spaces": []})
+        if what == "delete":
+            self.delete_user(user)
+        return httpx2.Response(204)
+
     def _profile(self, user: str, method: str, body: dict[str, Any]) -> httpx2.Response:
         """A user's profile: display name (on the user) and e-mail; a name another user has
         (display name or username) is a conflict, an address without a domain is invalid, as
         in Lekto."""
         if user not in self.users:
             return _problem(404, "user not found")
+        if method == "PATCH" and self.users[user].get("deleted_at"):
+            return _problem(409, f"'{self.users[user]['username']}' is deleted")
         profile = self.profiles.setdefault(user, {"email": None})
         if method == "PATCH":
             wanted = body.get("display_name")
@@ -346,7 +400,8 @@ class FakeLekto:
         raise AssertionError(path)
 
     def _user(self, user: dict[str, Any]) -> dict[str, Any]:
-        defaults = {"display_name": None, "personal_space_id": personal_id(user["id"])}
+        personal = None if user.get("deleted_at") else personal_id(user["id"])
+        defaults = {"display_name": None, "personal_space_id": personal}
         return _fit(UserOut, {"created_at": NOW} | defaults | user)
 
     # --- documents ---------------------------------------------------------------------------

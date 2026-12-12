@@ -190,7 +190,7 @@ async def _members_space(uow: UnitOfWork, user: User, id: SpaceId) -> Space:
 async def _active_user(uow: UnitOfWork, id: UserId) -> User:
     user = await uow.users.find(id)
     if user is None or not user.active:
-        # As in the user list: deactivated users are not there for others.
+        # Only an active user is chosen; a deactivated or deleted one is none to choose.
         raise NotFoundError("user", id)
     return user
 

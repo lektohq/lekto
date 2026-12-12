@@ -88,6 +88,197 @@ async def test_a_stopped_run_puts_the_users_it_woke_to_sleep_again(setup: Setup)
     assert titled(setup, "Extra 31")["uploaded_by"] == gone["id"] and gone["active"] is False
 
 
+async def test_a_run_leaves_a_user_it_made_whom_an_admin_deleted_since(setup: Setup) -> None:
+    assert await setup.migrate() == 0
+    gone = next(u for u in setup.lekto.users.values() if u["username"] == "gone")
+    setup.lekto.delete_user(gone["id"])
+    add_document(setup, 30, 4)
+    # Lekto refuses to wake the user: the run goes on, and their document fails.
+    assert await setup.run("run") == 1
+    assert gone["active"] is False
+    assert any("cannot activate gone" in message for message in setup.messages)
+    assert not any(d["title"] == "Extra 30" for d in setup.lekto.documents.values())
+
+
+async def test_a_member_lekto_refuses_to_activate_holds_up_no_document_of_another(
+    setup: Setup,
+) -> None:
+    assert await setup.migrate() == 0
+    gone = next(u for u in setup.lekto.users.values() if u["username"] == "gone")
+    johndoe = next(u for u in setup.lekto.users.values() if u["username"] == "johndoe")
+    setup.lekto.delete_user(gone["id"])
+    # johndoe's new document, which gone (made by the migration, deleted since) may change.
+    add_document(
+        setup,
+        30,
+        1,
+        permissions={"view": {"users": [], "groups": []}, "change": {"users": [4], "groups": []}},
+    )
+    # Inactive like a user the migration deactivated: check plans gone as a member.
+    assert await setup.run("check") == 0
+    assert "gone: edit" in row(setup, "check", 30)["becomes"]["members"]
+    # prepare learns it: gone is no member, and the plan goes on without them.
+    assert await setup.run("prepare") == 0
+    assert any("cannot activate gone to make them a member" in m for m in setup.messages)
+    gone_action = next(
+        a for a in setup.report("prepare")["actions"] if a["kind"] == "user" and a["name"] == "gone"
+    )
+    assert any("Lekto refuses to activate them" in note for note in gone_action["notes"])
+    names = [s["name"] for s in setup.lekto.spaces.values()]
+    assert "Geteilt: gone (bearbeiten), johndoe (bearbeiten)" not in names
+    assert gone["active"] is False and gone["deleted_at"]
+    setup.messages.clear()
+    assert await setup.run("check") == 0
+    assert row(setup, "check", 30)["becomes"]["space"] == "personal"
+    assert await setup.run("run") == 0
+    assert not any("cannot activate" in m for m in setup.messages)
+    document = titled(setup, "Extra 30")
+    assert document["uploaded_by"] == johndoe["id"]
+    assert document["space_id"] == personal_id(johndoe["id"])
+
+
+def assert_planned_into_the_personal_space(
+    line: dict[str, Any], shared: str, owner: dict[str, Any]
+) -> None:
+    """`check` shows a migrated document the plan moves: its space now, and the one planned."""
+    assert line["status"] == "differs"
+    assert [(d["what"], d["action"]) for d in line["differences"]] == [("space", "update")]
+    assert line["differences"][0]["lekto"] == shared
+    assert line["differences"][0]["plan"] == personal_id(owner["id"])
+    assert any("not an active user in Lekto: not a member" in note for note in line["notes"])
+
+
+SHARED_WITH_GONE = {"view": {"users": [], "groups": []}, "change": {"users": [4], "groups": []}}
+SHARED_WITH_BOB = {"view": {"users": [], "groups": []}, "change": {"users": [3], "groups": []}}
+
+
+async def test_a_migrated_document_moves_out_of_the_space_of_a_member_deleted_since(
+    setup: Setup,
+) -> None:
+    add_document(setup, 30, 1, permissions=SHARED_WITH_GONE)
+    assert await setup.migrate() == 0
+    johndoe = next(u for u in setup.lekto.users.values() if u["username"] == "johndoe")
+    shared = titled(setup, "Extra 30")["space_id"]
+    assert setup.lekto.spaces[shared]["name"] == "Geteilt: gone (bearbeiten), johndoe (bearbeiten)"
+    gone = next(u for u in setup.lekto.users.values() if u["username"] == "gone")
+    setup.lekto.delete_user(gone["id"])
+    add_document(setup, 31, 1, permissions=SHARED_WITH_GONE)  # a run has to wake gone for it
+    assert await setup.run("prepare") == 0
+    # The run learns that Lekto refuses to wake gone; the migrated document stays for now.
+    assert await setup.run("run") == 0
+    assert any("gone: Lekto refuses to activate them" in m for m in setup.messages)
+    assert titled(setup, "Extra 30")["space_id"] == shared
+    # From now on the plan goes without gone: check shows the move, the next run does it.
+    assert await setup.run("check") == 0
+    assert_planned_into_the_personal_space(row(setup, "check", 30), shared, johndoe)
+    assert titled(setup, "Extra 30")["space_id"] == shared  # check changes nothing
+    assert await setup.run("run") == 0
+    assert titled(setup, "Extra 30")["space_id"] == personal_id(johndoe["id"])
+    assert shared in setup.lekto.spaces  # the old space stays, without a document
+    assert not any(d["space_id"] == shared for d in setup.lekto.documents.values())
+
+
+async def test_a_migrated_document_moves_out_of_the_space_of_a_member_deactivated_in_lekto(
+    setup: Setup,
+) -> None:
+    bob = setup.lekto.add_user("bob")  # in Lekto before the migration: not the migration's own
+    add_document(setup, 30, 1, permissions=SHARED_WITH_BOB)
+    assert await setup.migrate() == 0
+    johndoe = next(u for u in setup.lekto.users.values() if u["username"] == "johndoe")
+    shared = titled(setup, "Extra 30")["space_id"]
+    assert setup.lekto.spaces[shared]["name"] == "Geteilt: bob (bearbeiten), johndoe (bearbeiten)"
+    setup.lekto.users[bob]["active"] = False  # an admin deactivates bob
+    assert await setup.run("check") == 0
+    assert_planned_into_the_personal_space(row(setup, "check", 30), shared, johndoe)
+    assert titled(setup, "Extra 30")["space_id"] == shared  # check changes nothing
+    assert await setup.run("prepare") == 0
+    assert await setup.run("run") == 0
+    assert titled(setup, "Extra 30")["space_id"] == personal_id(johndoe["id"])
+    assert shared in setup.lekto.spaces
+    assert not any(d["space_id"] == shared for d in setup.lekto.documents.values())
+
+
+async def test_a_document_a_person_moved_stays_when_its_member_is_deactivated_in_lekto(
+    setup: Setup,
+) -> None:
+    bob = setup.lekto.add_user("bob")
+    add_document(setup, 30, 1, permissions=SHARED_WITH_BOB)
+    assert await setup.migrate() == 0
+    johndoe = next(u for u in setup.lekto.users.values() if u["username"] == "johndoe")
+    document = titled(setup, "Extra 30")
+    document["space_id"] = personal_id(ADMIN["id"])  # a person filed it elsewhere
+    setup.lekto.users[bob]["active"] = False  # the plan now puts it in a personal space
+    assert await setup.run("check") == 0
+    differences = row(setup, "check", 30)["differences"]
+    assert [(d["what"], d["action"]) for d in differences] == [("space", "kept")]
+    assert differences[0]["lekto"] == personal_id(ADMIN["id"])
+    assert differences[0]["plan"] == personal_id(johndoe["id"])
+    assert await setup.run("prepare") == 0
+    assert await setup.run("run") == 0
+    assert document["space_id"] == personal_id(ADMIN["id"])
+
+
+async def test_a_member_deleted_since_is_not_known_until_a_run_has_to_wake_them(
+    setup: Setup,
+) -> None:
+    add_document(setup, 30, 1, permissions=SHARED_WITH_GONE)
+    assert await setup.migrate() == 0
+    shared = titled(setup, "Extra 30")["space_id"]
+    gone = next(u for u in setup.lekto.users.values() if u["username"] == "gone")
+    setup.lekto.delete_user(gone["id"])
+    for _ in range(2):  # no new document needs gone, so nothing wakes them
+        assert await setup.run("check") == 0
+        assert row(setup, "check", 30)["status"] == "same"
+        assert await setup.run("prepare") == 0
+        assert await setup.run("run") == 0
+        assert titled(setup, "Extra 30")["space_id"] == shared
+    assert not any("refuses" in m for m in setup.messages)
+
+
+async def test_an_uploader_lekto_refuses_to_activate_is_inactive_from_the_next_run_on(
+    setup: Setup,
+) -> None:
+    assert await setup.migrate() == 0
+    gone = next(u for u in setup.lekto.users.values() if u["username"] == "gone")
+    setup.lekto.delete_user(gone["id"])
+    add_document(setup, 30, 4)
+    assert await setup.run("check") == 0
+    assert row(setup, "check", 30)["becomes"]["uploaded_by"] == "gone"
+    assert await setup.run("prepare") == 0
+    # run learns it: gone's document fails this time, the others do not.
+    assert await setup.run("run") == 1
+    assert row(setup, "run", 30)["status"] == "failed"
+    assert any("gone: Lekto refuses to activate them" in m for m in setup.messages)
+    # From now on gone is inactive: the fallback uploads the document.
+    assert await setup.run("check") == 0
+    assert row(setup, "check", 30)["becomes"]["uploaded_by"] == "(you)"
+    assert (
+        "gone is not an active user in Lekto: the fallback uploads it"
+        in (row(setup, "check", 30)["notes"])
+    )
+    assert await setup.run("prepare") == 0
+    assert await setup.run("run") == 0
+    assert titled(setup, "Extra 30")["uploaded_by"] == ADMIN["id"]
+    assert gone["active"] is False
+
+
+async def test_a_user_restored_and_activated_since_uploads_again(setup: Setup) -> None:
+    assert await setup.migrate() == 0
+    gone = next(u for u in setup.lekto.users.values() if u["username"] == "gone")
+    setup.lekto.delete_user(gone["id"])
+    add_document(setup, 30, 4)
+    assert await setup.run("run") == 1
+    setup.lekto.restore_user(gone["id"])
+    gone["active"] = True  # an admin activates them
+    assert await setup.run("run") == 0
+    assert titled(setup, "Extra 30")["uploaded_by"] == gone["id"]
+    # Deactivated at the end of the run, as one inactive in Paperless: woken for the next.
+    assert gone["active"] is False
+    add_document(setup, 31, 4)
+    assert await setup.run("run") == 0
+    assert titled(setup, "Extra 31")["uploaded_by"] == gone["id"]
+
+
 async def test_prepare_wakes_a_user_it_deactivated_to_make_them_a_member(setup: Setup) -> None:
     assert await setup.migrate() == 0
     gone = next(u for u in setup.lekto.users.values() if u["username"] == "gone")

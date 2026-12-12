@@ -3,7 +3,7 @@
   "info": {
     "title": "Lekto DMS API",
     "description": "Lekto is a headless document management system; this API is the only way in.\n\nErrors are problem details (RFC 9457, `application/problem+json`).\n\nAuthentication: a session cookie from `POST /auth/login` (web UI; changing requests also send\nthe header `X-CSRF-Token`) or a personal API token as `Authorization: Bearer lekto_…`. Every\nendpoint needs one of them (401 without), except health, the sign-in endpoints (`POST\n/auth/login` and, below `/auth/oidc`, information, start and callback) and the answer to a task\n(`/external/tasks/{id}/result`, with the task's own token).\n\nAn API token carries rights: the read and write right of each area (`documents`,\n`master_data`, `rules`, `spaces`, `webhooks`, `lenses`, `push`, `system`), `documents:upload`,\n`documents:count` (the numbers alone), and for an admin's token the admin rights one by one\n(`admin:count_all`, `admin:documents_all`, `admin:mailboxes`, `admin:private_webhooks`,\n`admin:manage`), which count only while the user is an active admin. Each operation names the\nright it needs as `x-right` (`any`: every token; `session`: no token); without it a token gets\n403 (`token_lacks_right`). The presets `read`, `read_write` and `upload` give a token the rights\nit had as a scope (`POST /auth/tokens`).\n\nA session is needed, and a token gets 403, for the own account (profile, password, sessions,\nTOTP, API tokens, provider links) and, for admins, for creating a user with a password or the\nrole admin, resetting a user's sign-in and deleting a user. Documents and spaces the caller may\nnot see are \"not found\" (404), the same as ones that do not exist.\n\nThe same services are available to AI clients over MCP (Streamable HTTP, stateless) at\n`/api/v1/mcp`, with the same API tokens as bearer; it is not part of this OpenAPI document.\nTools are named `<area>_<verb>` (such as `documents_search` or `inbox_confirm`); each needs the\nright of its area, a tool for admins also an admin right. `tools/list` names the tools the\ncaller may use.\n",
-    "version": "0.20",
+    "version": "0.21",
     "x-lekto-version": "0.0.0.dev0"
   },
   "paths": {
@@ -2283,7 +2283,7 @@
           "users"
         ],
         "summary": "List users",
-        "description": "Admins see all users with role and state; others see the active users' id, name and personal space.",
+        "description": "Every user, deactivated and deleted ones too: id, name, state (`active`, `deleted_at`) and personal space; admins also role and creation. Offer only active users for a choice (a member, a hand-over).",
         "operationId": "list_users_api_v1_users_get",
         "responses": {
           "200": {
@@ -2485,7 +2485,7 @@
           "users"
         ],
         "summary": "A user",
-        "description": "Admins see the account with its sign-in methods; others only active users' id, name and personal space.",
+        "description": "Admins see the account with its sign-in methods; others the user's id, name, state and personal space.",
         "operationId": "get_user_api_v1_users__id__get",
         "parameters": [
           {
@@ -2598,7 +2598,7 @@
           "users"
         ],
         "summary": "Change role or state",
-        "description": "Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing a role, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration).",
+        "description": "Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing a role, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). A deleted user: 409 (`user_deleted`), restore them first.",
         "operationId": "update_user_api_v1_users__id__patch",
         "parameters": [
           {
@@ -2761,7 +2761,7 @@
           "users"
         ],
         "summary": "Delete a user",
-        "description": "Admins only. The body settles each space that stops it (`GET /users/{id}/removal`; one left open: 409 with `blocking_spaces`): the personal space's documents move into another space (`move_to`); a shared space the user alone edits goes if empty (`remove`), moves its documents and goes (`move_to`), or gets another editor (`editor`). Documents move as an admin moves them by hand. All or nothing. Removes the personal space with its rules, the user's memberships and sign-in data; the documents they uploaded stay, without uploader. It cannot be undone. Needs a session; API tokens are refused (403).",
+        "description": "Admins only. The body settles each space that stops it (`GET /users/{id}/removal`; one left open: 409 with `blocking_spaces`): the personal space's documents move into another space (`move_to`); a shared space the user alone edits goes if empty (`remove`), moves its documents and goes (`move_to`), or gets another editor (`editor`). Documents move as an admin moves them by hand. All or nothing. The user stays, deleted (`deleted_at`): inactive, their names taken, named where history names them. Removes the personal space with its rules, the user's memberships, lenses, webhooks, actions on many documents, sign-in data, push settings and profile. A deleted user: 409; `POST /users/{id}/restore` brings them back. Needs a session; API tokens are refused (403).",
         "operationId": "delete_user_api_v1_users__id__delete",
         "parameters": [
           {
@@ -3209,7 +3209,7 @@
           "users"
         ],
         "summary": "Reset a user's password",
-        "description": "Admins only. Ends all the user's sessions; API tokens stay unless `revoke_tokens`. Not for the own account (403): that is `POST /auth/password`. Needs a session; API tokens are refused (403).",
+        "description": "Admins only. Ends all the user's sessions; API tokens stay unless `revoke_tokens`. Not for the own account (403): that is `POST /auth/password`. A deleted user: 409. Needs a session; API tokens are refused (403).",
         "operationId": "reset_password_api_v1_users__id__password_post",
         "parameters": [
           {
@@ -3281,6 +3281,22 @@
                   "title": "Not Found",
                   "status": 404,
                   "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
                 }
               }
             }
@@ -3581,7 +3597,7 @@
           "users"
         ],
         "summary": "What stops deleting a user",
-        "description": "Admins only. The spaces deleting the user must settle: their personal space while it holds documents, and each shared space they alone edit. Empty: nothing stops it.",
+        "description": "Admins only. The spaces deleting the user must settle: their personal space while it holds documents, and each shared space they alone edit. Empty: nothing stops it. A deleted user: 409.",
         "operationId": "removal_api_v1_users__id__removal_get",
         "parameters": [
           {
@@ -3654,6 +3670,22 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable Content",
             "content": {
@@ -3694,6 +3726,142 @@
           },
           {
             "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/users/{id}/restore": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Restore a deleted user",
+        "description": "Admins only. The user comes back deactivated, with the role `user` (also a deleted admin), a new, empty personal space and nothing else: no password, profile, spaces, lenses or webhooks; activate them and give a role with `PATCH /users/{id}`. Not deleted: 409 (`user_not_deleted`). Needs a session; API tokens are refused (403).",
+        "operationId": "restore_user_api_v1_users__id__restore_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "session",
+        "security": [
+          {
+            "session": []
           }
         ]
       }
@@ -32454,15 +32622,22 @@
             ]
           },
           "active": {
+            "type": "boolean",
+            "title": "Active",
+            "description": "False: the account is deactivated or deleted; it signs in to nothing and is offered for no choice (a member, a hand-over)."
+          },
+          "deleted_at": {
             "anyOf": [
               {
-                "type": "boolean"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Active"
+            "title": "Deleted At",
+            "description": "When an admin deleted the user (\"Jane Doe (deleted)\" where history names them); null or missing: not deleted. An admin restores them (`POST /users/{id}/restore`)."
           },
           "created_at": {
             "anyOf": [
@@ -32496,6 +32671,7 @@
         "required": [
           "id",
           "username",
+          "active",
           "has_password",
           "totp_enabled",
           "linked_accounts"
@@ -48538,6 +48714,8 @@
           "username_taken",
           "last_admin",
           "user_deletion_blocked",
+          "user_deleted",
+          "user_not_deleted",
           "display_name_taken",
           "username_of_other",
           "lenses_limit",
@@ -53521,15 +53699,22 @@
             ]
           },
           "active": {
+            "type": "boolean",
+            "title": "Active",
+            "description": "False: the account is deactivated or deleted; it signs in to nothing and is offered for no choice (a member, a hand-over)."
+          },
+          "deleted_at": {
             "anyOf": [
               {
-                "type": "boolean"
+                "type": "string",
+                "format": "date-time"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Active"
+            "title": "Deleted At",
+            "description": "When an admin deleted the user (\"Jane Doe (deleted)\" where history names them); null or missing: not deleted. An admin restores them (`POST /users/{id}/restore`)."
           },
           "created_at": {
             "anyOf": [
@@ -53547,10 +53732,11 @@
         "type": "object",
         "required": [
           "id",
-          "username"
+          "username",
+          "active"
         ],
         "title": "UserOut",
-        "description": "A user. Others than admins see only `id`, `username`, `display_name` and\n`personal_space_id`."
+        "description": "A user. Others than admins see neither `role` nor `created_at`."
       },
       "UserPatch": {
         "properties": {
@@ -55485,6 +55671,12 @@
     "last_admin": {},
     "user_deletion_blocked": {
       "spaces": "list"
+    },
+    "user_deleted": {
+      "username": "text"
+    },
+    "user_not_deleted": {
+      "username": "text"
     },
     "display_name_taken": {
       "name": "text"

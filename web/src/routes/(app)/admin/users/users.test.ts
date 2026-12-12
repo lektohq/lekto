@@ -1,10 +1,13 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatDate } from '#lib/i18n.ts';
+import { userLabel } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, masterData } from '#lib/testing/api.ts';
+import { calls, fakeApi, masterData, problem } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 
 const USERS = [
@@ -62,5 +65,190 @@ describe('the users', () => {
 		// Without a display name the username is the name.
 		await userEvent.click(within(rows[1]).getByRole('button', { name: 'john' }));
 		expect(await screen.findByRole('dialog')).toBeTruthy();
+	});
+
+	it('wrap the line below the name rather than cut the role and the date away', async () => {
+		render(Page);
+		const rows = await screen.findAllByRole('listitem');
+		const line = within(rows[0]).getByText(new RegExp(m.role_admin()));
+		expect(line.textContent).toContain(
+			m.user_created_on({ date: formatDate(USERS[0].created_at!) })
+		);
+		expect(line.className).not.toContain('truncate');
+	});
+});
+
+describe('the deleted users', () => {
+	const MUSTERMANN = {
+		id: 'u3',
+		username: 'mustermann',
+		display_name: 'Mustermann',
+		role: 'user',
+		active: false,
+		deleted_at: '2026-12-11T09:00:00Z',
+		created_at: '2026-10-02T08:00:00Z'
+	};
+
+	it('fold away apart, without an editor, and are restored after a question', async () => {
+		let restored = false;
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/users': () =>
+				restored ? [...USERS, { ...MUSTERMANN, deleted_at: null }] : [...USERS, MUSTERMANN],
+			'POST /api/v1/users/u3/restore': () => {
+				restored = true;
+				return { ...MUSTERMANN, deleted_at: null };
+			}
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		const fold = await screen.findByRole('button', {
+			name: new RegExp(m.users_deleted_count({ count: '1' }))
+		});
+		// Closed at first: only the users that are kept.
+		expect(screen.getAllByRole('listitem')).toHaveLength(2);
+		await userEvent.click(fold);
+		const rows = screen.getAllByRole('listitem');
+		expect(rows).toHaveLength(3);
+		// "Gelöscht" is a state, quiet as "Deaktiviert".
+		expect(within(rows[2]).getByText(m.user_deleted_badge()).className).toBe(
+			within(rows[1]).getByText(m.user_inactive()).className
+		);
+		expect(within(rows[2]).queryByRole('button', { name: 'Mustermann' })).toBeNull();
+
+		await userEvent.click(
+			within(rows[2]).getByRole('button', { name: m.user_restore_named({ name: 'Mustermann' }) })
+		);
+		const dialog = await screen.findByRole('alertdialog');
+		// What comes back, and below it what is to be done then.
+		expect(dialog.textContent).toContain(m.user_restore_confirm({ name: 'Mustermann' }));
+		expect(dialog.textContent).toContain(m.user_restore_next());
+		await userEvent.click(within(dialog).getByRole('button', { name: m.user_restore() }));
+		expect(calls(api)).toContain('POST /api/v1/users/u3/restore');
+		// Back among the kept users, deactivated, and the fold is gone.
+		expect(await screen.findByRole('button', { name: 'Mustermann' })).toBeTruthy();
+		expect(
+			screen.queryByRole('button', { name: new RegExp(m.users_deleted_count({ count: '1' })) })
+		).toBeNull();
+	});
+
+	it('stand the last deleted first, each by their name without the mark of the deleted', async () => {
+		const johndoe = {
+			id: 'u4',
+			username: 'johndoe',
+			display_name: null,
+			role: 'admin',
+			active: false,
+			deleted_at: '2026-11-02T08:00:00Z',
+			created_at: '2026-10-03T08:00:00Z'
+		};
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ ...masterData(), 'GET /api/v1/users': () => [...USERS, johndoe, MUSTERMANN] })
+		);
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.users_deleted_count({ count: '2' })) })
+		);
+		const rows = screen.getAllByRole('listitem').slice(2);
+		expect(
+			rows.map((row) => within(row).getAllByRole('button').at(-1)?.getAttribute('aria-label'))
+		).toEqual([
+			m.user_restore_named({ name: 'Mustermann' }),
+			m.user_restore_named({ name: 'johndoe' })
+		]);
+		// The badge says it: the name stands without "(gelöscht)".
+		expect(within(rows[0]).getByText('Mustermann')).toBeTruthy();
+		expect(within(rows[1]).getByText('johndoe')).toBeTruthy();
+		expect(rows[0].textContent).not.toContain(userLabel(MUSTERMANN));
+	});
+
+	it('leave the room on a phone to the name, the role and the date', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ ...masterData(), 'GET /api/v1/users': () => [...USERS, MUSTERMANN] })
+		);
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.users_deleted_count({ count: '1' })) })
+		);
+		const row = screen.getAllByRole('listitem')[2];
+		// The restore button is small and keeps its size; on a phone its word is for a screen reader
+		// and the icon alone is a finger wide.
+		const restore = within(row).getByRole('button', {
+			name: m.user_restore_named({ name: 'Mustermann' })
+		});
+		expect(restore.className).toContain('h-8');
+		expect(restore.className).toContain('max-sm:w-11');
+		expect(restore.className).toContain('shrink-0');
+		expect(within(restore).getByText(m.user_restore()).className).toContain('max-sm:sr-only');
+		// The line below the name wraps rather than cuts the role and the date away.
+		const line = within(row).getByText(new RegExp(m.role_user()));
+		expect(line.textContent).toContain(
+			m.user_deleted_on({ date: formatDate(MUSTERMANN.deleted_at) })
+		);
+		expect(line.className).not.toContain('truncate');
+	});
+
+	it('are read anew when one was restored meanwhile, and the dialog says so', async () => {
+		const failed = vi.spyOn(toast, 'error');
+		let restoredElsewhere = false;
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/users': () =>
+				restoredElsewhere
+					? [...USERS, { ...MUSTERMANN, deleted_at: null }]
+					: [...USERS, MUSTERMANN],
+			'POST /api/v1/users/u3/restore': () => {
+				restoredElsewhere = true;
+				return problem(409, { code: 'user_not_deleted', params: { username: 'mustermann' } });
+			}
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.users_deleted_count({ count: '1' })) })
+		);
+		await userEvent.click(
+			screen.getByRole('button', { name: m.user_restore_named({ name: 'Mustermann' }) })
+		);
+		const dialog = await screen.findByRole('alertdialog');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.user_restore() }));
+		// The list is read anew: Mustermann stands among the kept users, the dialog is closed.
+		expect(await screen.findByRole('button', { name: 'Mustermann' })).toBeTruthy();
+		expect(calls(api).filter((call) => call === 'GET /api/v1/users')).toHaveLength(2);
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Mustermann' }))
+		);
+		expect(failed).toHaveBeenCalledWith(m.reason_user_not_deleted({ username: 'mustermann' }));
+	});
+
+	it('hand the focus to the name of the one restored, their row being gone', async () => {
+		let restored = false;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/users': () =>
+					restored ? [...USERS, { ...MUSTERMANN, deleted_at: null }] : [...USERS, MUSTERMANN],
+				'POST /api/v1/users/u3/restore': () => {
+					restored = true;
+					return { ...MUSTERMANN, deleted_at: null };
+				}
+			})
+		);
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.users_deleted_count({ count: '1' })) })
+		);
+		await userEvent.click(
+			screen.getByRole('button', { name: m.user_restore_named({ name: 'Mustermann' }) })
+		);
+		const dialog = await screen.findByRole('alertdialog');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.user_restore() }));
+		const name = await screen.findByRole('button', { name: 'Mustermann' });
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await waitFor(() => expect(document.activeElement).toBe(name));
 	});
 });

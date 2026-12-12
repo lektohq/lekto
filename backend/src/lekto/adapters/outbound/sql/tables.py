@@ -70,6 +70,8 @@ users = Table(
     Column("role", Text, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
     Column("active", Boolean, nullable=False, server_default=true()),
+    # When an admin deleted the user (`User.deleted_at`); null while not. Users are never removed.
+    Column("deleted_at", UtcDateTime, nullable=True),
     Column("version", Integer, nullable=False),
     # How others see the user; unique regardless of case, also against the aliases of others
     # (checked by the service).
@@ -285,7 +287,8 @@ contact_identifiers = Table(
     Column("value", Text, primary_key=True),
     Column("source", Text, nullable=False),
     Column("topic_id", Uuid, ForeignKey("tags.id"), nullable=True),
-    # The user a customer, contract or personnel number belongs to, if one does; it goes with them.
+    # The user a customer, contract or personnel number belongs to, if one does; deleting the user
+    # removes it (`ContactRepository.remove_identifiers_of`).
     Column("user_id", Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=True),
     # A learned one: the ids of the spaces it was learned in (a JSON list; null: none).
     Column("learned_in", json_type(), nullable=True),
@@ -332,7 +335,7 @@ documents = Table(
     "documents",
     metadata,
     Column("id", Uuid, primary_key=True),
-    # Who uploaded it (`Document.uploaded_by`): information only; cleared with their account.
+    # Who uploaded it (`Document.uploaded_by`): information only; it stays when they are deleted.
     Column(
         "uploaded_by", Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     ),
@@ -379,7 +382,7 @@ documents = Table(
     # When processing last made it new for the inbox (see `Document.new_at`); no index.
     Column("new_at", UtcDateTime, nullable=True),
     # Since when and why it lies in the trash (`Document.trash`); all four null while it is in
-    # use. `trashed_by` has no key: removing a user clears it (`SqlUserRepository.remove`).
+    # use. `trashed_by` has no key; deleting a user keeps them (`users.deleted_at`).
     Column("trashed_at", UtcDateTime, nullable=True, index=True),
     Column("trashed_by", Uuid, nullable=True),
     Column("trash_reason", Text, nullable=True),
@@ -582,7 +585,7 @@ field_verdicts = Table(
 # --- the inbox (`domain.inbox`): rows go with their document ------------------------------------
 
 # When a user saw a document last; it is new for them again once it became new after
-# (`documents.new_at`). The rows also go with their user.
+# (`documents.new_at`). Deleting a user removes theirs (`InboxRepository.remove_for_user`).
 inbox_seen = Table(
     "inbox_seen",
     metadata,
@@ -800,7 +803,7 @@ event_retries = Table(
     Column("retry_at", UtcDateTime, nullable=True, index=True),
 )
 
-# --- identity: rows go with their user (ON DELETE CASCADE) ---------------------------------------
+# --- identity: rows of a user; deleting the user removes them (`UserService.delete_user`) ---------
 
 credentials = Table(
     "credentials",
@@ -939,7 +942,7 @@ login_failures = Table(
     Column("blocked_until", UtcDateTime, nullable=True),
 )
 
-# --- webhooks: rows go with their owner (ON DELETE CASCADE) ---------------------------------------
+# --- webhooks: rows of their owner; deleting the owner removes them (`UserService.delete_user`) ---
 
 webhooks = Table(
     "webhooks",

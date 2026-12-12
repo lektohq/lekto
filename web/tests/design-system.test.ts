@@ -17,6 +17,7 @@ import de from '../messages/de.json';
 import en from '../messages/en.json';
 import index from '../COMPONENTS.md?raw';
 import design from '../DESIGN.md?raw';
+import { buttonVariants } from '../src/lib/components/ui/button/button.svelte';
 
 const sources = import.meta.glob<string>('/src/**/*.svelte', {
 	query: '?raw',
@@ -1563,6 +1564,74 @@ describe('the design system (web/DESIGN.md)', () => {
 				);
 			})
 		).toEqual([]);
+	});
+
+	it('shows only the icon of an sm button on a phone through its size, never by hand', () => {
+		// DESIGN.md, "Buttons": an `sm` button whose word is for a screen reader on a phone
+		// (`max-sm:sr-only`) is `sm-phone-icon`, which makes it 44 px wide there; an `sm` button
+		// with that word, or narrowed by its own class (`max-sm:w-11`, `max-sm:px-0`, also through a
+		// class constant), is refused.
+		const narrowed = /(?<![\w-])max-sm:(?:w-11|px-0)(?![\w-])/;
+		expect(
+			offenders((source, path) => {
+				if (path.includes('/components/ui/')) return null;
+				for (const match of source.matchAll(/<Button\b/g)) {
+					const tag = tags(source.slice(match.index), 'Button')[0];
+					if (!/\ssize="sm"/.test(tag)) continue;
+					const named = /\sclass=\{(?:cn\()?(\w+)/.exec(tag)?.[1];
+					const constant =
+						named && new RegExp(`(?:const|@const) ${named} =([^;}]*)`).exec(source)?.[1];
+					const own_class = /\sclass=(?:"[^"]*"|\{[^}]*\})/.exec(tag)?.[0] ?? '';
+					const after = match.index + tag.length;
+					const body = tag.endsWith('/>')
+						? ''
+						: source.slice(after, source.indexOf('</Button>', after));
+					if (
+						narrowed.test(own_class) ||
+						narrowed.test(constant ?? '') ||
+						/(?<![\w-])max-sm:sr-only(?![\w-])/.test(body)
+					)
+						return tag;
+				}
+				return null;
+			})
+		).toEqual([]);
+	});
+
+	it('shows every size of a button in the style guide and has a caller for it', () => {
+		// DESIGN.md, "Living style guide": each size of `Button` stands on `/dev/components` and is
+		// used somewhere else; the sizes are read from `buttonVariants`.
+		const guide = sources['/src/routes/(app)/dev/components/+page.svelte'];
+		const sizeOf = (tag: string) => /\ssize="([\w-]+)"/.exec(tag)?.[1];
+		const shown = (name: string) => tags(guide, name).map(sizeOf);
+		const others = Object.entries(sources).filter(
+			([path]) =>
+				path !== '/src/routes/(app)/dev/components/+page.svelte' &&
+				!path.startsWith('/src/lib/components/ui/button/')
+		);
+		// A caller names the size on a `Button`, or computes it there and holds its name as a literal.
+		const computed = (tag: string) => /\ssize=\{|\s\{size\}/.test(tag);
+		const used = (size: string) =>
+			others.some(([path, source]) => {
+				if (size === 'icon' || size === 'icon-sm')
+					return path.endsWith('/components/IconButton.svelte');
+				const buttons = tags(source, 'Button');
+				if (size === 'default') return buttons.some((tag) => !sizeOf(tag) && !computed(tag));
+				return (
+					buttons.some((tag) => sizeOf(tag) === size) ||
+					(buttons.some(computed) && (source.includes(`'${size}'`) || source.includes(`"${size}"`)))
+				);
+			});
+		const sizes = Object.keys(buttonVariants.variants.size);
+		expect(sizes).toContain('stack');
+		const unshown = sizes.filter((size) => {
+			if (size === 'default') return !shown('Button').includes(undefined);
+			if (size === 'icon') return !shown('IconButton').includes(undefined);
+			if (size === 'icon-sm') return !shown('IconButton').includes('sm');
+			return !shown('Button').includes(size);
+		});
+		expect(unshown).toEqual([]);
+		expect(sizes.filter((size) => !used(size))).toEqual([]);
 	});
 
 	it('names every table, for the region it is while it scrolls sideways', () => {

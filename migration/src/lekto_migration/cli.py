@@ -36,7 +36,18 @@ from lekto_migration.masterdata import (
 )
 from lekto_migration.migrate import Run
 from lekto_migration.paperless import Paperless, PaperlessError, Snapshot
-from lekto_migration.session import Ask, Loaded, MigrationError, Progress, bound, load, read
+from lekto_migration.session import (
+    DELETED,
+    REFUSED,
+    Ask,
+    Loaded,
+    MigrationError,
+    Progress,
+    bound,
+    load,
+    read,
+    replan,
+)
 from lekto_migration.state import DOCUMENT_DONE, State, StateError
 from lekto_migration.survey import Changes, draft, merge
 
@@ -383,6 +394,16 @@ async def _prepare(
         status = "new" if action.status == CREATED else "updated"
         state.put_object(action.kind, action.name, action.name, id, status, action.notes)
 
+    def refuse(ids: frozenset[str]) -> Sequence[Action]:
+        """Users Lekto refuses to activate: inactive from now on, and the plan without them."""
+        for id in sorted(ids - loaded.refused):
+            user = loaded.directory.by_id("user", id)
+            name = str(user["username"]) if user is not None else id
+            state.put_object(REFUSED, id, name, id, "refused", [DELETED])
+            progress(f"  {name}: {DELETED}")
+        loaded.refused |= ids
+        return replan(loaded)
+
     await prepare(
         loaded.actions,
         target,
@@ -390,11 +411,13 @@ async def _prepare(
         ours=frozenset(loaded.ours),
         record=record,
         progress=progress,
+        replan=refuse,
     )
     report["actions"] = reports.actions(loaded.actions)
     _write(config, "prepare", report)
     failed = [a for a in loaded.actions if a.status == FAILED]
-    progress(f"prepare: {len(pending) - len(failed)} done, {len(failed)} failed")
+    done = [a for a in loaded.actions if a.status in (CREATED, UPDATED)]
+    progress(f"prepare: {len(done)} done, {len(failed)} failed")
     return 1 if failed else 0
 
 

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, delete, update
+from sqlalchemy import Row, delete
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
@@ -20,14 +20,6 @@ class SqlUserRepository(SqlRepository[UserId, User], UserRepository):
     kind = "user"
     table = t.users
 
-    async def remove(self, id: UserId) -> None:
-        # `documents.trashed_by` has no key: the documents they put in the trash forget them.
-        documents = t.documents
-        await self._tx.write(
-            update(documents).where(documents.c.trashed_by == id).values(trashed_by=None)
-        )
-        await super().remove(id)
-
     async def find_by_username(self, username: str) -> User | None:
         found = await self._load(t.users.c.username_key == name_key(username))
         return found[0] if found else None
@@ -40,6 +32,7 @@ class SqlUserRepository(SqlRepository[UserId, User], UserRepository):
             "role": entity.role.value,
             "created_at": entity.created_at,
             "active": entity.active,
+            "deleted_at": entity.deleted_at,
             "version": entity.version,
             "display_name": entity.display_name,
             "display_name_key": None
@@ -55,6 +48,7 @@ class SqlUserRepository(SqlRepository[UserId, User], UserRepository):
             role=Role(row.role),
             created_at=row.created_at,
             active=row.active,
+            deleted_at=row.deleted_at,
             display_name=row.display_name,
             character_keys=row.character_keys,
             version=row.version,
@@ -130,6 +124,11 @@ class SqlProfileRepository(SqlRepository[UserId, Profile], ProfileRepository):
                 for item in entity.declined
             ],
         )
+
+    async def remove(self, id: UserId) -> None:
+        """The aliases and identifiers hang on the user, not on the profile: deleted first."""
+        await self._delete_children([id])
+        await super().remove(id)
 
     async def _delete_children(self, ids: list[UUID]) -> None:
         for table in (t.user_aliases, t.user_identifiers, t.user_declined_identifiers):

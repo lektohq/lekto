@@ -2,9 +2,14 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
+from collections.abc import Awaitable, Callable
+from dataclasses import replace
+from datetime import timedelta
+
 import pytest
 
-from lekto.adapters.outbound.sql.tables import metadata
+from lekto.adapters.outbound.memory.crypto import FakePasswordHasher
+from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.errors import (
     AuthenticationError,
     ConflictError,
@@ -13,11 +18,17 @@ from lekto.core.domain.errors import (
     SecondFactorRequiredError,
     ValidationError,
 )
+from lekto.core.domain.folder_rules import FolderRuleChanges
+from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identity import ExternalIdentity, TokenScope, hash_token
-from lekto.core.domain.ids import IntakeFolderId, MailboxId, UserId, new_id
+from lekto.core.domain.ids import DocumentId, IntakeFolderId, MailboxId, UserId, new_id
 from lekto.core.domain.intake import Fallback
-from lekto.core.domain.intake_folders import IntakeFolderChanges
-from lekto.core.domain.mail import MailboxChanges
+from lekto.core.domain.intake_folders import IntakeFolder, IntakeFolderChanges
+from lekto.core.domain.mail import Mailbox, MailboxChanges
+from lekto.core.domain.mail_rules import MailRuleChanges
+from lekto.core.domain.master_data import Contact
+from lekto.core.domain.profiles import Profile
+from lekto.core.domain.push import PushKind, PushPreferences
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
@@ -29,10 +40,13 @@ from lekto.core.domain.users import (
     Settlement,
     UserDeletionBlockedError,
 )
+from lekto.core.ports.repository import DocumentFilter
+from lekto.core.services.profiles import ProfileChanges, ProfileService
 from lekto.core.services.users import UserService
 from tests import builders
 from tests.builders import NOW, PASSWORD, incoming
 from tests.contracts.push import a_device
+from tests.contracts.rules import application, space_rule
 from tests.mails import LOGIN
 from tests.unit.services.support import World
 
@@ -117,6 +131,7 @@ async def test_only_admins_manage_accounts(world: World) -> None:
         world.users.disable_totp(Actor(user.id), other.id),
         world.users.unlink_external_identities(Actor(user.id), other.id),
         world.users.delete_user(Actor(user.id), other.id),
+        world.users.restore(Actor(user.id), other.id),
         world.users.account(Actor(user.id), other.id),
     ]
     for call in calls:
@@ -124,21 +139,29 @@ async def test_only_admins_manage_accounts(world: World) -> None:
             await call
 
 
-async def test_users_see_active_users_and_admins_all(world: World) -> None:
+async def test_everyone_sees_every_user_and_admins_more(world: World) -> None:
+    """Deactivated and deleted users too, with their state, so that history names them; only
+    admins see role and creation."""
     admin = await world.account("root", Role.ADMIN)
     alice, bob = await world.account("alice"), await world.account("Bob")
+    carol = await world.account("carol")
     await world.users.update(Actor(admin.id), bob.id, active=False)
+    await world.users.delete_user(Actor(admin.id), carol.id)
     seen = await world.users.list_users(Actor(alice.id))
-    assert [u.username for u in seen] == ["alice", "root"]
-    # Others see names alone, admins also role, state and creation.
-    assert {(u.role, u.active, u.created_at) for u in seen} == {(None, None, None)}
+    assert [(u.username, u.active, u.deleted_at) for u in seen] == [
+        ("alice", True, None),
+        ("Bob", False, None),
+        ("carol", False, NOW),
+        ("root", True, None),
+    ]
+    assert {(u.role, u.created_at) for u in seen} == {(None, None)}
     every = await world.users.list_users(Actor(admin.id))
-    assert [u.username for u in every] == ["alice", "Bob", "root"]
-    assert [u.active for u in every] == [True, False, True]
+    assert [u.role for u in every] == [Role.USER, Role.USER, Role.USER, Role.ADMIN]
     assert (await world.users.get(Actor(alice.id), admin.id)).role is None
+    assert (await world.users.get(Actor(alice.id), bob.id)).active is False
+    assert (await world.users.get(Actor(alice.id), carol.id)).deleted_at == NOW
     with pytest.raises(NotFoundError):
-        await world.users.get(Actor(alice.id), bob.id)
-    assert (await world.users.get(Actor(admin.id), bob.id)).active is False
+        await world.users.get(Actor(alice.id), UserId(new_id()))
 
 
 async def test_the_last_active_admin_stays(world: World) -> None:
@@ -227,6 +250,36 @@ async def test_password_reset_by_an_admin(world: World) -> None:
         await world.users.reset_password(Actor(admin.id), user.id, "short")
 
 
+class DeletingHasher(FakePasswordHasher):
+    """Runs `meanwhile` while a password is being hashed."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.meanwhile: Callable[[], Awaitable[None]] | None = None
+
+    async def hash(self, password: str) -> str:
+        if self.meanwhile is not None:
+            action, self.meanwhile = self.meanwhile, None
+            await action()
+        return await super().hash(password)
+
+
+async def test_a_user_deleted_while_their_password_is_reset_gets_none(world: World) -> None:
+    admin, other = await world.account("root", Role.ADMIN), await world.account("boss", Role.ADMIN)
+    alice = await world.account("alice")
+    hasher = DeletingHasher()
+    users = UserService(world.uow, world.clock, hasher)
+
+    async def meanwhile() -> None:
+        await world.users.delete_user(Actor(other.id), alice.id)
+
+    hasher.meanwhile = meanwhile
+    with pytest.raises(ConflictError, match="restore the user first"):
+        await users.reset_password(Actor(admin.id), alice.id, NEW_PASSWORD)
+    async with world.uow() as uow:
+        assert await uow.credentials.find(alice.id) is None
+
+
 async def test_admins_turn_totp_off(world: World) -> None:
     admin = await world.account("root", Role.ADMIN)
     user = await world.account("alice")
@@ -262,23 +315,45 @@ async def test_deleting_a_user_without_documents(world: World) -> None:
     shared = await world.spaces.create(Actor(friend.id), "Shared")
     await world.spaces.set_member(Actor(friend.id), shared.id, user.id, SpaceRole.READ)
     await world.auth.create_api_token(Actor(user.id), "cli", TokenScope.READ)
-    [device] = (await world.auth.login("alice", PASSWORD)).devices
+    signed_in = await world.auth.login("alice", PASSWORD)
+    [device] = signed_in.devices
+    number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=user.id)
+    employer = Contact.create(name="Employer", now=NOW, identifiers=[number])
+    rule = space_rule(friend, shared.id)
+    applied = application(rule, user)
     async with world.uow() as uow:
         uploaded = builders.processed(user, shared)
         await uow.documents.add(uploaded)
+        await uow.profiles.add(replace(Profile.empty(user.id), aliases=["Ali"]))
+        await uow.contacts.add(employer)
+        await uow.push_devices.add(a_device(user.id))
+        await uow.external_identities.add(
+            ExternalIdentity.link(issuer="https://idp", subject="s", user_id=user.id, now=NOW)
+        )
+        await uow.rules.add(rule)
+        await uow.rule_applications.add(applied)
         await uow.commit()
+    world.clock.advance(timedelta(hours=1))
 
     await world.users.delete_user(Actor(admin.id), user.id)
 
     async with world.uow() as uow:
-        assert await uow.users.find(user.id) is None
+        deleted = await uow.users.get(user.id)
+        assert (deleted.active, deleted.deleted_at) == (False, NOW + timedelta(hours=1))
+        assert deleted.username == "alice"
         assert await uow.spaces.find(personal.id) is None
         assert (await uow.spaces.get(own.id)).members == {friend.id: SpaceRole.EDIT}
         assert (await uow.spaces.get(shared.id)).members == {friend.id: SpaceRole.EDIT}
-        assert (await uow.documents.get(uploaded.id)).uploaded_by is None
+        assert (await uow.documents.get(uploaded.id)).uploaded_by == user.id  # history names her
         assert await uow.credentials.find(user.id) is None
         assert await uow.api_tokens.list_for(user.id) == []
         assert await uow.known_devices.find_by_token(hash_token(device)) is None
+        assert await uow.sessions.find_by_token(hash_token(signed_in.token)) is None
+        assert await uow.push_devices.list_for(user.id) == []
+        assert await uow.external_identities.list_for(user.id) == []
+        assert await uow.rule_applications.find(applied.id) is None
+        assert await uow.profiles.find(user.id) is None
+        assert (await uow.contacts.get(employer.id)).identifiers == []
     with pytest.raises(AuthenticationError):
         await world.auth.login("alice", PASSWORD)
     with pytest.raises(NotFoundError):
@@ -338,22 +413,238 @@ async def test_a_person_a_fallback_takes_everything_for_leaves_it_with_the_reaso
     assert (chosen.fallback_reason, chosen_mailbox.fallback_reason) == (None, None)
 
 
-def test_each_row_that_keeps_a_user_is_one_deleting_them_clears() -> None:
-    """The rows that keep a user from being removed (a foreign key without ON DELETE) are those
-    `delete_user` clears first: the personal space, the memberships, the fallbacks of mailboxes
-    and folders. A new one fails here until the deletion clears it, with a test above."""
-    keeping = {
-        (table.name, key.parent.name)
-        for table in metadata.sorted_tables
-        for key in table.foreign_keys
-        if key.column.table.name == "users" and key.ondelete is None
-    }
-    assert keeping == {
-        ("spaces", "personal_of"),
-        ("space_members", "user_id"),
-        ("mailboxes", "fallback_user_id"),
-        ("intake_folders", "fallback_user_id"),
-    }
+async def test_deleting_a_user_removes_their_push_settings(world: World) -> None:
+    """They do not come back with a restored user."""
+    admin = await world.account("root", Role.ADMIN)
+    alice = await world.account("alice")
+    async with world.uow() as uow:
+        await uow.push_preferences.save(
+            PushPreferences(id=alice.id, kinds=frozenset({PushKind.JOB_FAILED}), titles=False)
+        )
+        await uow.commit()
+    await world.users.delete_user(Actor(admin.id), alice.id)
+    async with world.uow() as uow:
+        assert await uow.push_preferences.find(alice.id) is None
+    await world.users.restore(Actor(admin.id), alice.id)
+    await world.users.update(Actor(admin.id), alice.id, active=True)
+    async with world.uow() as uow:
+        assert await uow.push_preferences.find(alice.id) is None
+
+
+async def test_deleting_a_user_removes_their_actions_on_many_documents(world: World) -> None:
+    """One still queued does not run on for a restored user."""
+    admin = await world.account("root", Role.ADMIN)
+    alice = await world.account("alice")
+    operation = BulkOperation.create(
+        user_id=alice.id,
+        action=BulkAction(kind=BulkKind.DELETE),
+        documents=(DocumentId(new_id()),),
+        now=NOW,
+    )
+    async with world.uow() as uow:
+        await uow.bulk_operations.add(operation)
+        await uow.commit()
+    await world.users.delete_user(Actor(admin.id), alice.id)
+    async with world.uow() as uow:
+        assert await uow.bulk_operations.find(operation.id) is None
+
+
+async def test_a_deleted_user_keeps_their_names_and_changes_nothing(world: World) -> None:
+    """Their username and display name stay taken; role, state, password, profile and another
+    deletion wait until an admin restores them (409)."""
+    admin = await world.account("root", Role.ADMIN)
+    alice = await world.account("alice")
+    profiles = ProfileService(world.uow, world.clock)
+    await profiles.update(Actor(alice.id), alice.id, ProfileChanges(display_name="Jane Doe"))
+    await world.users.delete_user(Actor(admin.id), alice.id)
+    as_admin = Actor(admin.id)
+
+    for username, display_name in (("alice", None), ("jane", "Jane Doe"), ("Jane Doe", None)):
+        with pytest.raises(ConflictError):
+            await world.users.create_user(as_admin, username, Role.USER, display_name=display_name)
+    refused = [
+        world.users.update(as_admin, alice.id, active=True),
+        world.users.update(as_admin, alice.id, role=Role.ADMIN),
+        world.users.reset_password(as_admin, alice.id, NEW_PASSWORD),
+        world.users.removal(as_admin, alice.id),
+        world.users.delete_user(as_admin, alice.id),
+        profiles.update(as_admin, alice.id, ProfileChanges(aliases=["Ali"])),
+    ]
+    for call in refused:
+        with pytest.raises(ConflictError, match="restore the user first"):
+            await call
+    assert (await world.users.get(as_admin, alice.id)).label == "Jane Doe"
+
+
+# The error each case ends in; {user} and {space} stand for the deleted user and their old space.
+REFUSALS: dict[str, tuple[type[Exception], str]] = {
+    "member": (NotFoundError, "user {user} not found"),
+    "hand_over_to_the_old_space": (NotFoundError, "space {space} not found"),
+    "new_editor": (NotFoundError, "user {user} not found"),
+    "mailbox_fallback": (ValidationError, "fallback_user_id: no such active user"),
+    "folder_fallback": (ValidationError, "fallback_user_id: no such active user"),
+    "mail_rule_for": (ValidationError, "user_id: no such active user"),
+    "folder_rule_for": (ValidationError, "user_id: no such active user"),
+    "contact_identifier": (NotFoundError, "user {user} not found"),
+    "uploaded_by": (NotFoundError, "user {user} not found"),
+}
+CHOICES = list(REFUSALS)
+
+
+@pytest.mark.parametrize("choice", CHOICES)
+async def test_a_deleted_user_is_no_choice(world: World, choice: str) -> None:
+    """Nothing chooses a deleted user anew: a membership, a hand-over into their old personal
+    space (which is gone), the new editor of a space, a fallback, a channel rule for them, a
+    contact's identifier or an upload on their behalf."""
+    admin = await world.account("root", Role.ADMIN)
+    gone = await world.account("gone")
+    personal = await world.personal_space(gone)
+    await world.users.delete_user(Actor(admin.id), gone.id)
+    as_admin = Actor(admin.id)
+    world.folder_files.make_folder("/inbox")
+
+    async def mailbox(changes: MailboxChanges | None = None) -> Mailbox:
+        return await world.mailboxes.create(
+            as_admin,
+            name="Household",
+            host=LOGIN.host,
+            port=LOGIN.port,
+            security=LOGIN.security,
+            username=LOGIN.username,
+            password=LOGIN.password,
+            changes=changes,
+        )
+
+    async def folder(changes: IntakeFolderChanges | None = None) -> IntakeFolder:
+        return await world.intake_folders.create(
+            as_admin, name="Scanner", path="/inbox", changes=changes
+        )
+
+    call: Awaitable[object]
+    match choice:
+        case "member":
+            space = await world.spaces.create(as_admin, "Household")
+            call = world.spaces.set_member(as_admin, space.id, gone.id, SpaceRole.READ)
+        case "hand_over_to_the_old_space":
+            document = builders.processed(admin, await world.personal_space(admin))
+            async with world.uow() as uow:
+                await uow.documents.add(document)
+                await uow.commit()
+            call = world.documents.move(as_admin, document.id, personal.id)
+        case "new_editor":
+            leaving = await world.account("leaving")
+            archive = await world.spaces.create(Actor(leaving.id), "Archive")
+            async with world.uow() as uow:
+                await uow.documents.add(builders.processed(leaving, archive))
+                await uow.commit()
+            call = world.users.delete_user(
+                as_admin,
+                leaving.id,
+                {archive.id: Settlement(Settle.EDITOR, editor=gone.id)},
+            )
+        case "mailbox_fallback":
+            call = mailbox(MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=gone.id))
+        case "folder_fallback":
+            call = folder(
+                IntakeFolderChanges(fallback=Fallback.EVERYTHING, fallback_user_id=gone.id)
+            )
+        case "mail_rule_for":
+            box = await mailbox()
+            call = world.mail_rules.create(
+                as_admin, box.id, MailRuleChanges(name="Strom", user_id=gone.id)
+            )
+        case "folder_rule_for":
+            scanner = await folder()
+            call = world.folder_rules.create(
+                as_admin, scanner.id, gone.id, FolderRuleChanges(name="Scan")
+            )
+        case "contact_identifier":
+            number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=gone.id)
+            call = world.master_data.create_contact(as_admin, "Employer", identifiers=[number])
+        case "uploaded_by":
+            call = world.pipeline().receive(
+                as_admin, incoming(b"%PDF-1.7 for gone"), filename="a.pdf", uploaded_by=gone.id
+            )
+        case _:
+            raise AssertionError(choice)
+
+    error, pattern = REFUSALS[choice]
+    with pytest.raises(error, match=pattern.format(user=gone.id, space=personal.id)):
+        await call
+
+
+async def test_a_restored_user_who_is_not_active_receives_no_hand_over(world: World) -> None:
+    """Restored, the user has a new personal space but is deactivated: nothing moves into it."""
+    admin = await world.account("root", Role.ADMIN)
+    alice = await world.account("alice")
+    await world.users.delete_user(Actor(admin.id), alice.id)
+    await world.users.restore(Actor(admin.id), alice.id)
+    personal = await world.personal_space(alice)
+    document = builders.processed(admin, await world.personal_space(admin))
+    async with world.uow() as uow:
+        await uow.documents.add(document)
+        await uow.commit()
+
+    with pytest.raises(NotFoundError):
+        await world.documents.move(Actor(admin.id), document.id, personal.id)
+
+    await world.users.update(Actor(admin.id), alice.id, active=True)
+    await world.documents.move(Actor(admin.id), document.id, personal.id)
+
+
+async def test_a_deactivated_user_is_no_new_editor_of_a_space(world: World) -> None:
+    admin = await world.account("root", Role.ADMIN)
+    erika, john = await world.account("erika"), await world.account("john")
+    archive = await world.spaces.create(Actor(erika.id), "Archive")
+    async with world.uow() as uow:
+        await uow.documents.add(builders.processed(erika, archive))
+        await uow.commit()
+    await world.users.update(Actor(admin.id), john.id, active=False)
+    settle = {archive.id: Settlement(Settle.EDITOR, editor=john.id)}
+
+    with pytest.raises(NotFoundError):
+        await world.users.delete_user(Actor(admin.id), erika.id, settle)
+
+    async with world.uow() as uow:
+        assert not (await uow.users.get(erika.id)).deleted
+
+
+async def test_admins_restore_a_deleted_user(world: World) -> None:
+    """Back deactivated, with a new, empty personal space and nothing else; activated and given
+    a password as any deactivated user."""
+    admin = await world.account("root", Role.ADMIN)
+    alice = await world.account("alice")
+    old = await world.personal_space(alice)
+    with pytest.raises(ConflictError, match="'alice' is not deleted"):
+        await world.users.restore(Actor(admin.id), alice.id)
+    signed_in = await world.auth.login("alice", PASSWORD)
+    await world.users.delete_user(Actor(admin.id), alice.id)
+
+    restored = await world.users.restore(Actor(admin.id), alice.id)
+
+    assert (restored.active, restored.deleted_at) == (False, None)
+    personal = await world.personal_space(alice)
+    assert personal.id != old.id
+    async with world.uow() as uow:
+        assert await uow.credentials.find(alice.id) is None
+        assert await uow.documents.count(DocumentFilter(spaces=frozenset({personal.id})), None) == 0
+    with pytest.raises(AuthenticationError):
+        await world.auth.login("alice", PASSWORD)
+    await world.users.update(Actor(admin.id), alice.id, active=True)
+    with pytest.raises(AuthenticationError):  # the session of before stays ended
+        await world.auth.authenticate_session(signed_in.token)
+    await world.users.reset_password(Actor(admin.id), alice.id, NEW_PASSWORD)
+    await world.auth.login("alice", NEW_PASSWORD)
+
+
+async def test_a_restored_admin_comes_back_as_a_user(world: World) -> None:
+    admin, other = await world.account("root", Role.ADMIN), await world.account("boss", Role.ADMIN)
+    alice = await world.account("alice")
+    for user in (other, alice):
+        await world.users.delete_user(Actor(admin.id), user.id)
+        restored = await world.users.restore(Actor(admin.id), user.id)
+        assert (restored.role, restored.active) == (Role.USER, False)
+        assert (await world.users.get(Actor(admin.id), user.id)).role is Role.USER
 
 
 async def test_spaces_that_stop_deleting_a_user_need_a_decision(world: World) -> None:
@@ -411,13 +702,13 @@ async def test_deleting_a_user_settles_their_spaces(world: World) -> None:
     )
 
     async with world.uow() as uow:
-        assert await uow.users.find(erika.id) is None
+        assert (await uow.users.get(erika.id)).deleted
         for gone in (erikas, household, empty):
             assert await uow.spaces.find(gone.id) is None
         assert (await uow.spaces.get(archive.id)).members == {john.id: SpaceRole.EDIT}
         for letter in letters:
             moved = await uow.documents.get(letter.id)
-            assert moved.space_id == johns.id and moved.uploaded_by is None
+            assert moved.space_id == johns.id and moved.uploaded_by == erika.id
             assert moved.new_at is not None  # new for john, who could not read it before
         assert (await uow.documents.get(bill.id)).space_id == target.id
         assert (await uow.documents.get(kept.id)).space_id == archive.id

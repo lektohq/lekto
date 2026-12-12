@@ -263,19 +263,22 @@ Chips and badges are pills; a pill is never a button that starts an action.
 | `destructive` | Delete, remove, revoke                                            |
 | `link`        | Text actions inside running text ("Alle anzeigen")                |
 
-| Size      | Height | Use                                                                                                    |
-| --------- | ------ | ------------------------------------------------------------------------------------------------------ |
-| `default` | 40 px  | Pages, headers, toolbars, dialog footers                                                               |
-| `sm`      | 32 px  | Rows and cards (desktop)                                                                               |
-| `lg`      | 48 px  | The sign-in page only                                                                                  |
-| `stack`   | 56 px  | Its icon over its word: the actions of a phone's selection bar of four (the pages of "PDF bearbeiten") |
-| `inline`  | text   | A button that reads as a word in a line                                                                |
+| Size            | Height | Use                                                                                                    |
+| --------------- | ------ | ------------------------------------------------------------------------------------------------------ |
+| `default`       | 40 px  | Pages, headers, toolbars, dialog footers                                                               |
+| `sm`            | 32 px  | Rows and cards (desktop)                                                                               |
+| `sm-phone-icon` | 32 px  | `sm` whose word is for a screen reader on a phone (`max-sm:sr-only`): there its icon alone, 44 px wide |
+| `lg`            | 48 px  | The sign-in page only                                                                                  |
+| `stack`         | 56 px  | Its icon over its word: the actions of a phone's selection bar of four (the pages of "PDF bearbeiten") |
+| `inline`        | text   | A button that reads as a word in a line                                                                |
 
 On the phone every button is at least 44 px tall (see [Touch targets](#touch-targets)). The
 component handles this. Pages and components do not give a `Button` or `IconButton` a height of
 their own (`h-*`, `size-*`, also through a class constant); a size from the table does it, and
 `design-system.test.ts` refuses one. A button in a row of small things (the inbox's "Als gesehen
-markieren") is `sm`.
+markieren") is `sm`; one that shows only its icon on a phone ("Als gesehen markieren",
+"Wiederherstellen" in the trash and of a deleted user) is `sm-phone-icon`, never `sm` narrowed by
+hand.
 
 **Icon buttons:** `IconButton` only. It takes a `label` (its tooltip and `aria-label`), a variant
 and a size (`default` 40 px, `sm` 32 px), optionally a shorter `hint` as tooltip. Spread a menu
@@ -523,7 +526,7 @@ with every lane mark:
 | `green`, `muted` without icon       | A recommendation ("Übernehmen empfohlen" `green`, "Verwerfen empfohlen" `muted`)           |
 | `note`                              | Neutral information with meaning ("Persönlich", scope, kind)                               |
 | `primary`, `note`, `muted`          | The source of a setting: Umgebung (it wins), Datei, Standard                               |
-| `muted`                             | Plain facts ("+3", counts, "Pausiert", read only)                                          |
+| `muted`                             | Plain facts ("+3", counts, "Pausiert", "Deaktiviert", "Gelöscht", read only)               |
 | `primary`                           | What is marked as chosen: the current version, a suggestion                                |
 | `outline`                           | A person or an owner; the space of a foreign document                                      |
 | `default`                           | The solid accent; not used on pages so far                                                 |
@@ -608,6 +611,16 @@ cards in a column. Each row has:
 **Delete, test, rotate secret, log and other actions live on the detail page or in the editor,**
 not in the row.
 
+**The deleted users** fold away below the others (`FoldedGroup`, "Gelöscht · 2", the last deleted
+first): the one folded group below a column of cards, not at the end of a card, so without its
+line (`border-t-0`), the cards inside indented as its rows are. A deleted user has no editor: their
+card stands in `bg-surface` (by class; no tone of `Card` is for it) with the name without
+"(gelöscht)" and the badge "Gelöscht" (`muted`, a state as "Deaktiviert"), below it username ·
+role · "Gelöscht am …" (wrapping, not cut), and "Wiederherstellen" (`outline`, `sm-phone-icon`,
+`RotateCcw`; on a phone the icon alone, as in the trash) as the one action of the row; a
+`ConfirmDialog` says what comes back. Restored, the user stands among the others and their name
+takes the focus (`returnTo`).
+
 **Putting in order** (`OrderList`: the lenses, a lens's card fields): rows in one card
 (`inset`, 40 px, 44 px on a phone), each with `GripVertical`, the name, what the place adds,
 and "nach oben" and "nach unten" (`ArrowUp`, `ArrowDown`, `sm`; disabled at the ends). A mouse
@@ -615,8 +628,10 @@ moves a row by dragging it; the keyboard and a finger take the arrows.
 
 **Choosing many** (the open identifiers): a list whose items are decided many at once puts a
 `ChoiceBox` at the start of each row and one in its head that chooses the page. **The chosen look**,
-in one place: a chosen row of a table is `bg-panel`; a chosen card or list row is `bg-panel` with
-`border-primary` (a border, no ring). While something is chosen, the **selection bar**
+in one place: a chosen row of a table, or of a list inside a card (rows without a border of their
+own, `divide-y`: the open identifiers and the trash on a phone), is `bg-panel`; a chosen card or
+row with a border of its own (a card of the documents, `DocumentRow`, `PageTile`) is `bg-panel`
+with `border-primary` (a border, no ring). While something is chosen, the **selection bar**
 (`SelectionBar`) names how many and what an action will leave out, then "Auswahl aufheben" (`ghost`)
 and the actions (`outline`, the primary `default` last), all `sm`. The actions are tools: each has
 its icon before its word, on a phone above it. Where a menu chooses many at once, "Auswählen"
@@ -726,6 +741,7 @@ text-muted-foreground`); `aria-expanded` and `aria-controls`. Closed at first; o
 while the page shows the same thing. The rows inside look as elsewhere in the card, indented to the
 text of the button (`pl-6`). In a filter's dialog the values without documents in the choice fold
 away so ("3 weitere Kontakte", "ohne Dokumente in dieser Auswahl"); a search finds them unfolded.
+The deleted users fold so below the list of users, without the line ("The deleted users").
 
 **The first ones of a long group** (the facts): a group of rows in a card that
 can grow to hundreds (the identifiers and numbers of a long bank statement) shows its first 20.
@@ -1259,18 +1275,20 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   ([Lenses](#lenses)), with how many lie there as the lenses show theirs, in the chips too; none at
   nought. No button in the head: it is full enough.
 - **The page** (`/documents/trash`): the way back to the documents, the title, a subtitle with the
-  count and how long the trash keeps a document. A `ui/table` on a desktop (Dokument with contact
-  · type below, "Kein Kontakt" as on the cards, Space, Gelöscht with the reason and the time below,
-  Endgültig weg with "in 30 Tagen" below, and "Wiederherstellen" `outline` `sm` at the end; the
-  other columns narrow, so the document has room), rows on a phone; "Mehr laden" below. The title
-  is the link of a list (`DocumentLink`, no eye): a click shows the document in the Beam, a double
-  click or a long press opens it. "Auswählen" (`ListChecks`, `aria-pressed`) turns on the
-  selection mode: a `ChoiceBox` before each row and the `SelectionBar` with an X, the
-  `SelectionChooser` as in the documents list ("Diese Seite auswählen", "Keine auswählen",
-  "Auswahl beenden"), the count, the hint while none is chosen, then "Endgültig löschen"
-  (`outline`, destructive text, admins only) and "Wiederherstellen" (`default`, last; it works
-  once a chosen document may be restored, the API skips the others). "Endgültig löschen" asks.
-  A reader, who may neither, is offered no "Auswählen".
+  count and how long the trash keeps a document. A `ui/table` on a desktop (Dokument with contact ·
+  type below, "Kein Kontakt" as on the cards, Space, Gelöscht with the reason and the time below,
+  Endgültig weg with "in 30 Tagen" below, and "Wiederherstellen" `outline` `sm-phone-icon` at the
+  end; the other columns narrow, so the document has room), rows on a phone; "Mehr laden" below. The
+  title with the lines below it is the link of a list (`DocumentLink`, no eye, named by the title;
+  at least 40 px tall on a desktop), as a row or a card of the documents is: a click shows the
+  document in the Beam, a double click or a long press opens it. "Auswählen" (`ListChecks`,
+  `aria-pressed`) turns on the selection mode: a `ChoiceBox` before each row and the `SelectionBar`
+  with an X, the `SelectionChooser` as in the documents list ("Diese Seite auswählen", "Keine
+  auswählen", "Auswahl beenden"), the count, the hint while none is chosen, then "Endgültig löschen"
+  (`outline`, destructive text, admins only) and "Wiederherstellen" (`default`, last; it works once
+  a chosen document may be restored, the API skips the others). "Endgültig löschen" asks. In the
+  mode a tap anywhere in a row chooses it, as in the documents list; the box stays the way of the
+  keyboard. A reader, who may neither, is offered no "Auswählen".
 - **A document in the trash** is read only: no pen, no menu, no move, no form, the badge "Im
   Papierkorb" (`muted`, `Trash2`) in place of the lane. `document/TrashBanner` below the head
   says since when and why it lies there and when it goes, with "Endgültig löschen"
@@ -2020,7 +2038,8 @@ worker, and Lekto works as a website.
 - The components implement this (`Button`, `IconButton`, `Chip`, `Segmented`, `TabBar`, `Select`,
   `Switch`, `ChoiceBox`, `InfoTip`, `BackLink`, `InboxMark`, the rows of `ui/dropdown-menu` and
   `ui/command`, the ✕ of `ui/dialog`, `ui/sheet` and a toast). Every small size of `Button`
-  (`xs`, `sm`, `icon-xs`, `icon-sm`) brings its hit area. Pages do not add sizes by hand.
+  (`sm`, `sm-phone-icon`, `icon-sm`) brings its hit area. Pages do not add sizes
+  by hand.
 - **Exceptions**, each marked `data-small-target` in the markup, which the
   layout spec skips and `design-system.test.ts` allows only here:
   - The segments of the processing band (`ProcessingBand`): 32 px tall on a phone, the stripes
@@ -2168,7 +2187,10 @@ they are kept (`printed` in `lib/identifiers.ts`). An input holds the value as k
 
 A person reads as their display name, else their username, everywhere: `userLabel` where the UI
 has the user, and a `name` the API sends for a user follows the same rule (`User.label`). A
-choice among users adds the username where it differs (`userChoice`: "Jane Doe (erika)").
+choice among users adds the username where it differs (`userChoice`: "Jane Doe (erika)"). A
+deleted user keeps their name where the history names them, with "(gelöscht)" after it
+(`userLabel`, `userChoice`). A choice offers the active users only; a deactivated or deleted
+user stands there only as the choice made before.
 
 A decision a person made through an API token (a script, an assistant over MCP) names the token
 after them, as it was named then: "John über Token „Claude“", "Bestätigt von Dir über Token
@@ -2259,14 +2281,18 @@ LayerChart stand here without one.
 - **Layout spec** (Playwright, `tests/e2e/layout.spec.ts`): every area at 320, 390, 1024 and 1440 px.
   No horizontal overflow, 44 px targets on the phone and 24 px wider (a larger invisible hit area
   counts), no console error. It creates what the pages show (a contact, a type with a title
-  pattern, a tag, a rule, a webhook, a paused mailbox, a document) and deletes it again, visits
-  their pages too, and opens one of each frame: the navigation sheet and the filter sheet of the
+  pattern, a tag, a rule, a webhook, a paused mailbox, a document, a document in the trash, a
+  deleted user where the instance has none yet) and deletes it again (all but the deleted user, who
+  stays: at most one per instance), visits their pages too, measures the trash also in its
+  selection mode, and opens one of each frame: the navigation sheet and the filter sheet of the
   phone, a dialog, a form dialog, an editor, a question, a menu. A new frame gets its entry in
-  `FRAMES`, a new page in `PATHS`. CI runs it for every pull request that touches `web/`.
+  `FRAMES`, a new page in `PATHS`, a page in another state in `STATES`. CI runs it for every pull
+  request that touches `web/`.
 - **Living style guide:** `/dev/components` (development builds) shows every component in every
   variant and size, in light and dark. A new component or variant is added there first. A
   guard holds it: a component this document names stands on the page, or in the guard's list of
-  parts of one feature that need that feature's data; the list may only shrink.
+  parts of one feature that need that feature's data; the list may only shrink. Each size of
+  `Button` stands on the page too, and has a caller.
 - **Visual spec** (Playwright, `tests/e2e/visual.spec.ts`): each section of `/dev/components` as
   an image, light and dark, on a desktop and a phone, compared with its reference image; CI only
   (Chromium, job `e2e`). A change that shows brings its new images in the same pull request

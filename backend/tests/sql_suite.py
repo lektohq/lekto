@@ -30,6 +30,7 @@ from lekto.adapters.outbound.sql.migrations import downgrade
 from lekto.adapters.outbound.sql.migrations.versions import v0067_json_empty_as_null as v0067
 from lekto.adapters.outbound.sql.migrations.versions import v0095_fewer_fact_kinds as v0095
 from lekto.adapters.outbound.sql.types import UtcDateTime, json_type
+from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.classification import CHECKS, FieldCheck, field_key
 from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.configuration import ConfigurationView
@@ -37,8 +38,18 @@ from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConflictError, ValidationError
 from lekto.core.domain.events import DomainEvent
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, field_to_json
-from lekto.core.domain.identity import TokenScope
+from lekto.core.domain.identifiers import Identifier, IdentifierKind
+from lekto.core.domain.identity import (
+    ApiToken,
+    Credential,
+    ExternalIdentity,
+    KnownDevice,
+    LoginMethod,
+    Session,
+    TokenScope,
+)
 from lekto.core.domain.ids import DocumentTypeId, RuleId, UserId, WebhookId, new_id
+from lekto.core.domain.intake import Fallback
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.mail import MailAction, MailStep
 from lekto.core.domain.mail_rules import (
@@ -48,24 +59,36 @@ from lekto.core.domain.mail_rules import (
     MailRule,
     MailRuleChanges,
 )
+from lekto.core.domain.master_data import Contact
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.profiles import Profile
+from lekto.core.domain.push import PushPreferences
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rights import TokenRight
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import ForceReview, RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.templates import WEBHOOK_NAMES, TemplateValue, unknown_values
+from lekto.core.domain.users import Role
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services.rules.running import provenance
+from lekto.core.services.users import UserService
 from tests import builders
 from tests.builders import HOUR, NOW
 from tests.contracts.event_bus import EventBusFactory, Recorder, publish, received
+from tests.contracts.intake_folders import a_folder
+from tests.contracts.lenses import a_lens
 from tests.contracts.mail_records import a_mailbox
+from tests.contracts.mailboxes import a_mailbox as mailbox_with
+from tests.contracts.push import a_device
+from tests.contracts.rules import application, space_rule
 from tests.contracts.unit_of_work import owner_with_space
+from tests.contracts.webhooks import a_webhook
 from tests.service_suite import ServicesOverPersistence
 
 LEASE = timedelta(minutes=5)
+DECLINED = Identifier(IdentifierKind.IBAN, "DE02120300000000202051")
 
 SQL_SUITES = frozenset(
     {
@@ -98,6 +121,41 @@ SQL_SUITES = frozenset(
 """The suites the SQL adapter runs, on SQLite (`tests/unit/adapters/sql/test_sqlite.py`) and on
 Postgres (`tests/integration/adapters/sql/test_postgres.py`) alike; `test_contract_coverage`
 checks that both run each."""
+
+GOING_WITH_A_DELETED_USER = frozenset(
+    {
+        ("api_tokens", "user_id"),
+        ("bulk_operations", "user_id"),
+        ("contact_identifiers", "user_id"),
+        ("credentials", "user_id"),
+        ("external_identities", "user_id"),
+        ("inbox_seen", "user_id"),
+        ("intake_folders", "fallback_user_id"),
+        ("known_devices", "user_id"),
+        ("lenses", "owner_id"),
+        ("mailboxes", "fallback_user_id"),
+        ("push_devices", "user_id"),
+        ("push_preferences", "user_id"),
+        ("rule_applications", "user_id"),
+        ("sessions", "user_id"),
+        ("space_members", "user_id"),
+        ("spaces", "personal_of"),
+        ("user_aliases", "user_id"),
+        ("user_declined_identifiers", "user_id"),
+        ("user_identifiers", "user_id"),
+        ("user_profiles", "user_id"),
+        ("webhooks", "owner_id"),
+    }
+)
+"""The foreign keys on `users.id` whose rows `UserService.delete_user` removes, or empties: a
+mailbox and a folder stay, without the fallback user."""
+
+STAYING_WITH_A_DELETED_USER = {
+    ("documents", "uploaded_by"): "history: who uploaded the document",
+    ("document_versions", "created_by"): "history: who made the version",
+    ("document_relations", "decided_by"): "history: who decided the relation",
+}
+"""The foreign keys on `users.id` whose rows stay when the user is deleted, and why."""
 
 
 class SqlAdapterSuite(ServicesOverPersistence):
@@ -516,6 +574,122 @@ class SqlAdapterSuite(ServicesOverPersistence):
         await publish(uow_factory, received(1))
         assert await bus.dispatch() == 1
         assert any(record.message == "event subscription created" for record in caplog.records)
+
+    # --- deleted users --------------------------------------------------------------------------
+
+    async def test_a_removed_profile_leaves_no_rows(
+        self, uow_factory: UnitOfWorkFactory, database: Database
+    ) -> None:
+        """Aliases and identifiers hang on the user, who stays: they go with the profile."""
+        erika = builders.user()
+        iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
+        async with uow_factory() as uow:
+            await uow.users.add(erika)
+            await uow.profiles.add(
+                Profile(
+                    id=erika.id,
+                    aliases=["Erika M."],
+                    identifiers=[iban],
+                    declined=[DECLINED],
+                    version=1,
+                )
+            )
+            await uow.commit()
+        async with uow_factory() as uow:
+            await uow.profiles.remove(erika.id)
+            await uow.commit()
+        async with database.reading() as connection:
+            for table in (t.user_aliases, t.user_identifiers, t.user_declined_identifiers):
+                assert (await connection.execute(select(table))).all() == [], table.name
+
+    async def test_deleting_a_user_leaves_no_row_that_hangs_on_them(
+        self, uow_factory: UnitOfWorkFactory, database: Database
+    ) -> None:
+        """Every foreign key on `users.id` either goes with a deleted user (`delete_user` removes
+        its rows) or stays, named in `STAYING_WITH_A_DELETED_USER` with why; a new one must be
+        added to one of them."""
+        keys = {
+            (table.name, key.parent.name)
+            for table in t.metadata.sorted_tables
+            for key in table.foreign_keys
+            if key.column.table is t.users
+        }
+        assert not GOING_WITH_A_DELETED_USER & set(STAYING_WITH_A_DELETED_USER)
+        assert keys == GOING_WITH_A_DELETED_USER | set(STAYING_WITH_A_DELETED_USER)
+
+        admin = await builders.seed_user(uow_factory, role=Role.ADMIN)
+        erika = await builders.seed_user(uow_factory)
+        shared = builders.space(admin, readers=[erika])
+        document = builders.processed(admin, shared)
+        rule = space_rule(admin, shared.id)
+        number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=erika.id)
+        iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
+        token, _ = ApiToken.issue(user_id=erika.id, name="cli", rights=frozenset(), now=NOW)
+        device, _ = KnownDevice.issue(user_id=erika.id, now=NOW)
+        session, _ = Session.start(
+            user_id=erika.id, method=LoginMethod.PASSWORD, now=NOW, max_age=HOUR
+        )
+        async with uow_factory() as uow:
+            await uow.spaces.add(shared)
+            await uow.documents.add(document)
+            await uow.rules.add(rule)
+            await uow.rule_applications.add(application(rule, erika))
+            await uow.contacts.add(Contact.create(name="Employer", now=NOW, identifiers=[number]))
+            await uow.profiles.add(
+                Profile(
+                    id=erika.id,
+                    aliases=["Erika M."],
+                    identifiers=[iban],
+                    declined=[DECLINED],
+                    version=1,
+                )
+            )
+            await uow.credentials.add(Credential(user_id=erika.id, password_hash="hash"))
+            await uow.api_tokens.add(token)
+            await uow.known_devices.add(device)
+            await uow.sessions.add(session)
+            await uow.external_identities.add(
+                ExternalIdentity.link(issuer="https://idp", subject="s", user_id=erika.id, now=NOW)
+            )
+            await uow.push_devices.add(a_device(erika.id))
+            await uow.push_preferences.save(PushPreferences(id=erika.id))
+            await uow.lenses.add(a_lens(erika))
+            await uow.webhooks.add(a_webhook(erika))
+            await uow.mailboxes.add(
+                mailbox_with(fallback=Fallback.EVERYTHING, fallback_user_id=erika.id)
+            )
+            await uow.intake_folders.add(
+                a_folder(fallback=Fallback.EVERYTHING, fallback_user_id=erika.id)
+            )
+            await uow.inbox.mark_seen(erika.id, document.id, NOW)
+            await uow.bulk_operations.add(
+                BulkOperation.create(
+                    user_id=erika.id,
+                    action=BulkAction(kind=BulkKind.DELETE),
+                    documents=(document.id,),
+                    now=NOW,
+                )
+            )
+            await uow.commit()
+
+        async def rows() -> dict[tuple[str, str], int]:
+            async with database.reading() as connection:
+                return {
+                    (table, column): (
+                        await connection.execute(
+                            select(sa.func.count())
+                            .select_from(t.metadata.tables[table])
+                            .where(t.metadata.tables[table].c[column] == erika.id)
+                        )
+                    ).scalar_one()
+                    for table, column in sorted(GOING_WITH_A_DELETED_USER)
+                }
+
+        empty = [key for key, count in (await rows()).items() if count == 0]
+        assert empty == [], empty  # each table holds a row of hers
+        await UserService(uow_factory, ManualClock(NOW)).delete_user(Actor(admin.id), erika.id)
+        left = [key for key, count in (await rows()).items() if count]
+        assert left == [], left
 
 
 class MigrationSuite:
@@ -4722,6 +4896,56 @@ class MigrationSuite:
         assert off == {path for path in paths if path.rpartition(".")[2] in v0095.GONE}
         assert off == {path for path in paths if not enabled[typed[path][1]]}
         assert off == {name for name, active, _ in hooks if not active}
+
+    async def test_users_stay_deleted_from_revision_0100(self, empty_database: Database) -> None:
+        """Revision 0100: `users.deleted_at`, null for every user there is; the downgrade drops
+        it and keeps a deleted user as a deactivated one, with an empty personal space."""
+        await migrate(empty_database, "0099")
+        async with empty_database.reading() as connection:
+            before = await connection.run_sync(_schema)
+        erika, inactive = new_id(), new_id()
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(erika)),
+                (
+                    t.users,
+                    {**_user(inactive), "username": "b", "username_key": "b", "active": False},
+                ),
+            ],
+        )
+        await migrate(empty_database, "0100")
+        async with empty_database.reading() as connection:
+            states = await _read_all(
+                connection,
+                select(t.users.c.active, t.users.c.deleted_at).order_by(t.users.c.username),
+            )
+        assert states == [(True, None), (False, None)]
+        async with empty_database.writing() as connection:
+            await connection.execute(
+                sa.update(t.users).where(t.users.c.id == erika).values(active=False, deleted_at=NOW)
+            )
+        await downgrade(empty_database, "0099")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == before
+            users = sa.table(
+                "users", sa.column("id", sa.Uuid()), sa.column("username"), sa.column("active")
+            )
+            assert await _read_all(
+                connection, select(users.c.id, users.c.active).order_by(users.c.username)
+            ) == [(erika, False), (inactive, False)]
+            spaces = await _read_all(
+                connection,
+                select(
+                    t.spaces.c.name,
+                    t.spaces.c.name_key,
+                    t.spaces.c.personal_of,
+                    t.spaces.c.version,
+                    t.space_members.c.user_id,
+                    t.space_members.c.role,
+                ).join(t.space_members),
+            )
+        assert spaces == [("Personal", "personal", erika, 1, erika, "edit")]
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database

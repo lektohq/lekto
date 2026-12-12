@@ -800,8 +800,11 @@ async def test_a_contacts_logo_is_read_by_all_and_changed_by_admins(api: Api) ->
 async def test_users_are_managed_by_admins(api: Api) -> None:
     scene = await build_scene(api)
     owner_list = (await api.client.get(f"{PREFIX}/users", headers=scene.headers["owner"])).json()
-    assert all(set(user) == {"id", "username", "personal_space_id"} for user in owner_list)
-    assert "deactivated" not in {user["username"] for user in owner_list}
+    # Everyone reads every user's name and state, deactivated ones too.
+    assert all(
+        set(user) == {"id", "username", "personal_space_id", "active"} for user in owner_list
+    )
+    assert {user["username"]: user["active"] for user in owner_list}["deactivated"] is False
     admin_list = (await api.client.get(f"{PREFIX}/users", headers=scene.headers["admin"])).json()
     assert {"role", "active"} <= set(admin_list[0])
     assert "deactivated" in {user["username"] for user in admin_list}
@@ -814,6 +817,7 @@ async def test_users_are_managed_by_admins(api: Api) -> None:
         ("DELETE", f"{target}/totp", None),
         ("DELETE", f"{target}/oidc", None),
         ("DELETE", target, None),
+        ("POST", f"{target}/restore", None),
     ]:
         for actor, status in {**NOT_ADMIN, **DENIED}.items():
             response = await api.client.request(
@@ -823,4 +827,4 @@ async def test_users_are_managed_by_admins(api: Api) -> None:
     account = (await api.client.get(target, headers=scene.headers["admin"])).json()
     assert account["has_password"] is True and account["totp_enabled"] is False
     summary = (await api.client.get(target, headers=scene.headers["reader"])).json()
-    assert set(summary) == {"id", "username", "personal_space_id"}
+    assert set(summary) == {"id", "username", "personal_space_id", "active"}

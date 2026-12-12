@@ -10,12 +10,12 @@ import {
 	row,
 	rowsOf
 } from '#lib/identifiers.ts';
-import type { Tag } from '#lib/masterdata.svelte.ts';
+import type { Tag, UserName } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
-import { choose, selectedValue } from '#lib/testing/select.ts';
+import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import IdentifiersEditor from './IdentifiersEditor.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
@@ -94,6 +94,26 @@ describe('IdentifiersEditor', () => {
 		expect(line(/^DE89/).getAttribute('aria-expanded')).toBe('false');
 		await user.click(screen.getByRole('button', { name: m.identifier_unblock() }));
 		expect(props.rows.map((item) => item.value)).toEqual(['0815', 'DE89370400440532013000']);
+	});
+
+	it('offers the active users for whose number it is, and the one it already names', async () => {
+		const user = userEvent.setup();
+		const users = [
+			{ id: 'u1', username: 'erika', role: 'user', active: true },
+			{ id: 'u2', username: 'jane', role: 'user', active: false },
+			{ id: 'u3', username: 'john', role: 'user', active: false },
+			{
+				id: 'u4',
+				username: 'mustermann',
+				role: 'user',
+				active: false,
+				deleted_at: '2026-12-01T08:00:00Z'
+			}
+		] as UserName[];
+		editor([row('customer_number', 'KD-1', 'manual', null, 'u2')], { users });
+		await user.click(line(/^KD-1/));
+		const offered = await optionsOf(screen.getByLabelText(m.identifier_user()));
+		expect(offered.map((option) => option.value)).toEqual(['', 'u1', 'u2']);
 	});
 
 	it('adds one opened, ready to type, and removes it', async () => {
