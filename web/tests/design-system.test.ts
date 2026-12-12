@@ -1565,6 +1565,38 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('shows only the icon of an sm button on a phone through its size, never by hand', () => {
+		// DESIGN.md, "Buttons": an `sm` button whose word is for a screen reader on a phone
+		// (`max-sm:sr-only`) is `sm-phone-icon`, which makes it 44 px wide there; an `sm` button
+		// with that word, or narrowed by its own class (`max-sm:w-11`, `max-sm:px-0`, also through a
+		// class constant), is refused.
+		const narrowed = /(?<![\w-])max-sm:(?:w-11|px-0)(?![\w-])/;
+		expect(
+			offenders((source, path) => {
+				if (path.includes('/components/ui/')) return null;
+				for (const match of source.matchAll(/<Button\b/g)) {
+					const tag = tags(source.slice(match.index), 'Button')[0];
+					if (!/\ssize="sm"/.test(tag)) continue;
+					const named = /\sclass=\{(?:cn\()?(\w+)/.exec(tag)?.[1];
+					const constant =
+						named && new RegExp(`(?:const|@const) ${named} =([^;}]*)`).exec(source)?.[1];
+					const own_class = /\sclass=(?:"[^"]*"|\{[^}]*\})/.exec(tag)?.[0] ?? '';
+					const after = match.index + tag.length;
+					const body = tag.endsWith('/>')
+						? ''
+						: source.slice(after, source.indexOf('</Button>', after));
+					if (
+						narrowed.test(own_class) ||
+						narrowed.test(constant ?? '') ||
+						/(?<![\w-])max-sm:sr-only(?![\w-])/.test(body)
+					)
+						return tag;
+				}
+				return null;
+			})
+		).toEqual([]);
+	});
+
 	it('names every table, for the region it is while it scrolls sideways', () => {
 		// "Tables": a table wider than its room scrolls in a region the keyboard reaches, which
 		// needs a name (`label` of `Table.Root`).
