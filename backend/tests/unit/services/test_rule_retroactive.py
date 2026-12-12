@@ -358,7 +358,10 @@ async def test_an_application_ends_when_its_rule_is_deleted(world: World) -> Non
     await run_jobs(r)
 
     done = await r.applications.get(Actor(owner.id), application.id)
-    assert (done.status, done.error) == (ProgressStatus.FAILED, "the rule or its user is gone")
+    assert (done.status, done.error) == (
+        ProgressStatus.FAILED,
+        "the rule is deleted or its user is not active",
+    )
     assert (await r.stored(document)).tag_ids == set()
     with pytest.raises(NotFoundError):
         await r.applications.preview(Actor(owner.id), rule.id)

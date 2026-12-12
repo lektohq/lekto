@@ -516,7 +516,9 @@ class RuleApplicationService:
             rule = await uow.rules.find(application.rule_id)
             user = await uow.users.find(application.user_id)
             if rule is None or rule.deleted_at is not None or user is None or not user.active:
-                application.finish(self._clock.now(), error="the rule or its user is gone")
+                application.finish(
+                    self._clock.now(), error="the rule is deleted or its user is not active"
+                )
                 await uow.rule_applications.update(application)
                 await uow.commit()
                 return True
