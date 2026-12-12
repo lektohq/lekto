@@ -6,7 +6,7 @@
 
 	// The part of a document's card or row that opens it (web/DESIGN.md, "Beam"): with `onview` a
 	// click, a tap or Enter shows the document in the Beam, a double click or a long press opens
-	// it (`viewOrOpen`); a new tab works as on any link. With `onchoose` (the selection mode of a
+	// it (`viewOrOpen`); a new tab works as on any link. With `choosing` (the selection mode of a
 	// list) it is no link but the label of the box it holds: a tap chooses it.
 	let {
 		href,
