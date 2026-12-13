@@ -4,6 +4,7 @@ from typing import Protocol
 from uuid import UUID
 
 from lekto.core.domain.configuration import ConfigurationView
+from lekto.core.domain.date_trigger import DateRun
 from lekto.core.domain.releases import UpdateCheck
 
 
@@ -28,4 +29,12 @@ class InstanceRepository(Protocol):
 
     async def record_worker_configuration(self, view: ConfigurationView) -> None:
         """Keep `view` as the worker's configuration, in place of the one before."""
+        ...
+
+    async def date_run(self) -> DateRun | None:
+        """The last run of the dates (rules with the trigger `date`); None before the first."""
+        ...
+
+    async def record_date_run(self, run: DateRun) -> None:
+        """Keep `run` as the last run of the dates."""
         ...

@@ -4597,6 +4597,7 @@ class MigrationSuite:
             "earlier": [True, None],
             "off": [False, None],
         }
+        await migrate(empty_database)  # the current code reads the current tables
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             read = await uow.rules.list_for(spaces=None, include_global=True)
             for name in names:
@@ -4654,6 +4655,7 @@ class MigrationSuite:
             {1: [step(None), review], 2: [title, step(None), review]},
             [False, why],
         )
+        await migrate(empty_database)  # the current code reads the current tables
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             versions = await uow.rules.versions(RuleId(rule))
         assert [item.definition.conditions_dropped for item in versions] == [True, True]
@@ -4707,6 +4709,7 @@ class MigrationSuite:
                 }
 
         assert await stored() == {(earlier, 1): None, (earlier, 2): kept, (deleted, 1): None}
+        await migrate(empty_database)  # the current code reads the current tables
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             versions = await uow.rules.versions(RuleId(earlier))
             first = await uow.rules.get_version(RuleId(earlier), 1)
@@ -4988,6 +4991,38 @@ class MigrationSuite:
             assert await _read_all(
                 connection, select(old.c.name, old.c.assignment).order_by(old.c.name)
             ) == [("Brutto", "auto"), ("Netto", "manual")]
+
+    async def test_dates_reviews_and_notices_from_revision_0102(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0102: the rules' date and since when they wait for it, the last run of the
+        dates, the marks, the reviews of documents and the notices of people; none for what
+        there is (`notices` empty). The downgrade drops them."""
+        await migrate(empty_database, "0101")
+        async with empty_database.reading() as connection:
+            before = await connection.run_sync(_schema)
+        await migrate(empty_database, "0102")
+        async with empty_database.reading() as connection:
+            columns = await connection.run_sync(
+                lambda sync: {
+                    table: {item["name"] for item in sa.inspect(sync).get_columns(table)}
+                    for table in (
+                        "rules",
+                        "rule_versions",
+                        "instance",
+                        "documents",
+                        "push_preferences",
+                        "rule_date_marks",
+                    )
+                }
+            )
+        assert "dates_since" in columns["rules"] and "date" in columns["rule_versions"]
+        assert {"rule_date_day", "rule_date_at"} <= columns["instance"]
+        assert "reviews" in columns["documents"] and "notices" in columns["push_preferences"]
+        assert columns["rule_date_marks"] == {"rule_id", "document_id", "day", "pending"}
+        await downgrade(empty_database, "0101")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == before
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
@@ -6161,6 +6196,22 @@ def _drawer(table: sa.TableClause) -> sa.TableClause:
 _INBOX_COLUMNS = frozenset({"new_at", "processing_baseline", "processing_decided"})
 
 
+def _before_0102(table: sa.Table) -> sa.TableClause:
+    """`table` as the revisions before 0102 had it: no trigger by a date, no review without
+    questions, no bundled notices."""
+    added = {
+        "documents": {"reviews"},
+        "rules": {"dates_since"},
+        "rule_versions": {"date"},
+        "instance": {"rule_date_day", "rule_date_at"},
+        "push_preferences": {"notices"},
+    }
+    return sa.table(
+        table.name,
+        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+    )
+
+
 def _before_0094(table: sa.Table) -> sa.TableClause:
     """`table` as the revisions before 0094 had it: no trash."""
     added = {
@@ -6169,7 +6220,11 @@ def _before_0094(table: sa.Table) -> sa.TableClause:
     }
     return sa.table(
         table.name,
-        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+        *(
+            sa.column(c.name, c.type)
+            for c in _before_0102(table).c
+            if c.name not in added.get(table.name, ())
+        ),
     )
 
 

@@ -1,14 +1,30 @@
 """In-memory rule repositories, on the tables of the in-memory unit of work."""
 
 from dataclasses import dataclass
+from datetime import date
 from typing import TYPE_CHECKING
 from uuid import UUID, uuid5
 
-from lekto.adapters.outbound.memory.database import RULE_APPLICATIONS, RULE_VERSIONS, Table
+from lekto.adapters.outbound.memory.database import (
+    RULE_APPLICATIONS,
+    RULE_DATE_MARKS,
+    RULE_VERSIONS,
+    DateMarkRow,
+    Table,
+    date_mark_row_id,
+)
 from lekto.adapters.outbound.memory.rows import _REMOVED, MemoryRepository, _copy
 from lekto.core.domain.bulk import BulkOperation
+from lekto.core.domain.date_trigger import DateMark
 from lekto.core.domain.errors import NotFoundError
-from lekto.core.domain.ids import BulkOperationId, RuleApplicationId, RuleId, SpaceId, UserId
+from lekto.core.domain.ids import (
+    BulkOperationId,
+    DocumentId,
+    RuleApplicationId,
+    RuleId,
+    SpaceId,
+    UserId,
+)
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rules import Rule, RuleApplication, RuleScope, RuleVersion
 from lekto.core.ports.repository import (
@@ -43,6 +59,7 @@ class MemoryRuleRepository(MemoryRepository[RuleId, Rule], RuleRepository):
         self._applications = MemoryRepository[RuleApplicationId, RuleApplication](
             uow, RULE_APPLICATIONS
         )
+        self._marks = MemoryRepository[UUID, DateMarkRow](uow, RULE_DATE_MARKS)
 
     async def add(self, rule: Rule) -> None:
         await super().add(rule)
@@ -100,10 +117,47 @@ class MemoryRuleRepository(MemoryRepository[RuleId, Rule], RuleRepository):
             [row for row in self._applications._all() if row.user_id == user]
         )
 
+    async def date_marks(self, rule: RuleId, documents: Collection[DocumentId]) -> list[DateMark]:
+        wanted = set(documents)
+        return sorted(
+            (
+                row.mark
+                for row in self._marks._all()
+                if row.mark.rule_id == rule and row.mark.document_id in wanted
+            ),
+            key=_mark_order,
+        )
+
+    async def pending_date_marks(self) -> list[DateMark]:
+        return sorted((row.mark for row in self._marks._all() if row.mark.pending), key=_mark_order)
+
+    async def mark_date(self, mark: DateMark) -> None:
+        id = date_mark_row_id(mark.rule_id, mark.document_id, mark.day)
+        known = await self._marks.find(id)
+        if known is None:
+            await self._marks.add(DateMarkRow(id, mark))
+        else:
+            known.mark = mark
+            await self._marks.update(known)
+
+    async def unmark_date(self, rule: RuleId, document: DocumentId, day: date) -> None:
+        self._marks._remove_rows(
+            [row for row in self._marks._all() if row.id == date_mark_row_id(rule, document, day)]
+        )
+
+    async def purge_date_marks(self, before: date) -> int:
+        return self._marks._remove_rows(
+            [row for row in self._marks._all() if not row.mark.pending and row.mark.day < before]
+        )
+
     async def _store_version(self, version: RuleVersion) -> None:
         id = version_row_id(version.rule_id, version.number)
         if self._uow._row(RULE_VERSIONS, id) is _REMOVED:
             await self._versions.add(VersionRow(id, version))
+
+
+def _mark_order(mark: DateMark) -> tuple[UUID, UUID, date]:
+    return mark.rule_id, mark.document_id, mark.day
 
 
 class MemoryRuleApplicationRepository(

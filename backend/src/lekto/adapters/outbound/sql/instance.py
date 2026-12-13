@@ -1,5 +1,5 @@
 """The instance's id in its table of one row (`tables.instance`, revision 0083), the last look
-at the releases and the worker's configuration."""
+at the releases, the worker's configuration and the last run of the dates."""
 
 import uuid
 from typing import Any, get_args
@@ -16,6 +16,7 @@ from lekto.core.domain.configuration import (
     SettingValue,
     Source,
 )
+from lekto.core.domain.date_trigger import DateRun
 from lekto.core.domain.releases import Release, UpdateCheck
 from lekto.core.ports.instance import InstanceRepository
 
@@ -88,6 +89,25 @@ class SqlInstanceRepository(InstanceRepository):
             update(t.instance)
             .where(t.instance.c.key == _KEY)
             .values(worker_configuration=_json(view), worker_configuration_at=view.recorded_at)
+        )
+
+    async def date_run(self) -> DateRun | None:
+        table = t.instance
+        row = (
+            await self._tx.read(
+                select(table.c.rule_date_day, table.c.rule_date_at).where(table.c.key == _KEY)
+            )
+        ).first()
+        if row is None or row.rule_date_day is None or row.rule_date_at is None:
+            return None
+        return DateRun(day=row.rule_date_day, at=row.rule_date_at)
+
+    async def record_date_run(self, run: DateRun) -> None:
+        await self.id()  # the row, made if it is missing
+        await self._tx.write(
+            update(t.instance)
+            .where(t.instance.c.key == _KEY)
+            .values(rule_date_day=run.day, rule_date_at=run.at)
         )
 
 

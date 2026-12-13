@@ -70,6 +70,7 @@ from lekto.core.ports.repository import (
     MICROSECOND,
     NEWEST_FIRST,
     CountBy,
+    DateSource,
     DocumentFilter,
     DocumentOrder,
     DocumentPosition,
@@ -158,6 +159,44 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
             criteria.append(t.documents.c.space_id == space)
         statement = select(func.count()).select_from(t.documents).where(_IN_TRASH, *criteria)
         return int((await self._tx.read(statement)).scalar_one())
+
+    async def dated(
+        self,
+        source: DateSource,
+        first: date,
+        last: date,
+        *,
+        spaces: Collection[SpaceId] | None,
+    ) -> list[tuple[DocumentId, date]]:
+        documents = t.documents
+        if source.field_id is None:
+            column = documents.c.document_date
+            statement = select(documents.c.id, column.label("day")).where(_IN_USE)
+        else:
+            values = t.document_fields
+            column = values.c.value_date_end if source.end else values.c.value_date
+            statement = (
+                select(documents.c.id, column.label("day"))
+                .select_from(values.join(documents, documents.c.id == values.c.document_id))
+                .where(values.c.field_id == source.field_id, _IN_USE)
+            )
+        statement = statement.where(column >= first, column <= last)
+        if spaces is not None:
+            statement = statement.where(documents.c.space_id.in_(list(spaces)))
+        rows = await self._tx.read(statement.order_by(documents.c.id))
+        return [(DocumentId(row.id), row.day) for row in rows]
+
+    async def added(
+        self, start: datetime, end: datetime, *, spaces: Collection[SpaceId] | None
+    ) -> list[tuple[DocumentId, datetime]]:
+        documents = t.documents
+        statement = select(documents.c.id, documents.c.created_at).where(
+            _IN_USE, documents.c.created_at >= start, documents.c.created_at < end
+        )
+        if spaces is not None:
+            statement = statement.where(documents.c.space_id.in_(list(spaces)))
+        rows = await self._tx.read(statement.order_by(documents.c.id))
+        return [(DocumentId(row.id), row.created_at) for row in rows]
 
     async def trash_due(self, before: datetime, *, limit: int) -> list[Document]:
         documents = t.documents

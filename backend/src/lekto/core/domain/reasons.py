@@ -1419,6 +1419,7 @@ class Thing(StrEnum):
     RELATION = "relation"
     RULE = "rule"
     RULE_APPLICATION = "rule application"
+    RULE_DATE_MARK = "rule date mark"
     RULE_NAME = "rule name"
     RULE_VERSION = "rule version"
     SESSION = "session"

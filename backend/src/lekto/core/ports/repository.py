@@ -32,6 +32,7 @@ from lekto.core.domain.aggregates import FieldSum
 from lekto.core.domain.bulk import BulkOperation
 from lekto.core.domain.classifier import ClassifierModel
 from lekto.core.domain.condition_tree import Group
+from lekto.core.domain.date_trigger import DateMark
 from lekto.core.domain.document_facts import DocumentFact, FactCriterion
 from lekto.core.domain.documents import Channel, Document, Sha256
 from lekto.core.domain.errors import ValidationError
@@ -693,6 +694,16 @@ class DocumentPosition:
                 return cls(document.id, sort_value(value))
 
 
+@dataclass(frozen=True)
+class DateSource:
+    """Where a document holds a date (`DocumentRepository.dated`): its document date
+    (`field_id` None), or the value of a date field, of a period field its start or (`end`) its
+    end."""
+
+    field_id: FieldId | None = None
+    end: bool = False
+
+
 class DocumentRepository(Repository[DocumentId, Document], Protocol):
     """Every lookup and query sees the documents in use only: one in the trash
     (`domain.trash`) is as good as gone, unless the call asks for it (`with_trash`,
@@ -747,6 +758,26 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
     async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
         """How many documents in the trash the user may read (None: every one), of `space`
         if given."""
+        ...
+
+    async def dated(
+        self,
+        source: DateSource,
+        first: date,
+        last: date,
+        *,
+        spaces: Collection[SpaceId] | None,
+    ) -> list[tuple[DocumentId, date]]:
+        """The documents in use in `spaces` (None: in every space) whose date of `source` lies
+        from `first` to `last`, both included, each with it; by id. Found by an index, not by
+        reading every document."""
+        ...
+
+    async def added(
+        self, start: datetime, end: datetime, *, spaces: Collection[SpaceId] | None
+    ) -> list[tuple[DocumentId, datetime]]:
+        """The documents in use in `spaces` (None: in every space) that came in
+        (`Document.created_at`) at or after `start` and before `end`, each with when; by id."""
         ...
 
     async def trash_due(self, before: datetime, *, limit: int) -> list[Document]:
@@ -1286,6 +1317,27 @@ class RuleRepository(Protocol):
     async def remove_applications_by(self, user: UserId) -> int:
         """Delete every application of a rule the user asked for, for good; returns how
         many."""
+        ...
+
+    async def date_marks(self, rule: RuleId, documents: Collection[DocumentId]) -> list[DateMark]:
+        """The marks of `rule` on `documents` (`DateMark`), whatever their day."""
+        ...
+
+    async def pending_date_marks(self) -> list[DateMark]:
+        """Every mark still pending, of any rule (`DateMark.pending`)."""
+        ...
+
+    async def mark_date(self, mark: DateMark) -> None:
+        """Keep `mark`, in place of one of the same rule, document and day."""
+        ...
+
+    async def unmark_date(self, rule: RuleId, document: DocumentId, day: date) -> None:
+        """Forget the mark of `rule` on `document` for `day`, if there is one."""
+        ...
+
+    async def purge_date_marks(self, before: date) -> int:
+        """Forget the marks that are not pending of a day before `before`: no run looks back
+        that far. Returns how many."""
         ...
 
 

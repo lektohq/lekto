@@ -390,6 +390,8 @@ documents = Table(
     Column("trashed_by", Uuid, nullable=True),
     Column("trash_reason", Text, nullable=True),
     Column("trash_detail", json_type(), nullable=True),
+    # The reviews rules ask for outside processing (`Document.reviews`); NULL: none.
+    Column("reviews", json_type(), nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("updated_at", UtcDateTime, nullable=False),
     Column("version", Integer, nullable=False),
@@ -442,6 +444,9 @@ document_fields = Table(
     Column("value_date", Date, nullable=True),  # also a period's start
     Column("value_date_end", Date, nullable=True),  # a period's end
     Column("value_boolean", Boolean, nullable=True),
+    # The run of the trigger `date` finds documents by the dates of a field.
+    Index(None, "field_id", "value_date"),
+    Index(None, "field_id", "value_date_end"),
 )
 
 # The facts of a document (`domain.document_facts`): kind and normalised value, where it comes
@@ -639,6 +644,8 @@ rules = Table(
     # The same with its code (`Reason.to_json`, a list of one); null before revision 0039.
     Column("disabled_reasons", json_type(), nullable=True),
     Column("deleted_at", UtcDateTime, nullable=True),
+    # Of a rule with the trigger `date`: since when it waits for its dates (`Rule.dates_since`).
+    Column("dates_since", UtcDateTime, nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("updated_at", UtcDateTime, nullable=False),
     Column("version", Integer, nullable=False),
@@ -657,6 +664,8 @@ rule_versions = Table(
     # NULL: an update dropped every condition of the version (`RuleDefinition.conditions`).
     Column("conditions", json_type(), nullable=True),
     Column("actions", json_type(), nullable=False),
+    # The date the trigger `date` waits for (`rules_json.date_trigger_to_json`); NULL without it.
+    Column("date", json_type(), nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("created_by", Uuid, nullable=True),
     # The space the rule belonged to with this version (None: global); no foreign key, the
@@ -681,6 +690,23 @@ title_pattern_rules = Table(
         nullable=False,
         unique=True,
     ),
+)
+
+# The documents a rule with the trigger `date` ran on, by the day the date reached: it runs on
+# each once. `pending`: the document was not done with processing then; a later run takes it.
+rule_date_marks = Table(
+    "rule_date_marks",
+    metadata,
+    Column("rule_id", Uuid, ForeignKey("rules.id", ondelete="CASCADE"), primary_key=True),
+    Column(
+        "document_id",
+        Uuid,
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    ),
+    Column("day", Date, primary_key=True, index=True),
+    Column("pending", Boolean, nullable=False),
 )
 
 rule_applications = Table(
@@ -894,6 +920,8 @@ push_preferences = Table(
     Column("kinds", json_type(), nullable=False),
     Column("titles", Boolean, nullable=False),
     Column("pending", json_type(), nullable=False),
+    # What rules notified the person of since their last notification of each rule.
+    Column("notices", json_type(), nullable=False, server_default="[]"),
     Column("version", Integer, nullable=False),
 )
 
@@ -911,6 +939,10 @@ instance = Table(
     # The configuration the worker kept when it last started, without secrets (revision 0092).
     Column("worker_configuration", json_type(), nullable=True),
     Column("worker_configuration_at", UtcDateTime, nullable=True),
+    # The last run of the rules with the trigger `date` (revision 0102): the day it ran for, in
+    # the time zone of `TZ`, and when.
+    Column("rule_date_day", Date, nullable=True),
+    Column("rule_date_at", UtcDateTime, nullable=True),
 )
 
 api_tokens = Table(

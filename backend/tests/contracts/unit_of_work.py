@@ -17,6 +17,7 @@ from lekto.core.domain.appearance import ContactLogo, FailedLogoFetch, LogoSourc
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.classifier import ClassifierModel
 from lekto.core.domain.configuration import ConfigurationView, Setting, SettingValue
+from lekto.core.domain.date_trigger import DateRun
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactCriterion,
@@ -93,6 +94,7 @@ from lekto.core.ports.repository import (
     NEWEST_FIRST,
     Check,
     CountBy,
+    DateSource,
     DocumentFilter,
     DocumentOrder,
     DocumentPosition,
@@ -281,6 +283,20 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             assert await uow.instance.update_check() == nothing
             assert await uow.instance.id() == id  # the id stays
+
+    async def test_the_instance_keeps_the_last_run_of_the_dates(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        async with uow_factory() as uow:
+            assert await uow.instance.date_run() is None
+        first = DateRun(day=date(2027, 3, 17), at=datetime(2027, 3, 17, 6, tzinfo=UTC))
+        second = DateRun(day=date(2027, 3, 18), at=datetime(2027, 3, 18, 6, 1, tzinfo=UTC))
+        for run in (first, second):
+            async with uow_factory() as uow:
+                await uow.instance.record_date_run(run)
+                await uow.commit()
+            async with uow_factory() as uow:
+                assert await uow.instance.date_run() == run
 
     async def test_the_instance_keeps_the_last_configuration_of_the_worker(
         self, uow_factory: UnitOfWorkFactory
@@ -3464,6 +3480,65 @@ class UnitOfWorkContract:
         async with asyncio.timeout(5), uow_factory() as uow:
             await uow.lock("originals/abc")
             await uow.commit()
+
+    async def test_documents_by_a_date_in_a_window(self, uow_factory: UnitOfWorkFactory) -> None:
+        """By the document date, a date field, a period's start or end, or when they came in;
+        in the spaces asked for; the window includes both ends; none in the trash."""
+        owner, space = await owner_with_space(uow_factory)
+        other = builders.space(owner)
+        due = FieldDefinition.create(name="Due", data_type=FieldType.DATE, now=NOW)
+        term = FieldDefinition.create(name="Term", data_type=FieldType.PERIOD, now=NOW)
+        definitions = {due.id: due, term.id: term}
+
+        def dated(where: Space, day: date, *, trashed: bool = False) -> Document:
+            document = builders.document(owner, where, content=f"{where.id}{day}{trashed}")
+            period = Period(start=day, end=day + timedelta(days=30))
+            document.apply_changes(
+                DocumentChanges(document_date=day, fields={due.id: day, term.id: period}),
+                definitions,
+                NOW,
+            )
+            if trashed:
+                document.put_in_trash(Trash(at=NOW, by=owner.id, reason=TrashReason.DELETED))
+            return document
+
+        early = dated(space, date(2027, 3, 1))
+        late = dated(space, date(2027, 3, 31))
+        elsewhere = dated(other, date(2027, 3, 15))
+        gone = dated(space, date(2027, 3, 15), trashed=True)
+        async with uow_factory() as uow:
+            await uow.spaces.add(other)
+            await uow.fields.add(due)
+            await uow.fields.add(term)
+            for document in (early, late, elsewhere, gone):
+                await uow.documents.add(document)
+            await uow.commit()
+        march = (date(2027, 3, 1), date(2027, 3, 31))
+        async with uow_factory() as uow:
+            for source in (DateSource(), DateSource(due.id), DateSource(term.id)):
+                assert await uow.documents.dated(source, *march, spaces=None) == sorted(
+                    [
+                        (early.id, date(2027, 3, 1)),
+                        (late.id, date(2027, 3, 31)),
+                        (elsewhere.id, date(2027, 3, 15)),
+                    ]
+                )
+                assert await uow.documents.dated(source, *march, spaces=[space.id]) == sorted(
+                    [(early.id, date(2027, 3, 1)), (late.id, date(2027, 3, 31))]
+                )
+            assert await uow.documents.dated(
+                DateSource(term.id, end=True), date(2027, 3, 31), date(2027, 4, 15), spaces=None
+            ) == sorted([(early.id, date(2027, 3, 31)), (elsewhere.id, date(2027, 4, 14))])
+            assert (
+                await uow.documents.dated(
+                    DateSource(due.id), date(2027, 4, 1), date(2027, 4, 30), spaces=None
+                )
+                == []
+            )
+            came = await uow.documents.added(NOW, NOW + timedelta(seconds=1), spaces=[other.id])
+            assert came == [(elsewhere.id, NOW)]
+            later = NOW + timedelta(hours=1)
+            assert await uow.documents.added(NOW + timedelta(seconds=1), later, spaces=None) == []
 
     async def test_field_values_in_use(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
