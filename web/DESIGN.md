@@ -1366,7 +1366,10 @@ each document once.
   under "Felder prüfen" each field with its name): on a desktop at the end of the row
   (`text-sm`, muted), the `LaneBadge` beside it at the outer right; on a phone as a line under
   the tags, without a `LaneBadge`. Where the list stands without
-  titles (a tab of one group), the phone keeps the badge.
+  titles (a tab of one group), the phone keeps the badge. A green document a rule put up for
+  review outside processing stands under "Von einer Regel zur Prüfung vorgelegt" with its green
+  `LaneBadge` and the rule's reason; its form shows the reasons in an `Alert`,
+  each with the rule, its version and since when, and "Bestätigen" there confirms it as it is.
 - **Nothing is decided in the list:** no candidates to pick, no confirming many at once; the
   row opens the document. "Als gesehen markieren" stays.
 

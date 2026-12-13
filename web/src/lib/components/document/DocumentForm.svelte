@@ -29,6 +29,7 @@
 	import ComputedField from '#lib/components/document/ComputedField.svelte';
 	import ChangeDialog from '#lib/components/ChangeDialog.svelte';
 	import ChangePreview from '#lib/components/document/ChangePreview.svelte';
+	import RuleReviews from '#lib/components/document/RuleReviews.svelte';
 	import TagPicker from '#lib/components/TagPicker.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -521,6 +522,28 @@
 		formElement?.querySelector<HTMLElement>('button[type="submit"]')
 	);
 
+	/** A green document under a review rules asked for: confirmed as it is. */
+	async function confirmReview() {
+		busy = true;
+		formError = null;
+		try {
+			await unwrap(
+				api.POST('/api/v1/documents/{id}/confirm', {
+					params: { path: { id: document.id } },
+					body: { accept_suggestions: false, resume_at: 'apply_rules' }
+				})
+			);
+			baseline = null;
+			settled = true;
+			toast.success(m.review_confirmed());
+			onconfirmed(openNext ? next : null);
+		} catch (error) {
+			readProblem(error);
+		} finally {
+			busy = false;
+		}
+	}
+
 	async function confirm() {
 		busy = true;
 		formError = null;
@@ -741,6 +764,16 @@
 			<p class="px-1 text-sm text-muted-foreground">
 				{phone.current ? m.review_banner_hint_phone() : m.review_banner_hint()}
 			</p>
+		{/if}
+
+		{#if document.reviews.length > 0}
+			<RuleReviews
+				reviews={document.reviews}
+				confirmable={editable && document.lane === 'green'}
+				held={dirty}
+				{busy}
+				onconfirm={() => void confirmReview()}
+			/>
 		{/if}
 
 		{#if reviewing && failedNode && twin !== undefined}

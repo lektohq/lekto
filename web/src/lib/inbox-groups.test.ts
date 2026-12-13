@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { documentsOnce, firstEntries, groupTone, sections, waitsFor } from '#lib/inbox-groups.ts';
+import { reasonText } from '#lib/reasons.ts';
 import { inboxItem, openCheck, openNode } from '#lib/testing/documents.ts';
 
 const FIELD = 'field:01a168c2-d0cc-73f9-b6a1-5c0e58e82940';
@@ -55,5 +56,17 @@ describe('the groups of the inbox', () => {
 		expect(waitsFor(inboxItem('review', {}, { open: imported, group: 'other' }), LOOKUP)).toBe(
 			'tags'
 		);
+	});
+
+	it('says why a rule asked for a review outside processing, of a green document too', () => {
+		const review = {
+			reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
+			rule_id: 'r1',
+			version: 3,
+			since: '2027-03-17T06:00:00Z'
+		};
+		const green = inboxItem('review', { lane: 'green', reviews: [review] }, { group: 'review' });
+		// As a yellow one's: with the rule that asked.
+		expect(waitsFor(green, LOOKUP)).toBe(reasonText(review.reason));
 	});
 });

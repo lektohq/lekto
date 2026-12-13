@@ -255,6 +255,7 @@ the building blocks.
 | `document/SourceChip`         | Where a quote stands; a click shows the passage                      | [Chips](DESIGN.md#chips)                                                           |
 | `document/SourcesInfo`        | Where a checked value comes from, behind an info icon                | [Help and tooltips](DESIGN.md#help-and-tooltips)                                   |
 | `document/FilingBox`          | Where the document lies and who sees it; the space check             | [Inbox](DESIGN.md#inbox)                                                           |
+| `document/RuleReviews`        | The reviews rules asked outside processing; confirming a green one   | [Inbox](DESIGN.md#inbox)                                                           |
 | `document/ChangePreview`      | What saving the document's form would do                             | [Lists](DESIGN.md#lists)                                                           |
 | `document/ReceiptEdit`        | When the document came in, set anew                                  | [Fields](DESIGN.md#fields)                                                         |
 | `document/DocumentFacts`      | The facts as a pane of the document tab                              | [Lists](DESIGN.md#lists)                                                           |
