@@ -12,6 +12,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from pathlib import PurePath
 from typing import Self
+from uuid import UUID
 
 from lekto.core.domain import media_types
 
@@ -57,11 +58,13 @@ from lekto.core.domain.ids import (
     DocumentId,
     DocumentTypeId,
     FieldId,
+    RuleId,
     SpaceId,
     TagId,
     UserId,
     new_id,
 )
+from lekto.core.domain.json_value import JsonObject, JsonValue, as_list, as_object
 from lekto.core.domain.pipeline import (
     CURRENT_SIGNALS,
     NOT_GREEN,
@@ -75,7 +78,7 @@ from lekto.core.domain.pipeline import (
     Processing,
     ProcessingStatus,
 )
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.trash import Trash, TrashReason, holds, merged_detail
 from lekto.core.domain.validation import require_name, require_utc
 
@@ -171,6 +174,48 @@ class DocumentChanges:
                 )
             )
         )
+
+
+@dataclass(frozen=True)
+class RuleReview:
+    """A rule asks the editors to look at the document outside processing (a change, a date,
+    applying it; `Document.ask_review`): why (its reason, `Reason.by_rule`), which rule in which
+    version, and since when."""
+
+    reason: Reason
+    rule_id: RuleId
+    version: int
+    since: datetime
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "since", require_utc(self.since, "since"))
+
+    def to_json(self) -> JsonObject:
+        return {
+            "reason": self.reason.to_json(),
+            "rule_id": str(self.rule_id),
+            "version": self.version,
+            "since": self.since.isoformat(),
+        }
+
+    @classmethod
+    def from_json(cls, data: JsonValue) -> Self:
+        item = as_object(data) or {}
+        return cls(
+            reason=Reason.from_json(item.get("reason")),
+            rule_id=RuleId(UUID(str(item.get("rule_id")))),
+            version=int(str(item.get("version"))),
+            since=datetime.fromisoformat(str(item.get("since"))),
+        )
+
+
+def reviews_to_json(reviews: Iterable[RuleReview]) -> list[JsonValue] | None:
+    """The reviews as stored; None without any."""
+    return [review.to_json() for review in reviews] or None
+
+
+def reviews_from_json(data: JsonValue) -> tuple[RuleReview, ...]:
+    return tuple(RuleReview.from_json(item) for item in as_list(data))
 
 
 RECEIPT = "created_at"
@@ -279,6 +324,9 @@ class Document:
     new_at: datetime | None = None
     # Since when and why it lies in the trash (`domain.trash`); None while it is in use.
     trash: Trash | None = None
+    # What rules asked the editors to look at outside processing (`ask_review`), one for each
+    # rule; it stands in their inbox under review until a person confirms it.
+    reviews: tuple[RuleReview, ...] = ()
     # When it came in: when it was received, unless a migration took over the source system's
     # date or a person corrected it since (`DocumentChanges.created_at`). The id still tells
     # when Lekto received it.
@@ -638,8 +686,49 @@ class Document:
         self.space_confirmed_at = self.confirmed_at
         processing.decided = True
         self.new_at = None
+        self.reviews = ()
         self._record(DocumentConfirmed(document_id=self.id, occurred_at=now))
         return tuple(overruled)
+
+    @property
+    def under_review(self) -> bool:
+        """A green document rules asked a review of (`reviews`): it waits for its editors."""
+        return self.lane is Lane.GREEN and bool(self.reviews)
+
+    def ask_review(self, reviews: Iterable[RuleReview], now: datetime) -> None:
+        """Rules ask the editors to look at the document outside processing: it keeps its lane
+        (readers keep a green one) and stands in their inbox under review with the reasons
+        until a person confirms it (`confirm_review`; out of yellow or red, `confirm`). A rule
+        that asks again while its review is open gives its reason anew, since its first asking.
+        A green document that comes to wait so is `ReviewRequired`."""
+        asked = {review.rule_id: review for review in self.reviews}
+        before = self.under_review
+        for review in reviews:
+            earlier = asked.get(review.rule_id)
+            asked[review.rule_id] = (
+                review if earlier is None else replace(review, since=earlier.since)
+            )
+        if tuple(asked.values()) == self.reviews:
+            return
+        self.reviews = tuple(asked.values())
+        if self.under_review and not before:
+            self._record(ReviewRequired(document_id=self.id, occurred_at=now, lane=Lane.GREEN))
+        self._touch(now)
+
+    def confirm_review(self, now: datetime) -> None:
+        """A person looked at a green document under review (`ask_review`): the review ends, the
+        metadata and the space count as confirmed, and it is new for no one, out of every inbox
+        (as `confirm` out of yellow). InvalidTransitionError if it is not under review."""
+        if not self.under_review:
+            raise InvalidTransitionError(
+                because(ReasonCode.NOT_WAITING_FOR_CONFIRMATION, id=str(self.id))
+            )
+        self.reviews = ()
+        self.confirmed_at = require_utc(now, "confirmed_at")
+        self.space_confirmed_at = self.confirmed_at
+        self.new_at = None
+        self._record(DocumentConfirmed(document_id=self.id, occurred_at=now))
+        self._touch(now)
 
     def settle(self, node: Node, now: datetime) -> None:
         """A later node of the run answered what `node` left uncertain (the rules filed the
@@ -957,7 +1046,7 @@ class Document:
             return
         old, self.lane = self.lane, lane
         self._record(LaneChanged(document_id=self.id, occurred_at=now, old=old, new=lane))
-        if lane in (Lane.YELLOW, Lane.RED):
+        if lane in (Lane.YELLOW, Lane.RED) or (lane is Lane.GREEN and self.reviews):
             self._record(ReviewRequired(document_id=self.id, occurred_at=now, lane=lane))
 
     def _touch(self, now: datetime) -> None:

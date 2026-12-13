@@ -103,8 +103,9 @@ class PushService:
     # --- what causes a notification ---------------------------------------------------------
 
     async def on_event(self, event: DomainEvent) -> None:
-        """The event bus subscriber: a document came to wait (yellow or red) for its editors;
-        each who has a device and wants it notes the document for their next notification."""
+        """The event bus subscriber: a document came to wait (yellow, red, or green under a
+        review rules asked for) for its editors; each who has a device and wants it notes the
+        document for their next notification."""
         if self._sender is None or not isinstance(event, ReviewRequired):
             return
         async with self._uow() as uow:
@@ -174,7 +175,8 @@ class PushService:
             still = [
                 document
                 for document in reversed(documents)
-                if document.id in waiting and document.lane in (Lane.YELLOW, Lane.RED)
+                if document.id in waiting
+                and (document.lane in (Lane.YELLOW, Lane.RED) or document.under_review)
             ]
             await uow.commit()
         if not still:

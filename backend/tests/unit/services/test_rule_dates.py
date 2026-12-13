@@ -11,12 +11,13 @@ from lekto.core.domain.date_trigger import Bound, DateBase, DateMark, DateRun, D
 from lekto.core.domain.dates import Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.events import DateReached
+from lekto.core.domain.events import DateReached, ReviewRequired
 from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.inbox import Departure, InboxGroup, InboxTab
 from lekto.core.domain.periods import Period
-from lekto.core.domain.pipeline import RULES_CHANGE, TRIGGER
+from lekto.core.domain.pipeline import PERSON, RULES_CHANGE, TRIGGER, Lane
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import Action, Rule, RuleDefinition, SetTitle, Trigger
+from lekto.core.domain.rules import Action, ForceReview, Rule, RuleDefinition, SetTitle, Trigger
 from lekto.core.domain.users import User
 from lekto.core.services.rules.dates import DATES, DATES_JOB, DateRules
 from tests import builders
@@ -397,3 +398,45 @@ async def test_only_a_rule_by_date_writes_the_day_reached(world: World) -> None:
         await r.personal_rule(
             owner, by_date("Typo", before(notice, 1), SetTitle("{{ trigger.when }}"))
         )
+
+
+# --- a review without yellow ------------------------------------------------------------------
+
+
+async def test_a_forced_review_on_its_day_holds_the_green_document_for_its_editors(
+    world: World,
+) -> None:
+    """The document stays green and stands under review until a person confirms it as it
+    is; the editors learn of it as of a yellow one."""
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    await global_by_date(r, before(notice, 14), ForceReview("cancel in time"))
+    document = await dated(r, owner, notice, date(2026, 10, 21))
+    seen = len(world.events())
+
+    await run_on(r, date(2026, 10, 7))
+
+    stored = await r.stored(document)
+    assert stored.lane is Lane.GREEN
+    assert [review.reason.text for review in stored.reviews] == ["rule 'Notice': cancel in time"]
+    waiting = [event for event in world.events()[seen:] if isinstance(event, ReviewRequired)]
+    assert [event.lane for event in waiting] == [Lane.GREEN]
+    items = await world.inbox.items(Actor(owner.id), grouped=True)
+    assert [(item.document.id, item.group) for item in items] == [(document.id, InboxGroup.REVIEW)]
+    summary = await world.inbox.summary(Actor(owner.id))
+    assert summary.counts[InboxTab.REVIEW] == 1
+
+    pipeline = world.pipeline()
+    with pytest.raises(ValidationError, match="as the document is"):
+        await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges(title="Other"))
+    view = await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges())
+
+    assert view is not None
+    assert (view.document.reviews, view.document.lane) == ((), Lane.GREEN)
+    [done] = await world.inbox.items(Actor(owner.id), tab=InboxTab.DONE)
+    assert done.state.done is not None
+    assert (done.document.id, done.state.done.how) == (document.id, Departure.CONFIRMED)
+    log = await world.documents.processing_log(Actor(owner.id), document.id)
+    [confirmed] = [entry for entry in log if entry.result.model_version == PERSON]
+    assert confirmed.result.output["reviews"] == ["rule 'Notice': cancel in time"]

@@ -36,7 +36,13 @@ from lekto.adapters.outbound.sql.tables import ValueKind
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.aggregates import FieldSum, add_up
 from lekto.core.domain.document_facts import FactState
-from lekto.core.domain.documents import Channel, Document, Sha256
+from lekto.core.domain.documents import (
+    Channel,
+    Document,
+    Sha256,
+    reviews_from_json,
+    reviews_to_json,
+)
 from lekto.core.domain.fields import FieldType, FieldValue, Money, Url
 from lekto.core.domain.filters import Without
 from lekto.core.domain.ids import (
@@ -571,6 +577,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
                 space_confirmed_at=row.space_confirmed_at,
                 new_at=row.new_at,
                 trash=_trash(row),
+                reviews=reviews_from_json(row.reviews),
                 processing=Processing(
                     status=ProcessingStatus(row.processing_status),
                     run=row.processing_run,
@@ -624,6 +631,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
             "processing_baseline": processing.baseline,
             "processing_decided": processing.decided,
             **_trash_values(entity.trash),
+            "reviews": reviews_to_json(entity.reviews),
             "created_at": entity.created_at,
             "updated_at": entity.updated_at,
             "version": entity.version,
@@ -980,7 +988,7 @@ def _one_of(
 def _open_in_inbox(criterion: InboxCriterion) -> ColumnElement[bool]:
     """Whether the document stands open in the criterion's inbox, on the documents table
     (`domain.inbox.open_tab`, as `inbox._conditions` has the open tabs on its join): no lane
-    yet, yellow, red, or green, new and without a seen mark of the viewer since it became new;
+    yet, yellow, red, or green under review or new without a seen mark of the viewer since;
     without `everyone` only in the spaces the viewer edits. Never NULL: its negation holds for
     every other document."""
     documents, seen = t.documents, t.inbox_seen
@@ -997,6 +1005,7 @@ def _open_in_inbox(criterion: InboxCriterion) -> ColumnElement[bool]:
     in_inbox = or_(
         lane.is_(None),
         lane.in_([Lane.YELLOW.value, Lane.RED.value]),
+        and_(lane == Lane.GREEN.value, documents.c.reviews.is_not(None)),
         and_(lane == Lane.GREEN.value, new_at.is_not(None), not_(seen_since_new)),
     )
     if criterion.everyone:

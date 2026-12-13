@@ -118,6 +118,7 @@ class ReasonCode(StrEnum):
     SPACE_NO_RIGHT = "space_no_right"
     SPACE_WIDENS_UNCONFIRMED = "space_widens_unconfirmed"
     SPACE_WIDENS_NEEDS_CONFIRMED = "space_widens_needs_confirmed"
+    # No longer written since a review is asked outside processing too; older log entries keep it.
     REVIEW_ON_ARRIVAL_ONLY = "review_on_arrival_only"
     REVIEW_CONFIRMED = "review_confirmed"
     RULES_DISAGREE = "rules_disagree"

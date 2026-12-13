@@ -592,12 +592,17 @@ def test_forced_review_after_a_person_confirmed_it() -> None:
 
 
 @pytest.mark.parametrize("mode", [Mode.CHANGE, Mode.RETROACTIVE])
-def test_forced_review_only_on_arrival(mode: Mode) -> None:
-    result = run([rule(ForceReview("check"))], situation(doc(), mode))
+def test_a_forced_review_outside_processing_is_asked_of_the_document(mode: Mode) -> None:
+    forcing = rule(ForceReview("check"))
+
+    result = run([forcing], situation(doc(), mode))
 
     assert texts(result.reviews) == []
-    assert notes(result) == [("review", "skipped")]
+    assert notes(result) == [("review", "review")]
     assert not result.reasons
+    assert [(asked.rule_id, asked.reason.text) for asked in result.asked] == [
+        (forcing.id, f"rule '{forcing.definition.name}': check")
+    ]
 
 
 def test_change_turns_nothing_yellow() -> None:

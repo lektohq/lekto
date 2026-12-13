@@ -4,10 +4,11 @@
 A document stands in the inbox of every editor of its space, and in the inbox of every user of
 an admin who includes all users (`all_users`); someone who only reads its space never has it
 there.
-It stands open while it is processed (no lane yet), yellow (to review), red (to intervene), or
-new (`Document.new_at`) and not seen by the viewer since it became new: seen is per viewer. It
-leaves when a person confirms it out of yellow or red, for everyone, or when the viewer sees
-it; for `DONE_PERIOD` it is done, with how, when and by whom.
+It stands open while it is processed (no lane yet), yellow or under a review a rule asked for
+(`Document.under_review`; to review), red (to intervene), or new (`Document.new_at`) and not
+seen by the viewer since it became new: seen is per viewer. It leaves when a person confirms
+it out of yellow, red or a review, for everyone, or when the viewer sees it; for `DONE_PERIOD`
+it is done, with how, when and by whom.
 
 `inbox_state` is the rule. The SQL adapter has it in its query language; the core and the
 in-memory adapter use this one.
@@ -33,7 +34,7 @@ from lekto.core.domain.pipeline import Lane, Outcome
 
 class InboxTab(StrEnum):
     NEW = "new"  # green by itself, and not seen by the viewer since it became new
-    REVIEW = "review"  # yellow
+    REVIEW = "review"  # yellow, or green under a review a rule asked for
     INTERVENE = "intervene"  # red
     PROCESSING = "processing"  # no lane yet
     DONE = "done"  # left the viewer's inbox within `DONE_PERIOD`
@@ -49,14 +50,14 @@ DONE_PERIOD = timedelta(days=14)
 class Departure(StrEnum):
     """How a document left the inbox."""
 
-    CONFIRMED = "confirmed"  # a person confirmed it out of yellow or red, for everyone
+    CONFIRMED = "confirmed"  # a person confirmed it out of yellow, red or a review, for everyone
     SEEN = "seen"  # the viewer saw it
 
 
 @dataclass(frozen=True)
 class Confirmation:
-    """A person confirmed the document out of yellow or red: who, when, and through which API
-    token."""
+    """A person confirmed the document out of yellow, red or a review: who, when, and through
+    which API token."""
 
     by: UserId
     at: datetime
@@ -99,6 +100,8 @@ def open_tab(document: Document, seen_at: datetime | None) -> InboxTab | None:
             return InboxTab.REVIEW
         case Lane.RED:
             return InboxTab.INTERVENE
+    if document.reviews:
+        return InboxTab.REVIEW
     return InboxTab.NEW if is_unseen(document, seen_at) else None
 
 
@@ -130,7 +133,7 @@ def departure(
     confirmed it. A `silent` mark (a move set it for someone who knew the document) keeps it from
     being new but is no seeing: it does not make the document done."""
     at = left_at(document, None if silent else seen_at, confirmation)
-    if document.lane is not Lane.GREEN or at is None or at < since:
+    if document.lane is not Lane.GREEN or document.reviews or at is None or at < since:
         return None
     if document.new_at is None and confirmation is not None:
         return Done(Departure.CONFIRMED, at, confirmation.by, confirmation.via)
@@ -200,7 +203,7 @@ _BY_TAB = {
 """The group of each open tab that is one group; under review stand the questions."""
 
 QUESTIONS = tuple(group for group in InboxGroup if group not in _BY_TAB.values())
-"""The groups of a yellow document: its questions, in their order."""
+"""The groups of a document under review: its questions, in their order."""
 
 _BY_CHECK: dict[str, InboxGroup] = {
     CheckField.DOCUMENT_DATE: InboxGroup.DOCUMENT_DATE,
@@ -222,12 +225,15 @@ def question_of(check: str) -> InboxGroup:
 
 
 def questions(document: Document) -> tuple[InboxGroup, ...]:
-    """The questions a yellow document leaves open, in their order: one for each field its
-    uncertain nodes left open (`NodeState.open_fields`), and other for an uncertain node that
-    left none; none for a document that is not yellow."""
+    """The questions a document under review leaves open, in their order: of a yellow one, one
+    for each field its uncertain nodes left open (`NodeState.open_fields`), and other for an
+    uncertain node that left none; review for the reviews rules asked for outside processing
+    (`Document.reviews`), green or yellow; none for a document that is neither."""
+    if document.lane is Lane.GREEN and document.reviews:
+        return (InboxGroup.REVIEW,)
     if document.lane is not Lane.YELLOW:
         return ()
-    found: set[InboxGroup] = set()
+    found: set[InboxGroup] = {InboxGroup.REVIEW} if document.reviews else set()
     for state in document.processing.nodes.values():
         if state.outcome is not Outcome.UNCERTAIN:
             continue
@@ -238,7 +244,7 @@ def questions(document: Document) -> tuple[InboxGroup, ...]:
 
 
 def groups(document: Document, tab: InboxTab) -> tuple[InboxGroup, ...]:
-    """The groups the document stands in under `tab`: a yellow one under each of its
+    """The groups the document stands in under `tab`: one under review under each of its
     questions, the others under their tab's group; none under done, which is not grouped."""
     if tab is InboxTab.REVIEW:
         return questions(document)

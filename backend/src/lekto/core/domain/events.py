@@ -108,7 +108,8 @@ class DocumentFiled(DocumentEvent):
 
 @dataclass(frozen=True, kw_only=True)
 class ReviewRequired(DocumentEvent):
-    """The document waits in the inbox for its editors: uncertain (yellow) or failed (red)."""
+    """The document waits in the inbox for its editors: uncertain (yellow), failed (red), or
+    green under a review a rule asked for (`Document.ask_review`)."""
 
     type: ClassVar[str] = "document.review_required"
     lane: Lane

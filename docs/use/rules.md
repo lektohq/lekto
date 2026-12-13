@@ -87,7 +87,7 @@ Rules read the first `LEKTO_RULE_MAX_TEXT` characters of the text.
 | **Add tags** | `add_tags` | adds tags; a tag above one the document has is not added |
 | **Remove tags** | `remove_tags` | removes tags |
 | **Set field** | `set_field` | sets a field to a fixed **Value** or a **Template** |
-| **Ask for a review** | `force_review` | holds the document in the inbox with a **Reason** |
+| **Ask for a review** | `force_review` | puts the document up for review in the inbox with a **Reason** |
 | **Send webhook** | `send_webhook` | tells a webhook about the document ([Webhooks](../connect/webhooks.md#rules-that-send)) |
 | **Ask a webhook** | `ask_webhook` | gives a webhook a task and waits for its answer ([Tasks](../connect/tasks.md#rules-that-ask)) |
 | **Condition** | `condition` | ends the rule here unless its conditions hold |
@@ -136,8 +136,10 @@ All rules that match run, by priority, and their actions are combined:
   file the document where more people would see it: the document waits for a click.
 
 On arrival, a conflict, a refused action or **Ask for a review** holds the document in the
-inbox, yellow, until a person confirms it ([Inbox](inbox.md)). After a change nothing turns
-yellow: what could not be applied is only reported.
+inbox, yellow, until a person confirms it ([Inbox](inbox.md)). After a change, and when a rule is
+applied to documents already there, nothing turns yellow: what could not be applied is only
+reported, and **Ask for a review** puts the document up for review while it stays green
+([A review by a rule](inbox.md#a-review-by-a-rule)).
 
 ## Dry run
 

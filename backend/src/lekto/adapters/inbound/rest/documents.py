@@ -1333,7 +1333,10 @@ async def review(id: UUID, user: CurrentUser, context: Context) -> ReviewOut:
     summary="Confirm a document from the inbox",
     description=(
         "Editors of the document's space and admins, for yellow and red documents that are "
-        "not being processed. `space_id` moves the document as `POST /documents/{id}/move` "
+        "not being processed, and for green ones under a review rules asked for (`reviews`): "
+        "such a one is confirmed as it is, without `changes` or `space_id` (422 otherwise); "
+        "the review ends and nothing runs again. `space_id` moves the document as "
+        "`POST /documents/{id}/move` "
         "does: into a space the caller edits, or another user's personal space; an admin "
         "chooses any space. "
         "Every open field of the nodes before `resume_at` (and of `apply_rules` when processing "
@@ -1350,7 +1353,7 @@ async def review(id: UUID, user: CurrentUser, context: Context) -> ReviewOut:
         "machine's). If the caller cannot read the document where it lies now (handed over, or "
         "moved into a space they only read, where it is not green yet), the answer is "
         "`DocumentOutOfReach`. Editors of `space_id` who could not read the document before "
-        "find it as new once it is green."
+        "find it as new once it is green. Confirming ends the reviews rules asked for as well."
     ),
     response_model=DocumentDetails | DocumentOutOfReach,
     responses=problem_responses(401, 403, 404, 409, 422),
@@ -1376,20 +1379,24 @@ async def confirm(
     summary="The caller's inbox",
     description=(
         "The documents in the spaces the caller edits that wait for them: in processing, "
-        "yellow (`review`), red (`intervene`), and new ones, which went green without a "
+        "yellow or green under a review rules asked for (`review`, `document.reviews`), red "
+        "(`intervene`), and new ones, which went green without a "
         "person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); "
         "each with its open nodes and fields. They stand in groups by what is to be done "
         "(`group`), in the order of the groups, newest first in each: red (`intervene`), the "
         "questions a yellow document leaves open in the order of its details "
-        f"({QUESTIONS_LISTED}; `review`: a rule asks for it), `processing`, `new`. A yellow "
-        "document stands once under each of its questions; `GET /inbox/summary` counts the "
+        f"({QUESTIONS_LISTED}; `review`: a rule asks for it, also of a green document), "
+        "`processing`, `new`. A yellow document stands once under each of its questions; "
+        "`GET /inbox/summary` counts the "
         "groups. Documents "
         "in spaces the caller only reads never stand there. `tab` takes one of them, or "
         f"`done`: what left the inbox in the last {DONE_PERIOD.days} days, "
-        "with how (confirmed out of yellow or red, or seen), when and by whom, newest first by "
+        "with how (confirmed out of yellow, red or a review, or seen), when and by whom, "
+        "newest first by "
         "when it left, without groups (a `cursor` whose document is no longer done: 422). With "
         "`all_users` (admins, others: 403) every user's inbox, with the caller's own seen. "
-        "Confirm yellow and red documents with `POST /documents/{id}/confirm`, or repeat a "
+        "Confirm yellow and red documents and reviews with `POST /documents/{id}/confirm`, or "
+        "repeat a "
         "failed node with `retry`."
     ),
     response_model=InboxPage,

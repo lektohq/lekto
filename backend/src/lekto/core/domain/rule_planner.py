@@ -16,8 +16,9 @@ How the actions of all matching rules come together (`plan`):
   (also those set by hand); the result is normalised: a tag above one the document keeps is not
   added, and a parent gives way to its child.
 - On arrival (`ingest`) conflicts, refused actions and forced reviews make the node uncertain:
-  the document waits in the inbox. On a change by a person (`change`) nothing turns yellow: what
-  cannot be applied is only reported.
+  the document waits in the inbox. On a change by a person (`change`), a date and applying a
+  rule nothing turns yellow: what cannot be applied is only reported, and a forced review is
+  asked of the document outside processing (`RulePlan.asked`, `Document.ask_review`).
 - Applied to existing documents on request (`retroactive`), one rule: a field that has another
   value already is a conflict, applied only where the person accepted it.
 
@@ -31,7 +32,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
@@ -53,7 +54,7 @@ from lekto.core.domain.classification import (
 )
 from lekto.core.domain.codes import Code
 from lekto.core.domain.document_facts import DocumentFact
-from lekto.core.domain.documents import Document, DocumentChanges, Unset
+from lekto.core.domain.documents import Document, DocumentChanges, RuleReview, Unset
 from lekto.core.domain.errors import MissingValueError, ValidationError
 from lekto.core.domain.fields import (
     FieldDefinition,
@@ -213,7 +214,7 @@ class NoteKind(StrEnum):
     OVERRULED = "overruled"  # a person decided the field
     REFUSED = "refused"  # rights, scope, unconfirmed values
     CONFLICT = "conflict"  # rules or values disagree
-    REVIEW = "review"  # the rule holds the document for a review
+    REVIEW = "review"  # the rule holds the document for a review, or asks one outside processing
     YIELDED = "yielded"  # the type's title pattern gave way to another rule
 
 
@@ -254,13 +255,28 @@ class RuleReport:
         }
 
 
+@dataclass(frozen=True)
+class AskedReview:
+    """A review a rule asks of the document outside processing: which rule in which version,
+    and why (`Reason.by_rule`)."""
+
+    rule_id: RuleId
+    version: int
+    reason: Reason
+
+    def at(self, now: datetime) -> RuleReview:
+        """The review as the document keeps it, asked at `now`."""
+        return RuleReview(self.reason, self.rule_id, self.version, now)
+
+
 @dataclass
 class RulePlan:
     """The combined change of all matching rules.
 
     `checks`: per single field the rules touched, as in the model nodes: OK if applied,
     uncertain (on arrival) if a person has to decide; the inbox reads them. `reviews`:
-    reasons of forced reviews that hold. `labels`: how `reasons` names a field (`field:<id>`)
+    reasons of forced reviews that hold on arrival; outside processing they are `asked` of the
+    document instead of making it yellow. `labels`: how `reasons` names a field (`field:<id>`)
     of a check, by its name. `distrusted` and `distrusted_tags`: the single fields and tags set
     by rules that hold only through unconfirmed model values; a chain of rule runs keeps them
     unconfirmed for the rules of the next space (`running.Chain`)."""
@@ -271,6 +287,7 @@ class RulePlan:
     checks: list[FieldCheck]
     reviews: list[Reason]
     labels: Mapping[str, str] = field(default_factory=dict)
+    asked: list[AskedReview] = field(default_factory=list)
     distrusted: frozenset[str] = frozenset()
     distrusted_tags: frozenset[TagId] = frozenset()
 
@@ -339,6 +356,7 @@ class _Planner:
         ]
         self._checks: dict[str, FieldCheck] = {}
         self._reviews: list[Reason] = []
+        self._asked: list[AskedReview] = []
         self._candidates: dict[str, list[_Candidate]] = {}
         self._adds: dict[TagId, list[RuleReport]] = {}
         self._removes: dict[TagId, list[RuleReport]] = {}
@@ -405,6 +423,7 @@ class _Planner:
             reports=self._reports,
             checks=list(self._checks.values()),
             reviews=self._reviews,
+            asked=self._asked,
             labels={
                 name: definitions[id].name
                 for name in self._checks
@@ -529,16 +548,17 @@ class _Planner:
 
     def _review(self, report: RuleReport, reason: str) -> None:
         s = self._s
-        if s.mode is not Mode.INGEST:
-            arrival = because(ReasonCode.REVIEW_ON_ARRIVAL_ONLY)
-            report.notes.append(Note(REVIEW, NoteKind.SKIPPED, arrival))
-        elif report.rule_id in s.reviewed:
+        if s.mode is Mode.INGEST and report.rule_id in s.reviewed:
             confirmed = because(ReasonCode.REVIEW_CONFIRMED)
             report.notes.append(Note(REVIEW, NoteKind.OVERRULED, confirmed))
+            return
+        report.notes.append(Note(REVIEW, NoteKind.REVIEW, written(reason)))
+        by_rule = written(reason).by_rule(report.name)
+        if s.mode is Mode.INGEST:
+            self._reviews.append(by_rule)
+            self._uncertain(REVIEW, by_rule, suggestion=None)
         else:
-            report.notes.append(Note(REVIEW, NoteKind.REVIEW, written(reason)))
-            self._reviews.append(written(reason).by_rule(report.name))
-            self._uncertain(REVIEW, written(reason).by_rule(report.name), suggestion=None)
+            self._asked.append(AskedReview(report.rule_id, report.version, by_rule))
 
     # --- resolving ----------------------------------------------------------------------------
 

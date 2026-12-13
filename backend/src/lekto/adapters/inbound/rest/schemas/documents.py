@@ -17,7 +17,14 @@ from lekto.adapters.inbound.schemas import (
     field_json,
 )
 from lekto.core.domain.aggregates import FieldSum
-from lekto.core.domain.documents import MAX_TAGS, MAX_TITLE, REPROCESSABLE_NODES, Channel, Document
+from lekto.core.domain.documents import (
+    MAX_TAGS,
+    MAX_TITLE,
+    REPROCESSABLE_NODES,
+    Channel,
+    Document,
+    RuleReview,
+)
 from lekto.core.domain.exchanges import ModelCall, RunExchange
 from lekto.core.domain.fields import decimal_text
 from lekto.core.domain.ids import DocumentId
@@ -213,6 +220,25 @@ class TrashOut(BaseModel):
         )
 
 
+class RuleReviewOut(BaseModel):
+    """A review a rule asked of the document outside processing (a change, a date, applying the
+    rule)."""
+
+    reason: ReasonOut = Field(description="Why, as the rule writes it (`rule`: its name).")
+    rule_id: UUID
+    version: int = Field(description="The rule's version that asked.")
+    since: datetime = Field(description="When the rule first asked, while the review is open.")
+
+    @classmethod
+    def of(cls, review: RuleReview) -> RuleReviewOut:
+        return cls(
+            reason=ReasonOut.of(review.reason),
+            rule_id=review.rule_id,
+            version=review.version,
+            since=review.since,
+        )
+
+
 class DocumentDetails(BaseModel):
     """A document's metadata and processing state, with the caller's access."""
 
@@ -281,6 +307,15 @@ class DocumentDetails(BaseModel):
         ),
     )
     processing: Processing
+    reviews: list[RuleReviewOut] = Field(
+        default=[],
+        description=(
+            "For editors: the reviews rules asked of the document outside processing, one for "
+            "each rule. A green document with one stands in its editors' inbox under `review` "
+            "until a person confirms it (`POST /documents/{id}/confirm`), also in bulk; "
+            "confirming a yellow or red document ends them too. Empty for readers."
+        ),
+    )
     trash: TrashOut | None = Field(
         default=None,
         description=(
@@ -340,6 +375,9 @@ class DocumentDetails(BaseModel):
                 nodes=[NodeStateOut.of(node, item) for node, item in state.nodes.items()],
                 vision=state.vision,
             ),
+            reviews=[RuleReviewOut.of(review) for review in document.reviews]
+            if access is SpaceRole.EDIT
+            else [],
             trash=None if trash is None or kept is None else TrashOut.of(trash, kept, into or {}),
             created_at=document.created_at,
             updated_at=document.updated_at,

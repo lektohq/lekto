@@ -2392,7 +2392,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Confirm a document from the inbox
-		 * @description Editors of the document's space and admins, for yellow and red documents that are not being processed. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has; otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green.
+		 * @description Editors of the document's space and admins, for yellow and red documents that are not being processed, and for green ones under a review rules asked for (`reviews`): such a one is confirmed as it is, without `changes` or `space_id` (422 otherwise); the review ends and nothing runs again. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has; otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green. Confirming ends the reviews rules asked for as well.
 		 */
 		post: operations['confirm_api_v1_documents__id__confirm_post'];
 		delete?: never;
@@ -2410,7 +2410,7 @@ export interface paths {
 		};
 		/**
 		 * The caller's inbox
-		 * @description The documents in the spaces the caller edits that wait for them: in processing, yellow (`review`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. They stand in groups by what is to be done (`group`), in the order of the groups, newest first in each: red (`intervene`), the questions a yellow document leaves open in the order of its details (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`; `review`: a rule asks for it), `processing`, `new`. A yellow document stands once under each of its questions; `GET /inbox/summary` counts the groups. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow or red, or seen), when and by whom, newest first by when it left, without groups (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.
+		 * @description The documents in the spaces the caller edits that wait for them: in processing, yellow or green under a review rules asked for (`review`, `document.reviews`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. They stand in groups by what is to be done (`group`), in the order of the groups, newest first in each: red (`intervene`), the questions a yellow document leaves open in the order of its details (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`; `review`: a rule asks for it, also of a green document), `processing`, `new`. A yellow document stands once under each of its questions; `GET /inbox/summary` counts the groups. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow, red or a review, or seen), when and by whom, newest first by when it left, without groups (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents and reviews with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.
 		 */
 		get: operations['list_inbox_api_v1_inbox_get'];
 		put?: never;
@@ -5687,6 +5687,12 @@ export interface components {
 			 */
 			space_confirmed_at?: string | null;
 			processing: components['schemas']['Processing'];
+			/**
+			 * Reviews
+			 * @description For editors: the reviews rules asked of the document outside processing, one for each rule. A green document with one stands in its editors' inbox under `review` until a person confirms it (`POST /documents/{id}/confirm`), also in bulk; confirming a yellow or red document ends them too. Empty for readers.
+			 * @default []
+			 */
+			reviews: components['schemas']['RuleReviewOut'][];
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
 			trash?: components['schemas']['TrashOut'] | null;
 			/**
@@ -5844,6 +5850,12 @@ export interface components {
 			 */
 			space_confirmed_at?: string | null;
 			processing: components['schemas']['Processing'];
+			/**
+			 * Reviews
+			 * @description For editors: the reviews rules asked of the document outside processing, one for each rule. A green document with one stands in its editors' inbox under `review` until a person confirms it (`POST /documents/{id}/confirm`), also in bulk; confirming a yellow or red document ends them too. Empty for readers.
+			 * @default []
+			 */
+			reviews: components['schemas']['RuleReviewOut'][];
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
 			trash?: components['schemas']['TrashOut'] | null;
 			/**
@@ -8385,7 +8397,7 @@ export interface components {
 		 * @description How a document left the caller's inbox.
 		 */
 		InboxDoneOut: {
-			/** @description `confirmed`: a person confirmed it out of yellow or red (it left every inbox); `seen`: the caller saw it. */
+			/** @description `confirmed`: a person confirmed it out of yellow, red or a review (it left every inbox); `seen`: the caller saw it. */
 			how: components['schemas']['Departure'];
 			/**
 			 * At
@@ -8428,9 +8440,9 @@ export interface components {
 		/** InboxItemOut */
 		InboxItemOut: {
 			document: components['schemas']['DocumentDetails'];
-			/** @description Where it stands: `new` (green by itself, not seen by the caller since it became new), `review` (yellow), `intervene` (red), `processing` (no lane yet), `done` (left the caller's inbox in the last 14 days). */
+			/** @description Where it stands: `new` (green by itself, not seen by the caller since it became new), `review` (yellow, or green under a review rules asked for: `document.reviews`), `intervene` (red), `processing` (no lane yet), `done` (left the caller's inbox in the last 14 days). */
 			tab: components['schemas']['InboxTab'];
-			/** @description The group it stands in, by what is to be done (`GET /inbox`): `intervene`, a question of a yellow document (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`), `processing`, `new`; null under `done`. A yellow document stands once under each question. */
+			/** @description The group it stands in, by what is to be done (`GET /inbox`): `intervene`, a question of a document under review (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`; a green one: `review`), `processing`, `new`; null under `done`. A yellow document stands once under each question. */
 			group: components['schemas']['InboxGroup'] | null;
 			/** Open */
 			open: components['schemas']['OpenNodeOut'][];
@@ -9475,6 +9487,12 @@ export interface components {
 			 */
 			space_confirmed_at?: string | null;
 			processing: components['schemas']['Processing'];
+			/**
+			 * Reviews
+			 * @description For editors: the reviews rules asked of the document outside processing, one for each rule. A green document with one stands in its editors' inbox under `review` until a person confirms it (`POST /documents/{id}/confirm`), also in bulk; confirming a yellow or red document ends them too. Empty for readers.
+			 * @default []
+			 */
+			reviews: components['schemas']['RuleReviewOut'][];
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
 			trash?: components['schemas']['TrashOut'] | null;
 			/**
@@ -13014,6 +13032,31 @@ export interface components {
 			 * @description The webhooks the rule sends through (`send_webhook`): once the document is filed, or, after a change, once it is stored, if their owner may read the document.
 			 */
 			sends?: string[];
+		};
+		/**
+		 * RuleReviewOut
+		 * @description A review a rule asked of the document outside processing (a change, a date, applying the
+		 *     rule).
+		 */
+		RuleReviewOut: {
+			/** @description Why, as the rule writes it (`rule`: its name). */
+			reason: components['schemas']['ReasonOut'];
+			/**
+			 * Rule Id
+			 * Format: uuid
+			 */
+			rule_id: string;
+			/**
+			 * Version
+			 * @description The rule's version that asked.
+			 */
+			version: number;
+			/**
+			 * Since
+			 * Format: date-time
+			 * @description When the rule first asked, while the review is open.
+			 */
+			since: string;
 		};
 		/**
 		 * RuleScope

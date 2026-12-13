@@ -889,13 +889,14 @@ async def apply_plan(
     *,
     arrive: bool = True,
 ) -> Reason | None:
-    """Apply the planned change and space; the reason if the change no longer fits (nothing
-    is applied then). `arrive` false: on a copy that is not stored (the inbox learns
-    nothing of a move)."""
+    """Apply the planned change and space, and ask the reviews the rules ask outside
+    processing (`RulePlan.asked`); the reason if the change no longer fits (nothing is applied
+    then). `arrive` false: on a copy that is not stored (the inbox learns nothing of a move)."""
     try:
         document.apply_changes(rule_plan.changes, definitions, now)
     except ValidationError as error:
         return because(ReasonCode.RULES_CHANGE_UNFIT, detail=str(error))
+    document.ask_review([asked.at(now) for asked in rule_plan.asked], now)
     if rule_plan.space is not None and rule_plan.space != document.space_id:
         source = await uow.spaces.get(document.space_id)
         target = await uow.spaces.get(rule_plan.space)

@@ -35,7 +35,7 @@ from lekto.core.domain.progress import ProgressStatus
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.domain.rules import ForceReview
+from lekto.core.domain.rules import ForceReview, Trigger
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from lekto.core.ports.repository import DocumentFilter
@@ -50,6 +50,7 @@ from tests.unit.services.rules_support import (
     RuleWorld,
     channel_api,
     definition,
+    has_tag,
     incoming_pdf,
     rule_world,
 )
@@ -491,6 +492,28 @@ async def test_a_selection_by_words_whose_hits_are_not_all_known_is_refused(
         )
 
     assert refused.value.reason == because(ReasonCode.BULK_SEARCH_TOO_WIDE, max=MAX_CHECKED)
+
+
+async def test_confirming_ends_the_reviews_rules_asked_of_green_documents(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    paid = await r.tag("paid")
+    await r.personal_rule(
+        owner,
+        definition("Check", has_tag(paid.id), ForceReview("check"), triggers=(Trigger.CHANGE,)),
+    )
+    asked, plain = await r.arrive(owner), await r.arrive(owner)
+    await r.documents.change_metadata(
+        Actor(owner.id), asked.id, DocumentChanges(tag_ids=frozenset({paid.id}))
+    )
+    assert (await r.stored(asked)).under_review
+    bulk_service = service(r)
+
+    await bulk_service.start(Actor(owner.id), ids(asked, plain), BulkAction(BulkKind.CONFIRM))
+    await builders.drain(bulk_service)
+
+    stored = await r.stored(asked)
+    assert (stored.lane, stored.reviews, stored.processing.run) == (Lane.GREEN, (), 1)
 
 
 async def test_move_confirm_reprocess_and_delete_go_through_the_services(world: World) -> None:

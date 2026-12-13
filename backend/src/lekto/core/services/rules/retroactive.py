@@ -11,7 +11,8 @@
   steps and where it ends up; with conflicts also how that goes when they are accepted.
 - The application pins one version. A background job works through the selected documents, one
   transaction each, checks the rights again, takes the rule's value where the person accepted
-  the conflict, skips other conflicts, and logs every document. A forced review does not act.
+  the conflict, skips other conflicts, and logs every document. A forced review is asked of the
+  document without making it yellow (`Document.ask_review`).
   After `BATCH` documents the job hands the worker back and continues in a new job.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
@@ -142,8 +143,9 @@ def _as_seen(outcome: Outcome, edited: set[SpaceId] | None) -> Outcome:
 
 @dataclass(frozen=True)
 class PreviewItem:
-    """A document the rule would change or send about: the changes, and conflicts (not applied
-    unless accepted) and other actions that would not act; the outcome of applying it, and with
+    """A document the rule would change, send about or ask a review of: the changes, and
+    conflicts (not applied unless accepted) and the other notes (a review it asks among them);
+    the outcome of applying it, and with
     conflicts the outcome when they are accepted. `sends`: the requests it would send through
     webhooks, `refused` why others would not go."""
 
@@ -330,7 +332,9 @@ class RuleApplicationService:
         report = played.run.plan.reports[0]
         conflicts = tuple(note for note in report.notes if note.kind is NoteKind.CONFLICT)
         others = tuple(note for note in report.notes if note.kind is not NoteKind.CONFLICT)
-        if not (report.applied or conflicts or played.sends or played.refused):
+        if not (
+            report.applied or conflicts or played.sends or played.refused or played.run.plan.asked
+        ):
             return None
         accepted: Outcome | None = None
         if conflicts:
@@ -579,7 +583,7 @@ class RuleApplicationService:
             application=application.id,
             via=application.via,
         )
-        if played is None or not (played.run.plan.effects or played.sends):
+        if played is None or not (played.run.plan.effects or played.sends or played.run.plan.asked):
             application.record_unchanged()
             return
         if played.problem is not None:
@@ -609,7 +613,7 @@ class RuleApplicationService:
         run = await self._evaluate(uow, user, rule, document, prepared, accept=accept)
         if run is None:
             return None
-        if not run.plan.effects and not run.sends:
+        if not run.plan.effects and not run.sends and not run.plan.asked:
             return _Played(run, None, ())
         now = self._clock.now()
         definitions = await field_definitions(uow)

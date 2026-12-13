@@ -51,6 +51,7 @@ class InboxItemOut(BaseModel):
     document_type: str | None
     document_date: date | None
     open: list[OpenOut]
+    reviews: list[str]
     done: DoneOut | None
 
 
@@ -63,9 +64,10 @@ class InboxOut(BaseModel):
 def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
     @tools.read(
         "inbox_list",
-        "What waits for you, newest first: review (yellow: a person should check), intervene "
-        "(red: processing failed), new (green, not seen yet), processing; done: what left it "
-        f"in {DONE_PERIOD.days} days. Each with what is open and why. counts: per tab.",
+        "What waits for you, newest first: review (yellow: a person should check; or rules "
+        "ask to look at it: reviews), intervene (red: processing failed), new (green, not seen "
+        f"yet), processing; done: what left it in {DONE_PERIOD.days} days. Each with what is "
+        "open and why. counts: per tab.",
         needs=TokenRight.DOCUMENTS_READ,
     )
     async def inbox_list(
@@ -99,6 +101,7 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
                         document_type=names.document_type(item.document.document_type_id),
                         document_date=item.document.document_date,
                         open=[open_out(node, names) for node in item.open],
+                        reviews=[review.reason.text for review in item.document.reviews],
                         done=(
                             None
                             if item.state.done is None
@@ -125,7 +128,8 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
         "Confirm a yellow or red document: every open field needs a decision. changes: the "
         "values you decide, keys as in documents_update; accept_suggestions takes the "
         "suggestions for the rest; a value it has is kept. Processing goes on to filing. "
-        "Where it belongs (space) is the person's to decide in the web UI.",
+        "Where it belongs (space) is the person's to decide in the web UI. A green document "
+        "rules ask to look at (reviews) is confirmed as it is, without changes.",
         idempotent=False,
         needs=TokenRight.DOCUMENTS_WRITE,
     )

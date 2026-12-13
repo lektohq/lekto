@@ -10,12 +10,14 @@ import pytest
 
 from lekto.adapters.outbound.memory import FakePushSender
 from lekto.adapters.outbound.memory.push import FAKE_PUBLIC_KEY
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import Document, DocumentChanges, RuleReview
 from lekto.core.domain.events import ReviewRequired
 from lekto.core.domain.identity import ViaToken
+from lekto.core.domain.ids import RuleId, new_id
 from lekto.core.domain.jobs import Job, JobStatus
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.push import PushDevice, PushKind, PushMessage
+from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.push import PushOutcome
@@ -82,6 +84,30 @@ async def test_a_document_that_comes_to_wait_is_told_after_the_quiet(world: Worl
     assert message.url == f"/ui/documents/{document.id}"
     assert message.badge == 1
     assert await told(world, service, sender) == []  # nothing new since
+
+
+async def test_a_green_document_a_rule_puts_up_for_review_is_told_as_waiting(
+    world: World,
+) -> None:
+    sender = FakePushSender()
+    service = push(world, sender)
+    owner = await world.user()
+    await with_device(world, service, owner)
+    received = await world.pipeline().receive(
+        Actor(owner.id), incoming(b"%PDF-1.7 green"), filename="a.pdf"
+    )
+    await world.drain()
+    async with world.uow() as uow:
+        document = await uow.documents.get(received.id)
+        review = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, builders.NOW)
+        document.ask_review([review], builders.NOW)
+        (event,) = [e for e in document.pull_events() if isinstance(e, ReviewRequired)]
+        await uow.documents.update(document)
+        await uow.commit()
+    await service.on_event(event)
+    (message,) = await told(world, service, sender)
+    assert (message.kind, message.params["new"]) == (PushKind.WAITING, 1)
+    assert message.url == f"/ui/documents/{document.id}"
 
 
 async def test_many_go_into_one_and_titles_can_stay_off_the_screen(world: World) -> None:
