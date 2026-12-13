@@ -1,0 +1,93 @@
+{{- if .Values.meilisearch.enabled }}
+{{- $name := printf "%s-meili" (include "lekto.fullname" .) -}}
+{{- $meili := .Values.meilisearch }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "lekto.labels" . | nindent 4 }}
+    app.kubernetes.io/component: search
+spec:
+  selector:
+    {{- include "lekto.labels" . | nindent 4 }}
+    app.kubernetes.io/component: search
+  ports:
+    - name: http
+      port: 7700
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "lekto.labels" . | nindent 4 }}
+    app.kubernetes.io/component: search
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "lekto.labels" . | nindent 6 }}
+      app.kubernetes.io/component: search
+  template:
+    metadata:
+      labels:
+        {{- include "lekto.labels" . | nindent 8 }}
+        app.kubernetes.io/component: search
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: meilisearch
+          image: {{ printf "%s:%s" $meili.image.repository $meili.image.tag | quote }}
+          imagePullPolicy: {{ $meili.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 7700
+          env:
+            - name: MEILI_ENV
+              value: production
+            - name: MEILI_NO_ANALYTICS
+              value: "true"
+            - name: MEILI_UPGRADE_DB
+              value: "true"
+            - name: MEILI_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lekto.meiliSecret" . }}
+                  key: {{ $meili.apiKey }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          volumeMounts:
+            - name: data
+              mountPath: /meili_data
+          {{- with $meili.resources }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ default $name $meili.persistence.existingClaim }}
+      {{- with $meili.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $meili.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $meili.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

@@ -3,6 +3,7 @@
 How the image is built, what runs in it and how a release publishes it. Installing and running
 Lekto is on [docs.lekto.dev](https://docs.lekto.dev/) ([docs/start/](../docs/start/),
 [docs/run/](../docs/run/)); the Compose examples are in [docker/](../docker/).
+For Kubernetes, see the [Helm chart](helm/lekto/).
 
 ## The image
 

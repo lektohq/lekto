@@ -1,0 +1,134 @@
+{{- $tls := and .Values.ingress.enabled .Values.ingress.tls.enabled -}}
+{{- $secure := $tls -}}
+{{- if ne .Values.secureCookies nil -}}
+{{- $secure = .Values.secureCookies -}}
+{{- end -}}
+{{- if and $tls (not $secure) -}}
+{{- fail "TLS ingress requires secure cookies" -}}
+{{- end -}}
+{{- if and $secure (not .Values.ingress.forwardedAllowIPs) -}}
+{{- fail "Set ingress.forwardedAllowIPs to the trusted reverse proxy addresses when secure cookies are enabled" -}}
+{{- end -}}
+{{- $publicURL := .Values.publicURL -}}
+{{- if and .Values.ingress.enabled (not $publicURL) -}}
+{{- $publicURL = printf "%s://%s" (ternary "https" "http" $tls) .Values.ingress.host -}}
+{{- end -}}
+{{- if and .Values.meilisearch.enabled .Values.meilisearch.url -}}
+{{- fail "Disable bundled Meilisearch when using meilisearch.url" -}}
+{{- end -}}
+{{- $meiliURL := .Values.meilisearch.url -}}
+{{- if .Values.meilisearch.enabled -}}
+{{- $meiliURL = printf "http://%s-meili:7700" (include "lekto.fullname" .) -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lekto.fullname" . }}
+  labels:
+    {{- include "lekto.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "lekto.labels" . | nindent 6 }}
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      labels:
+        {{- include "lekto.labels" . | nindent 8 }}
+        app.kubernetes.io/component: app
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: lekto
+          image: {{ printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: LEKTO_ROLE
+              value: all
+            - name: LEKTO_API_HOST
+              value: "0.0.0.0"
+            - name: LEKTO_API_PORT
+              value: "8000"
+            - name: LEKTO_ADMIN_USERNAME
+              value: {{ .Values.auth.adminUsername | quote }}
+            - name: LEKTO_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lekto.authSecret" . }}
+                  key: {{ .Values.auth.adminPasswordKey }}
+            - name: LEKTO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lekto.authSecret" . }}
+                  key: {{ .Values.auth.secretKey }}
+            - name: LEKTO_SESSION_COOKIE_SECURE
+              value: {{ $secure | quote }}
+            {{- with $publicURL }}
+            - name: LEKTO_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.ingress.forwardedAllowIPs }}
+            - name: LEKTO_API_FORWARDED_ALLOW_IPS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $meiliURL }}
+            - name: LEKTO_MEILISEARCH_URL
+              value: {{ $meiliURL | quote }}
+            - name: LEKTO_MEILISEARCH_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lekto.meiliSecret" . }}
+                  key: {{ .Values.meilisearch.apiKey }}
+            {{- end }}
+            {{- $reserved := list "LEKTO_ROLE" "LEKTO_API_HOST" "LEKTO_API_PORT" "LEKTO_ADMIN_USERNAME" "LEKTO_ADMIN_PASSWORD" "LEKTO_SECRET_KEY" "LEKTO_SESSION_COOKIE_SECURE" "LEKTO_PUBLIC_URL" "LEKTO_API_FORWARDED_ALLOW_IPS" "LEKTO_MEILISEARCH_URL" "LEKTO_MEILISEARCH_API_KEY" }}
+            {{- range $name, $value := .Values.env }}
+            {{- if has $name $reserved }}
+            {{- fail (printf "Configure %s through its chart value instead of env" $name) }}
+            {{- end }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          startupProbe:
+            exec:
+              command: [/usr/local/bin/lekto-healthcheck]
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: [/usr/local/bin/lekto-healthcheck]
+            periodSeconds: 10
+            timeoutSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          {{- with .Values.resources }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ default (include "lekto.fullname" .) .Values.persistence.existingClaim }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}

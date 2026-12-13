@@ -1,0 +1,67 @@
+nameOverride: ""
+fullnameOverride: ""
+image:
+  repository: ghcr.io/lektohq/lekto
+  # Defaults to the chart appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+auth:
+  # Name of a Secret in the release namespace. Defaults to the release's full name.
+  existingSecret: ""
+  secretKey: secret-key
+  adminPasswordKey: admin-password
+  adminUsername: admin
+
+service:
+  port: 80
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  annotations: {}
+  tls:
+    enabled: false
+    secretName: ""
+  # Comma-separated addresses or CIDRs trusted to set X-Forwarded-For.
+  forwardedAllowIPs: ""
+publicURL: ""
+# Defaults to the ingress TLS setting. Set to true for external TLS termination.
+secureCookies: null
+
+persistence:
+  existingClaim: ""
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 10Gi
+
+meilisearch:
+  enabled: true
+  image:
+    repository: getmeili/meilisearch
+    tag: v1.58.0
+    pullPolicy: IfNotPresent
+  # Set a URL for external Meilisearch when the bundled instance is disabled.
+  url: ""
+  # Defaults to auth.existingSecret (or the release's full name).
+  existingSecret: ""
+  apiKey: meili-master-key
+  persistence:
+    existingClaim: ""
+    storageClass: ""
+    accessMode: ReadWriteOnce
+    size: 5Gi
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Lekto settings, for example LEKTO_DB_TYPE: postgres or LEKTO_LLM_BASE_URL.
+env: {}
+# Standard Kubernetes envFrom entries for extra settings and credentials.
+envFrom: []
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

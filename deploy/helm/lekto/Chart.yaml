@@ -1,0 +1,9 @@
+apiVersion: v2
+name: lekto
+description: Lekto document management with OCR, search and an MCP server
+type: application
+version: 0.1.0
+appVersion: "0.22.0"
+home: https://lekto.dev/
+sources:
+  - https://github.com/lektohq/lekto
