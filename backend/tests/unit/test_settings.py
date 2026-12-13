@@ -73,6 +73,33 @@ def test_defaults() -> None:
     assert settings.embedding_base_url is None
 
 
+def test_without_tz_lekto_counts_in_utc(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TZ", raising=False)
+    settings = load_settings()
+    assert settings.time_zone is None
+    assert settings.zone.key == "UTC"
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_a_blank_tz_counts_as_unset(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("TZ", value)
+    assert load_settings().time_zone is None
+
+
+def test_tz_names_the_time_zone(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TZ", " Europe/Berlin ")
+    settings = load_settings()
+    assert settings.time_zone == "Europe/Berlin"
+    assert settings.zone.key == "Europe/Berlin"
+
+
+@pytest.mark.parametrize("value", ["Europe/Berln", "CET-1CEST", "../etc/passwd"])
+def test_an_unknown_time_zone_stops_the_start(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    message = error_message(monkeypatch, {"TZ": value})
+    assert f"TZ is {value!r}, which is no known time zone" in message
+    assert "Europe/Berlin" in message
+
+
 def test_valid_postgres_and_s3(monkeypatch: pytest.MonkeyPatch) -> None:
     set_env(monkeypatch, POSTGRES | S3 | {"LEKTO_DB_PORT": "6543", "LEKTO_ROLE": "worker"})
     settings = load_settings()

@@ -96,6 +96,7 @@ def _json(view: ConfigurationView) -> dict[str, Any]:
         "host": view.host,
         "version": view.version,
         "config_file": view.config_file,
+        "time_zone": view.time_zone,
         "settings": [
             {
                 "name": setting.name,
@@ -132,6 +133,8 @@ def _view(data: Any, recorded_at: Any) -> ConfigurationView | None:
             host=_get(data, "host", _TEXT),
             version=_get(data, "version", _TEXT),
             config_file=_get(data, "config_file", _TEXT_OR_NONE),
+            # Kept by a worker before the time zone: it counted in UTC.
+            time_zone=_get(data, "time_zone", _TEXT_OR_NONE) if "time_zone" in data else None,
             recorded_at=recorded_at,
             settings=tuple(_setting(item) for item in _get(data, "settings", (list,))),
         )

@@ -41,11 +41,13 @@ def test_each_value_with_its_source_default_section_and_role(
     monkeypatch.setenv("LEKTO_LOG_LEVEL", "debug")
     monkeypatch.setenv("LEKTO_MEILISEARCH_URL", "http://user:pw@search:7700")
     monkeypatch.setenv("LEKTO_VISION_API_KEY_FILE", str(vision))
+    monkeypatch.setenv("TZ", "Europe/Berlin")
 
     view = configuration_view(load_settings())
     settings = {setting.name: setting for setting in view.settings}
 
     assert view.config_file == str(config)
+    assert view.time_zone == "Europe/Berlin"
     assert [setting.name for setting in view.settings] == list(Settings.model_fields)
     assert settings["log_level"].current == SettingValue(
         value="DEBUG", is_set=True, source="environment"
@@ -74,6 +76,7 @@ def test_each_value_with_its_source_default_section_and_role(
 def test_settings_made_otherwise_come_from_defaults() -> None:
     view = configuration_view(Settings())
     assert view.config_file is None
+    assert view.time_zone is None
     assert {setting.current.source for setting in view.settings} == {"default"}
 
 

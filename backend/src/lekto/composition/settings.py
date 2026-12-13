@@ -18,6 +18,7 @@ from datetime import timedelta
 from pathlib import Path
 from types import UnionType
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     AfterValidator,
@@ -50,6 +51,9 @@ ENV_PREFIX = "LEKTO_"
 FILE_SUFFIX = "_FILE"
 # The variable that names the configuration file (`lekto --config FILE` sets it); no setting.
 CONFIG_FILE_VARIABLE = ENV_PREFIX + "CONFIG_FILE"
+# The time zone Lekto counts days and times of day in (`time_zone`): no setting of its own, the
+# variable every program reads.
+TIME_ZONE_VARIABLE = "TZ"
 # Settings only their variable sets (`LEKTO_ROLE`, which the image's `stage2-hook` reads); a
 # configuration file that names one is refused.
 ENVIRONMENT_ONLY = frozenset({"role"})
@@ -212,6 +216,7 @@ class Settings(BaseSettings):
     _sources: dict[str, Source] = PrivateAttr(default_factory=dict)
     _secret_files: dict[str, str] = PrivateAttr(default_factory=dict)
     _config_warnings: tuple[str, ...] = PrivateAttr(default=())
+    _time_zone: str | None = PrivateAttr(default=None)
 
     log_format: Literal["console", "json"] = "json"
     log_level: LogLevel = "INFO"
@@ -650,6 +655,16 @@ class Settings(BaseSettings):
         """What is wrong with the configuration file without stopping Lekto."""
         return self._config_warnings
 
+    @property
+    def time_zone(self) -> str | None:
+        """The time zone `TZ` names; None without one (UTC). Set by `load_settings`."""
+        return self._time_zone
+
+    @property
+    def zone(self) -> ZoneInfo:
+        """The time zone days and times of day are counted in: `TZ`'s, else UTC."""
+        return ZoneInfo(self._time_zone or "UTC")
+
     def describe(self) -> dict[str, Any]:
         """The effective configuration for logging; secrets and the credentials of URLs are
         masked."""
@@ -1011,7 +1026,28 @@ def load_settings() -> Settings:
     settings._sources = sources
     settings._secret_files = _secret_files(os.environ, sources, file)
     settings._config_warnings = () if file is None else file.warnings
+    settings._time_zone = time_zone(os.environ)
     return settings
+
+
+def time_zone(environ: Mapping[str, str]) -> str | None:
+    """The time zone `TZ` names in `environ`, an IANA name (`Europe/Berlin`); None where it is
+    not set or blank (UTC). ConfigurationError for a name that is no known time zone."""
+    name = environ.get(TIME_ZONE_VARIABLE, "").strip()
+    if not name:
+        return None
+    try:
+        ZoneInfo(name)
+    except ZoneInfoNotFoundError, ValueError:
+        raise ConfigurationError(
+            _report(
+                [
+                    f"{TIME_ZONE_VARIABLE} is {name!r}, which is no known time zone "
+                    "(an IANA name such as Europe/Berlin)"
+                ]
+            )
+        ) from None
+    return name
 
 
 def _secret_files(

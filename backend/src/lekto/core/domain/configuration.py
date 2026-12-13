@@ -43,13 +43,15 @@ class Setting:
 
 @dataclass(frozen=True, kw_only=True)
 class ConfigurationView:
-    """The configuration of one service: where it runs, its version, its configuration file
-    and every setting, in the order of `settings.py`."""
+    """The configuration of one service: where it runs, its version, its configuration file,
+    the time zone it counts days in (`TZ`; None: none set, UTC) and every setting, in the order
+    of `settings.py`."""
 
     host: str
     version: str
     config_file: str | None
     settings: tuple[Setting, ...]
+    time_zone: str | None = None
     recorded_at: datetime | None = None  # when the worker kept it; None for the API's own
 
 

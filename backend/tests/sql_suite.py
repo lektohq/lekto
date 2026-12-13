@@ -425,9 +425,14 @@ class SqlAdapterSuite(ServicesOverPersistence):
 
         for other in others:
             assert await kept(other) is None, other
+        assert await kept({**view, "time_zone": 1}) is None
         more = await kept({**view, "pid": 7, "settings": [{**setting, "note": "new"}]})
         assert more is not None
         assert [one.current.value for one in more.settings] == ["DEBUG"]
+        # Kept before the time zone: the worker counted in UTC.
+        assert more.time_zone is None
+        zoned = await kept({**view, "time_zone": "Europe/Berlin"})
+        assert zoned is not None and zoned.time_zone == "Europe/Berlin"
 
     # --- concurrency ----------------------------------------------------------------------------
 

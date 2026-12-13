@@ -89,6 +89,11 @@ class ServiceOut(BaseModel):
     host: str = Field(description="The host name of its process (in Docker: the container).")
     version: str = Field(description="Its version of Lekto.")
     config_file: str | None = Field(description="The configuration file it read; null: none.")
+    time_zone: str | None = Field(
+        default=None,
+        description="The time zone it counts days and times of day in, as `TZ` names it "
+        "(`Europe/Berlin`); null: `TZ` is not set, UTC.",
+    )
     recorded_at: datetime | None = Field(
         description="When the worker kept its view, at its start; null for the API."
     )
@@ -99,6 +104,7 @@ class ServiceOut(BaseModel):
             host=view.host,
             version=view.version,
             config_file=view.config_file,
+            time_zone=view.time_zone,
             recorded_at=view.recorded_at,
         )
 
@@ -112,12 +118,14 @@ class ConfigurationOut(BaseModel):
                         "host": "lekto",
                         "version": "0.17.0",
                         "config_file": "/config/lekto.yaml",
+                        "time_zone": "Europe/Berlin",
                         "recorded_at": None,
                     },
                     "worker": {
                         "host": "lekto",
                         "version": "0.17.0",
                         "config_file": "/config/lekto.yaml",
+                        "time_zone": "Europe/Berlin",
                         "recorded_at": "2026-12-07T21:00:00Z",
                     },
                     "settings": [

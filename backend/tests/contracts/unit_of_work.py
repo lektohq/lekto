@@ -288,11 +288,14 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             assert await uow.instance.worker_configuration() is None
 
-        def view(at: datetime, level: str, config_file: str | None) -> ConfigurationView:
+        def view(
+            at: datetime, level: str, config_file: str | None, zone: str | None = None
+        ) -> ConfigurationView:
             return ConfigurationView(
                 host="worker-1",
                 version="0.17.0",
                 config_file=config_file,
+                time_zone=zone,
                 recorded_at=at,
                 settings=(
                     Setting(
@@ -330,7 +333,9 @@ class UnitOfWorkContract:
                 ),
             )
 
-        first = view(datetime(2026, 12, 7, 21, tzinfo=UTC), "DEBUG", "/etc/lekto/lekto.yaml")
+        first = view(
+            datetime(2026, 12, 7, 21, tzinfo=UTC), "DEBUG", "/etc/lekto/lekto.yaml", "Europe/Berlin"
+        )
         async with uow_factory() as uow:
             await uow.instance.record_worker_configuration(first)
             await uow.commit()
