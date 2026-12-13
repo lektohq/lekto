@@ -1327,8 +1327,8 @@ class RuleRepository(Protocol):
         """Every mark still pending, of any rule (`DateMark.pending`)."""
         ...
 
-    async def mark_date(self, mark: DateMark) -> None:
-        """Keep `mark`, in place of one of the same rule, document and day."""
+    async def mark_dates(self, marks: Collection[DateMark]) -> None:
+        """Keep `marks`, each in place of one of the same rule, document and day."""
         ...
 
     async def unmark_date(self, rule: RuleId, document: DocumentId, day: date) -> None:

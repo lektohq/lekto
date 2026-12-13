@@ -267,8 +267,9 @@ class RuleRepositoriesContract:
             DateMark(rule_id=second.id, document_id=one.id, day=march, pending=True),
         ]
         async with uow_factory() as uow:
-            for mark in marks:
-                await uow.rules.mark_date(mark)
+            await uow.rules.mark_dates(marks[:2])
+            await uow.rules.mark_dates(marks[2:])
+            await uow.rules.mark_dates([])
             await uow.commit()
         async with uow_factory() as uow:
             assert await uow.rules.date_marks(first.id, [one.id]) == marks[:2]
@@ -280,7 +281,7 @@ class RuleRepositoriesContract:
             assert sorted(pending, key=lambda m: (m.rule_id, m.day)) == sorted(
                 [marks[1], marks[3]], key=lambda m: (m.rule_id, m.day)
             )
-            await uow.rules.mark_date(replace(marks[1], pending=False))  # done now
+            await uow.rules.mark_dates([replace(marks[1], pending=False)])  # done now
             await uow.rules.unmark_date(first.id, two.id, march)
             await uow.rules.unmark_date(first.id, two.id, april)  # none: nothing
             await uow.commit()

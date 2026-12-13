@@ -182,6 +182,12 @@ class DateRules:
             previous = await uow.instance.date_run()
             due = await self._due(uow, previous, today)
             definitions = await field_definitions(uow)
+            following = await following_rules(
+                uow,
+                list(
+                    {item.rule.id: item.rule for items in due.values() for item in items}.values()
+                ),
+            )
             await uow.commit()  # pending marks of rules that are gone
         ran = 0
         for document, items in sorted(due.items()):
@@ -195,7 +201,7 @@ class DateRules:
                     await uow.commit()
                 log.info("run of the dates goes on", extra={"documents": ran})
                 return
-            await self._document(document, items, definitions)
+            await self._document(document, items, definitions, following)
             ran += 1
         async with self._uow() as uow:
             events = await self._events(uow, previous, today, definitions, now)
@@ -281,23 +287,24 @@ class DateRules:
         id: DocumentId,
         items: Sequence[_Due],
         definitions: Mapping[FieldId, FieldDefinition],
+        following: Sequence[Rule],
     ) -> None:
         """Run the rules due on a document, in a transaction of its own, again after a
-        concurrent change."""
+        concurrent change. `following`: the rules of the spaces the rules may file it into;
+        the text and its patterns are read before, for them too, where a rule needs them."""
         try:
-            async with self._uow() as uow:
-                document = await uow.documents.find(id)
-                rules = [item.rule for item in items]
-                following = [] if document is None else await following_rules(uow, rules)
+            reading = [*(item.rule for item in items), *following]
             prepared = Prepared()
-            if document is not None and document.processing.status is ProcessingStatus.COMPLETED:
-                prepared = await prepare(
-                    self._store,
-                    self._matcher,
-                    [*rules, *following],
-                    document,
-                    max_text=self._max_text,
-                )
+            if any(rule.definition.uses_text or rule.definition.uses_codes for rule in reading):
+                async with self._uow() as uow:
+                    document = await uow.documents.find(id)
+                if (
+                    document is not None
+                    and document.processing.status is ProcessingStatus.COMPLETED
+                ):
+                    prepared = await prepare(
+                        self._store, self._matcher, reading, document, max_text=self._max_text
+                    )
             for attempt in range(1, CONFLICT_ATTEMPTS + 1):
                 try:
                     async with self._uow() as uow:
@@ -328,8 +335,9 @@ class DateRules:
                     await uow.rules.unmark_date(item.rule.id, id, item.reached)
             return
         if document.processing.status is not ProcessingStatus.COMPLETED:
-            for item in items:
-                await uow.rules.mark_date(DateMark(item.rule.id, id, item.reached, pending=True))
+            await uow.rules.mark_dates(
+                [DateMark(item.rule.id, id, item.reached, pending=True) for item in items]
+            )
             return
         items = await self._still_due(uow, document, items)
         if not items:
@@ -351,8 +359,7 @@ class DateRules:
             now=now,
             triggers={item.rule.id: self._values(item, definitions) for item in items},
         )
-        for item in items:
-            await uow.rules.mark_date(DateMark(item.rule.id, id, item.reached))
+        await uow.rules.mark_dates([DateMark(item.rule.id, id, item.reached) for item in items])
         if not run.plan.reports:
             return  # no rule holds on the day
         output: dict[str, JsonValue] = run.output()

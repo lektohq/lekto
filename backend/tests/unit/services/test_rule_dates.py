@@ -369,7 +369,7 @@ async def test_the_cleanup_forgets_the_marks_before_the_last_run(world: World) -
     documents = [await dated(r, owner, notice, date(2026, 10, day)) for day in (7, 8)]
     waiting = await r.pipeline().receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
     async with world.uow() as uow:
-        await uow.rules.mark_date(DateMark(rule.id, waiting.id, date(2026, 10, 1), pending=True))
+        await uow.rules.mark_dates([DateMark(rule.id, waiting.id, date(2026, 10, 1), pending=True)])
         await uow.commit()
     await run_on(r, date(2026, 10, 7))
     await run_on(r, date(2026, 10, 8))

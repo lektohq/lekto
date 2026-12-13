@@ -131,14 +131,15 @@ class MemoryRuleRepository(MemoryRepository[RuleId, Rule], RuleRepository):
     async def pending_date_marks(self) -> list[DateMark]:
         return sorted((row.mark for row in self._marks._all() if row.mark.pending), key=_mark_order)
 
-    async def mark_date(self, mark: DateMark) -> None:
-        id = date_mark_row_id(mark.rule_id, mark.document_id, mark.day)
-        known = await self._marks.find(id)
-        if known is None:
-            await self._marks.add(DateMarkRow(id, mark))
-        else:
-            known.mark = mark
-            await self._marks.update(known)
+    async def mark_dates(self, marks: Collection[DateMark]) -> None:
+        for mark in marks:
+            id = date_mark_row_id(mark.rule_id, mark.document_id, mark.day)
+            known = await self._marks.find(id)
+            if known is None:
+                await self._marks.add(DateMarkRow(id, mark))
+            else:
+                known.mark = mark
+                await self._marks.update(known)
 
     async def unmark_date(self, rule: RuleId, document: DocumentId, day: date) -> None:
         self._marks._remove_rows(

@@ -135,14 +135,24 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
         )
         return [_mark(row) for row in rows]
 
-    async def mark_date(self, mark: DateMark) -> None:
-        marks = t.rule_date_marks
-        statement = self._tx.database.insert(marks).values(
-            rule_id=mark.rule_id, document_id=mark.document_id, day=mark.day, pending=mark.pending
+    async def mark_dates(self, marks: Collection[DateMark]) -> None:
+        if not marks:
+            return
+        table = t.rule_date_marks
+        statement = self._tx.database.insert(table).values(
+            [
+                {
+                    "rule_id": mark.rule_id,
+                    "document_id": mark.document_id,
+                    "day": mark.day,
+                    "pending": mark.pending,
+                }
+                for mark in marks
+            ]
         )
         await self._tx.write(
             statement.on_conflict_do_update(
-                index_elements=[marks.c.rule_id, marks.c.document_id, marks.c.day],
+                index_elements=[table.c.rule_id, table.c.document_id, table.c.day],
                 set_={"pending": statement.excluded.pending},
             )
         )
