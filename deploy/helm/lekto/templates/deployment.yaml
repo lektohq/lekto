@@ -17,7 +17,10 @@
 {{- end -}}
 {{- $tls := or (and .Values.ingress.enabled .Values.ingress.tls.enabled) (and .Values.gateway.enabled .Values.gateway.tls.enabled) -}}
 {{- $secure := $tls -}}
-{{- if ne .Values.secureCookies nil -}}
+{{- if and (ne .Values.secureCookies nil) (ne (toString .Values.secureCookies) "auto") -}}
+{{- if not (kindIs "bool" .Values.secureCookies) -}}
+{{- fail "Set secureCookies to auto, true or false" -}}
+{{- end -}}
 {{- $secure = .Values.secureCookies -}}
 {{- end -}}
 {{- if and $tls (not $secure) -}}
@@ -50,6 +53,7 @@
 {{- $image := include "lekto.image" (dict "registry" .Values.image.registry "repository" .Values.image.repository "tag" (default .Chart.AppVersion .Values.image.tag)) -}}
 {{- $trustedCA := .Values.trustedCA.existingConfigMap -}}
 {{- $env := dict -}}
+{{- $_ := include "lekto.settingsEnv" (dict "values" .Values "env" $env) -}}
 {{- $_ := include "lekto.modelEnv" (dict "ai" .Values.ai "env" $env) -}}
 {{- $reserved := list "LEKTO_ROLE" "LEKTO_API_HOST" "LEKTO_API_PORT" "LEKTO_ADMIN_USERNAME" "LEKTO_ADMIN_PASSWORD" "LEKTO_SECRET_KEY" "LEKTO_SESSION_COOKIE_SECURE" "LEKTO_PUBLIC_URL" "LEKTO_API_FORWARDED_ALLOW_IPS" "LEKTO_MEILISEARCH_URL" "LEKTO_MEILISEARCH_API_KEY" -}}
 {{- range $name, $value := .Values.env -}}
