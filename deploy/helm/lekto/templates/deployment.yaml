@@ -37,6 +37,8 @@
 {{- if .Values.meilisearch.enabled -}}
 {{- $meiliURL = printf "http://%s-meili:7700" (include "lekto.fullname" .) -}}
 {{- end -}}
+{{- $image := include "lekto.image" (dict "registry" .Values.image.registry "repository" .Values.image.repository "tag" (default .Chart.AppVersion .Values.image.tag)) -}}
+{{- $trustedCA := .Values.trustedCA.existingConfigMap -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -63,9 +65,27 @@ spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if $trustedCA }}
+      initContainers:
+        - name: build-ca-bundle
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              cat /etc/ssl/certs/ca-certificates.crt > /bundle/ca-certificates.crt
+              printf '\n' >> /bundle/ca-certificates.crt
+              cat /private-ca/ca.crt >> /bundle/ca-certificates.crt
+          volumeMounts:
+            - name: private-ca
+              mountPath: /private-ca
+              readOnly: true
+            - name: ca-bundle
+              mountPath: /bundle
+      {{- end }}
       containers:
         - name: lekto
-          image: {{ include "lekto.image" (dict "registry" .Values.image.registry "repository" .Values.image.repository "tag" (default .Chart.AppVersion .Values.image.tag)) | quote }}
+          image: {{ $image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
@@ -91,6 +111,10 @@ spec:
                   key: {{ .Values.auth.secretKey }}
             - name: LEKTO_SESSION_COOKIE_SECURE
               value: {{ $secure | quote }}
+            {{- if $trustedCA }}
+            - name: SSL_CERT_FILE
+              value: /etc/lekto-ca/ca-certificates.crt
+            {{- end }}
             {{- with $publicURL }}
             - name: LEKTO_PUBLIC_URL
               value: {{ . | quote }}
@@ -129,7 +153,7 @@ spec:
             {{- end }}
             {{- $reserved := list "LEKTO_ROLE" "LEKTO_API_HOST" "LEKTO_API_PORT" "LEKTO_ADMIN_USERNAME" "LEKTO_ADMIN_PASSWORD" "LEKTO_SECRET_KEY" "LEKTO_SESSION_COOKIE_SECURE" "LEKTO_PUBLIC_URL" "LEKTO_API_FORWARDED_ALLOW_IPS" "LEKTO_MEILISEARCH_URL" "LEKTO_MEILISEARCH_API_KEY" }}
             {{- range $name, $value := .Values.env }}
-            {{- if or (has $name $reserved) (and $oidc.enabled (hasPrefix "LEKTO_OIDC_" $name)) }}
+            {{- if or (has $name $reserved) (and $oidc.enabled (hasPrefix "LEKTO_OIDC_" $name)) (and $trustedCA (eq $name "SSL_CERT_FILE")) }}
             {{- fail (printf "Configure %s through its chart value instead of env" $name) }}
             {{- end }}
             - name: {{ $name }}
@@ -152,6 +176,11 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /data
+            {{- if $trustedCA }}
+            - name: ca-bundle
+              mountPath: /etc/lekto-ca
+              readOnly: true
+            {{- end }}
           {{- with .Values.resources }}
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
@@ -159,6 +188,16 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: {{ default (include "lekto.fullname" .) .Values.persistence.existingClaim }}
+        {{- if $trustedCA }}
+        - name: private-ca
+          configMap:
+            name: {{ $trustedCA | quote }}
+            items:
+              - key: {{ .Values.trustedCA.key | quote }}
+                path: ca.crt
+        - name: ca-bundle
+          emptyDir: {}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}

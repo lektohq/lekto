@@ -97,6 +97,11 @@ Set `oidc.autoCreate: true` only if users admitted by your provider should
 receive new Lekto accounts on first sign-in. See the
 [Lekto sign-in guide](https://docs.lekto.dev/start/sign-in/#single-sign-on).
 
+If your provider uses a private CA, put the CA certificates in PEM format in a
+ConfigMap and set `trustedCA.existingConfigMap`. The chart reads the `ca.crt`
+key by default and adds those certificates to the image's existing trust
+bundle. Restart the pod after changing the ConfigMap to load the updated CA.
+
 ## Choose values for your setup
 
 | Setting | When to use it |

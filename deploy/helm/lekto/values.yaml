@@ -86,6 +86,12 @@ oidc:
   # Claim from which Lekto takes the username when autoCreate is enabled.
   usernameClaim: preferred_username
 
+# For OIDC or other HTTPS services using a private CA, reference a PEM bundle
+# in a ConfigMap in the release namespace. Public system roots remain trusted.
+trustedCA:
+  existingConfigMap: ""
+  key: ca.crt
+
 persistence:
   # Use an existing claim to keep its lifecycle independent of Helm.
   existingClaim: ""
