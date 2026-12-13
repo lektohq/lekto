@@ -892,6 +892,11 @@ class ApplyPreviewItemOut(BaseModel):
         default_factory=list,
         description="Requests that would not go, and why (the owner may not read the document).",
     )
+    reached: date | None = Field(
+        default=None,
+        description="A rule with the trigger `date`: the day the document's date reached, today "
+        "or before; null for other rules.",
+    )
 
 
 class ApplyPreviewOut(BaseModel):

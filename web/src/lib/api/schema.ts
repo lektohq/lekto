@@ -4129,6 +4129,11 @@ export interface components {
 			 * @description Requests that would not go, and why (the owner may not read the document).
 			 */
 			sends_refused?: components['schemas']['ReasonOut'][];
+			/**
+			 * Reached
+			 * @description A rule with the trigger `date`: the day the document's date reached, today or before; null for other rules.
+			 */
+			reached?: string | null;
 		};
 		/** ApplyPreviewOut */
 		ApplyPreviewOut: {

@@ -166,6 +166,7 @@ class PreviewItem:
     accepted: Outcome | None = None
     sends: tuple[Send, ...] = ()
     refused: tuple[Reason, ...] = ()
+    reached: date | None = None  # a rule with the trigger `date`: the day its date reached
 
 
 @dataclass(frozen=True)
@@ -366,6 +367,7 @@ class RuleApplicationService:
                     accepted = _as_seen(
                         Outcome(current.space_id, () if other is None else other.chain), edited
                     )
+        day = date_reached(rule, shown, self._zone)
         return PreviewItem(
             shown,
             tuple(report.applied),
@@ -375,6 +377,7 @@ class RuleApplicationService:
             accepted,
             played.sends,
             played.refused,
+            None if day is None else day[1],
         )
 
     async def hits(self, actor: Actor, id: RuleId, document: DocumentId) -> list[TextHit]:

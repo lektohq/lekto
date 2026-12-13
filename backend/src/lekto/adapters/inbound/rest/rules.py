@@ -279,6 +279,7 @@ async def preview_apply(
                 accepted=None if item.accepted is None else ApplyOutcomeOut.of(item.accepted),
                 sends=[send.webhook_id for send in item.sends],
                 sends_refused=[ReasonOut.of(reason) for reason in item.refused],
+                reached=item.reached,
             )
             for item in preview.items
         ],

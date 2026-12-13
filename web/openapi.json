@@ -33686,6 +33686,19 @@
             "type": "array",
             "title": "Sends Refused",
             "description": "Requests that would not go, and why (the owner may not read the document)."
+          },
+          "reached": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reached",
+            "description": "A rule with the trigger `date`: the day the document's date reached, today or before; null for other rules."
           }
         },
         "type": "object",

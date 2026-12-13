@@ -380,7 +380,10 @@ async def test_the_dry_run_reaches_the_dates_that_passed_and_applying_marks_them
 
     preview = await r.applications.preview(Actor(owner.id), rule.id)
 
-    assert {item.document.id for item in preview.items} == {passed.id, today.id}
+    assert {(item.document.id, item.reached) for item in preview.items} == {
+        (passed.id, date(2026, 10, 1)),
+        (today.id, date(2026, 10, 7)),
+    }
     await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[passed.id, today.id])
     await builders.drain(r.applications)
     assert (await r.stored(passed)).title == "Cancel by 2026-10-15"
