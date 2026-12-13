@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeApi } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatMoment } from '#lib/i18n.ts';
 import { SECRET_MASK, type Configuration, type ConfigSetting } from '#lib/configuration.ts';
 import ConfigurationTab from './ConfigurationTab.svelte';
 
@@ -94,6 +95,43 @@ describe('ConfigurationTab', () => {
 		expect(screen.queryByText('role')).toBeNull();
 		expect(screen.getByText(m.configuration_defaults_rest_one())).toBeTruthy();
 		expect(screen.queryByText(m.configuration_differs_title())).toBeNull();
+	});
+
+	it('names the time zone and the runs of the rules by date', async () => {
+		const body = configuration(true);
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/configuration': () => ({
+					...body,
+					worker: { ...body.worker!, time_zone: 'Europe/Berlin' },
+					dates: {
+						last_day: '2027-03-17',
+						last_at: '2027-03-17T06:00:00Z',
+						next_at: '2027-03-18T06:00:00Z'
+					}
+				})
+			})
+		);
+		render(ConfigurationTab);
+		expect(
+			await screen.findByText(m.configuration_time_zone_set({ zone: 'Europe/Berlin' }))
+		).toBeTruthy();
+		expect(
+			screen.getByText(
+				m.configuration_dates_runs({
+					next: formatMoment('2027-03-18T06:00:00Z'),
+					last: formatMoment('2027-03-17T06:00:00Z')
+				})
+			)
+		).toBeTruthy();
+	});
+
+	it('says when TZ is not set and no run is queued yet', async () => {
+		serve(false);
+		render(ConfigurationTab);
+		expect(await screen.findByText(m.configuration_time_zone_unset())).toBeTruthy();
+		expect(screen.getByText(m.configuration_dates_none())).toBeTruthy();
 	});
 
 	it('breaks a long path of the configuration file in the heading of its group', async () => {

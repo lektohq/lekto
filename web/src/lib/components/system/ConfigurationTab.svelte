@@ -122,9 +122,27 @@
 						})
 					: m.configuration_worker_none(),
 				mono: false
-			}
+			},
+			{ label: m.configuration_time_zone(), text: zoneText(worker ?? own), mono: false },
+			{ label: m.configuration_dates(), text: datesText(configuration.dates), mono: false }
 		];
 	});
+
+	/** The time zone days are counted in: the worker's, which runs the rules by date. */
+	function zoneText(service: Configuration['api']): string {
+		return service.time_zone
+			? m.configuration_time_zone_set({ zone: service.time_zone })
+			: m.configuration_time_zone_unset();
+	}
+
+	/** The next and the last run of the rules by date. */
+	function datesText(dates: Configuration['dates']): string {
+		if (!dates.next_at) return m.configuration_dates_none();
+		const next = formatMoment(dates.next_at);
+		return dates.last_at
+			? m.configuration_dates_runs({ next, last: formatMoment(dates.last_at) })
+			: m.configuration_dates_first({ next });
+	}
 
 	/** A value as words: a secret as its mask or not set, an empty one as not set. */
 	function valueText(setting: ConfigSetting, value: ConfigValue): string {
