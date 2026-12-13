@@ -24,6 +24,8 @@ from lekto.adapters.inbound.schemas import (
     RuleNoteOut,
     RuleReportOut,
 )
+from lekto.core.domain.date_trigger import Bound, DateBase
+from lekto.core.domain.dates import MAX_SHIFT, End, Unit
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.json_value import JsonValue
@@ -384,6 +386,56 @@ ActionOutSchema = Annotated[
 """An action as Lekto answers with it: a condition step may have no conditions left."""
 
 
+class DateShiftSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    count: int = Field(
+        ge=-MAX_SHIFT,
+        le=MAX_SHIFT,
+        description="Negative: before the base date, positive: after it; 0: on the day itself.",
+    )
+    unit: Unit
+
+
+class DateTriggerSchema(BaseModel):
+    """When a rule with the trigger `date` runs on a document: on the day its base date
+    reaches, shifted by `shift`, then, with `end_of`, at the end of the month, quarter or year
+    of that day. It runs once a day at `LEKTO_RULE_DATE_TIME` in the time zone of `TZ`, for
+    the days since the run before; days before the rule's date was set or it was switched on
+    (`dates_since`) do not set it off."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "base": "field",
+                    "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+                    "shift": {"count": -14, "unit": "days"},
+                }
+            ]
+        },
+    )
+
+    base: DateBase = Field(
+        description=(
+            "`document_date`; `added`: the day it came in, in the time zone of `TZ`; `field`: "
+            "a date field (`field_id`), or the start or end of a period field (`bound`)."
+        )
+    )
+    field_id: UUID | None = Field(default=None, description="The field of the base `field`.")
+    bound: Bound | None = Field(
+        default=None, description="Of a period field: its `start` or `end`; none for a date."
+    )
+    shift: DateShiftSchema | None = Field(
+        default=None, description="None: on the base date itself."
+    )
+    end_of: End | None = Field(
+        default=None,
+        description="After the shift: the last day of the month, quarter or year of that day.",
+    )
+
+
 _RULE_EXAMPLE: dict[str, Any] = {
     "name": "Telekom to household",
     "priority": 100,
@@ -421,9 +473,13 @@ class RuleDefinitionIn(RequestBody):
         min_length=1,
         max_length=len(Trigger),
         description=(
-            "`ingest`: when a document arrives; `change`: when a person changes it. A rule "
-            "with a step that asks a webhook: `ingest` only."
+            "`ingest`: when a document arrives; `change`: when a person changes it; `date`: "
+            "when a date of it is reached (`date`). A rule with a step that asks a webhook: "
+            "`ingest` only."
         ),
+    )
+    date: DateTriggerSchema | None = Field(
+        default=None, description="Exactly with the trigger `date`: which date, and when."
     )
     conditions: AllGroup | AnyGroup = Field(
         description=f"Nested at most {MAX_DEPTH} deep, at most {MAX_CONDITIONS} conditions."
@@ -504,6 +560,9 @@ class _RuleDefinitionOut(BaseModel):
     name: str
     priority: int
     triggers: list[Trigger]
+    date: DateTriggerSchema | None = Field(
+        default=None, description="With the trigger `date`: which date, and when."
+    )
 
 
 class RuleVersionOut(_RuleDefinitionOut):
@@ -559,6 +618,12 @@ class RuleOut(_RuleDefinitionOut):
     disabled_reasons: list[ReasonOut] = Field(
         default_factory=list, description="The same with its code (one, or none)."
     )
+    dates_since: datetime | None = Field(
+        description=(
+            "With the trigger `date`: since when the rule waits for its dates, when its date "
+            "was set or it was switched on last; a day before it does not set it off."
+        )
+    )
     managed_by_document_type_id: UUID | None = Field(
         description="The document type whose title pattern this rule is: it follows the type "
         "and is read-only (changing, switching or deleting it is 409); None for other rules."
@@ -579,6 +644,7 @@ class RuleOut(_RuleDefinitionOut):
                 "enabled": rule.enabled,
                 "disabled_reason": None if reason is None else reason.text,
                 "disabled_reasons": [] if reason is None else [ReasonOut.of(reason)],
+                "dates_since": rule.dates_since,
                 "managed_by_document_type_id": rule.managed_by,
                 "created_at": rule.created_at,
                 "updated_at": rule.updated_at,

@@ -833,3 +833,46 @@ async def test_the_preview_shows_where_text_conditions_hit(api: Api) -> None:
     )
     hidden = f"{PREFIX}/rules/{theirs['id']}/apply/hits/{document}"
     assert (await api.client.get(hidden, headers=stranger)).status_code == 404
+
+
+async def test_a_rule_by_date_names_its_date_and_holds_its_field(api: Api) -> None:
+    admin, owner = await api.admin(), await api.user()
+    notice = await post(
+        api, "/fields", {"name": "Cancellable by", "data_type": "date"}, auth(admin)
+    )
+    trigger = {"base": "field", "field_id": notice["id"], "shift": {"count": -14, "unit": "days"}}
+    body = {
+        "name": "Notice",
+        "triggers": ["date"],
+        "date": trigger,
+        "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+        "actions": [{"type": "set_title", "template": "Cancel by {{ trigger.day }}"}],
+    }
+    rule = await post(api, "/rules", body, auth(owner))
+    assert rule["triggers"] == ["date"]
+    assert rule["date"] == {**trigger, "bound": None, "end_of": None}
+    assert rule["dates_since"] is not None
+    url = f"{PREFIX}/rules/{rule['id']}"
+    [version] = (await api.client.get(f"{url}/versions", headers=auth(owner))).json()
+    assert version["date"] == rule["date"]
+
+    without = await api.client.post(
+        f"{PREFIX}/rules", json={**body, "date": None}, headers=auth(owner)
+    )
+    assert without.status_code == 422, without.text
+    assert "date is given exactly with the trigger 'date'" in without.text
+    asks = {
+        **body,
+        "actions": [{"type": "ask_webhook", "name": "a", "webhook_id": str(uuid4())}],
+    }
+    refused = await api.client.post(f"{PREFIX}/rules", json=asks, headers=auth(owner))
+    assert refused.status_code == 422 and "on arrival only" in refused.text
+    plain = {**body, "triggers": ["change"], "date": None}
+    plain = await post(
+        api, "/rules", {**plain, "actions": [{"type": "set_title", "template": "x"}]}, auth(owner)
+    )
+    assert plain["date"] is None and plain["dates_since"] is None
+
+    gone = await api.client.delete(f"{PREFIX}/fields/{notice['id']}", headers=auth(admin))
+    assert gone.status_code == 409
+    assert gone.json()["reason"]["code"] == "field_used_by_rules"

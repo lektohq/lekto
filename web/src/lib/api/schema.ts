@@ -4359,6 +4359,12 @@ export interface components {
 		 */
 		BodyFormat: 'thin' | 'full' | 'template';
 		/**
+		 * Bound
+		 * @description Which day of a period field.
+		 * @enum {string}
+		 */
+		Bound: 'start' | 'end';
+		/**
 		 * BoxOut
 		 * @description A rectangle on the page as shown (rotation applied), in fractions of its width and
 		 *     height from the top left corner.
@@ -5043,6 +5049,11 @@ export interface components {
 		 *         "time_zone": "Europe/Berlin",
 		 *         "version": "0.17.0"
 		 *       },
+		 *       "dates": {
+		 *         "last_at": "2026-12-07T06:00:00Z",
+		 *         "last_day": "2026-12-07",
+		 *         "next_at": "2026-12-08T06:00:00Z"
+		 *       },
 		 *       "settings": [
 		 *         {
 		 *           "api": {
@@ -5082,6 +5093,8 @@ export interface components {
 			 * @description Every setting, in the order of the reference.
 			 */
 			settings: components['schemas']['SettingOut'][];
+			/** @description The daily run of the rules by date and of `document.date_reached`. */
+			dates: components['schemas']['DatesOut'];
 		};
 		/**
 		 * ConfirmRequest
@@ -5335,6 +5348,70 @@ export interface components {
 			 * @description The contact's `version` as read: if it changed since (someone else, a confirmation that taught it an alias, a logo fetched), nothing changes (409, reason `contact_changed_meanwhile`), and the parts given do not replace what changed meanwhile. Left out: no check.
 			 */
 			version?: number | null;
+		};
+		/**
+		 * DateBase
+		 * @description The date of the document a rule with the trigger `date` counts from.
+		 * @enum {string}
+		 */
+		DateBase: 'document_date' | 'added' | 'field';
+		/** DateShiftSchema */
+		DateShiftSchema: {
+			/**
+			 * Count
+			 * @description Negative: before the base date, positive: after it; 0: on the day itself.
+			 */
+			count: number;
+			unit: components['schemas']['Unit'];
+		};
+		/**
+		 * DateTriggerSchema
+		 * @description When a rule with the trigger `date` runs on a document: on the day its base date
+		 *     reaches, shifted by `shift`, then, with `end_of`, at the end of the month, quarter or year
+		 *     of that day. It runs once a day at `LEKTO_RULE_DATE_TIME` in the time zone of `TZ`, for
+		 *     the days since the run before; days before the rule's date was set or it was switched on
+		 *     (`dates_since`) do not set it off.
+		 * @example {
+		 *       "base": "field",
+		 *       "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+		 *       "shift": {
+		 *         "count": -14,
+		 *         "unit": "days"
+		 *       }
+		 *     }
+		 */
+		DateTriggerSchema: {
+			/** @description `document_date`; `added`: the day it came in, in the time zone of `TZ`; `field`: a date field (`field_id`), or the start or end of a period field (`bound`). */
+			base: components['schemas']['DateBase'];
+			/**
+			 * Field Id
+			 * @description The field of the base `field`.
+			 */
+			field_id?: string | null;
+			/** @description Of a period field: its `start` or `end`; none for a date. */
+			bound?: components['schemas']['Bound'] | null;
+			/** @description None: on the base date itself. */
+			shift?: components['schemas']['DateShiftSchema'] | null;
+			/** @description After the shift: the last day of the month, quarter or year of that day. */
+			end_of?: components['schemas']['End'] | null;
+		};
+		/** DatesOut */
+		DatesOut: {
+			/**
+			 * Last Day
+			 * @description The day the last run ran for, in the worker's time zone; null: none yet.
+			 */
+			last_day: string | null;
+			/**
+			 * Last At
+			 * @description When it ran.
+			 */
+			last_at: string | null;
+			/**
+			 * Next At
+			 * @description When the next run is due (`LEKTO_RULE_DATE_TIME` in the worker's time zone); a time past: it is due now. Null while none is queued: no worker has started.
+			 */
+			next_at: string | null;
 		};
 		/**
 		 * DecidedVia
@@ -6364,6 +6441,12 @@ export interface components {
 			 */
 			merged: string[];
 		};
+		/**
+		 * End
+		 * @description The period whose last day `end_of` takes.
+		 * @enum {string}
+		 */
+		End: 'month' | 'quarter' | 'year';
 		/**
 		 * EventBody
 		 * @description An event (body `thin`), with the document for body `full`.
@@ -12648,9 +12731,11 @@ export interface components {
 			priority: number;
 			/**
 			 * Triggers
-			 * @description `ingest`: when a document arrives; `change`: when a person changes it. A rule with a step that asks a webhook: `ingest` only.
+			 * @description `ingest`: when a document arrives; `change`: when a person changes it; `date`: when a date of it is reached (`date`). A rule with a step that asks a webhook: `ingest` only.
 			 */
 			triggers?: components['schemas']['Trigger'][];
+			/** @description Exactly with the trigger `date`: which date, and when. */
+			date?: components['schemas']['DateTriggerSchema'] | null;
 			/**
 			 * Conditions
 			 * @description Nested at most 5 deep, at most 50 conditions.
@@ -12738,9 +12823,11 @@ export interface components {
 			priority: number;
 			/**
 			 * Triggers
-			 * @description `ingest`: when a document arrives; `change`: when a person changes it. A rule with a step that asks a webhook: `ingest` only.
+			 * @description `ingest`: when a document arrives; `change`: when a person changes it; `date`: when a date of it is reached (`date`). A rule with a step that asks a webhook: `ingest` only.
 			 */
 			triggers?: components['schemas']['Trigger'][];
+			/** @description Exactly with the trigger `date`: which date, and when. */
+			date?: components['schemas']['DateTriggerSchema'] | null;
 			/**
 			 * Conditions
 			 * @description Nested at most 5 deep, at most 50 conditions.
@@ -12820,6 +12907,8 @@ export interface components {
 			priority: number;
 			/** Triggers */
 			triggers: components['schemas']['Trigger'][];
+			/** @description With the trigger `date`: which date, and when. */
+			date?: components['schemas']['DateTriggerSchema'] | null;
 			/** Conditions */
 			conditions:
 				| components['schemas']['AllGroup_ConditionSchema_-Output']
@@ -12867,6 +12956,11 @@ export interface components {
 			 * @description The same with its code (one, or none).
 			 */
 			disabled_reasons?: components['schemas']['ReasonOut'][];
+			/**
+			 * Dates Since
+			 * @description With the trigger `date`: since when the rule waits for its dates, when its date was set or it was switched on last; a day before it does not set it off.
+			 */
+			dates_since: string | null;
 			/**
 			 * Managed By Document Type Id
 			 * @description The document type whose title pattern this rule is: it follows the type and is read-only (changing, switching or deleting it is 409); None for other rules.
@@ -12965,6 +13059,8 @@ export interface components {
 			priority: number;
 			/** Triggers */
 			triggers: components['schemas']['Trigger'][];
+			/** @description With the trigger `date`: which date, and when. */
+			date?: components['schemas']['DateTriggerSchema'] | null;
 			/**
 			 * Conditions
 			 * @description None: an update dropped every condition of this version (they named kinds of facts Lekto no longer knows); it matches no document, and applying it is 422 (`rule_conditions_dropped`).
@@ -14452,6 +14548,11 @@ export interface components {
 		 * @enum {string}
 		 */
 		Trigger: 'ingest' | 'change' | 'date';
+		/**
+		 * Unit
+		 * @enum {string}
+		 */
+		Unit: 'days' | 'weeks' | 'months' | 'years';
 		/**
 		 * UserCreate
 		 * @example {

@@ -15,6 +15,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._access import require_admin
+from lekto.core.services.rules.dates import DATES_JOB
 
 
 class ConfigurationService:
@@ -31,8 +32,11 @@ class ConfigurationService:
             await uow.commit()
 
     async def overview(self, actor: Actor) -> ConfigurationOverview:
-        """This service's settings (the API's) beside the worker's. Only admins."""
+        """This service's settings (the API's) beside the worker's, with the last and the next
+        run of the rules by date. Only admins."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.READ_CONFIGURATION)
             worker = await uow.instance.worker_configuration()
-        return side_by_side(self._own, worker)
+            last = await uow.instance.date_run()
+            next_run = await uow.jobs.next_due(kinds=[DATES_JOB])
+        return replace(side_by_side(self._own, worker), dates_last=last, dates_next=next_run)

@@ -13,6 +13,7 @@ async def test_admins_see_the_settings_of_the_api_and_the_worker(api: Api) -> No
     assert answer.status_code == 200, answer.text
     body = answer.json()
     assert body["worker"] is None  # no worker kept its view yet
+    assert body["dates"] == {"last_day": None, "last_at": None, "next_at": None}
     assert body["api"]["recorded_at"] is None
     settings = {setting["name"]: setting for setting in body["settings"]}
     assert settings["log_level"] | {"api": None} == {
@@ -38,6 +39,11 @@ async def test_admins_see_the_settings_of_the_api_and_the_worker(api: Api) -> No
     assert body["worker"]["host"] == body["api"]["host"]
     assert all(setting["worker"] == setting["api"] for setting in body["settings"])
     assert not any(setting["differs"] for setting in body["settings"])
+
+    await api.services.dates.schedule()  # as the worker does when it starts
+    dates = (await api.client.get(URL, headers=auth(admin))).json()["dates"]
+    assert dates["last_day"] is None
+    assert dates["next_at"] == api.services.dates.next_run().isoformat().replace("+00:00", "Z")
 
 
 async def test_only_admins_see_the_settings(api: Api) -> None:

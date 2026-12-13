@@ -11,6 +11,7 @@ const API = {
 	config_file: '/config/lekto.yaml',
 	recorded_at: null
 };
+const DATES = { last_day: null, last_at: null, next_at: null };
 
 function configuration(worker: boolean): Configuration {
 	const level: ConfigSetting = {
@@ -51,7 +52,8 @@ function configuration(worker: boolean): Configuration {
 	return {
 		api: API,
 		worker: worker ? { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' } : null,
-		settings: [role, level, key]
+		settings: [role, level, key],
+		dates: DATES
 	};
 }
 
@@ -213,7 +215,8 @@ function serveSecret(workerFile: string | null) {
 	const body: Configuration = {
 		api: API,
 		worker: { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' },
-		settings: [key]
+		settings: [key],
+		dates: DATES
 	};
 	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
 }
@@ -328,7 +331,8 @@ function serveMixed() {
 	const body: Configuration = {
 		api: API,
 		worker: { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' },
-		settings
+		settings,
+		dates: DATES
 	};
 	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
 }
@@ -457,7 +461,8 @@ function serveSplit(worker: boolean) {
 	const body: Configuration = {
 		api: { ...API, config_file: null },
 		worker: worker ? { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' } : null,
-		settings
+		settings,
+		dates: DATES
 	};
 	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
 }
@@ -537,7 +542,7 @@ describe('ConfigurationTab, the source of a value', () => {
 				worker: null
 			}
 		];
-		const body: Configuration = { api: API, worker: null, settings };
+		const body: Configuration = { api: API, worker: null, settings, dates: DATES };
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
 		render(ConfigurationTab);
 		await fireEvent.click(await screen.findByRole('button', { name: m.configuration_show_all() }));

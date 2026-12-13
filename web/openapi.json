@@ -34077,6 +34077,15 @@
         ],
         "title": "BodyFormat"
       },
+      "Bound": {
+        "type": "string",
+        "enum": [
+          "start",
+          "end"
+        ],
+        "title": "Bound",
+        "description": "Which day of a period field."
+      },
       "BoxOut": {
         "properties": {
           "x": {
@@ -35319,13 +35328,18 @@
             "type": "array",
             "title": "Settings",
             "description": "Every setting, in the order of the reference."
+          },
+          "dates": {
+            "$ref": "#/components/schemas/DatesOut",
+            "description": "The daily run of the rules by date and of `document.date_reached`."
           }
         },
         "type": "object",
         "required": [
           "api",
           "worker",
-          "settings"
+          "settings",
+          "dates"
         ],
         "title": "ConfigurationOut",
         "examples": [
@@ -35335,6 +35349,11 @@
               "host": "lekto",
               "time_zone": "Europe/Berlin",
               "version": "0.17.0"
+            },
+            "dates": {
+              "last_at": "2026-12-07T06:00:00Z",
+              "last_day": "2026-12-07",
+              "next_at": "2026-12-08T06:00:00Z"
             },
             "settings": [
               {
@@ -35957,6 +35976,158 @@
             ]
           }
         ]
+      },
+      "DateBase": {
+        "type": "string",
+        "enum": [
+          "document_date",
+          "added",
+          "field"
+        ],
+        "title": "DateBase",
+        "description": "The date of the document a rule with the trigger `date` counts from."
+      },
+      "DateShiftSchema": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": -100000.0,
+            "title": "Count",
+            "description": "Negative: before the base date, positive: after it; 0: on the day itself."
+          },
+          "unit": {
+            "$ref": "#/components/schemas/Unit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "count",
+          "unit"
+        ],
+        "title": "DateShiftSchema"
+      },
+      "DateTriggerSchema": {
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/DateBase",
+            "description": "`document_date`; `added`: the day it came in, in the time zone of `TZ`; `field`: a date field (`field_id`), or the start or end of a period field (`bound`)."
+          },
+          "field_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Id",
+            "description": "The field of the base `field`."
+          },
+          "bound": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Bound"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of a period field: its `start` or `end`; none for a date."
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateShiftSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: on the base date itself."
+          },
+          "end_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/End"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "After the shift: the last day of the month, quarter or year of that day."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base"
+        ],
+        "title": "DateTriggerSchema",
+        "description": "When a rule with the trigger `date` runs on a document: on the day its base date\nreaches, shifted by `shift`, then, with `end_of`, at the end of the month, quarter or year\nof that day. It runs once a day at `LEKTO_RULE_DATE_TIME` in the time zone of `TZ`, for\nthe days since the run before; days before the rule's date was set or it was switched on\n(`dates_since`) do not set it off.",
+        "examples": [
+          {
+            "base": "field",
+            "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+            "shift": {
+              "count": -14,
+              "unit": "days"
+            }
+          }
+        ]
+      },
+      "DatesOut": {
+        "properties": {
+          "last_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Day",
+            "description": "The day the last run ran for, in the worker's time zone; null: none yet."
+          },
+          "last_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last At",
+            "description": "When it ran."
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At",
+            "description": "When the next run is due (`LEKTO_RULE_DATE_TIME` in the worker's time zone); a time past: it is due now. Null while none is queued: no worker has started."
+          }
+        },
+        "type": "object",
+        "required": [
+          "last_day",
+          "last_at",
+          "next_at"
+        ],
+        "title": "DatesOut"
       },
       "DecidedVia": {
         "type": "string",
@@ -38098,6 +38269,16 @@
           "merged"
         ],
         "title": "EditedDocuments"
+      },
+      "End": {
+        "type": "string",
+        "enum": [
+          "month",
+          "quarter",
+          "year"
+        ],
+        "title": "End",
+        "description": "The period whose last day `end_of` takes."
       },
       "EventBody": {
         "properties": {
@@ -50426,7 +50607,18 @@
             "maxItems": 3,
             "minItems": 1,
             "title": "Triggers",
-            "description": "`ingest`: when a document arrives; `change`: when a person changes it. A rule with a step that asks a webhook: `ingest` only."
+            "description": "`ingest`: when a document arrives; `change`: when a person changes it; `date`: when a date of it is reached (`date`). A rule with a step that asks a webhook: `ingest` only."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateTriggerSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly with the trigger `date`: which date, and when."
           },
           "conditions": {
             "anyOf": [
@@ -50611,7 +50803,18 @@
             "maxItems": 3,
             "minItems": 1,
             "title": "Triggers",
-            "description": "`ingest`: when a document arrives; `change`: when a person changes it. A rule with a step that asks a webhook: `ingest` only."
+            "description": "`ingest`: when a document arrives; `change`: when a person changes it; `date`: when a date of it is reached (`date`). A rule with a step that asks a webhook: `ingest` only."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateTriggerSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly with the trigger `date`: which date, and when."
           },
           "conditions": {
             "anyOf": [
@@ -50832,6 +51035,17 @@
             "type": "array",
             "title": "Triggers"
           },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateTriggerSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the trigger `date`: which date, and when."
+          },
           "conditions": {
             "anyOf": [
               {
@@ -50954,6 +51168,19 @@
             "title": "Disabled Reasons",
             "description": "The same with its code (one, or none)."
           },
+          "dates_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dates Since",
+            "description": "With the trigger `date`: since when the rule waits for its dates, when its date was set or it was switched on last; a day before it does not set it off."
+          },
           "managed_by_document_type_id": {
             "anyOf": [
               {
@@ -50991,6 +51218,7 @@
           "version",
           "enabled",
           "disabled_reason",
+          "dates_since",
           "managed_by_document_type_id",
           "created_at",
           "updated_at"
@@ -51144,6 +51372,17 @@
             },
             "type": "array",
             "title": "Triggers"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateTriggerSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the trigger `date`: which date, and when."
           },
           "conditions": {
             "anyOf": [
@@ -54336,6 +54575,16 @@
           "date"
         ],
         "title": "Trigger"
+      },
+      "Unit": {
+        "type": "string",
+        "enum": [
+          "days",
+          "weeks",
+          "months",
+          "years"
+        ],
+        "title": "Unit"
       },
       "UserCreate": {
         "properties": {
