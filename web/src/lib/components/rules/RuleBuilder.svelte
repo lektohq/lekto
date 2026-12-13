@@ -7,6 +7,7 @@
 	import RuleFormHead from '#lib/components/rules/RuleFormHead.svelte';
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
 	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
+	import DateTrigger from '#lib/components/rules/DateTrigger.svelte';
 	import HintLabel from '#lib/components/HintLabel.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
@@ -122,6 +123,14 @@
 			>
 				{TRIGGER_LABELS[trigger]()}
 			</Choice>
+			{#if trigger === 'date' && model.triggers.includes('date')}
+				<DateTrigger
+					date={model.date}
+					{lookup}
+					spaceId={place && place !== 'global' ? place : null}
+					error={errors.date}
+				/>
+			{/if}
 		{/each}
 		{#if asks}<p class="text-sm text-muted-foreground">{m.rule_triggers_ask_hint()}</p>{/if}
 		{#if errors.triggers}<Field.Error>{errors.triggers}</Field.Error>{/if}

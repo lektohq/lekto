@@ -383,7 +383,11 @@
 			label: rule?.name ?? m.nav_rules()
 		}}
 		actions={changeable ? switcher : undefined}
-		subtitle={saved ? m.rule_saved_hint() : m.rule_apply_hint()}
+		subtitle={rule?.triggers.includes('date')
+			? `${saved ? m.rule_saved_hint() : m.rule_apply_hint()} ${m.rule_apply_dates_hint()}`
+			: saved
+				? m.rule_saved_hint()
+				: m.rule_apply_hint()}
 	/>
 
 	{#if problem}
@@ -478,6 +482,11 @@
 										tags={lookup?.tags ?? []}
 										class="text-muted-foreground"
 									/>
+									{#if item.reached}
+										<p class="text-muted-foreground">
+											{m.rule_apply_reached({ day: formatDate(item.reached) })}
+										</p>
+									{/if}
 									{#if own.length > 0 || item.notes.length > 0 || (item.sends?.length ?? 0) > 0 || (item.sends_refused?.length ?? 0) > 0}
 										<div class="text-muted-foreground">
 											<RuleEffects

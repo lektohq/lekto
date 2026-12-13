@@ -10,13 +10,16 @@ import type {
 	ActionNode,
 	ActionType,
 	ApiAction,
+	DateNode,
+	End,
 	FieldType,
 	Channel,
 	ConditionField,
 	ConditionNode,
 	Operator,
 	Problem,
-	Trigger
+	Trigger,
+	Unit
 } from '#lib/rules/model.ts';
 import { isTagField, isTemplated, PATH_FIELDS, type Source } from '#lib/rules/model.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -110,6 +113,85 @@ export const TRIGGER_LABELS: Record<Trigger, () => string> = {
 	change: m.rule_trigger_change,
 	date: m.rule_trigger_date
 };
+
+/** A shift's size in words: "14 days", "1 month". */
+const SHIFTS: Record<Unit, (count: number) => string> = {
+	days: (count) =>
+		count === 1
+			? m.rule_date_days_one({ count: formatNumber(count) })
+			: m.rule_date_days({ count: formatNumber(count) }),
+	weeks: (count) =>
+		count === 1
+			? m.rule_date_weeks_one({ count: formatNumber(count) })
+			: m.rule_date_weeks({ count: formatNumber(count) }),
+	months: (count) =>
+		count === 1
+			? m.rule_date_months_one({ count: formatNumber(count) })
+			: m.rule_date_months({ count: formatNumber(count) }),
+	years: (count) =>
+		count === 1
+			? m.rule_date_years_one({ count: formatNumber(count) })
+			: m.rule_date_years({ count: formatNumber(count) })
+};
+
+export const UNIT_LABELS: Record<Unit, () => string> = {
+	days: m.rule_date_unit_days,
+	weeks: m.rule_date_unit_weeks,
+	months: m.rule_date_unit_months,
+	years: m.rule_date_unit_years
+};
+
+export const END_LABELS: Record<End, () => string> = {
+	month: m.rule_date_end_month,
+	quarter: m.rule_date_end_quarter,
+	year: m.rule_date_end_year
+};
+
+const ENDS_OF: Record<End, (when: string) => string> = {
+	month: (when) => m.rule_date_at_end_month({ when }),
+	quarter: (when) => m.rule_date_at_end_quarter({ when }),
+	year: (when) => m.rule_date_at_end_year({ when })
+};
+
+/** The base of the trigger `date` by name: "Document date", a field's name, of a period
+ * "Term · end". */
+export function dateBaseLabel(
+	date: Pick<DateNode, 'base' | 'fieldId' | 'bound'>,
+	lookup: Lookup | null
+): string {
+	if (date.base === 'document_date') return m.rule_date_base_document_date();
+	if (date.base === 'added') return m.rule_date_base_added();
+	const field = fieldOf(date.fieldId, lookup)?.name ?? m.rule_unknown();
+	if (date.bound === 'start') return m.rule_date_base_start({ field });
+	if (date.bound === 'end') return m.rule_date_base_end({ field });
+	return field;
+}
+
+/** The trigger `date` in words: "14 days before “Cancellable by”, at the end of the month". */
+export function describeDate(date: DateNode, lookup: Lookup | null): string {
+	const base = dateBaseLabel(date, lookup);
+	const when =
+		date.direction === 'on'
+			? m.rule_date_on({ base })
+			: date.direction === 'before'
+				? m.rule_date_before({ shift: SHIFTS[date.unit](date.count), base })
+				: m.rule_date_after({ shift: SHIFTS[date.unit](date.count), base });
+	return date.endOf === null ? when : ENDS_OF[date.endOf](when);
+}
+
+/** When a rule runs, in words: its triggers, the trigger `date` as its date
+ * ("When a document arrives · 14 days before “Cancellable by”"). */
+export function describeTriggers(
+	triggers: readonly Trigger[],
+	date: DateNode | null,
+	lookup: Lookup | null
+): string {
+	return triggers
+		.map((trigger) =>
+			trigger === 'date' && date ? describeDate(date, lookup) : TRIGGER_LABELS[trigger]()
+		)
+		.join(' · ');
+}
 
 export const CHANNEL_LABELS: Record<Channel, () => string> = {
 	web: m.rule_channel_web,
@@ -239,7 +321,8 @@ const PROBLEMS: Record<Problem['code'], (params: Record<string, string | number>
 	timeout: (params) => m.rule_error_timeout({ max: formatNumber(Number(params.max)) }),
 	path: () => m.rule_error_path(),
 	step_unknown: () => m.rule_error_step_unknown(),
-	pattern: () => m.rule_error_pattern()
+	pattern: () => m.rule_error_pattern(),
+	shift: (params) => m.rule_error_shift({ max: formatNumber(Number(params.max)) })
 };
 
 export function problemText(problem: Problem): string {

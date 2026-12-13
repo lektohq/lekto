@@ -23,6 +23,7 @@ import {
 	newAction,
 	newCondition,
 	newGroup,
+	newDate,
 	newModel,
 	referencedIds,
 	toApi,
@@ -118,7 +119,14 @@ const EVERY_ACTION: ApiDefinition['actions'] = [
 ];
 
 function definition(conditions: ApiGroup, actions = EVERY_ACTION): ApiDefinition {
-	return { name: 'Everything', priority: 250, triggers: ['change', 'ingest'], conditions, actions };
+	return {
+		name: 'Everything',
+		priority: 250,
+		triggers: ['change', 'ingest'],
+		date: null,
+		conditions,
+		actions
+	};
 }
 
 /** Groups `depth` deep, the innermost holding `items`. */
@@ -496,6 +504,22 @@ describe('errors of saving', () => {
 		});
 	});
 
+	it('puts the errors of the trigger date at it', () => {
+		const dated = newModel();
+		dated.triggers = ['date'];
+		dated.date = { ...newDate(), base: 'field', fieldId: ID(105) };
+		const wrong = failed(422, "date: field 'Notiz' (text) holds no date");
+		expect(saveErrors(wrong, dated)).toEqual({
+			byKey: { date: "field 'Notiz' (text) holds no date" },
+			general: null
+		});
+		const gone = failed(404, `field ${ID(105)} not found`, {
+			code: 'not_found',
+			params: { kind: 'field', id: ID(105) }
+		});
+		expect(saveErrors(gone, dated).byKey).toEqual({ date: m.rule_error_missing() });
+	});
+
 	it('puts messages next to their block', () => {
 		const invalid = failed(422, "conditions.all[1].any[1]: operator 'contains' does not apply");
 		expect(saveErrors(invalid, model)).toEqual({
@@ -595,6 +619,7 @@ describe('steps of a rule', () => {
 		name: 'Invoices',
 		priority: 100,
 		triggers: ['ingest'],
+		date: null,
 		conditions: {
 			all: [{ field: 'channel', op: 'is', value: 'api', field_id: null, case_sensitive: false }],
 			not: false
@@ -760,5 +785,67 @@ describe('a field value as a template', () => {
 		expect(toApi(model).actions).toEqual([
 			{ type: 'set_field', field_id: ID(103), value: '{{ x }}' }
 		]);
+	});
+});
+
+describe('the trigger date', () => {
+	const date = (changes: Partial<RuleModel['date']>): RuleModel['date'] => ({
+		...newDate(),
+		...changes
+	});
+
+	it('goes to the API with the rule and comes back unchanged', () => {
+		const model = newModel();
+		model.triggers = ['date', 'change'];
+		model.date = date({ base: 'field', fieldId: ID(108), bound: 'end', endOf: 'quarter' });
+		const out = toApi(model);
+		expect(out.triggers).toEqual(['change', 'date']);
+		expect(out.date).toEqual({
+			base: 'field',
+			field_id: ID(108),
+			bound: 'end',
+			shift: { count: -14, unit: 'days' },
+			end_of: 'quarter'
+		});
+		expect(toApi(fromApi(out as ApiDefinition))).toEqual(out);
+		const after = toApi({ ...model, date: date({ direction: 'after', count: 2, unit: 'years' }) });
+		expect(after.date?.shift).toEqual({ count: 2, unit: 'years' });
+		expect(toApi({ ...model, date: date({ direction: 'on' }) }).date?.shift).toBeNull();
+	});
+
+	it('keeps its shift while on the day, and is not sent without the trigger', () => {
+		const read = fromApi({ ...toApi(newModel()), date: { base: 'added' } } as ApiDefinition);
+		expect(read.date).toMatchObject({ base: 'added', direction: 'on', count: 14, unit: 'days' });
+		const model = newModel();
+		model.date = date({ base: 'added' });
+		expect(toApi(model).date).toBeNull();
+	});
+
+	it('needs a date or period field, of a period its start or end, and a shift in bounds', () => {
+		const model = newModel();
+		model.actions = [newAction('force_review')];
+		model.triggers = ['date'];
+		const check = (changes: Partial<RuleModel['date']>) => {
+			model.date = date(changes);
+			return validate(model, FIELDS).date;
+		};
+		expect(check({})).toBeUndefined();
+		expect(check({ base: 'field' })).toEqual({ code: 'field' });
+		expect(check({ base: 'field', fieldId: ID(101) })).toEqual({ code: 'field' });
+		expect(check({ base: 'field', fieldId: ID(108) })).toEqual({ code: 'field' });
+		expect(check({ base: 'field', fieldId: ID(105), bound: 'end' })).toEqual({ code: 'field' });
+		expect(check({ base: 'field', fieldId: ID(108), bound: 'start' })).toBeUndefined();
+		expect(check({ count: 0 })).toEqual({ code: 'shift', params: { max: 100_000 } });
+		expect(check({ count: 100_001 })).toEqual({ code: 'shift', params: { max: 100_000 } });
+		expect(check({ count: 0, direction: 'on' })).toBeUndefined();
+		model.triggers = ['change'];
+		expect(check({ base: 'field' })).toBeUndefined();
+	});
+
+	it('is no trigger of a rule that asks a webhook', () => {
+		const model = newModel();
+		model.triggers = ['ingest', 'date'];
+		model.actions = [{ ...newAction('ask_webhook'), name: 'flow', webhook_id: ID(900) } as never];
+		expect(validate(model, FIELDS).triggers).toEqual({ code: 'triggers_ask' });
 	});
 });

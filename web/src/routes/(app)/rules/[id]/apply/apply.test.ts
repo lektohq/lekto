@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { bulkDocuments } from '#lib/bulk.ts';
+import { formatDate } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
@@ -26,7 +27,8 @@ const rule = {
 	scope: 'global',
 	space_id: null,
 	enabled: false,
-	version: 1
+	version: 1,
+	triggers: ['ingest', 'change']
 };
 
 const row = (id: string): Preview['items'][number] => ({
@@ -107,6 +109,20 @@ afterEach(() => {
 });
 
 describe("a rule's dry run", () => {
+	it('names for a rule by date the day each date was reached', async () => {
+		const page = preview(['a'], null);
+		page.items[0].reached = '2026-12-01';
+		const { release } = held([page], {
+			'GET /api/v1/rules/r1': () => ({ ...rule, triggers: ['date'] })
+		});
+		render(Page);
+		await release();
+		expect(
+			await screen.findByText(m.rule_apply_reached({ day: formatDate('2026-12-01') }))
+		).toBeTruthy();
+		expect(screen.getByText(m.rule_apply_dates_hint(), { exact: false })).toBeTruthy();
+	});
+
 	it('shows how far it has come while pages without a hit go by', async () => {
 		const { release } = held([
 			preview([], 'c1'),

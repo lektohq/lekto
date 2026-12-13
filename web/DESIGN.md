@@ -557,7 +557,8 @@ Two components that **look different on purpose**:
   parts of a long dialog under its title: a contact's, an account's), which
   part of a list shows (the open identifiers by source, the identifiers at contacts by source, the tags by kind, the jobs by state, the
   deliveries by outcome; with counts), and in a form a choice among two or
-  three short options that changes what follows (a webhook's trigger and body). A grey bar with
+  three short options that changes what follows (a webhook's trigger and body; the date of a
+  rule: on the day, before or after, its unit, the end of which period). A grey bar with
   the choice on a light pill that slides over (`motion-safe`, not on first show). Sizes: `md`
   40 px, `sm` 32 px; 44 px on the phone. With icons only (`names="hidden"`) every option has a label for its tooltip.
   Where it is wider than the room (a phone, five options with counts), it scrolls sideways as the

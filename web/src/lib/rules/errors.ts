@@ -14,7 +14,8 @@ import { referencedIds, type GroupNode, type RuleModel } from '#lib/rules/model.
 import type { TreeCondition, TreeGroup } from '#lib/rules/tree.ts';
 
 export interface SaveErrors {
-	/** Messages by key, as `validate` gives them: `name`, `priority`, `triggers`, a block's key. */
+	/** Messages by key, as `validate` gives them: `name`, `priority`, `triggers`, `date`, a
+	 * block's key. */
 	byKey: Record<string, string>;
 	/** What belongs to no block. */
 	general: string | null;
@@ -58,7 +59,7 @@ export function keyInTree<C extends TreeCondition>(
 /** The key of the block at `path`, or null. */
 export function keyAt(path: string, model: RuleModel): string | null {
 	const [head, ...rest] = partsOf(path);
-	if (head === 'name' || head === 'priority' || head === 'triggers') return head;
+	if (head === 'name' || head === 'priority' || head === 'triggers' || head === 'date') return head;
 	if (head === 'actions') {
 		const index = Number(rest[0]);
 		return Number.isInteger(index) ? (model.actions[index]?.key ?? null) : 'actions';
@@ -70,7 +71,7 @@ export function keyAt(path: string, model: RuleModel): string | null {
 /** The places of a document rule's form. */
 function rulePlaces(model: RuleModel): Places {
 	return {
-		heads: ['name', 'priority', 'triggers', 'scope', 'conditions', 'actions'],
+		heads: ['name', 'priority', 'triggers', 'date', 'scope', 'conditions', 'actions'],
 		keyAt: (path) => keyAt(path, model),
 		fits: (path) => fits(path, model),
 		matching: (pattern) => conditionsMatching(model, pattern)
@@ -233,6 +234,7 @@ function blocksUsing(model: RuleModel, id: string): string[] {
 		}
 	};
 	visit(model.conditions);
+	if (model.triggers.includes('date') && model.date.fieldId === id) keys.push('date');
 	for (const action of model.actions) {
 		if (referencedIds(action).includes(id)) keys.push(action.key);
 	}

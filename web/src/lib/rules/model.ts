@@ -49,9 +49,14 @@ export type WrittenAction =
 	Exclude<ApiAction, { type: 'condition' }> | { type: 'condition'; conditions: ApiGroup };
 export type ActionType = ApiAction['type'];
 export type Missing = Schemas['Missing'];
+export type ApiDate = Schemas['DateTriggerSchema'];
+export type DateBase = Schemas['DateBase'];
+export type Unit = Schemas['Unit'];
+export type End = Schemas['End'];
+export type Bound = Schemas['Bound'];
 export type ApiDefinition = Pick<
 	Schemas['RuleOut'],
-	'name' | 'priority' | 'triggers' | 'conditions' | 'actions'
+	'name' | 'priority' | 'triggers' | 'date' | 'conditions' | 'actions'
 >;
 /** A rule as the builder writes it (`toApi`) and the API takes it. */
 export type WrittenDefinition = Omit<ApiDefinition, 'actions'> & { actions: WrittenAction[] };
@@ -59,7 +64,7 @@ export type WrittenDefinition = Omit<ApiDefinition, 'actions'> & { actions: Writ
  * none (`conditions` null), and so has a condition step of it. */
 export type ReadDefinition = Pick<
 	Schemas['RuleVersionOut'],
-	'name' | 'priority' | 'triggers' | 'conditions' | 'actions'
+	'name' | 'priority' | 'triggers' | 'date' | 'conditions' | 'actions'
 >;
 
 export interface ConditionNode {
@@ -97,10 +102,26 @@ export type SetFieldNode = Extract<ApiAction, { type: 'set_field' }> & {
 	templated?: boolean;
 };
 
+/** The trigger `date` as the builder edits it: the shift by its direction and size, which
+ * stay while "on the day" is chosen. The API's form: `dateFromApi`, `dateToApi`. */
+export interface DateNode {
+	base: DateBase;
+	/** The field of the base `field`; null for the others. */
+	fieldId: string | null;
+	/** Of a period field: its start or end; null for a date field and the other bases. */
+	bound: Bound | null;
+	direction: 'on' | 'before' | 'after';
+	count: number;
+	unit: Unit;
+	endOf: End | null;
+}
+
 export interface RuleModel {
 	name: string;
 	priority: number;
 	triggers: Trigger[];
+	/** The trigger `date`'s, kept while the trigger is off; sent only with it. */
+	date: DateNode;
 	conditions: GroupNode;
 	actions: ActionNode[];
 }
@@ -123,11 +144,23 @@ export const LIMITS = {
 	name: 200,
 	priorityMin: 0,
 	priorityMax: 1000,
-	stepName: 50
+	stepName: 50,
+	/** Persons a rule notifies by name at most. */
+	notifyUsers: 20
 } as const;
 
 export const DEFAULT_PRIORITY = 100;
-export const TRIGGERS: readonly Trigger[] = ['ingest', 'change'];
+/** The triggers, in the order the builder offers them. */
+export const TRIGGERS: readonly Trigger[] = ['ingest', 'change', 'date'];
+/** The triggers of a new rule. */
+export const DEFAULT_TRIGGERS: readonly Trigger[] = ['ingest', 'change'];
+export const UNITS: readonly Unit[] = ['days', 'weeks', 'months', 'years'];
+export const ENDS: readonly End[] = ['month', 'quarter', 'year'];
+/** How far the trigger `date` shifts at least and at most (`lekto.core.domain.dates`). */
+export const MIN_SHIFT = 1;
+export const MAX_SHIFT = 100_000;
+/** The shift of a new trigger `date`: 14 days before. */
+const DEFAULT_SHIFT = 14;
 export const CHANNELS: readonly Channel[] = ['web', 'api', 'migration', 'mail', 'folder'];
 /** The fields of a rule's head; a condition step has `step` too. */
 export const CONDITION_FIELDS: readonly ConditionField[] = [
@@ -289,8 +322,36 @@ export function fromApi(definition: ApiDefinition): RuleModel {
 		name: definition.name,
 		priority: definition.priority,
 		triggers: [...definition.triggers],
+		date: definition.date ? dateFromApi(definition.date) : newDate(),
 		conditions: groupFromApi(definition.conditions),
 		actions: definition.actions.map(actionFromApi)
+	};
+}
+
+export function dateFromApi(date: ApiDate): DateNode {
+	const count = date.shift?.count ?? 0;
+	return {
+		base: date.base,
+		fieldId: date.field_id ?? null,
+		bound: date.bound ?? null,
+		direction: count === 0 ? 'on' : count < 0 ? 'before' : 'after',
+		count: count === 0 ? DEFAULT_SHIFT : Math.abs(count),
+		unit: date.shift?.unit ?? 'days',
+		endOf: date.end_of ?? null
+	};
+}
+
+export function dateToApi(date: DateNode): ApiDate {
+	const field = date.base === 'field';
+	return {
+		base: date.base,
+		field_id: field ? date.fieldId : null,
+		bound: field ? date.bound : null,
+		shift:
+			date.direction === 'on'
+				? null
+				: { count: date.direction === 'before' ? -date.count : date.count, unit: date.unit },
+		end_of: date.endOf
 	};
 }
 
@@ -337,6 +398,7 @@ export function toApi(model: RuleModel): WrittenDefinition {
 		name: model.name,
 		priority: model.priority,
 		triggers: [...model.triggers].sort(),
+		date: model.triggers.includes('date') ? dateToApi(model.date) : null,
 		conditions: groupToApi(model.conditions),
 		actions: model.actions.map(actionToApi)
 	};
@@ -385,10 +447,29 @@ export function newModel(): RuleModel {
 	return {
 		name: '',
 		priority: DEFAULT_PRIORITY,
-		triggers: [...TRIGGERS],
+		triggers: [...DEFAULT_TRIGGERS],
+		date: newDate(),
 		conditions: newGroup('all', [newCondition()]),
 		actions: []
 	};
+}
+
+/** The trigger `date` as the builder starts it: 14 days before the document date. */
+export function newDate(): DateNode {
+	return {
+		base: 'document_date',
+		fieldId: null,
+		bound: null,
+		direction: 'before',
+		count: DEFAULT_SHIFT,
+		unit: 'days',
+		endOf: null
+	};
+}
+
+/** Whether a field can be the base of the trigger `date`: a date or a period. */
+export function isDateBase(field: Pick<FieldInfo, 'data_type'>): boolean {
+	return field.data_type === 'date' || field.data_type === 'period';
 }
 
 export function newGroup(mode: 'all' | 'any' = 'all', items: RuleNode[] = []): GroupNode {
@@ -658,15 +739,16 @@ export type ProblemCode =
 	| 'timeout'
 	| 'path'
 	| 'step_unknown'
-	| 'pattern';
+	| 'pattern'
+	| 'shift';
 
 export interface Problem {
 	code: ProblemCode;
 	params?: Record<string, string | number>;
 }
 
-/** Problems by key: `name`, `priority`, `triggers`, `actions`, or a group's, condition's or
- * action's key. Empty if the rule may be saved. */
+/** Problems by key: `name`, `priority`, `triggers`, `date`, `actions`, or a group's,
+ * condition's or action's key. Empty if the rule may be saved. */
 export function validate(model: RuleModel, fields: readonly FieldInfo[]): Record<string, Problem> {
 	const problems: Record<string, Problem> = {};
 	const name = model.name.trim();
@@ -684,6 +766,10 @@ export function validate(model: RuleModel, fields: readonly FieldInfo[]): Record
 	const asks = model.actions.some((action) => action.type === 'ask_webhook');
 	if (asks && (model.triggers.length !== 1 || model.triggers[0] !== 'ingest')) {
 		problems.triggers = { code: 'triggers_ask' };
+	}
+	if (model.triggers.includes('date')) {
+		const problem = checkDate(model.date, fields);
+		if (problem) problems.date = problem;
 	}
 	checkGroup(model.conditions, problems, fields, []);
 	if (depthOf(model.conditions) > LIMITS.depth) {
@@ -716,6 +802,24 @@ export function validate(model: RuleModel, fields: readonly FieldInfo[]): Record
 		if (single !== null) seen.add(single);
 	});
 	return problems;
+}
+
+/** What keeps the trigger `date` from being complete: its field (a date or period, of a
+ * period its start or end) and its shift. */
+export function checkDate(date: DateNode, fields: readonly FieldInfo[]): Problem | null {
+	if (date.base === 'field') {
+		if (!date.fieldId) return { code: 'field' };
+		const field = fields.find((entry) => entry.id === date.fieldId);
+		if (field && !isDateBase(field)) return { code: 'field' };
+		if (field && (field.data_type === 'period') !== (date.bound !== null)) return { code: 'field' };
+	}
+	if (
+		date.direction !== 'on' &&
+		(!Number.isInteger(date.count) || date.count < MIN_SHIFT || date.count > MAX_SHIFT)
+	) {
+		return { code: 'shift', params: { max: MAX_SHIFT } };
+	}
+	return null;
 }
 
 /** `steps`: the steps that ask before (a condition step's); the head has none. */
@@ -919,9 +1023,6 @@ export function asFixed(field: FieldInfo, value: Value): Value {
 	}
 }
 
-/** Persons a rule notifies by name at most. */
-const NOTIFY_USERS = 20;
-
 /** What the API reads as a finite decimal (Python's `Decimal`: exponent, `_` between digits). */
 function isNumber(value: Value): boolean {
 	if (typeof value === 'number') return Number.isFinite(value);
@@ -976,8 +1077,8 @@ function checkAction(action: ActionNode, fields: readonly FieldInfo[]): Problem 
 				: { code: 'timeout', params: { min: TIMEOUT.min / 60, max: TIMEOUT.max / 3600 } };
 		case 'notify':
 			if (action.recipients === 'users' && action.user_ids.length === 0) return { code: 'list' };
-			if (action.user_ids.length > NOTIFY_USERS)
-				return { code: 'list_long', params: { max: NOTIFY_USERS } };
+			if (action.user_ids.length > LIMITS.notifyUsers)
+				return { code: 'list_long', params: { max: LIMITS.notifyUsers } };
 			return checkText(action.title, LIMITS.text);
 		case 'condition':
 			return null;
