@@ -12,14 +12,17 @@ the days of a window are one range of days too (`DateTrigger.bases`), and the ru
 documents by their base date in it.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time
 from enum import StrEnum
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.dates import End, Shift, end_of
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId
+from lekto.core.domain.periods import Period
+from lekto.core.domain.templates import TRIGGER_VALUES, TemplateValue
 
 
 class DateBase(StrEnum):
@@ -100,6 +103,30 @@ class DateTrigger:
         assert self.shift is not None  # only a shift leaves the calendar
         return float("inf") if self.shift.count > 0 else float("-inf")
 
+    def base_of(
+        self,
+        document_date: date | None,
+        fields: Mapping[FieldId, object],
+        added: datetime,
+        zone: ZoneInfo,
+    ) -> date | None:
+        """The base date of a document with `document_date`, the values `fields` and added at
+        `added`: the day in `zone` for the base `added`; None where it has none."""
+        match self.base:
+            case DateBase.DOCUMENT_DATE:
+                return document_date
+            case DateBase.ADDED:
+                return added.astimezone(zone).date()
+        value = fields.get(self.field_id) if self.field_id is not None else None
+        if isinstance(value, Period):
+            return value.end if self.bound is Bound.END else value.start
+        return value if isinstance(value, date) else None
+
+    def values(self, label: str, base: date, reached: date) -> dict[str, TemplateValue]:
+        """What the rule's templates see as `trigger` when the day is reached: the base by
+        name (`date`, `label`), the base date (`day`) and the day reached (`reached`)."""
+        return dict(zip(TRIGGER_VALUES, (label, base, reached), strict=True))
+
     def label(self, field: str | None, language: str) -> str:
         """The base as a person reads it, for templates (`trigger.date`): the field's name
         (`field`), of a period with its day, else the word of `language` (German or English)."""
@@ -157,3 +184,20 @@ class DateRun:
 
     day: date
     at: datetime
+
+
+def day_start(day: date, zone: ZoneInfo) -> datetime:
+    """The moment `day` begins in `zone`, as it is stored (UTC)."""
+    return datetime.combine(day, time(), zone).astimezone(ZoneInfo("UTC"))
+
+
+def next_run(now: datetime, at: time, zone: ZoneInfo) -> datetime:
+    """The next time of day `at` in `zone` after `now` (UTC). A time the clock skips when it
+    changes comes an hour later that day, one it repeats comes the first time."""
+    local = now.astimezone(zone)
+    for offset in range(3):
+        day = date.fromordinal(local.date().toordinal() + offset)
+        moment = datetime.combine(day, at, zone).astimezone(ZoneInfo("UTC"))
+        if moment > now:
+            return moment
+    raise AssertionError("a time of day comes within three days")

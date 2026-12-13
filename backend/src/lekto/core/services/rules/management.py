@@ -73,6 +73,8 @@ from lekto.core.domain.templates import (
     FIELD,
     NAMES,
     STEPS,
+    TRIGGER,
+    TRIGGER_VALUES,
     WEBHOOK_NAMES,
     TemplateValue,
     rename_field_key,
@@ -301,9 +303,9 @@ class RuleService:
         except ValidationError as invalid:
             return TemplatePreview(error=str(invalid), values=written)
         paths = tuple(sorted(used))
-        # A rule's template may write what a step before it asks for; the preview knows no
-        # answer, so such a value is missing here.
-        names = WEBHOOK_NAMES if webhook else (*NAMES, STEPS)
+        # A rule's template may write what a step before it asks for, and the day a date
+        # reached; the preview knows neither, so such a value is missing here.
+        names = WEBHOOK_NAMES if webhook else (*NAMES, STEPS, TRIGGER)
         keys = {item.key for item in applying}
         unknown = (
             unknown_reads(used, keys, set(type_keys(type_names).values()))
@@ -511,9 +513,17 @@ async def check_templates(
             raise ValidationError(f"actions[{index}]: {error}") from None
         asked = {step.name for step in definition.actions[:index] if isinstance(step, AskWebhook)}
         steps = {path for path in used if path.split(".")[0] == STEPS}
-        unknown = unknown_values(used - steps, keys)
+        trigger = {path for path in used if path.split(".")[0] == TRIGGER}
+        unknown = unknown_values(used - steps - trigger, keys)
         unknown += sorted(
             path for path in steps if path.partition(".")[2].split(".")[0] not in asked
+        )
+        # `trigger.*` is there in a rule with the trigger `date` only.
+        unknown += sorted(
+            path
+            for path in trigger
+            if definition.date is None
+            or path.partition(".")[2].split(".")[0] not in ("", *TRIGGER_VALUES)
         )
         if unknown:
             known = tuple(name for name in NAMES if name != FIELD)

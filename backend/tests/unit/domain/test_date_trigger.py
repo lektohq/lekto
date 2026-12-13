@@ -1,18 +1,27 @@
-"""The trigger `date` of a rule (`domain.date_trigger`): the day a base date reaches, and the
-base days that reach the days of a window.
+"""The trigger `date` of a rule (`domain.date_trigger`): the day a base date reaches, the base
+days that reach the days of a window, a document's base date, and when the run is due.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
-from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
+from lekto.core.domain.date_trigger import (
+    Bound,
+    DateBase,
+    DateTrigger,
+    day_start,
+    next_run,
+)
 from lekto.core.domain.dates import End, Shift, Unit
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import FieldId, new_id
+from lekto.core.domain.periods import Period
 
 FIELD = FieldId(new_id())
+TERM = FieldId(new_id())
 
 
 def trigger(shift: str | None = None, end: End | None = None) -> DateTrigger:
@@ -125,3 +134,55 @@ def test_the_bases_of_a_window_at_the_end_of_the_calendar() -> None:
 )
 def test_the_base_as_a_person_reads_it(rule: DateTrigger, language: str, label: str) -> None:
     assert rule.label("Kündbar bis", language) == label
+
+
+BERLIN = ZoneInfo("Europe/Berlin")
+
+
+@pytest.mark.parametrize(
+    ("rule", "base"),
+    [
+        (DateTrigger(base=DateBase.DOCUMENT_DATE), date(2026, 3, 1)),
+        (DateTrigger(base=DateBase.ADDED), date(2026, 10, 7)),  # the day in Berlin
+        (DateTrigger(base=DateBase.FIELD, field_id=FIELD), date(2026, 5, 1)),
+        (DateTrigger(base=DateBase.FIELD, field_id=TERM, bound=Bound.START), date(2026, 1, 1)),
+        (DateTrigger(base=DateBase.FIELD, field_id=TERM, bound=Bound.END), date(2026, 12, 31)),
+        (DateTrigger(base=DateBase.FIELD, field_id=FieldId(new_id())), None),
+    ],
+)
+def test_the_base_date_of_a_document(rule: DateTrigger, base: date | None) -> None:
+    fields = {FIELD: date(2026, 5, 1), TERM: Period(date(2026, 1, 1), date(2026, 12, 31))}
+    added = datetime(2026, 10, 6, 22, 30, tzinfo=UTC)
+    assert rule.base_of(date(2026, 3, 1), fields, added, BERLIN) == base
+
+
+def test_the_templates_see_the_base_its_date_and_the_day_reached() -> None:
+    assert trigger("-14 days").values("Notice", date(2026, 10, 21), date(2026, 10, 7)) == {
+        "date": "Notice",
+        "day": date(2026, 10, 21),
+        "reached": date(2026, 10, 7),
+    }
+
+
+@pytest.mark.parametrize(
+    ("now", "run"),
+    [
+        (datetime(2026, 12, 13, 5, 59, tzinfo=UTC), datetime(2026, 12, 13, 6, tzinfo=UTC)),
+        (datetime(2026, 12, 13, 6, tzinfo=UTC), datetime(2026, 12, 14, 6, tzinfo=UTC)),
+        (datetime(2026, 7, 1, 4, tzinfo=UTC), datetime(2026, 7, 1, 5, tzinfo=UTC)),
+    ],
+)
+def test_the_next_run_is_the_next_time_of_day_in_the_zone(now: datetime, run: datetime) -> None:
+    assert next_run(now, time(7), BERLIN) == run
+
+
+def test_a_time_the_clock_skips_comes_an_hour_later_one_it_repeats_the_first_time() -> None:
+    spring = next_run(datetime(2026, 3, 28, 23, tzinfo=UTC), time(2, 30), BERLIN)
+    autumn = next_run(datetime(2026, 10, 24, 23, tzinfo=UTC), time(2, 30), BERLIN)
+    assert spring == datetime(2026, 3, 29, 1, 30, tzinfo=UTC)  # 03:30 in summer time
+    assert autumn == datetime(2026, 10, 25, 0, 30, tzinfo=UTC)  # the first 02:30
+
+
+def test_a_day_begins_at_midnight_in_the_zone() -> None:
+    assert day_start(date(2026, 10, 7), BERLIN) == datetime(2026, 10, 6, 22, tzinfo=UTC)
+    assert day_start(date(2026, 12, 13), BERLIN) == datetime(2026, 12, 12, 23, tzinfo=UTC)

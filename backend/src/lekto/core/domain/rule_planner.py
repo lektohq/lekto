@@ -97,7 +97,7 @@ from lekto.core.domain.rules import (
     StepCondition,
     is_template,
 )
-from lekto.core.domain.templates import STEPS, Render, TemplateValue, template_values
+from lekto.core.domain.templates import STEPS, TRIGGER, Render, TemplateValue, template_values
 
 
 class Mode(StrEnum):
@@ -156,6 +156,8 @@ class Situation:
       asks without an answer), the actions before that; others act with all of theirs.
     - `steps`: what a rule's steps that ask brought, by step name; its templates see them as
       `steps.<name>`.
+    - `triggers`: of a rule with the trigger `date` that runs for the day reached, what its
+      templates see as `trigger` (`templates.TRIGGER`).
     - `kept_facts`, `codes`: the document's facts and the codes on its pages; templates see
       them as `facts` and `fact_list` (`templates.template_values`).
     - `referred_types`: the types of the documents it refers to, by the author of a rule as
@@ -184,6 +186,7 @@ class Situation:
     applier: UserId | None = None
     actions: Mapping[RuleId, Sequence[object]] = field(default_factory=dict)
     steps: Mapping[RuleId, Mapping[str, TemplateValue]] = field(default_factory=dict)
+    triggers: Mapping[RuleId, Mapping[str, TemplateValue]] = field(default_factory=dict)
     kept_facts: tuple[DocumentFact, ...] = ()
     referred_types: Mapping[UserId | None, tuple[DocumentTypeId | None, ...]] = field(
         default_factory=dict
@@ -833,9 +836,17 @@ class _Planner:
     def _with_steps(
         self, report: RuleReport, values: Mapping[str, TemplateValue]
     ) -> Mapping[str, TemplateValue]:
-        """`values` with what the rule's steps that ask brought (`steps.<name>`)."""
+        """`values` with what the rule's steps that ask brought (`steps.<name>`) and the day
+        reached of a rule with the trigger `date` (`trigger.*`)."""
         steps = self._s.steps.get(report.rule_id)
-        return values if not steps else {**values, STEPS: steps}
+        trigger = self._s.triggers.get(report.rule_id)
+        if not steps and trigger is None:
+            return values
+        return {
+            **values,
+            **({} if not steps else {STEPS: steps}),
+            **({} if trigger is None else {TRIGGER: trigger}),
+        }
 
     # --- helpers ------------------------------------------------------------------------------
 

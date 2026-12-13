@@ -1,7 +1,8 @@
 """The worker service: runs background jobs, delivers events and keeps the cleanup scheduled.
 
 - `concurrency` job loops run due jobs (the cleanup when due, tasks whose deadline passed, then
-  pipeline nodes, rule applications, changes of many documents, search indexing, normalising
+  pipeline nodes, the daily run of the rules by date, rule applications, changes of many
+  documents, search indexing, normalising
   tags after a move, logos of contacts, and last the classifier's check and training), each
   until it finds nothing.
 - `webhook_concurrency` further loops deliver webhooks, apart from the job loops: a receiver that
@@ -56,6 +57,7 @@ from lekto.core.services.maintenance import MaintenanceService
 from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.push import PushService
+from lekto.core.services.rules.dates import DateRules
 from lekto.core.services.rules.retroactive import RuleApplicationService
 from lekto.core.services.tasks.service import TaskService
 from lekto.core.services.template_fields import TemplateFieldsService
@@ -114,6 +116,7 @@ class Worker:
         shutdown_timeout: timedelta,
         indexing: IndexingService | None = None,
         rules: RuleApplicationService | None = None,
+        dates: DateRules | None = None,
         bulk: BulkService | None = None,
         webhooks: WebhookDeliveryService | None = None,
         tasks: TaskService | None = None,
@@ -137,6 +140,7 @@ class Worker:
         self._logos = logos
         self._classifier = classifier
         self._rules = rules
+        self._dates = dates
         self._bulk = bulk
         self._maintenance = maintenance
         self._indexing = indexing
@@ -165,6 +169,8 @@ class Worker:
         await self._maintenance.schedule()
         if self._updates is not None:
             await self._updates.schedule()
+        if self._dates is not None:
+            await self._dates.schedule()
         if self._indexing is not None:
             await self._indexing.schedule()
         if self._classifier is not None:
@@ -293,7 +299,8 @@ class Worker:
         """The services that run jobs, in the order a free worker loop asks them (one list for
         `_job_kinds` and `_run_job`): the cleanup first, a mailbox's fetch and a folder's run
         before the pipeline, the pipeline, the template fields, rule applications and changes of
-        many documents before the index, training late, the look for a newer Lekto last."""
+        many documents before the index (the daily run of the dates with the rule
+        applications), training late, the look for a newer Lekto last."""
         services: tuple[_JobRunner | None, ...] = (
             self._maintenance,
             self._tasks,
@@ -302,6 +309,7 @@ class Worker:
             self._push,
             self._pipeline,
             self._template_fields,
+            self._dates,
             self._rules,
             self._bulk,
             self._indexing,

@@ -76,6 +76,11 @@ EVENT = "event"
 RULE = "rule"
 TASK = "task"
 STEPS = "steps"
+TRIGGER = "trigger"
+TRIGGER_VALUES = ("date", "day", "reached")
+"""What a rule's templates see of the day a rule with the trigger `date` ran for (`TRIGGER`):
+`trigger.date` (the base by name), `trigger.day` (the base date), `trigger.reached` (the day
+reached; `date_trigger.DateTrigger.values`)."""
 WEBHOOK_NAMES = (*NAMES, EVENT, "document_id", "lane", "link", RULE, TASK, STEPS)
 """What the template of a webhook's body sees besides a rule's values: the event (`event.type`,
 `event.id`, `event.occurred_at`), the document's id, lane and link into the web UI, the rule
