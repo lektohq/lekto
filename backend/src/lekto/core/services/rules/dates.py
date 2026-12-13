@@ -431,11 +431,7 @@ class DateRules:
         self, item: _Due, definitions: Mapping[FieldId, FieldDefinition]
     ) -> dict[str, TemplateValue]:
         """What the rule's templates see as `trigger`."""
-        trigger = item.rule.definition.date
-        assert trigger is not None
-        field = None if trigger.field_id is None else definitions.get(trigger.field_id)
-        label = trigger.label(None if field is None else field.name, self._language)
-        return trigger.values(label, item.base, item.reached)
+        return trigger_values(item.rule, item.base, item.reached, definitions, self._language)
 
     # --- the event ----------------------------------------------------------------------------
 
@@ -466,3 +462,30 @@ class DateRules:
                     DateReached(document_id=document, occurred_at=now, date=name, day=day)
                 )
         return events
+
+
+def date_reached(rule: Rule, document: Document, zone: ZoneInfo) -> tuple[date, date] | None:
+    """The base date of `document` for the rule's trigger `date` and the day it reaches; None
+    for a rule without it or a document without the date."""
+    trigger = rule.definition.date
+    if trigger is None or Trigger.DATE not in rule.definition.triggers:
+        return None
+    base = trigger.base_of(document.document_date, document.fields, document.created_at, zone)
+    reached = None if base is None else trigger.reached(base)
+    return None if base is None or reached is None else (base, reached)
+
+
+def trigger_values(
+    rule: Rule,
+    base: date,
+    reached: date,
+    definitions: Mapping[FieldId, FieldDefinition],
+    language: str,
+) -> dict[str, TemplateValue]:
+    """What the templates of the rule see as `trigger` when its base date `base` reaches
+    `reached`; `language`: in which a base that is no field is named."""
+    trigger = rule.definition.date
+    assert trigger is not None
+    field = None if trigger.field_id is None else definitions.get(trigger.field_id)
+    label = trigger.label(None if field is None else field.name, language)
+    return trigger.values(label, base, reached)

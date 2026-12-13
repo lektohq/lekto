@@ -1058,6 +1058,8 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             max_text=settings.rule_max_text,
             max_documents=settings.rule_max_apply_documents,
             pipeline_version=__version__,
+            zone=settings.zone,
+            language=settings.locale_code.split("_")[0].lower(),
         ),
         dates=DateRules(
             uow,

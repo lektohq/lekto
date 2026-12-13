@@ -14,6 +14,10 @@
   the conflict, skips other conflicts, and logs every document. A forced review is asked of the
   document without making it yellow (`Document.ask_review`).
   After `BATCH` documents the job hands the worker back and continues in a new job.
+- A rule with the trigger `date` holds only on documents whose base date has reached its day,
+  today included: dates that passed before it was saved or switched on are reached here only.
+  Its templates see the day as `trigger`; applying marks the day (`DateMark`), so the run of
+  the dates does not run the rule on it again.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
@@ -23,9 +27,11 @@ import copy
 import logging
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
+from lekto.core.domain.date_trigger import DateMark
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
     ConcurrencyError,
@@ -59,6 +65,7 @@ from lekto.core.domain.rules import (
     RuleApplication,
     RuleDefinition,
     RuleScope,
+    Trigger,
     check_conditions_kept,
 )
 from lekto.core.domain.text_hits import MAX_HITS, contained, pattern_text
@@ -82,6 +89,7 @@ from lekto.core.services._tags import tag_tree
 from lekto.core.services.objects import load_layout, load_text
 from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ArrivalStep, ChangeRules
+from lekto.core.services.rules.dates import DATES, date_reached, trigger_values
 from lekto.core.services.rules.management import visible_rule
 from lekto.core.services.rules.prefilter import prefilter
 from lekto.core.services.rules.running import (
@@ -214,7 +222,11 @@ class RuleApplicationService:
         max_text: int,
         max_documents: int,
         pipeline_version: str,
+        zone: ZoneInfo,
+        language: str,
     ) -> None:
+        """`zone` (`TZ`): what today is for a rule with the trigger `date`; `language`: in which
+        its templates name a base that is no field."""
         self._uow = uow
         self._clock = clock
         self._store = store
@@ -223,6 +235,8 @@ class RuleApplicationService:
         self._max_text = max_text
         self._max_documents = max_documents
         self._version = pipeline_version
+        self._zone = zone
+        self._language = language
         self._jobs = JobRunner(uow, clock)
         # A document a rule files into another space runs that space's rules (as on arrival).
         self._arrival = ChangeRules(
@@ -285,7 +299,7 @@ class RuleApplicationService:
                 break
             async with self._uow() as uow:
                 candidate = await _candidate(uow, user, rule, document)
-            if not candidate:
+            if not candidate or not self._day_has_come(rule, document):
                 last = document.id
                 looked_at += 1
                 continue
@@ -622,7 +636,10 @@ class RuleApplicationService:
         """Apply the rule to `document` in `uow`, with its log entry and the chain of the
         spaces it files the document into: what applying does and the preview plays (in a unit
         it does not commit). None if the rule does not hold."""
-        run = await self._evaluate(uow, user, rule, document, prepared, accept=accept)
+        if not self._day_has_come(rule, document):
+            return None
+        day = date_reached(rule, document, self._zone)
+        run = await self._evaluate(uow, user, rule, document, prepared, accept=accept, day=day)
         if run is None:
             return None
         if not (run.plan.effects or run.sends or run.plan.asked or run.plan.notices):
@@ -648,6 +665,12 @@ class RuleApplicationService:
         }
         if application is not None:
             input["application_id"] = str(application)
+        if day is not None:
+            base, reached = day
+            input[DATES] = [
+                {"rule_id": str(rule.id), "day": base.isoformat(), "reached": reached.isoformat()}
+            ]
+            await uow.rules.mark_dates([DateMark(rule.id, document.id, reached)])
         await uow.processing_log.append(
             entry_beside(
                 document,
@@ -683,9 +706,16 @@ class RuleApplicationService:
         prepared: Prepared,
         *,
         accept: bool,
+        day: tuple[date, date] | None = None,
     ) -> RuleRun | None:
-        """The rule on the document; None if it does not hold."""
+        """The rule on the document; None if it does not hold. `day`: the base date and the
+        day it reached, for a rule with the trigger `date`."""
         definitions = await field_definitions(uow)
+        triggers = (
+            None
+            if day is None
+            else {rule.id: trigger_values(rule, *day, definitions, self._language)}
+        )
         run = await run_rules(
             uow,
             self._matcher,
@@ -698,8 +728,17 @@ class RuleApplicationService:
             definitions=definitions,
             accept_conflicts=accept,
             applier=user.id,
+            triggers=triggers,
         )
         return run if run.plan.reports else None
+
+    def _day_has_come(self, rule: Rule, document: Document) -> bool:
+        """A rule with the trigger `date` holds once the document's base date reached its day,
+        today included; any other rule always."""
+        if Trigger.DATE not in rule.definition.triggers:
+            return True
+        day = date_reached(rule, document, self._zone)
+        return day is not None and day[1] <= self._clock.now().astimezone(self._zone).date()
 
 
 async def _applicable_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:

@@ -48,6 +48,7 @@ template field's, see [Template fields](#template-fields)), no attributes of obj
 | `channel` | how the document came: `web` (uploaded in the web UI), `api` (with an API token), `migration` (taken over from another system with its metadata) | `web` |
 | `pages` | the number of pages | `2` |
 | `field.<key>` | the value of a field, see below | |
+| `trigger.date`, `trigger.day`, `trigger.reached` | in a rule by date ([Rules](../use/rules.md#when-a-rule-runs)): the date it counts from by name (a field's name, of a period field with `(start)` or `(end)`; `Document date`, `Added`, in German with `LEKTO_LOCALE_CODE` `de`), that date, and the day reached; missing in other runs | <code>{{ trigger.date }}: {{ trigger.day &#124; date: '%d.%m.%Y' }}</code> → `Cancellable by: 21.10.2026` |
 | `steps.<name>` | in a rule's step: what a step before it that asks a webhook brought (its answer, JSON: objects with `.key`, lists with `.0`, …); missing without an answer | `{{ steps.accounting.beleg }}` → `B-4711` |
 
 A list written without a filter runs its items together (`SteuerWichtig`); join it with

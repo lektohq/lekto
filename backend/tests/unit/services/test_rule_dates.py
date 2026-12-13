@@ -16,7 +16,7 @@ from lekto.core.domain.events import DateReached, ReviewRequired
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.inbox import Departure, InboxGroup, InboxTab
 from lekto.core.domain.periods import Period
-from lekto.core.domain.pipeline import PERSON, RULES_CHANGE, TRIGGER, Lane
+from lekto.core.domain.pipeline import PERSON, RULES_APPLY, RULES_CHANGE, TRIGGER, Lane
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
@@ -34,6 +34,7 @@ from tests import builders
 from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import (
     MAX_TEXT,
+    ZONE,
     RuleWorld,
     add_tags,
     all_of,
@@ -45,7 +46,7 @@ from tests.unit.services.rules_support import (
 from tests.unit.services.support import World
 from tests.unit.services.test_push import push, told, with_device
 
-BERLIN = ZoneInfo("Europe/Berlin")
+BERLIN = ZONE
 
 
 def dates_of(r: RuleWorld) -> DateRules:
@@ -355,6 +356,49 @@ async def test_a_rule_notifies_the_editors_on_the_day(world: World) -> None:
     (message,) = await told(world, service, sender)
     assert (message.kind, message.params["title"]) == (PushKind.RULE, "Cancel by 21.10.2026")
     assert message.url == f"/ui/documents/{document.id}"
+
+
+# --- dates that passed -----------------------------------------------------------------------
+
+
+async def test_the_dry_run_reaches_the_dates_that_passed_and_applying_marks_them(
+    world: World,
+) -> None:
+    """Saving the rule sets nothing off for days passed; the dry run lists the documents whose
+    day has come, today included, and applying runs the rule on them as on their day, once."""
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    world.clock.set(
+        datetime(2026, 10, 7, 6, tzinfo=BERLIN).astimezone(ZoneInfo("UTC"))
+    )  # before the run
+    passed = await dated(r, owner, notice, date(2026, 10, 15))  # its day: October 1
+    today = await dated(r, owner, notice, date(2026, 10, 21))  # its day: today
+    await dated(r, owner, notice, date(2026, 11, 30))  # its day: November 16
+    await r.arrive(owner)  # without the date
+    rule = await global_by_date(r, before(notice, 14), SetTitle("Cancel by {{ trigger.day }}"))
+
+    preview = await r.applications.preview(Actor(owner.id), rule.id)
+
+    assert {item.document.id for item in preview.items} == {passed.id, today.id}
+    await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[passed.id, today.id])
+    await builders.drain(r.applications)
+    assert (await r.stored(passed)).title == "Cancel by 2026-10-15"
+    assert (await r.stored(today)).title == "Cancel by 2026-10-21"
+    async with world.uow() as uow:
+        marks = await uow.rules.date_marks(rule.id, [passed.id, today.id])
+    assert {(mark.document_id, mark.day) for mark in marks} == {
+        (passed.id, date(2026, 10, 1)),
+        (today.id, date(2026, 10, 7)),
+    }
+    [entry] = await r.rule_entries(today, RULES_APPLY)
+    assert entry.result.input[DATES] == [
+        {"rule_id": str(rule.id), "day": "2026-10-21", "reached": "2026-10-07"}
+    ]
+
+    await run_on(r, date(2026, 10, 7))
+    assert await date_entries(r, today) == []  # applied today already
+    assert (await r.applications.preview(Actor(owner.id), rule.id)).items == ()
 
 
 # --- the event --------------------------------------------------------------------------------
