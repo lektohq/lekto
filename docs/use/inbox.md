@@ -46,9 +46,9 @@ A rule with **Ask for a review** that acts after a change, or that is applied to
 already there, puts a document up for review without making it yellow
 ([Rules](rules.md#when-rules-disagree)). The document stays green, and whoever only reads its
 space keeps seeing it. Its editors find it under **Review**, in the group **Put up for review by a
-rule**, with the reason of each rule that asked, and are notified as for a yellow document. Seeing
-it does not end the review: **Confirm** does, without anything to decide, for everyone, and
-processing does not run again. Confirming a yellow or red document ends a rule's review as well.
+rule**, with the reason of each rule that asked, and are notified as for a yellow document. The
+document names each reason with its rule and since when. Seeing it does not end the review:
+**Confirm** does, without anything to decide, for everyone, and processing does not run again. Confirming a yellow or red document ends a rule's review as well.
 
 ## New and seen
 

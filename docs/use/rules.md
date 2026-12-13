@@ -54,7 +54,8 @@ rules. Deleting a space deletes its rules.
   passed before are reached only with **Dry run**. A document still in processing or waiting in
   the inbox gets its turn once it is done; one in the trash never. As after a change, values a
   person set stay and nothing turns yellow. A worker that was down catches the days up. Its
-  templates see the day as `trigger` ([Templates](../reference/templates.md#values)).
+  templates see the day as `trigger` ([Templates](../reference/templates.md#values)). The editor
+  shows when the daily run comes and which document reaches the rule's day next.
 - When a rule files a document into another space, that space's rules run next, and so on, each
   space once. Rules that would move it back stop the chain, and the
   document waits in the inbox. A document a person moves or hands over meets the rules of its
@@ -173,7 +174,8 @@ spaces and where each document ends up (**Ends up in …**). It reads only the d
 conditions can leave and goes on loading until all are checked, or **Stop**.
 
 A rule with **When a date is reached** looks only at the documents whose day has come, today
-included, and runs on them as on their day; the daily run does not run it there again that day.
+included, names for each the day it was reached, and runs on them as on their day; the daily run
+does not run it there again that day.
 
 Choose the documents (**Choose all without a conflict**), then **Apply**, or, while the rule is
 paused, **Activate and apply**. A document marked **Conflict** gets the rule's value only with
