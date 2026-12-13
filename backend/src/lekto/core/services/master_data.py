@@ -1049,7 +1049,7 @@ class MasterDataService:
                 raise ConflictError(
                     because(ReasonCode.FIELD_USED_BY_PATTERNS, key=definition.key, types=types)
                 )
-            rules = await self._rules_using(uow, definition.key)
+            rules = await self._rules_using(uow, definition.key, definition.id)
             if rules:
                 names = sorted((rule.definition.name for rule in rules), key=sort_key)
                 raise ConflictError(
@@ -1097,12 +1097,23 @@ class MasterDataService:
                 if current is not renamed:
                     await uow.fields.update(current)
 
-    async def _rules_using(self, uow: UnitOfWork, key: str) -> list[Rule]:
-        """The rules whose templates use the field `key`, but those of title patterns."""
+    async def _rules_using(
+        self, uow: UnitOfWork, key: str, id: FieldId | None = None
+    ) -> list[Rule]:
+        """The rules whose templates use the field `key`, but those of title patterns; with
+        `id`, also those that count from the field (the trigger `date`)."""
         return [
             rule
             for rule in await uow.rules.list_for(spaces=None, include_global=True)
-            if rule.managed_by is None and uses_field(self._templates, rule.definition, key)
+            if rule.managed_by is None
+            and (
+                uses_field(self._templates, rule.definition, key)
+                or (
+                    id is not None
+                    and rule.definition.date is not None
+                    and rule.definition.date.field_id == id
+                )
+            )
         ]
 
     async def _patterns_using(self, uow: UnitOfWork, key: str) -> list[DocumentType]:

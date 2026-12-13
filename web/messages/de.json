@@ -3058,7 +3058,7 @@
 	"reason_topic_enabled_by": "Die Kontakte {contacts} lassen „{tag}“ zu.",
 	"reason_tag_used_by_rules": "„{tag}“ wird von den Regeln {rules} genutzt.",
 	"reason_field_used_by_patterns": "field.{key} wird von den Titelmustern von {types} genutzt.",
-	"reason_field_used_by_rules": "field.{key} wird von den Templates der Regeln {rules} genutzt.",
+	"reason_field_used_by_rules": "field.{key} wird von den Regeln {rules} genutzt, in einem Template oder als ihr Datum.",
 	"reason_field_used_by_template_fields": "field.{key} wird von den Template-Feldern {fields} gelesen.",
 	"reason_type_used_by_template_fields": "related.{key} wird von den Template-Feldern {fields} gelesen.",
 	"reason_field_is_template": "„{name}“ wird aus seinem Template berechnet: Nichts anderes setzt es.",

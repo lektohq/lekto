@@ -3058,7 +3058,7 @@
 	"reason_topic_enabled_by": "The contacts {contacts} enable “{tag}”.",
 	"reason_tag_used_by_rules": "“{tag}” is used by the rules {rules}.",
 	"reason_field_used_by_patterns": "field.{key} is used by the title patterns of {types}.",
-	"reason_field_used_by_rules": "field.{key} is used by the templates of the rules {rules}.",
+	"reason_field_used_by_rules": "field.{key} is used by the rules {rules}, in a template or as their date.",
 	"reason_field_used_by_template_fields": "field.{key} is read by the template fields {fields}.",
 	"reason_type_used_by_template_fields": "related.{key} is read by the template fields {fields}.",
 	"reason_field_is_template": "“{name}” is computed from its template: nothing else sets it.",
