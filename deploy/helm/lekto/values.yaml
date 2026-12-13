@@ -9,6 +9,7 @@ image:
   repository: lektohq/lekto
   # Leave empty to use the Lekto release in Chart.yaml. Pin a tag for upgrades.
   tag: ""
+  # Pull policy used by the Lekto image and its CA init container.
   pullPolicy: IfNotPresent
 # Image pull Secrets in the release namespace. Set for private registries.
 # Example: [{name: registry-credentials}]
@@ -23,6 +24,7 @@ auth:
   bootstrapAdmin: true
   # Secret entry containing the password used to bootstrap the native admin.
   adminPasswordKey: admin-password
+  # Username of the first native administrator.
   adminUsername: admin
 
 # "all" runs both services. Use "api" or "worker" for separate releases with
@@ -44,10 +46,12 @@ ingress:
   enabled: false
   # Set the controller's IngressClass, or leave empty to use the cluster default.
   className: ""
+  # Hostname served by the Ingress.
   host: ""
   # Set controller-specific options and, with TLS, an optional cert-manager issuer.
   annotations: {}
   tls:
+    # Enable HTTPS for the Ingress hostname.
     enabled: false
     # Existing TLS Secret or the name cert-manager should populate.
     # Defaults to <release-fullname>-tls.
@@ -58,11 +62,13 @@ ingress:
 gateway:
   # Enable with a Gateway API v1 controller and an existing Gateway.
   enabled: false
+  # Hostname matched by the HTTPRoute.
   hostname: ""
   # Set name, optional namespace, and sectionName for the listener.
   # The listener must allow Routes from this chart's namespace.
   # Example: [{name: shared, namespace: gateway-system, sectionName: https}]
   parentRefs: []
+  # Additional metadata annotations on the HTTPRoute.
   annotations: {}
   tls:
     # Set false for a plain HTTP listener. Certificates are configured on the Gateway.
@@ -81,6 +87,7 @@ secureCookies: auto
 
 # Enable when Lekto should offer single sign-on through one OpenID Connect provider.
 oidc:
+  # Offer single sign-on through one OpenID Connect provider.
   enabled: false
   # Exact HTTPS issuer URL returned by the provider's discovery document.
   issuer: ""
@@ -89,9 +96,11 @@ oidc:
   clientSecret:
     # Existing Secret name and key in the release namespace.
     name: ""
+    # Key inside the existing OIDC client Secret.
     key: client-secret
   # Space-separated scopes. Include openid. The default also asks for name and email.
   scopes: "openid profile email"
+  # Provider name shown on the Lekto sign-in page.
   displayName: "Single sign-on"
   # Keep false to require users to link their existing Lekto accounts.
   autoCreate: false
@@ -101,7 +110,9 @@ oidc:
 # For OIDC or other HTTPS services using a private CA, reference a PEM bundle
 # in a ConfigMap in the release namespace. Public system roots remain trusted.
 trustedCA:
+  # ConfigMap containing a private CA bundle to add to system roots.
   existingConfigMap: ""
+  # ConfigMap key containing PEM-encoded CA certificates.
   key: ca.crt
 
 # Each model uses an OpenAI-compatible endpoint, local or hosted. Set enable,
@@ -110,13 +121,18 @@ trustedCA:
 ai:
   # Proposes classification, fields and document titles.
   llm:
+    # Enable the language model for classification and extraction.
     enable: false
+    # OpenAI-compatible language model endpoint, including its API version path.
     baseURL: ""
+    # Language model identifier at the endpoint.
     model: ""
+    # Existing Secret reference with name and key for the language model API.
     apiKeySecretRef: {}
     apiKeyFile: "" # Path to a mounted API key as an alternative.
     timeout: 300 # Seconds or duration. The image defaults to 300 seconds.
     temperature: 0 # 0-2, or "none" for a model that rejects temperature.
+    # Optional request seed for providers that support it.
     seed: ""
     responseFormat: json_schema # json_schema (default) or json_object.
     maxText: 12000 # Character budget for document text.
@@ -124,20 +140,29 @@ ai:
     pageImages: 0 # 0-10 first-page images. Use a model that accepts images.
   # Indexes documents and enables semantic search when Meilisearch is configured.
   embeddings:
+    # Enable the embedding model for semantic search.
     enable: false
+    # OpenAI-compatible embedding endpoint, including its API version path.
     baseURL: ""
+    # Embedding model identifier at the endpoint.
     model: ""
+    # Existing Secret reference with name and key for the embedding API.
     apiKeySecretRef: {}
     apiKeyFile: "" # Path to a mounted API key as an alternative.
+    # Time allowed for an embedding request.
     timeout: 60
     dimensions: "" # Required with search. Match the model's vector size.
     queryPrefix: "" # Model-specific prefix for queries.
     documentPrefix: "" # Model-specific prefix for indexed text.
   # Reads page images. Choose a model that reports line boxes in pixels.
   vision:
+    # Enable the vision model for document pages.
     enable: false
+    # OpenAI-compatible vision endpoint, including its API version path.
     baseURL: ""
+    # Vision model identifier at the endpoint.
     model: ""
+    # Existing Secret reference with name and key for the vision API.
     apiKeySecretRef: {}
     apiKeyFile: "" # Path to a mounted API key as an alternative.
     timeout: 1800 # Time budget to read a document, in seconds or duration.
@@ -148,6 +173,7 @@ persistence:
   existingClaim: ""
   # Leave empty for the default StorageClass. See the README for SQLite storage.
   storageClass: ""
+  # Access mode of the PVC created for Lekto data.
   accessMode: ReadWriteOnce
   # Persistent space for documents, derived files and the default SQLite database.
   size: 10Gi
@@ -156,9 +182,13 @@ meilisearch:
   # Keep enabled for a dedicated search instance managed by this release.
   enabled: true
   image:
+    # Registry hostname for the Meilisearch image.
     registry: docker.io
+    # Image path inside the Meilisearch registry.
     repository: getmeili/meilisearch
+    # Version of the bundled Meilisearch image.
     tag: v1.58.0
+    # Pull policy for the Meilisearch image.
     pullPolicy: IfNotPresent
   # Set for an external search instance when enabled is false. Leave empty to
   # run without search.
@@ -175,13 +205,19 @@ meilisearch:
   persistence:
     # Set an existing claim for an independently managed persistent index.
     existingClaim: ""
+    # StorageClass for the bundled search index PVC. An empty value uses the cluster default.
     storageClass: ""
+    # Access mode of the PVC created for the search index.
     accessMode: ReadWriteOnce
+    # Capacity requested for the search index PVC.
     size: 5Gi
   # Size this for the document index and Meilisearch indexing workload.
   resources: {}
+  # Node labels required by bundled search pods.
   nodeSelector: {}
+  # Tolerations for bundled search pods.
   tolerations: []
+  # Affinity rules for bundled search pods.
   affinity: {}
 
 # Optional application settings. Values below follow the image and Lekto defaults.
@@ -202,9 +238,13 @@ logging:
 database:
   type: sqlite # sqlite by default, or postgres for an external database.
   sqlitePath: "/data/lekto.db" # Absolute path on a writable mounted volume.
+  # Hostname of the external PostgreSQL server.
   host: ""
+  # Port of the PostgreSQL server.
   port: 5432
+  # Database name on the PostgreSQL server.
   name: ""
+  # Role used to connect to PostgreSQL.
   user: ""
   passwordSecretRef: {} # Reference a Secret in the release namespace.
   passwordFile: "" # Path to a mounted password file as an alternative.
@@ -215,8 +255,11 @@ objectStorage:
   type: filesystem # filesystem by default, or s3 for an external bucket.
   path: "/data/objects" # Absolute object path on writable filesystem storage.
   s3:
+    # URL of the S3-compatible service.
     endpointURL: ""
+    # Region used to sign S3 requests.
     region: us-east-1
+    # Bucket used for document objects and derived data.
     bucket: ""
     accessKeyIdSecretRef: {} # Reference a Secret in the release namespace.
     accessKeyIdFile: "" # Path to a mounted access key ID file as an alternative.
@@ -229,85 +272,127 @@ ui:
   shortcutURL: "" # Optional iCloud Shortcut link offered by the UI.
 
 sessions:
+  # Idle time after which a session expires.
   idleTimeout: P1D
+  # Maximum lifetime of a session.
   maxAge: P30D
 
 mcp:
+  # Expose the MCP endpoint for API-token clients.
   enabled: true
   maxDocumentText: 20000 # Text per documents_text response.
 
 webhooks:
+  # Maximum number of webhooks per user.
   maxPerUser: 20
+  # Time the previous signing secret remains valid after rotation.
   secretGrace: P1D
+  # Time allowed for one webhook delivery attempt.
   timeout: 10
+  # Maximum delivery attempts per webhook event.
   maxAttempts: 10
+  # Initial delay before retrying delivery.
   retryDelay: 30
+  # Consecutive failed deliveries before a webhook is disabled.
   disableAfter: 20
+  # Number of webhook deliveries that can run in parallel.
   concurrency: 4
   privateTargets: admins # admins, all or none.
 
 worker:
+  # Number of document jobs the worker can run at once.
   concurrency: 2
+  # Initial poll interval when no job notification arrives.
   pollInterval: 1
   shutdownTimeout: 30 # Increase s6 and pod grace periods as needed.
   maxChildMemory: "2GiB" # Address space per helper process, for example 2GiB.
 
 pipeline:
+  # Attempt limit for a failed processing step.
   maxAttempts: 3
+  # Initial delay before retrying a processing step.
   retryDelay: 30
 
 events:
+  # Initial poll interval when no outbox notification arrives.
   pollInterval: 1
+  # Delivery attempt limit per event subscriber.
   maxAttempts: 10
 
 cleanup:
+  # Time between cleanup runs.
   interval: 3600
+  # Age at which cleanup can remove completed operational records.
   retention: P7D
 
 trash:
+  # Days deleted documents stay in the trash.
   days: 30
 
 ocr:
   languages: "deu+eng" # Installed Tesseract languages joined by +.
+  # Time allowed for OCR on one document.
   timeout: 600
   poorReadingThreshold: 0.08 # Share of uncertain words indicating poor OCR.
 
 pdf:
   separatorCodes: PATCHT # Comma-separated separator barcodes.
+  # Time allowed for each PDF processing step.
   timeout: 600
 
 mail:
+  # Time allowed to render one mail message as a PDF.
   renderTimeout: 120
+  # Time allowed for IMAP connections and responses.
   timeout: 30
 
 search:
   locales: "deu+eng" # ISO 639-3 codes joined by +.
   semanticRatio: 0.5 # 0 for keyword search, 1 for semantic search.
+  # Time allowed to embed a query before falling back to keyword search.
   embedTimeout: 5
+  # Minimum score for results found only by semantic matching.
   minMeaningScore: ""
+  # Maximum characters indexed per document.
   maxText: 200000
+  # Target number of characters per embedding chunk.
   chunkSize: 1500
+  # Maximum embedding chunks per document.
   maxChunks: 8
+  # Time between index and database reconciliation runs.
   reconcileInterval: 21600
+  # Time budget for rebuilding the search index.
   rebuildTimeout: 21600
 
 contacts:
+  # Similarity needed to accept an existing contact as a match.
   matchThreshold: 0.9
+  # Similarity needed to suggest an existing contact.
   suggestThreshold: 0.75
+  # Allow contact logo lookups on public HTTPS websites.
   fetchLogos: false
 
 classifier:
   type: scikit-learn # scikit-learn or none.
+  # Minimum confirmed documents before the first classifier training.
   minExamples: 20
+  # Number of newly confirmed documents that triggers retraining.
   retrainAfter: 25
+  # Minimum confidence for contact predictions.
   contactThreshold: 0.65
+  # Minimum confidence for document-type predictions.
   documentTypeThreshold: 0.65
+  # Minimum confidence for topic predictions.
   topicThreshold: 0.65
+  # Minimum confidence for space predictions.
   spaceThreshold: 0.8
+  # Minimum confidence for tag predictions.
   tagThreshold: 0.8
 
 neighbours:
+  # Maximum similar confirmed documents considered for classification.
   count: 5
+  # Minimum similarity for a document to contribute to classification.
   minSimilarity: 0.85
 
 notifications:
