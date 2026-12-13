@@ -31,6 +31,7 @@ from lekto.core.domain.progress import ProgressStatus
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.rules import (
     DEFAULT_PRIORITY,
+    DEFAULT_TRIGGERS,
     MAX_ACTIONS,
     MAX_CONDITIONS,
     MAX_DEPTH,
@@ -416,7 +417,7 @@ class RuleDefinitionIn(RequestBody):
         ),
     )
     triggers: list[Trigger] = Field(
-        default_factory=lambda: list(Trigger),
+        default_factory=lambda: sorted(DEFAULT_TRIGGERS),
         min_length=1,
         max_length=len(Trigger),
         description=(

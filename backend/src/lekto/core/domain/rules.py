@@ -6,8 +6,9 @@ A rule has a scope, triggers, a tree of conditions and actions:
   to a space, is made by its editors and acts on the documents in that space. Both have all
   actions; a rule files only into spaces whoever saved it last may file into, or hands a
   document over into another user's personal space (`rule_planner`).
-- Triggers: a document arriving (`ingest`, the pipeline node `apply_rules`) and a document being
-  changed by a person (`change`).
+- Triggers: a document arriving (`ingest`, the pipeline node `apply_rules`), a document being
+  changed by a person (`change`), and a date of the document being reached (`date`, with its
+  `DateTrigger`; `.knowledge/plans/date-trigger.md`).
 - Conditions: groups of `all` (and) or `any` (or), each may be negated; a condition is field,
   operator and value.
 - Actions: set space, contact, type, topic, title or a field, add or remove tags, force a
@@ -47,6 +48,7 @@ from lekto.core.domain.condition_tree import MAX_DEPTH as MAX_DEPTH
 from lekto.core.domain.condition_tree import Group as Group
 from lekto.core.domain.condition_tree import GroupMode as GroupMode
 from lekto.core.domain.condition_tree import check_limits
+from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import (
@@ -115,6 +117,11 @@ class RuleScope(StrEnum):
 class Trigger(StrEnum):
     INGEST = "ingest"  # the pipeline node `apply_rules`
     CHANGE = "change"  # a person changed the document's metadata
+    DATE = "date"  # a date of the document is reached (`RuleDefinition.date`)
+
+
+DEFAULT_TRIGGERS = frozenset({Trigger.INGEST, Trigger.CHANGE})
+"""The triggers of a rule that names none."""
 
 
 class ConditionField(StrEnum):
@@ -626,13 +633,16 @@ class RuleDefinition:
     `conditions` None: an update dropped every condition of a saved version (they named kinds of
     facts Lekto no longer knows), or of one of its condition steps (`StepCondition`). Such a
     version holds for no document (`conditions_dropped`); it stays readable, and no rule saves,
-    applies or switches it on (`RULE_CONDITIONS_DROPPED`)."""
+    applies or switches it on (`RULE_CONDITIONS_DROPPED`).
+
+    `date`: the date the trigger `date` waits for, given exactly with it."""
 
     name: str
     conditions: Group[Condition] | None
     actions: tuple[Action, ...]
     priority: int = DEFAULT_PRIORITY
-    triggers: frozenset[Trigger] = frozenset(Trigger)
+    triggers: frozenset[Trigger] = DEFAULT_TRIGGERS
+    date: DateTrigger | None = None
 
     def __post_init__(self) -> None:
         name = require_name(self.name, "rule name")
@@ -640,6 +650,8 @@ class RuleDefinition:
         check_priority(self.priority)
         if not self.triggers:
             raise ValidationError("a rule needs at least one trigger")
+        if (Trigger.DATE in self.triggers) != (self.date is not None):
+            raise ValidationError("date is given exactly with the trigger 'date'")
         head = [] if self.conditions is None else [self.conditions]
         check_limits([*head, *self._step_groups()])
         if any(
@@ -715,6 +727,8 @@ class RuleDefinition:
                     fields.add(field)
                 case SendWebhook(webhook_id=webhook) | AskWebhook(webhook_id=webhook):
                     webhooks.add(webhook)
+        if self.date is not None and self.date.field_id is not None:
+            fields.add(self.date.field_id)
         return References(
             frozenset(contacts),
             frozenset(types),
@@ -871,6 +885,10 @@ def check_fields(
                 compared = condition_value(field, condition.op, value)
                 if saved:
                     require_known_currency(field, compared, value)
+    if definition.date is not None and definition.date.base is DateBase.FIELD:
+        assert definition.date.field_id is not None
+        with _at("date"):
+            check_date_field(definition.date, _field(definitions, definition.date.field_id))
     for index, action in enumerate(definition.actions):
         if isinstance(action, SetField):
             computed = definitions.get(action.field_id)
@@ -888,6 +906,21 @@ def check_fields(
                     and read_written(field, str(action.value), writing) is None
                 ):
                     raise field.refusal(action.value)
+
+
+def check_date_field(trigger: DateTrigger, field: FieldDefinition) -> None:
+    """The base field of a trigger `date` holds a date: a date field (no `bound`), or a period
+    field with the day it names (`bound`). ValidationError otherwise."""
+    match field.data_type:
+        case FieldType.DATE if trigger.bound is None:
+            return
+        case FieldType.PERIOD if trigger.bound is not None:
+            return
+        case FieldType.PERIOD:
+            raise ValidationError(f"field '{field.name}' is a period: give bound start or end")
+        case FieldType.DATE:
+            raise ValidationError(f"field '{field.name}' is a date: it takes no bound")
+    raise ValidationError(f"field '{field.name}' ({field.data_type}) holds no date")
 
 
 TEMPLATE_MARKUP = re.compile(r"\{[{%]")
@@ -976,7 +1009,12 @@ class Rule:
     stays stored for its versions; it never runs and is not listed.
 
     `managed_by`: the document type whose title pattern this rule is (global, it sets the
-    title). The type keeps it as the pattern says; nobody changes it otherwise."""
+    title). The type keeps it as the pattern says; nobody changes it otherwise.
+
+    `dates_since`: of a rule with the trigger `date`, when it began to wait for its dates: when
+    the trigger was saved as it is, or the rule was switched on since. Its window starts on that
+    day (`.knowledge/plans/date-trigger.md`, decision 7): dates reached before it only the dry
+    run applies. None for a rule without the trigger."""
 
     id: RuleId
     scope: RuleScope
@@ -988,6 +1026,7 @@ class Rule:
     disabled_reason: Reason | None = None
     deleted_at: datetime | None = None
     managed_by: DocumentTypeId | None = None
+    dates_since: datetime | None = None
     version: int = 1
 
     def __post_init__(self) -> None:
@@ -1001,6 +1040,8 @@ class Rule:
             raise ValidationError("the current version names another space")
         self.created_at = require_utc(self.created_at, "created_at")
         self.updated_at = require_utc(self.updated_at, "updated_at")
+        if self.dates_since is not None:
+            self.dates_since = require_utc(self.dates_since, "dates_since")
 
     @classmethod
     def create(
@@ -1030,6 +1071,7 @@ class Rule:
             created_at=now,
             updated_at=now,
             managed_by=managed_by,
+            dates_since=None if definition.date is None else now,
         )
 
     @property
@@ -1059,6 +1101,10 @@ class Rule:
             if self.managed_by is not None and scope is not RuleScope.GLOBAL:
                 raise ValidationError("the rule of a title pattern is global")
             self.scope, self.space_id = scope, space_id
+        if definition.date is None:
+            self.dates_since = None
+        elif definition.date != self.definition.date:
+            self.dates_since = now  # its dates are other ones from now on
         self.current = RuleVersion(
             rule_id=self.id,
             number=self.current.number + 1,
@@ -1071,8 +1117,12 @@ class Rule:
         return self.current
 
     def enable(self, now: datetime) -> None:
+        """Switch it on; a rule with the trigger `date` that was off waits for its dates from
+        now on."""
         self._check_not_deleted()
         check_conditions_kept(self.definition)
+        if not self.enabled and self.definition.date is not None:
+            self.dates_since = now
         self.enabled, self.disabled_reason = True, None
         self.updated_at = require_utc(now, "updated_at")
 

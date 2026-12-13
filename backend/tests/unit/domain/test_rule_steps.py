@@ -107,7 +107,7 @@ def test_steps_and_step_conditions_are_checked(make: Any, message: str) -> None:
 @pytest.mark.parametrize(
     ("steps", "triggers", "message"),
     [
-        ((AskWebhook("a", HOOK),), frozenset(Trigger), "on arrival only"),
+        ((AskWebhook("a", HOOK),), frozenset({Trigger.INGEST, Trigger.CHANGE}), "on arrival only"),
         ((StepCondition(ANY),), frozenset({Trigger.INGEST}), "at least one action"),
         (
             (StepCondition(on("a.paid", Operator.PRESENT)), AskWebhook("a", HOOK)),

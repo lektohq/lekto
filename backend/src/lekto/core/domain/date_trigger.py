@@ -1,0 +1,159 @@
+"""The trigger `date` of a rule: a date of the document is reached
+(`.knowledge/plans/date-trigger.md`).
+
+A rule with it names one base date of the document (`DateBase`: the document date, the day it
+was added, a date field, the start or end of a period field) and how to reach the day it runs
+on from there: shifted by days, weeks, months or years, then, if wanted, to the end of the
+month, quarter or year (`dates`). "14 days before 'cancellable by'" is the field, shifted by
+-14 days.
+
+Every step is monotonic: a later base never reaches an earlier day. So the base days that reach
+the days of a window are one range of days too (`DateTrigger.bases`), and the run finds the
+documents by their base date in it.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import date, datetime
+from enum import StrEnum
+
+from lekto.core.domain.dates import End, Shift, end_of
+from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.ids import DocumentId, FieldId, RuleId
+
+
+class DateBase(StrEnum):
+    """The date of the document a rule with the trigger `date` counts from."""
+
+    DOCUMENT_DATE = "document_date"
+    ADDED = "added"  # the day it came in (`Document.created_at`), in the time zone of `TZ`
+    FIELD = "field"  # a date field, or the start or end of a period field (`Bound`)
+
+
+class Bound(StrEnum):
+    """Which day of a period field."""
+
+    START = "start"
+    END = "end"
+
+
+_LABELS = {
+    "de": {
+        DateBase.DOCUMENT_DATE: "Dokumentdatum",
+        DateBase.ADDED: "Hinzugefügt",
+        Bound.START: "Beginn",
+        Bound.END: "Ende",
+    },
+    "en": {
+        DateBase.DOCUMENT_DATE: "Document date",
+        DateBase.ADDED: "Added",
+        Bound.START: "start",
+        Bound.END: "end",
+    },
+}
+
+
+@dataclass(frozen=True, kw_only=True)
+class DateTrigger:
+    """When a rule with the trigger `date` runs on a document: on the day its base date reaches
+    (`reached`). `field_id` names the field of the base `field`, `bound` the day of a period
+    field (the caller checks the field's type, `rules.check_fields`). `shift` None: on the day
+    itself; `end_of` None: on the shifted day."""
+
+    base: DateBase
+    field_id: FieldId | None = None
+    bound: Bound | None = None
+    shift: Shift | None = None
+    end_of: End | None = None
+
+    def __post_init__(self) -> None:
+        if (self.base is DateBase.FIELD) != (self.field_id is not None):
+            raise ValidationError("field_id is given exactly for the base 'field'")
+        if self.bound is not None and self.base is not DateBase.FIELD:
+            raise ValidationError("bound is given for the base 'field' only")
+        if self.shift is not None and self.shift.count == 0:
+            object.__setattr__(self, "shift", None)  # on the day itself
+
+    def reached(self, base: date) -> date | None:
+        """The day a document whose base date is `base` reaches; None beyond the calendar."""
+        try:
+            day = base if self.shift is None else self.shift.of(base)
+        except ValidationError:
+            return None
+        return day if self.end_of is None else end_of(day, self.end_of)
+
+    def bases(self, first: date, last: date) -> tuple[date, date] | None:
+        """The base days that reach a day from `first` to `last`, both included: one range,
+        as every step is monotonic; None if no base day reaches one."""
+        low = _search(lambda day: self._position(day) >= first.toordinal(), first_true=True)
+        high = _search(lambda day: self._position(day) <= last.toordinal(), first_true=False)
+        if low is None or high is None or low > high:
+            return None
+        return date.fromordinal(low), date.fromordinal(high)
+
+    def _position(self, ordinal: int) -> float:
+        """Where the base day `ordinal` reaches, as an ordinal; beyond the calendar on the side
+        the shift goes to."""
+        day = self.reached(date.fromordinal(ordinal))
+        if day is not None:
+            return day.toordinal()
+        assert self.shift is not None  # only a shift leaves the calendar
+        return float("inf") if self.shift.count > 0 else float("-inf")
+
+    def label(self, field: str | None, language: str) -> str:
+        """The base as a person reads it, for templates (`trigger.date`): the field's name
+        (`field`), of a period with its day, else the word of `language` (German or English)."""
+        words = _LABELS.get(language, _LABELS["en"])
+        if self.base is not DateBase.FIELD:
+            return words[self.base]
+        name = field or str(self.field_id)
+        return name if self.bound is None else f"{name} ({words[self.bound]})"
+
+
+_FIRST, _LAST = date.min.toordinal(), date.max.toordinal()
+
+
+def _search(holds: Callable[[int], bool], *, first_true: bool) -> int | None:
+    """Over the days of the calendar, where `holds` (monotonic) changes: with `first_true`, the
+    first day it holds on (it holds from there on), else the last one (it holds up to there);
+    None if there is none."""
+    low, high = _FIRST, _LAST
+    if first_true:
+        if not holds(high):
+            return None
+        while low < high:
+            middle = (low + high) // 2
+            if holds(middle):
+                high = middle
+            else:
+                low = middle + 1
+        return low
+    if not holds(low):
+        return None
+    while low < high:
+        middle = (low + high + 1) // 2
+        if holds(middle):
+            low = middle
+        else:
+            high = middle - 1
+    return low
+
+
+@dataclass(frozen=True)
+class DateMark:
+    """A rule with the trigger `date` ran on a document for the day its date reached (`day`):
+    it does not run there again for that day. `pending`: the document was not done with
+    processing then; a later run takes it once it is, as long as its date still reaches `day`."""
+
+    rule_id: RuleId
+    document_id: DocumentId
+    day: date
+    pending: bool = False
+
+
+@dataclass(frozen=True)
+class DateRun:
+    """The last run of the dates: the day it ran for (in the time zone of `TZ`) and when."""
+
+    day: date
+    at: datetime
