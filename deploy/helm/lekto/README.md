@@ -111,17 +111,83 @@ bundle. Restart the pod after changing the ConfigMap to load the updated CA.
 | `auth.existingSecret`, `meilisearch.existingSecret` | Reuse existing credentials. By default the release uses a single Secret named after the chart's generated full name. |
 | `persistence`, `meilisearch.persistence` | Choose storage class and size, or supply existing claims that have their own lifecycle. For SQLite use local or block-backed storage with reliable file locking. |
 | `meilisearch.enabled: false`, `meilisearch.url` | Connect to an existing Meilisearch. Reference a suitable API key through the search Secret. Leave the URL empty to run without search. |
-| `env`, `envFrom` | Add non-secret configuration and reference existing Secrets for credentials. For an existing PostgreSQL server set `LEKTO_DB_TYPE=postgres`, plus `LEKTO_DB_HOST`, `LEKTO_DB_NAME` and `LEKTO_DB_USER`. Supply `LEKTO_DB_PASSWORD` through a Secret. |
+| `env`, `envFrom` | Override the listed runtime settings or import configuration and credentials from existing ConfigMaps and Secrets. |
+| `extraVolumes`, `extraVolumeMounts` | Mount configuration, credential files, CA bundles or document intake directories. |
+| `role`, `api`, `service` | Choose which Lekto processes run and configure the internal HTTP address and ports. |
 | `resources`, `meilisearch.resources` | Size CPU and memory for OCR and search separately. Set scheduling options where storage or nodes require them. |
 
 The [source repository](https://github.com/lektohq/lekto) contains the chart.
 The official [Lekto image](https://github.com/lektohq/lekto/pkgs/container/lekto)
 is distributed separately through GHCR.
 
-For optional models set the corresponding `LEKTO_LLM_*` and
-`LEKTO_EMBEDDING_*` settings and put API keys in a Secret. Without a language
-model, imported documents wait for manual review. See the
-[configuration reference](https://docs.lekto.dev/reference/configuration/).
+`values.yaml` lists the runtime settings supported by the pinned Lekto
+release. Set an entry under `env` to a scalar or a Kubernetes value source.
+`null` leaves it unset so Lekto can use its default or a mounted configuration
+file. For example, an external PostgreSQL connection can read its password from
+a Secret.
+
+```yaml
+env:
+  LEKTO_DB_TYPE: postgres
+  LEKTO_DB_HOST: postgres.database.svc
+  LEKTO_DB_NAME: lekto
+  LEKTO_DB_USER: lekto
+  LEKTO_DB_PASSWORD:
+    secretKeyRef:
+      name: lekto-database
+      key: password
+```
+
+For file-based settings, mount the files with `extraVolumes` and
+`extraVolumeMounts`, then set the relevant `LEKTO_*_FILE` variable or
+`LEKTO_CONFIG_FILE`. Settings such as OIDC, model endpoints and listener
+ports also have dedicated chart values. Existing `env` and `envFrom`
+configuration for models works when the corresponding `ai` values are unset.
+The [configuration reference](https://docs.lekto.dev/reference/configuration/)
+describes accepted values and dependencies between settings.
+
+Use the default `role: all` for one deployment. To run `role: api` and
+`role: worker` as separate releases, share one PostgreSQL database and one
+search endpoint, use shared file storage or S3, and reference the same Lekto
+encryption key in both releases. Put the Ingress or HTTPRoute on the API
+release.
+
+## AI models
+
+Set `ai.llm` for classification and extraction, `ai.embeddings` for semantic
+search, and `ai.vision` for reading page images. Each model can have its own
+OpenAI-compatible endpoint and optional API key. Endpoints include the API
+version path, usually `/v1`.
+
+This example uses an existing Ollama Service for the language and embedding
+models, and a separate authenticated endpoint for vision.
+
+```yaml
+ai:
+  llm:
+    baseURL: http://ollama.models.svc:11434/v1
+    model: qwen3:8b
+    timeout: 600
+  embeddings:
+    baseURL: http://ollama.models.svc:11434/v1
+    model: snowflake-arctic-embed2
+    dimensions: 1024
+    queryPrefix: "query:"
+  vision:
+    baseURL: https://models.example.org/v1
+    model: vision-model
+    apiKeySecretRef:
+      name: lekto-model-credentials
+      key: vision-api-key
+    read: request
+```
+
+Create a referenced API-key Secret in the release namespace. Leave the key
+reference unset for endpoints that accept anonymous requests. Embeddings need
+the model's vector dimensions when search is configured. Rebuild the index
+after changing the embedding model. Vision can run on request, as a fallback
+for poor OCR, or as the primary model for scans.
+[Lekto model configuration](https://docs.lekto.dev/start/language-model/)
 
 The chart runs one replica per component and recreates pods on upgrades to
 avoid concurrent writes to the same volume. Back up the application volume and

@@ -1,6 +1,16 @@
 {{- if and .Values.ingress.enabled .Values.gateway.enabled -}}
 {{- fail "Enable either ingress or gateway for this release" -}}
 {{- end -}}
+{{- if not (has .Values.role (list "all" "api" "worker")) -}}
+{{- fail "Set role to all, api or worker" -}}
+{{- end -}}
+{{- $hasAPI := ne .Values.role "worker" -}}
+{{- if and (not $hasAPI) (or .Values.ingress.enabled .Values.gateway.enabled) -}}
+{{- fail "A worker-only release has no HTTP endpoint; disable ingress and gateway" -}}
+{{- end -}}
+{{- if and $hasAPI (or (lt (int .Values.api.port) 1) (gt (int .Values.api.port) 65535)) -}}
+{{- fail "Set api.port to a fixed TCP port between 1 and 65535" -}}
+{{- end -}}
 {{- $routeHost := .Values.ingress.host -}}
 {{- if .Values.gateway.enabled -}}
 {{- $routeHost = .Values.gateway.hostname -}}
@@ -39,6 +49,17 @@
 {{- end -}}
 {{- $image := include "lekto.image" (dict "registry" .Values.image.registry "repository" .Values.image.repository "tag" (default .Chart.AppVersion .Values.image.tag)) -}}
 {{- $trustedCA := .Values.trustedCA.existingConfigMap -}}
+{{- $env := dict -}}
+{{- $_ := include "lekto.modelEnv" (dict "ai" .Values.ai "env" $env) -}}
+{{- $reserved := list "LEKTO_ROLE" "LEKTO_API_HOST" "LEKTO_API_PORT" "LEKTO_ADMIN_USERNAME" "LEKTO_ADMIN_PASSWORD" "LEKTO_SECRET_KEY" "LEKTO_SESSION_COOKIE_SECURE" "LEKTO_PUBLIC_URL" "LEKTO_API_FORWARDED_ALLOW_IPS" "LEKTO_MEILISEARCH_URL" "LEKTO_MEILISEARCH_API_KEY" -}}
+{{- range $name, $value := .Values.env -}}
+  {{- if ne $value nil -}}
+    {{- if or (has $name $reserved) (hasKey $env $name) (and $oidc.enabled (hasPrefix "LEKTO_OIDC_" $name)) (and $trustedCA (eq $name "SSL_CERT_FILE")) -}}
+      {{- fail (printf "Configure %s through its chart value instead of env" $name) -}}
+    {{- end -}}
+    {{- $_ := set $env $name $value -}}
+  {{- end -}}
+{{- end -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -61,7 +82,7 @@ spec:
         app.kubernetes.io/component: app
     spec:
       automountServiceAccountToken: false
-      terminationGracePeriodSeconds: 60
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -87,16 +108,19 @@ spec:
         - name: lekto
           image: {{ $image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if $hasAPI }}
           ports:
             - name: http
-              containerPort: 8000
+              containerPort: {{ .Values.api.port }}
+          {{- end }}
           env:
             - name: LEKTO_ROLE
-              value: all
+              value: {{ .Values.role | quote }}
             - name: LEKTO_API_HOST
-              value: "0.0.0.0"
+              value: {{ .Values.api.host | quote }}
             - name: LEKTO_API_PORT
-              value: "8000"
+              value: {{ .Values.api.port | quote }}
+            {{- if and $hasAPI .Values.auth.bootstrapAdmin }}
             - name: LEKTO_ADMIN_USERNAME
               value: {{ .Values.auth.adminUsername | quote }}
             - name: LEKTO_ADMIN_PASSWORD
@@ -104,6 +128,7 @@ spec:
                 secretKeyRef:
                   name: {{ include "lekto.authSecret" . }}
                   key: {{ .Values.auth.adminPasswordKey }}
+            {{- end }}
             - name: LEKTO_SECRET_KEY
               valueFrom:
                 secretKeyRef:
@@ -145,19 +170,21 @@ spec:
             {{- if $meiliURL }}
             - name: LEKTO_MEILISEARCH_URL
               value: {{ $meiliURL | quote }}
+            {{- if .Values.meilisearch.apiKey }}
             - name: LEKTO_MEILISEARCH_API_KEY
               valueFrom:
                 secretKeyRef:
                   name: {{ include "lekto.meiliSecret" . }}
                   key: {{ .Values.meilisearch.apiKey }}
             {{- end }}
-            {{- $reserved := list "LEKTO_ROLE" "LEKTO_API_HOST" "LEKTO_API_PORT" "LEKTO_ADMIN_USERNAME" "LEKTO_ADMIN_PASSWORD" "LEKTO_SECRET_KEY" "LEKTO_SESSION_COOKIE_SECURE" "LEKTO_PUBLIC_URL" "LEKTO_API_FORWARDED_ALLOW_IPS" "LEKTO_MEILISEARCH_URL" "LEKTO_MEILISEARCH_API_KEY" }}
-            {{- range $name, $value := .Values.env }}
-            {{- if or (has $name $reserved) (and $oidc.enabled (hasPrefix "LEKTO_OIDC_" $name)) (and $trustedCA (eq $name "SSL_CERT_FILE")) }}
-            {{- fail (printf "Configure %s through its chart value instead of env" $name) }}
             {{- end }}
+            {{- range $name, $value := $env }}
             - name: {{ $name }}
+              {{- if kindIs "map" $value }}
+              valueFrom: {{- toYaml $value | nindent 16 }}
+              {{- else }}
               value: {{ $value | quote }}
+              {{- end }}
             {{- end }}
           {{- with .Values.envFrom }}
           envFrom: {{- toYaml . | nindent 12 }}
@@ -181,6 +208,9 @@ spec:
               mountPath: /etc/lekto-ca
               readOnly: true
             {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- with .Values.resources }}
           resources: {{- toYaml . | nindent 12 }}
           {{- end }}
@@ -197,6 +227,9 @@ spec:
                 path: ca.crt
         - name: ca-bundle
           emptyDir: {}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}

@@ -32,6 +32,32 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s:%s" $repository .tag -}}
 {{- end -}}
 
+{{- define "lekto.modelEnv" -}}
+{{- $common := dict "baseURL" "BASE_URL" "model" "MODEL" "timeout" "TIMEOUT" -}}
+{{- $models := dict
+    "LLM" (dict "config" .ai.llm "fields" (dict
+      "temperature" "TEMPERATURE" "seed" "SEED" "responseFormat" "RESPONSE_FORMAT"
+      "maxText" "MAX_TEXT" "maxTags" "MAX_TAGS" "pageImages" "PAGE_IMAGES"))
+    "EMBEDDING" (dict "config" .ai.embeddings "fields" (dict
+      "dimensions" "DIMENSIONS" "queryPrefix" "QUERY_PREFIX" "documentPrefix" "DOCUMENT_PREFIX"))
+    "VISION" (dict "config" .ai.vision "fields" (dict "read" "READ")) -}}
+{{- $env := .env -}}
+{{- range $prefix, $model := $models -}}
+  {{- range $field, $suffix := merge (dict) $common $model.fields -}}
+    {{- $value := index $model.config $field -}}
+    {{- if ne $value nil -}}
+      {{- $_ := set $env (printf "LEKTO_%s_%s" $prefix $suffix) $value -}}
+    {{- end -}}
+  {{- end -}}
+  {{- with $model.config.apiKeySecretRef -}}
+    {{- $keyName := printf "LEKTO_%s_API_KEY" $prefix -}}
+    {{- $name := required (printf "%s Secret reference requires a name" $keyName) .name -}}
+    {{- $key := required (printf "%s Secret reference requires a key" $keyName) .key -}}
+    {{- $_ := set $env $keyName (dict "secretKeyRef" (dict "name" $name "key" $key)) -}}
+  {{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "lekto.claimSpec" -}}
 accessModes:
   - {{ .accessMode }}

@@ -60,7 +60,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: {{ include "lekto.meiliSecret" . }}
-                  key: {{ $meili.apiKey }}
+                  key: {{ required "Bundled Meilisearch requires meilisearch.apiKey" $meili.apiKey }}
           startupProbe:
             httpGet:
               path: /health

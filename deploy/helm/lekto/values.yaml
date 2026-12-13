@@ -19,12 +19,22 @@ auth:
   existingSecret: ""
   # Secret entry containing the persistent base64-encoded 32-byte encryption key.
   secretKey: secret-key
+  # Disable when using a restored database with an existing admin account.
+  bootstrapAdmin: true
   # Secret entry containing the password used to bootstrap the native admin.
   adminPasswordKey: admin-password
   adminUsername: admin
 
+# "all" runs both services. Use "api" or "worker" for separate releases with
+# shared PostgreSQL, object storage and search. Worker-only releases have no HTTP Service.
+role: all
+api:
+  # Address the Service and ingress controller can reach inside the pod.
+  host: "0.0.0.0"
+  # Fixed container port. The Service and image health check follow this value.
+  port: 8000
 service:
-  # Internal Service port routed by Ingress or HTTPRoute. The pod listens on 8000.
+  # Internal Service port routed by Ingress or HTTPRoute.
   port: 80
 
 ingress:
@@ -92,6 +102,39 @@ trustedCA:
   existingConfigMap: ""
   key: ca.crt
 
+# Each model uses an OpenAI-compatible endpoint, local or hosted. Set baseURL
+# (including the API version path, usually /v1) and model for each role you need.
+# Null keeps the image default. Example key reference: {name: model-credentials, key: api-key}.
+ai:
+  # Proposes classification, fields and document titles.
+  llm:
+    baseURL: null
+    model: null
+    apiKeySecretRef: null
+    timeout: null # Seconds or duration. The image defaults to 300 seconds.
+    temperature: null # 0–2, or "none" for a model that rejects temperature.
+    seed: null
+    responseFormat: null # json_schema (default) or json_object.
+    maxText: null # Character budget for document text.
+    maxTags: null # Maximum number of tags included in a request.
+    pageImages: null # 0–10 first-page images. Use a model that accepts images.
+  # Indexes documents and enables semantic search when Meilisearch is configured.
+  embeddings:
+    baseURL: null
+    model: null
+    apiKeySecretRef: null
+    timeout: null
+    dimensions: null # Required with search. Match the model's vector size.
+    queryPrefix: null # Model-specific prefix for queries.
+    documentPrefix: null # Model-specific prefix for indexed text.
+  # Reads page images. Choose a model that reports line boxes in pixels.
+  vision:
+    baseURL: null
+    model: null
+    apiKeySecretRef: null
+    timeout: null # Time budget to read a document, in seconds or duration.
+    read: null # request (default), fallback when OCR struggles, or primary for scans.
+
 persistence:
   # Use an existing claim to keep its lifecycle independent of Helm.
   existingClaim: ""
@@ -115,7 +158,8 @@ meilisearch:
   # Use a separate Secret for search credentials, or reuse the Lekto Secret.
   existingSecret: ""
   # Secret entry containing the bundled server's master key or an external key
-  # with the permissions Lekto needs to manage its indexes.
+  # with the permissions Lekto needs to manage its indexes. An empty key is
+  # supported for an external instance configured without authentication.
   apiKey: meili-master-key
   persistence:
     # Set an existing claim for an independently managed persistent index.
@@ -129,13 +173,140 @@ meilisearch:
   tolerations: []
   affinity: {}
 
-# Add non-secret Lekto settings for optional features. For example, set
-# LEKTO_DB_TYPE to postgres for an existing database or LEKTO_LLM_BASE_URL
-# and LEKTO_LLM_MODEL for an OpenAI-compatible endpoint.
-env: {}
+# Application and image overrides for Lekto 0.22.0. Null leaves the setting
+# undefined so the image, application or mounted configuration file can supply it.
+# Scalars become environment strings. For credentials, use a Kubernetes source,
+# for example {secretKeyRef: {name: lekto-database, key: password}}.
+env:
+  # Image, logging and optional mounted configuration file.
+  PUID: null # Worker filesystem UID. Default 1000.
+  PGID: null # Worker filesystem GID. Default 1000.
+  S6_SERVICES_GRACETIME: null # Service shutdown budget in milliseconds.
+  S6_KILL_GRACETIME: null # Final s6 grace period in milliseconds.
+  S6_BEHAVIOUR_IF_STAGE2_FAILS: null # Defaults to 2, which stops a failed startup.
+  LEKTO_LOG_FORMAT: null # json or console.
+  LEKTO_LOG_LEVEL: null # DEBUG, INFO, WARNING, ERROR or CRITICAL.
+  LEKTO_CONFIG_FILE: null # Absolute path to a mounted Lekto YAML configuration.
+
+  # SQLite is the default. For PostgreSQL use the DB connection fields below.
+  LEKTO_DB_TYPE: null
+  LEKTO_DB_SQLITE_PATH: null # Absolute path under /data or another mounted volume.
+  LEKTO_DB_HOST: null
+  LEKTO_DB_PORT: null
+  LEKTO_DB_NAME: null
+  LEKTO_DB_USER: null
+  LEKTO_DB_PASSWORD: null # Reference a Secret or use the mounted password file.
+  LEKTO_DB_PASSWORD_FILE: null
+  LEKTO_DB_SSL_MODE: null # PostgreSQL TLS mode, such as verify-full.
+  LEKTO_DB_SSL_ROOT_CERT: null # Path to a mounted PostgreSQL CA file.
+
+  # Use s3 for an external object store. The default uses the persistent filesystem.
+  LEKTO_STORAGE_TYPE: null
+  LEKTO_STORAGE_PATH: null # Absolute filesystem object path on writable storage.
+  LEKTO_STORAGE_S3_ENDPOINT_URL: null
+  LEKTO_STORAGE_S3_REGION: null
+  LEKTO_STORAGE_S3_BUCKET: null
+  LEKTO_STORAGE_S3_ACCESS_KEY_ID: null # Reference a Secret or mount the key file.
+  LEKTO_STORAGE_S3_ACCESS_KEY_ID_FILE: null
+  LEKTO_STORAGE_S3_SECRET_ACCESS_KEY: null # Reference a Secret or mount the key file.
+  LEKTO_STORAGE_S3_SECRET_ACCESS_KEY_FILE: null
+  LEKTO_STORAGE_S3_PATH_STYLE: null # Use path-style URLs for compatible stores such as Garage.
+
+  # API limits, UI, sessions and MCP.
+  LEKTO_API_MAX_UPLOAD_SIZE: null # Also adjust any stricter proxy upload limit.
+  LEKTO_API_MAX_REQUEST_SIZE: null # Body limit for other API requests.
+  LEKTO_UI_DIR: null # Directory containing an alternate built web UI.
+  LEKTO_UI_SHORTCUT_URL: null # Optional iCloud Shortcut link offered by the UI.
+  LEKTO_SESSION_IDLE_TIMEOUT: null
+  LEKTO_SESSION_MAX_AGE: null
+  LEKTO_MCP_ENABLED: null
+  LEKTO_API_MAX_TEXT: null # Text per MCP documents_text response.
+
+  # Webhook quotas, delivery and private-network access.
+  LEKTO_WEBHOOK_MAX_PER_USER: null
+  LEKTO_WEBHOOK_SECRET_GRACE: null
+  LEKTO_WEBHOOK_TIMEOUT: null
+  LEKTO_WEBHOOK_MAX_ATTEMPTS: null
+  LEKTO_WEBHOOK_RETRY_DELAY: null
+  LEKTO_WEBHOOK_DISABLE_AFTER: null
+  LEKTO_WEBHOOK_CONCURRENCY: null
+  LEKTO_WEBHOOK_PRIVATE_TARGETS: null # admins, all or none.
+
+  # Worker, outbox, cleanup and trash.
+  LEKTO_WORKER_CONCURRENCY: null
+  LEKTO_WORKER_POLL_INTERVAL: null
+  LEKTO_WORKER_SHUTDOWN_TIMEOUT: null # Increase both s6 and pod grace periods as needed.
+  LEKTO_PIPELINE_MAX_ATTEMPTS: null
+  LEKTO_PIPELINE_RETRY_DELAY: null
+  LEKTO_EVENT_POLL_INTERVAL: null
+  LEKTO_EVENT_MAX_ATTEMPTS: null
+  LEKTO_CLEANUP_INTERVAL: null
+  LEKTO_CLEANUP_RETENTION: null
+  LEKTO_TRASH_DAYS: null
+
+  # OCR, PDF and IMAP mail.
+  LEKTO_OCR_LANGUAGES: null # Installed Tesseract languages joined by +.
+  LEKTO_OCR_TIMEOUT: null
+  LEKTO_OCR_POOR_READING_THRESHOLD: null # Share of uncertain words indicating poor OCR.
+  LEKTO_PDF_SEPARATOR_CODES: null # Comma-separated separator barcodes.
+  LEKTO_MAIL_RENDER_TIMEOUT: null
+  LEKTO_PDF_TIMEOUT: null
+  LEKTO_WORKER_MAX_CHILD_MEMORY: null # Limit each helper process, for example 2GiB.
+  LEKTO_MAIL_TIMEOUT: null
+
+  # Search, indexing and semantic ranking.
+  LEKTO_MEILISEARCH_INDEX: null
+  LEKTO_MEILISEARCH_TIMEOUT: null
+  LEKTO_MEILISEARCH_TASK_TIMEOUT: null
+  LEKTO_SEARCH_LOCALES: null # ISO 639-3 codes joined by +.
+  LEKTO_SEARCH_SEMANTIC_RATIO: null # 0 for keyword search, 1 for semantic search.
+  LEKTO_SEARCH_EMBED_TIMEOUT: null
+  LEKTO_SEARCH_MIN_MEANING_SCORE: null
+  LEKTO_SEARCH_MAX_TEXT: null
+  LEKTO_SEARCH_CHUNK_SIZE: null
+  LEKTO_SEARCH_MAX_CHUNKS: null
+  LEKTO_SEARCH_RECONCILE_INTERVAL: null
+  LEKTO_SEARCH_REBUILD_TIMEOUT: null
+
+  # Confidence thresholds, trained classifier and similar documents.
+  LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD: null
+  LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD: null
+  LEKTO_CLASSIFIER_TYPE: null # scikit-learn or none.
+  LEKTO_CLASSIFIER_MIN_EXAMPLES: null
+  LEKTO_CLASSIFIER_RETRAIN_AFTER: null
+  LEKTO_CLASSIFIER_CONTACT_THRESHOLD: null
+  LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD: null
+  LEKTO_CLASSIFIER_TOPIC_THRESHOLD: null
+  LEKTO_CLASSIFIER_SPACE_THRESHOLD: null
+  LEKTO_CLASSIFIER_TAG_THRESHOLD: null
+  LEKTO_NEIGHBOURS_COUNT: null
+  LEKTO_NEIGHBOURS_MIN_SIMILARITY: null
+
+  # Alternative mounted credential files for models. Leave apiKeySecretRef unset when used.
+  LEKTO_LLM_API_KEY_FILE: null
+  LEKTO_EMBEDDING_API_KEY_FILE: null
+  LEKTO_VISION_API_KEY_FILE: null
+
+  # Notifications, contact logos, updates, rules and locale.
+  LEKTO_PUSH_VAPID_PRIVATE_KEY: null # Reference a Secret or use the mounted private key file.
+  LEKTO_PUSH_VAPID_PRIVATE_KEY_FILE: null
+  LEKTO_PUSH_SUBJECT: null # mailto: or HTTPS contact URI for web push.
+  LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED: null
+  LEKTO_UPDATE_CHECK_ENABLED: null
+  LEKTO_RULE_PATTERN_TIMEOUT: null
+  LEKTO_RULE_MAX_TEXT: null
+  LEKTO_RULE_MAX_APPLY_DOCUMENTS: null
+  LEKTO_LOCALE_CODE: null # For example de or en_US.
+  LEKTO_LOCALE_CURRENCY: null # Three-letter ISO 4217 currency code.
+
 # Reference Secrets for additional credentials such as LEKTO_DB_PASSWORD.
 # Example: [{secretRef: {name: lekto-external-services}}]
 envFrom: []
+# Mount configuration, credential files, CA files or read-only intake folders.
+extraVolumes: []
+extraVolumeMounts: []
+# Keep above the s6 service grace period when jobs need longer to finish.
+terminationGracePeriodSeconds: 60
 # Set requests to reserve CPU and RAM for OCR depending on your document load.
 resources: {}
 # Set standard scheduling options if Lekto needs specific nodes or storage locality.
