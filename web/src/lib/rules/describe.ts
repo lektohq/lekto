@@ -131,6 +131,7 @@ export const ACTION_LABELS: Record<ActionType, () => string> = {
 	force_review: m.rule_action_force_review,
 	send_webhook: m.rule_action_send_webhook,
 	ask_webhook: m.rule_action_ask_webhook,
+	notify: m.rule_action_notify,
 	condition: m.rule_action_condition
 };
 
@@ -374,6 +375,13 @@ export function describeAction(action: ActionNode | ApiAction, lookup: Lookup | 
 			const webhook = lookup?.webhooks?.find((entry) => entry.id === action.webhook_id);
 			const name = webhook?.name ?? m.rule_webhook_unknown();
 			return `${label}: ${name} ${m.rule_ask_as({ name: action.name })}`;
+		}
+		case 'notify': {
+			const whom =
+				action.recipients === 'users'
+					? `${m.rule_notify_users()} (${action.user_ids.length})`
+					: m.rule_notify_editors();
+			return `${label} ${whom}: ${m.rule_quoted({ text: action.title })}`;
 		}
 		case 'condition':
 			return label;

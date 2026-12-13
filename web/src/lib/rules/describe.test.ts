@@ -9,6 +9,7 @@ import {
 	operatorLabel,
 	pathOperatorLabel
 } from './describe.ts';
+import type { ApiAction } from './model.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 
 function textField(id: string, name: string, data_type: FieldDefinition['data_type']) {
@@ -52,6 +53,23 @@ describe('the template of an action', () => {
 		expect(actionTemplate({ type: 'set_field', field_id: 'f2', value }, lookup)?.template).toBe(
 			value
 		);
+	});
+});
+
+describe('a notification', () => {
+	it('names whom it goes to and its title', () => {
+		const editors: ApiAction = {
+			type: 'notify',
+			recipients: 'editors',
+			user_ids: [],
+			title: 'Frist',
+			text: ''
+		};
+		expect(describeAction(editors, lookup)).toBe(
+			`${m.rule_action_notify()} ${m.rule_notify_editors()}: ${m.rule_quoted({ text: 'Frist' })}`
+		);
+		const named: ApiAction = { ...editors, recipients: 'users', user_ids: ['u1', 'u2'] };
+		expect(describeAction(named, lookup)).toContain(`${m.rule_notify_users()} (2)`);
 	});
 });
 

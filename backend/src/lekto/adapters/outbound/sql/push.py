@@ -9,7 +9,7 @@ from sqlalchemy import Row, delete, select
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
 from lekto.core.domain.ids import ApiTokenId, DocumentId, PushDeviceId, UserId
-from lekto.core.domain.push import PushDevice, PushKind, PushPreferences
+from lekto.core.domain.push import PendingNotice, PushDevice, PushKind, PushPreferences
 from lekto.core.ports.push import PushDeviceRepository, PushPreferencesRepository
 
 
@@ -97,6 +97,7 @@ class SqlPushPreferencesRepository(
             "kinds": sorted(kind.value for kind in entity.kinds),
             "titles": entity.titles,
             "pending": [str(document) for document in entity.pending],
+            "notices": [notice.to_json() for notice in entity.notices],
             "version": entity.version,
         }
 
@@ -106,5 +107,10 @@ class SqlPushPreferencesRepository(
             kinds=frozenset(PushKind(kind) for kind in row.kinds if kind in PushKind),
             titles=row.titles,
             pending=tuple(DocumentId(UUID(document)) for document in row.pending),
+            notices=tuple(
+                notice
+                for item in row.notices or []
+                if (notice := PendingNotice.from_json(item)) is not None
+            ),
             version=row.version,
         )

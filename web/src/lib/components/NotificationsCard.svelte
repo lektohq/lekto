@@ -53,6 +53,7 @@
 	const here = $derived(devices?.find((device) => device.endpoint === endpoint) ?? null);
 	const KINDS: { kind: Kind; label: () => string; admin: boolean }[] = [
 		{ kind: 'waiting', label: m.notifications_kind_waiting, admin: false },
+		{ kind: 'rule', label: m.notifications_kind_rule, admin: false },
 		{ kind: 'webhook_disabled', label: m.notifications_kind_webhook_disabled, admin: false },
 		{ kind: 'mailbox_failed', label: m.notifications_kind_mailbox_failed, admin: true },
 		{ kind: 'folder_failed', label: m.notifications_kind_folder_failed, admin: true },

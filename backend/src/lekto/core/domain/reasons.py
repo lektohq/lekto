@@ -378,6 +378,7 @@ class ReasonCode(StrEnum):
     TASK_RUN_STOPPED = "task_run_stopped"
     RULE_ASKS_ON_ARRIVAL = "rule_asks_on_arrival"
     RULE_ASKS_WITHOUT_PUBLIC_URL = "rule_asks_without_public_url"
+    RULE_NOTIFIES_NON_MEMBER = "rule_notifies_non_member"
     TASK_NO_PUBLIC_URL = "task_no_public_url"
     TASK_TOKEN_INVALID = "task_token_invalid"
     TASK_LINK_INVALID = "task_link_invalid"
@@ -1068,6 +1069,10 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.RULE_ASKS_WITHOUT_PUBLIC_URL: (
         "a step that asks a webhook needs Lekto's public URL: its consumer answers there"
+    ),
+    ReasonCode.RULE_NOTIFIES_NON_MEMBER: (
+        "the rule of space '{space}' notifies '{user}', who is no member of it: a space's rule "
+        "notifies its members only"
     ),
     ReasonCode.TASK_NO_PUBLIC_URL: (
         "nothing was sent to webhook '{webhook}': without Lekto's public URL its consumer "

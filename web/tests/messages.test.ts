@@ -119,6 +119,8 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'page_edit_parts_count',
 	'prompt_attempts',
 	'prompt_requests',
+	'push_rule_named',
+	'push_rule_several',
 	'push_waiting_many',
 	'push_waiting_new',
 	'reason_mail_attachments_left',

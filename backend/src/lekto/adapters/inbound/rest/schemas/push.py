@@ -128,12 +128,19 @@ class PushPreferencesBody(RequestBody):
     kinds: list[NoticeKind] = Field(  # type: ignore[valid-type]
         max_length=len(get_args(NoticeKind)),
         description=(
-            "What the caller is told about: `waiting` (documents wait in their inbox), "
-            "`webhook_disabled` (one of their webhooks was switched off), and for admins "
-            "`mailbox_failed` (a mailbox fails to fetch) and `job_failed` (a job was given up)."
+            "What the caller is told about: `waiting` (documents wait in their inbox), `rule` "
+            "(a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks "
+            "was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch), "
+            "`folder_failed` (an intake folder fails to read) and `job_failed` (a job was given "
+            "up)."
         ),
     )
-    titles: bool = Field(description="Whether a notification names the documents' titles.")
+    titles: bool = Field(
+        description=(
+            "Whether a notification names the documents' titles; without them, a rule's "
+            "notification names neither the rule nor its words."
+        )
+    )
 
     @classmethod
     def of(cls, preferences: PushPreferences) -> PushPreferencesBody:

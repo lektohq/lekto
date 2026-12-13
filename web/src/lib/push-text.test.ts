@@ -24,6 +24,25 @@ describe('the words of a notification', () => {
 		});
 	});
 
+	it('words what a rule notifies of: one document as the rule wrote it, several counted', () => {
+		const one = { count: 1, rule: 'Fristen', title: 'Kündigen bis 21.10.', text: 'Vertrag' };
+		expect(pushText(payload('rule', one))).toEqual({
+			title: 'Kündigen bis 21.10.',
+			body: 'Vertrag'
+		});
+		expect(pushText(payload('rule', { count: 3, rule: 'Fristen', titles: ['A', 'B'] }))).toEqual({
+			title: 'Fristen: 3 Dokumente',
+			body: 'A · B'
+		});
+		expect(pushText(payload('rule', { count: 1 }, 'en'))).toEqual({
+			title: 'A rule notifies you about a document',
+			body: ''
+		});
+		expect(pushText(payload('rule', { count: 2 }, 'en')).title).toBe(
+			'A rule notifies you about 2 documents'
+		);
+	});
+
 	it('speaks the language the device subscribed in', () => {
 		const notice = payload('mailbox_failed', { name: 'Rechnungen' });
 		expect(pushText(notice).title).toBe('Postfach „Rechnungen“ meldet einen Fehler');

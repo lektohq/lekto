@@ -39,13 +39,17 @@ from lekto.core.domain.rules import (
     MAX_DEPTH,
     MAX_LIST,
     MAX_PRIORITY,
+    MAX_RECIPIENTS,
     MAX_STEP_NAME,
     MAX_STEP_PATH,
     MAX_TEXT,
     MIN_PRIORITY,
+    NOTICE_TEXT,
+    NOTICE_TITLE,
     ConditionField,
     Missing,
     Operator,
+    Recipients,
     Rule,
     RuleApplication,
     RuleScope,
@@ -293,6 +297,41 @@ class SendWebhookAction(BaseModel):
     )
 
 
+class NotifyAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["notify"]
+    recipients: Recipients = Field(
+        default=Recipients.EDITORS,
+        description=(
+            "`editors`: the editors of the space the document lies in then; `users`: the "
+            "persons `user_ids` names."
+        ),
+    )
+    user_ids: list[UUID] = Field(
+        default=[],
+        max_length=MAX_RECIPIENTS,
+        description=(
+            "With `users` only: whom it notifies; a space's rule its members only (422 "
+            "`rule_notifies_non_member`)."
+        ),
+    )
+    title: str = Field(
+        min_length=1,
+        max_length=MAX_TEXT,
+        examples=["{{ document_type }} of {{ contact }}"],
+        description=(
+            f"A template, as a title's; written at most {NOTICE_TITLE} characters long, on one "
+            "line."
+        ),
+    )
+    text: str = Field(
+        default="",
+        max_length=MAX_TEXT,
+        examples=["Cancellable until {{ trigger.day | date: '%d.%m.%Y' }}"],
+        description=f"A template, as a title's; written at most {NOTICE_TEXT} characters long.",
+    )
+
+
 class AskWebhookAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["ask_webhook"]
@@ -364,6 +403,7 @@ ActionSchema = Annotated[
     | SetFieldAction
     | ForceReviewAction
     | SendWebhookAction
+    | NotifyAction
     | AskWebhookAction
     | ConditionStepAction,
     Field(discriminator="type"),
@@ -379,6 +419,7 @@ ActionOutSchema = Annotated[
     | SetFieldAction
     | ForceReviewAction
     | SendWebhookAction
+    | NotifyAction
     | AskWebhookAction
     | ConditionStepOut,
     Field(discriminator="type"),

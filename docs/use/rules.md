@@ -89,6 +89,7 @@ Rules read the first `LEKTO_RULE_MAX_TEXT` characters of the text.
 | **Set field** | `set_field` | sets a field to a fixed **Value** or a **Template** |
 | **Ask for a review** | `force_review` | puts the document up for review in the inbox with a **Reason** |
 | **Send webhook** | `send_webhook` | tells a webhook about the document ([Webhooks](../connect/webhooks.md#rules-that-send)) |
+| **Notify** | `notify` | notifies the editors of the document's space, or chosen persons, on their devices with a **Title** and a **Text** ([Notifications](#notifications)) |
 | **Ask a webhook** | `ask_webhook` | gives a webhook a task and waits for its answer ([Tasks](../connect/tasks.md#rules-that-ask)) |
 | **Condition** | `condition` | ends the rule here unless its conditions hold |
 
@@ -140,6 +141,18 @@ inbox, yellow, until a person confirms it ([Inbox](inbox.md)). After a change, a
 applied to documents already there, nothing turns yellow: what could not be applied is only
 reported, and **Ask for a review** puts the document up for review while it stays green
 ([A review by a rule](inbox.md#a-review-by-a-rule)).
+
+## Notifications
+
+**Notify** notifies the **Editors of the space** the document lies in, or up to 20 chosen
+**Persons**, on their devices ([Notifications](notifications.md)); a space's rule chooses among
+its members only. **Title** and **Text** are templates as a title is; a notification shows at most
+100 characters of the title and 300 of the text.
+
+It goes when the rule acts: after a change or on a date at once, on arrival once the document is
+filed (a yellow one after it was confirmed, a red one never). Only whoever may read the document
+then gets it; the processing log names the others. The notifications of one rule to one person
+within a minute come as one; tapping it opens the list of those documents, at most the 40 newest.
 
 ## Dry run
 

@@ -27,7 +27,7 @@ from lekto.core.domain.mail_intake import OriginRole
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import RULES, TRIGGER, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, reasons_to_json
-from lekto.core.domain.rule_planner import Mode
+from lekto.core.domain.rule_planner import Mode, Notice
 from lekto.core.domain.rules import Rule, Trigger
 from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.template_fields import Cause, Computed
@@ -41,6 +41,7 @@ from lekto.core.services.inbox import MODEL_NODES, latest_entries
 from lekto.core.services.rules.running import (
     BACK_AND_FORTH,
     CHANGES_UNFIT,
+    NOTICES,
     SENDS,
     SENDS_REFUSED,
     STEPS_LOG,
@@ -53,6 +54,7 @@ from lekto.core.services.rules.running import (
     checked_rules,
     deliverable,
     looped,
+    notify,
     prepare,
     provenance,
     queue_sends,
@@ -205,6 +207,7 @@ class RulesResult:
         output: JsonObject = {}
         reasons: list[Reason] = []
         sends: list[Send] = []
+        notices: list[Notice] = []
         refused: list[Reason] = []
         unfit: list[Reason] = []
         asks: list[Ask] = []
@@ -268,6 +271,7 @@ class RulesResult:
             else:
                 ok, not_sent = await deliverable(uow, run.sends, document)
                 sends += ok
+                notices += run.plan.notices
                 refused += not_sent
             chain.record(run.plan, document)
             if document.space_id == visited[-1]:
@@ -296,6 +300,8 @@ class RulesResult:
                 document.settle(Node.JUDGE, now)
         if sends:
             output[SENDS] = [send.to_json() for send in sends]
+        if notices:
+            output[NOTICES] = [notice.to_json() for notice in notices]
         if refused:
             output[SENDS_REFUSED] = reasons_to_json(refused)
             if not document.processing.decided:
@@ -446,8 +452,8 @@ def _waiting_for_hand(
 
 class FileNode:
     """Files the document into its space; filing always succeeds. The requests the rules of
-    this run send through webhooks go now: a green document at once, a yellow one once a person
-    confirmed it, a red one never, and none twice."""
+    this run send through webhooks, and their notifications, go now: a green document at once,
+    a yellow one once a person confirmed it, a red one never, and none twice."""
 
     async def run(self, document: Document) -> FileResult:
         return FileResult()
@@ -469,10 +475,15 @@ class FileResult:
         )
         sends = [] if entry is None else _sends(entry.result.output)
         await queue_sends(uow, sends, document, now)
-        if not sends:
-            return NodeResult(outcome=Outcome.OK)
-        return NodeResult(outcome=Outcome.OK, output={SENDS: [send.to_json() for send in sends]})
+        output: JsonObject = {SENDS: [send.to_json() for send in sends]} if sends else {}
+        if entry is not None:
+            output |= await notify(uow, _notices(entry.result.output), document, now)
+        return NodeResult(outcome=Outcome.OK, output=output)
 
 
 def _sends(output: JsonObject) -> list[Send]:
     return [send for item in as_list(output.get(SENDS)) if (send := Send.from_json(item))]
+
+
+def _notices(output: JsonObject) -> list[Notice]:
+    return [notice for item in as_list(output.get(NOTICES)) if (notice := Notice.from_json(item))]

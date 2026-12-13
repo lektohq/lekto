@@ -53,6 +53,7 @@ from lekto.core.domain.rules import (
     TEMPLATE_MARKUP,
     AskWebhook,
     ForceReview,
+    Notify,
     Rule,
     RuleDefinition,
     RuleScope,
@@ -226,6 +227,7 @@ class RuleService:
             await check_references(
                 uow, rule.definition, author=user, writing=self._templates.writing
             )
+            await check_recipients(uow, rule.definition, space)
             check_rule_facts(user, rule.definition)
             check_patterns(self._patterns, rule.definition)
             await check_templates(uow, self._templates, rule.definition)
@@ -398,6 +400,7 @@ class RuleService:
                     await _room_in(uow, place)
                 rule.change(definition, user.id, self._clock.now(), scope=scope, space_id=place)
             await check_references(uow, definition, author=user, writing=self._templates.writing)
+            await check_recipients(uow, definition, rule.space_id)
             check_rule_facts(user, definition)
             check_patterns(self._patterns, definition)
             await check_templates(uow, self._templates, definition)
@@ -416,7 +419,7 @@ class RuleService:
             raise ValidationError(because(ReasonCode.RULE_ASKS_WITHOUT_PUBLIC_URL))
 
     async def set_enabled(self, actor: Actor, id: RuleId, enabled: bool) -> Rule:
-        """Enabling checks the references and templates again."""
+        """Enabling checks the references, recipients and templates again."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             rule = await _managed_rule(uow, user, id)
@@ -427,6 +430,7 @@ class RuleService:
                     author=await _author(uow, rule),
                     writing=self._templates.writing,
                 )
+                await check_recipients(uow, rule.definition, rule.space_id)
                 await check_templates(uow, self._templates, rule.definition)
                 rule.enable(self._clock.now())
             else:
@@ -492,6 +496,26 @@ async def check_references(
             raise SpaceWriteDeniedError(space.id, space.name)
 
 
+async def check_recipients(
+    uow: UnitOfWork, definition: RuleDefinition, space_id: SpaceId | None
+) -> None:
+    """The persons the rule notifies by name exist (NotFoundError), and those of a space's rule
+    (`space_id`) are its members (ValidationError, `RULE_NOTIFIES_NON_MEMBER`); a global rule
+    notifies anyone. Whether each may read a document is checked when it goes."""
+    persons = definition.references().users
+    if not persons:
+        return
+    space = None if space_id is None else await uow.spaces.get(space_id)
+    for id in sorted(persons):
+        user = await uow.users.find(id)
+        if user is None:
+            raise NotFoundError("user", id)
+        if space is not None and id not in space.members:
+            raise ValidationError(
+                because(ReasonCode.RULE_NOTIFIES_NON_MEMBER, space=space.name, user=user.username)
+            )
+
+
 def check_patterns(patterns: PatternMatcher, definition: RuleDefinition) -> None:
     """The regular expressions of the conditions are patterns the matcher that runs them can
     run (ValidationError)."""
@@ -541,14 +565,16 @@ def action_templates(
     definition: RuleDefinition, fields: Iterable[FieldDefinition] | None = None
 ) -> list[tuple[int, str]]:
     """The templates among the actions, with their place: a title, a field's value given as
-    text, a review's reason. With `fields`, a choice field's value that is one of its options is
-    no template (`rules.is_template`)."""
+    text, a review's reason, a notification's title and text. With `fields`, a choice field's
+    value that is one of its options is no template (`rules.is_template`)."""
     by_id = None if fields is None else {field.id: field for field in fields}
     found: list[tuple[int, str]] = []
     for index, action in enumerate(definition.actions):
         match action:
             case SetTitle(template=template) | ForceReview(reason=template):
                 found.append((index, template))
+            case Notify(title=title, text=text):
+                found += [(index, template) for template in (title, text) if template]
             case SetField(field_id=field, value=str() as value):
                 definition_of = None if by_id is None else by_id.get(field)
                 if definition_of is None or is_template(definition_of, value):
@@ -578,6 +604,12 @@ def renamed_field(definition: RuleDefinition, old: str, new: str) -> RuleDefinit
                 action = replace(action, template=rename_field_key(template, old, new))
             case ForceReview(reason=reason):
                 action = replace(action, reason=rename_field_key(reason, old, new))
+            case Notify(title=title, text=text):
+                action = replace(
+                    action,
+                    title=rename_field_key(title, old, new),
+                    text=rename_field_key(text, old, new),
+                )
             case SetField(value=str() as value) if TEMPLATE_MARKUP.search(value):
                 action = replace(action, value=rename_field_key(value, old, new))
         actions.append(action)

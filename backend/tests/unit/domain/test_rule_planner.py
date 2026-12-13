@@ -25,6 +25,7 @@ from lekto.core.domain.rule_planner import (
     Mode,
     Note,
     NoteKind,
+    Notice,
     RulePlan,
     RuleReport,
     Situation,
@@ -34,10 +35,13 @@ from lekto.core.domain.rule_planner import (
 )
 from lekto.core.domain.rules import (
     MAX_TEXT,
+    NOTICE_TEXT,
     AddTags,
     ConditionField,
     ForceReview,
+    Notify,
     Operator,
+    Recipients,
     RemoveTags,
     Rule,
     RuleDefinition,
@@ -1183,3 +1187,41 @@ def test_a_type_s_title_pattern_fits_into_its_rule() -> None:
     """`title_rule` writes the pattern into a rule's `set_title`: the type takes no longer one than
     a rule."""
     assert MAX_TITLE_PATTERN <= MAX_TEXT
+
+
+# --- notifications ----------------------------------------------------------------------------
+
+
+def test_a_notification_is_written_with_the_document_s_values() -> None:
+    notify = rule(
+        Notify("Invoice from {{ contact }}", "Due\n  {{ document_date | date: '%d.%m.%Y' }}"),
+        name="Tell",
+    )
+    named = rule(Notify("Look", recipients=Recipients.USERS, user_ids=frozenset({STRANGER, OWNER})))
+    result = run([notify, named], situation(doc(contact_id=ACME, document_date=date(2026, 3, 31))))
+
+    assert result.notices == [
+        Notice(
+            notify.id, 1, "Tell", Recipients.EDITORS, (), "Invoice from ACME GmbH", "Due 31.03.2026"
+        ),
+        Notice(named.id, 1, named.definition.name, Recipients.USERS, (OWNER, STRANGER), "Look", ""),
+    ]
+    assert notes(result) == []
+    assert Notice.from_json(result.notices[1].to_json()) == result.notices[1]
+
+
+def test_a_notification_s_text_is_shortened() -> None:
+    result = run([rule(Notify("Long", "x" * (NOTICE_TEXT + 50)))], situation(doc()))
+
+    assert len(result.notices[0].text) == NOTICE_TEXT
+    assert result.notices[0].text.endswith("…")
+
+
+def test_a_missing_value_sends_no_notification() -> None:
+    """Without a value its template needs, the rule notifies no one, and says why."""
+    result = run([rule(Notify("Invoice from {{ contact }}"))], situation(doc()))
+
+    assert result.notices == []
+    assert result.reports[0].notes == [
+        Note("notify", NoteKind.SKIPPED, because(ReasonCode.TEMPLATE_MISSING_VALUE, path="contact"))
+    ]

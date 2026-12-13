@@ -10932,6 +10932,38 @@ export interface components {
 		 * @enum {string}
 		 */
 		NoteKind: 'skipped' | 'overruled' | 'refused' | 'conflict' | 'review' | 'yielded';
+		/** NotifyAction */
+		NotifyAction: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			type: 'notify';
+			/**
+			 * @description `editors`: the editors of the space the document lies in then; `users`: the persons `user_ids` names.
+			 * @default editors
+			 */
+			recipients: components['schemas']['Recipients'];
+			/**
+			 * User Ids
+			 * @description With `users` only: whom it notifies; a space's rule its members only (422 `rule_notifies_non_member`).
+			 * @default []
+			 */
+			user_ids: string[];
+			/**
+			 * Title
+			 * @description A template, as a title's; written at most 100 characters long, on one line.
+			 * @example {{ document_type }} of {{ contact }}
+			 */
+			title: string;
+			/**
+			 * Text
+			 * @description A template, as a title's; written at most 300 characters long.
+			 * @default
+			 * @example Cancellable until {{ trigger.day | date: '%d.%m.%Y' }}
+			 */
+			text: string;
+		};
 		/**
 		 * OccurrenceOut
 		 * @description One place the pages show the value.
@@ -11720,12 +11752,14 @@ export interface components {
 		PushPreferencesBody: {
 			/**
 			 * Kinds
-			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch) and `job_failed` (a job was given up).
+			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch), `folder_failed` (an intake folder fails to read) and `job_failed` (a job was given up).
 			 */
-			kinds: ('waiting' | 'mailbox_failed' | 'folder_failed' | 'webhook_disabled' | 'job_failed')[];
+			kinds: (
+				'waiting' | 'mailbox_failed' | 'folder_failed' | 'webhook_disabled' | 'job_failed' | 'rule'
+			)[];
 			/**
 			 * Titles
-			 * @description Whether a notification names the documents' titles.
+			 * @description Whether a notification names the documents' titles; without them, a rule's notification names neither the rule nor its words.
 			 */
 			titles: boolean;
 		};
@@ -12149,6 +12183,7 @@ export interface components {
 			| 'task_run_stopped'
 			| 'rule_asks_on_arrival'
 			| 'rule_asks_without_public_url'
+			| 'rule_notifies_non_member'
 			| 'task_no_public_url'
 			| 'task_token_invalid'
 			| 'task_link_invalid'
@@ -12358,6 +12393,12 @@ export interface components {
 			 */
 			field?: string | null;
 		};
+		/**
+		 * Recipients
+		 * @description Whom a rule notifies (`Notify`).
+		 * @enum {string}
+		 */
+		Recipients: 'editors' | 'users';
 		/**
 		 * Recommendation
 		 * @description What the documents recommend doing with an open identifier (`_recommended`).
@@ -12776,6 +12817,7 @@ export interface components {
 				| components['schemas']['SetFieldAction']
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
+				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
 				| components['schemas']['ConditionStepAction']
 			)[];
@@ -12868,6 +12910,7 @@ export interface components {
 				| components['schemas']['SetFieldAction']
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
+				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
 				| components['schemas']['ConditionStepAction']
 			)[];
@@ -12943,6 +12986,7 @@ export interface components {
 				| components['schemas']['SetFieldAction']
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
+				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
 				| components['schemas']['ConditionStepOut']
 			)[];
@@ -13124,6 +13168,7 @@ export interface components {
 				| components['schemas']['SetFieldAction']
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
+				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
 				| components['schemas']['ConditionStepOut']
 			)[];

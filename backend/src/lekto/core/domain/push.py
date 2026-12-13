@@ -17,7 +17,8 @@ from urllib.parse import urlsplit
 
 from lekto.core.domain.encoding import from_base64url
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.ids import ApiTokenId, DocumentId, PushDeviceId, UserId
+from lekto.core.domain.ids import ApiTokenId, DocumentId, PushDeviceId, RuleId, UserId
+from lekto.core.domain.json_value import JsonObject, JsonValue, as_object, as_uuid
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.validation import require_name, require_utc
 
@@ -118,6 +119,7 @@ class PushKind(StrEnum):
     FOLDER_FAILED = "folder_failed"  # an intake folder, or a file in it, could not be read
     WEBHOOK_DISABLED = "webhook_disabled"
     JOB_FAILED = "job_failed"
+    RULE = "rule"  # a rule notifies the person (`rules.Notify`), in its own words
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -157,6 +159,7 @@ ADMIN_KINDS = frozenset({PushKind.MAILBOX_FAILED, PushKind.FOLDER_FAILED, PushKi
 DEFAULT_KINDS = frozenset(
     {
         PushKind.WAITING,
+        PushKind.RULE,
         PushKind.MAILBOX_FAILED,
         PushKind.FOLDER_FAILED,
         PushKind.WEBHOOK_DISABLED,
@@ -165,21 +168,80 @@ DEFAULT_KINDS = frozenset(
 )
 
 
+NOTICES_LIMIT = 100
+"""Notifications of rules kept for a person's next notifications, at most."""
+
+
+@dataclass(frozen=True)
+class PendingNotice:
+    """A rule's notification about a document (`rules.Notify`), kept for the person's next
+    notification of the rule: one document's tells its title and text, several are counted."""
+
+    rule_id: RuleId
+    name: str
+    document_id: DocumentId
+    title: str
+    text: str
+
+    def to_json(self) -> JsonObject:
+        return {
+            "rule_id": str(self.rule_id),
+            "name": self.name,
+            "document_id": str(self.document_id),
+            "title": self.title,
+            "text": self.text,
+        }
+
+    @classmethod
+    def from_json(cls, data: JsonValue) -> PendingNotice | None:
+        item = as_object(data) or {}
+        rule, document = as_uuid(item.get("rule_id")), as_uuid(item.get("document_id"))
+        name, title, text = item.get("name"), item.get("title"), item.get("text")
+        if rule is None or document is None:
+            return None
+        return cls(
+            rule_id=RuleId(rule),
+            name=name if isinstance(name, str) else "",
+            document_id=DocumentId(document),
+            title=title if isinstance(title, str) else "",
+            text=text if isinstance(text, str) else "",
+        )
+
+
 @dataclass(kw_only=True)
 class PushPreferences:
     """What a person wants to be told about (`kinds`; a test always comes), whether the titles
-    of documents stand in a notification (`titles`), and the documents that came to wait in
-    their inbox since the last notification (`pending`). Its id is the user's."""
+    of documents stand in a notification (`titles`), the documents that came to wait in their
+    inbox since the last notification (`pending`), and what rules notified them of since each
+    rule's last notification (`notices`). Its id is the user's."""
 
     id: UserId
     kinds: frozenset[PushKind] = DEFAULT_KINDS
     titles: bool = True
     pending: tuple[DocumentId, ...] = ()
+    notices: tuple[PendingNotice, ...] = ()
     version: int = 1
 
     def __post_init__(self) -> None:
         self.kinds = frozenset(kind for kind in self.kinds if kind is not PushKind.TEST)
         self.pending = tuple(dict.fromkeys(self.pending))[-PENDING_LIMIT:]
+        self.notices = tuple(self.notices)[-NOTICES_LIMIT:]
+
+    def note_notice(self, notice: PendingNotice) -> None:
+        """Keep a rule's notification for the next one of the rule; one about the same document
+        before gives way."""
+        kept = (
+            item
+            for item in self.notices
+            if (item.rule_id, item.document_id) != (notice.rule_id, notice.document_id)
+        )
+        self.notices = (*kept, notice)[-NOTICES_LIMIT:]
+
+    def take_notices(self, rule: RuleId) -> tuple[PendingNotice, ...]:
+        """The notifications of `rule` kept, in order; they are no longer kept."""
+        taken = tuple(item for item in self.notices if item.rule_id == rule)
+        self.notices = tuple(item for item in self.notices if item.rule_id != rule)
+        return taken
 
     def wants(self, kind: PushKind) -> bool:
         return kind is PushKind.TEST or kind in self.kinds

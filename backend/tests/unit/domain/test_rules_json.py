@@ -14,6 +14,7 @@ from lekto.core.domain.ids import (
     FieldId,
     SpaceId,
     TagId,
+    UserId,
     WebhookId,
     new_id,
 )
@@ -25,7 +26,9 @@ from lekto.core.domain.rules import (
     ConditionField,
     ForceReview,
     Group,
+    Notify,
     Operator,
+    Recipients,
     RemoveTags,
     RuleDefinition,
     SendWebhook,
@@ -45,6 +48,7 @@ OTHER_TAG = TagId(new_id())
 SPACE = SpaceId(new_id())
 WEBHOOK = WebhookId(new_id())
 FIELD = FieldId(new_id())
+PERSON = UserId(new_id())
 
 
 def full_definition() -> RuleDefinition:
@@ -102,6 +106,8 @@ def full_definition() -> RuleDefinition:
             SetField(FIELD, {"amount": "12.50", "currency": "EUR"}),
             ForceReview("check the amount"),
             SendWebhook(WEBHOOK),
+            Notify(title="{{ title }}", text="due"),
+            Notify(title="Paid", recipients=Recipients.USERS, user_ids=frozenset({PERSON})),
         ),
     )
 
@@ -182,6 +188,8 @@ def test_definition_json_shape() -> None:
         "set_field",
         "force_review",
         "send_webhook",
+        "notify",
+        "notify",
     ]
     assert actions[4] == {"type": "add_tags", "tag_ids": sorted([str(TAG), str(OTHER_TAG)])}
 
@@ -280,3 +288,35 @@ def test_definition_json_errors_name_the_place(change: JsonObject, message: str)
 def test_definition_from_json_needs_an_object() -> None:
     with pytest.raises(ValidationError, match="rule: expected an object"):
         definition_from_json([])
+
+
+def test_a_notification_names_its_recipients() -> None:
+    data = definition_to_json(full_definition())
+    assert data["actions"][-2:] == [  # type: ignore[index]
+        {
+            "type": "notify",
+            "recipients": "editors",
+            "user_ids": [],
+            "title": "{{ title }}",
+            "text": "due",
+        },
+        {
+            "type": "notify",
+            "recipients": "users",
+            "user_ids": [str(PERSON)],
+            "title": "Paid",
+            "text": "",
+        },
+    ]
+    with pytest.raises(ValidationError, match="exactly with the recipients"):
+        Notify(title="Paid", recipients=Recipients.USERS)
+    with pytest.raises(ValidationError, match="exactly with the recipients"):
+        Notify(title="Paid", user_ids=frozenset({PERSON}))
+    with pytest.raises(ValidationError, match="at most 20 persons"):
+        Notify(
+            title="Paid",
+            recipients=Recipients.USERS,
+            user_ids=frozenset(UserId(new_id()) for _ in range(21)),
+        )
+    with pytest.raises(ValidationError, match="needs a title"):
+        Notify(title=" ")

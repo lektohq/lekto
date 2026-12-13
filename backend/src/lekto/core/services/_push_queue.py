@@ -36,15 +36,19 @@ async def queue_push(
     users: Iterable[UserId],
     kind: PushKind,
     params: JsonObject | None = None,
+    *,
+    about: str | None = None,
 ) -> None:
     """Queue a notification of `kind` for each of `users`, due after the quiet; one queued for
-    the same person and kind takes it in (the first one's `params` stay)."""
+    the same person and kind (and the same `about`, such as a rule's id) takes it in (the first
+    one's `params` stay)."""
     for user in users:
+        key = f"push:{kind.value}:{user}" if about is None else f"push:{kind.value}:{about}:{user}"
         await uow.jobs.enqueue(
             PUSH_JOB,
             push_payload(user, kind, params),
             run_at=now + PUSH_DELAY,
-            coalesce_key=f"push:{kind.value}:{user}",
+            coalesce_key=key,
         )
 
 

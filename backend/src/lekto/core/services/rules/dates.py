@@ -367,7 +367,7 @@ class DateRules:
         if problem is not None:
             output |= problem_output(problem)
         else:
-            output |= await send_now(uow, run.sends, document, now)
+            output |= await send_now(uow, run.sends, document, now, run.plan.notices)
         await uow.processing_log.append(
             entry_beside(
                 document,

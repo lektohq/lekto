@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from lekto.adapters.outbound.memory import FakePushSender
 from lekto.core.domain.date_trigger import Bound, DateBase, DateMark, DateRun, DateTrigger
 from lekto.core.domain.dates import Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
@@ -16,8 +17,17 @@ from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.inbox import Departure, InboxGroup, InboxTab
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import PERSON, RULES_CHANGE, TRIGGER, Lane
+from lekto.core.domain.push import PushKind
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import Action, ForceReview, Rule, RuleDefinition, SetTitle, Trigger
+from lekto.core.domain.rules import (
+    Action,
+    ForceReview,
+    Notify,
+    Rule,
+    RuleDefinition,
+    SetTitle,
+    Trigger,
+)
 from lekto.core.domain.users import User
 from lekto.core.services.rules.dates import DATES, DATES_JOB, DateRules
 from tests import builders
@@ -33,6 +43,7 @@ from tests.unit.services.rules_support import (
     rule_world,
 )
 from tests.unit.services.support import World
+from tests.unit.services.test_push import push, told, with_device
 
 BERLIN = ZoneInfo("Europe/Berlin")
 
@@ -323,6 +334,27 @@ async def test_the_templates_see_the_day_reached(world: World) -> None:
     await run_on(r, date(2026, 10, 7))
     title = (await r.stored(document)).title
     assert title == "Cancellable by: 2026-10-21 from 2026-10-07"
+
+
+async def test_a_rule_notifies_the_editors_on_the_day(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    sender = FakePushSender()
+    service = push(world, sender)
+    await with_device(world, service, owner)
+    notice = await field(r, "Cancellable by")
+    await global_by_date(
+        r, before(notice, 14), Notify("Cancel by {{ trigger.day | date: '%d.%m.%Y' }}")
+    )
+    document = await dated(r, owner, notice, date(2026, 10, 21))
+
+    await run_on(r, date(2026, 10, 6))
+    assert await told(world, service, sender) == []
+    await run_on(r, date(2026, 10, 7))
+
+    (message,) = await told(world, service, sender)
+    assert (message.kind, message.params["title"]) == (PushKind.RULE, "Cancel by 21.10.2026")
+    assert message.url == f"/ui/documents/{document.id}"
 
 
 # --- the event --------------------------------------------------------------------------------

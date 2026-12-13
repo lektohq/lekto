@@ -91,6 +91,12 @@ MIN_PRIORITY = 0
 MAX_PRIORITY = 1000
 MAX_ACTIONS = 20
 MAX_TEXT = 500
+MAX_RECIPIENTS = 20
+"""The persons a rule notifies by name, at most (`Notify`)."""
+NOTICE_TITLE = 100
+NOTICE_TEXT = 300
+"""Characters of a notification's title and text as a rule writes them (`Notify`), at most: a
+notification is short, and its message must fit the push service's (4 KB)."""
 MAX_PATTERN = 200
 MAX_LIST = 100
 
@@ -592,6 +598,41 @@ class SendWebhook:
     type: Literal["send_webhook"] = "send_webhook"
 
 
+class Recipients(StrEnum):
+    """Whom a rule notifies (`Notify`)."""
+
+    EDITORS = "editors"  # the editors of the space the document lies in then
+    USERS = "users"  # the persons the rule names
+
+
+@dataclass(frozen=True)
+class Notify:
+    """A notification on the devices of the editors of the document's space or of the persons
+    `user_ids` names (web push, the kind `rule`): `title` and `text` are templates, as the
+    title's, written at most `NOTICE_TITLE` and `NOTICE_TEXT` long. It goes as a webhook's
+    request goes (`SendWebhook`): on arrival when the document is filed, otherwise once the run is
+    stored; only to whoever may read the document then."""
+
+    title: str
+    text: str = ""
+    recipients: Recipients = Recipients.EDITORS
+    user_ids: frozenset[UserId] = frozenset()
+    type: Literal["notify"] = "notify"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.title, str) or not self.title.strip():
+            raise ValidationError("notify needs a title")
+        _text(self.title, MAX_TEXT)
+        if not isinstance(self.text, str) or len(self.text) > MAX_TEXT:
+            raise ValidationError(f"text: at most {MAX_TEXT} characters")
+        object.__setattr__(self, "recipients", Recipients(self.recipients))
+        named = self.recipients is Recipients.USERS
+        if named != bool(self.user_ids):
+            raise ValidationError("user_ids are given exactly with the recipients 'users'")
+        if len(self.user_ids) > MAX_RECIPIENTS:
+            raise ValidationError(f"a rule notifies at most {MAX_RECIPIENTS} persons by name")
+
+
 type Action = (
     SetSpace
     | SetContact
@@ -603,6 +644,7 @@ type Action = (
     | SetField
     | ForceReview
     | SendWebhook
+    | Notify
     | AskWebhook
     | StepCondition
 )
@@ -623,6 +665,7 @@ class References:
     spaces: frozenset[SpaceId] = frozenset()
     tag_scopes: tuple[tuple[TagId, TagScope], ...] = ()
     webhooks: frozenset[WebhookId] = frozenset()
+    users: frozenset[UserId] = frozenset()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -695,6 +738,7 @@ class RuleDefinition:
         fields: set[FieldId] = set()
         spaces: set[SpaceId] = set()
         webhooks: set[WebhookId] = set()
+        users: set[UserId] = set()
         scopes: dict[tuple[TagId, TagScope], None] = {}
         for condition in self.all_conditions():
             match condition.field:
@@ -727,6 +771,8 @@ class RuleDefinition:
                     fields.add(field)
                 case SendWebhook(webhook_id=webhook) | AskWebhook(webhook_id=webhook):
                     webhooks.add(webhook)
+                case Notify(user_ids=persons):
+                    users.update(persons)
         if self.date is not None and self.date.field_id is not None:
             fields.add(self.date.field_id)
         return References(
@@ -737,6 +783,7 @@ class RuleDefinition:
             frozenset(spaces),
             tuple(scopes),
             frozenset(webhooks),
+            frozenset(users),
         )
 
     @property
@@ -784,6 +831,8 @@ class RuleDefinition:
                     | SetField(value=str() as text)
                 ) if "fact" in text:
                     return True
+                case Notify(title=title, text=text) if "fact" in title + text:
+                    return True
                 case AskWebhook():
                     return True
         return False
@@ -825,7 +874,7 @@ def _single_key(action: Action) -> str | None:
             return f"{action.type}:{webhook}"
         case AskWebhook(name=name):
             return f"step {name}"
-        case AddTags() | RemoveTags() | ForceReview() | StepCondition():
+        case AddTags() | RemoveTags() | ForceReview() | Notify() | StepCondition():
             return None
     return action.type
 

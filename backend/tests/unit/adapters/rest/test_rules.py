@@ -876,3 +876,42 @@ async def test_a_rule_by_date_names_its_date_and_holds_its_field(api: Api) -> No
     gone = await api.client.delete(f"{PREFIX}/fields/{notice['id']}", headers=auth(admin))
     assert gone.status_code == 409
     assert gone.json()["reason"]["code"] == "field_used_by_rules"
+
+
+async def test_a_rule_notifies_the_members_of_its_space_by_name(api: Api) -> None:
+    owner, member, stranger = await api.user(), await api.user(), await api.user()
+    space = await post(api, "/spaces", {"name": "Household"}, auth(owner))
+    await api.client.put(
+        f"{PREFIX}/spaces/{space['id']}/members/{member.id}",
+        json={"role": "read"},
+        headers=auth(owner),
+    )
+    notify = {
+        "type": "notify",
+        "recipients": "users",
+        "user_ids": sorted([str(owner.id), str(member.id)]),
+        "title": "Bill from {{ contact | default: 'someone' }}",
+        "text": "Pay it",
+    }
+    body = {
+        "name": "Tell",
+        "space_id": space["id"],
+        "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+        "actions": [notify, {"type": "notify", "title": "New"}],
+    }
+    rule = await post(api, "/rules", body, auth(owner))
+    assert rule["actions"] == [
+        notify,
+        {"type": "notify", "recipients": "editors", "user_ids": [], "title": "New", "text": ""},
+    ]
+
+    body["actions"] = [{**notify, "user_ids": [str(stranger.id)]}]
+    refused = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(owner))
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["reason"]["code"] == "rule_notifies_non_member"
+    body["actions"] = [{**notify, "recipients": "editors"}]
+    mixed = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(owner))
+    assert mixed.status_code == 422 and "exactly with the recipients 'users'" in mixed.text
+    body["actions"] = [{**notify, "user_ids": [str(uuid4()) for _ in range(21)]}]
+    many = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(owner))
+    assert many.status_code == 422, many.text

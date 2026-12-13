@@ -417,6 +417,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	rule_conditions_dropped: entry(m.reason_rule_conditions_dropped),
 	rule_webhook_gone: entry(m.reason_rule_webhook_gone),
 	rule_webhook_unreadable: entry(m.reason_rule_webhook_unreadable),
+	rule_notifies_non_member: entry(m.reason_rule_notifies_non_member),
 	task_no_answer: entry(m.reason_task_no_answer),
 	task_error: entry(m.reason_task_error),
 	task_invalid: entry(m.reason_task_invalid),

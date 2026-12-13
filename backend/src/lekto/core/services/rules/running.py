@@ -73,6 +73,7 @@ from lekto.core.domain.pipeline import (
     Outcome,
     via_entry,
 )
+from lekto.core.domain.push import PendingNotice, PushKind, PushPreferences
 from lekto.core.domain.reasons import Reason, ReasonCode, because, reasons_to_json
 from lekto.core.domain.rule_conditions import (
     Facts,
@@ -85,17 +86,19 @@ from lekto.core.domain.rule_conditions import (
 )
 from lekto.core.domain.rule_planner import (
     Mode,
+    Notice,
     RulePlan,
     Situation,
     SpaceTarget,
     reviewing_rules,
 )
-from lekto.core.domain.rules import TEXT_TARGET, Rule, SetSpace, Trigger
+from lekto.core.domain.rules import TEXT_TARGET, Recipients, Rule, SetSpace, Trigger
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import may_reach, space_label
+from lekto.core.services._push_queue import queue_push
 from lekto.core.services._tags import tag_tree
 from lekto.core.services.inbox import MODEL_NODES, arrived, field_checks, latest_entries
 from lekto.core.services.objects import load_codes, load_text
@@ -778,6 +781,10 @@ output: per rule (`rule_id`, `steps`), each step (`step`, its index; `type`; a c
 `holds`; a question's `name`, `task_id`, `status`, `answer` or `reason`)."""
 STEPS_REPORTED = "steps_reported"
 """Key of the answers that did not come after a person decided, only reported."""
+NOTICES = "notices"
+"""Key of the notifications of a rule run, in its log entry's output (`Notice`); once they went,
+each with whom it went to (`to`) and whom it could not (`skipped`: may not read the document,
+gone or switched off), by id."""
 SENDS_REFUSED = "sends_refused"
 """Key of the requests it could not send, with why, in its log entry's output."""
 CHANGES_UNFIT = "changes_unfit"
@@ -830,11 +837,15 @@ async def queue_sends(
 
 
 async def send_now(
-    uow: UnitOfWork, sends: Iterable[Send], document: Document, now: datetime
+    uow: UnitOfWork,
+    sends: Iterable[Send],
+    document: Document,
+    now: datetime,
+    notices: Iterable[Notice] = (),
 ) -> JsonObject:
-    """Outside processing (a change, a move, applying a rule to existing documents): queue the
-    requests that may go, and report those that may not (nothing turns yellow there). The part
-    of the log entry's output that says so."""
+    """Outside processing (a change, a move, a date, applying a rule to existing documents):
+    queue the requests that may go, and report those that may not (nothing turns yellow there);
+    send the notifications (`notify`). The part of the log entry's output that says so."""
     ok, refused = await deliverable(uow, sends, document)
     await queue_sends(uow, ok, document, now)
     output: JsonObject = {}
@@ -842,7 +853,49 @@ async def send_now(
         output[SENDS] = [send.to_json() for send in ok]
     if refused:
         output[SENDS_REFUSED] = reasons_to_json(refused)
-    return output
+    return output | await notify(uow, notices, document, now)
+
+
+async def notify(
+    uow: UnitOfWork, notices: Iterable[Notice], document: Document, now: datetime
+) -> JsonObject:
+    """Send the rules' notifications about `document` where it lies now: each to the editors
+    of its space or to the persons it names, whoever of them is active and may read the document
+    there; the others are skipped. Who has no device or switched notifications of rules off gets
+    none. Each person's notifications of a rule go together after the quiet
+    (`PushService`). The part of the log entry's output that says so (`NOTICES`)."""
+    told: list[JsonValue] = []
+    for notice in notices:
+        if notice.recipients is Recipients.EDITORS:
+            space = await uow.spaces.find(document.space_id)
+            persons = [] if space is None else sorted(space.editors)
+        else:
+            persons = list(notice.user_ids)
+        to: list[UserId] = []
+        skipped: list[UserId] = []
+        for id in persons:
+            user = await uow.users.find(id)
+            if user is None or not user.active or not await may_reach(uow, user, document):
+                skipped.append(id)
+                continue
+            preferences = await uow.push_preferences.find(id) or PushPreferences(id=id)
+            if not preferences.wants(PushKind.RULE) or not await uow.push_devices.list_for(id):
+                continue
+            preferences.note_notice(
+                PendingNotice(notice.rule_id, notice.name, document.id, notice.title, notice.text)
+            )
+            await uow.push_preferences.save(preferences)
+            to.append(id)
+        rule = str(notice.rule_id)
+        await queue_push(uow, now, to, PushKind.RULE, {"rule_id": rule}, about=rule)
+        told.append(
+            {
+                **notice.to_json(),
+                "to": [str(user) for user in to],
+                "skipped": [str(user) for user in skipped],
+            }
+        )
+    return {NOTICES: told} if told else {}
 
 
 @dataclass(frozen=True)

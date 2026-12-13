@@ -4997,11 +4997,26 @@ class MigrationSuite:
     ) -> None:
         """Revision 0102: the rules' date and since when they wait for it, the last run of the
         dates, the marks, the reviews of documents and the notices of people; none for what
-        there is (`notices` empty). The downgrade drops them."""
+        there is (`notices` empty). The kind `rule` is on for whoever saved preferences. The
+        downgrade drops them, and the kind."""
         await migrate(empty_database, "0101")
         async with empty_database.reading() as connection:
             before = await connection.run_sync(_schema)
+        user = new_id()
+        old = _before_0102(t.push_preferences)
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(user)),
+                (old, {"user_id": user, "kinds": ["waiting"], "titles": True, "pending": []}),
+            ],
+        )
         await migrate(empty_database, "0102")
+        preferences = t.push_preferences
+        async with empty_database.reading() as connection:
+            assert await _read_all(
+                connection, select(preferences.c.kinds, preferences.c.notices)
+            ) == [(["rule", "waiting"], [])]
         async with empty_database.reading() as connection:
             columns = await connection.run_sync(
                 lambda sync: {
@@ -5023,6 +5038,7 @@ class MigrationSuite:
         await downgrade(empty_database, "0101")
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == before
+            assert await _read_all(connection, select(old.c.kinds)) == [(["waiting"],)]
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database

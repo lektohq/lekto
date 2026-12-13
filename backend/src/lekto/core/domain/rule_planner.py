@@ -83,9 +83,13 @@ from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, typed_value, written
 from lekto.core.domain.rule_conditions import FolderOf, MailOf, Match, Taxonomy
 from lekto.core.domain.rules import (
+    NOTICE_TEXT,
+    NOTICE_TITLE,
     AddTags,
     AskWebhook,
     ForceReview,
+    Notify,
+    Recipients,
     RemoveTags,
     RuleScope,
     SendWebhook,
@@ -269,6 +273,62 @@ class AskedReview:
         return RuleReview(self.reason, self.rule_id, self.version, now)
 
 
+NOTIFY = "notify"
+"""What a note names for a notification a rule could not write (`Notice`)."""
+
+
+@dataclass(frozen=True)
+class Notice:
+    """A notification a rule that holds sends (`rules.Notify`), its title and text written:
+    sent on arrival when the document is filed, otherwise once the run is stored."""
+
+    rule_id: RuleId
+    version: int
+    name: str
+    recipients: Recipients
+    user_ids: tuple[UserId, ...]
+    title: str
+    text: str
+
+    def to_json(self) -> JsonObject:
+        return {
+            "rule_id": str(self.rule_id),
+            "version": self.version,
+            "name": self.name,
+            "recipients": self.recipients.value,
+            "user_ids": [str(user) for user in self.user_ids],
+            "title": self.title,
+            "text": self.text,
+        }
+
+    @classmethod
+    def from_json(cls, data: JsonValue) -> Notice | None:
+        """The notice of a log entry's output; None if it is not one."""
+        item = as_object(data) or {}
+        rule, version = as_uuid(item.get("rule_id")), item.get("version")
+        title, text = item.get("title"), item.get("text")
+        recipients = item.get("recipients")
+        if (
+            rule is None
+            or not isinstance(version, int)
+            or not isinstance(title, str)
+            or not isinstance(text, str)
+            or recipients not in tuple(Recipients)
+        ):
+            return None
+        users = (as_uuid(user) for user in as_list(item.get("user_ids")))
+        name = item.get("name")
+        return cls(
+            rule_id=RuleId(rule),
+            version=version,
+            name=name if isinstance(name, str) else "",
+            recipients=Recipients(str(recipients)),
+            user_ids=tuple(UserId(user) for user in users if user is not None),
+            title=title,
+            text=text,
+        )
+
+
 @dataclass
 class RulePlan:
     """The combined change of all matching rules.
@@ -276,10 +336,11 @@ class RulePlan:
     `checks`: per single field the rules touched, as in the model nodes: OK if applied,
     uncertain (on arrival) if a person has to decide; the inbox reads them. `reviews`:
     reasons of forced reviews that hold on arrival; outside processing they are `asked` of the
-    document instead of making it yellow. `labels`: how `reasons` names a field (`field:<id>`)
-    of a check, by its name. `distrusted` and `distrusted_tags`: the single fields and tags set
-    by rules that hold only through unconfirmed model values; a chain of rule runs keeps them
-    unconfirmed for the rules of the next space (`running.Chain`)."""
+    document instead of making it yellow. `notices`: the notifications of the rules, written.
+    `labels`: how `reasons` names a field (`field:<id>`) of a check, by its name. `distrusted`
+    and `distrusted_tags`: the single fields and tags set by rules that hold only through
+    unconfirmed model values; a chain of rule runs keeps them unconfirmed for the rules of the
+    next space (`running.Chain`)."""
 
     changes: DocumentChanges
     space: SpaceId | None
@@ -288,6 +349,7 @@ class RulePlan:
     reviews: list[Reason]
     labels: Mapping[str, str] = field(default_factory=dict)
     asked: list[AskedReview] = field(default_factory=list)
+    notices: list[Notice] = field(default_factory=list)
     distrusted: frozenset[str] = frozenset()
     distrusted_tags: frozenset[TagId] = frozenset()
 
@@ -363,6 +425,8 @@ class _Planner:
         self._titles: list[tuple[RuleReport, SetTitle, Match]] = []
         self._templated: list[tuple[SetField, _Candidate]] = []
         self._review_reasons: list[tuple[RuleReport, str]] = []
+        self._notifying: list[tuple[RuleReport, Notify]] = []
+        self._notices: list[Notice] = []
 
     def run(self) -> RulePlan:
         for match, report in zip(self._matched, self._reports, strict=True):
@@ -395,6 +459,8 @@ class _Planner:
         self._title(result, values)
         for report, reason in self._review_reasons:
             self._review(report, self._reason(report, reason, values))
+        for report, notify in self._notifying:
+            self._notice(report, notify, values)
         changes = DocumentChanges(fields=fields)
         if CONTACT in result:
             changes = replace(changes, contact_id=ContactId(UUID(str(result[CONTACT]))))
@@ -424,6 +490,7 @@ class _Planner:
             checks=list(self._checks.values()),
             reviews=self._reviews,
             asked=self._asked,
+            notices=self._notices,
             labels={
                 name: definitions[id].name
                 for name in self._checks
@@ -489,6 +556,8 @@ class _Planner:
                 self._candidates.setdefault(name, []).append(_Candidate(report, value, match))
             case ForceReview(reason=reason):
                 self._review_reasons.append((report, reason))
+            case Notify():
+                self._notifying.append((report, action))
             case SendWebhook() | AskWebhook() | StepCondition():
                 pass  # no change of the document: the run sends, asks and checks apart
 
@@ -834,6 +903,27 @@ class _Planner:
         except MissingValueError, ValidationError:
             return template
 
+    def _notice(
+        self, report: RuleReport, notify: Notify, values: Mapping[str, TemplateValue]
+    ) -> None:
+        """The notification with its title and text written; none, and why in the report, if
+        one cannot be (a missing value)."""
+        title = self._render(report, NOTIFY, notify.title, values)
+        text = self._render(report, NOTIFY, notify.text, values) if notify.text else ""
+        if title is None or text is None:
+            return
+        self._notices.append(
+            Notice(
+                rule_id=report.rule_id,
+                version=report.version,
+                name=report.name,
+                recipients=notify.recipients,
+                user_ids=tuple(sorted(notify.user_ids)),
+                title=_shortened(title, NOTICE_TITLE) or report.name,
+                text=_shortened(text, NOTICE_TEXT),
+            )
+        )
+
     def _render(
         self,
         report: RuleReport,
@@ -983,11 +1073,11 @@ def _error(error: Exception) -> Reason:
 _SHOWN = 100  # characters of a rendered value a reason repeats
 
 
-def _shortened(text: str) -> str:
-    """What a template rendered, as a reason repeats it: on one line, at most `_SHOWN`
-    characters."""
+def _shortened(text: str, limit: int = _SHOWN) -> str:
+    """What a template rendered, as a reason or a notification repeats it: on one line, at
+    most `limit` characters."""
     line = " ".join(text.split())
-    return line if len(line) <= _SHOWN else line[: _SHOWN - 1] + "…"
+    return line if len(line) <= limit else line[: limit - 1] + "…"
 
 
 def _key(value: JsonValue) -> str:

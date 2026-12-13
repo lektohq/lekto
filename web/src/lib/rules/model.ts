@@ -441,6 +441,8 @@ export function newAction(type: ActionType): ActionNode {
 				timeout_seconds: TIMEOUT.default,
 				missing: 'red'
 			};
+		case 'notify':
+			return { key, type, recipients: 'editors', user_ids: [], title: '', text: '' };
 		case 'condition':
 			return { key, type, conditions: newGroup('all', [newCondition('step')]) };
 	}
@@ -917,6 +919,9 @@ export function asFixed(field: FieldInfo, value: Value): Value {
 	}
 }
 
+/** Persons a rule notifies by name at most. */
+const NOTIFY_USERS = 20;
+
 /** What the API reads as a finite decimal (Python's `Decimal`: exponent, `_` between digits). */
 function isNumber(value: Value): boolean {
 	if (typeof value === 'number') return Number.isFinite(value);
@@ -969,6 +974,11 @@ function checkAction(action: ActionNode, fields: readonly FieldInfo[]): Problem 
 				action.timeout_seconds <= TIMEOUT.max
 				? null
 				: { code: 'timeout', params: { min: TIMEOUT.min / 60, max: TIMEOUT.max / 3600 } };
+		case 'notify':
+			if (action.recipients === 'users' && action.user_ids.length === 0) return { code: 'list' };
+			if (action.user_ids.length > NOTIFY_USERS)
+				return { code: 'list_long', params: { max: NOTIFY_USERS } };
+			return checkText(action.title, LIMITS.text);
 		case 'condition':
 			return null;
 	}

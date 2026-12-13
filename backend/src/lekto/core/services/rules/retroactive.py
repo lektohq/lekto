@@ -96,6 +96,7 @@ from lekto.core.services.rules.running import (
     deliverable,
     entry_beside,
     following_rules,
+    notify,
     prepare,
     provenance,
     queue_sends,
@@ -332,8 +333,14 @@ class RuleApplicationService:
         report = played.run.plan.reports[0]
         conflicts = tuple(note for note in report.notes if note.kind is NoteKind.CONFLICT)
         others = tuple(note for note in report.notes if note.kind is not NoteKind.CONFLICT)
+        plan = played.run.plan
         if not (
-            report.applied or conflicts or played.sends or played.refused or played.run.plan.asked
+            report.applied
+            or conflicts
+            or played.sends
+            or played.refused
+            or plan.asked
+            or plan.notices
         ):
             return None
         accepted: Outcome | None = None
@@ -583,7 +590,12 @@ class RuleApplicationService:
             application=application.id,
             via=application.via,
         )
-        if played is None or not (played.run.plan.effects or played.sends or played.run.plan.asked):
+        plan = None if played is None else played.run.plan
+        if (
+            played is None
+            or plan is None
+            or not (plan.effects or played.sends or plan.asked or plan.notices)
+        ):
             application.record_unchanged()
             return
         if played.problem is not None:
@@ -613,7 +625,7 @@ class RuleApplicationService:
         run = await self._evaluate(uow, user, rule, document, prepared, accept=accept)
         if run is None:
             return None
-        if not run.plan.effects and not run.sends and not run.plan.asked:
+        if not (run.plan.effects or run.sends or run.plan.asked or run.plan.notices):
             return _Played(run, None, ())
         now = self._clock.now()
         definitions = await field_definitions(uow)
@@ -623,7 +635,7 @@ class RuleApplicationService:
             return _Played(run, problem, ())
         sends, refused = await deliverable(uow, run.sends, document)
         await queue_sends(uow, sends, document, now)
-        output = run.output()
+        output = run.output() | await notify(uow, run.plan.notices, document, now)
         if sends:
             output[SENDS] = [send.to_json() for send in sends]
         if refused:

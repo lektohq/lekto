@@ -14,14 +14,15 @@ outside processing without making the document yellow (`.knowledge/plans/date-tr
 - `document_fields`: indexes on the dates of a field and on the ends of its periods, by which
   the run finds the documents.
 - `documents.reviews`: the reviews rules ask for outside processing; null for every document.
-- `push_preferences.notices`: what rules notified a person of; none for anyone.
+- `push_preferences.notices`: what rules notified a person of; none for anyone. The kind `rule`
+  (a rule notifies) is on for everyone who saved preferences, as it is by default.
 
-The upgrade changes no rule, document or preference. The downgrade drops what it added; a rule
-with the trigger `date` or the action `notify` is one the version before cannot read: delete
-such rules before going back.
+The upgrade changes no rule or document. The downgrade drops what it added and the kind `rule`;
+a rule with the trigger `date` or the action `notify` is one the version before cannot read:
+delete such rules before going back.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 import sqlalchemy as sa
 from alembic import op
@@ -32,6 +33,24 @@ revision: str = "0102"
 down_revision: str | None = "0101"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
+
+
+_RULE_KIND = "rule"
+_preferences = sa.table(
+    "push_preferences", sa.column("user_id", sa.Uuid()), sa.column("kinds", types.json_type())
+)
+
+
+def _kinds(change: Callable[[list[str]], list[str]]) -> None:
+    """Change the kinds every person's preferences hold."""
+    connection = op.get_bind()
+    rows = connection.execute(sa.select(_preferences.c.user_id, _preferences.c.kinds)).all()
+    for user, kinds in rows:
+        changed = change(list(kinds or []))
+        if changed != list(kinds or []):
+            connection.execute(
+                _preferences.update().where(_preferences.c.user_id == user).values(kinds=changed)
+            )
 
 
 def upgrade() -> None:
@@ -45,6 +64,7 @@ def upgrade() -> None:
         "push_preferences",
         sa.Column("notices", types.json_type(), nullable=False, server_default="[]"),
     )
+    _kinds(lambda kinds: sorted({*kinds, _RULE_KIND}))
     op.create_table(
         "rule_date_marks",
         sa.Column("rule_id", sa.Uuid(), nullable=False),
@@ -89,6 +109,7 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_rule_date_marks_day"), table_name="rule_date_marks")
     op.drop_index(op.f("ix_rule_date_marks_document_id"), table_name="rule_date_marks")
     op.drop_table("rule_date_marks")
+    _kinds(lambda kinds: [kind for kind in kinds if kind != _RULE_KIND])
     # Dropped in place, not as batch operations.
     op.drop_column("push_preferences", "notices")
     op.drop_column("documents", "reviews")

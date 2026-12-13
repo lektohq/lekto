@@ -47824,6 +47824,58 @@
         "title": "NoteKind",
         "description": "Why a rule's action was not applied, or a review the rule forces."
       },
+      "NotifyAction": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "notify",
+            "title": "Type"
+          },
+          "recipients": {
+            "$ref": "#/components/schemas/Recipients",
+            "description": "`editors`: the editors of the space the document lies in then; `users`: the persons `user_ids` names.",
+            "default": "editors"
+          },
+          "user_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "User Ids",
+            "description": "With `users` only: whom it notifies; a space's rule its members only (422 `rule_notifies_non_member`).",
+            "default": []
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title",
+            "description": "A template, as a title's; written at most 100 characters long, on one line.",
+            "examples": [
+              "{{ document_type }} of {{ contact }}"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Text",
+            "description": "A template, as a title's; written at most 300 characters long.",
+            "default": "",
+            "examples": [
+              "Cancellable until {{ trigger.day | date: '%d.%m.%Y' }}"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title"
+        ],
+        "title": "NotifyAction"
+      },
       "OccurrenceOut": {
         "properties": {
           "own": {
@@ -49246,18 +49298,19 @@
                 "mailbox_failed",
                 "folder_failed",
                 "webhook_disabled",
-                "job_failed"
+                "job_failed",
+                "rule"
               ]
             },
             "type": "array",
-            "maxItems": 5,
+            "maxItems": 6,
             "title": "Kinds",
-            "description": "What the caller is told about: `waiting` (documents wait in their inbox), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch) and `job_failed` (a job was given up)."
+            "description": "What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch), `folder_failed` (an intake folder fails to read) and `job_failed` (a job was given up)."
           },
           "titles": {
             "type": "boolean",
             "title": "Titles",
-            "description": "Whether a notification names the documents' titles."
+            "description": "Whether a notification names the documents' titles; without them, a rule's notification names neither the rule nor its words."
           }
         },
         "additionalProperties": false,
@@ -49745,6 +49798,7 @@
           "task_run_stopped",
           "rule_asks_on_arrival",
           "rule_asks_without_public_url",
+          "rule_notifies_non_member",
           "task_no_public_url",
           "task_token_invalid",
           "task_link_invalid",
@@ -49982,6 +50036,15 @@
         ],
         "title": "ReasonOut",
         "description": "A reason with its code: a client translates `code` with `params`; the English text\nstands beside it (`reason`). The codes, their parameters and how each parameter is written\nare in the OpenAPI document (`x-reasons`). `text` is a reason as written: by a person, or\nfrom before reasons had codes (its `params` hold the `text`)."
+      },
+      "Recipients": {
+        "type": "string",
+        "enum": [
+          "editors",
+          "users"
+        ],
+        "title": "Recipients",
+        "description": "Whom a rule notifies (`Notify`)."
       },
       "Recommendation": {
         "type": "string",
@@ -50693,6 +50756,9 @@
                   "$ref": "#/components/schemas/SendWebhookAction"
                 },
                 {
+                  "$ref": "#/components/schemas/NotifyAction"
+                },
+                {
                   "$ref": "#/components/schemas/AskWebhookAction"
                 },
                 {
@@ -50706,6 +50772,7 @@
                   "ask_webhook": "#/components/schemas/AskWebhookAction",
                   "condition": "#/components/schemas/ConditionStepAction",
                   "force_review": "#/components/schemas/ForceReviewAction",
+                  "notify": "#/components/schemas/NotifyAction",
                   "remove_tags": "#/components/schemas/RemoveTagsAction",
                   "send_webhook": "#/components/schemas/SendWebhookAction",
                   "set_contact": "#/components/schemas/SetContactAction",
@@ -50889,6 +50956,9 @@
                   "$ref": "#/components/schemas/SendWebhookAction"
                 },
                 {
+                  "$ref": "#/components/schemas/NotifyAction"
+                },
+                {
                   "$ref": "#/components/schemas/AskWebhookAction"
                 },
                 {
@@ -50902,6 +50972,7 @@
                   "ask_webhook": "#/components/schemas/AskWebhookAction",
                   "condition": "#/components/schemas/ConditionStepAction",
                   "force_review": "#/components/schemas/ForceReviewAction",
+                  "notify": "#/components/schemas/NotifyAction",
                   "remove_tags": "#/components/schemas/RemoveTagsAction",
                   "send_webhook": "#/components/schemas/SendWebhookAction",
                   "set_contact": "#/components/schemas/SetContactAction",
@@ -51118,6 +51189,9 @@
                   "$ref": "#/components/schemas/SendWebhookAction"
                 },
                 {
+                  "$ref": "#/components/schemas/NotifyAction"
+                },
+                {
                   "$ref": "#/components/schemas/AskWebhookAction"
                 },
                 {
@@ -51131,6 +51205,7 @@
                   "ask_webhook": "#/components/schemas/AskWebhookAction",
                   "condition": "#/components/schemas/ConditionStepOut",
                   "force_review": "#/components/schemas/ForceReviewAction",
+                  "notify": "#/components/schemas/NotifyAction",
                   "remove_tags": "#/components/schemas/RemoveTagsAction",
                   "send_webhook": "#/components/schemas/SendWebhookAction",
                   "set_contact": "#/components/schemas/SetContactAction",
@@ -51493,6 +51568,9 @@
                   "$ref": "#/components/schemas/SendWebhookAction"
                 },
                 {
+                  "$ref": "#/components/schemas/NotifyAction"
+                },
+                {
                   "$ref": "#/components/schemas/AskWebhookAction"
                 },
                 {
@@ -51506,6 +51584,7 @@
                   "ask_webhook": "#/components/schemas/AskWebhookAction",
                   "condition": "#/components/schemas/ConditionStepOut",
                   "force_review": "#/components/schemas/ForceReviewAction",
+                  "notify": "#/components/schemas/NotifyAction",
                   "remove_tags": "#/components/schemas/RemoveTagsAction",
                   "send_webhook": "#/components/schemas/SendWebhookAction",
                   "set_contact": "#/components/schemas/SetContactAction",
@@ -56988,6 +57067,10 @@
       "rule": "text"
     },
     "rule_asks_without_public_url": {},
+    "rule_notifies_non_member": {
+      "space": "text",
+      "user": "text"
+    },
     "task_no_public_url": {
       "webhook": "text"
     },

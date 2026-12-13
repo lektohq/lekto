@@ -13,7 +13,15 @@ from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
 from lekto.core.domain.dates import MAX_SHIFT, End, Shift, Unit
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import IdentifierKind
-from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, WebhookId
+from lekto.core.domain.ids import (
+    ContactId,
+    DocumentTypeId,
+    FieldId,
+    SpaceId,
+    TagId,
+    UserId,
+    WebhookId,
+)
 from lekto.core.domain.json_value import JsonObject, JsonValue, require_object, require_uuid
 from lekto.core.domain.rules import (
     DEFAULT_PRIORITY,
@@ -26,7 +34,9 @@ from lekto.core.domain.rules import (
     ForceReview,
     Group,
     Missing,
+    Notify,
     Operator,
+    Recipients,
     RemoveTags,
     RuleDefinition,
     SendWebhook,
@@ -141,6 +151,14 @@ def action_to_json(action: Action) -> JsonObject:
             return {"type": action.type, "reason": reason}
         case SendWebhook(webhook_id=webhook):
             return {"type": action.type, "webhook_id": str(webhook)}
+        case Notify():
+            return {
+                "type": action.type,
+                "recipients": action.recipients.value,
+                "user_ids": _strings(sorted(str(user) for user in action.user_ids)),
+                "title": action.title,
+                "text": action.text,
+            }
         case AskWebhook():
             return {
                 "type": action.type,
@@ -268,6 +286,23 @@ def action_from_json(data: JsonValue, where: str = "action") -> Action:
             case "send_webhook":
                 _only(object_, {"type", "webhook_id"}, where)
                 return SendWebhook(WebhookId(require_uuid(object_.get("webhook_id"), "webhook_id")))
+            case "notify":
+                _only(object_, {"type", "recipients", "user_ids", "title", "text"}, where)
+                title, text = object_.get("title"), object_.get("text", "")
+                if not isinstance(title, str) or not isinstance(text, str):
+                    raise ValidationError("title, text: expected text")
+                users = object_.get("user_ids", [])
+                if not isinstance(users, list):
+                    raise ValidationError("user_ids: expected a list")
+                recipients = object_.get("recipients", Recipients.EDITORS.value)
+                if recipients not in tuple(Recipients):
+                    raise ValidationError(f"recipients: {recipients!r}")
+                return Notify(
+                    title=title,
+                    text=text,
+                    recipients=Recipients(str(recipients)),
+                    user_ids=frozenset(UserId(require_uuid(item, "user_ids")) for item in users),
+                )
             case "ask_webhook":
                 _only(object_, {"type", "name", "webhook_id", "timeout_seconds", "missing"}, where)
                 name = object_.get("name")

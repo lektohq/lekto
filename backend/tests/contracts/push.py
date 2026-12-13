@@ -9,8 +9,14 @@ import pytest
 from lekto.adapters.outbound.memory.push import FAKE_PUBLIC_KEY
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
 from lekto.core.domain.identity import ApiToken
-from lekto.core.domain.ids import DocumentId, PushDeviceId, UserId, new_id
-from lekto.core.domain.push import PushDevice, PushKind, PushMessage, PushPreferences
+from lekto.core.domain.ids import DocumentId, PushDeviceId, RuleId, UserId, new_id
+from lekto.core.domain.push import (
+    PendingNotice,
+    PushDevice,
+    PushKind,
+    PushMessage,
+    PushPreferences,
+)
 from lekto.core.ports.push import PushOutcome, PushSender
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests.builders import HOUR, NOW
@@ -135,21 +141,27 @@ class PushPreferencesRepositoryContract:
     async def test_preferences_are_saved_and_changed(self, uow_factory: UnitOfWorkFactory) -> None:
         user = await a_user(uow_factory)
         documents = (DocumentId(new_id()), DocumentId(new_id()))
+        notice = PendingNotice(RuleId(new_id()), "Due", documents[0], "Pay it", "Due today")
         async with uow_factory() as uow:
             assert await uow.push_preferences.find(user.id) is None
             await uow.push_preferences.save(
                 PushPreferences(
-                    id=user.id, kinds=frozenset({PushKind.WAITING}), titles=False, pending=documents
+                    id=user.id,
+                    kinds=frozenset({PushKind.WAITING}),
+                    titles=False,
+                    pending=documents,
+                    notices=(notice,),
                 )
             )
             await uow.commit()
         async with uow_factory() as uow:
             stored = await uow.push_preferences.find(user.id)
             assert stored is not None
-            assert (stored.kinds, stored.titles, stored.pending) == (
+            assert (stored.kinds, stored.titles, stored.pending, stored.notices) == (
                 frozenset({PushKind.WAITING}),
                 False,
                 documents,
+                (notice,),
             )
             stored.pending = ()
             await uow.push_preferences.save(stored)
