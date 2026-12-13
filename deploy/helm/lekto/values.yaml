@@ -67,6 +67,25 @@ publicURL: ""
 # external HTTPS proxy without either chart routing option.
 secureCookies: null
 
+# Enable when Lekto should offer single sign-on through one OpenID Connect provider.
+oidc:
+  enabled: false
+  # Exact HTTPS issuer URL returned by the provider's discovery document.
+  issuer: ""
+  # Client identifier from the provider. The client secret stays in Kubernetes.
+  clientId: ""
+  clientSecret:
+    # Existing Secret name and key in the release namespace.
+    name: ""
+    key: client-secret
+  # Space-separated scopes. Include openid. The default also asks for name and email.
+  scopes: "openid profile email"
+  displayName: "Single sign-on"
+  # Keep false to require users to link their existing Lekto accounts.
+  autoCreate: false
+  # Claim from which Lekto takes the username when autoCreate is enabled.
+  usernameClaim: preferred_username
+
 persistence:
   # Use an existing claim to keep its lifecycle independent of Helm.
   existingClaim: ""

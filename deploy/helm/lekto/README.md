@@ -74,6 +74,29 @@ set `forwardedAllowIPs` to your proxy addresses. See the
 [reverse proxy guide](https://docs.lekto.dev/start/reverse-proxy/) for upload
 limits and the streaming endpoints.
 
+## Single sign-on
+
+Register a confidential client in your OpenID Connect provider with the redirect
+URI `https://lekto.example.org/api/v1/auth/oidc/callback`. Use the same hostname as
+the Ingress or HTTPRoute, or set `publicURL` if you manage the proxy separately.
+Store the provider's client secret in a Kubernetes Secret in the release namespace.
+
+```yaml
+oidc:
+  enabled: true
+  issuer: https://sso.example.org/application/o/lekto/
+  clientId: lekto
+  clientSecret:
+    name: lekto-oidc
+    key: client-secret
+  displayName: Sign in with SSO
+```
+
+By default, users link their existing accounts under **Settings › Sign-in**.
+Set `oidc.autoCreate: true` only if users admitted by your provider should
+receive new Lekto accounts on first sign-in. See the
+[Lekto sign-in guide](https://docs.lekto.dev/start/sign-in/#single-sign-on).
+
 ## Choose values for your setup
 
 | Setting | When to use it |

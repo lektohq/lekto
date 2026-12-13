@@ -21,6 +21,15 @@
 {{- if and (or .Values.ingress.enabled .Values.gateway.enabled) (not $publicURL) -}}
 {{- $publicURL = printf "%s://%s" (ternary "https" "http" $tls) $routeHost -}}
 {{- end -}}
+{{- $oidc := .Values.oidc -}}
+{{- if $oidc.enabled -}}
+{{- if not $publicURL -}}
+{{- fail "OIDC requires publicURL or a configured ingress or Gateway hostname" -}}
+{{- end -}}
+{{- if not (hasPrefix "https://" $oidc.issuer) -}}
+{{- fail "Set oidc.issuer to the provider's HTTPS issuer URL" -}}
+{{- end -}}
+{{- end -}}
 {{- if and .Values.meilisearch.enabled .Values.meilisearch.url -}}
 {{- fail "Disable bundled Meilisearch when using meilisearch.url" -}}
 {{- end -}}
@@ -90,6 +99,25 @@ spec:
             - name: LEKTO_API_FORWARDED_ALLOW_IPS
               value: {{ . | quote }}
             {{- end }}
+            {{- if $oidc.enabled }}
+            - name: LEKTO_OIDC_ISSUER
+              value: {{ $oidc.issuer | quote }}
+            - name: LEKTO_OIDC_CLIENT_ID
+              value: {{ required "Set oidc.clientId when enabling OIDC" $oidc.clientId | quote }}
+            - name: LEKTO_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "Set oidc.clientSecret.name to an existing Secret" $oidc.clientSecret.name | quote }}
+                  key: {{ required "Set oidc.clientSecret.key to the Secret key" $oidc.clientSecret.key | quote }}
+            - name: LEKTO_OIDC_SCOPES
+              value: {{ $oidc.scopes | quote }}
+            - name: LEKTO_OIDC_DISPLAY_NAME
+              value: {{ $oidc.displayName | quote }}
+            - name: LEKTO_OIDC_AUTO_CREATE
+              value: {{ $oidc.autoCreate | quote }}
+            - name: LEKTO_OIDC_USERNAME_CLAIM
+              value: {{ $oidc.usernameClaim | quote }}
+            {{- end }}
             {{- if $meiliURL }}
             - name: LEKTO_MEILISEARCH_URL
               value: {{ $meiliURL | quote }}
@@ -101,7 +129,7 @@ spec:
             {{- end }}
             {{- $reserved := list "LEKTO_ROLE" "LEKTO_API_HOST" "LEKTO_API_PORT" "LEKTO_ADMIN_USERNAME" "LEKTO_ADMIN_PASSWORD" "LEKTO_SECRET_KEY" "LEKTO_SESSION_COOKIE_SECURE" "LEKTO_PUBLIC_URL" "LEKTO_API_FORWARDED_ALLOW_IPS" "LEKTO_MEILISEARCH_URL" "LEKTO_MEILISEARCH_API_KEY" }}
             {{- range $name, $value := .Values.env }}
-            {{- if has $name $reserved }}
+            {{- if or (has $name $reserved) (and $oidc.enabled (hasPrefix "LEKTO_OIDC_" $name)) }}
             {{- fail (printf "Configure %s through its chart value instead of env" $name) }}
             {{- end }}
             - name: {{ $name }}
