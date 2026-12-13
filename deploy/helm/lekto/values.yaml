@@ -316,29 +316,35 @@ notifications:
   subject: "" # mailto: or HTTPS contact URI for web push.
 
 updates:
+  # Let the worker check upstream for newer Lekto releases.
   enabled: true
 
 rules:
-  patternTimeout: 0.2
-  maxText: 200000
-  maxApplyDocuments: 1000
+  patternTimeout: 0.2 # Seconds allowed for a rule's regular expression.
+  maxText: 200000 # Characters inspected by text rules.
+  maxApplyDocuments: 1000 # Documents allowed in a single retroactive rule run.
 
 locale:
   code: de # For example de or en_US.
   currency: EUR # Three-letter ISO 4217 currency code.
 
 # Escape hatch for custom image settings and existing environment overrides.
+# Define each setting in one place. Import credentials through Secret references.
 env: {}
 # Load additional environment settings from existing Kubernetes Secrets or ConfigMaps.
+# Example: [{secretRef: {name: lekto-extra-settings}}]
 envFrom: []
 # Mount configuration, credential files, CA files or read-only intake folders.
 extraVolumes: []
+# Each mount's name must match an extra volume. Use readOnly for config and credentials.
 extraVolumeMounts: []
-# Keep above the s6 service grace period when jobs need longer to finish.
+# Pod shutdown budget in seconds. Keep above runtime.s6.servicesGraceTime after converting from milliseconds.
 terminationGracePeriodSeconds: 60
-# Set requests to reserve CPU and RAM for OCR depending on your document load.
+# Size CPU and memory requests for OCR based on document volume and worker.concurrency.
 resources: {}
-# Set standard scheduling options if Lekto needs specific nodes or storage locality.
+# Match node labels when Lekto needs a specific node pool or storage locality.
 nodeSelector: {}
+# Tolerate taints on eligible nodes. Use nodeSelector or affinity to select those nodes.
 tolerations: []
+# Prefer or require placement based on node or pod labels.
 affinity: {}
