@@ -6381,6 +6381,7 @@ export interface components {
 			 */
 			type:
 				| 'document.confirmed'
+				| 'document.date_reached'
 				| 'document.deleted'
 				| 'document.filed'
 				| 'document.lane_changed'
@@ -6405,6 +6406,17 @@ export interface components {
 			 * @description null for `webhook.test`.
 			 */
 			document_id: string | null;
+			/**
+			 * Date
+			 * @description `document.date_reached` only: which date of the document is today: `document_date`, `field.<key>` of a date field, `field.<key>.start` or `field.<key>.end` of a period field.
+			 * @example field.cancellable_by
+			 */
+			date?: string | null;
+			/**
+			 * Day
+			 * @description `document.date_reached` only: the day, today in the time zone of `TZ`.
+			 */
+			day?: string | null;
 			/** @description Body `full` only; null when the document is gone (`document.deleted`). */
 			document?: components['schemas']['SentDocument'] | null;
 		};
@@ -14706,7 +14718,7 @@ export interface components {
 			url: string;
 			/**
 			 * Event Types
-			 * @description Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.
+			 * @description Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.
 			 * @default []
 			 */
 			event_types: string[];
@@ -14932,7 +14944,7 @@ export interface components {
 			url?: string | null;
 			/**
 			 * Event Types
-			 * @description Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only.
+			 * @description Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only.
 			 */
 			event_types?: string[] | null;
 			/**

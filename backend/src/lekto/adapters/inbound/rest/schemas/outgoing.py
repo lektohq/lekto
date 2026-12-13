@@ -3,6 +3,7 @@ request, a rule step's task and the model calls. Lekto makes these bodies itself
 (`domain.webhooks.event_body`, `classification.external`); the models only describe them.
 Why it is built so: `.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
+import datetime as dt
 from datetime import date, datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -78,6 +79,19 @@ class EventBody(Sent):
     type: EventType  # type: ignore[valid-type]
     occurred_at: datetime
     document_id: UUID | None = Field(description="null for `webhook.test`.")
+    date: str | None = Field(
+        default=None,
+        description=(
+            "`document.date_reached` only: which date of the document is today: "
+            "`document_date`, `field.<key>` of a date field, `field.<key>.start` or "
+            "`field.<key>.end` of a period field."
+        ),
+        examples=["field.cancellable_by"],
+    )
+    day: dt.date | None = Field(  # the module: `date` is the field above
+        default=None,
+        description="`document.date_reached` only: the day, today in the time zone of `TZ`.",
+    )
     document: SentDocument | None = Field(
         default=None,
         description="Body `full` only; null when the document is gone (`document.deleted`).",

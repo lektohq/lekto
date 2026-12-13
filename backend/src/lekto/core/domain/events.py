@@ -5,6 +5,7 @@ stored: `SearchMeaningReady` goes from the search straight to the searcher's eve
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-events.md`.
 """
 
+import datetime as dt
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import ClassVar
@@ -111,6 +112,22 @@ class ReviewRequired(DocumentEvent):
 
     type: ClassVar[str] = "document.review_required"
     lane: Lane
+
+
+@dataclass(frozen=True, kw_only=True)
+class DateReached(DocumentEvent):
+    """A date of the document is today (in the time zone of `TZ`), `day`: its document date
+    (`date` `document_date`), a date field (`field.<key>`) or the start or end of a period field
+    (`field.<key>.start`, `.end`). Once per document, date and day, from the daily run of the
+    dates (`rules.dates`)."""
+
+    type: ClassVar[str] = "document.date_reached"
+    date: str
+    day: dt.date  # the module: `date` is the field above
+
+    def details(self) -> dict[str, str]:
+        """What it says beyond its document, as JSON: the date and the day."""
+        return {"date": self.date, "day": self.day.isoformat()}
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -225,6 +242,7 @@ DOCUMENT_EVENT_TYPES: dict[str, type[DocumentEvent]] = {
         LaneChanged,
         ReviewRequired,
         DocumentConfirmed,
+        DateReached,
         DocumentFiled,
         DocumentMoved,
         DocumentUpdated,

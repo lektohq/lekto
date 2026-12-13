@@ -7,7 +7,7 @@ import hashlib
 import hmac
 import json
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -24,6 +24,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import (
     ClassifierTrained,
+    DateReached,
     DocumentDeleted,
     DocumentFiled,
     DocumentReceived,
@@ -1038,3 +1039,37 @@ async def test_test_requests_are_limited_per_user_and_window(world: World) -> No
     world.clock.advance(timedelta(seconds=40))
     await service.send_test(Actor(owner.id), webhook.id)
     assert len(world.sender.requests) == 4
+
+
+async def test_a_date_reached_says_which_date_and_the_day(world: World) -> None:
+    user = await world.user()
+    document = await seed(world, user)
+    await world.webhooks.create(
+        Actor(user.id), name="HA", url=URL, event_types=["document.date_reached"], signed=False
+    )
+    await world.webhooks.create(
+        Actor(user.id),
+        name="Template",
+        url=URL,
+        event_types=["document.date_reached"],
+        signed=False,
+        body=BodyFormat.TEMPLATE,
+        body_template='{"what": {{ event.date | json }}, "when": {{ event.day | json }}}',
+    )
+    service = world.webhook_delivery()
+    event = DateReached(
+        occurred_at=NOW, document_id=document.id, date="field.due", day=date(2026, 10, 7)
+    )
+    await service.on_event(event)
+    await run_all(service)
+    bodies = sorted((json.loads(request.body) for request in world.sender.requests), key=len)
+    assert bodies[0] == {"what": "field.due", "when": "2026-10-07"}
+    assert bodies[1] == {
+        "id": str(event.id),
+        "type": "document.date_reached",
+        "occurred_at": bodies[1]["occurred_at"],
+        "document_id": str(document.id),
+        "date": "field.due",
+        "day": "2026-10-07",
+    }
+    EventBody.model_validate(bodies[1])

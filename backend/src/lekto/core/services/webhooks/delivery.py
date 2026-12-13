@@ -59,6 +59,7 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.events import (
+    DateReached,
     DocumentDeleted,
     DocumentEvent,
     DocumentFiled,
@@ -118,7 +119,8 @@ DELIVER_JOB = "webhooks.deliver"
 class Delivery:
     """The payload of a `DELIVER_JOB`: the webhook, the event (its id, type and time) and its
     document; a rule's request (`RULE_SEND`) also `rule` (`id`, `name`), a task's request
-    `task_id`, an update that relates another document `related_id`."""
+    `task_id`, an update that relates another document `related_id`, an event that says more
+    than its document `details` (`DateReached.details`)."""
 
     webhook_id: WebhookId
     event_id: EventId
@@ -128,6 +130,7 @@ class Delivery:
     rule: JsonObject | None = None
     task_id: TaskId | None = None
     related_id: DocumentId | None = None
+    details: JsonObject | None = None
 
     def to_json(self) -> JsonObject:
         payload: JsonObject = {
@@ -143,6 +146,8 @@ class Delivery:
             payload["task_id"] = str(self.task_id)
         if self.related_id is not None:
             payload["related_id"] = str(self.related_id)
+        if self.details is not None:
+            payload["details"] = self.details
         return payload
 
     @classmethod
@@ -162,6 +167,7 @@ class Delivery:
             rule=as_object(payload.get("rule")),
             task_id=optional("task_id", TaskId),
             related_id=optional("related_id", DocumentId),
+            details=as_object(payload.get("details")),
         )
 
 
@@ -236,6 +242,7 @@ class WebhookDeliveryService:
                     event.occurred_at,
                     event.document_id,
                     related_id=event.related if isinstance(event, DocumentUpdated) else None,
+                    details=dict(event.details()) if isinstance(event, DateReached) else None,
                 )
                 job = await uow.jobs.enqueue(
                     DELIVER_JOB,
@@ -332,6 +339,7 @@ class WebhookDeliveryService:
                     delivery.document_id,
                     delivery.rule,
                     delivery.related_id,
+                    delivery.details,
                 )
         except Exception as error:
             if not await self._jobs.claim_lost(job, error):
@@ -347,6 +355,7 @@ class WebhookDeliveryService:
         document_id: DocumentId | None,
         rule: JsonObject | None = None,
         related: DocumentId | None = None,
+        details: JsonObject | None = None,
     ) -> None:
         codes = await self._codes(webhook_id, document_id)
         now = self._clock.now()
@@ -364,7 +373,15 @@ class WebhookDeliveryService:
                 None
                 if reason is not None
                 else await self._body(
-                    uow, webhook, event_id, event_type, occurred_at, document_id, rule, codes
+                    uow,
+                    webhook,
+                    event_id,
+                    event_type,
+                    occurred_at,
+                    document_id,
+                    rule,
+                    codes,
+                    details,
                 )
             )
             private = await self._private(uow, webhook)
@@ -550,10 +567,12 @@ class WebhookDeliveryService:
         document_id: DocumentId | None,
         rule: JsonObject | None = None,
         codes: tuple[Code, ...] = (),
+        details: JsonObject | None = None,
     ) -> bytes | WebhookResponse:
         """The body of the request, made with the document as it is now (and `rule`, the rule
-        that sends it, and `codes`, those on its pages: `_codes`); for a template that cannot
-        be rendered into JSON the answer that gives up (without sending), naming why."""
+        that sends it, `codes`, those on its pages: `_codes`, and `details`, what the event says
+        beyond its document); for a template that cannot be rendered into JSON the answer that
+        gives up (without sending), naming why."""
         document = None
         if webhook.body is not BodyFormat.THIN and document_id is not None:
             document = await uow.documents.find(document_id)
@@ -568,9 +587,10 @@ class WebhookDeliveryService:
                     document=data,
                     full=webhook.body is BodyFormat.FULL,
                     rule=rule,
+                    details=details,
                 )
         assert webhook.body_template is not None
-        values = event_values(event_id, event_type, occurred_at)
+        values = event_values(event_id, event_type, occurred_at, details)
         if document is not None:
             values |= await webhook_values(uow, document, self._links, codes)
         elif document_id is not None:

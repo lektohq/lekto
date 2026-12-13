@@ -38111,6 +38111,7 @@
             "type": "string",
             "enum": [
               "document.confirmed",
+              "document.date_reached",
               "document.deleted",
               "document.filed",
               "document.lane_changed",
@@ -38145,6 +38146,34 @@
             ],
             "title": "Document Id",
             "description": "null for `webhook.test`."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date",
+            "description": "`document.date_reached` only: which date of the document is today: `document_date`, `field.<key>` of a date field, `field.<key>.start` or `field.<key>.end` of a period field.",
+            "examples": [
+              "field.cancellable_by"
+            ]
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "`document.date_reached` only: the day, today in the time zone of `TZ`."
           },
           "document": {
             "anyOf": [
@@ -54779,9 +54808,9 @@
               "type": "string"
             },
             "type": "array",
-            "maxItems": 15,
+            "maxItems": 16,
             "title": "Event Types",
-            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.",
+            "description": "Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.",
             "default": []
           },
           "active": {
@@ -55246,14 +55275,14 @@
                   "type": "string"
                 },
                 "type": "array",
-                "maxItems": 15
+                "maxItems": 16
               },
               {
                 "type": "null"
               }
             ],
             "title": "Event Types",
-            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only."
+            "description": "Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only."
           },
           "active": {
             "anyOf": [
