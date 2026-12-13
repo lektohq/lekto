@@ -1,12 +1,14 @@
 <script lang="ts">
 	import RuleRow from '#lib/components/rules/RuleRow.svelte';
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
+	import MultiPicker from '#lib/components/MultiPicker.svelte';
+	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { namedOptions, withChoice } from '#lib/components/rules/options.ts';
 	import ValueInput from '#lib/components/rules/ValueInput.svelte';
 	import TemplateInput from '#lib/components/templates/TemplateInput.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
-	import type { Lookup } from '#lib/masterdata.svelte.ts';
+	import { spaceLabel, userChoice, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ACTION_LABELS } from '#lib/rules/describe.ts';
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
@@ -27,7 +29,7 @@
 		type Missing,
 		type RuleModel
 	} from '#lib/rules/model.ts';
-	import { formatList, quoted } from '#lib/i18n.ts';
+	import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { TIMEOUT_MINUTES } from '#lib/tasks.ts';
 	import TagPicker from '#lib/components/TagPicker.svelte';
@@ -37,10 +39,12 @@
 	// (handing the document over). `onunreadable` says while the value's text cannot be read
 	// (see `ValueInput`). A condition step edits its conditions in `model` (the limits are the
 	// rule's), with `errors` by key; `steps` are the names of the steps before that ask.
+	// `spaceId`: the space of a space rule, whose members alone it notifies by name.
 	let {
 		action,
 		lookup,
 		targets,
+		spaceId = null,
 		error,
 		model = null,
 		errors = {},
@@ -55,6 +59,7 @@
 		action: ActionNode;
 		lookup: Lookup;
 		targets: readonly { value: string; label: string }[];
+		spaceId?: string | null;
 		error?: string;
 		model?: RuleModel | null;
 		errors?: Record<string, string>;
@@ -115,6 +120,26 @@
 		action.templated = next;
 		if (!next) onunreadable?.(false);
 	}
+
+	// Whom a rule notifies by name: the members of its space, or anyone active for a global one;
+	// the editors of its space are counted for the hint.
+	const space = $derived(
+		spaceId ? (lookup.spaces.find((entry) => entry.id === spaceId) ?? null) : null
+	);
+	const people = $derived(
+		space
+			? space.members
+					.filter((member) => member.active)
+					.map((member) => ({ value: member.user_id, label: userChoice(member) }))
+			: lookup.users
+					.filter((user) => user.active)
+					.map((user) => ({ value: user.id, label: userChoice(user) }))
+	);
+	const editors = $derived(space?.members.filter((member) => member.role === 'edit').length ?? 0);
+	const recipients = [
+		{ value: 'editors', label: m.rule_notify_editors() },
+		{ value: 'users', label: m.rule_notify_users() }
+	];
 
 	const MISSING_LABELS: Record<Missing, () => string> = {
 		red: m.rule_missing_red,
@@ -252,6 +277,75 @@
 				maxlength={LIMITS.text}
 				bind:value={action.reason}
 			/>
+			<p class="text-sm text-muted-foreground">{m.rule_review_hint()}</p>
+		{:else if action.type === 'notify'}
+			<div class="flex flex-col gap-2">
+				<span id="notify-to-{action.key}" class="text-sm font-medium">{m.rule_notify_to()}</span>
+				<Segmented
+					class="w-fit"
+					value={action.recipients}
+					options={recipients}
+					labelledby="notify-to-{action.key}"
+					onchange={(value) => {
+						if (action.type === 'notify') action.recipients = value as typeof action.recipients;
+					}}
+				/>
+				{#if action.recipients === 'users'}
+					<MultiPicker
+						id="notify-users-{action.key}"
+						label={m.rule_notify_users()}
+						options={people}
+						selected={action.user_ids}
+						invalid={invalid && action.user_ids.length === 0}
+						max={LIMITS.notifyUsers}
+						full={m.rule_notify_full({ max: formatNumber(LIMITS.notifyUsers) })}
+						onchange={(next) => {
+							if (action.type === 'notify') action.user_ids = next;
+						}}
+					/>
+					<p class="text-sm text-muted-foreground">
+						{space
+							? m.rule_notify_members_hint({ max: formatNumber(LIMITS.notifyUsers) })
+							: m.rule_notify_users_hint({ max: formatNumber(LIMITS.notifyUsers) })}
+					</p>
+				{:else}
+					<p class="text-sm text-muted-foreground">
+						{#if !space}
+							{m.rule_notify_editors_hint()}
+						{:else if editors === 1}
+							{m.rule_notify_editors_space_one({
+								space: spaceLabel(space, lookup.users, session.user?.id),
+								count: formatNumber(editors)
+							})}
+						{:else}
+							{m.rule_notify_editors_space({
+								space: spaceLabel(space, lookup.users, session.user?.id),
+								count: formatNumber(editors)
+							})}
+						{/if}
+					</p>
+				{/if}
+			</div>
+			<TemplateInput
+				id="notify-title-{action.key}"
+				label={m.rule_notify_title()}
+				invalid={invalid && (action.recipients === 'editors' || action.user_ids.length > 0)}
+				fields={lookup.fields}
+				{steps}
+				maxlength={LIMITS.text}
+				bind:value={action.title}
+				example
+			/>
+			<TemplateInput
+				id="notify-text-{action.key}"
+				label={m.rule_notify_text()}
+				fields={lookup.fields}
+				{steps}
+				maxlength={LIMITS.text}
+				bind:value={action.text}
+				example
+			/>
+			<p class="text-sm text-muted-foreground">{m.rule_notify_hint()}</p>
 		{:else if action.type === 'ask_webhook'}
 			<div class="grid gap-3 sm:grid-cols-2">
 				<Field.Field>

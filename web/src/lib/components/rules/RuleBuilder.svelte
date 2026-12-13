@@ -29,6 +29,7 @@
 		type RuleModel
 	} from '#lib/rules/model.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
+	import { GLOBAL } from '#lib/rules/save.ts';
 
 	// The form of a rule: name, priority, when it runs, its conditions and actions. The page
 	// saves it; `errors` are by key (see `validate` and `saveErrors`). It does not save while a
@@ -69,6 +70,8 @@
 	} = $props();
 
 	const asks = $derived(model.actions.some((action) => action.type === 'ask_webhook'));
+	/** The space of a space rule; null for a global one. */
+	const spaceOfPlace = $derived(place && place !== GLOBAL ? place : null);
 	let unreadable = $state<Record<string, boolean>>({});
 	const blocked = $derived(Object.values(unreadable).some(Boolean));
 
@@ -124,12 +127,7 @@
 				{TRIGGER_LABELS[trigger]()}
 			</Choice>
 			{#if trigger === 'date' && model.triggers.includes('date')}
-				<DateTrigger
-					date={model.date}
-					{lookup}
-					spaceId={place && place !== 'global' ? place : null}
-					error={errors.date}
-				/>
+				<DateTrigger date={model.date} {lookup} spaceId={spaceOfPlace} error={errors.date} />
 			{/if}
 		{/each}
 		{#if asks}<p class="text-sm text-muted-foreground">{m.rule_triggers_ask_hint()}</p>{/if}
@@ -165,6 +163,7 @@
 				{action}
 				{lookup}
 				{targets}
+				spaceId={spaceOfPlace}
 				{model}
 				{errors}
 				steps={asksBefore(model, index)}

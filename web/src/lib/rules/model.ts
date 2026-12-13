@@ -304,6 +304,7 @@ export const ACTION_TYPES: readonly ActionType[] = [
 	'remove_tags',
 	'set_field',
 	'force_review',
+	'notify',
 	'send_webhook',
 	'ask_webhook',
 	'condition'

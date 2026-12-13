@@ -1,10 +1,17 @@
 /** Texts of the rule builder: fields, operators, actions, problems; a rule as sentences. */
-import { formatNumber } from '#lib/i18n.ts';
+import { formatList, formatNumber } from '#lib/i18n.ts';
 import { fieldText } from '#lib/card-fields.ts';
 import { describeValue } from '#lib/describe.ts';
 import { FOLDER_FIELD_LABELS } from '#lib/folder-fields.ts';
 import { kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
-import { byId, holderOf, spaceLabel, userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
+import {
+	byId,
+	holderOf,
+	spaceLabel,
+	userLabel,
+	userName,
+	type Lookup
+} from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type {
 	ActionNode,
@@ -401,6 +408,8 @@ export function actionTemplate(
 			return { lead: `${label}: `, template: action.template };
 		case 'force_review':
 			return { lead: `${label}: `, template: action.reason };
+		case 'notify':
+			return { lead: `${label} ${recipientsOf(action, lookup)}: `, template: action.title };
 		case 'set_field': {
 			const field = fieldOf(action.field_id, lookup);
 			if (!field || typeof action.value !== 'string' || !isTemplated(field, action.value))
@@ -418,6 +427,15 @@ function targetName(id: string, lookup: Lookup | null): string {
 	if (space) return spaceLabel(space, lookup?.users ?? [], session.user?.id);
 	const user = lookup ? holderOf(lookup.users, id) : undefined;
 	return user ? m.move_hand_over({ name: userLabel(user) }) : m.rule_unknown();
+}
+
+/** Whom a notification goes to: the editors of the space, or the persons by name. */
+function recipientsOf(
+	action: Extract<ApiAction, { type: 'notify' }>,
+	lookup: Lookup | null
+): string {
+	if (action.recipients === 'editors') return m.rule_notify_editors();
+	return formatList(action.user_ids.map((id) => userName(lookup?.users ?? [], id)));
 }
 
 /** A tag by its path ("Insurance › Health"); unknown ones as such. */
@@ -459,13 +477,8 @@ export function describeAction(action: ActionNode | ApiAction, lookup: Lookup | 
 			const name = webhook?.name ?? m.rule_webhook_unknown();
 			return `${label}: ${name} ${m.rule_ask_as({ name: action.name })}`;
 		}
-		case 'notify': {
-			const whom =
-				action.recipients === 'users'
-					? `${m.rule_notify_users()} (${action.user_ids.length})`
-					: m.rule_notify_editors();
-			return `${label} ${whom}: ${m.rule_quoted({ text: action.title })}`;
-		}
+		case 'notify':
+			return `${label} ${recipientsOf(action, lookup)}: ${m.rule_quoted({ text: action.title })}`;
 		case 'condition':
 			return label;
 	}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
-import { formatNumber } from '#lib/i18n.ts';
+import { formatList, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	actionTemplate,
@@ -12,7 +12,7 @@ import {
 	pathOperatorLabel
 } from './describe.ts';
 import { newDate, type ApiAction, type DateNode } from './model.ts';
-import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { fieldOf, lookupOf, userOf } from '#lib/testing/master-data.ts';
 
 function textField(id: string, name: string, data_type: FieldDefinition['data_type']) {
 	return fieldOf({ id, name, key: name.toLowerCase(), data_type });
@@ -72,8 +72,15 @@ describe('a notification', () => {
 		expect(describeAction(editors, lookup)).toBe(
 			`${m.rule_action_notify()} ${m.rule_notify_editors()}: ${m.rule_quoted({ text: 'Frist' })}`
 		);
-		const named: ApiAction = { ...editors, recipients: 'users', user_ids: ['u1', 'u2'] };
-		expect(describeAction(named, lookup)).toContain(`${m.rule_notify_users()} (2)`);
+		const named: ApiAction = { ...editors, recipients: 'users', user_ids: ['u1', 'gone'] };
+		const people = lookupOf({ ...lookup, users: [userOf({ id: 'u1', display_name: 'Erika' })] });
+		expect(describeAction(named, people)).toBe(
+			`${m.rule_action_notify()} ${formatList(['Erika', m.user_unknown()])}: ${m.rule_quoted({ text: 'Frist' })}`
+		);
+		expect(actionTemplate(named, people)).toEqual({
+			lead: `${m.rule_action_notify()} ${formatList(['Erika', m.user_unknown()])}: `,
+			template: 'Frist'
+		});
 	});
 });
 

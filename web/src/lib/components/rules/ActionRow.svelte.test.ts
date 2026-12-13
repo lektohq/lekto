@@ -192,3 +192,72 @@ describe('the switch between a fixed value and a template', () => {
 		expect(fixed.getAttribute('aria-pressed')).toBe('true');
 	});
 });
+
+describe('notifying', () => {
+	const member = (user_id: string, display_name: string, role: 'read' | 'edit', active = true) => ({
+		user_id,
+		username: user_id,
+		display_name,
+		role,
+		active
+	});
+	const house = lookupOf({
+		...lookup,
+		spaces: [
+			{
+				id: 'house',
+				name: 'Haushalt',
+				members: [
+					member('erika', 'Erika', 'edit'),
+					member('max', 'Max', 'read'),
+					member('gone', 'Gone', 'edit', false)
+				]
+			}
+		],
+		users: [{ id: 'stranger', display_name: 'Fremd' }]
+	});
+
+	/** The previews of its templates, with the newest document for the example: none. */
+	function serve() {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/templates/preview': () => ({
+					used: [],
+					rendered: null,
+					missing: null,
+					error: null,
+					values: null
+				}),
+				'GET /api/v1/documents': () => ({ items: [], next_cursor: null })
+			})
+		);
+	}
+
+	it("goes to the space's editors, or to members chosen by name", async () => {
+		serve();
+		const action = $state(newAction('notify'));
+		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
+		expect(
+			screen.getByText(m.rule_notify_editors_space({ space: 'Haushalt', count: '2' }))
+		).toBeTruthy();
+		await userEvent.setup().click(screen.getByRole('button', { name: m.rule_notify_users() }));
+		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
+		expect(picker.textContent).toContain('Erika');
+		expect(picker.textContent).toContain('Max');
+		expect(picker.textContent).not.toContain('Gone');
+		expect(picker.textContent).not.toContain('Fremd');
+		expect(screen.getByText(m.rule_notify_members_hint({ max: '20' }))).toBeTruthy();
+		await userEvent.setup().click(screen.getByRole('checkbox', { name: 'Max' }));
+		expect(action).toMatchObject({ recipients: 'users', user_ids: ['max'] });
+	});
+
+	it('offers anyone active for a global rule', async () => {
+		serve();
+		row(newAction('notify'), { lookup: house });
+		expect(screen.getByText(m.rule_notify_editors_hint())).toBeTruthy();
+		await userEvent.setup().click(screen.getByRole('button', { name: m.rule_notify_users() }));
+		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
+		expect(picker.textContent).toContain('Fremd');
+	});
+});
