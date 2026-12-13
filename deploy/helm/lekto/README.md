@@ -1,49 +1,39 @@
 # Lekto on Kubernetes
 
-This chart runs the official Lekto image with the API, worker and web UI in one
-pod. Its defaults match the single-container Compose setup with SQLite,
-filesystem storage and a bundled Meilisearch. Both deployments use one replica
-and a Recreate strategy because each uses a writable volume.
+The chart runs Lekto with its web UI, API and worker in one pod. It uses
+SQLite and filesystem storage by default, with a bundled Meilisearch for search.
 
-## Install
+## Quick install
 
-Create an existing Secret in the release namespace. The value of `secret-key`
-must be 32 random bytes encoded as base64. Keep that key alongside your backups.
-Set a strong first-sign-in password for the native `admin` account and a separate
-random Meilisearch master key. The commands below use Bash.
+From the repository root, create the namespace and credentials, then install
+the chart. The example uses Bash, OpenSSL and a default StorageClass.
 
 ```bash
 kubectl create namespace lekto
-read -r -s -p 'Initial Lekto admin password: ' admin_password
-printf '\n'
-umask 077
-secret_dir="$(mktemp -d)"
-trap 'rm -rf -- "$secret_dir"' EXIT
-printf '%s' "$admin_password" > "$secret_dir/admin-password"
+read -rsp 'Initial Lekto admin password: ' admin_password; printf '\n'
+kubectl -n lekto create secret generic lekto \
+  --from-literal=admin-password="$admin_password" \
+  --from-literal=secret-key="$(openssl rand -base64 32)" \
+  --from-literal=meili-master-key="$(openssl rand -hex 32)"
 unset admin_password
-openssl rand -base64 32 | tr -d '\n' > "$secret_dir/secret-key"
-openssl rand -hex 32 | tr -d '\n' > "$secret_dir/meili-master-key"
-kubectl -n lekto create secret generic lekto --from-file="$secret_dir"
-rm -rf -- "$secret_dir"
-trap - EXIT
 
 helm upgrade --install lekto ./deploy/helm/lekto -n lekto --wait --timeout 10m
 kubectl -n lekto port-forward svc/lekto 8080:80
 ```
 
-Open [the web UI](http://localhost:8080/) and sign in as `admin`. The app
-health endpoint is `/api/v1/health`. The official image starts its supervisor as
-root, prepares the data directory, then runs Lekto as its unprivileged user.
-Make sure your namespace admission policy allows the image's startup behavior.
+Open [the web UI](http://localhost:8080/) and sign in as `admin`. Keep the
+Secret with your backups. The image's supervisor starts as root and runs Lekto
+as an unprivileged user after preparing the volume.
 
 ## HTTPS
 
-Point the hostname at your ingress controller. The example uses an existing
-cert-manager `ClusterIssuer`; use `cert-manager.io/issuer` for a namespaced
-Issuer or omit the annotation and supply an existing TLS Secret. Replace the
-hostname, class, issuer and proxy CIDR with the ones for your cluster.
+Choose an Ingress controller or an existing Gateway API Gateway. Point DNS at
+the chosen controller and pass your overrides to Helm with `-f values-custom.yaml`.
+
+### Ingress and cert-manager
 
 ```yaml
+forwardedAllowIPs: "192.0.2.0/24"
 ingress:
   enabled: true
   className: nginx
@@ -53,32 +43,59 @@ ingress:
   tls:
     enabled: true
     secretName: lekto-tls
-  forwardedAllowIPs: "192.0.2.0/24"
 ```
 
-Pass the file to `helm upgrade --install` with `-f`. With TLS enabled, the chart
-sets the browser URL and enables secure session cookies. For external TLS
-termination set `publicURL` to the HTTPS URL and `secureCookies: true`, and
-configure `ingress.forwardedAllowIPs` even if the chart Ingress is disabled.
-Trust only your proxies. Route the hostname at `/` and configure your ingress
-for uploads and streaming endpoints as described in the
-[reverse proxy guide](https://docs.lekto.dev/start/reverse-proxy/).
+Replace the example proxy CIDR with the addresses of your controller. Use
+`cert-manager.io/issuer` for a namespaced Issuer. For an existing certificate,
+omit the issuer annotation and name its TLS Secret in the Lekto namespace.
 
-## Storage, search and models
+### Gateway API
 
-| Value | Use |
+```yaml
+forwardedAllowIPs: "192.0.2.0/24"
+gateway:
+  enabled: true
+  hostname: lekto.example.org
+  parentRefs:
+    - name: shared
+      namespace: gateway-system
+      sectionName: https
+```
+
+The chart creates a Gateway API v1 `HTTPRoute`. The chosen listener must cover
+the hostname and allow routes from the Lekto namespace. Configure TLS on the
+Gateway listener with a certificate for that hostname, or use
+[cert-manager's Gateway integration](https://cert-manager.io/docs/usage/gateway/).
+Set `gateway.tls.enabled: false` for a plain HTTP listener. This setting controls
+Lekto's public URL and cookies. The Gateway's listener controls TLS termination.
+
+For your own HTTPS proxy, enable `secureCookies`, set the HTTPS `publicURL`, and
+set `forwardedAllowIPs` to your proxy addresses. See the
+[reverse proxy guide](https://docs.lekto.dev/start/reverse-proxy/) for upload
+limits and the streaming endpoints.
+
+## Choose values for your setup
+
+| Setting | When to use it |
 | --- | --- |
-| `persistence`, `meilisearch.persistence` | Select a storage class, set a size or supply an existing PVC. |
-| `auth.existingSecret`, `meilisearch.existingSecret` | Select existing credentials. If using the bundled search, the same search key is passed to Meilisearch and Lekto. |
-| `meilisearch.enabled: false`, `meilisearch.url` | Use an external Meilisearch with an API key from the configured Secret. Leave the URL empty to run without search. |
-| `env`, `envFrom` | Configure Lekto with non-secret environment values and existing Secrets. For PostgreSQL, set `LEKTO_DB_TYPE=postgres` plus the host, user and database, and add `LEKTO_DB_PASSWORD` through a Secret. |
-| `resources`, `meilisearch.resources` | Set per-pod resource requests and limits. |
+| `image.registry`, `image.repository`, `image.tag` | Select a container registry, image path and version independently. For a mirror, change the registry and, if its path differs, the repository. An empty registry lets you provide a fully qualified repository. The same fields are available under `meilisearch.image`. |
+| `imagePullSecrets` | Pull images from a private registry using image pull Secrets that already exist in the release namespace. |
+| `auth.existingSecret`, `meilisearch.existingSecret` | Reuse existing credentials. By default the release uses a single Secret named after the chart's generated full name. |
+| `persistence`, `meilisearch.persistence` | Choose storage class and size, or supply existing claims that have their own lifecycle. For SQLite use local or block-backed storage with reliable file locking. |
+| `meilisearch.enabled: false`, `meilisearch.url` | Connect to an existing Meilisearch. Reference a suitable API key through the search Secret. Leave the URL empty to run without search. |
+| `env`, `envFrom` | Add non-secret configuration and reference existing Secrets for credentials. For an existing PostgreSQL server set `LEKTO_DB_TYPE=postgres`, plus `LEKTO_DB_HOST`, `LEKTO_DB_NAME` and `LEKTO_DB_USER`. Supply `LEKTO_DB_PASSWORD` through a Secret. |
+| `resources`, `meilisearch.resources` | Size CPU and memory for OCR and search separately. Set scheduling options where storage or nodes require them. |
 
-Configure optional model and embedding endpoints with the corresponding
-`LEKTO_LLM_*` and `LEKTO_EMBEDDING_*` settings. Keep API keys in a Secret.
-Without a language model, imported documents wait for manual review.
-See the [configuration reference](https://docs.lekto.dev/reference/configuration/).
+The [source repository](https://github.com/lektohq/lekto) contains the chart.
+The official [Lekto image](https://github.com/lektohq/lekto/pkgs/container/lekto)
+is distributed separately through GHCR.
 
-Back up the application volume and credentials before upgrading. If Helm
-creates the persistent claims, uninstalling the release deletes those claims.
-Use existing claims if they must have a separate lifecycle.
+For optional models set the corresponding `LEKTO_LLM_*` and
+`LEKTO_EMBEDDING_*` settings and put API keys in a Secret. Without a language
+model, imported documents wait for manual review. See the
+[configuration reference](https://docs.lekto.dev/reference/configuration/).
+
+The chart runs one replica per component and recreates pods on upgrades to
+avoid concurrent writes to the same volume. Back up the application volume and
+credentials before upgrades. Helm removes its claims on uninstall. Use existing
+claims to manage their lifecycle independently of the release.

@@ -44,7 +44,7 @@ spec:
       {{- end }}
       containers:
         - name: meilisearch
-          image: {{ printf "%s:%s" $meili.image.repository $meili.image.tag | quote }}
+          image: {{ include "lekto.image" $meili.image | quote }}
           imagePullPolicy: {{ $meili.image.pullPolicy }}
           ports:
             - name: http

@@ -1,67 +1,119 @@
+# Override the chart name for labels and generated resource names.
 nameOverride: ""
+# Use a fixed resource name if another system refers to this release by name.
 fullnameOverride: ""
 image:
-  repository: ghcr.io/lektohq/lekto
-  # Defaults to the chart appVersion.
+  # Registry hostname, with a port if needed. Set to a mirror when using one.
+  registry: ghcr.io
+  # Image path inside that registry, such as an organization and image name.
+  repository: lektohq/lekto
+  # Leave empty to use the Lekto release in Chart.yaml. Pin a tag for upgrades.
   tag: ""
   pullPolicy: IfNotPresent
+# Image pull Secrets in the release namespace. Set for private registries.
+# Example: [{name: registry-credentials}]
 imagePullSecrets: []
 
 auth:
-  # Name of a Secret in the release namespace. Defaults to the release's full name.
+  # Reference credentials managed outside Helm. Defaults to the release's full name.
   existingSecret: ""
+  # Secret entry containing the persistent base64-encoded 32-byte encryption key.
   secretKey: secret-key
+  # Secret entry containing the password used to bootstrap the native admin.
   adminPasswordKey: admin-password
   adminUsername: admin
 
 service:
+  # Internal Service port routed by Ingress or HTTPRoute. The pod listens on 8000.
   port: 80
+
 ingress:
+  # Enable for an existing Kubernetes Ingress controller.
   enabled: false
+  # Set the controller's IngressClass, or leave empty to use the cluster default.
   className: ""
   host: ""
+  # Set controller-specific options and, with TLS, an optional cert-manager issuer.
   annotations: {}
   tls:
     enabled: false
+    # Existing TLS Secret or the name cert-manager should populate.
+    # Defaults to <release-fullname>-tls.
     secretName: ""
-  # Comma-separated addresses or CIDRs trusted to set X-Forwarded-For.
+  # Older installs can keep this setting here. Prefer forwardedAllowIPs below.
   forwardedAllowIPs: ""
+
+gateway:
+  # Enable with a Gateway API v1 controller and an existing Gateway.
+  enabled: false
+  hostname: ""
+  # Set name, optional namespace, and sectionName for the listener.
+  # The listener must allow Routes from this chart's namespace.
+  # Example: [{name: shared, namespace: gateway-system, sectionName: https}]
+  parentRefs: []
+  annotations: {}
+  tls:
+    # Set false for a plain HTTP listener. Certificates are configured on the Gateway.
+    enabled: true
+
+# Trust these comma-separated proxy IP addresses or CIDRs for forwarded headers.
+# With secure cookies, this is required. Use "*" only if your proxy sanitizes headers
+# and direct access to the application port is restricted.
+forwardedAllowIPs: ""
+# Override the browser-facing URL if an external proxy terminates TLS or uses
+# a non-standard port. Normally derived from the enabled ingress or Gateway.
 publicURL: ""
-# Defaults to the ingress TLS setting. Set to true for external TLS termination.
+# Normally derived from the routing TLS setting. Set true when using your own
+# external HTTPS proxy without either chart routing option.
 secureCookies: null
 
 persistence:
+  # Use an existing claim to keep its lifecycle independent of Helm.
   existingClaim: ""
+  # Leave empty for the default StorageClass. See the README for SQLite storage.
   storageClass: ""
   accessMode: ReadWriteOnce
+  # Persistent space for documents, derived files and the default SQLite database.
   size: 10Gi
 
 meilisearch:
+  # Keep enabled for a dedicated search instance managed by this release.
   enabled: true
   image:
+    registry: docker.io
     repository: getmeili/meilisearch
     tag: v1.58.0
     pullPolicy: IfNotPresent
-  # Set a URL for external Meilisearch when the bundled instance is disabled.
+  # Set for an external search instance when enabled is false. Leave empty to
+  # run without search.
   url: ""
-  # Defaults to auth.existingSecret (or the release's full name).
+  # Use a separate Secret for search credentials, or reuse the Lekto Secret.
   existingSecret: ""
+  # Secret entry containing the bundled server's master key or an external key
+  # with the permissions Lekto needs to manage its indexes.
   apiKey: meili-master-key
   persistence:
+    # Set an existing claim for an independently managed persistent index.
     existingClaim: ""
     storageClass: ""
     accessMode: ReadWriteOnce
     size: 5Gi
+  # Size this for the document index and Meilisearch indexing workload.
   resources: {}
   nodeSelector: {}
   tolerations: []
   affinity: {}
 
-# Lekto settings, for example LEKTO_DB_TYPE: postgres or LEKTO_LLM_BASE_URL.
+# Add non-secret Lekto settings for optional features. For example, set
+# LEKTO_DB_TYPE to postgres for an existing database or LEKTO_LLM_BASE_URL
+# and LEKTO_LLM_MODEL for an OpenAI-compatible endpoint.
 env: {}
-# Standard Kubernetes envFrom entries for extra settings and credentials.
+# Reference Secrets for additional credentials such as LEKTO_DB_PASSWORD.
+# Example: [{secretRef: {name: lekto-external-services}}]
 envFrom: []
+# Set requests to reserve CPU and RAM for OCR depending on your document load.
 resources: {}
+# Set standard scheduling options if Lekto needs specific nodes or storage locality.
 nodeSelector: {}
 tolerations: []
 affinity: {}

@@ -24,6 +24,14 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- default (include "lekto.authSecret" .) .Values.meilisearch.existingSecret -}}
 {{- end -}}
 
+{{- define "lekto.image" -}}
+{{- $repository := .repository -}}
+{{- with .registry -}}
+{{- $repository = printf "%s/%s" (trimSuffix "/" .) $repository -}}
+{{- end -}}
+{{- printf "%s:%s" $repository .tag -}}
+{{- end -}}
+
 {{- define "lekto.claimSpec" -}}
 accessModes:
   - {{ .accessMode }}

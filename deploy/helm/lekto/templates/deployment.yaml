@@ -1,17 +1,25 @@
-{{- $tls := and .Values.ingress.enabled .Values.ingress.tls.enabled -}}
+{{- if and .Values.ingress.enabled .Values.gateway.enabled -}}
+{{- fail "Enable either ingress or gateway for this release" -}}
+{{- end -}}
+{{- $routeHost := .Values.ingress.host -}}
+{{- if .Values.gateway.enabled -}}
+{{- $routeHost = .Values.gateway.hostname -}}
+{{- end -}}
+{{- $tls := or (and .Values.ingress.enabled .Values.ingress.tls.enabled) (and .Values.gateway.enabled .Values.gateway.tls.enabled) -}}
 {{- $secure := $tls -}}
 {{- if ne .Values.secureCookies nil -}}
 {{- $secure = .Values.secureCookies -}}
 {{- end -}}
 {{- if and $tls (not $secure) -}}
-{{- fail "TLS ingress requires secure cookies" -}}
+{{- fail "HTTPS routing requires secure cookies" -}}
 {{- end -}}
-{{- if and $secure (not .Values.ingress.forwardedAllowIPs) -}}
-{{- fail "Set ingress.forwardedAllowIPs to the trusted reverse proxy addresses when secure cookies are enabled" -}}
+{{- $forwardedAllowIPs := default .Values.ingress.forwardedAllowIPs .Values.forwardedAllowIPs -}}
+{{- if and $secure (not $forwardedAllowIPs) -}}
+{{- fail "Set forwardedAllowIPs to the trusted reverse proxy addresses when secure cookies are enabled" -}}
 {{- end -}}
 {{- $publicURL := .Values.publicURL -}}
-{{- if and .Values.ingress.enabled (not $publicURL) -}}
-{{- $publicURL = printf "%s://%s" (ternary "https" "http" $tls) .Values.ingress.host -}}
+{{- if and (or .Values.ingress.enabled .Values.gateway.enabled) (not $publicURL) -}}
+{{- $publicURL = printf "%s://%s" (ternary "https" "http" $tls) $routeHost -}}
 {{- end -}}
 {{- if and .Values.meilisearch.enabled .Values.meilisearch.url -}}
 {{- fail "Disable bundled Meilisearch when using meilisearch.url" -}}
@@ -48,7 +56,7 @@ spec:
       {{- end }}
       containers:
         - name: lekto
-          image: {{ printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) | quote }}
+          image: {{ include "lekto.image" (dict "registry" .Values.image.registry "repository" .Values.image.repository "tag" (default .Chart.AppVersion .Values.image.tag)) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
@@ -78,7 +86,7 @@ spec:
             - name: LEKTO_PUBLIC_URL
               value: {{ . | quote }}
             {{- end }}
-            {{- with .Values.ingress.forwardedAllowIPs }}
+            {{- with $forwardedAllowIPs }}
             - name: LEKTO_API_FORWARDED_ALLOW_IPS
               value: {{ . | quote }}
             {{- end }}
