@@ -1,6 +1,7 @@
 """`/rules`: managing rules over the API."""
 
 import json
+from datetime import time
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -24,7 +25,7 @@ from lekto.core.services.objects import structure_key, text_key
 from tests import builders
 from tests.api import auth
 from tests.builders import SAMPLES
-from tests.unit.adapters.rest.support import Api, post, upload
+from tests.unit.adapters.rest.support import Api, api_with, post, upload
 
 OTHER = (SAMPLES / "screenshot.png").read_bytes()
 
@@ -915,3 +916,18 @@ async def test_a_rule_notifies_the_members_of_its_space_by_name(api: Api) -> Non
     body["actions"] = [{**notify, "user_ids": [str(uuid4()) for _ in range(21)]}]
     many = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(owner))
     assert many.status_code == 422, many.text
+
+
+async def test_everyone_who_reads_rules_sees_when_the_rules_by_date_run(api: Api) -> None:
+    user = await api.user()
+
+    answer = await api.client.get(f"{PREFIX}/rules/dates", headers=auth(user))
+
+    assert answer.status_code == 200
+    assert answer.json() == {"time": "07:00", "time_zone": "UTC"}
+    settings = builders.settings_of(rule_date_time=time(6, 30))
+    settings._time_zone = "Europe/Berlin"
+    async with api_with(settings=settings) as other:
+        reader = await other.user()
+        shown = await other.client.get(f"{PREFIX}/rules/dates", headers=auth(reader))
+    assert shown.json() == {"time": "06:30", "time_zone": "Europe/Berlin"}

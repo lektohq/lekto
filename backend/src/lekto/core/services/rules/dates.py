@@ -148,6 +148,11 @@ class DateRules:
             store, matcher, templates, max_text=max_text, pipeline_version=pipeline_version
         )
 
+    def time_of_day(self) -> tuple[time, str]:
+        """When the run is due every day: the time of day and the name of the time zone (`UTC`
+        where `TZ` names none)."""
+        return self._at, self._zone.key
+
     def next_run(self) -> datetime:
         """When the run is due next."""
         return next_run(self._clock.now(), self._at, self._zone)

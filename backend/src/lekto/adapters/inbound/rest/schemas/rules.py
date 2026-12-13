@@ -742,6 +742,18 @@ class TemplatePreviewIn(RequestBody):
     )
 
 
+class RuleDatesOut(BaseModel):
+    time: str = Field(
+        description="The time of day the rules with the trigger `date` run "
+        "(`LEKTO_RULE_DATE_TIME`), `HH:MM`.",
+        examples=["07:00"],
+    )
+    time_zone: str = Field(
+        description="The time zone of that time and of the days (`TZ`); `UTC` where it is not set.",
+        examples=["Europe/Berlin"],
+    )
+
+
 class TemplatePreviewOut(BaseModel):
     used: list[str] = Field(description="The values the template uses (`field.la_brutto`).")
     rendered: str | None = Field(

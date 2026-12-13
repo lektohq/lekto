@@ -42,6 +42,7 @@ from lekto.core.services.profiles import ProfileService
 from lekto.core.services.push import PushService
 from lekto.core.services.relations import RelationService
 from lekto.core.services.rules import RuleService
+from lekto.core.services.rules.dates import DateRules
 from lekto.core.services.rules.retroactive import RuleApplicationService
 from lekto.core.services.search import SearchService
 from lekto.core.services.spaces import SpaceService
@@ -83,6 +84,7 @@ class ApiContext:
     inbox: InboxService
     rules: RuleService
     rule_applications: RuleApplicationService
+    dates: DateRules
     bulk: BulkService
     trash: TrashService
     webhooks: WebhookService

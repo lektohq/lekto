@@ -20,6 +20,7 @@ from lekto.adapters.inbound.rest.schemas.rules import (
     RuleApplicationOut,
     RuleChange,
     RuleCreate,
+    RuleDatesOut,
     RuleOut,
     RulePatch,
     RuleVersionOut,
@@ -121,6 +122,22 @@ async def create_rule(body: RuleCreate, user: CurrentUser, context: Context) -> 
     return RuleOut.of(
         await context.rules.create(user, body.scope, definition, space=space, enabled=body.enabled)
     )
+
+
+@router.get(
+    "/dates",
+    summary="When the rules by date run",
+    description=(
+        "The time of day and the time zone of the daily run of the rules with the trigger "
+        "`date`, as the API reads them; the worker reads the same settings. Everyone who reads "
+        "rules."
+    ),
+    response_model=RuleDatesOut,
+    responses=problem_responses(401, 403),
+)
+async def rule_dates(user: CurrentUser, context: Context) -> RuleDatesOut:
+    at, zone = context.dates.time_of_day()
+    return RuleDatesOut(time=at.strftime("%H:%M"), time_zone=zone)
 
 
 @router.get(

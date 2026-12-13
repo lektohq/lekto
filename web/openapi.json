@@ -10509,6 +10509,85 @@
         ]
       }
     },
+    "/api/v1/rules/dates": {
+      "get": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "When the rules by date run",
+        "description": "The time of day and the time zone of the daily run of the rules with the trigger `date`, as the API reads them; the worker reads the same settings. Everyone who reads rules.",
+        "operationId": "rule_dates_api_v1_rules_dates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleDatesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "rules:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/rules/{id}": {
       "get": {
         "tags": [
@@ -51060,6 +51139,32 @@
             ]
           }
         ]
+      },
+      "RuleDatesOut": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "title": "Time",
+            "description": "The time of day the rules with the trigger `date` run (`LEKTO_RULE_DATE_TIME`), `HH:MM`.",
+            "examples": [
+              "07:00"
+            ]
+          },
+          "time_zone": {
+            "type": "string",
+            "title": "Time Zone",
+            "description": "The time zone of that time and of the days (`TZ`); `UTC` where it is not set.",
+            "examples": [
+              "Europe/Berlin"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "time",
+          "time_zone"
+        ],
+        "title": "RuleDatesOut"
       },
       "RuleEffectOut": {
         "properties": {
