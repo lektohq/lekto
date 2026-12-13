@@ -5040,6 +5040,7 @@ export interface components {
 		 *       "api": {
 		 *         "config_file": "/config/lekto.yaml",
 		 *         "host": "lekto",
+		 *         "time_zone": "Europe/Berlin",
 		 *         "version": "0.17.0"
 		 *       },
 		 *       "settings": [
@@ -5067,6 +5068,7 @@ export interface components {
 		 *         "config_file": "/config/lekto.yaml",
 		 *         "host": "lekto",
 		 *         "recorded_at": "2026-12-07T21:00:00Z",
+		 *         "time_zone": "Europe/Berlin",
 		 *         "version": "0.17.0"
 		 *       }
 		 *     }
@@ -13333,6 +13335,11 @@ export interface components {
 			 */
 			config_file: string | null;
 			/**
+			 * Time Zone
+			 * @description The time zone it counts days and times of day in, as `TZ` names it (`Europe/Berlin`); null: `TZ` is not set, UTC.
+			 */
+			time_zone?: string | null;
+			/**
 			 * Recorded At
 			 * @description When the worker kept its view, at its start; null for the API.
 			 */
@@ -14432,7 +14439,7 @@ export interface components {
 		 * Trigger
 		 * @enum {string}
 		 */
-		Trigger: 'ingest' | 'change';
+		Trigger: 'ingest' | 'change' | 'date';
 		/**
 		 * UserCreate
 		 * @example {

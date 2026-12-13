@@ -631,6 +631,7 @@ export const THINGS: Record<string, () => string> = {
 	rule: m.thing_rule,
 	'rule version': m.thing_rule_version,
 	'rule application': m.thing_rule_application,
+	'rule date mark': m.thing_rule_date_mark,
 	webhook: m.thing_webhook,
 	'webhook delivery': m.thing_webhook_delivery,
 	lens: m.thing_lens,

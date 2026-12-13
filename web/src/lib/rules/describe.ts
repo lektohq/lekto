@@ -107,7 +107,8 @@ export function fieldLabel(field: ConditionField): string {
 
 export const TRIGGER_LABELS: Record<Trigger, () => string> = {
 	ingest: m.rule_trigger_ingest,
-	change: m.rule_trigger_change
+	change: m.rule_trigger_change,
+	date: m.rule_trigger_date
 };
 
 export const CHANNEL_LABELS: Record<Channel, () => string> = {

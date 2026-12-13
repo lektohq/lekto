@@ -35333,6 +35333,7 @@
             "api": {
               "config_file": "/config/lekto.yaml",
               "host": "lekto",
+              "time_zone": "Europe/Berlin",
               "version": "0.17.0"
             },
             "settings": [
@@ -35360,6 +35361,7 @@
               "config_file": "/config/lekto.yaml",
               "host": "lekto",
               "recorded_at": "2026-12-07T21:00:00Z",
+              "time_zone": "Europe/Berlin",
               "version": "0.17.0"
             }
           }
@@ -50392,7 +50394,7 @@
               "$ref": "#/components/schemas/Trigger"
             },
             "type": "array",
-            "maxItems": 2,
+            "maxItems": 3,
             "minItems": 1,
             "title": "Triggers",
             "description": "`ingest`: when a document arrives; `change`: when a person changes it. A rule with a step that asks a webhook: `ingest` only."
@@ -50577,7 +50579,7 @@
               "$ref": "#/components/schemas/Trigger"
             },
             "type": "array",
-            "maxItems": 2,
+            "maxItems": 3,
             "minItems": 1,
             "title": "Triggers",
             "description": "`ingest`: when a document arrives; `change`: when a person changes it. A rule with a step that asks a webhook: `ingest` only."
@@ -51966,6 +51968,18 @@
             ],
             "title": "Config File",
             "description": "The configuration file it read; null: none."
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone",
+            "description": "The time zone it counts days and times of day in, as `TZ` names it (`Europe/Berlin`); null: `TZ` is not set, UTC."
           },
           "recorded_at": {
             "anyOf": [
@@ -54289,7 +54303,8 @@
         "type": "string",
         "enum": [
           "ingest",
-          "change"
+          "change",
+          "date"
         ],
         "title": "Trigger"
       },
@@ -57150,6 +57165,7 @@
     "relation",
     "rule",
     "rule application",
+    "rule date mark",
     "rule name",
     "rule version",
     "session",
