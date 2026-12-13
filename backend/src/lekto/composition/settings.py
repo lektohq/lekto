@@ -14,7 +14,7 @@ import re
 import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import time, timedelta
 from pathlib import Path
 from types import UnionType
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
@@ -77,6 +77,7 @@ WORKER_ONLY = frozenset({
     "classifier_contact_threshold", "classifier_document_type_threshold",
     "classifier_space_threshold", "classifier_tag_threshold", "classifier_topic_threshold",
     "cleanup_interval", "cleanup_retention", "embedding_document_prefix", "llm_api_key",
+    "rule_date_time",
     "llm_base_url", "llm_max_tags", "llm_max_text", "llm_model", "llm_page_images",
     "llm_response_format", "llm_seed", "llm_temperature", "llm_timeout", "mail_render_timeout",
     "master_data_contact_match_threshold", "master_data_contact_suggest_threshold",
@@ -179,6 +180,18 @@ def _seconds(value: Any) -> Any:
 
 # A positive duration, configured in seconds.
 Seconds = Annotated[timedelta, BeforeValidator(_seconds), Field(gt=timedelta(0))]
+
+_TIME_OF_DAY = re.compile(r"(?P<hour>[01]?\d|2[0-3]):(?P<minute>[0-5]\d)")
+
+
+def _time_of_day(value: Any) -> Any:
+    """A time of day as `HH:MM` (`07:00`, `7:30`), to the minute."""
+    if isinstance(value, str):
+        found = _TIME_OF_DAY.fullmatch(value.strip())
+        if found is None:
+            raise ValueError("a time of day as HH:MM, from 00:00 to 23:59")
+        return time(int(found.group("hour")), int(found.group("minute")))
+    return value
 
 
 def _locale(value: str) -> str:
@@ -455,10 +468,12 @@ class Settings(BaseSettings):
     update_check_enabled: bool = True
 
     # Rules: the time limit of one regular expression, the characters of document text that
-    # text conditions see, and the documents one retroactive application may cover.
+    # text conditions see, the documents one retroactive application may cover, and the time
+    # of day (in the time zone of `TZ`) the rules with the trigger `date` run.
     rule_pattern_timeout: Seconds = timedelta(milliseconds=200)
     rule_max_text: Annotated[int, Field(ge=1000, le=10_000_000)] = 200_000
     rule_max_apply_documents: Annotated[int, Field(ge=1, le=MAX_APPLY_DOCUMENTS)] = 1000
+    rule_date_time: Annotated[time, BeforeValidator(_time_of_day)] = time(7, 0)
     # Templates of rules and title patterns write dates and amounts in this locale (`de`,
     # `en_US`, ...; Babel's names); the head of a mail set as a PDF speaks its language too
     # (German, else English), and the language model names a new document type in its language

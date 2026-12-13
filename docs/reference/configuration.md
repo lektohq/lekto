@@ -385,6 +385,7 @@ logos. Set both variables or neither; without them Lekto sends no notification.
 | `LEKTO_RULE_PATTERN_TIMEOUT` | both | `0.2` | duration | Time a regular expression of a rule may run per text or value (worker: rules; API: previews) |
 | `LEKTO_RULE_MAX_TEXT` | both | `200000` | 1,000–10,000,000 | Characters of document text that rules look at |
 | `LEKTO_RULE_MAX_APPLY_DOCUMENTS` | both | `1000` | 1–100,000 | Documents per retroactive application of a rule; a request of `LEKTO_API_MAX_REQUEST_SIZE` (1 MiB) holds about 26,000 of their ids |
+| `LEKTO_RULE_DATE_TIME` | Worker | `07:00` | time of day as `HH:MM` | When the rules with the trigger *Date reached* run each day, in the time zone of `TZ` ([rules.md](../use/rules.md)) |
 
 ## Locale
 
@@ -399,7 +400,7 @@ Variables of the image `ghcr.io/lektohq/lekto` that are not settings of Lekto it
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `TZ` | – (UTC) | The time zone Lekto counts days and times of day in, an IANA name such as `Europe/Berlin`; Docker passes it to the container as any variable. A name that is no known time zone stops the start. System › Configuration shows the zone of the API and of the worker. Expected documents and automation (`?tz=`) count in the caller's zone instead |
+| `TZ` | – (UTC) | The time zone Lekto counts days and times of day in, an IANA name such as `Europe/Berlin`; Docker passes it to the container as any variable. A name that is no known time zone stops the start. System › Configuration shows the zone of the API and of the worker. The rules with the trigger *Date reached* run at `LEKTO_RULE_DATE_TIME` in this zone. Expected documents and automation (`?tz=`) count in the caller's zone instead |
 | `PUID`, `PGID` | `1000` | User and group of the Lekto processes; `0` is refused. The volume and the secret files must be readable by them, the volume writable |
 | `LEKTO_VERSION` | the release's | Set by the release build from its tag; Lekto reports it. Not to be set |
 | `S6_SERVICES_GRACETIME` | `40000` | Milliseconds s6 waits for the services on `docker stop`; at least `LEKTO_WORKER_SHUTDOWN_TIMEOUT` plus 10 s ([Stopping](../run/container.md#stopping)) |
