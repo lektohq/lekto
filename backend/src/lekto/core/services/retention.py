@@ -8,21 +8,26 @@
   `documents`); every other change of a document that may move it (the lane it ends in, its
   type, tags, date, fields, when it came in, a restore) queues `COMPUTE_JOB` (`on_event`).
 - A period set, changed or removed at a type, a type group or a tag, a type put into other
-  groups, a tag nested elsewhere or deleted queues `SOURCE_JOB`: it computes the documents of
-  the source anew, a page at a time, and those whose date came from it.
+  groups or a tag nested elsewhere queues `SOURCE_JOB` (`master_data`): it computes the
+  documents of the source anew, a page at a time, and those whose date came from it. A type or
+  tag is deleted only once no document has it.
+- Before a period is saved, `outlook` tells how many documents it holds for and how many of
+  them it would leave expired: a period sets no rule off by itself.
 - Only a changed date is written (`document.updated` with `retention`).
 """
 
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from copy import copy
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import CHANGE_FIELDS, CUSTOM_FIELDS, DOCUMENT_DATE, TAGS
 from lekto.core.domain.classification import DOCUMENT_TYPE as TYPE_FIELD
 from lekto.core.domain.documents import RECEIPT, Document
+from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.events import (
     DocumentEvent,
     DocumentRestored,
@@ -35,12 +40,16 @@ from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import DocumentType, TagScope
 from lekto.core.domain.pipeline import Lane
+from lekto.core.domain.reasons import Action
 from lekto.core.domain.retention import Retention
 from lekto.core.domain.retention_periods import RetentionPeriod, retained, sources
+from lekto.core.domain.rights import Actor
+from lekto.core.domain.rules import check_date_field
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import DocumentFilter, DocumentPosition
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
+from lekto.core.services._access import require_admin
 from lekto.core.services._jobs import LEASE, JobRunner, document_payload, payload_document
 
 log = logging.getLogger(__name__)
@@ -65,6 +74,16 @@ _MOVING = frozenset(
     }
 )
 """What of a document `DocumentUpdated` names that may move its retention date."""
+
+
+@dataclass(frozen=True)
+class Outlook:
+    """What a period at a type or a tag would mean, before it is saved: the documents in use it
+    holds for, and those of them done whose date of the periods would be today or before (a
+    date set by hand stays and does not count)."""
+
+    documents: int
+    expired: int
 
 
 @dataclass(frozen=True)
@@ -102,22 +121,43 @@ class Retainer:
         document.keep(self.retention(document), now)
         return document.retention != before
 
-    def expired(self, document: Document, period: RetentionPeriod, today: date) -> bool:
-        """Whether a done document would be expired on `today` with `period` as one more
-        source (the dialog's count before saving); one whose date a person set counts as it
-        is."""
-        current = document.retention
-        if current is not None and current.manual:
-            return current.expired(today)
-        until = period.until(
-            document.document_date, document.fields, document.created_at, self.zone
-        )
-        own = self.retention(document)
-        latest = max(
-            (day for day in (until, None if own is None else own.until) if day is not None),
-            default=None,
-        )
-        return latest is not None and latest <= today
+    def with_period(
+        self,
+        period: RetentionPeriod | None,
+        *,
+        document_type: DocumentTypeId | None = None,
+        tag: TagId | None = None,
+    ) -> Retainer:
+        """As if the type or the tag had `period`; ValidationError for a tag that takes none.
+        NotFoundError for one that does not exist."""
+        if document_type is not None:
+            if document_type not in self.types:
+                raise NotFoundError("document type", document_type)
+            kind = copy(self.types[document_type])
+            kind.set_retention(period)
+            return replace(self, types={**self.types, document_type: kind})
+        if tag is None:
+            raise ValueError("a type or a tag")
+        if tag not in self.tags:
+            raise NotFoundError("tag", tag)
+        held = copy(self.tags.get(tag))
+        held.set_retention(period)
+        return replace(self, tags=TagTree.of([*self.tags.tags.values(), held]))
+
+
+async def check_period_field(uow: UnitOfWork, period: RetentionPeriod | None) -> None:
+    """ValidationError unless the field `period` counts from exists and holds its date: a date
+    field, or a period field with the day it names (`rules.check_date_field`)."""
+    field_id = None if period is None else period.field_id
+    if period is None or period.block is None or field_id is None:
+        return
+    field = await uow.fields.find(field_id)
+    if field is None:
+        raise ValidationError(f"retention: field {field_id} does not exist")
+    try:
+        check_date_field(period.block, field)
+    except ValidationError as error:
+        raise ValidationError(f"retention: {error}") from error
 
 
 async def retain(uow: UnitOfWork, document: Document, zone: ZoneInfo, now: datetime) -> None:
@@ -184,6 +224,45 @@ class RetentionService:
         async with self._uow() as uow:
             await queue_compute(uow, event.document_id, self._clock.now())
             await uow.commit()
+
+    # --- before a period is saved ---------------------------------------------------------------
+
+    async def outlook(
+        self,
+        actor: Actor,
+        period: RetentionPeriod | None,
+        *,
+        document_type: DocumentTypeId | None = None,
+        tag: TagId | None = None,
+    ) -> Outlook:
+        """What `period` at the type or the tag would mean for its documents today (`Outlook`).
+        Admins only; NotFoundError for a type or tag that does not exist, ValidationError for a
+        tag that takes no period or a base field that holds no date."""
+        async with self._uow() as uow:
+            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            await check_period_field(uow, period)
+            retainer = (await Retainer.load(uow, self._zone)).with_period(
+                period, document_type=document_type, tag=tag
+            )
+            filter = await _documents_of(uow, document_type, tag)
+        today = self._clock.now().astimezone(self._zone).date()
+        documents = expired = 0
+        after: DocumentPosition | None = None
+        while filter is not None:
+            async with self._uow() as uow:
+                page = await uow.documents.query(filter, after=after, limit=PAGE)
+            documents += len(page)
+            for document in page:
+                own = document.retention
+                if not document.done or (own is not None and own.manual):
+                    continue
+                retention = retainer.retention(document)
+                if retention is not None and retention.expired(today):
+                    expired += 1
+            if len(page) < PAGE:
+                break
+            after = DocumentPosition.after(page[-1].id)
+        return Outlook(documents, expired)
 
     # --- the jobs ------------------------------------------------------------------------------
 

@@ -10,16 +10,19 @@ import pytest
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.dates import End, Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
 from lekto.core.domain.events import DocumentUpdated, LaneChanged
+from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import DocumentTypeId, TagId
 from lekto.core.domain.master_data import DocumentType, Tag, TagScope
 from lekto.core.domain.pipeline import Lane
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.retention_periods import RetentionPeriod
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
 from lekto.core.services import retention
-from lekto.core.services.retention import COMPUTE_JOB, queue_source
+from lekto.core.services.retention import COMPUTE_JOB, SOURCE_JOB, Outlook, queue_source
 from tests import builders
 from tests.unit.services.support import World
 
@@ -195,3 +198,91 @@ async def test_a_date_by_hand_stays_when_the_periods_change(setup: Setup) -> Non
         await uow.commit()
     await setup.run()
     assert await setup.kept(document) == by_hand
+
+
+async def test_a_period_set_or_changed_in_the_master_data_reaches_the_documents(
+    setup: Setup,
+) -> None:
+    admin = Actor(setup.admin.id)
+    master = setup.world.master_data
+    invoice = await master.create_document_type(admin, "Rechnung", retention=years(10))
+    document = await setup.document(invoice.id)
+    assert await builders.queued_jobs(setup.world.uow, SOURCE_JOB, now=builders.NOW) == []
+    await master.change_document_type(admin, invoice.id, retention=years(2))
+    await setup.run()
+    kept = await setup.kept(document)
+    assert kept is not None and kept.until == date(2028, 12, 31)
+    # A change that moves no date queues nothing.
+    await master.change_document_type(admin, invoice.id, name="Invoice")
+    assert await builders.queued_jobs(setup.world.uow, SOURCE_JOB, now=builders.NOW) == []
+    tax = await master.create_tag(admin, "Steuer")
+    tagged = await setup.document(tags=frozenset({tax.id}))
+    await master.change_tag(admin, tax.id, retention=RetentionPeriod.never())
+    await setup.run()
+    kept = await setup.kept(tagged)
+    assert kept is not None and kept.kept_for_good
+    with pytest.raises(ValidationError):
+        topic = await master.create_tag(admin, "Gesundheit", scope=TagScope.TOPIC)
+        await master.change_tag(admin, topic.id, retention=years(1))
+    with pytest.raises(PermissionDeniedError):
+        await master.change_tag(Actor(setup.owner.id), tax.id, retention=None)
+
+
+async def test_a_period_counts_from_a_field_that_holds_a_date_and_keeps_it(setup: Setup) -> None:
+    admin = Actor(setup.admin.id)
+    master = setup.world.master_data
+    note = await master.create_field(admin, "Notiz", FieldType.TEXT)
+    ends = await master.create_field(admin, "Vertragsende", FieldType.DATE)
+
+    def from_field(field: FieldDefinition) -> RetentionPeriod:
+        return RetentionPeriod(DateTrigger(base=DateBase.FIELD, field_id=field.id))
+
+    with pytest.raises(ValidationError, match="retention: field 'Notiz'"):
+        await master.create_document_type(admin, "Vertrag", retention=from_field(note))
+    contract = await master.create_document_type(admin, "Vertrag", retention=from_field(ends))
+    assert contract.retention == from_field(ends)
+    with pytest.raises(ConflictError) as refused:
+        await master.delete_field(admin, ends.id)
+    assert refused.value.reason is not None
+    assert refused.value.reason.code is ReasonCode.FIELD_USED_BY_RETENTION
+
+
+async def test_the_outlook_counts_the_documents_a_period_leaves_expired(setup: Setup) -> None:
+    admin = Actor(setup.admin.id)
+    invoice = await setup.document_type("Rechnung", years(10))
+    done = [await setup.document(invoice.id) for _ in range(2)]
+    await setup.document(invoice.id, lane=Lane.YELLOW)
+    by_hand = Retention(
+        until=date(2040, 1, 1), origin=RetentionOrigin.MANUAL, by=setup.owner.id, at=builders.NOW
+    )
+    async with setup.world.uow() as uow:
+        stored = await uow.documents.get(done[0].id)
+        stored.set_retention(by_hand, builders.NOW)
+        await uow.documents.update(stored)
+        await uow.commit()
+    service = setup.world.retention
+    # Dated 15.03.2026, today 06.10.2026: by the end of the year 2026 not yet, at once yes.
+    assert await service.outlook(admin, years(0), document_type=invoice.id) == Outlook(3, 0)
+    at_once = RetentionPeriod(DateTrigger(base=DateBase.DOCUMENT_DATE))
+    assert await service.outlook(admin, at_once, document_type=invoice.id) == Outlook(3, 1)
+    assert await service.outlook(admin, None, document_type=invoice.id) == Outlook(3, 0)
+    tax = await setup.tag("Steuer", None)
+    assert await service.outlook(admin, at_once, tag=tax.id) == Outlook(0, 0)
+    with pytest.raises(PermissionDeniedError):
+        await service.outlook(Actor(setup.owner.id), at_once, document_type=invoice.id)
+
+
+async def test_a_tag_nested_under_a_period_takes_it(setup: Setup) -> None:
+    admin = Actor(setup.admin.id)
+    master = setup.world.master_data
+    tax = await setup.tag("Steuer", years(10))
+    receipts = await master.create_tag(admin, "Belege")
+    document = await setup.document(tags=frozenset({receipts.id}))
+    await master.change_tag(admin, receipts.id, parent_id=tax.id)
+    await setup.run()
+    kept = await setup.kept(document)
+    assert kept is not None and kept.source_id == tax.id
+    # Moved where no other period holds: nothing to compute.
+    other = await master.create_tag(admin, "Sonstiges")
+    await master.change_tag(admin, other.id, parent_id=None)
+    assert await builders.queued_jobs(setup.world.uow, SOURCE_JOB, now=builders.NOW) == []

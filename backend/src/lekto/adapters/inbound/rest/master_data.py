@@ -42,6 +42,11 @@ from lekto.adapters.inbound.rest.schemas.master_data import (
     TagPatch,
 )
 from lekto.adapters.inbound.rest.schemas.pipeline import QueuedOut
+from lekto.adapters.inbound.rest.schemas.retention import (
+    RetentionOutlookIn,
+    RetentionOutlookOut,
+    period_domain,
+)
 from lekto.adapters.inbound.rest.upload import read_upload, upload_body
 from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.identifiers import Identifier
@@ -234,9 +239,11 @@ def _spared(given: dict[str, Any]) -> dict[str, Any]:
 
 
 def _document_type_arguments(given: dict[str, Any]) -> dict[str, Any]:
-    """The fields of a new type's body as required or not, by field."""
+    """The fields of a new type's body as required or not, by field; its retention period."""
     if given.get("fields") is not None:
         given["fields"] = {FieldId(item.field_id): item.required for item in given["fields"]}
+    if given.get("retention") is not None:
+        given["retention"] = period_domain(given["retention"])
     return _spared(given)
 
 
@@ -497,6 +504,7 @@ async def create_tag(body: TagCreate, user: CurrentUser, context: Context) -> Ta
         shown=body.shown,
         icon=body.icon,
         color=body.color,
+        retention=None if body.retention is None else period_domain(body.retention),
     )
     return TagOut.of(tag, await _tree(context, user))
 
@@ -542,6 +550,13 @@ async def change_tag(id: UUID, body: TagPatch, user: CurrentUser, context: Conte
         icon=body.icon if "icon" in given else UNSET,
         color=body.color if "color" in given else UNSET,
         closed=body.closed,
+        retention=(
+            UNSET
+            if "retention" not in given
+            else None
+            if body.retention is None
+            else period_domain(body.retention)
+        ),
     )
     return TagOut.of(tag, await _tree(context, user))
 
@@ -558,6 +573,44 @@ async def change_tag(id: UUID, body: TagPatch, user: CurrentUser, context: Conte
 )
 async def delete_tag(id: UUID, user: CurrentUser, context: Context) -> None:
     await context.master_data.delete_tag(user, TagId(id))
+
+
+OUTLOOK = (
+    ADMINS_ONLY + " What a retention period, not yet saved, would mean today: how many documents "
+    "in use it holds for, and how many of those done it would leave expired at once. A period "
+    "sets off no rule by itself; a rule by the date `retention` finds those on its dry run. "
+    "A base field that holds no date is 422."
+)
+
+
+@document_types.post(
+    "/{id}/retention-outlook",
+    summary="What a retention period of a document type would mean",
+    description=OUTLOOK,
+    response_model=RetentionOutlookOut,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def document_type_retention_outlook(
+    id: UUID, body: RetentionOutlookIn, user: CurrentUser, context: Context
+) -> RetentionOutlookOut:
+    period = None if body.retention is None else period_domain(body.retention)
+    outlook = await context.retention.outlook(user, period, document_type=DocumentTypeId(id))
+    return RetentionOutlookOut.of(outlook)
+
+
+@tags.post(
+    "/{id}/retention-outlook",
+    summary="What a retention period of a tag would mean",
+    description=OUTLOOK + " Only a document tag or a type group (422 otherwise).",
+    response_model=RetentionOutlookOut,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def tag_retention_outlook(
+    id: UUID, body: RetentionOutlookIn, user: CurrentUser, context: Context
+) -> RetentionOutlookOut:
+    period = None if body.retention is None else period_domain(body.retention)
+    outlook = await context.retention.outlook(user, period, tag=TagId(id))
+    return RetentionOutlookOut.of(outlook)
 
 
 @document_types.put(
