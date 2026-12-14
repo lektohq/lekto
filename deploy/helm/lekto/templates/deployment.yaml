@@ -5,6 +5,14 @@
 {{- fail "Set role to all, api or worker" -}}
 {{- end -}}
 {{- $hasAPI := ne .Values.role "worker" -}}
+{{- $replicaCount := 1 -}}
+{{- $ephemeralData := and (not $hasAPI) .Values.worker.ephemeralData -}}
+{{- if not $hasAPI -}}
+{{- if not (regexMatch "^(0|[1-9][0-9]*)$" (toString .Values.worker.replicaCount)) -}}
+{{- fail "Set worker.replicaCount to a non-negative integer" -}}
+{{- end -}}
+{{- $replicaCount = .Values.worker.replicaCount -}}
+{{- end -}}
 {{- if and (not $hasAPI) (or .Values.ingress.enabled .Values.gateway.enabled) -}}
 {{- fail "A worker-only release has no HTTP endpoint; disable ingress and gateway" -}}
 {{- end -}}
@@ -72,7 +80,7 @@ metadata:
     {{- include "lekto.labels" . | nindent 4 }}
     app.kubernetes.io/component: app
 spec:
-  replicas: 1
+  replicas: {{ $replicaCount }}
   strategy:
     type: Recreate
   selector:
@@ -220,8 +228,12 @@ spec:
           {{- end }}
       volumes:
         - name: data
+          {{- if $ephemeralData }}
+          emptyDir: {}
+          {{- else }}
           persistentVolumeClaim:
             claimName: {{ default (include "lekto.fullname" .) .Values.persistence.existingClaim }}
+          {{- end }}
         {{- if $trustedCA }}
         - name: private-ca
           configMap:

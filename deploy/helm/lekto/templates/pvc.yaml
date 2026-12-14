@@ -1,4 +1,5 @@
-{{- if not .Values.persistence.existingClaim }}
+{{- $ephemeralData := and (eq .Values.role "worker") .Values.worker.ephemeralData }}
+{{- if and (not $ephemeralData) (not .Values.persistence.existingClaim) }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

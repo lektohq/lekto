@@ -2,7 +2,7 @@ apiVersion: v2
 name: lekto
 description: Self-hosted document management with OCR, full-text and semantic search, and an MCP server
 type: application
-version: 0.6.1
+version: 0.7.0
 appVersion: "0.22.0"
 kubeVersion: ">=1.19.0-0"
 home: https://lekto.dev/

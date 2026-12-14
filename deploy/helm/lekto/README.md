@@ -150,11 +150,40 @@ overrides remain available. Define any one setting through a single source.
 The [configuration reference](https://docs.lekto.dev/reference/configuration/)
 describes accepted values and dependencies between settings.
 
-Use the default `role: all` for one deployment. To run `role: api` and
-`role: worker` as separate releases, share one PostgreSQL database and one
-search endpoint, use shared file storage or S3, and reference the same Lekto
-encryption key in both releases. Put the Ingress or HTTPRoute on the API
-release.
+## Scale workers
+
+The default `role: all` runs the API and a worker in one pod. To scale
+background jobs, install one release with `role: api` and another with
+`role: worker`. The worker-only release starts three replicas by default.
+`worker.replicaCount` applies only to this role. `worker.concurrency` controls
+parallel jobs per worker pod.
+
+Both releases need the same PostgreSQL database, Lekto encryption key and
+document storage. The API runs database migrations and serves the Ingress
+or HTTPRoute. The workers wait for the API to migrate the database. When
+using Meilisearch, point both releases at the same instance and index.
+The worker release can set `meilisearch.enabled: false` and use
+`meilisearch.url` to connect to the existing search service.
+[Lekto roles and storage](https://github.com/lektohq/lekto/blob/v0.22.0/docs/start/setups.md#roles)
+
+For filesystem storage, set `persistence.existingClaim` to the same claim in
+both releases. Use a `ReadWriteMany` claim for pods on different nodes.
+With PostgreSQL and a shared S3 bucket, you can set `worker.ephemeralData: true`
+to give each worker its own temporary `/data` mount. Move any persistent
+data out of the worker volume first. Switching to temporary storage removes
+the worker data claim if Helm created it.
+
+```yaml
+role: worker
+worker:
+  replicaCount: 3
+persistence:
+  existingClaim: lekto-data-rwx
+```
+
+An existing worker release will scale to three pods when upgraded. Set
+`worker.replicaCount: 1` before upgrading if you still need time to prepare
+shared storage or capacity.
 
 ## AI models
 
@@ -201,8 +230,8 @@ after changing the embedding model. Vision can run on request, as a fallback
 for poor OCR, or as the primary model for scans.
 [Lekto model configuration](https://docs.lekto.dev/start/language-model/)
 
-The chart runs one replica per component and recreates pods on upgrades to
-avoid concurrent writes to the same volume. Back up the application volume and
+The API and bundled Meilisearch each run one replica. The chart recreates
+pods on upgrades. Back up the application volume and
 credentials before upgrades. Helm removes its claims on uninstall. Use existing
 claims to manage their lifecycle independently of the release.
 
@@ -353,6 +382,8 @@ existing Kubernetes Secret.
 | `webhooks.concurrency` | integer | `4` | Number of webhook deliveries that can run in parallel. |
 | `webhooks.privateTargets` | string | `admins` | admins, all or none. |
 | `worker.concurrency` | integer | `2` | Number of document jobs the worker can run at once. |
+| `worker.replicaCount` | integer | `3` | Replicas for worker-only releases. Set to 0 to pause them. |
+| `worker.ephemeralData` | boolean | `false` | Use a temporary data volume for worker-only pods using PostgreSQL and S3. |
 | `worker.pollInterval` | duration | `1` | Initial poll interval when no job notification arrives. |
 | `worker.shutdownTimeout` | duration | `30` | Increase s6 and pod grace periods as needed. |
 | `worker.maxChildMemory` | string | `"2GiB"` | Address space per helper process, for example 2GiB. |

@@ -300,6 +300,10 @@ webhooks:
   privateTargets: admins # admins, all or none.
 
 worker:
+  # Number of worker-only pods. Applies only when role is worker. Use 0 to pause them.
+  replicaCount: 3
+  # Use a temporary /data volume for worker-only pods backed by PostgreSQL and S3.
+  ephemeralData: false
   # Number of document jobs the worker can run at once.
   concurrency: 2
   # Initial poll interval when no job notification arrives.
