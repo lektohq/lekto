@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { newAction, newCondition, newModel } from '#lib/rules/model.ts';
 import RuleBuilder from './RuleBuilder.svelte';
-import { fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 
 const lookup = lookupOf({
@@ -203,5 +203,67 @@ describe('the trigger date in the builder', () => {
 		expect(screen.getByLabelText(m.rule_date_count()).getAttribute('aria-invalid')).not.toBe(
 			'true'
 		);
+	});
+});
+
+describe('a rule of a space in the builder', () => {
+	const house = lookupOf({
+		fields: [fieldOf({ id: 'due', name: 'Kündbar bis', key: 'kuendbar_bis', data_type: 'date' })],
+		spaces: [
+			{
+				id: 'house',
+				name: 'Haushalt',
+				members: [
+					{ user_id: 'erika', username: 'erika', display_name: 'Erika', role: 'edit', active: true }
+				]
+			}
+		],
+		users: [{ id: 'stranger', display_name: 'Fremd' }]
+	});
+
+	function spaceBuilder(place: string) {
+		const api = fakeApi({
+			'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
+			'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
+			'POST /api/v1/templates/preview': () => ({
+				used: [],
+				rendered: null,
+				missing: null,
+				error: null,
+				values: null
+			})
+		});
+		vi.stubGlobal('fetch', api);
+		const model = $state(newModel());
+		model.triggers = ['date'];
+		Object.assign(model.date, { base: 'field', fieldId: 'due' });
+		model.actions = [{ ...newAction('notify'), recipients: 'users', user_ids: [] } as never];
+		render(RuleBuilder, {
+			model,
+			lookup: house,
+			targets: [],
+			place,
+			errors: {},
+			general: null,
+			busy: false,
+			cancelHref: '/rules',
+			onsubmit: vi.fn()
+		});
+		return api;
+	}
+
+	it('lets its notification choose among the members, and looks for its own documents', () => {
+		const api = spaceBuilder('house');
+		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
+		expect(picker.textContent).toContain('Erika');
+		expect(picker.textContent).not.toContain('Fremd');
+		expect(calls(api).some((call) => call.includes('space_id=house'))).toBe(true);
+	});
+
+	it('lets the notification of a global rule choose among everyone', () => {
+		const api = spaceBuilder('global');
+		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
+		expect(picker.textContent).toContain('Fremd');
+		expect(calls(api).some((call) => call.includes('space_id'))).toBe(false);
 	});
 });
