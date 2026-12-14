@@ -229,7 +229,7 @@ or none, and register `<LEKTO_PUBLIC_URL>/api/v1/auth/oidc/callback` as redirect
 | --- | --- | --- | --- | --- |
 | `LEKTO_WEBHOOK_MAX_PER_USER` | API | `20` | 1–1,000 | Webhooks a user may have |
 | `LEKTO_WEBHOOK_SECRET_GRACE` | API | `P1D` | duration | How long the old secret still signs after renewing; the cleanup drops it afterwards |
-| `LEKTO_WEBHOOK_TIMEOUT` | Worker | `10` | duration, 1–120 s | Time per delivery attempt |
+| `LEKTO_WEBHOOK_TIMEOUT` | both | `10` | duration, 1–120 s | Time per delivery attempt (worker: the deliveries; API: the test send) |
 | `LEKTO_WEBHOOK_MAX_ATTEMPTS` | Worker | `10` | 1–50 | Attempts per delivery |
 | `LEKTO_WEBHOOK_RETRY_DELAY` | Worker | `30` | duration | Before the second attempt, doubling after, at most an hour |
 | `LEKTO_WEBHOOK_DISABLE_AFTER` | Worker | `20` | 1–10,000 | Deliveries given up in a row until a webhook is switched off |
@@ -257,7 +257,7 @@ Background jobs, the delivery of events and the cleanup.
 | `LEKTO_EVENT_POLL_INTERVAL` | both | `1` | duration | How often the outbox is dispatched while no signal comes |
 | `LEKTO_EVENT_MAX_ATTEMPTS` | both | `10` | 1–100 | Delivery attempts of an event per subscriber |
 | `LEKTO_CLEANUP_INTERVAL` | Worker | `3600` | duration | Time between cleanups |
-| `LEKTO_CLEANUP_RETENTION` | Worker | `P7D` | duration | Age from which finished jobs, delivered events and webhook log rows are removed |
+| `LEKTO_CLEANUP_RETENTION` | both | `P7D` | duration | Age from which finished jobs, delivered events and webhook log rows are removed (worker: the cleanup; API: the "kept since" in the summaries of jobs and of webhook deliveries) |
 | `LEKTO_TRASH_DAYS` | both | `30` | 0–3,650 | Days a deleted document lies in the [trash](../use/trash.md) before the cleanup deletes it for good; `0`: two hours |
 
 ## OCR and mail

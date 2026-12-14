@@ -1,7 +1,9 @@
 """`GET /configuration`: the settings of the API beside the worker's, for admins."""
 
 from dataclasses import replace
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
+
+import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.composition.configuration import configuration_view
@@ -85,6 +87,31 @@ async def test_a_worker_that_runs_the_rules_by_date_at_another_time_differs(api:
         "07:00:00",
         "05:00:00",
     )
+    assert row["differs"]
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "shown", "own"),
+    [
+        ("cleanup_retention", timedelta(days=3), "P3D", "P7D"),
+        ("webhook_timeout", timedelta(seconds=30), "PT30S", "PT10S"),
+    ],
+)
+async def test_a_worker_with_another_value_of_a_setting_both_read_differs(
+    api: Api, name: str, value: timedelta, shown: str, own: str
+) -> None:
+    """The API reads them for the summaries of jobs and deliveries and for the test send of a
+    webhook; the worker for the cleanup and the deliveries."""
+    admin = await api.admin()
+    worker = configuration_view(builders.settings_of(**{name: value}))
+    async with api.container.unit_of_work() as uow:
+        await uow.instance.record_worker_configuration(replace(worker, recorded_at=NOW))
+        await uow.commit()
+
+    body = (await api.client.get(URL, headers=auth(admin))).json()
+
+    (row,) = [row for row in body["settings"] if row["name"] == name]
+    assert (row["role"], row["api"]["value"], row["worker"]["value"]) == ("both", own, shown)
     assert row["differs"]
 
 

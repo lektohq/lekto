@@ -76,7 +76,7 @@ API_ONLY = frozenset({
 WORKER_ONLY = frozenset({
     "classifier_contact_threshold", "classifier_document_type_threshold",
     "classifier_space_threshold", "classifier_tag_threshold", "classifier_topic_threshold",
-    "cleanup_interval", "cleanup_retention", "embedding_document_prefix", "llm_api_key",
+    "cleanup_interval", "embedding_document_prefix", "llm_api_key",
     "llm_base_url", "llm_max_tags", "llm_max_text", "llm_model", "llm_page_images",
     "llm_response_format", "llm_seed", "llm_temperature", "llm_timeout", "mail_render_timeout",
     "master_data_contact_match_threshold", "master_data_contact_suggest_threshold",
@@ -85,7 +85,7 @@ WORKER_ONLY = frozenset({
     "pipeline_max_attempts", "pipeline_retry_delay", "search_chunk_size", "search_max_chunks",
     "search_max_text", "search_rebuild_timeout", "search_reconcile_interval", "vision_api_key",
     "vision_timeout", "webhook_concurrency", "webhook_disable_after", "webhook_max_attempts",
-    "webhook_retry_delay", "webhook_timeout", "worker_concurrency", "worker_max_child_memory",
+    "webhook_retry_delay", "worker_concurrency", "worker_max_child_memory",
     "worker_poll_interval", "worker_shutdown_timeout",
 })  # fmt: skip
 
