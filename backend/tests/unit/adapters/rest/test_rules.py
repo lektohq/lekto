@@ -1,7 +1,7 @@
 """`/rules`: managing rules over the API."""
 
 import json
-from datetime import time
+from datetime import UTC, datetime, time
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -879,6 +879,36 @@ async def test_a_rule_by_date_names_its_date_and_holds_its_field(api: Api) -> No
     gone = await api.client.delete(f"{PREFIX}/fields/{notice['id']}", headers=auth(admin))
     assert gone.status_code == 409
     assert gone.json()["reason"]["code"] == "field_used_by_rules"
+
+
+async def test_the_preview_counts_the_day_a_document_came_in_in_the_zone_of_tz() -> None:
+    """A document that came in just before midnight UTC came in the next day in Berlin."""
+    settings = builders.settings_of()
+    settings._time_zone = "Europe/Berlin"
+    async with api_with(settings=settings) as api:
+        api.clock.set(datetime(2026, 12, 14, 23, 10, tzinfo=UTC))
+        owner = await api.user()
+        o = auth(owner)
+        id = await upload(api, o)
+        rule = await post(
+            api,
+            "/rules",
+            {
+                "name": "Added",
+                "triggers": ["date"],
+                "date": {"base": "added"},
+                "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+                "actions": [{"type": "set_title", "template": "Came in {{ trigger.day }}"}],
+            },
+            o,
+        )
+        response = await api.client.post(
+            f"{PREFIX}/rules/{rule['id']}/apply/preview", json={}, headers=o
+        )
+        assert response.status_code == 200, response.text
+        (item,) = response.json()["items"]
+        assert item["document_id"] == id
+        assert item["reached"] == "2026-12-15"
 
 
 async def test_a_rule_notifies_the_members_of_its_space_by_name(api: Api) -> None:

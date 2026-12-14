@@ -5,8 +5,8 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`.""
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import replace
-from datetime import timedelta
+from dataclasses import fields, replace
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -17,6 +17,8 @@ from lekto.adapters.outbound.memory.clock import ManualClock
 from lekto.adapters.outbound.memory.unit_of_work import MemoryJobQueue
 from lekto.composition.container import Container, Services, build_memory_container
 from lekto.composition.container import build_services as build_all_services
+from lekto.composition.worker import build_worker
+from lekto.core.domain.date_trigger import DateRun
 from lekto.core.domain.documents import Document
 from lekto.core.domain.events import DocumentReceived, DomainEvent, LaneChanged
 from lekto.core.domain.ids import JobId
@@ -28,6 +30,7 @@ from lekto.core.services._jobs import NODE_JOB
 from lekto.core.services.indexing import SUBSCRIBER
 from lekto.core.services.maintenance import CLEANUP_JOB
 from lekto.core.services.objects import REMOVE_FILES_JOB
+from lekto.core.services.rules.dates import DATES_JOB
 from tests import builders
 from tests.api import until
 from tests.builders import DEFAULT_SETTINGS, SAMPLES, incoming
@@ -95,6 +98,16 @@ def build_services(container: Container) -> Services:
     services = build_all_services(container)
     builders.skip_classification(services.pipeline)
     return services
+
+
+def scheduling(name: str, schedule: Callable[[], Awaitable[None]], seen: list[str]) -> Any:
+    """`schedule` of the service `name`, noting that it was called."""
+
+    async def schedule_noted() -> None:
+        seen.append(name)
+        await schedule()
+
+    return schedule_noted
 
 
 def with_ocr(services: Services, executor: Slow) -> Services:
@@ -228,6 +241,67 @@ async def test_the_cleanup_is_scheduled_at_start() -> None:
         await until(next_job, what="a job is queued")
     job = await next_job()
     assert job is not None and job.kind == CLEANUP_JOB
+
+
+async def test_the_worker_the_composition_builds_runs_the_dates_every_day() -> None:
+    """Queued at the start for the next 07:00 in the zone of `TZ`, run when it is due, and
+    queued again for the next morning."""
+    settings = builders.settings_of(worker_poll_interval=FAST, event_poll_interval=FAST)
+    settings._time_zone = "Europe/Berlin"
+    clock = ManualClock(datetime(2026, 12, 14, 12, 0, tzinfo=UTC))
+    container = build_memory_container(clock)
+    services = build_all_services(container, settings)
+    service = build_worker(container, settings, services)
+    morning = datetime(2026, 12, 15, 6, 0, tzinfo=UTC)  # 07:00 in Berlin
+
+    async def queued() -> list[Job]:
+        return await builders.queued_jobs(container.unit_of_work, DATES_JOB, now=clock.now())
+
+    async def last_run() -> DateRun | None:
+        async with container.unit_of_work() as uow:
+            return await uow.instance.date_run()
+
+    async with running(service):
+        await until(queued, what="the run of the dates is queued")
+        [job] = await queued()
+        assert job.run_at == morning
+        assert await last_run() is None
+        async with container.unit_of_work() as uow:  # the morning comes
+            await uow.jobs.hasten(DATES_JOB, run_at=clock.now())
+            await uow.commit()
+        await until(last_run, what="the run of the dates ran")
+    assert await last_run() == DateRun(date(2026, 12, 14), clock.now())
+    [next_job] = await queued()
+    assert next_job.run_at == morning
+
+
+async def test_the_worker_the_composition_builds_runs_every_kind_of_job_its_services_have(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each kind of job a service lists is run by a worker loop, and each service that queues a
+    first job does at the start."""
+    container = build_memory_container()
+    settings = builders.settings_of()
+    services = build_all_services(container, settings)
+    held = {
+        field.name: getattr(services, field.name)
+        for field in fields(services)
+        if getattr(services, field.name) is not None
+    }
+    running_jobs = {name: held[name] for name in held if hasattr(held[name], "job_kinds")}
+    queuing = {name: held[name] for name in held if hasattr(held[name], "schedule")}
+    scheduled: list[str] = []
+    for name, owner in queuing.items():
+        monkeypatch.setattr(owner, "schedule", scheduling(name, owner.schedule, scheduled))
+    service = build_worker(container, settings, services)
+
+    async with running(service):
+        pass
+
+    runs = {*service._job_kinds(), *services.webhook_delivery.job_kinds}
+    for name, owner in running_jobs.items():
+        assert set(owner.job_kinds) <= runs, name
+    assert sorted(scheduled) == sorted(queuing)
 
 
 async def test_stop_lets_running_jobs_finish() -> None:
