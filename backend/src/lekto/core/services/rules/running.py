@@ -98,7 +98,7 @@ from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import may_reach, space_label
-from lekto.core.services._push_queue import queue_push
+from lekto.core.services._push_queue import RULE_PARAM, queue_push
 from lekto.core.services._tags import tag_tree
 from lekto.core.services.inbox import MODEL_NODES, arrived, field_checks, latest_entries
 from lekto.core.services.objects import load_codes, load_text
@@ -783,8 +783,12 @@ STEPS_REPORTED = "steps_reported"
 """Key of the answers that did not come after a person decided, only reported."""
 NOTICES = "notices"
 """Key of the notifications of a rule run, in its log entry's output (`Notice`); once they went,
-each with whom it went to (`to`) and whom it could not (`skipped`: may not read the document,
-gone or switched off), by id."""
+each with whom it went to (`NOTICE_TO`) and whom it could not (`NOTICE_SKIPPED`: may not read
+the document, gone or switched off), by id."""
+NOTICE_TO = "to"
+"""Key of the persons a notification went to, in `NOTICES`."""
+NOTICE_SKIPPED = "skipped"
+"""Key of the persons a notification could not go to, in `NOTICES`."""
 SENDS_REFUSED = "sends_refused"
 """Key of the requests it could not send, with why, in its log entry's output."""
 CHANGES_UNFIT = "changes_unfit"
@@ -887,12 +891,12 @@ async def notify(
             await uow.push_preferences.save(preferences)
             to.append(id)
         rule = str(notice.rule_id)
-        await queue_push(uow, now, to, PushKind.RULE, {"rule_id": rule}, about=rule)
+        await queue_push(uow, now, to, PushKind.RULE, {RULE_PARAM: rule}, about=rule)
         told.append(
             {
                 **notice.to_json(),
-                "to": [str(user) for user in to],
-                "skipped": [str(user) for user in skipped],
+                NOTICE_TO: [str(user) for user in to],
+                NOTICE_SKIPPED: [str(user) for user in skipped],
             }
         )
     return {NOTICES: told} if told else {}

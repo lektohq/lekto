@@ -51,7 +51,7 @@ from lekto.core.ports.push import PushOutcome, PushResult, PushSender
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import may_reach
 from lekto.core.services._jobs import STORE_ATTEMPTS, JobRunner, retrying
-from lekto.core.services._push_queue import PUSH_JOB, payload_push, queue_push
+from lekto.core.services._push_queue import PUSH_JOB, RULE_PARAM, payload_push, queue_push
 from lekto.core.services.inbox import InboxService, in_inbox
 
 log = logging.getLogger(__name__)
@@ -213,7 +213,7 @@ class PushService:
         self, uow: UnitOfWork, preferences: PushPreferences, params: JsonObject
     ) -> None:
         """Drop the notifications of the rule `params` name that are kept for the person."""
-        rule = as_uuid(params.get("rule_id"))
+        rule = as_uuid(params.get(RULE_PARAM))
         if rule is not None and preferences.take_notices(RuleId(rule)):
             await uow.push_preferences.save(preferences)
             await uow.commit()
@@ -228,7 +228,7 @@ class PushService:
         if none is left. The count adds the notifications that gave way to `NOTICES_LIMIT`
         (`more`): those are numbers only and not read again; one document left among them is
         counted, not told."""
-        rule = as_uuid(params.get("rule_id"))
+        rule = as_uuid(params.get(RULE_PARAM))
         if rule is None:
             return None
         notices = preferences.take_notices(RuleId(rule))

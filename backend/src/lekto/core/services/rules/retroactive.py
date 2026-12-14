@@ -89,7 +89,7 @@ from lekto.core.services._tags import tag_tree
 from lekto.core.services.objects import load_layout, load_text
 from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ArrivalStep, ChangeRules
-from lekto.core.services.rules.dates import DATES, date_reached, trigger_values
+from lekto.core.services.rules.dates import DATES, date_reached, dates_entry, trigger_values
 from lekto.core.services.rules.management import visible_rule
 from lekto.core.services.rules.prefilter import prefilter
 from lekto.core.services.rules.running import (
@@ -671,9 +671,7 @@ class RuleApplicationService:
             input["application_id"] = str(application)
         if day is not None:
             base, reached = day
-            input[DATES] = [
-                {"rule_id": str(rule.id), "day": base.isoformat(), "reached": reached.isoformat()}
-            ]
+            input[DATES] = [dates_entry(rule.id, base, reached)]
             await uow.rules.mark_dates([DateMark(rule.id, document.id, reached)])
         await uow.processing_log.append(
             entry_beside(

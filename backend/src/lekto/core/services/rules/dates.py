@@ -47,6 +47,7 @@ from lekto.core.domain.date_trigger import (
     DateMark,
     DateRun,
     DateTrigger,
+    base_name,
     day_start,
     next_run,
 )
@@ -54,7 +55,7 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.events import DateReached
 from lekto.core.domain.fields import FieldDefinition, FieldType
-from lekto.core.domain.ids import DocumentId, FieldId
+from lekto.core.domain.ids import DocumentId, FieldId, RuleId
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.pipeline import (
@@ -100,7 +101,12 @@ RETRY = timedelta(minutes=15)
 """Wait before a run that failed is tried again."""
 DATES = "dates"
 """Key of the days of a run in the input of its log entry: per rule, the base date and the day
-reached."""
+reached (`dates_entry`)."""
+
+
+def dates_entry(rule: RuleId, base: date, reached: date) -> JsonValue:
+    """The entry of a rule in the `DATES` of a log entry's input."""
+    return {"rule_id": str(rule), "day": base.isoformat(), "reached": reached.isoformat()}
 
 
 @dataclass(frozen=True)
@@ -387,14 +393,7 @@ class DateRules:
                 input={
                     TRIGGER: Trigger.DATE.value,
                     "rules": checked_rules(rules),
-                    DATES: [
-                        {
-                            "rule_id": str(item.rule.id),
-                            "day": item.base.isoformat(),
-                            "reached": item.reached.isoformat(),
-                        }
-                        for item in items
-                    ],
+                    DATES: [dates_entry(item.rule.id, item.base, item.reached) for item in items],
                 },
                 output=output,
                 version=self._version,
@@ -469,13 +468,14 @@ class DateRules:
         first = today if previous is None else previous.day
         if first > today:
             return []
-        sources: list[tuple[str, DateSource]] = [("document_date", DateSource())]
+        sources: list[tuple[str, DateSource]] = [(base_name(DateBase.DOCUMENT_DATE), DateSource())]
         for field in sorted(definitions.values(), key=lambda item: item.key):
             if field.data_type is FieldType.DATE:
-                sources.append((f"field.{field.key}", DateSource(field.id)))
+                sources.append((base_name(DateBase.FIELD, field.key), DateSource(field.id)))
             elif field.data_type is FieldType.PERIOD:
-                sources.append((f"field.{field.key}.start", DateSource(field.id)))
-                sources.append((f"field.{field.key}.end", DateSource(field.id, end=True)))
+                for bound in Bound:
+                    name = base_name(DateBase.FIELD, field.key, bound)
+                    sources.append((name, DateSource(field.id, end=bound is Bound.END)))
         sent = await uow.date_event_marks.within(first, today)
         marks: list[DateEventMark] = []
         events: list[DateReached] = []

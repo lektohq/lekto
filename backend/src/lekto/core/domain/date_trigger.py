@@ -40,6 +40,16 @@ class Bound(StrEnum):
     END = "end"
 
 
+def base_name(base: DateBase, key: str | None = None, bound: Bound | None = None) -> str:
+    """A base date by name, as the event `document.date_reached` names the date: `document_date`
+    and `added`, a date field `field.<key>`, a period field's start or end `field.<key>.start`
+    or `.end`."""
+    if base is not DateBase.FIELD:
+        return base.value
+    name = f"{base.value}.{key}"
+    return name if bound is None else f"{name}.{bound.value}"
+
+
 _LABELS = {
     "de": {
         DateBase.DOCUMENT_DATE: "Dokumentdatum",

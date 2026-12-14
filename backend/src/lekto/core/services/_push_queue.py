@@ -16,6 +16,9 @@ PUSH_JOB = "push.send"
 PUSH_DELAY = timedelta(seconds=60)
 """The quiet before a notification: what comes meanwhile goes into the same one."""
 
+RULE_PARAM = "rule_id"
+"""Key of the rule in the params of the notification of a rule (`PushKind.RULE`)."""
+
 
 def push_payload(user: UserId, kind: PushKind, params: JsonObject | None) -> JsonObject:
     """The payload of a `PUSH_JOB`: whom, of what, with which values."""
