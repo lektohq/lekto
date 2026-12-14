@@ -3,7 +3,9 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
+import { ApiError } from '#lib/api/problem.ts';
+import { saveErrors } from '#lib/rules/errors.ts';
+import { fakeApi, problemOf, recording, type Sent } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -297,11 +299,14 @@ describe('notifying', () => {
 		} as ActionNode);
 		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
 		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
-		expect(picker.textContent).toContain('Gone');
+		expect(picker.textContent).toContain(m.user_deactivated_name({ name: 'Gone' }));
 		expect(picker.textContent).toContain(m.user_deleted_name({ name: 'Erased' }));
 		expect(picker.textContent).not.toContain(m.rule_unknown());
 		const user = userEvent.setup();
-		for (const name of ['Gone', m.user_deleted_name({ name: 'Erased' })]) {
+		for (const name of [
+			m.user_deactivated_name({ name: 'Gone' }),
+			m.user_deleted_name({ name: 'Erased' })
+		]) {
 			await user.click(screen.getByRole('button', { name: m.rule_remove_value({ name }) }));
 		}
 		expect(action).toMatchObject({ user_ids: ['erika'] });
@@ -319,7 +324,7 @@ describe('notifying', () => {
 		} as ActionNode);
 		render(ActionRow, { action, lookup: house, targets, onremove: vi.fn() });
 		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
-		expect(picker.textContent).toContain('Gone');
+		expect(picker.textContent).toContain(m.user_deactivated_name({ name: 'Gone' }));
 		expect(picker.textContent).not.toContain(m.rule_unknown());
 	});
 
@@ -369,6 +374,95 @@ describe('notifying', () => {
 
 		it('marks the list, not the title, when no person is chosen', async () => {
 			const marked = await wrong({ recipients: 'users', user_ids: [] } as never);
+			expect(marked.persons).toBe(true);
+			expect(marked.title).not.toBe('true');
+		});
+
+		it('marks the title, not the list, for a person chosen before who is not offered any more', async () => {
+			const marked = await wrong({ recipients: 'users', user_ids: ['gone'] } as never);
+			expect(marked.title).toBe('true');
+			expect(marked.persons).toBe(false);
+		});
+	});
+
+	describe('a save refused for a person who is not there any more', () => {
+		const GONE = '01999d5e-0020-7c1e-b6a3-2f4d5e6f7a8b';
+		const ERASED = '01999d5e-0021-7c1e-b6a3-2f4d5e6f7a8b';
+		const GHOST = '01999d5e-0022-7c1e-b6a3-2f4d5e6f7a8b';
+		const people = lookupOf({
+			spaces: [
+				{
+					id: 'house',
+					name: 'Haushalt',
+					members: [member('erika', 'Erika', 'edit'), member(GONE, 'Gone', 'edit', false)]
+				}
+			],
+			users: [
+				{ id: 'erika', display_name: 'Erika' },
+				{ id: GONE, display_name: 'Gone', active: false },
+				{ id: ERASED, display_name: 'Erased', active: false, deleted_at: '2026-12-01T00:00:00Z' }
+			]
+		});
+
+		/** What the API answers on save (a 404 for the person), placed as the rule editor places
+		 * it, shown on the row. */
+		const refused = async (changes: Partial<ActionNode>, id: string) => {
+			serve();
+			const model = $state(newModel());
+			model.name = 'Frist';
+			model.actions = [{ ...newAction('notify'), title: 'Frist', ...changes } as ActionNode];
+			const action = model.actions[0];
+			const problem = new ApiError(
+				404,
+				problemOf(404, {
+					detail: `user ${id} not found`,
+					code: 'not_found',
+					params: { kind: 'user', id }
+				}),
+				null
+			);
+			const error = saveErrors(problem, model).byKey[action.key];
+			expect(error).toBe(m.rule_error_missing());
+			render(ActionRow, {
+				action,
+				lookup: people,
+				targets,
+				spaceId: 'house',
+				model,
+				error,
+				onremove: vi.fn()
+			});
+			return {
+				title: (await screen.findByLabelText(m.rule_notify_title())).getAttribute('aria-invalid'),
+				persons: screen
+					.queryByRole('group', { name: m.rule_notify_users() })
+					?.className.includes('border-destructive')
+			};
+		};
+
+		it('marks the persons, not the title, for one deactivated since', async () => {
+			const marked = await refused(
+				{ recipients: 'users', user_ids: ['erika', GONE] } as never,
+				GONE
+			);
+			expect(screen.getByRole('group', { name: m.rule_notify_users() }).textContent).toContain(
+				m.user_deactivated_name({ name: `Gone (${GONE})` })
+			);
+			expect(marked.persons).toBe(true);
+			expect(marked.title).not.toBe('true');
+		});
+
+		it('marks the persons, not the title, for one deleted since', async () => {
+			const marked = await refused({ recipients: 'users', user_ids: [ERASED] } as never, ERASED);
+			expect(marked.persons).toBe(true);
+			expect(marked.title).not.toBe('true');
+		});
+
+		it('marks the persons for one no list of the editor knows', async () => {
+			const marked = await refused(
+				{ recipients: 'users', user_ids: ['erika', GHOST] } as never,
+				GHOST
+			);
 			expect(marked.persons).toBe(true);
 			expect(marked.title).not.toBe('true');
 		});

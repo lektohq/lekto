@@ -75,6 +75,9 @@
 	} = $props();
 
 	const invalid = $derived(Boolean(error));
+	// The API refusing a person of a notification (deleted or deactivated since, or not visible)
+	// is the one problem of the persons it has not found itself.
+	const personRefused = $derived(error === m.rule_error_missing());
 	const date = $derived(model?.triggers.includes('date') ? model.date : null);
 	const label = $derived(ACTION_LABELS[action.type]());
 
@@ -316,7 +319,7 @@
 						label={m.rule_notify_users()}
 						options={[...people, ...chosenBefore]}
 						selected={action.user_ids}
-						invalid={invalid && action.user_ids.length === 0}
+						invalid={invalid && (action.user_ids.length === 0 || personRefused)}
 						max={LIMITS.notifyUsers}
 						full={m.rule_notify_full({ max: formatNumber(LIMITS.notifyUsers) })}
 						onchange={(next) => {
@@ -349,7 +352,8 @@
 			<TemplateInput
 				id="notify-title-{action.key}"
 				label={m.rule_notify_title()}
-				invalid={invalid && (action.recipients === 'editors' || action.user_ids.length > 0)}
+				invalid={invalid &&
+					(action.recipients === 'editors' || (action.user_ids.length > 0 && !personRefused))}
 				fields={lookup.fields}
 				{steps}
 				{date}

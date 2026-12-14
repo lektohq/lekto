@@ -137,7 +137,12 @@ export function userName(users: readonly UserName[], id: string | null | undefin
 }
 
 /** Who a user is, as `userLabel` and `userChoice` name them. */
-type Named = { username: string; display_name?: string | null; deleted_at?: string | null };
+type Named = {
+	username: string;
+	display_name?: string | null;
+	deleted_at?: string | null;
+	active?: boolean;
+};
 
 /** How a user is shown: their display name, else their username; a deleted user's with
  * "(gelöscht)" after it, where the history names them. */
@@ -147,13 +152,14 @@ export function userLabel(user: Named): string {
 
 /** How a user is offered for a choice (a member, a hand-over, whose number): the display name
  * with the username beside it where they differ ("Jane Doe (erika)"). A choice offers active
- * users; a deleted one stands there only as the choice made before ("(gelöscht)" after it). */
+ * users; a deleted or deactivated one stands there only as the choice made before, with
+ * "(gelöscht)" or "(deaktiviert)" after it. */
 export function userChoice(user: Named): string {
 	const shown = user.display_name ?? user.username;
-	return deletedMark(
-		user,
-		shown.toLowerCase() === user.username.toLowerCase() ? shown : `${shown} (${user.username})`
-	);
+	const name =
+		shown.toLowerCase() === user.username.toLowerCase() ? shown : `${shown} (${user.username})`;
+	if (user.deleted_at) return m.user_deleted_name({ name });
+	return user.active === false ? m.user_deactivated_name({ name }) : name;
 }
 
 function deletedMark(user: Named, name: string): string {

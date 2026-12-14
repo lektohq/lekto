@@ -2223,7 +2223,8 @@ has the user, and a `name` the API sends for a user follows the same rule (`User
 choice among users adds the username where it differs (`userChoice`: "Jane Doe (erika)"). A
 deleted user keeps their name where the history names them, with "(gelöscht)" after it
 (`userLabel`, `userChoice`). A choice offers the active users only; a deactivated or deleted
-user stands there only as the choice made before.
+user stands there only as the choice made before, with "(deaktiviert)" or "(gelöscht)" after the
+name (`userChoice`).
 
 A decision a person made through an API token (a script, an assistant over MCP) names the token
 after them, as it was named then: "John über Token „Claude“", "Bestätigt von Dir über Token

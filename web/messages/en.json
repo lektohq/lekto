@@ -1451,6 +1451,7 @@
 	"user_delete_choose_user": "Choose a user",
 	"user_deleted": "User deleted.",
 	"user_deleted_name": "{name} (deleted)",
+	"user_deactivated_name": "{name} (deactivated)",
 	"user_deleted_badge": "Deleted",
 	"user_deleted_on": "Deleted on {date}",
 	"users_deleted_count": "Deleted · {count}",
