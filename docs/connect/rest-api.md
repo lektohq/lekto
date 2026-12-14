@@ -70,7 +70,9 @@ lack a kind too.
   8,000 characters: conditions that would need more are refused (`conditions_too_long`).
 - `in_inbox` keeps only the documents that stand open in your inbox, or those that do not; the
   list, its count, sums and facets, the search, the stream and an action on many take it. A
-  lens keeps it too, as a condition of another lens as well.
+  lens keeps it too, as a condition of another lens as well. A green document a rule asked a
+  review of counts as open until a person confirms it; its `reviews` name each rule and since
+  when, for the editors of its space.
 
 ## Uploads
 
