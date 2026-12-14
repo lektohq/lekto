@@ -1951,7 +1951,7 @@
 	"rule_notify_title": "Titel",
 	"rule_notify_text": "Text",
 	"rule_notify_hint": "Lekto schickt sie nur an wen das Dokument dann lesen darf. Erreichen mehrere Dokumente in einer Minute die Regel, kommt eine Nachricht mit ihrer Zahl. Abschalten kann sie jeder in den Einstellungen.",
-	"rule_review_hint": "Beim Eingang wartet das Dokument gelb wie bisher. Nach einer Änderung, an einem Datum oder beim Anwenden bleibt es grün; es steht bei den Bearbeitern im Posteingang unter Prüfen, bis jemand bestätigt.",
+	"rule_review_hint": "Beim Eingang wartet das Dokument gelb. Nach einer Änderung, an einem Datum oder beim Anwenden bleibt es grün und Leser sehen es weiter; es steht bei den Bearbeitern im Posteingang unter Prüfen, bis jemand bestätigt.",
 	"rule_send_webhook_hint": "Beim Eingang, sobald das Dokument abgelegt ist (ein gelbes nach dem Bestätigen), bei einer Änderung, sobald sie gespeichert ist. Der Besitzer des Webhooks muss das Dokument lesen dürfen.",
 	"rule_action_ask_webhook": "Webhook fragen",
 	"rule_action_condition": "Bedingung",

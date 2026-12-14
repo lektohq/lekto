@@ -81,9 +81,9 @@ also lists each time Lekto computed [template fields](../reference/templates.md#
 the values, why one is empty, and why it computed them. The step **Rules** also lists each time
 rules acted outside processing: after a change, who made it; on a date, the date each rule
 reached; and whom a rule's notification went to or skipped because they may not read the
-document. The tab
-**Properties** shows the files: the **Original**, the **Archive**, every version with its pages,
-and the **Metadata of the file**.
+document. A notification on arrival waits for the filing: **Rules** says so, and the step
+**Filing** names whom it went to or skipped. The tab **Properties** shows the files: the
+**Original**, the **Archive**, every version with its pages, and the **Metadata of the file**.
 
 ## Deleting
 

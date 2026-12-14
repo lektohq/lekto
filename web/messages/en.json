@@ -1951,7 +1951,7 @@
 	"rule_notify_title": "Title",
 	"rule_notify_text": "Text",
 	"rule_notify_hint": "Lekto sends it only to those who may read the document then. Several documents reaching the rule within a minute make one notification with their number. Everyone can switch these off in their settings.",
-	"rule_review_hint": "On arrival the document waits in yellow, as before. After a change, on a date or when applied it stays green and readers keep seeing it; it waits for its editors in the inbox under Review until someone confirms.",
+	"rule_review_hint": "On arrival the document waits in yellow. After a change, on a date or when applied it stays green and readers keep seeing it; it waits for its editors in the inbox under Review until someone confirms.",
 	"rule_send_webhook_hint": "On arrival once the document is filed (a yellow one after it was confirmed), after a change once it is stored. The webhook's owner must be able to read the document.",
 	"rule_action_ask_webhook": "Ask a webhook",
 	"rule_action_condition": "Condition",
