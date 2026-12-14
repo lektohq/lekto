@@ -1081,6 +1081,28 @@ async def test_the_editor_learns_the_document_a_trigger_date_reaches_next() -> N
         assert (await api.client.post(url, json=text, headers=o)).status_code == 422
 
 
+async def test_the_preview_names_the_base_of_a_rule_by_date_in_the_language_of_the_settings() -> (
+    None
+):
+    body = {"template": "{{ trigger.date }}", "date": {"base": "document_date"}}
+    for locale, named in (("de", "Dokumentdatum"), ("en_US", "Document date")):
+        async with api_with(settings=builders.settings_of(locale_code=locale)) as api:
+            owner = await api.user()
+            o = auth(owner)
+            id = await upload(api, o)
+            changed = await api.client.patch(
+                f"{PREFIX}/documents/{id}", json={"document_date": "2027-01-20"}, headers=o
+            )
+            assert changed.status_code == 200, changed.text
+
+            answer = await api.client.post(
+                f"{PREFIX}/templates/preview", json={**body, "document_id": id}, headers=o
+            )
+
+            assert answer.status_code == 200, answer.text
+            assert answer.json()["rendered"] == named
+
+
 async def test_the_template_of_a_rule_by_date_is_previewed_with_the_day_it_reaches(
     api: Api,
 ) -> None:

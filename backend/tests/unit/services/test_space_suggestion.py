@@ -47,7 +47,7 @@ from tests.unit.services.classification_support import (
     seed,
     signal_step,
 )
-from tests.unit.services.rules_support import FakeMatcher, files_into
+from tests.unit.services.rules_support import ZONE, FakeMatcher, files_into
 from tests.unit.services.support import World
 
 
@@ -306,7 +306,9 @@ async def test_sure_it_stays_does_not_hold_back_a_rule_that_files_it(world: Worl
     value, so a trusted rule files it into Haushalt as it would without an answer."""
     await seed(world)
     john, _, shared = await household(world)
-    rules = RuleService(world.uow, world.clock, builders.TEMPLATES, FakeMatcher())
+    rules = RuleService(
+        world.uow, world.clock, builders.TEMPLATES, FakeMatcher(), zone=ZONE, language="en"
+    )
     await rules.create(Actor(john.id), RuleScope.SPACE, files_into(shared))
     document = await arrive(world, john, proposal(space="s1"))
     assert document.space_id == shared.id
@@ -318,7 +320,9 @@ async def test_rules_that_file_it_into_the_suggested_space_settle_the_suggestion
 ) -> None:
     await seed(world)
     john, _, shared = await household(world)
-    rules = RuleService(world.uow, world.clock, builders.TEMPLATES, FakeMatcher())
+    rules = RuleService(
+        world.uow, world.clock, builders.TEMPLATES, FakeMatcher(), zone=ZONE, language="en"
+    )
     await rules.create(Actor(john.id), RuleScope.SPACE, files_into(shared))
     document = await arrive(world, john, proposal(space="s2"))
     assert document.space_id == shared.id

@@ -43,7 +43,7 @@ from lekto.core.services.folder_intake import SCAN_JOB, FolderIntakeService
 from lekto.core.services.rules.management import RuleService
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests.builders import TEMPLATES, drain
-from tests.unit.services.rules_support import FakeMatcher, add_tags, all_of, definition
+from tests.unit.services.rules_support import ZONE, FakeMatcher, add_tags, all_of, definition
 from tests.unit.services.support import World
 
 INBOX = PurePosixPath("/inbox")
@@ -486,7 +486,7 @@ async def test_a_document_rule_looks_at_the_folder_a_document_came_from(world: W
     late = await world.master_data.create_tag(Actor(admin.id), "Archiv")
     matcher = FakeMatcher()
     matcher.slow.add(path_regex("archiv/**"))
-    rules = RuleService(world.uow, world.clock, TEMPLATES, matcher)
+    rules = RuleService(world.uow, world.clock, TEMPLATES, matcher, zone=ZONE, language="en")
     for name, pattern, tagged in (("Post", "**/post", tag), ("Archiv", "archiv/**", late)):
         await rules.create(
             Actor(admin.id),

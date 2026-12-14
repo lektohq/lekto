@@ -110,8 +110,6 @@ from lekto.core.services._templates import document_values, event_values, webhoo
 from lekto.core.services.objects import load_codes
 from lekto.core.services.rules.date_sample import DateSample, date_sample
 
-NO_ZONE = ZoneInfo("UTC")
-"""The time zone where `TZ` names none."""
 MAX_SPACE_RULES = 200
 """Rules a space (personal or shared) holds at most
 (`.knowledge/closed/rules-per-user-limit.md`). Global rules have no bound."""
@@ -150,8 +148,8 @@ class RuleService:
         *,
         links: Links | None = None,
         store: ObjectStore | None = None,
-        zone: ZoneInfo = NO_ZONE,
-        language: str = "en",
+        zone: ZoneInfo,
+        language: str,
     ) -> None:
         """`links` (`LEKTO_PUBLIC_URL`): the link to a document a webhook's template sees;
         `store`: where the codes on its pages are (`facts.girocode` in a preview); `zone`

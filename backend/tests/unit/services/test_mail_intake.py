@@ -69,7 +69,7 @@ from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests import mails
 from tests.builders import TEMPLATES, drain, incoming
 from tests.mails import LOGIN
-from tests.unit.services.rules_support import add_tags, all_of, definition
+from tests.unit.services.rules_support import ZONE, add_tags, all_of, definition
 from tests.unit.services.support import World
 
 LATER = timedelta(minutes=1)
@@ -1080,7 +1080,9 @@ async def test_a_dry_run_over_the_latest_mails(world: World) -> None:
 async def test_a_document_rule_looks_at_the_mail_a_document_came_with(world: World) -> None:
     admin, person, mailbox = await _setup(world)
     tag = await world.master_data.create_tag(Actor(admin.id), "Strom")
-    rules = RuleService(world.uow, world.clock, TEMPLATES, RegexPatternMatcher(0.2))
+    rules = RuleService(
+        world.uow, world.clock, TEMPLATES, RegexPatternMatcher(0.2), zone=ZONE, language="en"
+    )
     await rules.create(
         Actor(admin.id),
         RuleScope.GLOBAL,
