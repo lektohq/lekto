@@ -2,14 +2,16 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { formatDate } from '#lib/i18n.ts';
-import { calls, fakeApi } from '#lib/testing/api.ts';
-import { listedOf } from '#lib/testing/documents.ts';
+import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
-import { newDate } from '#lib/rules/model.ts';
-import { describeDate } from '#lib/rules/describe.ts';
+import { newDate, type DateNode } from '#lib/rules/model.ts';
+import { dateBaseLabel, describeDate } from '#lib/rules/describe.ts';
 import DateTrigger from './DateTrigger.svelte';
+
+type Sample = components['schemas']['RuleDateSampleOut'];
 
 const lookup = lookupOf({
 	fields: [
@@ -19,18 +21,30 @@ const lookup = lookupOf({
 	]
 });
 
-const contract = listedOf({
+const contract: Sample = {
+	document_id: 'd1',
 	title: 'Stromvertrag Stadtwerke',
-	fields: { due: '2027-03-31', term: { start: '2026-04-01', end: '2028-03-31' } }
-});
+	day: '2027-03-31',
+	reached: '2027-03-17',
+	passed: false
+};
 
-function serve(item = contract) {
-	const api = fakeApi({
-		'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'Europe/Berlin' }),
-		'GET /api/v1/documents': () => ({ items: [item], next_cursor: null })
-	});
+/** The API, which answers `sample` about the trigger (by the trigger asked about, where a
+ * function); what the component asked about it. */
+function serve(sample: Sample | null | ((date: { base: string }) => Sample | null) = contract) {
+	const sent: Sent[] = [];
+	const api = fakeApi(
+		recording(
+			{
+				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'Europe/Berlin' }),
+				'POST /api/v1/rules/dates/sample': async (request) =>
+					typeof sample === 'function' ? sample((await request.json()).date) : sample
+			},
+			sent
+		)
+	);
 	vi.stubGlobal('fetch', api);
-	return api;
+	return () => sent.filter((request) => request.path === '/api/v1/rules/dates/sample');
 }
 
 beforeEach(() => {
@@ -65,8 +79,8 @@ describe('the trigger date in the rule builder', () => {
 		]);
 	});
 
-	it('says when it runs, and what the next document whose date comes reaches', async () => {
-		const api = serve();
+	it('says when it runs, and the document whose day comes next as the server counts it', async () => {
+		const asked = serve();
 		const date = { ...newDate(), base: 'field' as const, fieldId: 'due' };
 		render(DateTrigger, { date, lookup, spaceId: 's1' });
 		const status = screen.getByRole('status');
@@ -89,16 +103,48 @@ describe('the trigger date in the rule builder', () => {
 				})
 			)
 		);
-		expect(calls(api)).toContain(
-			'GET /api/v1/documents?space_id=s1&limit=1&sort=field&sort_field_id=due&field_id=due&field_from=2026-12-13'
+		// The trigger as the builder holds it, not saved yet, and the space of the rule.
+		expect(asked().map((request) => request.body)).toEqual([
+			{
+				date: {
+					base: 'field',
+					field_id: 'due',
+					bound: null,
+					shift: { count: -14, unit: 'days' },
+					end_of: null
+				},
+				space_id: 's1'
+			}
+		]);
+	});
+
+	it('shows the day the server counts, not one of its own', async () => {
+		// A document that came in at 00:30 in the zone of `TZ`, the 1st still in UTC.
+		serve({ ...contract, title: 'Spät', day: '2026-12-02', reached: '2026-12-09' });
+		const date = { ...newDate(), base: 'added' as const, direction: 'after' as const, count: 7 };
+		render(DateTrigger, { date, lookup });
+		await waitFor(() =>
+			expect(screen.getByRole('status').textContent).toContain(
+				m.rule_date_sample({
+					title: 'Spät',
+					base: dateBaseLabel(date, lookup),
+					day: formatDate('2026-12-02'),
+					reached: formatDate('2026-12-09')
+				})
+			)
 		);
 	});
 
-	it('says that the day of the next document has passed already', async () => {
-		serve(listedOf({ title: 'Mietvertrag', fields: { due: '2026-12-20' } }));
+	it("says that the day has passed when no document's day comes", async () => {
+		serve({
+			...contract,
+			title: 'Mietvertrag',
+			day: '2026-12-20',
+			reached: '2026-12-06',
+			passed: true
+		});
 		const date = { ...newDate(), base: 'field' as const, fieldId: 'due' };
 		render(DateTrigger, { date, lookup });
-		// Fourteen days before the 20th was the 6th, and today is the 13th.
 		await waitFor(() =>
 			expect(screen.getByRole('status').textContent).toContain(
 				m.rule_date_sample_passed({
@@ -109,6 +155,32 @@ describe('the trigger date in the rule builder', () => {
 				})
 			)
 		);
+	});
+
+	it('names no document where none has the date, and asks only once the date is chosen', async () => {
+		const asked = serve((date) => (date.base === 'field' ? contract : null));
+		const date = $state<DateNode>({ ...newDate(), base: 'field', fieldId: null });
+		render(DateTrigger, { date, lookup });
+		const status = screen.getByRole('status');
+		await waitFor(() => expect(status.textContent).toContain('07:00'));
+		expect(asked()).toEqual([]);
+		date.fieldId = 'due';
+		await waitFor(() => expect(status.textContent).toContain('Stromvertrag Stadtwerke'));
+		date.base = 'document_date';
+		date.fieldId = null;
+		await waitFor(() => expect(asked()).toHaveLength(2));
+		await waitFor(() => expect(status.textContent).not.toContain('Stromvertrag Stadtwerke'));
+	});
+
+	it('drops the document of a trigger changed since', async () => {
+		const asked = serve();
+		const date = $state({ ...newDate(), base: 'field' as const, fieldId: 'due' });
+		render(DateTrigger, { date, lookup });
+		const status = screen.getByRole('status');
+		await waitFor(() => expect(status.textContent).toContain('Stromvertrag Stadtwerke'));
+		date.count = 0;
+		await waitFor(() => expect(status.textContent).not.toContain('Stromvertrag Stadtwerke'));
+		expect(asked()).toHaveLength(1);
 	});
 
 	it('takes the start or the end of a period as the date, and the size of the shift typed', async () => {

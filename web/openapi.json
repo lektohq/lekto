@@ -10588,6 +10588,151 @@
         ]
       }
     },
+    "/api/v1/rules/dates/sample": {
+      "post": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "The document a trigger date reaches next",
+        "description": "For the editor of a rule with the trigger `date`, saved or not: the document whose date reaches the trigger's day next, today included (in the time zone of `TZ`), as the daily run counts it; if no document's day comes, the one whose day passed last (`passed`); `null` if no document has the date. Only documents within the caller's reach (every one in the spaces they edit, the green ones in those they read): of `space_id`, a space the caller is a member of (404 otherwise), or of every space for a global rule. Looks up to a hundred years ahead and back. A field that does not exist is 404, one that holds no date 422. Nothing is stored.",
+        "operationId": "rule_date_sample_api_v1_rules_dates_sample_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleDateSampleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RuleDateSampleOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Rule Date Sample Api V1 Rules Dates Sample Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/rules/{id}": {
       "get": {
         "tags": [
@@ -51152,6 +51297,85 @@
             ]
           }
         ]
+      },
+      "RuleDateSampleIn": {
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/DateTriggerSchema",
+            "description": "The trigger `date`, saved or not."
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id",
+            "description": "The space of a space rule, which the caller is a member of; none for a global rule (every space)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date"
+        ],
+        "title": "RuleDateSampleIn",
+        "examples": [
+          {
+            "date": {
+              "base": "field",
+              "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+              "shift": {
+                "count": -14,
+                "unit": "days"
+              }
+            },
+            "space_id": "01999d5e-5555-7c1e-b6a3-2f4d5e6f7a8b"
+          }
+        ]
+      },
+      "RuleDateSampleOut": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day",
+            "description": "The document's date the trigger counts from (`trigger.day`)."
+          },
+          "reached": {
+            "type": "string",
+            "format": "date",
+            "title": "Reached",
+            "description": "The day it reaches (`trigger.reached`)."
+          },
+          "passed": {
+            "type": "boolean",
+            "title": "Passed",
+            "description": "The day is before today: no document's day comes, this one's passed last."
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "title",
+          "day",
+          "reached",
+          "passed"
+        ],
+        "title": "RuleDateSampleOut"
       },
       "RuleDatesOut": {
         "properties": {

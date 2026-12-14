@@ -1021,3 +1021,61 @@ async def test_everyone_who_reads_rules_sees_when_the_rules_by_date_run(api: Api
         reader = await other.user()
         shown = await other.client.get(f"{PREFIX}/rules/dates", headers=auth(reader))
     assert shown.json() == {"time": "06:30", "time_zone": "Europe/Berlin"}
+
+
+async def test_the_editor_learns_the_document_a_trigger_date_reaches_next() -> None:
+    """Counted in the zone of `TZ`, only in the caller's reach; `null` without one."""
+    settings = builders.settings_of()
+    settings._time_zone = "Europe/Berlin"
+    async with api_with(settings=settings) as api:
+        api.clock.set(datetime(2026, 12, 13, 23, 30, tzinfo=UTC))  # 00:30 on 14 December there
+        admin, owner, other = await api.admin(), await api.user(), await api.user()
+        o = auth(owner)
+        notice = await post(
+            api, "/fields", {"name": "Cancellable by", "data_type": "date"}, auth(admin)
+        )
+        note = await post(api, "/fields", {"name": "Note", "data_type": "text"}, auth(admin))
+        came = await upload(api, o)
+        soon = await upload(api, o, content=OTHER, filename="Soon.png")
+        later = await upload(
+            api, o, content=(SAMPLES / "photo.jpg").read_bytes(), filename="Later.jpg"
+        )
+        for id, day in ((soon, "2026-12-20"), (later, "2027-01-10")):
+            changed = await api.client.patch(
+                f"{PREFIX}/documents/{id}", json={"fields": {notice["id"]: day}}, headers=o
+            )
+            assert changed.status_code == 200, changed.text
+        api.clock.set(datetime(2026, 12, 14, 9, 0, tzinfo=UTC))
+        url = f"{PREFIX}/rules/dates/sample"
+        shift = {"count": -14, "unit": "days"}
+        before = {"base": "field", "field_id": notice["id"], "shift": shift}
+
+        answer = await api.client.post(url, json={"date": before}, headers=o)
+
+        assert answer.status_code == 200, answer.text
+        title = (await api.client.get(f"{PREFIX}/documents/{later}", headers=o)).json()["title"]
+        # "Soon" reached 6 December; "Later" reaches 27 December.
+        assert answer.json() == {
+            "document_id": later,
+            "title": title,
+            "day": "2027-01-10",
+            "reached": "2026-12-27",
+            "passed": False,
+        }
+        week = {"date": {"base": "added", "shift": {"count": 7, "unit": "days"}}}
+        added = (await api.client.post(url, json=week, headers=o)).json()
+        assert (added["document_id"], added["day"], added["reached"]) == (
+            came,
+            "2026-12-14",
+            "2026-12-21",
+        )
+        passed = {"date": {**before, "shift": {"count": -60, "unit": "days"}}}
+        assert (await api.client.post(url, json=passed, headers=o)).json()["passed"] is True
+        theirs = await api.client.post(url, json={"date": before}, headers=auth(other))
+        assert (theirs.status_code, theirs.json()) == (200, None)
+        spaces = (await api.client.get(f"{PREFIX}/spaces", headers=o)).json()
+        mine = next(item["id"] for item in spaces if item["personal_of"])
+        foreign = {"date": before, "space_id": mine}
+        assert (await api.client.post(url, json=foreign, headers=auth(other))).status_code == 404
+        text = {"date": {"base": "field", "field_id": note["id"]}}
+        assert (await api.client.post(url, json=text, headers=o)).status_code == 422

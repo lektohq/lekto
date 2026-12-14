@@ -754,6 +754,40 @@ class RuleDatesOut(BaseModel):
     )
 
 
+class RuleDateSampleIn(RequestBody):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "date": {
+                        "base": "field",
+                        "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+                        "shift": {"count": -14, "unit": "days"},
+                    },
+                    "space_id": "01999d5e-5555-7c1e-b6a3-2f4d5e6f7a8b",
+                }
+            ]
+        },
+    )
+
+    date: DateTriggerSchema = Field(description="The trigger `date`, saved or not.")
+    space_id: UUID | None = Field(
+        default=None,
+        description="The space of a space rule, which the caller is a member of; none for a "
+        "global rule (every space).",
+    )
+
+
+class RuleDateSampleOut(BaseModel):
+    document_id: UUID
+    title: str
+    day: date = Field(description="The document's date the trigger counts from (`trigger.day`).")
+    reached: date = Field(description="The day it reaches (`trigger.reached`).")
+    passed: bool = Field(
+        description="The day is before today: no document's day comes, this one's passed last."
+    )
+
+
 class TemplatePreviewOut(BaseModel):
     used: list[str] = Field(description="The values the template uses (`field.la_brutto`).")
     rendered: str | None = Field(

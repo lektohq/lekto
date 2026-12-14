@@ -8,29 +8,30 @@
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { isoDayLocal } from '#lib/dates.ts';
 	import { formatDate } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { baseOf, reachedDay, sampleQuery } from '#lib/rules/dates.ts';
 	import { END_LABELS, UNIT_LABELS, dateBaseLabel, describeDate } from '#lib/rules/describe.ts';
 	import {
 		ENDS,
 		MAX_SHIFT,
 		MIN_SHIFT,
 		UNITS,
+		checkDate,
+		dateToApi,
 		isDateBase,
 		type DateNode,
 		type End
 	} from '#lib/rules/model.ts';
 
-	type Listed = components['schemas']['ListedDocument'];
 	type Schedule = components['schemas']['RuleDatesOut'];
+	type Sample = components['schemas']['RuleDateSampleOut'];
 
 	// The trigger `date` of a rule: which date of a document, shifted before or after it, then to
 	// the end of a month, quarter or year; a line says it in words with the time of the daily run,
-	// and what the next document whose date comes (in `spaceId`, a space rule's) reaches.
+	// and, as the server counts it, the document whose day comes next (in `spaceId`, a space
+	// rule's), or the one whose day passed last.
 	let {
 		date,
 		lookup,
@@ -102,29 +103,27 @@
 		);
 	});
 
-	// The next document whose date comes, fetched anew when the base or the space changes.
-	let sample = $state<Listed | null>(null);
+	// The document whose day comes next, asked anew whenever the trigger or the space changes;
+	// none while the trigger is not complete.
+	let sample = $state<Sample | null>(null);
 	const begin = latest();
 	$effect(() => {
-		const query = sampleQuery(date, isoDayLocal(new Date()), spaceId);
-		if (date.base === 'field' && !date.fieldId) {
+		const complete = checkDate(date, lookup.fields) === null;
+		const body = { date: dateToApi(date), space_id: spaceId };
+		const current = begin();
+		if (!complete) {
 			sample = null;
 			return;
 		}
-		const current = begin();
-		unwrap(api.GET('/api/v1/documents', { params: { query: query as never } })).then(
-			(page) => {
-				if (current()) sample = page.items[0] ?? null;
+		unwrap(api.POST('/api/v1/rules/dates/sample', { body })).then(
+			(found) => {
+				if (current()) sample = found ?? null;
 			},
 			() => {
 				if (current()) sample = null;
 			}
 		);
 	});
-
-	const sampleBase = $derived(sample ? baseOf(sample, date) : null);
-	const sampleDay = $derived(sampleBase ? reachedDay(sampleBase, date) : null);
-	const passed = $derived(sampleDay !== null && sampleDay < isoDayLocal(new Date()));
 </script>
 
 <div class="flex flex-col gap-4 rounded-xl border bg-muted/40 p-3 sm:ml-7">
@@ -184,21 +183,15 @@
 					? m.rule_date_runs({ when: summary, time: schedule.time, zone: schedule.time_zone })
 					: summary}
 			</span>
-			{#if sample && sampleBase && sampleDay}
+			{#if sample}
+				{@const words = {
+					title: sample.title,
+					base: dateBaseLabel(date, lookup),
+					day: formatDate(sample.day),
+					reached: formatDate(sample.reached)
+				}}
 				<span>
-					{passed
-						? m.rule_date_sample_passed({
-								title: sample.title,
-								base: dateBaseLabel(date, lookup),
-								day: formatDate(sampleBase),
-								reached: formatDate(sampleDay)
-							})
-						: m.rule_date_sample({
-								title: sample.title,
-								base: dateBaseLabel(date, lookup),
-								day: formatDate(sampleBase),
-								reached: formatDate(sampleDay)
-							})}
+					{sample.passed ? m.rule_date_sample_passed(words) : m.rule_date_sample(words)}
 				</span>
 			{/if}
 		</Alert.Description>

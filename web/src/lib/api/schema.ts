@@ -1233,6 +1233,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/rules/dates/sample': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * The document a trigger date reaches next
+		 * @description For the editor of a rule with the trigger `date`, saved or not: the document whose date reaches the trigger's day next, today included (in the time zone of `TZ`), as the daily run counts it; if no document's day comes, the one whose day passed last (`passed`); `null` if no document has the date. Only documents within the caller's reach (every one in the spaces they edit, the green ones in those they read): of `space_id`, a space the caller is a member of (404 otherwise), or of every space for a global rule. Looks up to a hundred years ahead and back. A field that does not exist is 404, one that holds no date 422. Nothing is stored.
+		 */
+		post: operations['rule_date_sample_api_v1_rules_dates_sample_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/rules/{id}': {
 		parameters: {
 			query?: never;
@@ -12955,6 +12975,56 @@ export interface components {
 			 * @default true
 			 */
 			enabled: boolean;
+		};
+		/**
+		 * RuleDateSampleIn
+		 * @example {
+		 *       "date": {
+		 *         "base": "field",
+		 *         "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+		 *         "shift": {
+		 *           "count": -14,
+		 *           "unit": "days"
+		 *         }
+		 *       },
+		 *       "space_id": "01999d5e-5555-7c1e-b6a3-2f4d5e6f7a8b"
+		 *     }
+		 */
+		RuleDateSampleIn: {
+			/** @description The trigger `date`, saved or not. */
+			date: components['schemas']['DateTriggerSchema'];
+			/**
+			 * Space Id
+			 * @description The space of a space rule, which the caller is a member of; none for a global rule (every space).
+			 */
+			space_id?: string | null;
+		};
+		/** RuleDateSampleOut */
+		RuleDateSampleOut: {
+			/**
+			 * Document Id
+			 * Format: uuid
+			 */
+			document_id: string;
+			/** Title */
+			title: string;
+			/**
+			 * Day
+			 * Format: date
+			 * @description The document's date the trigger counts from (`trigger.day`).
+			 */
+			day: string;
+			/**
+			 * Reached
+			 * Format: date
+			 * @description The day it reaches (`trigger.reached`).
+			 */
+			reached: string;
+			/**
+			 * Passed
+			 * @description The day is before today: no document's day comes, this one's passed last.
+			 */
+			passed: boolean;
 		};
 		/** RuleDatesOut */
 		RuleDatesOut: {
@@ -24685,6 +24755,132 @@ export interface operations {
 					 *       "title": "Forbidden",
 					 *       "status": 403,
 					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	rule_date_sample_api_v1_rules_dates_sample_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RuleDateSampleIn'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RuleDateSampleOut'] | null;
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

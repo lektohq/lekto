@@ -222,6 +222,7 @@ class RuleWorld:
             self.matcher,
             links=builders.LINKS,
             store=self.world.object_store,
+            zone=ZONE,
         )
 
     @property

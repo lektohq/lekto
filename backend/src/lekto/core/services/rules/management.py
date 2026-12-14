@@ -17,8 +17,10 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.codes import Code
+from lekto.core.domain.date_trigger import DateTrigger
 from lekto.core.domain.errors import (
     ConflictError,
     MissingValueError,
@@ -45,7 +47,7 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.links import Links
-from lekto.core.domain.permissions import can_file_into, space_role
+from lekto.core.domain.permissions import Reach, can_file_into, space_role
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import (
@@ -60,6 +62,7 @@ from lekto.core.domain.rules import (
     RuleVersion,
     SetField,
     SetTitle,
+    check_date_field,
     check_fields,
     is_template,
 )
@@ -98,12 +101,16 @@ from lekto.core.services._access import (
     load_actor,
     load_lister,
     readable_document,
+    visible_space,
 )
 from lekto.core.services._tags import tag_tree
 from lekto.core.services._template_fields import other_documents
 from lekto.core.services._templates import document_values, event_values, webhook_values
 from lekto.core.services.objects import load_codes
+from lekto.core.services.rules.date_sample import DateSample, date_sample
 
+NO_ZONE = ZoneInfo("UTC")
+"""The time zone where `TZ` names none."""
 MAX_SPACE_RULES = 200
 """Rules a space (personal or shared) holds at most
 (`.knowledge/closed/rules-per-user-limit.md`). Global rules have no bound."""
@@ -139,15 +146,18 @@ class RuleService:
         *,
         links: Links | None = None,
         store: ObjectStore | None = None,
+        zone: ZoneInfo = NO_ZONE,
     ) -> None:
         """`links` (`LEKTO_PUBLIC_URL`): the link to a document a webhook's template sees;
-        `store`: where the codes on its pages are (`facts.girocode` in a preview)."""
+        `store`: where the codes on its pages are (`facts.girocode` in a preview); `zone`
+        (`TZ`): what today is for a trigger `date`, and the day a document came in."""
         self._uow = uow
         self._clock = clock
         self._templates = templates
         self._patterns = patterns
         self._links = links
         self._store = store
+        self._zone = zone
 
     async def list_rules(
         self,
@@ -235,6 +245,31 @@ class RuleService:
             await uow.rules.add(rule)
             await uow.commit()
         return rule
+
+    async def date_sample(
+        self, actor: Actor, trigger: DateTrigger, *, space: SpaceId | None
+    ) -> DateSample | None:
+        """For the editor of a rule with `trigger`, saved or not: the document whose day it
+        reaches next, today in `TZ` included, or without one the one whose day passed last
+        (`date_sample.date_sample`); among the documents of `space` (a space rule's; None: a
+        global rule's, of every space) within the caller's reach. NotFoundError for a space
+        the caller is no member of or a field that does not exist; ValidationError for a field
+        that holds no date (`check_date_field`)."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            if trigger.field_id is not None:
+                check_date_field(trigger, await uow.fields.get(trigger.field_id))
+            if space is not None:
+                await visible_space(uow, user, space)
+            reach = Reach.of(user.id, await uow.spaces.list_accessible(user.id))
+            return await date_sample(
+                uow,
+                trigger,
+                today=self._clock.now().astimezone(self._zone).date(),
+                zone=self._zone,
+                reach=reach,
+                space=space,
+            )
 
     async def preview_template(
         self,

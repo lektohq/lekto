@@ -1020,6 +1020,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.patterns,
             links=links,
             store=store,
+            zone=settings.zone,
         ),
         webhooks=WebhookService(
             uow,

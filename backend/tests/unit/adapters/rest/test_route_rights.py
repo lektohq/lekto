@@ -62,6 +62,7 @@ def test_the_rights_follow_the_plan_where_an_area_does_not_say_it() -> None:
     assert marks["PATCH", "/users/{id}"] == "system:write"
     assert marks["POST", "/webhooks"] == "webhooks:write"
     assert marks["POST", "/rules/{id}/apply/preview"] == "rules:read"
+    assert marks["POST", "/rules/dates/sample"] == "documents:read"
     assert marks["POST", "/identifiers/open/search"] == "master_data:read"
     assert marks["GET", "/auth/me"] == ANY
     assert marks["POST", "/auth/tokens"] == SESSION

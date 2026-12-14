@@ -1,10 +1,10 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { newAction, newCondition, newModel } from '#lib/rules/model.ts';
 import RuleBuilder from './RuleBuilder.svelte';
-import { calls, fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 
 const lookup = lookupOf({
@@ -166,8 +166,7 @@ describe('the trigger date in the builder', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
-				'GET /api/v1/documents': () => ({ items: [], next_cursor: null })
+				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' })
 			})
 		);
 		const model = $state(newModel());
@@ -222,17 +221,24 @@ describe('a rule of a space in the builder', () => {
 	});
 
 	function spaceBuilder(place: string) {
-		const api = fakeApi({
-			'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
-			'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
-			'POST /api/v1/templates/preview': () => ({
-				used: [],
-				rendered: null,
-				missing: null,
-				error: null,
-				values: null
-			})
-		});
+		const sent: Sent[] = [];
+		const api = fakeApi(
+			recording(
+				{
+					'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
+					'POST /api/v1/rules/dates/sample': () => null,
+					'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
+					'POST /api/v1/templates/preview': () => ({
+						used: [],
+						rendered: null,
+						missing: null,
+						error: null,
+						values: null
+					})
+				},
+				sent
+			)
+		);
 		vi.stubGlobal('fetch', api);
 		const model = $state(newModel());
 		model.triggers = ['date'];
@@ -249,21 +255,26 @@ describe('a rule of a space in the builder', () => {
 			cancelHref: '/rules',
 			onsubmit: vi.fn()
 		});
-		return api;
+		// The space the date trigger asks about the next document in.
+		return async () => {
+			const asked = () => sent.filter((request) => request.path.endsWith('/rules/dates/sample'));
+			await waitFor(() => expect(asked()).toHaveLength(1));
+			return (asked()[0].body as { space_id: string | null }).space_id;
+		};
 	}
 
-	it('lets its notification choose among the members, and looks for its own documents', () => {
-		const api = spaceBuilder('house');
+	it('lets its notification choose among the members, and looks for its own documents', async () => {
+		const spaceAsked = spaceBuilder('house');
 		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
 		expect(picker.textContent).toContain('Erika');
 		expect(picker.textContent).not.toContain('Fremd');
-		expect(calls(api).some((call) => call.includes('space_id=house'))).toBe(true);
+		expect(await spaceAsked()).toBe('house');
 	});
 
-	it('lets the notification of a global rule choose among everyone', () => {
-		const api = spaceBuilder('global');
+	it('lets the notification of a global rule choose among everyone', async () => {
+		const spaceAsked = spaceBuilder('global');
 		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
 		expect(picker.textContent).toContain('Fremd');
-		expect(calls(api).some((call) => call.includes('space_id'))).toBe(false);
+		expect(await spaceAsked()).toBeNull();
 	});
 });
