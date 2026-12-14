@@ -14,7 +14,7 @@ from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.ids import UserId, new_id
 from lekto.core.domain.json_value import JsonObject, as_list
 from lekto.core.domain.pipeline import RULES_CHANGE, Lane, Node
-from lekto.core.domain.push import PushKind
+from lekto.core.domain.push import NOTICES_LIMIT, PushKind
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import ForceReview, Notify, Recipients, RuleDefinition, Trigger
@@ -131,6 +131,76 @@ async def test_a_notification_links_its_newest_documents_only(
     assert message.params["count"] == 3
     assert message.url == "/ui/documents?" + "&".join(f"ids={d.id}" for d in documents[1:])
     assert LINKED == 40
+
+
+async def test_the_limit_of_kept_notifications_holds_for_each_rule(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One rule's many give way to its own newest, not to another rule's notification; the
+    count keeps those that gave way."""
+    monkeypatch.setattr("lekto.core.domain.push.NOTICES_LIMIT", 3)
+    r = await rule_world(world)
+    owner = await world.user()
+    acme, bank = await r.contact("ACME"), await r.contact("Bank")
+    await r.personal_rule(
+        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
+    )
+    await r.personal_rule(
+        owner, definition("Bank", contact_is(bank.id), Notify("Bank"), triggers=CHANGE)
+    )
+    service, sender = await listening(r, owner)
+    documents = [await r.arrive(owner) for _ in range(6)]
+
+    await changed(r, owner, documents[0], contact_id=acme.id)
+    for number, document in enumerate(documents[1:]):
+        await changed(r, owner, document, contact_id=bank.id, title=f"Bank {number}")
+
+    messages = {message.params["rule"]: message for message in await told(world, service, sender)}
+    assert set(messages) == {"Bills", "Bank"}
+    assert messages["Bills"].params["count"] == 1
+    assert messages["Bank"].params["count"] == 5
+    assert messages["Bank"].url == "/ui/documents?" + "&".join(f"ids={d.id}" for d in documents[3:])
+
+
+async def test_a_rule_with_more_documents_than_the_limit_in_a_quiet_minute_counts_them_all(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    acme = await r.contact("ACME")
+    await r.personal_rule(
+        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
+    )
+    service, sender = await listening(r, owner)
+    documents = [await r.arrive(owner) for _ in range(NOTICES_LIMIT + 1)]
+
+    for document in documents:
+        await changed(r, owner, document, contact_id=acme.id)
+
+    (message,) = await told(world, service, sender)
+    assert message.params["count"] == NOTICES_LIMIT + 1
+    assert await told(world, service, sender) == []
+
+
+async def test_one_document_left_among_those_that_gave_way_is_counted_not_told(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("lekto.core.domain.push.NOTICES_LIMIT", 1)
+    r = await rule_world(world)
+    owner = await world.user()
+    acme = await r.contact("ACME")
+    await r.personal_rule(
+        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
+    )
+    service, sender = await listening(r, owner)
+    one, two = await r.arrive(owner), await r.arrive(owner)
+
+    await changed(r, owner, one, contact_id=acme.id)
+    await changed(r, owner, two, contact_id=acme.id)
+
+    (message,) = await told(world, service, sender)
+    assert message.params == {"count": 2, "rule": "Bills", "titles": ["scan"]}
+    assert message.url == f"/ui/documents?ids={two.id}"
 
 
 async def test_without_titles_neither_the_rule_nor_its_words_show(world: World) -> None:

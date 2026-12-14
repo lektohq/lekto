@@ -141,7 +141,7 @@ class PushPreferencesRepositoryContract:
     async def test_preferences_are_saved_and_changed(self, uow_factory: UnitOfWorkFactory) -> None:
         user = await a_user(uow_factory)
         documents = (DocumentId(new_id()), DocumentId(new_id()))
-        notice = PendingNotice(RuleId(new_id()), "Due", documents[0], "Pay it", "Due today")
+        notice = PendingNotice(RuleId(new_id()), "Due", documents[0], "Pay it", "Due today", more=3)
         async with uow_factory() as uow:
             assert await uow.push_preferences.find(user.id) is None
             await uow.push_preferences.save(

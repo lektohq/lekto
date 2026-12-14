@@ -213,7 +213,9 @@ class PushService:
         and text the rule wrote, several counted with up to `TITLES` of their titles and a link
         to the newest `LINKED`; without `titles` neither the rule's name nor its words.
         Documents the person may no longer read, or that went, are left out; None if none is
-        left."""
+        left. The count adds the notifications that gave way to `NOTICES_LIMIT` (`more`): those
+        are numbers only and not read again; one document left among them is counted, not
+        told."""
         rule = as_uuid(params.get("rule_id"))
         if rule is None:
             return None
@@ -229,7 +231,8 @@ class PushService:
         if not kept:
             return None
         titles = preferences.titles
-        if len(kept) == 1:
+        count = len(kept) + sum(notice.more for notice in notices)
+        if count == 1:
             ((notice, document),) = kept
             words: JsonObject = (
                 {"rule": notice.name, "title": notice.title, "text": notice.text} if titles else {}
@@ -248,7 +251,7 @@ class PushService:
         ids = "&".join(f"ids={document.id}" for _, document in kept[-LINKED:])
         return PushMessage(
             kind=PushKind.RULE,
-            params={"count": len(kept), **named},
+            params={"count": count, **named},
             url=self._links.ui(f"{DOCUMENTS}?{ids}"),
             tag=f"lekto-rule-{rule}",
         )
