@@ -11,7 +11,7 @@
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { dateBaseLabel } from '#lib/rules/describe.ts';
-	import { dateToApi, type DateNode } from '#lib/rules/model.ts';
+	import { dateToApi, type DateNode, type DateSample } from '#lib/rules/model.ts';
 	import { previewError, targetParams } from '#lib/templates/preview.ts';
 	import {
 		otherNames,
@@ -34,7 +34,9 @@
 	// documents too (`types`: for `related.<key>`; `documentTypes`: the reference's types). A
 	// rule's with the trigger `date` (`date`, as the form holds it) sees the day reached
 	// (`trigger.*`). With `example` a line under it shows what the template gives with the
-	// newest document of the types, or that the rule does not reach it by its date.
+	// newest document of the types, or that the rule does not reach it by its date; with the
+	// `sample` of that trigger (the document it reaches next) that document is the one shown, in
+	// the line and as the editor's first reference.
 	let {
 		id,
 		value = $bindable(''),
@@ -47,6 +49,7 @@
 		purpose = 'rule',
 		steps = [],
 		date = null,
+		sample = null,
 		target = null,
 		types = [],
 		documentTypes = null,
@@ -69,6 +72,8 @@
 		steps?: readonly string[];
 		/** A rule's with the trigger `date`: that trigger, as the form holds it. */
 		date?: DateNode | null;
+		/** A rule's with the trigger `date`: the document it reaches next, in place of the newest. */
+		sample?: DateSample | null;
 		/** The field the template sets (a rule's action) or computes (a template field). */
 		target?: FieldDefinition | null;
 		/** A template field's: the document types, for `related.<key>`. */
@@ -117,9 +122,14 @@
 		};
 	});
 
-	// With `example`: the newest document of the types (else of any), once they are known.
+	// With `example`: the sample of the trigger if there is one, else the newest document of the
+	// types (else of any), once they are known.
 	$effect(() => {
 		if (!example) return;
+		if (sample) {
+			reference = { id: sample.document_id, title: sample.title };
+			return;
+		}
 		const kinds = documentTypes?.length ? [...documentTypes] : documentType ? [documentType] : [];
 		let current = true;
 		const newest = async (types: string[]) =>
@@ -244,6 +254,7 @@
 	{purpose}
 	{steps}
 	{date}
+	{sample}
 	{target}
 	{types}
 	{others}

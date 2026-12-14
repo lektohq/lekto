@@ -115,7 +115,9 @@ A title, a field's value and a review's reason can be templates, such as
 `{{ contact }} {{ document_type }} {{ document_date }}`: [Templates](../reference/templates.md).
 **Set field** does not offer a field computed from its own template
 ([Template fields](../reference/templates.md#template-fields)); a line names those left out.
-The **Template editor** shows what a template writes for a **Reference document**. What a
+The **Template editor** shows what a template writes for a **Reference document**. In a rule
+by date, the previews under the templates and the editor start with the document the date row
+names; you can choose another one in the editor. What a
 template writes into a field is read as the field's type has it; what cannot be read sets nothing
 ([Setting a field](../reference/templates.md#setting-a-field)).
 

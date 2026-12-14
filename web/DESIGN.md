@@ -875,6 +875,8 @@ list pages the same way (see [Lists](#lists)).
   safe areas free. A template field's adds two cards after the fields: "Serie" (the document
   before in the series) and "Bezüge" (per type documents refer to, or that the reference has,
   the related document and the list of them), each with its `SectionTitle` `tip`.
+  A rule by date shows in the previews under its templates and as the editor's first reference
+  the document its date row names (the picker changes it in the editor); without one, the newest.
 - A dialog title names its object: "„Stromrechnung Oktober“ löschen", never a bare "Löschen".
 
 ### Beam

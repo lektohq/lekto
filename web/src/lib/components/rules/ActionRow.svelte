@@ -26,6 +26,7 @@
 		newCondition,
 		type ActionNode,
 		type ConditionNode,
+		type DateSample,
 		type Missing,
 		type RuleModel
 	} from '#lib/rules/model.ts';
@@ -39,7 +40,8 @@
 	// (handing the document over). `onunreadable` says while the value's text cannot be read
 	// (see `ValueInput`). A condition step edits its conditions in `model` (the limits are the
 	// rule's), with `errors` by key; `steps` are the names of the steps before that ask.
-	// `spaceId`: the space of a space rule, whose members alone it notifies by name. The
+	// `sample`: the document its trigger `date` reaches next, which the previews of its templates
+	// show. `spaceId`: the space of a space rule, whose members alone it notifies by name. The
 	// templates of a rule with the trigger `date` in `model` see the day reached (`trigger.*`).
 	let {
 		action,
@@ -48,6 +50,7 @@
 		spaceId = null,
 		error,
 		model = null,
+		sample = null,
 		errors = {},
 		steps = [],
 		number,
@@ -63,6 +66,7 @@
 		spaceId?: string | null;
 		error?: string;
 		model?: RuleModel | null;
+		sample?: DateSample | null;
 		errors?: Record<string, string>;
 		steps?: readonly string[];
 		onunreadable?: (unreadable: boolean) => void;
@@ -87,6 +91,8 @@
 			(action.user_ids.length === 0 || action.user_ids.length > LIMITS.notifyUsers || personRefused)
 	);
 	const date = $derived(model?.triggers.includes('date') ? model.date : null);
+	// Only a rule by date has one.
+	const reached = $derived(date ? sample : null);
 	const label = $derived(ACTION_LABELS[action.type]());
 
 	// A space the rule files into that the caller may not file into (another editor saved it,
@@ -239,6 +245,7 @@
 				fields={lookup.fields}
 				{steps}
 				{date}
+				sample={reached}
 				maxlength={LIMITS.text}
 				bind:value={action.template}
 			/>
@@ -284,6 +291,7 @@
 					fields={lookup.fields}
 					{steps}
 					{date}
+					sample={reached}
 					id="value-{action.key}"
 					label={m.rule_condition_value()}
 					value={action.value}
@@ -305,6 +313,7 @@
 				fields={lookup.fields}
 				{steps}
 				{date}
+				sample={reached}
 				maxlength={LIMITS.text}
 				bind:value={action.reason}
 			/>
@@ -364,6 +373,7 @@
 				fields={lookup.fields}
 				{steps}
 				{date}
+				sample={reached}
 				maxlength={LIMITS.text}
 				bind:value={action.title}
 				example
@@ -374,6 +384,7 @@
 				fields={lookup.fields}
 				{steps}
 				{date}
+				sample={reached}
 				maxlength={LIMITS.text}
 				bind:value={action.text}
 				example

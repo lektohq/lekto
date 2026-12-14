@@ -9,7 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { isMoney, isPeriod } from '#lib/fields.ts';
 	import PeriodInput from '#lib/components/PeriodInput.svelte';
-	import { LIMITS, type DateNode, type Value } from '#lib/rules/model.ts';
+	import { LIMITS, type DateNode, type DateSample, type Value } from '#lib/rules/model.ts';
 	import DateInput from '#lib/components/DateInput.svelte';
 
 	// One value of a field in its JSON form: text, number and date as text, yes/no as a
@@ -33,6 +33,7 @@
 		fields,
 		steps = [],
 		date = null,
+		sample = null,
 		onunreadable
 	}: {
 		field: FieldDefinition | null;
@@ -52,6 +53,8 @@
 		steps?: readonly string[];
 		/** A template's: the rule's trigger `date`, as the form holds it. */
 		date?: DateNode | null;
+		/** A template's: the document the rule's date reaches next, shown in its preview. */
+		sample?: DateSample | null;
 		onunreadable?: (unreadable: boolean) => void;
 	} = $props();
 
@@ -85,6 +88,7 @@
 		{fields}
 		{steps}
 		{date}
+		{sample}
 		target={field}
 		maxlength={LIMITS.text}
 		bind:value={() => text, (next) => onchange(next)}
@@ -114,6 +118,7 @@
 				{fields}
 				{steps}
 				{date}
+				{sample}
 				target={field}
 				maxlength={LIMITS.text}
 				bind:value={() => text, (next) => onchange(next)}

@@ -334,3 +334,82 @@ describe('a rule of a space in the builder', () => {
 		expect(await spaceAsked()).toBeNull();
 	});
 });
+
+describe('the documents a rule by date previews its templates with', () => {
+	const due = fieldOf({
+		id: 'due',
+		name: 'Kündbar bis',
+		key: 'kuendbar_bis',
+		data_type: 'date'
+	});
+
+	/** A rule by date whose notification has a title; the date row's sample is `sample`. */
+	function dated(sample: unknown) {
+		const sent: Sent[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi(
+				recording(
+					{
+						'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
+						'POST /api/v1/rules/dates/sample': () => sample,
+						'GET /api/v1/documents': () => ({
+							items: [{ id: 'd1', title: 'Mietvertrag' }],
+							next_cursor: null
+						}),
+						'POST /api/v1/templates/preview': () => ({
+							used: [],
+							rendered: 'x',
+							missing: null,
+							error: null,
+							values: null
+						})
+					},
+					sent
+				)
+			)
+		);
+		const model = $state(newModel());
+		model.name = 'Frist';
+		model.triggers = ['ingest', 'date'];
+		Object.assign(model.date, { base: 'field', fieldId: 'due' });
+		model.actions = [{ ...newAction('notify'), title: 'Frist' } as never];
+		render(RuleBuilder, {
+			model,
+			lookup: lookupOf({ fields: [due] }),
+			targets: [],
+			errors: {},
+			general: null,
+			busy: false,
+			cancelHref: '/rules',
+			onsubmit: vi.fn()
+		});
+		return () =>
+			sent
+				.filter((request) => request.path === '/api/v1/templates/preview')
+				.map((request) => (request.body as { document_id?: string }).document_id);
+	}
+
+	const SAMPLE = {
+		document_id: 'd9',
+		title: 'Pachtvertrag',
+		day: '2027-01-20',
+		reached: '2027-01-06',
+		passed: false
+	};
+
+	it('is the document the date row names, the newest while it names none', async () => {
+		const previewed = dated(SAMPLE);
+		await waitFor(() => expect(previewed()).toContain('d9'));
+		// The line under the date and the preview of the notification name the same document.
+		await waitFor(() => expect(screen.getAllByText(/Pachtvertrag/).length).toBeGreaterThan(1));
+		await userEvent.setup().click(screen.getByRole('checkbox', { name: m.rule_trigger_date() }));
+		await waitFor(() => expect(previewed().at(-1)).toBe('d1'));
+	});
+
+	it('is the newest document where the date row finds none', async () => {
+		const previewed = dated(null);
+		await waitFor(() => expect(previewed()).toContain('d1'));
+		expect(previewed()).not.toContain('d9');
+	});
+});

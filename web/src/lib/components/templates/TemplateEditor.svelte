@@ -19,7 +19,7 @@
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { dateBaseLabel } from '#lib/rules/describe.ts';
-	import { dateToApi, type DateNode } from '#lib/rules/model.ts';
+	import { dateToApi, type DateNode, type DateSample } from '#lib/rules/model.ts';
 	import { previewError } from '#lib/templates/preview.ts';
 	import type { EditorHandle } from '#lib/templates/codemirror.ts';
 	import { TEMPLATES_GUIDE } from '#lib/templates/guide.ts';
@@ -51,7 +51,8 @@
 	// chips; the result below. "Apply" hands the template back, closing it drops the draft. The
 	// editor takes the focus itself once loaded. A template field's (`purpose` `field`) shows what
 	// it sees of other documents too: the one before in the series, the related ones by type. A
-	// rule's with the trigger `date` shows the day the reference document reaches by it.
+	// rule's with the trigger `date` shows the day the reference document reaches by it, at first
+	// that of its `sample`, the document the trigger reaches next (the picker changes it).
 	let {
 		open = $bindable(false),
 		value,
@@ -62,6 +63,7 @@
 		purpose = 'rule',
 		steps = [],
 		date = null,
+		sample = null,
 		target = null,
 		types = [],
 		others = [],
@@ -81,6 +83,8 @@
 		steps?: readonly string[];
 		/** A rule's with the trigger `date`: that trigger, as the form holds it. */
 		date?: DateNode | null;
+		/** A rule's with the trigger `date`: the document it reaches next, the first reference. */
+		sample?: DateSample | null;
 		/** The field the template sets (a rule's action) or computes (a template field; one not
 		 * saved yet has no id): the result is read as its type has it. */
 		target?: FieldDefinition | null;
@@ -99,6 +103,20 @@
 	let handle = $state<EditorHandle | null>(null);
 	let reference = $state<Reference | null>(null);
 	let preview = $state<Preview | null>(null);
+
+	// The sample becomes the reference as it first comes and when it is another document; a
+	// document the person chose stays until then.
+	let seeded: string | null = null;
+	$effect(() => {
+		const found = sample;
+		if (!found) {
+			seeded = null;
+			return;
+		}
+		if (found.document_id === seeded) return;
+		seeded = found.document_id;
+		reference = { id: found.document_id, title: found.title, filename: '' };
+	});
 
 	// Escape, a click beside the sheet and its X ask before a changed draft is dropped
 	// (`lib/close-guard.svelte.ts`); "Abbrechen" drops it at once.

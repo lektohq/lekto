@@ -116,6 +116,10 @@ export interface DateNode {
 	endOf: End | null;
 }
 
+/** The document the trigger `date` reaches next, as the server counts it
+ * (`POST /rules/dates/sample`). */
+export type DateSample = components['schemas']['RuleDateSampleOut'];
+
 export interface RuleModel {
 	name: string;
 	priority: number;

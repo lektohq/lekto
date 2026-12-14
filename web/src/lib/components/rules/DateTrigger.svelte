@@ -22,22 +22,24 @@
 		dateToApi,
 		isDateBase,
 		type DateNode,
+		type DateSample,
 		type End
 	} from '#lib/rules/model.ts';
 
 	type Schedule = components['schemas']['RuleDatesOut'];
-	type Sample = components['schemas']['RuleDateSampleOut'];
 
 	// The trigger `date` of a rule: which date of a document, shifted before or after it, then to
 	// the end of a month, quarter or year; a line says it in words with the time of the daily run,
 	// and, as the server counts it, the document whose day comes next (in `spaceId`, a space
-	// rule's), or the one whose day passed last.
+	// rule's), or the one whose day passed last. That document is told to the form (`sample`), whose
+	// templates preview with it.
 	let {
 		date,
 		lookup,
 		spaceId = null,
 		error,
-		fault = 'field'
+		fault = 'field',
+		sample = $bindable(null)
 	}: {
 		date: DateNode;
 		lookup: Lookup;
@@ -45,6 +47,8 @@
 		error?: string;
 		/** What the error is about: the date chosen (`field`) or the shift (`shift`). */
 		fault?: 'field' | 'shift';
+		/** The document whose day comes next, or whose day passed last; none while unknown. */
+		sample?: DateSample | null;
 	} = $props();
 
 	const NONE = 'none';
@@ -95,6 +99,11 @@
 
 	const summary = $derived(describeDate(date, lookup));
 
+	// With the trigger gone, no document is left for the form.
+	$effect(() => () => {
+		sample = null;
+	});
+
 	let schedule = $state<Schedule | null>(null);
 	$effect(() => {
 		unwrap(api.GET('/api/v1/rules/dates')).then(
@@ -105,7 +114,6 @@
 
 	// The document whose day comes next, asked anew whenever the trigger or the space changes;
 	// none while the trigger is not complete.
-	let sample = $state<Sample | null>(null);
 	const begin = latest();
 	$effect(() => {
 		const complete = checkDate(date, lookup.fields) === null;

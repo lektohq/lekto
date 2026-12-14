@@ -17,6 +17,7 @@ import {
 	toApi,
 	validate,
 	type ActionNode,
+	type DateSample,
 	type SetFieldNode
 } from '#lib/rules/model.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -578,14 +579,86 @@ describe('a template of a rule by date', () => {
 			sent.filter((entry) => entry.path === '/api/v1/templates/preview').map((entry) => entry.body);
 	}
 
-	/** A notification of a rule with the trigger `date`, or with the others alone. */
-	function notify(dated: boolean) {
+	/** A notification of a rule with the trigger `date`, or with the others alone; `sample` is
+	 * the document its date reaches next. */
+	function notify(dated: boolean, sample: DateSample | null = null) {
 		const model = $state(newModel());
 		if (dated) model.triggers = ['date'];
 		model.actions = [{ ...newAction('notify'), title: DAY } as ActionNode];
-		render(ActionRow, { action: model.actions[0], lookup, targets, model, onremove: vi.fn() });
+		render(ActionRow, {
+			action: model.actions[0],
+			lookup,
+			targets,
+			model,
+			sample,
+			onremove: vi.fn()
+		});
 		return model;
 	}
+
+	const SAMPLE: DateSample = {
+		document_id: 'd9',
+		title: 'Pachtvertrag',
+		day: '2027-01-20',
+		reached: '2027-01-06',
+		passed: false
+	};
+
+	it('previews with the document the date reaches next, not the newest', async () => {
+		const previewed = serve();
+		const model = notify(true, SAMPLE);
+		expect(await screen.findByText(m.template_preview({ title: 'Pachtvertrag' }))).toBeTruthy();
+		expect(screen.queryByText(m.template_preview({ title: 'Mietvertrag' }))).toBeNull();
+		await waitFor(() =>
+			expect(previewed()).toContainEqual(
+				expect.objectContaining({ template: DAY, document_id: 'd9', date: dateToApi(model.date) })
+			)
+		);
+		expect(
+			previewed().some((body) => (body as { document_id?: string }).document_id === 'd1')
+		).toBe(false);
+	});
+
+	it('takes the newest document without a sample, and for a rule without the trigger date', async () => {
+		const previewed = serve();
+		notify(false, SAMPLE);
+		await waitFor(() =>
+			expect(previewed()).toContainEqual(
+				expect.objectContaining({ template: DAY, document_id: 'd1' })
+			)
+		);
+		expect(
+			previewed().some((body) => (body as { document_id?: string }).document_id === 'd9')
+		).toBe(false);
+	});
+
+	it('starts the editor with the document the date reaches next, which the picker changes', async () => {
+		const previewed = serve();
+		notify(true, SAMPLE);
+		const user = userEvent.setup();
+		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
+		await user.click(open);
+		const sheet = await screen.findByRole('dialog');
+		const picker = await within(sheet).findByRole('button', {
+			name: m.template_reference_choose()
+		});
+		expect(picker.textContent).toContain('Pachtvertrag');
+		await waitFor(() =>
+			expect(previewed()).toContainEqual(
+				expect.objectContaining({ template: DAY, document_id: 'd9', date: expect.anything() })
+			)
+		);
+		await user.click(picker);
+		// The list opens in a popover beside the sheet, which hides it from the roles' tree.
+		await waitFor(() => expect(screen.queryAllByRole('option', { hidden: true })).toHaveLength(1));
+		await user.click(screen.getByRole('option', { hidden: true }));
+		await waitFor(() =>
+			expect(
+				within(sheet).getByRole('button', { name: m.template_reference_choose() }).textContent
+			).toContain('Mietvertrag')
+		);
+		await waitFor(() => expect(previewed().at(-1)).toMatchObject({ document_id: 'd1' }));
+	});
 
 	it('previews the day the example document reaches and warns of nothing', async () => {
 		const previewed = serve();

@@ -26,6 +26,7 @@
 		newCondition,
 		type ActionType,
 		type ConditionNode,
+		type DateSample,
 		type RuleModel
 	} from '#lib/rules/model.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -75,6 +76,8 @@
 	const asks = $derived(model.actions.some((action) => action.type === 'ask_webhook'));
 	/** The space of a space rule; null for a global one. */
 	const spaceOfPlace = $derived(place && place !== GLOBAL ? place : null);
+	/** The document the trigger `date` reaches next, told by its row: the templates preview with it. */
+	let sample = $state<DateSample | null>(null);
 	let unreadable = $state<Record<string, boolean>>({});
 	const blocked = $derived(Object.values(unreadable).some(Boolean));
 
@@ -136,6 +139,7 @@
 					spaceId={spaceOfPlace}
 					error={errors.date}
 					fault={dateFault}
+					bind:sample
 				/>
 			{/if}
 		{/each}
@@ -174,6 +178,7 @@
 				{targets}
 				spaceId={spaceOfPlace}
 				{model}
+				{sample}
 				{errors}
 				steps={asksBefore(model, index)}
 				number={index + 1}
