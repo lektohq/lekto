@@ -651,6 +651,41 @@ describe('errors of saving', () => {
 		expect(saveErrors(other, model)).toEqual({ byKey: {}, general: 'changed meanwhile' });
 	});
 
+	it('says a person refused is deactivated where the master data know them so, else gone', () => {
+		const notified = fromApi(
+			definition({ all: [cond('channel', 'is', 'web')], not: false }, [
+				{ type: 'notify', recipients: 'users', user_ids: [ID(20)], title: 'T', text: '' }
+			])
+		);
+		const key = notified.actions[0].key;
+		const person = failed(404, `user ${ID(20)} not found`, {
+			code: 'not_found',
+			params: { kind: 'user', id: ID(20) }
+		});
+		const user = (changes: Record<string, unknown>) =>
+			({ id: ID(20), username: 'bob', ...changes }) as never;
+		const known = (users: never[], spaces: never[] = []) =>
+			saveErrors(person, notified, { users, spaces }).byKey;
+		expect(known([user({ active: false })])).toEqual({ [key]: m.rule_error_deactivated() });
+		// Deleted: gone, however the account stands.
+		expect(known([user({ active: false, deleted_at: '2026-12-01T00:00:00Z' })])).toEqual({
+			[key]: m.rule_error_missing()
+		});
+		expect(known([user({ active: true })])).toEqual({ [key]: m.rule_error_missing() });
+		expect(known([])).toEqual({ [key]: m.rule_error_missing() });
+		// A member of a space the users do not list.
+		const space = { members: [{ user_id: ID(20), active: false }] } as never;
+		expect(known([], [space])).toEqual({ [key]: m.rule_error_deactivated() });
+		// Only a user is told so, whatever else shares the id.
+		const tag = failed(404, `tag ${ID(20)} not found`, {
+			code: 'not_found',
+			params: { kind: 'tag', id: ID(20) }
+		});
+		expect(
+			saveErrors(tag, notified, { users: [user({ active: false })], spaces: [] }).byKey
+		).toEqual({ [key]: m.rule_error_missing() });
+	});
+
 	it("says an invalid pattern in the user's language, at the conditions that hold it", () => {
 		// The API names no place, but its reason with a code.
 		const refused = (code: ReasonCode, params: Record<string, unknown>, detail: string) =>

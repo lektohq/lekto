@@ -5,7 +5,7 @@
  * each next to the block it names.
  */
 import { toast } from 'svelte-sonner';
-import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
+import type { FieldDefinition, Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { problemText } from '#lib/rules/describe.ts';
 import { saveErrors, type DateFault, type SaveErrors } from '#lib/rules/errors.ts';
@@ -38,9 +38,13 @@ export class RuleForm {
 	}
 
 	/** Save through `save`: what it returns (with a toast), or null with the API's problems
-	 * shown beside the blocks of `model`. */
-	save<T>(model: RuleModel, save: () => Promise<T>): Promise<T | null> {
-		return this.saveAt(save, (error) => saveErrors(error, model));
+	 * shown beside the blocks of `model`; `lookup` tells a refused person deactivated from gone. */
+	save<T>(
+		model: RuleModel,
+		save: () => Promise<T>,
+		lookup?: Pick<Lookup, 'users' | 'spaces'>
+	): Promise<T | null> {
+		return this.saveAt(save, (error) => saveErrors(error, model, lookup));
 	}
 
 	/** The same for any kind of rule: `placed` says where the API's problems belong. */

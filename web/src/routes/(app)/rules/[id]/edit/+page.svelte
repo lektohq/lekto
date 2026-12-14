@@ -97,8 +97,10 @@
 			return;
 		}
 		const target = rule;
-		const saved = await form.save(model, () =>
-			changeSwitchedOff(target, definition, moved ? place : undefined)
+		const saved = await form.save(
+			model,
+			() => changeSwitchedOff(target, definition, moved ? place : undefined),
+			lookup
 		);
 		if (!saved) return;
 		leaving = true;

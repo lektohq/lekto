@@ -77,7 +77,9 @@
 	const invalid = $derived(Boolean(error));
 	// The API refusing a person of a notification (deleted or deactivated since, or not visible)
 	// is the one problem of the persons it has not found itself.
-	const personRefused = $derived(error === m.rule_error_missing());
+	const personRefused = $derived(
+		error === m.rule_error_missing() || error === m.rule_error_deactivated()
+	);
 	// A problem of the persons of a notification: none chosen, more than the limit, or one refused.
 	const personsWrong = $derived(
 		action.type === 'notify' &&

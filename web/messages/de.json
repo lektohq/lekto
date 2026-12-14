@@ -2033,6 +2033,7 @@
 	"rule_error_path": "Der Name eines Schritts davor, dann Schlüssel, durch Punkte getrennt (buchhaltung.bezahlt).",
 	"rule_error_step_unknown": "Kein Schritt davor fragt unter diesem Namen.",
 	"rule_error_missing": "Gelöscht oder nicht mehr sichtbar; bitte anders wählen.",
+	"rule_error_deactivated": "Deaktiviert; bitte eine andere Person wählen.",
 	"rule_remove_value": "{name} entfernen",
 	"rule_no_value": "Kein Wert nötig",
 	"rule_apply_title": "Probelauf: {name}",

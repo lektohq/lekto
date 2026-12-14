@@ -9,6 +9,7 @@
  */
 import { ApiError } from '#lib/api/problem.ts';
 import { describeError } from '#lib/errors.ts';
+import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { referencedIds, type GroupNode, type RuleModel } from '#lib/rules/model.ts';
 import type { TreeCondition, TreeGroup } from '#lib/rules/tree.ts';
@@ -82,14 +83,32 @@ function rulePlaces(model: RuleModel): Places {
 	};
 }
 
-export function saveErrors(error: unknown, model: RuleModel): SaveErrors {
+/** Whether `lookup` knows `id` as a user deactivated, not deleted. */
+function isDeactivated(lookup: Pick<Lookup, 'users' | 'spaces'>, id: string): boolean {
+	const user = lookup.users.find((entry) => entry.id === id);
+	if (user) return user.active === false && !user.deleted_at;
+	return lookup.spaces.some((space) =>
+		space.members.some((member) => member.user_id === id && member.active === false)
+	);
+}
+
+/** `lookup` names a person the API refuses as deactivated instead of as gone. */
+export function saveErrors(
+	error: unknown,
+	model: RuleModel,
+	lookup: Pick<Lookup, 'users' | 'spaces'> = { users: [], spaces: [] }
+): SaveErrors {
 	const places = rulePlaces(model);
 	const result = saveErrorsAt(error, places, (result) => {
 		const detail = error instanceof ApiError ? (error.problem?.detail ?? '') : '';
 		if (error instanceof ApiError && error.status === 404) {
-			const missing = /^(.+?) ([0-9a-f-]{36}) not found$/i.exec(detail)?.[2];
+			const [, kind, missing] = /^(.+?) ([0-9a-f-]{36}) not found$/i.exec(detail) ?? [];
 			const blocks = missing ? blocksUsing(model, missing) : [];
-			for (const key of blocks) result.byKey[key] = m.rule_error_missing();
+			const text =
+				kind === 'user' && isDeactivated(lookup, missing)
+					? m.rule_error_deactivated()
+					: m.rule_error_missing();
+			for (const key of blocks) result.byKey[key] = text;
 			return blocks.length > 0;
 		}
 		if (error instanceof ApiError && error.status === 403 && error.problem?.space_id) {

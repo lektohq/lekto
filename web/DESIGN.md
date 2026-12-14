@@ -2225,7 +2225,8 @@ choice among users adds the username where it differs (`userChoice`: "Jane Doe (
 deleted user keeps their name where the history names them, with "(gelöscht)" after it
 (`userLabel`, `userChoice`). A choice offers the active users only; a deactivated or deleted
 user stands there only as the choice made before, with "(deaktiviert)" or "(gelöscht)" after the
-name (`userChoice`).
+name (`userChoice`). A save the API refuses for a person chosen says so on the row: "deactivated"
+where the master data know them so, else "deleted or no longer visible".
 
 A decision a person made through an API token (a script, an assistant over MCP) names the token
 after them, as it was named then: "John über Token „Claude“", "Bestätigt von Dir über Token

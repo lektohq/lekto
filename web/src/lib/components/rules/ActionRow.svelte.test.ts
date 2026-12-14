@@ -408,7 +408,11 @@ describe('notifying', () => {
 
 		/** What the API answers on save (a 404 for the person), placed as the rule editor places
 		 * it, shown on the row. */
-		const refused = async (changes: Partial<ActionNode>, id: string) => {
+		const refused = async (
+			changes: Partial<ActionNode>,
+			id: string,
+			text = m.rule_error_missing()
+		) => {
 			serve();
 			const model = $state(newModel());
 			model.name = 'Frist';
@@ -423,8 +427,8 @@ describe('notifying', () => {
 				}),
 				null
 			);
-			const error = saveErrors(problem, model).byKey[action.key];
-			expect(error).toBe(m.rule_error_missing());
+			const error = saveErrors(problem, model, people).byKey[action.key];
+			expect(error).toBe(text);
 			render(ActionRow, {
 				action,
 				lookup: people,
@@ -445,8 +449,10 @@ describe('notifying', () => {
 		it('marks the persons, not the title, for one deactivated since', async () => {
 			const marked = await refused(
 				{ recipients: 'users', user_ids: ['erika', GONE] } as never,
-				GONE
+				GONE,
+				m.rule_error_deactivated()
 			);
+			expect(screen.getByText(m.rule_error_deactivated())).toBeTruthy();
 			expect(screen.getByRole('group', { name: m.rule_notify_users() }).textContent).toContain(
 				m.user_deactivated_name({ name: `Gone (${GONE})` })
 			);
