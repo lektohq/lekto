@@ -104,6 +104,18 @@ describe('TemplateInput', () => {
 		});
 	});
 
+	it('stays red while it has the focus: the focus does not take the colour of the frame', async () => {
+		const frame = () =>
+			document.querySelector<HTMLElement>('[data-slot="template-editor"]')!.className.split(' ');
+		const view = render(TemplateInput, { id: 'title', maxlength: 500, label: 'Title', value: '' });
+		expect(frame()).toContain('focus-within:border-ring');
+		expect(frame()).not.toContain('focus-within:border-destructive');
+		await view.rerender({ invalid: true });
+		expect(frame()).toContain('border-destructive');
+		expect(frame()).toContain('focus-within:border-destructive');
+		expect(frame()).toContain('focus-within:ring-destructive/20');
+	});
+
 	it('keeps the verdict on the newest template when an older answer arrives late', async () => {
 		let answerSlow!: () => void;
 		const slow = new Promise<void>((resolve) => (answerSlow = resolve));

@@ -318,7 +318,9 @@ divider.
   "Am Dokument zeigen" and "Abgeschlossen" in the tag dialog, "Alle
   Ereignisse" and "Anfragen signieren" of a webhook. `design-system.test.ts` allows a described
   switch only in it, and keeps its line short.
-- **Errors:** `Field.Error` under the field, tied to it with `aria-describedby`.
+- **Errors:** `Field.Error` under the field, tied to it with `aria-describedby`. A field in error stays
+  red while it has the focus (`aria-invalid:border-destructive`; the template editor says the same
+  with `focus-within:`).
 - **`Select`**: a short, fixed list. On desktop a list in the style of the other pickers, on the
   phone the system's native picker. Options of one `group` follow each other under its heading
   (`optgroup` on the phone): the kinds of facts by their labels, a person's alone below
