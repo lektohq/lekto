@@ -704,6 +704,16 @@ class DateSource:
     end: bool = False
 
 
+@dataclass(frozen=True)
+class DateEventMark:
+    """`document.date_reached` went out for the date of `document_id` at `source` on its day
+    `day` (`DateEventMarkRepository`)."""
+
+    document_id: DocumentId
+    source: DateSource
+    day: date
+
+
 class DocumentRepository(Repository[DocumentId, Document], Protocol):
     """Every lookup and query sees the documents in use only: one in the trash
     (`domain.trash`) is as good as gone, unless the call asks for it (`with_trash`,
@@ -1336,6 +1346,24 @@ class RuleRepository(Protocol):
 
     async def unmark_date(self, rule: RuleId, document: DocumentId, day: date) -> None:
         """Forget the mark of `rule` on `document` for `day`, if there is one."""
+        ...
+
+
+class DateEventMarkRepository(Protocol):
+    """What `document.date_reached` went out for (`DateEventMark`): the run of the dates sends
+    one event per document, date and day. A field is known by its id, not by its name; a
+    document's marks go with it (removed for good)."""
+
+    async def within(self, first: date, last: date) -> set[DateEventMark]:
+        """The marks of a day from `first` to `last`, both included."""
+        ...
+
+    async def add(self, marks: Collection[DateEventMark]) -> None:
+        """Keep `marks`; one kept already stays as it is."""
+        ...
+
+    async def purge(self, before: date) -> int:
+        """Forget the marks of a day before `before`. Returns how many."""
         ...
 
 

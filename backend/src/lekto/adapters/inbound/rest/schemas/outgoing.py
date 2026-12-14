@@ -92,7 +92,9 @@ class EventBody(Sent):
         default=None,
         description=(
             "`document.date_reached` only: the day the date reached, in the time zone of `TZ`: "
-            "today, or a past day the run makes up for after it did not run."
+            "today; the day of the run before, for a date set to it after that run; or a past "
+            "day the run makes up for after it did not run. One event per document, date and "
+            "day."
         ),
     )
     document: SentDocument | None = Field(

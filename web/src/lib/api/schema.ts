@@ -6554,7 +6554,7 @@ export interface components {
 			date?: string | null;
 			/**
 			 * Day
-			 * @description `document.date_reached` only: the day the date reached, in the time zone of `TZ`: today, or a past day the run makes up for after it did not run.
+			 * @description `document.date_reached` only: the day the date reached, in the time zone of `TZ`: today; the day of the run before, for a date set to it after that run; or a past day the run makes up for after it did not run. One event per document, date and day.
 			 */
 			day?: string | null;
 			/** @description Body `full` only; null when the document is gone (`document.deleted`). */
@@ -15305,8 +15305,9 @@ export interface components {
 		 *     mails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the
 		 *     `files` it took in; `search.meaning_ready`: the `query`; `document.date_reached`: the
 		 *     `date` of the document that reached its day (`document_date`, `field.<key>`,
-		 *     `field.<key>.start` or `.end`) and the `day`, today or a past day the daily run makes up
-		 *     for).
+		 *     `field.<key>.start` or `.end`) and the `day`: today, the day of the run before for a date set
+		 *     to it after that run, or a past day the daily run makes up for; once per document, date and
+		 *     day).
 		 */
 		EventMessage: {
 			/**

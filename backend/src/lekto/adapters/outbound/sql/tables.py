@@ -710,6 +710,17 @@ rule_date_marks = Table(
     Column("pending", Boolean, nullable=False),
 )
 
+# What `document.date_reached` went out for: one event per document, date and day. `source`:
+# `document_date`, or the id of the field, with `.end` for the end of a period. The daily run
+# forgets those of the days before its own.
+date_event_marks = Table(
+    "date_event_marks",
+    metadata,
+    Column("document_id", Uuid, ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True),
+    Column("source", Text, primary_key=True),
+    Column("day", Date, primary_key=True, index=True),
+)
+
 rule_applications = Table(
     "rule_applications",
     metadata,

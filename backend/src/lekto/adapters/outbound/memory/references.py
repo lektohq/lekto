@@ -20,6 +20,7 @@ from lekto.adapters.outbound.memory.database import (
     BULK_OPERATIONS,
     CONTACTS,
     CREDENTIALS,
+    DATE_EVENT_MARKS,
     DOCUMENT_FACTS,
     DOCUMENT_RELATIONS,
     DOCUMENT_TYPES,
@@ -130,6 +131,7 @@ REFERENCES: tuple[Reference, ...] = (
     Reference(DOCUMENT_VERSIONS, DOCUMENTS, _one(lambda row: row.version.document_id), _CASCADE),
     Reference(MAIL_ORIGINS, DOCUMENTS, _one(lambda origin: origin.document_id), _CASCADE),
     Reference(FOLDER_ORIGINS, DOCUMENTS, _one(lambda origin: origin.document_id), _CASCADE),
+    Reference(DATE_EVENT_MARKS, DOCUMENTS, _one(lambda row: row.mark.document_id), _CASCADE),
     # The rules', mailboxes', intake folders' and webhooks'.
     Reference(RULES, SPACES, _one(lambda rule: rule.space_id), _CASCADE),
     Reference(RULE_VERSIONS, RULES, _one(lambda row: row.item.rule_id), _CASCADE),

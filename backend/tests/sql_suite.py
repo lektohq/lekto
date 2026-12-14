@@ -92,6 +92,7 @@ DECLINED = Identifier(IdentifierKind.IBAN, "DE02120300000000202051")
 
 SQL_SUITES = frozenset(
     {
+        "DateEventMarkRepositoryContract",
         "EventBusContract",
         "FolderOriginRepositoryContract",
         "FolderRecordRepositoryContract",
@@ -5048,11 +5049,12 @@ class MigrationSuite:
             rows = await _read_all(connection, select(old.c.user_id, old.c.kinds))
         assert {row[0]: row[1] for row in rows} == {user: ["waiting"], silent: []}
 
-    async def test_the_marks_of_the_dates_stay_from_revision_0103(
+    async def test_the_marks_of_the_dates_stay_and_the_event_gets_its_own_from_revision_0103(
         self, empty_database: Database
     ) -> None:
         """Revision 0103: the marks of deleted rules go, the others stay; no index on their day.
-        The downgrade puts the index back."""
+        The marks of `document.date_reached`, none yet. The downgrade drops them and puts the
+        index back."""
         await migrate(empty_database, "0102")
         async with empty_database.reading() as connection:
             before = await connection.run_sync(_schema)
@@ -5092,9 +5094,21 @@ class MigrationSuite:
                 (ids["kept"], day)
             ]
             indexes = await connection.run_sync(
-                lambda sync: {item["name"] for item in sa.inspect(sync).get_indexes(marks.name)}
+                lambda sync: {
+                    table: {item["name"] for item in sa.inspect(sync).get_indexes(table)}
+                    for table in (marks.name, "date_event_marks")
+                }
             )
-        assert indexes == {"ix_rule_date_marks_document_id"}
+            events = t.date_event_marks
+            assert await _read_all(connection, select(events)) == []
+        assert indexes == {
+            "rule_date_marks": {"ix_rule_date_marks_document_id"},
+            "date_event_marks": {"ix_date_event_marks_day"},
+        }
+        await _insert(
+            empty_database,
+            [(events, {"document_id": ids["document"], "source": "document_date", "day": day})],
+        )
         await downgrade(empty_database, "0102")
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == before

@@ -38609,7 +38609,7 @@
               }
             ],
             "title": "Day",
-            "description": "`document.date_reached` only: the day the date reached, in the time zone of `TZ`: today, or a past day the run makes up for after it did not run."
+            "description": "`document.date_reached` only: the day the date reached, in the time zone of `TZ`: today; the day of the run before, for a date set to it after that run; or a past day the run makes up for after it did not run. One event per document, date and day."
           },
           "document": {
             "anyOf": [
@@ -56159,7 +56159,7 @@
       },
       "EventMessage": {
         "additionalProperties": true,
-        "description": "A domain event, thin: fetch the document for details. Fields beyond `type`, `id`,\n`occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and\n`examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the\nmails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the\n`files` it took in; `search.meaning_ready`: the `query`; `document.date_reached`: the\n`date` of the document that reached its day (`document_date`, `field.<key>`,\n`field.<key>.start` or `.end`) and the `day`, today or a past day the daily run makes up\nfor).",
+        "description": "A domain event, thin: fetch the document for details. Fields beyond `type`, `id`,\n`occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and\n`examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the\nmails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the\n`files` it took in; `search.meaning_ready`: the `query`; `document.date_reached`: the\n`date` of the document that reached its day (`document_date`, `field.<key>`,\n`field.<key>.start` or `.end`) and the `day`: today, the day of the run before for a date set\nto it after that run, or a past day the daily run makes up for; once per document, date and\nday).",
         "properties": {
           "type": {
             "examples": [

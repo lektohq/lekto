@@ -22,9 +22,12 @@
   days (`input.dates`). Templates see the day as `trigger` (`templates.TRIGGER`).
 - Each document is a transaction of its own, again after a concurrent change. After `BUDGET`
   the job hands the worker back and a new job goes on (the marks say what is done).
-- At the end, `document.date_reached` for each date of a document that is a day after the
-  previous run up to today (with the first run, today): the document date, date fields, the
-  start and end of period fields; not the day it was added.
+- At the end, `document.date_reached` for each date of a document on a day in the window, from
+  the day of the previous run, included, to today (with the first run, today): the document
+  date, date fields, the start and end of period fields; not the day it was added. Once per
+  document, date and day (`DateEventMark`): a date set to the day of the run after it comes with
+  the next one. The events, their marks and the run are kept in one transaction; the marks
+  before today go with it, as no later run looks back that far.
 
 Why it is built so: `.knowledge/plans/date-trigger.md`.
 """
@@ -66,7 +69,7 @@ from lekto.core.domain.templates import TemplateValue
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.patterns import PatternMatcher
-from lekto.core.ports.repository import DateSource
+from lekto.core.ports.repository import DateEventMark, DateSource
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import field_definitions
@@ -213,6 +216,7 @@ class DateRules:
         async with self._uow() as uow:
             events = await self._events(uow, previous, today, definitions, now)
             await uow.outbox.add(events)
+            await uow.date_event_marks.purge(before=today)  # the next window begins today
             await uow.instance.record_date_run(DateRun(today, now))
             await uow.jobs.complete(job, now=now)
             await uow.jobs.enqueue(DATES_JOB, {}, run_at=self.next_run(), dedup_key=DATES_JOB)
@@ -460,9 +464,9 @@ class DateRules:
         definitions: Mapping[FieldId, FieldDefinition],
         now: datetime,
     ) -> list[DateReached]:
-        """`document.date_reached` for each date of a document from the day after the previous
-        run to today (with the first run, today); none if the previous run was today."""
-        first = today if previous is None else previous.day + timedelta(days=1)
+        """`document.date_reached` for each date of a document on a day from the previous run's,
+        included, to today (with the first run, today) that did not go out yet; marked."""
+        first = today if previous is None else previous.day
         if first > today:
             return []
         sources: list[tuple[str, DateSource]] = [("document_date", DateSource())]
@@ -472,12 +476,18 @@ class DateRules:
             elif field.data_type is FieldType.PERIOD:
                 sources.append((f"field.{field.key}.start", DateSource(field.id)))
                 sources.append((f"field.{field.key}.end", DateSource(field.id, end=True)))
+        sent = await uow.date_event_marks.within(first, today)
+        marks: list[DateEventMark] = []
         events: list[DateReached] = []
         for name, source in sources:
             for document, day in await uow.documents.dated(source, first, today, spaces=None):
-                events.append(
-                    DateReached(document_id=document, occurred_at=now, date=name, day=day)
-                )
+                mark = DateEventMark(document, source, day)
+                if mark not in sent:
+                    marks.append(mark)
+                    events.append(
+                        DateReached(document_id=document, occurred_at=now, date=name, day=day)
+                    )
+        await uow.date_event_marks.add(marks)
         return events
 
 

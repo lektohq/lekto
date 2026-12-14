@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lekto.adapters.outbound.memory import FakePushSender
+from lekto.adapters.outbound.memory.instance import MemoryInstanceRepository
 from lekto.core.domain.classification import CONTACT
 from lekto.core.domain.date_trigger import Bound, DateBase, DateMark, DateRun, DateTrigger
 from lekto.core.domain.dates import Shift, Unit
@@ -651,6 +652,9 @@ async def test_a_run_over_its_budget_goes_on_in_a_new_job(
 
     assert jobs > 1  # each job stopped over its budget and queued the rest
     assert [len(await date_entries(r, document)) for document in documents] == [1] * 5
+    assert [reached(world, document) for document in documents] == [
+        [("field.cancellable_by", date(2026, 10, 7))]
+    ] * 5
     async with world.uow() as uow:
         assert await uow.instance.date_run() is not None
 
@@ -849,6 +853,15 @@ async def test_a_rule_that_changes_what_relations_rest_on_queues_the_relating(
 # --- the event --------------------------------------------------------------------------------
 
 
+def reached(world: World, document: Document) -> list[tuple[str, date]]:
+    """The dates and days `document.date_reached` went out for on `document`, in order."""
+    return [
+        (event.date, event.day)
+        for event in world.events()
+        if isinstance(event, DateReached) and event.document_id == document.id
+    ]
+
+
 async def test_the_dates_of_today_send_date_reached(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
@@ -864,23 +877,96 @@ async def test_the_dates_of_today_send_date_reached(world: World) -> None:
         ),
     )
 
-    def reached() -> list[tuple[str, date]]:
-        return [
-            (event.date, event.day)
-            for event in world.events()
-            if isinstance(event, DateReached) and event.document_id == document.id
-        ]
-
     await run_on(r, date(2026, 10, 7))
-    assert reached() == [("field.due", date(2026, 10, 7))]
-    await run_on(r, date(2026, 10, 9))  # 8 and 9 October, after the previous run's day
+    assert reached(world, document) == [("field.due", date(2026, 10, 7))]
+    await run_on(r, date(2026, 10, 9))  # 7 to 9 October; the 7th went out already
     await run_on(r, date(2026, 10, 9))  # nothing new the same day
-    assert reached() == [
+    assert reached(world, document) == [
         ("field.due", date(2026, 10, 7)),
         ("document_date", date(2026, 10, 8)),
         ("field.term.start", date(2026, 10, 8)),
         ("field.term.end", date(2026, 10, 9)),
     ]
+
+
+async def test_a_date_set_after_the_run_to_its_day_sends_date_reached_with_the_next_run(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    due = await field(r, "Due")
+    await run_on(r, date(2026, 10, 7))
+    document = await dated(r, owner, due, date(2026, 10, 7))  # after the run, its day
+    await r.documents.change_metadata(
+        Actor(owner.id), document.id, DocumentChanges(document_date=date(2026, 10, 7))
+    )
+
+    await run_on(r, date(2026, 10, 8))
+
+    assert reached(world, document) == [
+        ("document_date", date(2026, 10, 7)),
+        ("field.due", date(2026, 10, 7)),
+    ]
+
+
+async def test_a_worker_down_for_days_sends_date_reached_once_for_each_day(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    due = await field(r, "Due")
+    documents = [await dated(r, owner, due, date(2026, 10, day)) for day in (6, 7, 8, 9, 10, 11)]
+    await run_on(r, date(2026, 10, 7))
+    await run_on(r, date(2026, 10, 11))  # three days without a run
+
+    assert [reached(world, document) for document in documents] == [
+        [],  # before the first run
+        *([("field.due", date(2026, 10, day))] for day in (7, 8, 9, 10, 11)),
+    ]
+    async with world.uow() as uow:  # no later run looks back before the day of this one
+        kept = await uow.date_event_marks.within(date(2026, 10, 1), date(2026, 10, 31))
+    assert {mark.day for mark in kept} == {date(2026, 10, 11)}
+
+
+async def test_a_renamed_field_sends_no_second_date_reached_for_its_day(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    due = await field(r, "Due")
+    document = await dated(r, owner, due, date(2026, 10, 7))
+    await run_on(r, date(2026, 10, 7))
+    await r.world.master_data.change_field(Actor(r.admin.id), due.id, name="Deadline")
+    renamed = await dated(r, owner, due, date(2026, 10, 7))  # after the run, its day
+
+    await run_on(r, date(2026, 10, 8))
+
+    assert reached(world, document) == [("field.due", date(2026, 10, 7))]
+    assert reached(world, renamed) == [("field.deadline", date(2026, 10, 7))]
+
+
+async def test_a_run_that_fails_before_it_is_recorded_sends_date_reached_once_again(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    due = await field(r, "Due")
+    document = await dated(r, owner, due, date(2026, 10, 7))
+    original = MemoryInstanceRepository.record_date_run
+    failures = 0
+
+    async def failing_once(self: MemoryInstanceRepository, run: DateRun) -> None:
+        nonlocal failures
+        failures += 1
+        if failures == 1:
+            raise RuntimeError("gone")
+        await original(self, run)
+
+    monkeypatch.setattr(MemoryInstanceRepository, "record_date_run", failing_once)
+    await run_on(r, date(2026, 10, 7))
+    assert reached(world, document) == []  # the events went with the run's transaction
+    world.clock.advance(dates_module.RETRY)
+    await builders.drain(dates_of(r))
+    await run_on(r, date(2026, 10, 8))
+
+    assert failures == 3
+    assert reached(world, document) == [("field.due", date(2026, 10, 7))]
 
 
 async def test_the_marks_stay_and_the_dry_run_leaves_the_document_out_days_later(

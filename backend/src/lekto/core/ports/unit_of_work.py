@@ -18,6 +18,7 @@ from lekto.core.ports.repository import (
     BulkOperationRepository,
     ClassifierModelRepository,
     ContactRepository,
+    DateEventMarkRepository,
     DocumentFactRepository,
     DocumentRelationRepository,
     DocumentRepository,
@@ -83,6 +84,7 @@ class UnitOfWork(Protocol):
     inbox: InboxRepository
     rules: RuleRepository
     rule_applications: RuleApplicationRepository
+    date_event_marks: DateEventMarkRepository
     bulk_operations: BulkOperationRepository
     classifier_models: ClassifierModelRepository
     webhooks: WebhookRepository

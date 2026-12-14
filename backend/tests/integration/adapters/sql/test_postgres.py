@@ -22,6 +22,7 @@ from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.ports.wakeup import Channel, Signal, Wakeup
 from tests import builders
 from tests.api import until
+from tests.contracts.date_events import DateEventMarkRepositoryContract
 from tests.contracts.event_bus import EventBusContract, Recorder, publish, received
 from tests.contracts.identity import IdentityRepositoriesContract
 from tests.contracts.inbox import InboxRepositoryContract
@@ -79,6 +80,10 @@ class TestPostgresJobQueue(JobQueueContract):
 
 
 class TestPostgresRuleRepositories(RuleRepositoriesContract):
+    pass
+
+
+class TestPostgresDateEventMarkRepository(DateEventMarkRepositoryContract):
     pass
 
 

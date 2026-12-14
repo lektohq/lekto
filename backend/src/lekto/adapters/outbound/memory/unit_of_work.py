@@ -65,6 +65,7 @@ from lekto.adapters.outbound.memory.database import (
     relation_row_id,
     version_row_id,
 )
+from lekto.adapters.outbound.memory.date_events import MemoryDateEventMarkRepository
 from lekto.adapters.outbound.memory.identity import (
     MemoryApiTokenRepository,
     MemoryCredentialRepository,
@@ -225,6 +226,7 @@ class MemoryUnitOfWork(UnitOfWork):
         self.inbox = MemoryInboxRepository(self)
         self.rules = MemoryRuleRepository(self, RULES)
         self.rule_applications = MemoryRuleApplicationRepository(self, RULE_APPLICATIONS)
+        self.date_event_marks = MemoryDateEventMarkRepository(self)
         self.bulk_operations = MemoryBulkOperationRepository(self, BULK_OPERATIONS)
         self.classifier_models = MemoryClassifierModelRepository(self, CLASSIFIER_MODELS)
         self.webhooks = MemoryWebhookRepository(self, WEBHOOKS)
