@@ -1477,7 +1477,7 @@
 	"event_review_required": "Wartet auf Prüfung (gelb oder rot)",
 	"event_confirmed": "Im Posteingang bestätigt",
 	"event_moved": "Verschoben oder übergeben",
-	"event_date_reached": "Eines seiner Daten ist heute",
+	"event_date_reached": "Eines seiner Daten hat seinen Tag erreicht",
 	"event_test": "Test",
 	"event_rule_send": "Regel sendet",
 	"event_rule_ask": "Regel fragt",

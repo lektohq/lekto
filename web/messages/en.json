@@ -1477,7 +1477,7 @@
 	"event_review_required": "Waits for review (yellow or red)",
 	"event_confirmed": "Confirmed in the inbox",
 	"event_moved": "Moved or handed over",
-	"event_date_reached": "A date of it is today",
+	"event_date_reached": "One of its dates reached its day",
 	"event_test": "Test",
 	"event_rule_send": "Rule sends",
 	"event_rule_ask": "Rule asks",
