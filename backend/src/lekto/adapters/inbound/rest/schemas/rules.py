@@ -744,8 +744,9 @@ class TemplatePreviewIn(RequestBody):
         default=None,
         description="A rule's template: the rule's trigger `date`, saved or not. With a "
         "document the template sees `trigger` as when the document's date reaches its day "
-        "(`trigger.date`, `trigger.day`, `trigger.reached`); without the trigger they are "
-        "missing, as in a run that is not by date.",
+        "(`trigger.date`, `trigger.day`, `trigger.reached`); without a document that has the "
+        "date they are missing (`undated`). Without the trigger, or with another part of "
+        "`trigger`, `trigger` is an unknown value (`error`), as when the rule is saved.",
     )
 
 

@@ -306,7 +306,7 @@ class RuleService:
 
         `date`: the trigger `date` of the rule whose template it is (saved or not): it sees
         `trigger` as when the document's date reaches its day; `undated` where the document has
-        no such date and a value of `trigger` is missing."""
+        no such date and a value of `trigger` is missing. Without it, `trigger` is unknown."""
         limit = MAX_BODY_TEMPLATE if webhook else MAX_FIELD_TEMPLATE if template_field else MAX_TEXT
         if len(template) > limit:
             return TemplatePreview(error=f"the template has more than {limit} characters")
@@ -353,14 +353,16 @@ class RuleService:
             return TemplatePreview(error=str(invalid), values=written)
         paths = tuple(sorted(used))
         # A rule's template may write what a step before it asks for, and the day a date
-        # reached; the preview knows the latter only with the trigger (`date`), the former never,
-        # so such a value is missing here.
-        names = WEBHOOK_NAMES if webhook else (*NAMES, STEPS, TRIGGER)
+        # reached; the former the preview never knows, so such a value is missing here, the
+        # latter only with the trigger (`date`): without it `trigger` is unknown, as when
+        # saving, and with it a part that is none of the trigger's.
+        names = WEBHOOK_NAMES if webhook else (*NAMES, STEPS)
         keys = {item.key for item in applying}
+        trigger = set() if webhook or template_field else trigger_paths(used)
         unknown = (
             unknown_reads(used, keys, set(type_keys(type_names).values()))
             if template_field
-            else unknown_values(used, keys, names)
+            else unknown_values(used - trigger, keys, names) + unknown_trigger(trigger, date)
         )
         if unknown:
             reason = because(ReasonCode.TEMPLATE_UNKNOWN_VALUE, value=unknown[0])
@@ -608,18 +610,12 @@ async def check_templates(
             raise ValidationError(f"actions[{index}]: {error}") from None
         asked = {step.name for step in definition.actions[:index] if isinstance(step, AskWebhook)}
         steps = {path for path in used if path.split(".")[0] == STEPS}
-        trigger = {path for path in used if path.split(".")[0] == TRIGGER}
+        trigger = trigger_paths(used)
         unknown = unknown_values(used - steps - trigger, keys)
         unknown += sorted(
             path for path in steps if path.partition(".")[2].split(".")[0] not in asked
         )
-        # `trigger.*` is there in a rule with the trigger `date` only.
-        unknown += sorted(
-            path
-            for path in trigger
-            if definition.date is None
-            or path.partition(".")[2].split(".")[0] not in ("", *TRIGGER_VALUES)
-        )
+        unknown += unknown_trigger(trigger, definition.date)
         if unknown:
             known = tuple(name for name in NAMES if name != FIELD)
             raise ValidationError(
@@ -630,6 +626,22 @@ async def check_templates(
                     known=known,
                 )
             )
+
+
+def trigger_paths(used: Iterable[str]) -> set[str]:
+    """The paths among `used` (`TemplateRenderer.check`) that read `trigger`."""
+    return {path for path in used if path.split(".")[0] == TRIGGER}
+
+
+def unknown_trigger(paths: Iterable[str], date: DateTrigger | None) -> list[str]:
+    """The paths of `trigger` that name nothing a rule's template has: any of them in a rule
+    without the trigger `date` (`date`), else those that are none of `trigger.date`,
+    `trigger.day` and `trigger.reached`."""
+    return sorted(
+        path
+        for path in paths
+        if date is None or path.partition(".")[2].split(".")[0] not in ("", *TRIGGER_VALUES)
+    )
 
 
 def action_templates(

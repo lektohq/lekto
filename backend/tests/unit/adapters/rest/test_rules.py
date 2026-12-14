@@ -1137,5 +1137,79 @@ async def test_the_template_of_a_rule_by_date_is_previewed_with_the_day_it_reach
     assert shown["values"]["trigger.reached"] == "2027-01-06"
     lacking = await preview(undated)
     assert (lacking["missing"], lacking["undated"]) == ("trigger", True)
+    deeper = await preview(dated, template="{{ trigger.day.year }}")
+    assert (deeper["missing"], deeper["undated"]) == ("trigger.day.year", False)
     without = await preview(dated, date=None)
-    assert (without["missing"], without["undated"]) == ("trigger", False)
+    assert (without["error"], without["missing"], without["undated"]) == (
+        "unknown value trigger.day",
+        None,
+        False,
+    )
+    assert without["error_reason"]["code"] == "template_unknown_value"
+
+
+async def test_the_preview_takes_no_trigger_where_saving_a_rule_without_date_refuses_it(
+    api: Api,
+) -> None:
+    owner = await api.user()
+    o = auth(owner)
+    document = await upload(api, o)
+    template = "Due {{ trigger.day }}"
+    rule = {
+        "name": "Due",
+        "triggers": ["change"],
+        "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+        "actions": [{"type": "set_title", "template": template}],
+    }
+
+    saved = await api.client.post(f"{PREFIX}/rules", json=rule, headers=o)
+    shown = await api.client.post(
+        f"{PREFIX}/templates/preview",
+        json={"template": template, "document_id": document},
+        headers=o,
+    )
+
+    assert saved.status_code == 422, saved.text
+    assert shown.status_code == 200, shown.text
+    body = shown.json()
+    assert body["error"] == "unknown value trigger.day", body
+    assert (body["missing"], body["undated"]) == (None, False), body
+
+
+async def test_the_preview_takes_no_unknown_part_of_trigger_that_saving_refuses(
+    api: Api,
+) -> None:
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    notice = await post(
+        api, "/fields", {"name": "Cancellable by", "data_type": "date"}, auth(admin)
+    )
+    dated = await upload(api, o)
+    undated = await upload(api, o, content=OTHER, filename="Other.png")
+    changed = await api.client.patch(
+        f"{PREFIX}/documents/{dated}", json={"fields": {notice["id"]: "2027-01-20"}}, headers=o
+    )
+    assert changed.status_code == 200, changed.text
+    trigger = {"base": "field", "field_id": notice["id"], "shift": {"count": -14, "unit": "days"}}
+    template = "Cancel by {{ trigger.dya }}"
+    rule = {
+        "name": "Notice",
+        "triggers": ["date"],
+        "date": trigger,
+        "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+        "actions": [{"type": "set_title", "template": template}],
+    }
+
+    saved = await api.client.post(f"{PREFIX}/rules", json=rule, headers=o)
+
+    assert saved.status_code == 422, saved.text
+    for id in (dated, undated):
+        shown = await api.client.post(
+            f"{PREFIX}/templates/preview",
+            json={"template": template, "document_id": id, "date": trigger},
+            headers=o,
+        )
+        assert shown.status_code == 200, shown.text
+        body = shown.json()
+        assert body["error"] == "unknown value trigger.dya", body
+        assert (body["missing"], body["undated"]) == (None, False), body

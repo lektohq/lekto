@@ -496,11 +496,18 @@ describe('a template of a rule by date', () => {
 							const asked = await request.clone().json();
 							if (!asked.date) {
 								return {
-									used: [],
+									used: ['trigger.day'],
 									rendered: null,
-									missing: 'trigger',
+									missing: null,
 									undated: false,
-									error: null,
+									error: 'unknown value trigger.day',
+									error_reason: {
+										code: 'template_unknown_value',
+										params: { value: 'trigger.day' },
+										subject: null,
+										field: null,
+										rule: null
+									},
 									values: { title: 'Mietvertrag' }
 								};
 							}
@@ -612,6 +619,17 @@ describe('a template of a rule by date', () => {
 		).toBeTruthy();
 		expect(
 			within(sheet).queryByText(m.template_missing({ title: 'Mietvertrag', value: 'trigger' }))
+		).toBeNull();
+	});
+
+	it('shows the error of the preview where a rule without the trigger date reads the day reached', async () => {
+		serve();
+		notify(false);
+		const unknown = m.reason_template_unknown_value({ value: 'trigger.day' });
+		expect(await screen.findByText(unknown)).toBeTruthy();
+		expect(screen.getByLabelText(m.rule_notify_title()).getAttribute('aria-invalid')).toBe('true');
+		expect(
+			screen.queryByText(m.template_missing({ title: 'Mietvertrag', value: 'trigger' }))
 		).toBeNull();
 	});
 

@@ -773,12 +773,16 @@ async def test_the_preview_of_a_rule_by_date_sees_the_day_the_document_reaches(
         "trigger.day": "2027-01-20",
         "trigger.reached": "2027-01-06",
     }
-    # Without the date the rule never reaches the document; without the trigger, as in a run
-    # that is not by date, the value is missing.
+    # Without the date the rule never reaches the document; without the trigger a rule has no
+    # `trigger`, as saving it says.
     lacking = await preview(undated.id, trigger)
     assert (lacking.rendered, lacking.missing, lacking.undated) == (None, "trigger", True)
     plain = await preview(dated.id, None)
-    assert (plain.missing, plain.undated) == ("trigger", False)
+    assert (plain.error, plain.missing, plain.undated) == (
+        "unknown value trigger.date",
+        None,
+        False,
+    )
     assert plain.values is not None and "trigger.day" not in plain.values
 
 
