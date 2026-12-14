@@ -24,10 +24,10 @@ const contract = listedOf({
 	fields: { due: '2027-03-31', term: { start: '2026-04-01', end: '2028-03-31' } }
 });
 
-function serve() {
+function serve(item = contract) {
 	const api = fakeApi({
 		'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'Europe/Berlin' }),
-		'GET /api/v1/documents': () => ({ items: [contract], next_cursor: null })
+		'GET /api/v1/documents': () => ({ items: [item], next_cursor: null })
 	});
 	vi.stubGlobal('fetch', api);
 	return api;
@@ -92,6 +92,58 @@ describe('the trigger date in the rule builder', () => {
 		expect(calls(api)).toContain(
 			'GET /api/v1/documents?space_id=s1&limit=1&sort=field&sort_field_id=due&field_id=due&field_from=2026-12-13'
 		);
+	});
+
+	it('says that the day of the next document has passed already', async () => {
+		serve(listedOf({ title: 'Mietvertrag', fields: { due: '2026-12-20' } }));
+		const date = { ...newDate(), base: 'field' as const, fieldId: 'due' };
+		render(DateTrigger, { date, lookup });
+		// Fourteen days before the 20th was the 6th, and today is the 13th.
+		await waitFor(() =>
+			expect(screen.getByRole('status').textContent).toContain(
+				m.rule_date_sample_passed({
+					title: 'Mietvertrag',
+					base: 'Kündbar bis',
+					day: formatDate('2026-12-20'),
+					reached: formatDate('2026-12-06')
+				})
+			)
+		);
+	});
+
+	it('takes the start or the end of a period as the date, and the size of the shift typed', async () => {
+		serve();
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		const date = $state(newDate());
+		render(DateTrigger, { date, lookup });
+		const choose = async (label: string) => {
+			await user.click(screen.getByRole('combobox', { name: m.rule_date_base() }));
+			await user.click(
+				await waitFor(() => {
+					const found = [...document.querySelectorAll<HTMLElement>('[data-select-item]')].find(
+						(item) => item.getAttribute('data-label') === label
+					);
+					expect(found).toBeDefined();
+					return found!;
+				})
+			);
+		};
+		await choose(m.rule_date_base_end({ field: 'Laufzeit' }));
+		expect(date).toMatchObject({ base: 'field', fieldId: 'term', bound: 'end' });
+		await choose(m.rule_date_base_start({ field: 'Laufzeit' }));
+		expect(date).toMatchObject({ fieldId: 'term', bound: 'start' });
+		await choose('Kündbar bis');
+		expect(date).toMatchObject({ fieldId: 'due', bound: null });
+		const count = screen.getByLabelText(m.rule_date_count());
+		await user.clear(count);
+		await user.type(count, '30');
+		expect(date.count).toBe(30);
+	});
+
+	it('shows the error beside the trigger', () => {
+		serve();
+		render(DateTrigger, { date: newDate(), lookup, error: 'The shift is too large.' });
+		expect(screen.getByText('The shift is too large.')).toBeTruthy();
 	});
 
 	it('changes the shift and the end, and hides the size on the day itself', async () => {
