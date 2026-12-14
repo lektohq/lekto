@@ -25,8 +25,10 @@ from lekto.core.ports.unit_of_work import UnitOfWork
 
 FIRST_WINDOW = 31
 """Days reached the first window holds; each next one holds twice as many."""
-HORIZON = 36_525
-"""How many days ahead, and back, documents are looked for: a hundred years."""
+HORIZON_YEARS = 100
+"""How many years ahead, and back, documents are looked for."""
+HORIZON = round(HORIZON_YEARS * 365.25)
+"""The same in days."""
 CHUNK = 20
 """Documents read at once while looking for the first one within reach."""
 _EARLIEST = datetime.min.replace(tzinfo=UTC)

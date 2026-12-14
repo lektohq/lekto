@@ -1244,7 +1244,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * The document a trigger date reaches next
-		 * @description For the editor of a rule with the trigger `date`, saved or not: the document whose date reaches the trigger's day next, today included (in the time zone of `TZ`), as the daily run counts it; if no document's day comes, the one whose day passed last (`passed`); `null` if no document has the date. Only documents within the caller's reach (every one in the spaces they edit, the green ones in those they read): of `space_id`, a space the caller is a member of (404 otherwise), or of every space for a global rule. Looks up to a hundred years ahead and back. A field that does not exist is 404, one that holds no date 422. Nothing is stored.
+		 * @description For the editor of a rule with the trigger `date`, saved or not: the document whose date reaches the trigger's day next, today included (in the time zone of `TZ`), as the daily run counts it; if no document's day comes, the one whose day passed last (`passed`); `null` if no document has the date. Only documents within the caller's reach (every one in the spaces they edit, the green ones in those they read): of `space_id`, a space the caller is a member of (404 otherwise), or of every space for a global rule. Looks up to 100 years ahead and back. A field that does not exist is 404, one that holds no date 422. Nothing is stored.
 		 */
 		post: operations['rule_date_sample_api_v1_rules_dates_sample_post'];
 		delete?: never;

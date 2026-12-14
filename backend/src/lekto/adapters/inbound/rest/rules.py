@@ -49,6 +49,7 @@ from lekto.core.domain.ids import (
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.rules_json import date_trigger_from_json, definition_from_json
+from lekto.core.services.rules.date_sample import HORIZON_YEARS
 from lekto.core.services.rules.management import MAX_SPACE_RULES
 
 RULES_AREA = area(TokenRight.RULES_READ, TokenRight.RULES_WRITE)
@@ -152,8 +153,8 @@ async def rule_dates(user: CurrentUser, context: Context) -> RuleDatesOut:
         "(`passed`); `null` if no document has the date. Only documents within the caller's "
         "reach (every one in the spaces they edit, the green ones in those they read): of "
         "`space_id`, a space the caller is a member of (404 otherwise), or of every space for "
-        "a global rule. Looks up to a hundred years ahead and back. A field that does not "
-        "exist is 404, one that holds no date 422. Nothing is stored."
+        f"a global rule. Looks up to {HORIZON_YEARS} years ahead and back. A field that does "
+        "not exist is 404, one that holds no date 422. Nothing is stored."
     ),
     response_model=RuleDateSampleOut | None,
     responses=problem_responses(401, 403, 404, 422),
