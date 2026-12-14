@@ -5113,6 +5113,38 @@ class MigrationSuite:
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == before
 
+    async def test_the_index_of_the_trash_covers_only_the_trash_from_revision_0104(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0104: `ix_documents_trashed_at` is partial, so a search among the documents
+        in use goes by the index of what it searches for, and the trash still by its own. The
+        downgrade puts the index over all documents back."""
+        await migrate(empty_database, "0103")
+        async with empty_database.reading() as connection:
+            before = await connection.run_sync(_schema)
+            assert "NOT NULL" not in await _index_definition(connection, empty_database)
+        await migrate(empty_database, "0104")
+        async with empty_database.reading() as connection:
+            definition = await _index_definition(connection, empty_database)
+            assert "trashed_at IS NOT NULL" in definition
+            if empty_database.is_sqlite:
+                in_use = "SELECT id FROM documents WHERE trashed_at IS NULL AND "
+                plans = {
+                    name: await _plan(connection, statement)
+                    for name, statement in (
+                        ("dated", in_use + "document_date >= '2026-01-01'"),
+                        ("added", in_use + "created_at >= '2026-01-01'"),
+                        ("trash", "SELECT id FROM documents WHERE trashed_at IS NOT NULL"),
+                    )
+                }
+                assert "ix_documents_document_date_id" in plans["dated"]
+                assert "ix_documents_created_at_id" in plans["added"]
+                assert "ix_documents_trashed_at" in plans["trash"]
+        await downgrade(empty_database, "0103")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == before
+            assert "NOT NULL" not in await _index_definition(connection, empty_database)
+
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
     ) -> None:
@@ -6695,3 +6727,19 @@ def _table_clauses(sql: str) -> tuple[str, frozenset[str]]:
         else:
             current += char
     return head.strip(), frozenset([*clauses, current.strip()])
+
+
+async def _index_definition(connection: AsyncConnection, database: Database) -> str:
+    """How the database defines `ix_documents_trashed_at`, as it words it."""
+    statement = (
+        "SELECT sql FROM sqlite_master WHERE name = 'ix_documents_trashed_at'"
+        if database.is_sqlite
+        else "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_documents_trashed_at'"
+    )
+    return str((await connection.execute(sa.text(statement))).scalar_one())
+
+
+async def _plan(connection: AsyncConnection, statement: str) -> str:
+    """SQLite's plan of a statement, its steps in one line."""
+    rows = (await connection.execute(sa.text("EXPLAIN QUERY PLAN " + statement))).all()
+    return " | ".join(str(row[3]) for row in rows)

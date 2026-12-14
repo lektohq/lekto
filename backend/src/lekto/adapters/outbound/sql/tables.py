@@ -386,7 +386,7 @@ documents = Table(
     Column("new_at", UtcDateTime, nullable=True),
     # Since when and why it lies in the trash (`Document.trash`); all four null while it is in
     # use. `trashed_by` has no key; deleting a user keeps them (`users.deleted_at`).
-    Column("trashed_at", UtcDateTime, nullable=True, index=True),
+    Column("trashed_at", UtcDateTime, nullable=True),
     Column("trashed_by", Uuid, nullable=True),
     Column("trash_reason", Text, nullable=True),
     Column("trash_detail", json_type(), nullable=True),
@@ -512,6 +512,15 @@ document_versions = Table(
     Column("detail", json_type(), nullable=False, server_default="{}"),
     # Its document lies in the trash (`documents.trashed_at`), kept alike.
     Column("trashed", Boolean, nullable=False, server_default=false()),
+)
+# The trash, listed and emptied by when a document went there. Only the documents in the trash:
+# an index over all of them would stand for every search among those in use (`trashed_at IS
+# NULL`), which SQLite then takes instead of the index of what is searched for.
+Index(
+    "ix_documents_trashed_at",
+    documents.c.trashed_at,
+    sqlite_where=documents.c.trashed_at.is_not(None),
+    postgresql_where=documents.c.trashed_at.is_not(None),
 )
 # Every file exists once per installation, also against concurrent uploads, the earlier
 # versions' too; a document in the trash may share its file with one that came in again.
