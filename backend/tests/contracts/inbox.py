@@ -558,44 +558,50 @@ class InboxRepositoryContract:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         """A green document rules asked a review of stands under review in the group review,
-        seen or confirmed before, never new or done; a yellow one gets the question review to
-        its own. Confirmed, it is done."""
+        unseen, seen or confirmed before, never new or done; a yellow one gets the question
+        review to its own, a red one stays under intervene alone. Confirmed, it is done."""
         owner, space = await owner_with_space(uow_factory)
-        seen, confirmed = green(owner, space), green(owner, space, new=False)
+        fresh, seen, confirmed = green(owner, space), green(owner, space), green(owner, space)
+        confirmed.new_at = None
         yellow = builders.processed(owner, space, {Node.JUDGE: UNCERTAIN})
-        for document in (seen, confirmed, yellow):
+        red = builders.processed(owner, space, {Node.OCR: FAILED})
+        for document in (fresh, seen, confirmed, yellow, red):
             document.ask_review([review("check")], NOW)
-        await store(uow_factory, seen, confirmed, yellow)
+        await store(uow_factory, fresh, seen, confirmed, yellow, red)
         async with uow_factory() as uow:
             await uow.inbox.mark_seen(owner.id, seen.id, LATER)
             await uow.inbox.record_confirmation(confirmed.id, Confirmation(owner.id, NOW))
             await uow.commit()
-        ids = sorted((seen.id, confirmed.id, yellow.id), reverse=True)
+        ids = sorted((fresh.id, seen.id, confirmed.id, yellow.id), reverse=True)
         async with uow_factory() as uow:
             assert (await uow.documents.get(seen.id)).reviews == seen.reviews
-            for tab, expected in ((InboxTab.REVIEW, ids), (InboxTab.NEW, []), (InboxTab.DONE, [])):
+            tabs: tuple[tuple[InboxTab, list[DocumentId]], ...] = (
+                (InboxTab.REVIEW, ids),
+                (InboxTab.INTERVENE, [red.id]),
+                (InboxTab.NEW, []),
+                (InboxTab.DONE, []),
+            )
+            for tab, expected in tabs:
                 entries = await uow.inbox.query(
                     owner.id, editor=owner.id, tab=tab, since=SINCE, limit=9
                 )
                 assert [entry.document.id for entry in entries] == expected, tab
             counts = await uow.inbox.count(owner.id, editor=owner.id, since=SINCE)
-            assert (counts[InboxTab.REVIEW], counts[InboxTab.NEW], counts[InboxTab.DONE]) == (
-                3,
-                0,
-                0,
-            )
+            assert [counts[tab] for tab, _ in tabs] == [4, 1, 0, 0]
             grouped = await uow.inbox.query(
                 owner.id, editor=owner.id, tab=None, since=SINCE, limit=9, grouped=True
             )
             assert [(entry.document.id, entry.group) for entry in grouped] == [
+                (red.id, InboxGroup.INTERVENE),
                 *((id, InboxGroup.REVIEW) for id in ids),
                 (yellow.id, InboxGroup.OTHER),
             ]
             groups = await uow.inbox.count_groups(owner.id, editor=owner.id)
-            assert (groups[InboxGroup.REVIEW], groups[InboxGroup.OTHER]) == (3, 1)
+            assert (groups[InboxGroup.REVIEW], groups[InboxGroup.OTHER]) == (4, 1)
+            assert (groups[InboxGroup.INTERVENE], groups[InboxGroup.NEW]) == (1, 0)
             criterion = DocumentFilter(inbox=InboxCriterion(owner.id, everyone=False, open=True))
             found = await uow.documents.query_visible(owner.id, criterion, limit=9)
-            assert {document.id for document in found} == set(ids)
+            assert {document.id for document in found} == {*ids, red.id}
         async with uow_factory() as uow:
             document = await uow.documents.get(seen.id)
             document.confirm_review(LAST)

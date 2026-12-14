@@ -3483,7 +3483,8 @@ class UnitOfWorkContract:
 
     async def test_documents_by_a_date_in_a_window(self, uow_factory: UnitOfWorkFactory) -> None:
         """By the document date, a date field, a period's start or end, or when they came in;
-        in the spaces asked for; the window includes both ends; none in the trash."""
+        in the spaces asked for; the window includes both ends (when they came in: not the
+        end); none in the trash."""
         owner, space = await owner_with_space(uow_factory)
         other = builders.space(owner)
         due = FieldDefinition.create(name="Due", data_type=FieldType.DATE, now=NOW)
@@ -3537,8 +3538,18 @@ class UnitOfWorkContract:
             )
             came = await uow.documents.added(NOW, NOW + timedelta(seconds=1), spaces=[other.id])
             assert came == [(elsewhere.id, NOW)]
+            # None in the trash, also in a space asked for or in every one.
+            kept = sorted([(early.id, NOW), (late.id, NOW)])
+            second = NOW + timedelta(seconds=1)
+            assert await uow.documents.added(NOW, second, spaces=[space.id]) == kept
+            assert await uow.documents.added(NOW, second, spaces=None) == sorted(
+                [*kept, (elsewhere.id, NOW)]
+            )
+            # The start is in the window, the end is not.
+            before = NOW - timedelta(seconds=1)
+            assert await uow.documents.added(before, NOW, spaces=None) == []
             later = NOW + timedelta(hours=1)
-            assert await uow.documents.added(NOW + timedelta(seconds=1), later, spaces=None) == []
+            assert await uow.documents.added(second, later, spaces=None) == []
 
     async def test_field_values_in_use(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
