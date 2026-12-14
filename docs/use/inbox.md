@@ -42,8 +42,8 @@ documents of later ones are confirmed ones ([How Lekto decides](deciding.md)).
 
 ## A review by a rule
 
-A rule with **Ask for a review** that acts after a change, or that is applied to documents
-already there, puts a document up for review without making it yellow
+A rule with **Ask for a review** that acts after a change or on a date, or that is applied to
+documents already there, puts a document up for review without making it yellow
 ([Rules](rules.md#when-rules-disagree)). The document stays green, and whoever only reads its
 space keeps seeing it. Its editors find it under **Review**, in the group **Put up for review by a
 rule**, with the reason of each rule that asked, and are notified as for a yellow document. The
