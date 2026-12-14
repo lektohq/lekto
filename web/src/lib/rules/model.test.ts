@@ -920,6 +920,29 @@ describe('the trigger date', () => {
 		expect(check({ base: 'field' })).toBeUndefined();
 	});
 
+	it('checks a notification: persons when chosen, at most 20 of them, and a title', () => {
+		const model = newModel();
+		const action = newAction('notify');
+		if (action.type !== 'notify') throw new Error('a notification');
+		model.actions = [action];
+		const check = (changes: Partial<typeof action>) => {
+			Object.assign(action, { title: 'Term' }, changes);
+			return validate(model, FIELDS)[action.key];
+		};
+		const persons = (count: number) => Array.from({ length: count }, (_, i) => ID(i + 1));
+		expect(check({})).toBeUndefined();
+		expect(check({ recipients: 'users', user_ids: [] })).toEqual({ code: 'list' });
+		expect(check({ recipients: 'users', user_ids: persons(1) })).toBeUndefined();
+		expect(check({ recipients: 'users', user_ids: persons(20) })).toBeUndefined();
+		expect(check({ recipients: 'users', user_ids: persons(21) })).toEqual({
+			code: 'list_long',
+			params: { max: 20 }
+		});
+		expect(check({ recipients: 'editors', user_ids: [], title: '' })).toEqual({ code: 'value' });
+		expect(check({ title: 'x'.repeat(500) })).toBeUndefined();
+		expect(check({ title: 'x'.repeat(501) })).toEqual({ code: 'text_long', params: { max: 500 } });
+	});
+
 	it('is no trigger of a rule that asks a webhook', () => {
 		const model = newModel();
 		model.triggers = ['ingest', 'date'];
