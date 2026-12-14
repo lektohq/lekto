@@ -33,6 +33,7 @@ from lekto.core.domain.inbox import (
     InboxGroup,
     InboxState,
     InboxTab,
+    departure,
     groups,
     inbox_state,
     open_tab,
@@ -404,6 +405,26 @@ def test_a_review_of_rules_holds_a_green_document_under_review() -> None:
     assert inbox_state(
         document, viewer=owner.id, seen_at=None, confirmation=confirmation, since=NOW
     ) == InboxState(InboxTab.DONE, Done(Departure.CONFIRMED, LAST, owner.id))
+
+
+def test_a_seen_document_under_review_has_not_left_the_inbox() -> None:
+    owner = builders.user()
+    document = green()
+    document.ask_review([asked("check")], LATER)
+
+    for seen in (None, LAST):
+        left = departure(document, viewer=owner.id, seen_at=seen, confirmation=None, since=SINCE)
+        assert left is None
+    confirmation = Confirmation(owner.id, LAST)
+    assert (
+        departure(document, viewer=owner.id, seen_at=LAST, confirmation=confirmation, since=SINCE)
+        is None
+    )
+    document.confirm_review(LAST)
+    done = departure(
+        document, viewer=owner.id, seen_at=None, confirmation=confirmation, since=SINCE
+    )
+    assert done == Done(Departure.CONFIRMED, LAST, owner.id)
 
 
 def test_a_yellow_document_under_a_review_of_rules_asks_it_too() -> None:

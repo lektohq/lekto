@@ -361,6 +361,27 @@ def test_a_green_document_comes_to_wait_once_rules_ask_a_review() -> None:
     )
 
 
+def test_asking_a_review_that_changes_nothing_does_not_touch_the_document() -> None:
+    owner = builders.user()
+    document = builders.processed(owner, builders.space(owner))
+    touched = document.updated_at
+
+    document.ask_review([], LATER)
+    assert (document.updated_at, document.under_review) == (touched, False)
+
+    rule = RuleId(new_id())
+    document.ask_review([_review("check", rule)], LATER)
+    assert document.updated_at == LATER
+    document.pull_events()
+
+    # The same rule asks the same again: its reason keeps its first asking.
+    document.ask_review(
+        [_review("check", rule, since=LATER + (LATER - NOW))], LATER + (LATER - NOW)
+    )
+    assert document.updated_at == LATER
+    assert document.pull_events() == []
+
+
 def test_confirming_a_review_ends_it_for_everyone() -> None:
     owner = builders.user()
     document = builders.processed(owner, builders.space(owner))

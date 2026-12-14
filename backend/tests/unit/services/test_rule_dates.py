@@ -9,12 +9,14 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lekto.adapters.outbound.memory import FakePushSender
+from lekto.core.domain.classification import CONTACT
 from lekto.core.domain.date_trigger import Bound, DateBase, DateMark, DateRun, DateTrigger
 from lekto.core.domain.dates import Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConcurrencyError, ValidationError
 from lekto.core.domain.events import DateReached, ReviewRequired
 from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.first_runs import Decision, Verdict
 from lekto.core.domain.ids import DocumentId, FieldId
 from lekto.core.domain.inbox import Departure, InboxGroup, InboxTab
 from lekto.core.domain.periods import Period
@@ -27,6 +29,7 @@ from lekto.core.domain.rules import (
     Notify,
     Rule,
     RuleDefinition,
+    SetContact,
     SetDocumentType,
     SetSpace,
     SetTitle,
@@ -941,3 +944,48 @@ async def test_a_forced_review_on_its_day_holds_the_green_document_for_its_edito
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     [confirmed] = [entry for entry in log if entry.result.model_version == PERSON]
     assert confirmed.result.output["reviews"] == ["rule 'Notice': cancel in time"]
+
+
+async def test_confirming_a_review_with_a_space_is_refused(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    await global_by_date(r, before(notice, 14), ForceReview("cancel in time"))
+    document = await dated(r, owner, notice, date(2026, 10, 21))
+    await run_on(r, date(2026, 10, 7))
+    archive = await world.spaces.create(Actor(owner.id), "Archive")
+
+    with pytest.raises(ValidationError, match="as the document is"):
+        await world.pipeline().confirm(
+            Actor(owner.id), document.id, DocumentChanges(), space=archive.id
+        )
+
+    stored = await r.stored(document)
+    assert (stored.under_review, stored.space_id) == (True, document.space_id)
+
+
+async def test_confirming_a_review_keeps_the_verdicts_on_the_metadata(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    contact = await r.contact("Acme")
+    await r.global_rule(definition("Acme", channel_api(), SetContact(contact.id)))
+    await r.global_rule(
+        by_date("Review", DateTrigger(base=DateBase.DOCUMENT_DATE), ForceReview("cancel in time"))
+    )
+    document = await r.arrive(owner)
+    async with world.uow() as uow:  # dated without a person's change, which would judge it
+        stored = await uow.documents.get(document.id)
+        stored.apply_changes(
+            DocumentChanges(document_date=date(2026, 10, 7)), {}, world.clock.now()
+        )
+        await uow.documents.update(stored)
+        await uow.commit()
+    await run_on(r, date(2026, 10, 7))
+    stored = await r.stored(document)
+    assert (stored.under_review, stored.contact_id) == (True, contact.id)
+
+    await world.pipeline().confirm(Actor(owner.id), document.id, DocumentChanges())
+
+    async with world.uow() as uow:
+        found = {item.field: item for item in await uow.processing_facts.verdicts(document.id)}
+    assert (found[CONTACT].verdict, found[CONTACT].decision) == (Verdict.TAKEN, Decision.INBOX)
