@@ -624,6 +624,51 @@ async def test_the_dry_run_leaves_out_the_documents_the_rule_ran_on_for_their_da
     assert [item.document.id for item in preview.items] == [waiting.id]
 
 
+async def test_the_dry_run_names_a_document_whose_date_moved_to_another_day_that_passed(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    rule = await global_by_date(r, before(notice, 0), Notify("Due {{ trigger.day }}"))
+    document = await dated(r, owner, notice, date(2026, 10, 7))
+    await run_on(r, date(2026, 10, 7))
+    assert len(await date_entries(r, document)) == 1
+    await r.documents.change_metadata(
+        Actor(owner.id), document.id, DocumentChanges(fields={notice.id: date(2026, 10, 5)})
+    )
+
+    preview = await r.applications.preview(Actor(owner.id), rule.id)
+
+    assert [(item.document.id, item.reached) for item in preview.items] == [
+        (document.id, date(2026, 10, 5))
+    ]
+    await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[document.id])
+    await builders.drain(r.applications)
+    async with world.uow() as uow:
+        marks = await uow.rules.date_marks(rule.id, [document.id])
+    assert {mark.day for mark in marks} == {date(2026, 10, 5), date(2026, 10, 7)}
+
+
+async def test_the_dry_run_names_a_document_whose_mark_was_pending_and_is_done_now(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    rule = await global_by_date(r, before(notice, 0), SetTitle("Due {{ trigger.day }}"))
+    document = await dated(r, owner, notice, date(2026, 10, 6))
+    async with world.uow() as uow:  # the rule asked for it while the document was in processing
+        await uow.rules.mark_dates(
+            [DateMark(rule.id, document.id, date(2026, 10, 6), pending=True)]
+        )
+        await uow.commit()
+
+    preview = await r.applications.preview(Actor(owner.id), rule.id)
+
+    assert [item.document.id for item in preview.items] == [document.id]
+
+
 async def test_applying_does_not_run_the_rule_where_it_ran_for_the_day_meanwhile(
     world: World,
 ) -> None:
