@@ -2590,7 +2590,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -6528,13 +6528,13 @@ export interface components {
 			document_id: string | null;
 			/**
 			 * Date
-			 * @description `document.date_reached` only: which date of the document is today: `document_date`, `field.<key>` of a date field, `field.<key>.start` or `field.<key>.end` of a period field.
+			 * @description `document.date_reached` only: which date of the document reached its day: `document_date`, `field.<key>` of a date field, `field.<key>.start` or `field.<key>.end` of a period field.
 			 * @example field.cancellable_by
 			 */
 			date?: string | null;
 			/**
 			 * Day
-			 * @description `document.date_reached` only: the day, today in the time zone of `TZ`.
+			 * @description `document.date_reached` only: the day the date reached, in the time zone of `TZ`: today, or a past day the run makes up for after it did not run.
 			 */
 			day?: string | null;
 			/** @description Body `full` only; null when the document is gone (`document.deleted`). */
@@ -9533,7 +9533,7 @@ export interface components {
 			updated_at: string;
 			/**
 			 * In Inbox
-			 * @description It stands open in the caller's inbox (`GET /inbox`; with `all_users`, in every user's): in processing, yellow, red, or new and not seen by the caller.
+			 * @description It stands open in the caller's inbox (`GET /inbox`; with `all_users`, in every user's): in processing, yellow, red, green under a review a rule asked for (until it is confirmed), or new and not seen by the caller.
 			 */
 			in_inbox: boolean;
 		};
@@ -15225,7 +15225,10 @@ export interface components {
 		 *     `occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and
 		 *     `examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the
 		 *     mails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the
-		 *     `files` it took in; `search.meaning_ready`: the `query`).
+		 *     `files` it took in; `search.meaning_ready`: the `query`; `document.date_reached`: the
+		 *     `date` of the document that reached its day (`document_date`, `field.<key>`,
+		 *     `field.<key>.start` or `.end`) and the `day`, today or a past day the daily run makes up
+		 *     for).
 		 */
 		EventMessage: {
 			/**

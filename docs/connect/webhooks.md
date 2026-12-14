@@ -23,7 +23,7 @@ A webhook chooses the events it hears of, or `*` for all, also those that come l
 | `document.lane_changed` | its lane changed: green, yellow, red, or being processed |
 | `document.review_required` | it waits in the inbox for a person: yellow, red, or green when a rule put it up for review |
 | `document.confirmed` | a person confirmed it in the inbox |
-| `document.date_reached` | one of its dates is today: the document date, a date field, or the start or end of a period field; once a day at `LEKTO_RULE_DATE_TIME` (07:00), in the time zone of `TZ`. The body says which (`date`: `document_date`, `field.<key>`, `field.<key>.start`, `field.<key>.end`) and `day` |
+| `document.date_reached` | one of its dates reached its day: the document date, a date field, or the start or end of a period field; once a day at `LEKTO_RULE_DATE_TIME` (07:00), in the time zone of `TZ`. The body says which (`date`: `document_date`, `field.<key>`, `field.<key>.start`, `field.<key>.end`) and `day`: today, or, after days the run missed, each of those days the next time it runs |
 | `document.filed` | it was filed; not while it is still being processed |
 | `document.moved` | it lies in another space now |
 | `document.updated` | it changed, also when a relation to another document was set, changed or removed |

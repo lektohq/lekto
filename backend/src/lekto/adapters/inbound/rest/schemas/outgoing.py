@@ -82,7 +82,7 @@ class EventBody(Sent):
     date: str | None = Field(
         default=None,
         description=(
-            "`document.date_reached` only: which date of the document is today: "
+            "`document.date_reached` only: which date of the document reached its day: "
             "`document_date`, `field.<key>` of a date field, `field.<key>.start` or "
             "`field.<key>.end` of a period field."
         ),
@@ -90,7 +90,10 @@ class EventBody(Sent):
     )
     day: dt.date | None = Field(  # the module: `date` is the field above
         default=None,
-        description="`document.date_reached` only: the day, today in the time zone of `TZ`.",
+        description=(
+            "`document.date_reached` only: the day the date reached, in the time zone of `TZ`: "
+            "today, or a past day the run makes up for after it did not run."
+        ),
     )
     document: SentDocument | None = Field(
         default=None,

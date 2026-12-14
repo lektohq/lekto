@@ -64,10 +64,10 @@ class InboxOut(BaseModel):
 def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
     @tools.read(
         "inbox_list",
-        "What waits for you, newest first: review (yellow: a person should check; or rules "
-        "ask to look at it: reviews), intervene (red: processing failed), new (green, not seen "
-        f"yet), processing; done: what left it in {DONE_PERIOD.days} days. Each with what is "
-        "open and why. counts: per tab.",
+        "What waits for you, newest first: review (yellow: a person should check; or green, "
+        "where rules ask to look at it: reviews), intervene (red: processing failed), new "
+        f"(green, not seen yet), processing; done: what left it in {DONE_PERIOD.days} days. "
+        "Each with what is open and why. counts: per tab.",
         needs=TokenRight.DOCUMENTS_READ,
     )
     async def inbox_list(
@@ -125,11 +125,12 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
 
     @tools.write(
         "inbox_confirm",
-        "Confirm a yellow or red document: every open field needs a decision. changes: the "
-        "values you decide, keys as in documents_update; accept_suggestions takes the "
-        "suggestions for the rest; a value it has is kept. Processing goes on to filing. "
-        "Where it belongs (space) is the person's to decide in the web UI. A green document "
-        "rules ask to look at (reviews) is confirmed as it is, without changes.",
+        "Confirm a document in review or intervene. A green one rules ask to look at (reviews) "
+        "is confirmed as it is, without changes. A yellow or red one: every open field needs a "
+        "decision. changes: the values you decide, keys as in documents_update; "
+        "accept_suggestions takes the suggestions for the rest; a value it has is kept. "
+        "Processing goes on to filing. Where it belongs (space) is the person's to decide in "
+        "the web UI.",
         idempotent=False,
         needs=TokenRight.DOCUMENTS_WRITE,
     )

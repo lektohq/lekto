@@ -11,7 +11,10 @@ class EventMessage(BaseModel):
     `occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and
     `examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the
     mails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the
-    `files` it took in; `search.meaning_ready`: the `query`)."""
+    `files` it took in; `search.meaning_ready`: the `query`; `document.date_reached`: the
+    `date` of the document that reached its day (`document_date`, `field.<key>`,
+    `field.<key>.start` or `.end`) and the `day`, today or a past day the daily run makes up
+    for)."""
 
     model_config = ConfigDict(extra="allow")
 

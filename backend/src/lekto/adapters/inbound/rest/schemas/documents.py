@@ -395,7 +395,8 @@ class ListedDocument(DocumentDetails):
     in_inbox: bool = Field(
         description=(
             "It stands open in the caller's inbox (`GET /inbox`; with `all_users`, in every "
-            "user's): in processing, yellow, red, or new and not seen by the caller."
+            "user's): in processing, yellow, red, green under a review a rule asked for (until "
+            "it is confirmed), or new and not seen by the caller."
         )
     )
 
