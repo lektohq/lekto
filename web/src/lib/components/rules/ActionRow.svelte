@@ -39,7 +39,8 @@
 	// (handing the document over). `onunreadable` says while the value's text cannot be read
 	// (see `ValueInput`). A condition step edits its conditions in `model` (the limits are the
 	// rule's), with `errors` by key; `steps` are the names of the steps before that ask.
-	// `spaceId`: the space of a space rule, whose members alone it notifies by name.
+	// `spaceId`: the space of a space rule, whose members alone it notifies by name. The
+	// templates of a rule with the trigger `date` in `model` see the day reached (`trigger.*`).
 	let {
 		action,
 		lookup,
@@ -74,6 +75,7 @@
 	} = $props();
 
 	const invalid = $derived(Boolean(error));
+	const date = $derived(model?.triggers.includes('date') ? model.date : null);
 	const label = $derived(ACTION_LABELS[action.type]());
 
 	// A space the rule files into that the caller may not file into (another editor saved it,
@@ -225,6 +227,7 @@
 				{invalid}
 				fields={lookup.fields}
 				{steps}
+				{date}
 				maxlength={LIMITS.text}
 				bind:value={action.template}
 			/>
@@ -269,6 +272,7 @@
 					ontemplated={switchTemplated}
 					fields={lookup.fields}
 					{steps}
+					{date}
 					id="value-{action.key}"
 					label={m.rule_condition_value()}
 					value={action.value}
@@ -289,6 +293,7 @@
 				{invalid}
 				fields={lookup.fields}
 				{steps}
+				{date}
 				maxlength={LIMITS.text}
 				bind:value={action.reason}
 			/>
@@ -347,6 +352,7 @@
 				invalid={invalid && (action.recipients === 'editors' || action.user_ids.length > 0)}
 				fields={lookup.fields}
 				{steps}
+				{date}
 				maxlength={LIMITS.text}
 				bind:value={action.title}
 				example
@@ -356,6 +362,7 @@
 				label={m.rule_notify_text()}
 				fields={lookup.fields}
 				{steps}
+				{date}
 				maxlength={LIMITS.text}
 				bind:value={action.text}
 				example

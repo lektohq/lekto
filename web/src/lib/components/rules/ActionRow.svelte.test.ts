@@ -1,13 +1,14 @@
 // The row of an action, with its model in `$state` as the pages hold it: what the model
 // changes, the row shows (WT2-07).
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
+	dateToApi,
 	newAction,
 	newModel,
 	toApi,
@@ -380,5 +381,129 @@ describe('notifying', () => {
 		await userEvent.setup().click(screen.getByRole('button', { name: m.rule_notify_users() }));
 		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
 		expect(picker.textContent).toContain('Fremd');
+	});
+});
+
+describe('a template of a rule by date', () => {
+	const DAY = "{{ trigger.day | date: '%d.%m.%Y' }}";
+
+	/** The newest document and the previews of its templates, as the server gives them: with
+	 * the day the document reaches, or none when it lacks the date. */
+	function serve(undated = false) {
+		const sent: Sent[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi(
+				recording(
+					{
+						'POST /api/v1/templates/preview': () =>
+							undated
+								? {
+										used: [],
+										rendered: null,
+										missing: 'trigger',
+										undated: true,
+										error: null,
+										values: { title: 'Mietvertrag' }
+									}
+								: {
+										used: [],
+										rendered: '20.01.2027',
+										missing: null,
+										undated: false,
+										error: null,
+										values: {
+											title: 'Mietvertrag',
+											'trigger.date': 'Document date',
+											'trigger.day': '2027-01-20',
+											'trigger.reached': '2027-01-06'
+										}
+									},
+						'GET /api/v1/documents': () => ({
+							items: [{ id: 'd1', title: 'Mietvertrag' }],
+							next_cursor: null
+						})
+					},
+					sent
+				)
+			)
+		);
+		return () =>
+			sent.filter((entry) => entry.path === '/api/v1/templates/preview').map((entry) => entry.body);
+	}
+
+	/** A notification of a rule with the trigger `date`, or with the others alone. */
+	function notify(dated: boolean) {
+		const model = $state(newModel());
+		if (dated) model.triggers = ['date'];
+		model.actions = [{ ...newAction('notify'), title: DAY } as ActionNode];
+		render(ActionRow, { action: model.actions[0], lookup, targets, model, onremove: vi.fn() });
+		return model;
+	}
+
+	it('previews the day the example document reaches and warns of nothing', async () => {
+		const previewed = serve();
+		const model = notify(true);
+		expect(await screen.findByText('20.01.2027')).toBeTruthy();
+		expect(screen.getByText(m.template_preview({ title: 'Mietvertrag' }))).toBeTruthy();
+		expect(
+			screen.queryByText(m.template_missing({ title: 'Mietvertrag', value: 'trigger' }))
+		).toBeNull();
+		expect(screen.getByLabelText(m.rule_notify_title()).getAttribute('aria-invalid')).toBeNull();
+		await waitFor(() =>
+			expect(previewed()).toContainEqual(
+				expect.objectContaining({ template: DAY, document_id: 'd1', date: dateToApi(model.date) })
+			)
+		);
+	});
+
+	it('says so when the example document lacks the date, not that a value is missing', async () => {
+		serve(true);
+		notify(true);
+		expect(
+			await screen.findByText(
+				m.template_undated({ title: 'Mietvertrag', base: m.rule_date_base_document_date() })
+			)
+		).toBeTruthy();
+		expect(
+			screen.queryByText(m.template_missing({ title: 'Mietvertrag', value: 'trigger' }))
+		).toBeNull();
+	});
+
+	it('offers the day reached in the editor, with what the example document reaches', async () => {
+		serve();
+		notify(true);
+		const user = userEvent.setup();
+		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
+		await user.click(open);
+		const sheet = await screen.findByRole('dialog');
+		const day = await within(sheet).findByRole('button', {
+			name: m.template_insert({ name: m.template_value_trigger_day() })
+		});
+		await waitFor(() => expect(day.textContent).toContain('2027-01-20'));
+		expect(
+			within(sheet).getByRole('button', {
+				name: m.template_insert({ name: m.template_value_trigger_reached() })
+			})
+		).toBeTruthy();
+	});
+
+	it('offers no day reached in a rule without the trigger date, and asks with none', async () => {
+		const previewed = serve();
+		notify(false);
+		const user = userEvent.setup();
+		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
+		await user.click(open);
+		const sheet = await screen.findByRole('dialog');
+		await within(sheet).findByRole('button', {
+			name: m.template_insert({ name: m.field_title() })
+		});
+		expect(
+			within(sheet).queryByRole('button', {
+				name: m.template_insert({ name: m.template_value_trigger_day() })
+			})
+		).toBeNull();
+		await waitFor(() => expect(previewed().length).toBeGreaterThan(0));
+		expect(previewed().some((body) => Object.hasOwn(body as object, 'date'))).toBe(false);
 	});
 });

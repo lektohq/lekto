@@ -740,6 +740,13 @@ class TemplatePreviewIn(RequestBody):
         description="With `purpose` `field` and no `field_id` (a field not saved yet): the "
         "data type what it renders is read as.",
     )
+    date: DateTriggerSchema | None = Field(
+        default=None,
+        description="A rule's template: the rule's trigger `date`, saved or not. With a "
+        "document the template sees `trigger` as when the document's date reaches its day "
+        "(`trigger.date`, `trigger.day`, `trigger.reached`); without the trigger they are "
+        "missing, as in a run that is not by date.",
+    )
 
 
 class RuleDatesOut(BaseModel):
@@ -822,6 +829,11 @@ class TemplatePreviewOut(BaseModel):
         default=False,
         description="With `field_id`: the rendered text cannot be read as the field's type has "
         "it, so the action would set nothing.",
+    )
+    undated: bool = Field(
+        default=False,
+        description="With `date`: `missing` is a value of `trigger` because the document does "
+        "not have the date the trigger counts from; the rule never reaches it by that date.",
     )
 
 

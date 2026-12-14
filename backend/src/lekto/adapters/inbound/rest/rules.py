@@ -427,6 +427,11 @@ async def preview_template(
         field=None if body.field_id is None else FieldId(body.field_id),
         template_field=body.purpose == "field",
         data_type=body.data_type,
+        date=(
+            None
+            if body.date is None or body.purpose != "rule"
+            else date_trigger_from_json(body.date.model_dump(mode="json"))
+        ),
     )
     return TemplatePreviewOut(
         used=list(preview.used),
@@ -437,4 +442,5 @@ async def preview_template(
         values=None if preview.values is None else dict(preview.values),
         read=None if preview.read is None else field_json(preview.read),
         unreadable=preview.unreadable,
+        undated=preview.undated,
     )

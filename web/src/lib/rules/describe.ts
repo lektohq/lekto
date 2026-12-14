@@ -10,6 +10,7 @@ import {
 	spaceLabel,
 	userLabel,
 	userName,
+	type FieldDefinition,
 	type Lookup
 } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -164,7 +165,7 @@ const ENDS_OF: Record<End, (when: string) => string> = {
  * "Term · end". */
 export function dateBaseLabel(
 	date: Pick<DateNode, 'base' | 'fieldId' | 'bound'>,
-	lookup: Lookup | null
+	lookup: { fields: readonly FieldDefinition[] } | null
 ): string {
 	if (date.base === 'document_date') return m.rule_date_base_document_date();
 	if (date.base === 'added') return m.rule_date_base_added();
@@ -341,7 +342,7 @@ export function nameOf(id: string, list: readonly { id: string; name: string }[]
 	return list.find((entry) => entry.id === id)?.name ?? m.rule_unknown();
 }
 
-function fieldOf(id: string | null, lookup: Lookup | null) {
+function fieldOf(id: string | null, lookup: { fields: readonly FieldDefinition[] } | null) {
 	return lookup?.fields.find((field) => field.id === id) ?? null;
 }
 

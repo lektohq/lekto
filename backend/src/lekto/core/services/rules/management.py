@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 from lekto.core.domain.codes import Code
 from lekto.core.domain.date_trigger import DateTrigger
+from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
     ConflictError,
     MissingValueError,
@@ -124,7 +125,9 @@ class TemplatePreview:
     `values`: what the document has, each value as a template writes it (by its path, such as
     `field.la_brutto`); None without a document.
     `read`: for a field's template, the value the rendered text gives the field; `unreadable` if
-    it gives none (the action would set nothing)."""
+    it gives none (the action would set nothing).
+    `undated`: the `missing` value is one of `trigger`, as the document lacks the date the
+    trigger `date` counts from (the rule never reaches it by that date)."""
 
     used: tuple[str, ...] = ()
     rendered: str | None = None
@@ -134,6 +137,7 @@ class TemplatePreview:
     values: Mapping[str, str] | None = None
     read: FieldValue | None = None
     unreadable: bool = False
+    undated: bool = False
 
 
 class RuleService:
@@ -147,10 +151,12 @@ class RuleService:
         links: Links | None = None,
         store: ObjectStore | None = None,
         zone: ZoneInfo = NO_ZONE,
+        language: str = "en",
     ) -> None:
         """`links` (`LEKTO_PUBLIC_URL`): the link to a document a webhook's template sees;
         `store`: where the codes on its pages are (`facts.girocode` in a preview); `zone`
-        (`TZ`): what today is for a trigger `date`, and the day a document came in."""
+        (`TZ`): what today is for a trigger `date`, and the day a document came in; `language`:
+        in which a preview names a base of the trigger that is no field (`trigger.date`)."""
         self._uow = uow
         self._clock = clock
         self._templates = templates
@@ -158,6 +164,7 @@ class RuleService:
         self._links = links
         self._store = store
         self._zone = zone
+        self._language = language
 
     async def list_rules(
         self,
@@ -282,6 +289,7 @@ class RuleService:
         field: FieldId | None = None,
         template_field: bool = False,
         data_type: FieldType | None = None,
+        date: DateTrigger | None = None,
     ) -> TemplatePreview:
         """`template` checked (syntax, values; the fields of `document_type`, or of the
         document's type, else all) and rendered with a document the caller may read, as it
@@ -296,7 +304,11 @@ class RuleService:
 
         `template_field`: the template of a template field (`field`, or one not saved yet of
         `data_type`): it sees what a template field sees of other documents
-        (`_template_fields.other_documents`) and no `steps`."""
+        (`_template_fields.other_documents`) and no `steps`.
+
+        `date`: the trigger `date` of the rule whose template it is (saved or not): it sees
+        `trigger` as when the document's date reaches its day; `undated` where the document has
+        no such date and a value of `trigger` is missing."""
         limit = MAX_BODY_TEMPLATE if webhook else MAX_FIELD_TEMPLATE if template_field else MAX_TEXT
         if len(template) > limit:
             return TemplatePreview(error=f"the template has more than {limit} characters")
@@ -323,6 +335,8 @@ class RuleService:
                 values = await webhook_values(uow, found, self._links, codes)
             else:
                 values = await document_values(uow, found, kind, applying, codes)
+                if date is not None and not template_field:
+                    values |= self._trigger(date, found, fields)
             written = None if values is None else self._written(values)
             type_names = {item.id: item.name for item in await uow.document_types.list_all()}
             if values is not None and found is not None and template_field:
@@ -341,7 +355,8 @@ class RuleService:
             return TemplatePreview(error=str(invalid), values=written)
         paths = tuple(sorted(used))
         # A rule's template may write what a step before it asks for, and the day a date
-        # reached; the preview knows neither, so such a value is missing here.
+        # reached; the preview knows the latter only with the trigger (`date`), the former never,
+        # so such a value is missing here.
         names = WEBHOOK_NAMES if webhook else (*NAMES, STEPS, TRIGGER)
         keys = {item.key for item in applying}
         unknown = (
@@ -365,7 +380,15 @@ class RuleService:
             if webhook:
                 rendered_body(rendered)
         except MissingValueError as missing:
-            return TemplatePreview(used=paths, missing=missing.path, values=written)
+            undated = (
+                date is not None
+                and found is not None
+                and missing.path.split(".")[0] == TRIGGER
+                and TRIGGER not in values
+            )
+            return TemplatePreview(
+                used=paths, missing=missing.path, values=written, undated=undated
+            )
         except (ValidationError, ValueError) as invalid:
             return TemplatePreview(used=paths, error=str(invalid), values=written)
         if target is None or not rendered:
@@ -383,6 +406,20 @@ class RuleService:
             read=read,
             unreadable=read is None,
         )
+
+    def _trigger(
+        self, date: DateTrigger, document: Document, fields: Iterable[FieldDefinition]
+    ) -> dict[str, TemplateValue]:
+        """What the templates of a rule with `date` see of `document` as `trigger`: its base
+        date and the day it reaches; nothing where it has no such date."""
+        base = date.base_of(
+            document.document_date, document.fields, document.created_at, self._zone
+        )
+        reached = None if base is None else date.reached(base)
+        if base is None or reached is None:
+            return {}
+        name = next((field.name for field in fields if field.id == date.field_id), None)
+        return {TRIGGER: date.values(date.label(name, self._language), base, reached)}
 
     def _paths(self, template: str) -> frozenset[str]:
         """The values `template` uses; none if it is no template (the check says so later)."""

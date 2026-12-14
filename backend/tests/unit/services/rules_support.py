@@ -223,6 +223,7 @@ class RuleWorld:
             links=builders.LINKS,
             store=self.world.object_store,
             zone=ZONE,
+            language="en",
         )
 
     @property

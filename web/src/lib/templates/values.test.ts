@@ -21,6 +21,24 @@ describe('the values of a template', () => {
 		expect(names).not.toContain('facts.tax_id');
 	});
 
+	it('names the day reached in a rule with the trigger date only', () => {
+		const dated = templateNames('rule', [], [], true);
+		const names = dated.map((entry) => entry.name);
+		expect(names).toEqual(
+			expect.arrayContaining(['trigger.date', 'trigger.day', 'trigger.reached'])
+		);
+		expect(dated.find((entry) => entry.name === 'trigger.day')?.label).toBe(
+			m.template_value_trigger_day()
+		);
+		for (const names of [
+			templateNames('rule'),
+			templateNames('field', [], [], true),
+			templateNames('webhook', [], [], true)
+		]) {
+			expect(names.some((entry) => entry.name.startsWith('trigger.'))).toBe(false);
+		}
+	});
+
 	it('gives a webhook the task besides', () => {
 		expect(templateNames('webhook').map((entry) => entry.name)).toContain('task.token');
 	});

@@ -1079,3 +1079,41 @@ async def test_the_editor_learns_the_document_a_trigger_date_reaches_next() -> N
         assert (await api.client.post(url, json=foreign, headers=auth(other))).status_code == 404
         text = {"date": {"base": "field", "field_id": note["id"]}}
         assert (await api.client.post(url, json=text, headers=o)).status_code == 422
+
+
+async def test_the_template_of_a_rule_by_date_is_previewed_with_the_day_it_reaches(
+    api: Api,
+) -> None:
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    notice = await post(
+        api, "/fields", {"name": "Cancellable by", "data_type": "date"}, auth(admin)
+    )
+    dated = await upload(api, o)
+    undated = await upload(api, o, content=OTHER, filename="Other.png")
+    changed = await api.client.patch(
+        f"{PREFIX}/documents/{dated}", json={"fields": {notice["id"]: "2027-01-20"}}, headers=o
+    )
+    assert changed.status_code == 200, changed.text
+    trigger = {"base": "field", "field_id": notice["id"], "shift": {"count": -14, "unit": "days"}}
+    body = {"template": "Cancel by {{ trigger.day | date: '%d.%m.%Y' }}", "date": trigger}
+
+    async def preview(id: str, **extra: Any) -> dict[str, Any]:
+        answer = await api.client.post(
+            f"{PREFIX}/templates/preview", json={**body, "document_id": id, **extra}, headers=o
+        )
+        assert answer.status_code == 200, answer.text
+        shown: dict[str, Any] = answer.json()
+        return shown
+
+    shown = await preview(dated)
+    assert (shown["rendered"], shown["missing"], shown["undated"]) == (
+        "Cancel by 20.01.2027",
+        None,
+        False,
+    )
+    assert shown["values"]["trigger.reached"] == "2027-01-06"
+    lacking = await preview(undated)
+    assert (lacking["missing"], lacking["undated"]) == ("trigger", True)
+    without = await preview(dated, date=None)
+    assert (without["missing"], without["undated"]) == ("trigger", False)

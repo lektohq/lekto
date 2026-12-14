@@ -14383,6 +14383,8 @@ export interface components {
 			field_id?: string | null;
 			/** @description With `purpose` `field` and no `field_id` (a field not saved yet): the data type what it renders is read as. */
 			data_type?: components['schemas']['FieldType'] | null;
+			/** @description A rule's template: the rule's trigger `date`, saved or not. With a document the template sees `trigger` as when the document's date reaches its day (`trigger.date`, `trigger.day`, `trigger.reached`); without the trigger they are missing, as in a run that is not by date. */
+			date?: components['schemas']['DateTriggerSchema'] | null;
 		};
 		/** TemplatePreviewOut */
 		TemplatePreviewOut: {
@@ -14437,6 +14439,12 @@ export interface components {
 			 * @default false
 			 */
 			unreadable: boolean;
+			/**
+			 * Undated
+			 * @description With `date`: `missing` is a value of `trigger` because the document does not have the date the trigger counts from; the rule never reaches it by that date.
+			 * @default false
+			 */
+			undated: boolean;
 		};
 		/**
 		 * TextHitOut

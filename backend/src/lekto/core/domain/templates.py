@@ -190,13 +190,14 @@ def field_template_value(value: FieldValue) -> TemplateValue:
 
 def writing_templates(values: Mapping[str, TemplateValue]) -> dict[str, str]:
     """For each of the `values` (`template_values`), the template that writes it:
-    `{{ contact }}`, `{{ field.la_brutto }}`, a list joined (`{{ tags | join: ', ' }}`)."""
+    `{{ contact }}`, `{{ field.la_brutto }}`, `{{ trigger.day }}`, a list joined
+    (`{{ tags | join: ', ' }}`)."""
     paths: list[tuple[str, TemplateValue]] = []
     for name, value in values.items():
         if name == FIELD and isinstance(value, Mapping):
             paths.extend((f"{FIELD}.{key}", item) for key, item in value.items())
-        elif name == FACTS and isinstance(value, Mapping):
-            paths.extend(_flat(FACTS, value))
+        elif name in (FACTS, TRIGGER) and isinstance(value, Mapping):
+            paths.extend(_flat(name, value))
         elif name == FACT_LIST:
             continue  # no template writes the list of facts as a whole
         else:

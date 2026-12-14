@@ -99,6 +99,7 @@ describe('what fits at the cursor', () => {
 			value: true,
 			path: 'related.vertrag.'
 		});
+		expect(at('{{ trigger.da')).toEqual({ kind: 'path', from: 11, value: true, path: 'trigger.' });
 	});
 
 	it('offers nothing outside an expression or after a value', () => {

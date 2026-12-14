@@ -9,16 +9,16 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { isMoney, isPeriod } from '#lib/fields.ts';
 	import PeriodInput from '#lib/components/PeriodInput.svelte';
-	import { LIMITS, type Value } from '#lib/rules/model.ts';
+	import { LIMITS, type DateNode, type Value } from '#lib/rules/model.ts';
 	import DateInput from '#lib/components/DateInput.svelte';
 
 	// One value of a field in its JSON form: text, number and date as text, yes/no as a
 	// boolean, an amount with its currency, a choice from the field's list. `textual` asks for
 	// plain text whatever the type (`contains`, `matches`); `template`: an action's value, which
 	// may be a template (a text field's always; another type's with `templated`, switched with
-	// `ontemplated`), `fields` the definitions a template may name. `onunreadable` says while a
-	// period's text cannot be read (the value then is not what the field shows; see
-	// `PeriodInput`).
+	// `ontemplated`), `fields` the definitions a template may name, `date` the rule's trigger
+	// `date` it sees (`trigger.*`). `onunreadable` says while a period's text cannot be read (the
+	// value then is not what the field shows; see `PeriodInput`).
 	let {
 		field,
 		value,
@@ -32,6 +32,7 @@
 		ontemplated,
 		fields,
 		steps = [],
+		date = null,
 		onunreadable
 	}: {
 		field: FieldDefinition | null;
@@ -49,6 +50,8 @@
 		fields?: readonly FieldDefinition[];
 		/** A template's: the names of the rule's steps before it that ask. */
 		steps?: readonly string[];
+		/** A template's: the rule's trigger `date`, as the form holds it. */
+		date?: DateNode | null;
 		onunreadable?: (unreadable: boolean) => void;
 	} = $props();
 
@@ -81,6 +84,7 @@
 		{invalid}
 		{fields}
 		{steps}
+		{date}
 		target={field}
 		maxlength={LIMITS.text}
 		bind:value={() => text, (next) => onchange(next)}
@@ -109,6 +113,7 @@
 				{invalid}
 				{fields}
 				{steps}
+				{date}
 				target={field}
 				maxlength={LIMITS.text}
 				bind:value={() => text, (next) => onchange(next)}

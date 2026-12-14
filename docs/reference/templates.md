@@ -48,7 +48,7 @@ template field's, see [Template fields](#template-fields)), no attributes of obj
 | `channel` | how the document came: `web` (uploaded in the web UI), `api` (with an API token), `migration` (taken over from another system with its metadata) | `web` |
 | `pages` | the number of pages | `2` |
 | `field.<key>` | the value of a field, see below | |
-| `trigger.date`, `trigger.day`, `trigger.reached` | in a rule by date ([Rules](../use/rules.md#when-a-rule-runs)): the date it counts from by name (a field's name, of a period field with `(start)` or `(end)`; `Document date`, `Added`, in German with `LEKTO_LOCALE_CODE` `de`), that date, and the day reached; missing in other runs | <code>{{ trigger.date }}: {{ trigger.day &#124; date: '%d.%m.%Y' }}</code> → `Cancellable by: 21.10.2026` |
+| `trigger.date`, `trigger.day`, `trigger.reached` | in a rule by date ([Rules](../use/rules.md#when-a-rule-runs)): the date it counts from by name (a field's name, of a period field with `(start)` or `(end)`; `Document date`, `Added`, in German with `LEKTO_LOCALE_CODE` `de`), that date, and the day reached; missing in other runs. The template editor offers them once the rule has the trigger, with what the document you chose reaches, or says that it lacks the date | <code>{{ trigger.date }}: {{ trigger.day &#124; date: '%d.%m.%Y' }}</code> → `Cancellable by: 21.10.2026` |
 | `steps.<name>` | in a rule's step: what a step before it that asks a webhook brought (its answer, JSON: objects with `.key`, lists with `.0`, …); missing without an answer | `{{ steps.accounting.beleg }}` → `B-4711` |
 
 A list written without a filter runs its items together (`SteuerWichtig`); join it with
@@ -322,4 +322,6 @@ JSON, or writes a missing value, is not sent; the webhook's log says why.
 read. It also gives that document's values as a template writes them, which is what the template
 editor shows. With `purpose: webhook` it checks a webhook's body template: with the values above,
 as written, and whether it makes JSON. With `purpose: field` it checks a template field's: with
-what the field sees of other documents.
+what the field sees of other documents. With a rule's trigger `date` it gives `trigger.*` as the
+rule would for the document, counted in the zone of `TZ`; `undated` says that the document lacks
+the date the trigger counts from.

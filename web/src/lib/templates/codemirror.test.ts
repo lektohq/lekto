@@ -69,6 +69,18 @@ describe('completion', () => {
 		expect(parts('{{ facts.girocode.ib')).toEqual([['iban', 'iban }}']]);
 	});
 
+	it('offers the day reached after trigger. when the rule has the trigger date', () => {
+		const state = EditorState.create({ doc: '{{ trigger.' });
+		const dated = completionSource(() => ({
+			...lists(),
+			names: [...lists().names, { name: 'trigger.day', label: 'Date: day' }]
+		}))(new CompletionContext(state, 11, false));
+		expect(dated?.options.map((option) => [option.label, option.apply])).toEqual([
+			['day', 'day }}']
+		]);
+		expect(complete('{{ trigger.')?.options ?? []).toEqual([]);
+	});
+
 	it('offers the steps before that ask after steps.', () => {
 		expect(complete('{{ steps.')?.options.map((option) => [option.label, option.apply])).toEqual([
 			['flow', 'flow }}']

@@ -1021,6 +1021,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             links=links,
             store=store,
             zone=settings.zone,
+            language=settings.locale_code.split("_")[0].lower(),
         ),
         webhooks=WebhookService(
             uow,

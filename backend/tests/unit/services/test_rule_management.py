@@ -4,10 +4,14 @@ references go away.
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 from dataclasses import replace
+from datetime import UTC, date, datetime
 
 import pytest
 
 from lekto.adapters.outbound.regex import RegexPatternMatcher
+from lekto.core.domain.date_trigger import DateBase, DateTrigger
+from lekto.core.domain.dates import End, Shift, Unit
+from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import (
     ConflictError,
     NotFoundError,
@@ -16,7 +20,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import DocumentMoved
 from lekto.core.domain.fields import FieldType
-from lekto.core.domain.ids import ContactId, RuleId, SpaceId, new_id
+from lekto.core.domain.ids import ContactId, DocumentId, RuleId, SpaceId, new_id
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
@@ -35,9 +39,11 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.rules import RuleService, management
+from lekto.core.services.rules.management import TemplatePreview
 from tests import builders
 from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import (
+    ZONE,
     all_of,
     channel_api,
     definition,
@@ -730,3 +736,66 @@ async def test_a_rule_is_saved_switched_off_in_one_go(world: World) -> None:
     # Without `enabled` it stays as it is; with True it is switched on with the change.
     assert not (await r.rules.change(Actor(owner.id), on.id, title)).enabled
     assert (await r.rules.change(Actor(owner.id), on.id, title, enabled=True)).enabled
+
+
+async def test_the_preview_of_a_rule_by_date_sees_the_day_the_document_reaches(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await r.world.master_data.create_field(
+        Actor(r.admin.id), "Cancellable by", FieldType.DATE
+    )
+    dated = await r.arrive(owner)
+    await r.documents.change_metadata(
+        Actor(owner.id), dated.id, DocumentChanges(fields={notice.id: date(2027, 1, 20)})
+    )
+    undated = await r.arrive(owner)
+    trigger = DateTrigger(base=DateBase.FIELD, field_id=notice.id, shift=Shift(-14, Unit.DAYS))
+    template = "{{ trigger.date }}: {{ trigger.day | date: '%d.%m.%Y' }} ({{ trigger.reached }})"
+
+    async def preview(id: DocumentId, with_trigger: DateTrigger | None) -> TemplatePreview:
+        return await r.rules.preview_template(
+            Actor(owner.id), template, document=id, date=with_trigger
+        )
+
+    shown = await preview(dated.id, trigger)
+    assert (shown.rendered, shown.missing, shown.undated) == (
+        "Cancellable by: 20.01.2027 (2027-01-06)",
+        None,
+        False,
+    )
+    assert shown.values is not None
+    assert {key: shown.values[key] for key in shown.values if key.startswith("trigger.")} == {
+        "trigger.date": "Cancellable by",
+        "trigger.day": "2027-01-20",
+        "trigger.reached": "2027-01-06",
+    }
+    # Without the date the rule never reaches the document; without the trigger, as in a run
+    # that is not by date, the value is missing.
+    lacking = await preview(undated.id, trigger)
+    assert (lacking.rendered, lacking.missing, lacking.undated) == (None, "trigger", True)
+    plain = await preview(dated.id, None)
+    assert (plain.missing, plain.undated) == ("trigger", False)
+    assert plain.values is not None and "trigger.day" not in plain.values
+
+
+async def test_the_preview_names_the_date_in_the_language_and_counts_the_zone_of_tz(
+    world: World,
+) -> None:
+    """At 00:30 on 6 October in Berlin it is still 5 October in UTC."""
+    r = await rule_world(world)
+    owner = await world.user()
+    world.clock.set(datetime(2026, 10, 5, 22, 30, tzinfo=UTC))
+    late = await r.arrive(owner)
+    rules = RuleService(world.uow, world.clock, TEMPLATES, r.matcher, zone=ZONE, language="de")
+    added = DateTrigger(base=DateBase.ADDED, shift=Shift(1, Unit.MONTHS), end_of=End.MONTH)
+
+    shown = await rules.preview_template(
+        Actor(owner.id),
+        "{{ trigger.date }} {{ trigger.day }} {{ trigger.reached }}",
+        document=late.id,
+        date=added,
+    )
+
+    assert shown.rendered == "Hinzugefügt 2026-10-06 2026-11-30"
