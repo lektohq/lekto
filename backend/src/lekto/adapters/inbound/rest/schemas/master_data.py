@@ -10,13 +10,13 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 from lekto.adapters.inbound.rest.paths import logo_url
 from lekto.adapters.inbound.rest.schemas.common import Name, NameIn, each_once
+from lekto.adapters.inbound.rest.schemas.date_trigger import DateTriggerSchema
 from lekto.adapters.inbound.rest.schemas.retention import (
     RETENTION_HELP,
     KeptForGood,
     RetentionBody,
     period_out,
 )
-from lekto.adapters.inbound.rest.schemas.rules import DateTriggerSchema
 from lekto.adapters.inbound.schemas import (
     FieldJson,
     MoneyValue,

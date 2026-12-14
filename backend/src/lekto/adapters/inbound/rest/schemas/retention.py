@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lekto.adapters.inbound.rest.schemas.rules import DateTriggerSchema
+from lekto.adapters.inbound.rest.schemas.date_trigger import DateTriggerSchema
 from lekto.adapters.inbound.schemas import RequestBody
 from lekto.core.domain.retention_periods import (
     RetentionPeriod,
