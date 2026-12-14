@@ -12,7 +12,8 @@
 # the lane is yellow), a mail set as PDF (WeasyPrint) and parsed, the secrets nowhere in the
 # container's configuration, the modes of what Lekto writes to /data, a `docker stop` in the
 # middle of the processing (the document goes on after the start and ends as if never stopped),
-# health `degraded` without the search, a configuration file (read as PUID:PGID, its port and a
+# health `degraded` without the search, an older time zone name in TZ (the container starts and
+# the rules by date name the zone), a configuration file (read as PUID:PGID, its port and a
 # secret's file, where each setting comes from), invalid configuration (also an earlier name, a
 # file Lekto cannot read, the role in the file), a clean `docker stop` and no anonymous volume
 # left behind. The containers start side by side early on, their waits (migration, health)
@@ -189,6 +190,8 @@ start waiter LEKTO_ROLE=worker
 VOLUME=$prefix-shared start worker LEKTO_ROLE=worker
 # A search index nobody answers for: the API works without it, its health says `degraded`.
 start degraded LEKTO_ROLE=api LEKTO_MEILISEARCH_URL=http://127.0.0.1:9 LEKTO_MEILISEARCH_TIMEOUT=2
+# An older name of a time zone (Debian keeps it in tzdata-legacy): the container starts with it.
+start zone TZ=US/Eastern
 # invalid NAME DOCKER-RUN-ARGUMENTS...: a container whose configuration is refused.
 invalid() {
   local name=$prefix-$1
@@ -404,6 +407,14 @@ step "without the search: health degraded, the container healthy"
 wait_for 180 "healthy" healthy degraded || logs degraded
 check "/health answers 200 with status degraded" \
   bash -c "curl -fsS $(url degraded)/health | grep -q '\"status\":\"degraded\"'"
+
+step "an older time zone name in TZ: the container starts and the rules by date name the zone"
+wait_for 180 "healthy with TZ=US/Eastern" healthy zone || logs zone
+reported=$(curl -fsS -c "$work/zone-cookies" -H 'Content-Type: application/json' \
+  -d "{\"username\": \"admin\", \"password\": \"$(cat "$work/admin_password")\"}" \
+  "$(url zone)/auth/login" >/dev/null && curl -fsS -b "$work/zone-cookies" "$(url zone)/rules/dates" |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["time_zone"])') || reported=
+check "GET /rules/dates names the zone TZ gave" test "$reported" = US/Eastern
 
 step "a configuration file, read as $uid:$gid: the API's port and the secret key's file"
 wait_for 180 "healthy, the API asked on the port of the file" healthy file || logs file

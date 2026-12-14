@@ -16,7 +16,8 @@
 # Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`.
 set -euo pipefail
 
-# The packages of the Dockerfile's stage `base` but ca-certificates (test_ocr_packages.py).
+# The packages of the Dockerfile's stage `base` but ca-certificates and tzdata-legacy
+# (test_ocr_packages.py).
 PACKAGES=(
   ghostscript pngquant qpdf tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng unpaper
   libharfbuzz-subset0 libpango-1.0-0 libpangoft2-1.0-0

@@ -400,7 +400,7 @@ Variables of the image `ghcr.io/lektohq/lekto` that are not settings of Lekto it
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `TZ` | – (UTC) | The time zone Lekto counts days and times of day in, an IANA name such as `Europe/Berlin`; Docker passes it to the container as any variable. A name that is no known time zone stops the start. System › Configuration shows the zone of the API and of the worker. The rules with the trigger *Date reached* run at `LEKTO_RULE_DATE_TIME` in this zone. Expected documents and automation (`?tz=`) count in the caller's zone instead |
+| `TZ` | – (UTC) | The time zone Lekto counts days and times of day in, an IANA name such as `Europe/Berlin`, also an older one such as `US/Eastern`; Docker passes it to the container as any variable. A name that is no known time zone stops the start. System › Configuration shows the zone of the API and of the worker. The rules with the trigger *Date reached* run at `LEKTO_RULE_DATE_TIME` in this zone. Expected documents and automation (`?tz=`) count in the caller's zone instead |
 | `PUID`, `PGID` | `1000` | User and group of the Lekto processes; `0` is refused. The volume and the secret files must be readable by them, the volume writable |
 | `LEKTO_VERSION` | the release's | Set by the release build from its tag; Lekto reports it. Not to be set |
 | `S6_SERVICES_GRACETIME` | `40000` | Milliseconds s6 waits for the services on `docker stop`; at least `LEKTO_WORKER_SHUTDOWN_TIMEOUT` plus 10 s ([Stopping](../run/container.md#stopping)) |

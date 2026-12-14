@@ -3,7 +3,8 @@
 
 The stage `base` of the Dockerfile installs the packages of OCRmyPDF and WeasyPrint; the job
 `integration` installs them on the runner through `ocr-packages.sh` (`PACKAGES`); both name the
-same packages. `ca-certificates` is the image's alone (the runner has it).
+same packages. `ca-certificates` and `tzdata-legacy` are the image's alone (the runner has the
+first, the tests there read no old time zone name).
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`."""
 
@@ -13,7 +14,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-IMAGE_ONLY = {"ca-certificates"}
+IMAGE_ONLY = {"ca-certificates", "tzdata-legacy"}
 
 
 def image_packages() -> set[str]:
