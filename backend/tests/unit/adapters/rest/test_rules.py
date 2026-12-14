@@ -9,6 +9,7 @@ from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.labels import grid_layout
+from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     Condition,
     ConditionField,
@@ -917,6 +918,24 @@ async def test_a_rule_notifies_the_members_of_its_space_by_name(api: Api) -> Non
     body["actions"] = [{**notify, "user_ids": [str(uuid4()) for _ in range(21)]}]
     many = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(owner))
     assert many.status_code == 422, many.text
+
+
+async def test_a_deleted_user_is_no_recipient_of_a_rule(api: Api) -> None:
+    admin, gone = await api.admin(), await api.user()
+    await api.services.users.delete_user(Actor(admin.id), gone.id)
+    body = {
+        "name": "Tell",
+        "scope": "global",
+        "triggers": ["change"],
+        "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+        "actions": [
+            {"type": "notify", "recipients": "users", "user_ids": [str(gone.id)], "title": "t"}
+        ],
+    }
+
+    answer = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(admin))
+
+    assert answer.status_code == 404, answer.text
 
 
 async def test_everyone_who_reads_rules_sees_when_the_rules_by_date_run(api: Api) -> None:

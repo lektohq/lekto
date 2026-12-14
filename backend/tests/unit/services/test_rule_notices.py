@@ -259,3 +259,40 @@ async def test_a_space_s_rule_notifies_its_members_by_name_only(world: World) ->
         await r.space_rule(john, space.id, naming(UserId(new_id())))
     # A global rule names anyone; whether they may read a document is checked when it goes.
     await r.global_rule(naming(stranger.id))
+
+
+@pytest.mark.parametrize("state", ["deleted", "deactivated"])
+async def test_a_rule_notifies_no_deleted_or_deactivated_user(world: World, state: str) -> None:
+    r = await rule_world(world)
+    gone = await world.user()
+    if state == "deleted":
+        await world.users.delete_user(Actor(r.admin.id), gone.id)
+    else:
+        await r.deactivate(gone)
+    notify = Notify("Due", recipients=Recipients.USERS, user_ids=frozenset({gone.id}))
+
+    with pytest.raises(NotFoundError):
+        await r.global_rule(definition("Tell", channel_api(), notify))
+
+
+async def test_a_rule_naming_a_user_who_left_is_saved_or_switched_on_without_them(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    alice, bob = await world.user("alice"), await world.user("bob")
+
+    def naming(*users: User) -> RuleDefinition:
+        notify = Notify(
+            "Due", recipients=Recipients.USERS, user_ids=frozenset(user.id for user in users)
+        )
+        return definition("Tell", channel_api(), notify)
+
+    rule = await r.global_rule(naming(alice, bob))
+    await r.rules.set_enabled(Actor(r.admin.id), rule.id, False)
+    await r.deactivate(bob)
+
+    with pytest.raises(NotFoundError):
+        await r.rules.set_enabled(Actor(r.admin.id), rule.id, True)
+    with pytest.raises(NotFoundError):
+        await r.rules.change(Actor(r.admin.id), rule.id, naming(alice, bob))
+    await r.rules.change(Actor(r.admin.id), rule.id, naming(alice), enabled=True)

@@ -499,16 +499,17 @@ async def check_references(
 async def check_recipients(
     uow: UnitOfWork, definition: RuleDefinition, space_id: SpaceId | None
 ) -> None:
-    """The persons the rule notifies by name exist (NotFoundError), and those of a space's rule
-    (`space_id`) are its members (ValidationError, `RULE_NOTIFIES_NON_MEMBER`); a global rule
-    notifies anyone. Whether each may read a document is checked when it goes."""
+    """The persons the rule notifies by name are active users (NotFoundError: unknown, deleted or
+    deactivated ones are none to choose), and those of a space's rule (`space_id`) are its members
+    (ValidationError, `RULE_NOTIFIES_NON_MEMBER`); a global rule notifies anyone. Whether each
+    may read a document is checked when it goes."""
     persons = definition.references().users
     if not persons:
         return
     space = None if space_id is None else await uow.spaces.get(space_id)
     for id in sorted(persons):
         user = await uow.users.find(id)
-        if user is None:
+        if user is None or not user.active:
             raise NotFoundError("user", id)
         if space is not None and id not in space.members:
             raise ValidationError(

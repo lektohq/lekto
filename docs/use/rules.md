@@ -163,6 +163,10 @@ until you take them off; a rule that still names one cannot be saved. **Title** 
 templates as a title is; a notification shows at most 100 characters of the title and 300 of the
 text.
 
+Only active persons can be chosen. A rule that names a person who was deactivated or deleted since
+keeps running and skips them; it can be saved or switched on again once the person is removed from
+it.
+
 It goes when the rule acts: after a change or on a date at once, on arrival once the document is
 filed (a yellow one after it was confirmed, a red one never). Only whoever may read the document
 then gets it; the processing log names the others. The notifications of one rule to one person
