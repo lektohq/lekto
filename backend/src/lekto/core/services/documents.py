@@ -1211,12 +1211,15 @@ class DocumentService:
             undated=days.get(None, 0),
         )
 
-    async def filter_readers(self, id: DocumentId, candidates: Collection[Actor]) -> set[Actor]:
-        """Those of `candidates` who may read the document now with their rights (an admin with
-        `admin:documents_all`: always); none if it does not exist. For pushing events to users
-        (SSE), so it reads the current state."""
+    async def filter_readers(
+        self, id: DocumentId, candidates: Collection[Actor], *, editing: bool = False
+    ) -> set[Actor]:
+        """Those of `candidates` who may read the document now with their rights, or with
+        `editing` edit it (an admin with `admin:documents_all`: always); none if it does not
+        exist. For pushing events to users (SSE), so it reads the current state."""
         if not candidates:
             return set()
+        allowed = can_edit_document if editing else can_read_document
         async with self._uow() as uow:
             document = await uow.documents.find(id)
             if document is None:
@@ -1227,7 +1230,7 @@ class DocumentService:
                 user = await uow.users.find(candidate.id)
                 if user is None:
                     continue
-                if can_read_document(replace(user, rights=candidate.rights), document, space):
+                if allowed(replace(user, rights=candidate.rights), document, space):
                     readers.add(candidate)
             return readers
 

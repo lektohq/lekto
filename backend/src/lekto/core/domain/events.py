@@ -37,6 +37,13 @@ class DomainEvent:
 class DocumentEvent(DomainEvent):
     document_id: DocumentId
 
+    @property
+    def for_editors(self) -> bool:
+        """Whether only who may edit the document hears of it, not who only reads it (event
+        streams, webhooks): the review a rule asked of a green document, which its readers
+        keep."""
+        return False
+
 
 @dataclass(frozen=True, kw_only=True)
 class DocumentReceived(DocumentEvent):
@@ -109,10 +116,15 @@ class DocumentFiled(DocumentEvent):
 @dataclass(frozen=True, kw_only=True)
 class ReviewRequired(DocumentEvent):
     """The document waits in the inbox for its editors: uncertain (yellow), failed (red), or
-    green under a review a rule asked for (`Document.ask_review`)."""
+    green under a review a rule asked for (`Document.ask_review`); of the green one only they
+    hear (`for_editors`)."""
 
     type: ClassVar[str] = "document.review_required"
     lane: Lane
+
+    @property
+    def for_editors(self) -> bool:
+        return self.lane is Lane.GREEN
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -134,9 +146,17 @@ class DateReached(DocumentEvent):
 
 @dataclass(frozen=True, kw_only=True)
 class DocumentConfirmed(DocumentEvent):
-    """A person confirmed the document in the inbox; processing goes on from there."""
+    """A person confirmed the document in the inbox; processing goes on from there. `review`:
+    it ended the review a rule asked of a green document (`Document.confirm_review`), which
+    only its editors hear of (`for_editors`). Internal: pushed events and webhook requests do
+    not carry it."""
 
     type: ClassVar[str] = "document.confirmed"
+    review: bool = False
+
+    @property
+    def for_editors(self) -> bool:
+        return self.review
 
 
 @dataclass(frozen=True, kw_only=True)

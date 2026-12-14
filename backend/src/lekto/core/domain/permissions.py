@@ -123,6 +123,11 @@ def in_reach(user: User, document: Document, space: Space) -> bool:
     return reach_access(user, document, space) is not None
 
 
+def edits_in_reach(user: User, document: Document, space: Space) -> bool:
+    """`can_edit_document` without the rights of an admin: an editor of its space."""
+    return reach_access(user, document, space) is SpaceRole.EDIT
+
+
 def can_edit_document(user: User, document: Document, space: Space) -> bool:
     """Change, confirm, delete, retry and reprocess the document, read its processing log."""
     access = document_access(user, document, space)

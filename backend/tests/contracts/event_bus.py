@@ -130,7 +130,9 @@ class EventBusContract:
             LaneChanged(document_id=document, occurred_at=NOW, old=None, new=Lane.YELLOW),
             LaneChanged(document_id=document, occurred_at=NOW, old=Lane.RED, new=None),
             ReviewRequired(document_id=document, occurred_at=NOW, lane=Lane.RED),
+            ReviewRequired(document_id=document, occurred_at=NOW, lane=Lane.GREEN),
             DocumentConfirmed(document_id=document, occurred_at=NOW),
+            DocumentConfirmed(document_id=document, occurred_at=NOW, review=True),
             DateReached(
                 document_id=document, occurred_at=NOW, date="field.due", day=date(2026, 10, 7)
             ),

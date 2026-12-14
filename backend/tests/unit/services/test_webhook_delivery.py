@@ -15,7 +15,7 @@ import pytest
 
 from lekto.adapters.inbound.rest.schemas.outgoing import EventBody
 from lekto.core.domain.codes import Code, codes_to_json
-from lekto.core.domain.documents import Document
+from lekto.core.domain.documents import Document, RuleReview
 from lekto.core.domain.errors import (
     ConcurrencyError,
     ConflictError,
@@ -30,15 +30,16 @@ from lekto.core.domain.events import (
     DocumentReceived,
     DocumentUpdated,
     LaneChanged,
+    ReviewRequired,
 )
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money
-from lekto.core.domain.ids import DocumentId, WebhookId, new_id
+from lekto.core.domain.ids import DocumentId, RuleId, WebhookId, new_id
 from lekto.core.domain.jobs import Job, JobStatus
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.locations import Box
 from lekto.core.domain.master_data import Contact, DocumentType
-from lekto.core.domain.pipeline import Lane
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.pipeline import Lane, Node
+from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import AskWebhook, Trigger
 from lekto.core.domain.spaces import Space, SpaceRole
@@ -61,7 +62,7 @@ from lekto.core.services.webhooks import DELIVER_JOB, WebhookDeliveryService, de
 from lekto.core.services.webhooks.delivery import queue_rule_send
 from lekto.core.services.webhooks.management import serving_model_call
 from tests import builders
-from tests.builders import NOW
+from tests.builders import NOW, UNCERTAIN
 from tests.unit.services.rules_support import channel_api, definition, rule_world
 from tests.unit.services.support import World
 
@@ -143,6 +144,63 @@ async def test_only_those_who_may_read_the_document_are_told(world: World) -> No
     assert len(deliveries(world)) == 3
     await service.on_event(lane_changed(yellow))  # not green: owner only
     assert len(deliveries(world)) == 4
+
+
+async def test_the_review_of_a_green_document_is_told_only_to_its_editors(
+    world: World,
+) -> None:
+    """A friend who reads the shared space keeps its green document under a rule's review, but
+    hears neither its `document.review_required` nor its `document.confirmed`; the owner, who
+    edits it, hears both. Of a yellow document a reader hears nothing: a reader has green
+    documents only within reach. A friend who edits hears no more once only reading when the
+    request goes."""
+    owner, friend, editor = await world.user(), await world.user(), await world.user()
+    shared = builders.space(owner, "shared")
+    shared.set_member(friend.id, SpaceRole.READ)
+    shared.set_member(editor.id, SpaceRole.EDIT)
+    async with world.uow() as uow:
+        await uow.spaces.add(shared)
+        await uow.commit()
+    green = await seed(world, owner, shared)
+    yellow = builders.processed(owner, shared, {Node.JUDGE: UNCERTAIN})
+    async with world.uow() as uow:
+        await uow.documents.add(yellow)
+        await uow.commit()
+    green.ask_review([RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, NOW)], NOW)
+    green.confirm_review(NOW)
+    review_required, confirmed = green.pull_events()
+    hooks = {user.id: (await hook(world, user))[0] for user in (owner, friend, editor)}
+    service = world.webhook_delivery()
+
+    for event in (
+        review_required,
+        confirmed,
+        ReviewRequired(occurred_at=NOW, document_id=yellow.id, lane=Lane.YELLOW),
+    ):
+        await service.on_event(event)
+    told = sorted((job.payload["webhook_id"], job.payload["type"]) for job in deliveries(world))
+    assert told == sorted(
+        (str(hooks[user.id].id), event.type)
+        for user in (owner, editor)
+        for event in (review_required, confirmed, review_required)
+    )
+    await service.on_event(lane_changed(green))  # other events as before: the friend too
+    assert len(deliveries(world)) == 9
+
+    await world.spaces.set_member(Actor(owner.id), shared.id, editor.id, SpaceRole.READ)
+    assert await run_all(service) == 9
+    dropped = [
+        (row.event_type, row.document_id)
+        for row in await log(world, hooks[editor.id])
+        if row.outcome is DeliveryOutcome.DROPPED
+    ]
+    assert sorted(dropped) == sorted(
+        [
+            (review_required.type, green.id),
+            (confirmed.type, green.id),
+            (review_required.type, yellow.id),
+        ]
+    )
 
 
 async def test_a_relation_is_told_only_to_who_reads_both_documents(world: World) -> None:

@@ -396,6 +396,33 @@ def test_confirming_a_review_ends_it_for_everyone() -> None:
     assert [type(event) for event in document.pull_events()] == [DocumentConfirmed]
 
 
+def test_the_review_of_a_green_document_is_for_its_editors_only() -> None:
+    owner = builders.user()
+    space = builders.space(owner)
+    green = builders.processed(owner, space)
+    green.ask_review([_review("check")], NOW)
+    green.reprocess_from(Node.APPLY_RULES, LATER)
+    builders.run_pipeline(green, now=LATER)  # green again under the review
+    green.confirm_review(LATER)
+    yellow = builders.run_pipeline(builders.document(owner, space), {Node.JUDGE: UNCERTAIN})
+    yellow.confirm(Node.APPLY_RULES, LATER)
+
+    def waiting(document: Document) -> list[tuple[str, bool]]:
+        return [
+            (event.type, event.for_editors)
+            for event in document.pull_events()
+            if isinstance(event, ReviewRequired | DocumentConfirmed)
+        ]
+
+    assert waiting(green) == [
+        ("document.review_required", True),
+        ("document.review_required", True),
+        ("document.confirmed", True),
+    ]
+    assert waiting(yellow) == [("document.review_required", False), ("document.confirmed", False)]
+    assert not DocumentUpdated(document_id=green.id, occurred_at=NOW, fields=()).for_editors
+
+
 def test_a_yellow_document_keeps_the_reasons_until_it_is_confirmed() -> None:
     owner = builders.user()
     document = builders.processed(owner, builders.space(owner), {Node.JUDGE: UNCERTAIN})

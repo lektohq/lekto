@@ -727,7 +727,7 @@ class Document:
         self.confirmed_at = require_utc(now, "confirmed_at")
         self.space_confirmed_at = self.confirmed_at
         self.new_at = None
-        self._record(DocumentConfirmed(document_id=self.id, occurred_at=now))
+        self._record(DocumentConfirmed(document_id=self.id, occurred_at=now, review=True))
         self._touch(now)
 
     def settle(self, node: Node, now: datetime) -> None:
