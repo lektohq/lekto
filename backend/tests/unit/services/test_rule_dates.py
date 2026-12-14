@@ -3,7 +3,7 @@
 Why it is built so: `.knowledge/plans/date-trigger.md`."""
 
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -12,7 +12,7 @@ from lekto.adapters.outbound.memory import FakePushSender
 from lekto.core.domain.date_trigger import Bound, DateBase, DateMark, DateRun, DateTrigger
 from lekto.core.domain.dates import Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
-from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.errors import ConcurrencyError, ValidationError
 from lekto.core.domain.events import DateReached, ReviewRequired
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import DocumentId, FieldId
@@ -27,10 +27,13 @@ from lekto.core.domain.rules import (
     Notify,
     Rule,
     RuleDefinition,
+    SetDocumentType,
+    SetSpace,
     SetTitle,
     Trigger,
 )
 from lekto.core.domain.users import User
+from lekto.core.services.rules import dates as dates_module
 from lekto.core.services.rules.dates import DATES, DATES_JOB, DateRules, _Due
 from tests import builders
 from tests.builders import TEMPLATES
@@ -43,11 +46,13 @@ from tests.unit.services.rules_support import (
     channel_api,
     definition,
     files_into,
+    has_tag,
     incoming_pdf,
     rule_world,
 )
 from tests.unit.services.support import World
 from tests.unit.services.test_push import push, told, with_device
+from tests.unit.services.test_relate_after_rules import waiting_relates
 
 BERLIN = ZONE
 
@@ -612,6 +617,213 @@ async def test_applying_does_not_run_the_rule_where_it_ran_for_the_day_meanwhile
 
     assert [len(await r.rule_entries(item, RULES_APPLY)) for item in (ran, waiting)] == [0, 0]
     assert [len(await date_entries(r, item)) for item in (ran, waiting)] == [1, 1]
+
+
+# --- the mechanics of the run -----------------------------------------------------------------
+
+
+class Ticking:
+    """A clock for the budget of a run: every reading is one second later."""
+
+    def __init__(self) -> None:
+        self.seconds = 0.0
+
+    def monotonic(self) -> float:
+        self.seconds += 1
+        return self.seconds
+
+
+async def test_a_run_over_its_budget_goes_on_in_a_new_job(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
+    documents = [await dated(r, owner, notice, date(2026, 10, 7)) for _ in range(5)]
+    monkeypatch.setattr(dates_module, "monotonic", Ticking())
+    monkeypatch.setattr(dates_module, "BUDGET", timedelta(seconds=2.5))
+
+    jobs = await run_on(r, date(2026, 10, 7))
+
+    assert jobs > 1  # each job stopped over its budget and queued the rest
+    assert [len(await date_entries(r, document)) for document in documents] == [1] * 5
+    async with world.uow() as uow:
+        assert await uow.instance.date_run() is not None
+
+
+async def test_a_document_changed_meanwhile_is_tried_again(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
+    document = await dated(r, owner, notice, date(2026, 10, 7))
+    original = DateRules._apply
+    attempts = 0
+
+    async def conflicting_once(self: DateRules, *args: object, **kwargs: object) -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise ConcurrencyError("changed meanwhile")
+        await original(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(DateRules, "_apply", conflicting_once)
+    await run_on(r, date(2026, 10, 7))
+
+    assert attempts == 2
+    assert await tagged(r, document) == [True]
+    assert len(await date_entries(r, document)) == 1
+
+
+async def test_the_pending_mark_of_a_deleted_rule_is_forgotten(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    rule = await global_by_date(
+        r,
+        DateTrigger(base=DateBase.ADDED, shift=Shift(1, Unit.DAYS)),
+        add_tags((await r.tag("welcome")).id),
+    )
+    received = await r.pipeline().receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
+    await run_on(r, date(2026, 10, 7))
+    async with world.uow() as uow:
+        assert len(await uow.rules.date_marks(rule.id, [received.id])) == 1
+
+    await r.rules.delete(Actor(r.admin.id), rule.id)
+    await run_on(r, date(2026, 10, 8))
+
+    async with world.uow() as uow:
+        assert await uow.rules.date_marks(rule.id, [received.id]) == []
+
+
+async def test_the_pending_mark_of_a_document_in_the_trash_is_forgotten(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    rule = await global_by_date(
+        r,
+        DateTrigger(base=DateBase.ADDED, shift=Shift(1, Unit.DAYS)),
+        add_tags((await r.tag("welcome")).id),
+    )
+    pipeline = r.pipeline()
+    received = await pipeline.receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
+    await run_on(r, date(2026, 10, 7))
+    await world.drain(pipeline)
+    await r.documents.delete(Actor(owner.id), received.id)
+
+    await run_on(r, date(2026, 10, 8))
+
+    async with world.uow() as uow:
+        assert await uow.rules.date_marks(rule.id, [received.id]) == []
+
+
+async def test_a_date_changed_in_processing_sets_off_the_new_day_only(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    rule = await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
+    document = await dated(r, owner, notice, date(2026, 10, 20))
+    async with world.uow() as uow:  # marked pending for the day it had when it was in processing
+        await uow.rules.mark_dates(
+            [DateMark(rule.id, document.id, date(2026, 10, 7), pending=True)]
+        )
+        await uow.commit()
+
+    await run_on(r, date(2026, 10, 7))
+
+    assert await date_entries(r, document) == []  # its day is October 20 now
+    async with world.uow() as uow:
+        assert await uow.rules.date_marks(rule.id, [document.id]) == []  # the old day is forgotten
+
+
+async def test_a_condition_that_holds_only_the_day_after_does_not_set_the_rule_off_late(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    tag = await r.tag("confirmed")
+    await r.global_rule(
+        RuleDefinition(
+            name="Confirmed",
+            conditions=all_of(has_tag(tag.id)),
+            actions=(SetTitle("Due"),),
+            triggers=frozenset({Trigger.DATE}),
+            date=before(notice, 0),
+        )
+    )
+    document = await dated(r, owner, notice, date(2026, 10, 7))
+
+    await run_on(r, date(2026, 10, 7))  # the document has not the tag on its day
+    await r.documents.change_metadata(
+        Actor(owner.id), document.id, DocumentChanges(tag_ids=frozenset({tag.id}))
+    )
+    await run_on(r, date(2026, 10, 8))
+
+    assert await date_entries(r, document) == []
+    assert (await r.stored(document)).title != "Due"
+
+
+async def test_a_value_a_person_set_stays_when_the_day_comes(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    await global_by_date(r, before(notice, 0), SetTitle("Due {{ trigger.day }}"))
+    document = await dated(r, owner, notice, date(2026, 10, 7))
+    await r.documents.change_metadata(
+        Actor(owner.id), document.id, DocumentChanges(title="Our own title")
+    )
+
+    await run_on(r, date(2026, 10, 7))
+
+    assert (await r.stored(document)).title == "Our own title"
+
+
+async def test_a_document_a_rule_files_into_a_space_meets_the_rules_of_that_space(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    archive = await world.spaces.create(Actor(owner.id), "Archive")
+    tag = await r.tag("archived")
+    await r.space_rule(owner, archive.id, definition("Tag", channel_api(), add_tags(tag.id)))
+    await r.personal_rule(owner, by_date("Archive", before(notice, 0), SetSpace(archive.id)))
+    document = await dated(r, owner, notice, date(2026, 10, 7))
+
+    await run_on(r, date(2026, 10, 7))
+
+    stored = await r.stored(document)
+    assert stored.space_id == archive.id
+    assert stored.tag_ids == {tag.id}  # the rule of the archive ran on it
+
+
+async def test_a_rule_that_changes_what_relations_rest_on_queues_the_relating(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    invoice = (await r.document_type("Invoice")).id
+    await r.global_rule(
+        by_date("Type", DateTrigger(base=DateBase.DOCUMENT_DATE), SetDocumentType(invoice))
+    )
+    document = await r.arrive(owner)
+    async with (
+        world.uow() as uow
+    ):  # dated without a person's change, which would queue the relating
+        stored = await uow.documents.get(document.id)
+        stored.apply_changes(
+            DocumentChanges(document_date=date(2026, 10, 7)), {}, world.clock.now()
+        )
+        await uow.documents.update(stored)
+        await uow.commit()
+    assert waiting_relates(r, document) == 0
+
+    await run_on(r, date(2026, 10, 7))
+
+    assert (await r.stored(document)).document_type_id == invoice
+    assert waiting_relates(r, document) == 1
 
 
 # --- the event --------------------------------------------------------------------------------
