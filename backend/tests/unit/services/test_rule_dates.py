@@ -975,6 +975,29 @@ async def test_a_date_set_after_the_run_to_its_day_sends_date_reached_with_the_n
     ]
 
 
+async def test_a_second_date_of_the_document_on_a_day_sent_sends_date_reached_with_the_next_run(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    due = await field(r, "Due")
+    document = await r.arrive(owner)
+    await r.documents.change_metadata(
+        Actor(owner.id), document.id, DocumentChanges(document_date=date(2026, 10, 7))
+    )
+    await run_on(r, date(2026, 10, 7))
+    await r.documents.change_metadata(
+        Actor(owner.id), document.id, DocumentChanges(fields={due.id: date(2026, 10, 7)})
+    )
+
+    await run_on(r, date(2026, 10, 8))
+
+    assert reached(world, document) == [
+        ("document_date", date(2026, 10, 7)),
+        ("field.due", date(2026, 10, 7)),
+    ]
+
+
 async def test_a_worker_down_for_days_sends_date_reached_once_for_each_day(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
