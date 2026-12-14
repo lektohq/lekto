@@ -1,6 +1,9 @@
 """`GET /configuration`: the settings of the API beside the worker's, for admins."""
 
+from datetime import UTC, date, datetime
+
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.core.domain.date_trigger import DateRun
 from tests.api import auth
 from tests.unit.adapters.rest.support import Api
 
@@ -44,6 +47,20 @@ async def test_admins_see_the_settings_of_the_api_and_the_worker(api: Api) -> No
     dates = (await api.client.get(URL, headers=auth(admin))).json()["dates"]
     assert dates["last_day"] is None
     assert dates["next_at"] == api.services.dates.next_run().isoformat().replace("+00:00", "Z")
+
+
+async def test_admins_see_the_last_run_of_the_rules_by_date(api: Api) -> None:
+    admin = await api.admin()
+    run = DateRun(day=date(2026, 12, 14), at=datetime(2026, 12, 14, 6, 0, 3, tzinfo=UTC))
+    async with api.container.unit_of_work() as uow:
+        await uow.instance.record_date_run(run)
+        await uow.commit()
+
+    answer = await api.client.get(URL, headers=auth(admin))
+
+    assert answer.status_code == 200, answer.text
+    dates = answer.json()["dates"]
+    assert (dates["last_day"], dates["last_at"]) == ("2026-12-14", "2026-12-14T06:00:03Z")
 
 
 async def test_only_admins_see_the_settings(api: Api) -> None:

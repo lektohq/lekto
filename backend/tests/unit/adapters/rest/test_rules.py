@@ -881,6 +881,46 @@ async def test_a_rule_by_date_names_its_date_and_holds_its_field(api: Api) -> No
     assert gone.json()["reason"]["code"] == "field_used_by_rules"
 
 
+async def test_the_preview_shows_the_day_a_rule_by_date_reaches_in_each_document(api: Api) -> None:
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    notice = await post(
+        api, "/fields", {"name": "Cancellable by", "data_type": "date"}, auth(admin)
+    )
+    dated = await upload(api, o)
+    await upload(api, o, content=OTHER, filename="Other.png")
+    changed = await api.client.patch(
+        f"{PREFIX}/documents/{dated}", json={"fields": {notice["id"]: "2027-01-20"}}, headers=o
+    )
+    assert changed.status_code == 200, changed.text
+    rule = await post(
+        api,
+        "/rules",
+        {
+            "name": "Notice",
+            "triggers": ["date"],
+            "date": {
+                "base": "field",
+                "field_id": notice["id"],
+                "shift": {"count": -14, "unit": "days"},
+            },
+            "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+            "actions": [{"type": "set_title", "template": "Cancel by {{ trigger.day }}"}],
+        },
+        o,
+    )
+
+    api.clock.set(datetime(2027, 1, 10, 12, 0, tzinfo=UTC))  # after the day it reaches
+
+    response = await api.client.post(
+        f"{PREFIX}/rules/{rule['id']}/apply/preview", json={}, headers=o
+    )
+
+    assert response.status_code == 200, response.text
+    reached = {item["document_id"]: item["reached"] for item in response.json()["items"]}
+    assert reached == {dated: "2027-01-06"}  # the document without the date is left out
+
+
 async def test_the_preview_counts_the_day_a_document_came_in_in_the_zone_of_tz() -> None:
     """A document that came in just before midnight UTC came in the next day in Berlin."""
     settings = builders.settings_of()
