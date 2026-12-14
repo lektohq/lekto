@@ -222,12 +222,12 @@ class PushService:
         self, uow: UnitOfWork, person: User, preferences: PushPreferences, params: JsonObject
     ) -> PushMessage | None:
         """What a rule notifies `person` of now (`rules.Notify`): one document with the title
-        and text the rule wrote, several counted with up to `TITLES` of their titles and a link
-        to the newest `LINKED`; without `titles` neither the rule's name nor its words.
-        Documents the person may no longer read, or that went, are left out; None if none is
-        left. The count adds the notifications that gave way to `NOTICES_LIMIT` (`more`): those
-        are numbers only and not read again; one document left among them is counted, not
-        told."""
+        and text the rule wrote, several counted with the titles of the newest `TITLES`, the
+        newest first, and a link to the newest `LINKED`; without `titles` neither the rule's name
+        nor its words. Documents the person may no longer read, or that went, are left out; None
+        if none is left. The count adds the notifications that gave way to `NOTICES_LIMIT`
+        (`more`): those are numbers only and not read again; one document left among them is
+        counted, not told."""
         rule = as_uuid(params.get("rule_id"))
         if rule is None:
             return None
@@ -256,7 +256,10 @@ class PushService:
                 tag=f"lekto-rule-{rule}",
             )
         named: JsonObject = (
-            {"rule": kept[-1][0].name, "titles": [_shown(d.title) for _, d in kept[:TITLES]]}
+            {
+                "rule": kept[-1][0].name,
+                "titles": [_shown(d.title) for _, d in reversed(kept[-TITLES:])],
+            }
             if titles
             else {}
         )

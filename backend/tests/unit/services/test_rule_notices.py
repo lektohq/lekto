@@ -107,7 +107,7 @@ async def test_the_documents_of_a_rule_go_into_one_notification(world: World) ->
         await changed(r, owner, document, contact_id=acme.id, title=f"Bill {number}")
 
     (message,) = await told(world, service, sender)
-    assert message.params == {"count": 4, "rule": "Bills", "titles": ["Bill 0", "Bill 1", "Bill 2"]}
+    assert message.params == {"count": 4, "rule": "Bills", "titles": ["Bill 3", "Bill 2", "Bill 1"]}
     assert message.url == "/ui/documents?" + "&".join(f"ids={d.id}" for d in documents)
 
 
@@ -223,6 +223,28 @@ async def test_notifications_kept_while_the_kind_is_off_are_dropped(world: World
     (message,) = await told(world, service, sender)
     assert message.params["count"] == 1
     assert message.url == f"/ui/documents/{new.id}"
+
+
+async def test_the_titles_a_notification_names_belong_to_the_documents_it_links(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("lekto.core.services.push.LINKED", 4)
+    r = await rule_world(world)
+    owner = await world.user()
+    acme = await r.contact("ACME")
+    await r.personal_rule(
+        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
+    )
+    service, sender = await listening(r, owner)
+    documents = [await r.arrive(owner) for _ in range(6)]
+    for number, document in enumerate(documents):
+        await changed(r, owner, document, contact_id=acme.id, title=f"Bill {number}")
+
+    (message,) = await told(world, service, sender)
+
+    assert message.params["count"] == 6
+    assert message.params["titles"] == ["Bill 5", "Bill 4", "Bill 3"]
+    assert message.url == "/ui/documents?" + "&".join(f"ids={d.id}" for d in documents[2:])
 
 
 async def test_without_titles_neither_the_rule_nor_its_words_show(world: World) -> None:
