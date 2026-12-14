@@ -10,7 +10,7 @@
 - Of several documents with the same base date, the first by id.
 """
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import batched
@@ -65,7 +65,7 @@ async def date_sample(
                 continue
             if trigger.base is DateBase.ADDED and bases[0] > today:
                 continue  # nothing comes in after today
-            found = await _found(uow, trigger, *bases, zone, spaces)
+            found = await dated_documents(uow, trigger, *bases, zone, spaces)
             # Ahead the earliest base date first, back the latest; of one date the first id.
             found.sort(key=lambda item: (item[1].toordinal() * (-1 if back else 1), item[0]))
             chosen = await _first_within(uow, found, reach)
@@ -95,15 +95,16 @@ def _back(today: date) -> Iterator[tuple[date, date]]:
         last, size = first - timedelta(days=1), size * 2
 
 
-async def _found(
+async def dated_documents(
     uow: UnitOfWork,
     trigger: DateTrigger,
     low: date,
     high: date,
     zone: ZoneInfo,
-    spaces: frozenset[SpaceId],
+    spaces: Collection[SpaceId] | None,
 ) -> list[tuple[DocumentId, date]]:
-    """The documents of `spaces` whose base date lies from `low` to `high`, each with it."""
+    """The documents of `spaces` (None: of every space) whose base date for `trigger` lies from
+    `low` to `high`, each with it; `zone`: the time zone in which the base `added` is a day."""
     if trigger.base is DateBase.ADDED:
         start, end = day_start(low, zone), day_start(high + timedelta(days=1), zone)
         added = await uow.documents.added(start, end, spaces=spaces)

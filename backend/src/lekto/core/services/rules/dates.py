@@ -48,7 +48,6 @@ from lekto.core.domain.date_trigger import (
     DateRun,
     DateTrigger,
     base_name,
-    day_start,
     next_run,
 )
 from lekto.core.domain.documents import Document
@@ -77,6 +76,7 @@ from lekto.core.services._access import field_definitions
 from lekto.core.services._jobs import CONFLICT_ATTEMPTS, LEASE, JobRunner, reason_of
 from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ChangeRules
+from lekto.core.services.rules.date_sample import dated_documents
 from lekto.core.services.rules.running import (
     Chain,
     Prepared,
@@ -285,17 +285,10 @@ class DateRules:
         bases = trigger.bases(first, last)
         if bases is None:
             return {}
-        low, high = bases
         spaces = (
             [rule.space_id] if rule.scope is RuleScope.SPACE and rule.space_id is not None else None
         )
-        if trigger.base is DateBase.ADDED:
-            start = day_start(low, self._zone)
-            end = day_start(high + timedelta(days=1), self._zone)
-            added = await uow.documents.added(start, end, spaces=spaces)
-            return {id: at.astimezone(self._zone).date() for id, at in added}
-        source = DateSource(trigger.field_id, end=trigger.bound is Bound.END)
-        return dict(await uow.documents.dated(source, low, high, spaces=spaces))
+        return dict(await dated_documents(uow, trigger, *bases, self._zone, spaces))
 
     # --- one document -------------------------------------------------------------------------
 
