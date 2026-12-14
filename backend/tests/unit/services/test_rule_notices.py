@@ -227,6 +227,39 @@ async def test_notifications_kept_while_the_kind_is_off_are_dropped(world: World
     assert message.url == f"/ui/documents/{new.id}"
 
 
+async def test_notifications_kept_for_a_person_deactivated_meanwhile_are_dropped(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner, bob = await world.user("alice"), await world.user("bob")
+    space = await world.spaces.create(Actor(owner.id), "Shared")
+    await world.spaces.set_member(Actor(owner.id), space.id, bob.id, SpaceRole.READ)
+    acme = await r.contact("ACME")
+    await r.global_rule(
+        definition(
+            "Bills",
+            contact_is(acme.id),
+            Notify("Bill", recipients=Recipients.USERS, user_ids=frozenset({bob.id})),
+            triggers=CHANGE,
+        )
+    )
+    service, sender = await listening(r, bob)
+    document = await r.arrive(owner, space=space.id)
+    await changed(r, owner, document, contact_id=acme.id)
+    async with world.uow() as uow:
+        kept = await uow.push_preferences.find(bob.id)
+    assert kept is not None
+    assert len(kept.notices) == 1
+    await r.deactivate(bob)
+
+    assert await told(world, service, sender) == []
+
+    async with world.uow() as uow:
+        left = await uow.push_preferences.find(bob.id)
+    assert left is not None
+    assert left.notices == ()
+
+
 async def test_the_titles_a_notification_names_belong_to_the_documents_it_links(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
