@@ -931,6 +931,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             pipeline_version=__version__,
             desk=desk,
             links=links,
+            zone=settings.zone,
         ),
         Node.FILE: FileNode(),
     }
@@ -948,6 +949,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         container.templates,
         max_text=settings.rule_max_text,
         pipeline_version=__version__,
+        zone=settings.zone,
     )
     master_data = MasterDataService(
         uow,

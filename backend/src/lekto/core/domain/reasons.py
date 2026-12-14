@@ -293,6 +293,8 @@ class ReasonCode(StrEnum):
     IN_TRASH = "in_trash"
     RESUBMISSION_IN_PAST = "resubmission_in_past"
     RESUBMISSION_NOT_DUE = "resubmission_not_due"
+    RESUBMISSION_BY_PERSON = "resubmission_by_person"
+    RESUBMISSION_WITHOUT_BASE = "resubmission_without_base"
     NOT_IN_TRASH = "not_in_trash"
     MERGED_INTO_TRASHED = "merged_into_trashed"
     MERGED_INTO_TRASHED_UNSEEN = "merged_into_trashed_unseen"
@@ -940,6 +942,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.IN_TRASH: "document {id} lies in the trash",
     ReasonCode.RESUBMISSION_IN_PAST: "the resubmission day {day} lies before today",
     ReasonCode.RESUBMISSION_NOT_DUE: "document {id} has no resubmission due",
+    ReasonCode.RESUBMISSION_BY_PERSON: "a person set the resubmission",
+    ReasonCode.RESUBMISSION_WITHOUT_BASE: "the date the resubmission counts from is missing",
     ReasonCode.NOT_IN_TRASH: "document {id} does not lie in the trash",
     ReasonCode.MERGED_INTO_TRASHED: (
         "it was merged into '{title}', which lies in the trash: restore that one first"

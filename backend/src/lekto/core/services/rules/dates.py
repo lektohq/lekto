@@ -80,6 +80,7 @@ from lekto.core.services.rules.date_sample import dated_documents
 from lekto.core.services.rules.running import (
     Chain,
     Prepared,
+    act,
     apply_plan,
     checked_rules,
     entry_beside,
@@ -156,7 +157,12 @@ class DateRules:
         self._jobs = JobRunner(uow, clock)
         # A document a rule files into another space runs that space's rules (as on arrival).
         self._arrival = ChangeRules(
-            store, matcher, templates, max_text=max_text, pipeline_version=pipeline_version
+            store,
+            matcher,
+            templates,
+            max_text=max_text,
+            pipeline_version=pipeline_version,
+            zone=zone,
         )
 
     def time_of_day(self) -> tuple[time, str]:
@@ -368,6 +374,7 @@ class DateRules:
             locked=origin.person,
             now=now,
             triggers={item.rule.id: self._values(item, definitions) for item in items},
+            zone=self._zone,
         )
         await uow.rules.mark_dates([DateMark(item.rule.id, id, item.reached) for item in items])
         if not run.plan.reports:
@@ -378,6 +385,7 @@ class DateRules:
             output |= problem_output(problem)
         else:
             output |= await send_now(uow, run.sends, document, now, run.plan.notices)
+            output |= await act(uow, document, now, hides=run.plan.hides, trashes=run.plan.trashes)
         await uow.processing_log.append(
             entry_beside(
                 document,
@@ -393,7 +401,7 @@ class DateRules:
                 now=now,
             )
         )
-        if document.space_id != before.space_id:
+        if document.space_id != before.space_id and document.trash is None:
             # The rules filed it into another space: that space's rules run on it.
             chain = Chain()
             chain.record(run.plan, document)

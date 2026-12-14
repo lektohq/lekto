@@ -66,6 +66,10 @@ class _Given:
     field: TemplateValue | None
     facts: TemplateValue | None
     fact_list: TemplateValue | None
+    resubmission: TemplateValue | None
+    resubmission_note: TemplateValue | None
+    retain_until: TemplateValue | None
+    hidden: TemplateValue | None
 
 
 NAMES = tuple(item.name for item in dataclasses.fields(_Given))
@@ -109,7 +113,10 @@ def template_values(
     leave them); what the document does not have is left out. `tags`: those set (not their
     ancestors); `topic`: its name (not its path); `contact_groups`, `document_type_groups`: the
     groups the contact and the type are in (not their ancestors). Lists are sorted by name.
-    The facts (`kept_facts`, `codes`) as `facts` and `fact_list` (`facts_values`)."""
+    The facts (`kept_facts`, `codes`) as `facts` and `fact_list` (`facts_values`). Its
+    resubmission as `resubmission` (the day) and `resubmission_note`; its retention date as
+    `retain_until` (left out when it is kept for good, as without one); `hidden` true while it
+    is hidden."""
 
     def ordered(items: Iterable[str]) -> list[TemplateValue]:
         return [*sorted(items, key=sort_key)]
@@ -136,6 +143,14 @@ def template_values(
             if value is not None
         },
         **facts_values(kept_facts, codes),
+        resubmission=None if document.resubmission is None else document.resubmission.day,
+        resubmission_note=None
+        if document.resubmission is None or not document.resubmission.note
+        else document.resubmission.note,
+        retain_until=None
+        if document.retention is None or document.retention.kept_for_good
+        else document.retention.until,
+        hidden=True if document.hidden is not None else None,
     )
     return {name: value for name in NAMES if (value := getattr(given, name)) is not None}
 

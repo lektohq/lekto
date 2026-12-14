@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import (
     CHECKS,
@@ -18,6 +19,7 @@ from lekto.core.domain.classification import (
     node_reasons,
     open_checks,
 )
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.ids import DocumentTypeId, FieldId, SpaceId
@@ -27,7 +29,7 @@ from lekto.core.domain.mail_intake import OriginRole
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import RULES, TRIGGER, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, reasons_to_json
-from lekto.core.domain.rule_planner import Mode, Notice
+from lekto.core.domain.rule_planner import Mode, Notice, RuleAct
 from lekto.core.domain.rules import Rule, Trigger
 from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.template_fields import Cause, Computed
@@ -41,14 +43,17 @@ from lekto.core.services.inbox import MODEL_NODES, latest_entries
 from lekto.core.services.rules.running import (
     BACK_AND_FORTH,
     CHANGES_UNFIT,
+    HIDES,
     NOTICES,
     SENDS,
     SENDS_REFUSED,
     STEPS_LOG,
     STEPS_REPORTED,
+    TRASHES,
     Chain,
     Prepared,
     Send,
+    act,
     active_rules,
     apply_plan,
     checked_rules,
@@ -81,7 +86,8 @@ class ApplyRulesNode:
     has no value after the rules (`.knowledge/architecture/fields.md`), a required template
     field computed empty, and a rule's request through a webhook whose owner may not read the
     document, unless a person decided in this run (it is only reported then). The requests
-    the rules send go when the document is filed (`FileNode`), from the output's `sends`.
+    the rules send go when the document is filed (`FileNode`), from the output's `sends`; so
+    do hiding it and laying it in the trash (`hides`, `trashes`).
 
     A rule whose steps ask a webhook (`steps`) has the node hand the request to a task and wait
     (`Delegation`): the chain is first walked on a copy of the document; while a rule waits for
@@ -100,10 +106,12 @@ class ApplyRulesNode:
         pipeline_version: str,
         desk: TaskDesk | None = None,
         links: Links | None = None,
+        zone: ZoneInfo = UTC_ZONE,
     ) -> None:
         """`desk`: places the tasks of steps that ask (without, no rule asks); `links`
         (`LEKTO_PUBLIC_URL`): the document's link in what a step asks with;
-        `pipeline_version`: in the log entry of the template fields computed."""
+        `pipeline_version`: in the log entry of the template fields computed; `zone` (`TZ`):
+        in which today is counted (`run_rules`)."""
         self._uow = uow
         self._store = store
         self._matcher = matcher
@@ -112,6 +120,7 @@ class ApplyRulesNode:
         self._version = pipeline_version
         self._desk = desk
         self._links = links
+        self._zone = zone
 
     async def run(self, document: Document) -> RulesResult:
         async with self._uow() as uow:
@@ -129,6 +138,7 @@ class ApplyRulesNode:
             self._version,
             desk=self._desk if asks else None,
             links=self._links,
+            zone=self._zone,
         )
 
 
@@ -155,6 +165,7 @@ class RulesResult:
     version: str
     desk: TaskDesk | None = None
     links: Links | None = None
+    zone: ZoneInfo = UTC_ZONE
 
     async def apply(
         self, uow: UnitOfWork, document: Document, now: datetime
@@ -210,6 +221,8 @@ class RulesResult:
         notices: list[Notice] = []
         refused: list[Reason] = []
         unfit: list[Reason] = []
+        hides: RuleAct | None = None
+        trashes: RuleAct | None = None
         asks: list[Ask] = []
         waiting = False
         failures: list[Reason] = []
@@ -241,6 +254,7 @@ class RulesResult:
                 book=book,
                 links=self.links,
                 now=now,
+                zone=self.zone,
             )
             output = _merged(output, run.output())
             if run.failures or run.pending:
@@ -273,6 +287,8 @@ class RulesResult:
                 sends += ok
                 notices += run.plan.notices
                 refused += not_sent
+                hides = hides or run.plan.hides
+                trashes = trashes or run.plan.trashes
             chain.record(run.plan, document)
             if document.space_id == visited[-1]:
                 break
@@ -302,6 +318,10 @@ class RulesResult:
             output[SENDS] = [send.to_json() for send in sends]
         if notices:
             output[NOTICES] = [notice.to_json() for notice in notices]
+        if hides is not None:
+            output[HIDES] = hides.to_json()
+        if trashes is not None:
+            output[TRASHES] = trashes.to_json()
         if refused:
             output[SENDS_REFUSED] = reasons_to_json(refused)
             if not document.processing.decided:
@@ -453,7 +473,8 @@ def _waiting_for_hand(
 class FileNode:
     """Files the document into its space; filing always succeeds. The requests the rules of
     this run send through webhooks, and their notifications, go now: a green document at once,
-    a yellow one once a person confirmed it, a red one never, and none twice."""
+    a yellow one once a person confirmed it, a red one never, and none twice. So does a rule's
+    hiding the document or laying it in the trash."""
 
     async def run(self, document: Document) -> FileResult:
         return FileResult()
@@ -478,6 +499,13 @@ class FileResult:
         output: JsonObject = {SENDS: [send.to_json() for send in sends]} if sends else {}
         if entry is not None:
             output |= await notify(uow, _notices(entry.result.output), document, now)
+            output |= await act(
+                uow,
+                document,
+                now,
+                hides=RuleAct.from_json(entry.result.output.get(HIDES)),
+                trashes=RuleAct.from_json(entry.result.output.get(TRASHES)),
+            )
         return NodeResult(outcome=Outcome.OK, output=output)
 
 

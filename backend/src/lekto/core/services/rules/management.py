@@ -62,6 +62,7 @@ from lekto.core.domain.rules import (
     RuleScope,
     RuleVersion,
     SetField,
+    SetResubmission,
     SetTitle,
     check_date_field,
     check_fields,
@@ -646,8 +647,9 @@ def action_templates(
     definition: RuleDefinition, fields: Iterable[FieldDefinition] | None = None
 ) -> list[tuple[int, str]]:
     """The templates among the actions, with their place: a title, a field's value given as
-    text, a review's reason, a notification's title and text. With `fields`, a choice field's
-    value that is one of its options is no template (`rules.is_template`)."""
+    text, a review's reason, a notification's title and text, a resubmission's note. With
+    `fields`, a choice field's value that is one of its options is no template
+    (`rules.is_template`)."""
     by_id = None if fields is None else {field.id: field for field in fields}
     found: list[tuple[int, str]] = []
     for index, action in enumerate(definition.actions):
@@ -656,6 +658,8 @@ def action_templates(
                 found.append((index, template))
             case Notify(title=title, text=text):
                 found += [(index, template) for template in (title, text) if template]
+            case SetResubmission(note=note) if note:
+                found.append((index, note))
             case SetField(field_id=field, value=str() as value):
                 definition_of = None if by_id is None else by_id.get(field)
                 if definition_of is None or is_template(definition_of, value):
@@ -691,6 +695,8 @@ def renamed_field(definition: RuleDefinition, old: str, new: str) -> RuleDefinit
                     title=rename_field_key(title, old, new),
                     text=rename_field_key(text, old, new),
                 )
+            case SetResubmission(note=note):
+                action = replace(action, note=rename_field_key(note, old, new))
             case SetField(value=str() as value) if TEMPLATE_MARKUP.search(value):
                 action = replace(action, value=rename_field_key(value, old, new))
         actions.append(action)

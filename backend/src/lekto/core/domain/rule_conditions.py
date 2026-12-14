@@ -136,7 +136,9 @@ class Facts:
     `taxonomy`: the tag trees; `contact_groups` and `document_type_groups` the groups of the
     contact and the type. `steps`: what a rule's steps brought so far, by step name (for its
     condition steps). `kept_facts`: the document's facts (`domain.document_facts`).
-    `referred_types`: the types of the documents it refers to (None: one without a type)."""
+    `referred_types`: the types of the documents it refers to (None: one without a type).
+    `resubmission`, `retain_until`: the day of its resubmission and its retention date
+    (`KEPT_FOR_GOOD` for good); `hidden`: whether it is hidden."""
 
     contact_id: ContactId | None
     document_type_id: DocumentTypeId | None
@@ -157,6 +159,9 @@ class Facts:
     referred_types: tuple[DocumentTypeId | None, ...] = ()
     mail: MailOf | None = None
     folder: FolderOf | None = None
+    resubmission: date | None = None
+    retain_until: date | None = None
+    hidden: bool = False
 
     @classmethod
     def of(
@@ -195,6 +200,9 @@ class Facts:
             referred_types=tuple(referred_types),
             mail=mail,
             folder=folder,
+            resubmission=None if document.resubmission is None else document.resubmission.day,
+            retain_until=None if document.retention is None else document.retention.until,
+            hidden=document.hidden is not None,
         )
 
 
@@ -302,12 +310,15 @@ def _condition(
                 key = (TEXT_TARGET, str(condition.value), condition.case_sensitive)
                 return facts.patterns.get(key, False)
             return facts.text.contains(str(condition.value))
-        case ConditionField.DOCUMENT_DATE:
-            return _ordered(
-                op,
-                facts.document_date,
-                [require_date(value, ConditionField.DOCUMENT_DATE) for value in values],
-            )
+        case ConditionField.DOCUMENT_DATE | ConditionField.RESUBMISSION | ConditionField.RETENTION:
+            day: date | None = {
+                ConditionField.DOCUMENT_DATE: facts.document_date,
+                ConditionField.RESUBMISSION: facts.resubmission,
+                ConditionField.RETENTION: facts.retain_until,
+            }[condition.field]
+            return _ordered(op, day, [require_date(value, condition.field) for value in values])
+        case ConditionField.HIDDEN:
+            return facts.hidden is condition.value
         case ConditionField.FIELD:
             assert condition.field_id is not None
             definition = definitions.get(condition.field_id)
