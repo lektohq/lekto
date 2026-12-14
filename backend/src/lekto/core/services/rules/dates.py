@@ -419,9 +419,10 @@ class DateRules:
         self, uow: UnitOfWork, document: Document, items: Sequence[_Due]
     ) -> list[_Due]:
         """Those of `items` that are still due, as the document is now: its rule reaches it (a
-        space rule: it is in the rule's space) and it has the base date. A pending mark that is
-        not due any more, because the rule no longer reaches the document or its date no longer
-        reaches that day, is forgotten."""
+        space rule: it is in the rule's space), it has the base date, and no settled mark of the
+        rule holds its day (one set meanwhile, by applying the rule from the dry run). A pending
+        mark that is not due any more, because the rule no longer reaches the document or its
+        date no longer reaches that day, is forgotten."""
         kept: list[_Due] = []
         for item in items:
             trigger = item.rule.definition.date
@@ -435,7 +436,9 @@ class DateRules:
                 else trigger.reached(base)
             )
             if base is not None and reached == item.reached:
-                kept.append(_Due(item.rule, base, item.reached, item.pending))
+                marks = await uow.rules.date_marks(item.rule.id, [document.id])
+                if not any(mark.day == reached and not mark.pending for mark in marks):
+                    kept.append(_Due(item.rule, base, item.reached, item.pending))
             elif item.pending:
                 await uow.rules.unmark_date(item.rule.id, document.id, item.reached)
         return kept

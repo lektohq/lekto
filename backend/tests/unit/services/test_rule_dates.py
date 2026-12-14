@@ -475,6 +475,36 @@ async def test_the_dry_run_reaches_the_dates_that_passed_and_applying_marks_them
     assert (await r.applications.preview(Actor(owner.id), rule.id)).items == ()
 
 
+async def test_a_rule_applied_while_the_run_goes_does_not_run_there_again(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    rule = await global_by_date(r, before(notice, 0), SetTitle("Due {{ trigger.day }}"))
+    document = await dated(r, owner, notice, date(2026, 10, 7))
+    original = DateRules._document
+
+    async def applied_meanwhile(
+        self: DateRules,
+        id: DocumentId,
+        items: Sequence[_Due],
+        definitions: Mapping[FieldId, FieldDefinition],
+        following: Sequence[Rule],
+    ) -> None:
+        # A person applies the rule from its dry run after the run read the marks and before it
+        # reaches the document.
+        await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[id])
+        await builders.drain(r.applications)
+        await original(self, id, items, definitions, following)
+
+    monkeypatch.setattr(DateRules, "_document", applied_meanwhile)
+    await run_on(r, date(2026, 10, 7))
+
+    assert len(await r.rule_entries(document, RULES_APPLY)) == 1  # the application ran
+    assert await date_entries(r, document) == []  # the run did not run the rule there again
+
+
 # --- the event --------------------------------------------------------------------------------
 
 
