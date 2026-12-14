@@ -347,16 +347,16 @@ there. Set base URL and model together or neither; off without them.
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
 | `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` | Worker | `0.9` | more than 0, at most 1 | How well a name must match: the sender the model reads names an existing contact (a recipient's name a user) from this similarity on. A lower value matches names more loosely, not more values green. Also the lowest confidence shown for a value taken |
-| `LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD` | Worker | `0.75` | more than 0, at most 1 | An existing contact is suggested from this similarity on; not above `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` |
-| `LEKTO_OCR_POOR_READING_THRESHOLD` | Worker | `0.08` | more than 0, at most 1 | Share of unsure words around a value from which its place counts as poorly read, and the value is only suggested. The default lies between good scans (up to 7 %) and broken ones (from 9 %) |
+| `LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD` | both | `0.75` | more than 0, at most 1 | An existing contact is suggested from this similarity on; not above `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` |
+| `LEKTO_OCR_POOR_READING_THRESHOLD` | both | `0.08` | more than 0, at most 1 | Share of unsure words around a value from which its place counts as poorly read, and the value is only suggested. The default lies between good scans (up to 7 %) and broken ones (from 9 %) |
 | `LEKTO_CLASSIFIER_TYPE` | both | `scikit-learn` | `scikit-learn`, `none` | The classifier trained from confirmed documents; `none` turns it off |
 | `LEKTO_CLASSIFIER_MIN_EXAMPLES` | both | `20` | 2–1,000,000 | Confirmed documents before the first model is trained |
 | `LEKTO_CLASSIFIER_RETRAIN_AFTER` | both | `25` | 1–1,000,000 | Documents confirmed since the last model before it is trained again |
-| `LEKTO_CLASSIFIER_CONTACT_THRESHOLD` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its contact. `lekto calibrate` measures each threshold on the confirmed documents and suggests one |
-| `LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its document type |
-| `LEKTO_CLASSIFIER_TOPIC_THRESHOLD` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its topic |
-| `LEKTO_CLASSIFIER_SPACE_THRESHOLD` | Worker | `0.8` | more than 0, at most 1 | A prediction this sure names its space. Higher than the others: a space the classifier names can move a document where fewer people see it |
-| `LEKTO_CLASSIFIER_TAG_THRESHOLD` | Worker | `0.8` | more than 0, at most 1 | A tag the classifier gives this probability is named |
+| `LEKTO_CLASSIFIER_CONTACT_THRESHOLD` | both | `0.65` | more than 0, at most 1 | A prediction this sure names its contact. `lekto calibrate` measures each threshold on the confirmed documents and suggests one |
+| `LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD` | both | `0.65` | more than 0, at most 1 | A prediction this sure names its document type |
+| `LEKTO_CLASSIFIER_TOPIC_THRESHOLD` | both | `0.65` | more than 0, at most 1 | A prediction this sure names its topic |
+| `LEKTO_CLASSIFIER_SPACE_THRESHOLD` | both | `0.8` | more than 0, at most 1 | A prediction this sure names its space. Higher than the others: a space the classifier names can move a document where fewer people see it |
+| `LEKTO_CLASSIFIER_TAG_THRESHOLD` | both | `0.8` | more than 0, at most 1 | A tag the classifier gives this probability is named |
 | `LEKTO_NEIGHBOURS_COUNT` | Worker | `5` | 0–20 | Similar confirmed documents that vote on a new one's contact, topic, tags and space (needs the search index with embeddings); `0` turns them off. They name no document type |
 | `LEKTO_NEIGHBOURS_MIN_SIMILARITY` | Worker | `0.85` | 0–1 | Only similar documents at least this similar vote; `0`: all. Those less similar still count as having had the chance to name a value. `lekto calibrate` suggests a value |
 

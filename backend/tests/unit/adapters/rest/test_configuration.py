@@ -115,6 +115,37 @@ async def test_a_worker_with_another_value_of_a_setting_both_read_differs(
     assert row["differs"]
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "classifier_contact_threshold",
+        "classifier_document_type_threshold",
+        "classifier_topic_threshold",
+        "classifier_space_threshold",
+        "classifier_tag_threshold",
+        "ocr_poor_reading_threshold",
+        "master_data_contact_suggest_threshold",
+    ],
+)
+async def test_a_worker_with_another_threshold_the_api_reads_too_differs(
+    api: Api, name: str
+) -> None:
+    """The API shows the thresholds of the classifier, counts the poorly read pages of a
+    document and learns an alias when a document is confirmed; the worker judges with them."""
+    admin = await api.admin()
+    worker = configuration_view(builders.settings_of(**{name: 0.5}))
+    async with api.container.unit_of_work() as uow:
+        await uow.instance.record_worker_configuration(replace(worker, recorded_at=NOW))
+        await uow.commit()
+
+    body = (await api.client.get(URL, headers=auth(admin))).json()
+
+    (row,) = [row for row in body["settings"] if row["name"] == name]
+    assert row["role"] == "both"
+    assert row["worker"]["value"] != row["api"]["value"]
+    assert row["differs"]
+
+
 async def test_only_admins_see_the_settings(api: Api) -> None:
     user = await api.user()
     answer = await api.client.get(URL, headers=auth(user))
