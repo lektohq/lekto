@@ -12,7 +12,7 @@
 
 from collections.abc import Collection, Iterator, Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from itertools import batched
 from zoneinfo import ZoneInfo
 
@@ -29,6 +29,8 @@ HORIZON = 36_525
 """How many days ahead, and back, documents are looked for: a hundred years."""
 CHUNK = 20
 """Documents read at once while looking for the first one within reach."""
+_EARLIEST = datetime.min.replace(tzinfo=UTC)
+_LATEST = datetime.max.replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -104,9 +106,11 @@ async def dated_documents(
     spaces: Collection[SpaceId] | None,
 ) -> list[tuple[DocumentId, date]]:
     """The documents of `spaces` (None: of every space) whose base date for `trigger` lies from
-    `low` to `high`, each with it; `zone`: the time zone in which the base `added` is a day."""
+    `low` to `high`, each with it; `zone`: the time zone in which the base `added` is a day. The
+    first and the last day of the calendar reach to its first and last moment."""
     if trigger.base is DateBase.ADDED:
-        start, end = day_start(low, zone), day_start(high + timedelta(days=1), zone)
+        start = _EARLIEST if low == date.min else day_start(low, zone)
+        end = _LATEST if high == date.max else day_start(high + timedelta(days=1), zone)
         added = await uow.documents.added(start, end, spaces=spaces)
         return [(id, at.astimezone(zone).date()) for id, at in added]
     source = DateSource(trigger.field_id, end=trigger.bound is Bound.END)

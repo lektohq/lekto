@@ -248,3 +248,16 @@ async def test_the_field_must_exist_and_hold_a_date(world: World) -> None:
         await sample(r, owner, on(term))
     with pytest.raises(NotFoundError):
         await sample(r, owner, DateTrigger(base=DateBase.FIELD, field_id=FieldId(uuid.uuid4())))
+
+
+async def test_the_base_added_reaches_a_day_ahead_from_the_first_day_of_the_calendar(
+    world: World,
+) -> None:
+    """1 January of the year 1, 2030 years later, is a day of the windows ahead; nothing came
+    in then."""
+    r = await rule_world(world)
+    owner = await world.user()
+    await r.arrive(owner)
+    trigger = DateTrigger(base=DateBase.ADDED, shift=Shift(2030, Unit.YEARS))
+
+    assert await rules_in(r, ZONE).date_sample(Actor(owner.id), trigger, space=None) is None

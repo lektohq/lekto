@@ -260,6 +260,27 @@ async def test_a_time_set_earlier_brings_the_queued_run_forward(world: World) ->
 # --- which documents ------------------------------------------------------------------------
 
 
+async def test_a_rule_whose_day_is_the_calendar_s_end_does_not_stop_the_other_rules(
+    world: World,
+) -> None:
+    """One rule is added, 2026 years later (the first day of the calendar reaches 1 January
+    2027), another added, 7972 years before (the last day of the calendar reaches 31 December
+    2027)."""
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
+    odd = (await r.tag("odd")).id
+    for years in (2026, -7972):
+        trigger = DateTrigger(base=DateBase.ADDED, shift=Shift(years, Unit.YEARS))
+        await global_by_date(r, trigger, add_tags(odd))
+    document = await dated(r, owner, notice, date(2027, 12, 31))
+
+    await run_on(r, date(2027, 12, 31))
+
+    assert await tagged(r, document) == [True]
+
+
 async def test_a_document_in_the_trash_never_sets_a_rule_off(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
