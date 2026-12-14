@@ -33,7 +33,8 @@ Under **When** you choose what you are notified about; everything is on until yo
 
 Lekto waits a minute of quiet after what caused a notification, then sends one for all of it,
 for a rule one for each rule. A document that no longer waits by then causes none, and the
-documents of a migration cause none at all. Tapping a notification opens the document, the
+documents of a migration cause none at all. A rule's notification you switched off within that
+minute is dropped, not sent when you switch it on again. Tapping a notification opens the document, the
 inbox, or the list of a rule's documents, and the number on the app's icon is the count of your
 inbox.
 

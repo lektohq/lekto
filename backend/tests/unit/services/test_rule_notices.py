@@ -203,6 +203,28 @@ async def test_one_document_left_among_those_that_gave_way_is_counted_not_told(
     assert message.url == f"/ui/documents?ids={two.id}"
 
 
+async def test_notifications_kept_while_the_kind_is_off_are_dropped(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    acme = await r.contact("ACME")
+    await r.personal_rule(
+        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
+    )
+    service, sender = await listening(r, owner)
+    old, new = await r.arrive(owner), await r.arrive(owner)
+    await changed(r, owner, old, contact_id=acme.id)
+    everything = frozenset(PushKind)
+    await service.set_preferences(Actor(owner.id), kinds=frozenset({PushKind.WAITING}), titles=True)
+
+    assert await told(world, service, sender) == []  # the job runs with the kind off
+    await service.set_preferences(Actor(owner.id), kinds=everything, titles=True)
+    await changed(r, owner, new, contact_id=acme.id)
+
+    (message,) = await told(world, service, sender)
+    assert message.params["count"] == 1
+    assert message.url == f"/ui/documents/{new.id}"
+
+
 async def test_without_titles_neither_the_rule_nor_its_words_show(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()

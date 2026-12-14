@@ -163,11 +163,14 @@ class PushService:
     async def _message(
         self, user: UserId, kind: PushKind, params: JsonObject
     ) -> PushMessage | None:
-        """What to tell `user` now, None if nothing (switched off, gone meanwhile)."""
+        """What to tell `user` now, None if nothing (switched off, gone meanwhile). A rule's
+        notifications kept for them are dropped then, not kept for when they switch it on."""
         async with self._uow() as uow:
             person = await uow.users.find(user)
             preferences = await uow.push_preferences.find(user) or PushPreferences(id=user)
             if person is None or not person.active or not preferences.wants(kind):
+                if person is not None and kind is PushKind.RULE:
+                    await self._forget_notices(uow, preferences, params)
                 return None
             if kind in ADMIN_KINDS and not person.is_admin:
                 return None
@@ -205,6 +208,15 @@ class PushService:
             tag="lekto-waiting",
             topic="waiting",
         )
+
+    async def _forget_notices(
+        self, uow: UnitOfWork, preferences: PushPreferences, params: JsonObject
+    ) -> None:
+        """Drop the notifications of the rule `params` name that are kept for the person."""
+        rule = as_uuid(params.get("rule_id"))
+        if rule is not None and preferences.take_notices(RuleId(rule)):
+            await uow.push_preferences.save(preferences)
+            await uow.commit()
 
     async def _rule_message(
         self, uow: UnitOfWork, person: User, preferences: PushPreferences, params: JsonObject
