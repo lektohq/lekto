@@ -574,7 +574,7 @@ class _Planner:
         s = self._s
         target = s.spaces.get(space)
         rule = match.rule
-        if rule.scope is RuleScope.SPACE and rule.space_id != self._document.space_id:
+        if not rule.reaches(self._document.space_id):
             other = because(ReasonCode.RULE_OTHER_SPACE)
             report.notes.append(Note(SPACE, NoteKind.REFUSED, other))
         elif target is None:

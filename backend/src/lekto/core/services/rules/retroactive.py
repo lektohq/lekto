@@ -774,7 +774,7 @@ async def _candidate(uow: UnitOfWork, user: User, rule: Rule, document: Document
     document lies in its space."""
     if document.lane is None:
         return False
-    if rule.scope is RuleScope.SPACE and document.space_id != rule.space_id:
+    if not rule.reaches(document.space_id):
         return False
     space = await uow.spaces.get(document.space_id)
     return can_edit_document(user, document, space)
