@@ -158,8 +158,10 @@ reported, and **Ask for a review** puts the document up for review while it stay
 
 **Notify** notifies the **Editors of the space** the document lies in, or up to 20 chosen
 **Persons**, on their devices ([Notifications](notifications.md)); a space's rule chooses among
-its members only. **Title** and **Text** are templates as a title is; a notification shows at most
-100 characters of the title and 300 of the text.
+its members only. A chosen person who is deactivated or deleted later stays in the list by name
+until you take them off; a rule that still names one cannot be saved. **Title** and **Text** are
+templates as a title is; a notification shows at most 100 characters of the title and 300 of the
+text.
 
 It goes when the rule acts: after a change or on a date at once, on arrival once the document is
 filed (a yellow one after it was confirmed, a red one never). Only whoever may read the document

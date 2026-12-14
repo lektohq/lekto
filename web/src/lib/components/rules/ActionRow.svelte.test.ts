@@ -216,12 +216,17 @@ describe('notifying', () => {
 				name: 'Haushalt',
 				members: [
 					member('erika', 'Erika', 'edit'),
+					member('berta', 'Berta', 'edit'),
 					member('max', 'Max', 'read'),
 					member('gone', 'Gone', 'edit', false)
 				]
 			}
 		],
-		users: [{ id: 'stranger', display_name: 'Fremd' }]
+		users: [
+			{ id: 'stranger', display_name: 'Fremd' },
+			{ id: 'gone', display_name: 'Gone', active: false },
+			{ id: 'erased', display_name: 'Erased', active: false, deleted_at: '2026-12-01T00:00:00Z' }
+		]
 	});
 
 	/** The previews of its templates, with the newest document for the example: none. */
@@ -245,6 +250,7 @@ describe('notifying', () => {
 		serve();
 		const action = $state(newAction('notify'));
 		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
+		// The active editors: a deactivated one is not counted.
 		expect(
 			screen.getByText(m.rule_notify_editors_space({ space: 'Haushalt', count: '2' }))
 		).toBeTruthy();
@@ -253,6 +259,7 @@ describe('notifying', () => {
 		expect(picker.textContent).toContain('Erika');
 		expect(picker.textContent).toContain('Max');
 		expect(picker.textContent).not.toContain('Gone');
+		expect(picker.textContent).not.toContain('Erased');
 		expect(picker.textContent).not.toContain('Fremd');
 		expect(screen.getByText(m.rule_notify_members_hint({ max: '20' }))).toBeTruthy();
 		await userEvent.setup().click(screen.getByRole('checkbox', { name: 'Max' }));
@@ -277,6 +284,42 @@ describe('notifying', () => {
 			true
 		);
 		expect(toApi(model).actions[0]).toMatchObject({ recipients: 'users', user_ids: ['stranger'] });
+	});
+
+	it('names a person chosen before who is deactivated or deleted since, and lets them go', async () => {
+		serve();
+		const action = $state({
+			...newAction('notify'),
+			recipients: 'users',
+			user_ids: ['gone', 'erased', 'erika'],
+			title: 'Frist'
+		} as ActionNode);
+		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
+		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
+		expect(picker.textContent).toContain('Gone');
+		expect(picker.textContent).toContain(m.user_deleted_name({ name: 'Erased' }));
+		expect(picker.textContent).not.toContain(m.rule_unknown());
+		const user = userEvent.setup();
+		for (const name of ['Gone', m.user_deleted_name({ name: 'Erased' })]) {
+			await user.click(screen.getByRole('button', { name: m.rule_remove_value({ name }) }));
+		}
+		expect(action).toMatchObject({ user_ids: ['erika'] });
+		expect(picker.textContent).not.toContain('Gone');
+		expect(picker.textContent).not.toContain('Erased');
+	});
+
+	it('names a person of a global rule chosen before who is deactivated since', () => {
+		serve();
+		const action = $state({
+			...newAction('notify'),
+			recipients: 'users',
+			user_ids: ['gone'],
+			title: 'Frist'
+		} as ActionNode);
+		render(ActionRow, { action, lookup: house, targets, onremove: vi.fn() });
+		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
+		expect(picker.textContent).toContain('Gone');
+		expect(picker.textContent).not.toContain(m.rule_unknown());
 	});
 
 	it('offers anyone active for a global rule', async () => {

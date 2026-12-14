@@ -609,6 +609,18 @@ describe('errors of saving', () => {
 			params: { kind: 'document type', id: ID(9) }
 		});
 		expect(Object.keys(saveErrors(type, typed).byKey)).toEqual([typed.actions[0].key]);
+		const notified = fromApi(
+			definition({ all: [cond('channel', 'is', 'web')], not: false }, [
+				{ type: 'notify', recipients: 'users', user_ids: [ID(20)], title: 'T', text: '' }
+			])
+		);
+		const person = failed(404, `user ${ID(20)} not found`, {
+			code: 'not_found',
+			params: { kind: 'user', id: ID(20) }
+		});
+		expect(saveErrors(person, notified).byKey).toEqual({
+			[notified.actions[0].key]: m.rule_error_missing()
+		});
 		const other = failed(409, 'changed meanwhile');
 		expect(saveErrors(other, model)).toEqual({ byKey: {}, general: 'changed meanwhile' });
 	});
@@ -791,6 +803,24 @@ describe('steps of a rule', () => {
 			condition.conditions.items = [{ ...newCondition('contact'), value: ID(5) }];
 		}
 		expect(referencedIds(condition)).toEqual([ID(5)]);
+	});
+
+	it('names the persons a notification names, not the editors it leaves to the space', () => {
+		const [users, editors] = ['users', 'editors'].map((recipients) =>
+			fromApi(
+				definition({ all: [], not: false }, [
+					{
+						type: 'notify',
+						recipients,
+						user_ids: recipients === 'users' ? [ID(20)] : [],
+						title: 'T',
+						text: ''
+					}
+				] as ApiDefinition['actions'])
+			)
+		);
+		expect(referencedIds(users.actions[0])).toEqual([ID(20)]);
+		expect(referencedIds(editors.actions[0])).toEqual([]);
 	});
 });
 

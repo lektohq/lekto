@@ -705,6 +705,8 @@ export function referencedIds(node: ConditionNode | ActionNode): string[] {
 		case 'send_webhook':
 		case 'ask_webhook':
 			return [action.webhook_id];
+		case 'notify':
+			return action.recipients === 'users' ? [...action.user_ids] : [];
 		case 'condition':
 			return conditionsOf(action.conditions).flatMap(referencedIds);
 		default:

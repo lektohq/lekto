@@ -121,8 +121,9 @@
 		if (!next) onunreadable?.(false);
 	}
 
-	// Whom a rule notifies by name: the members of its space, or anyone active for a global one;
-	// the editors of its space are counted for the hint.
+	// Whom a rule notifies by name: the active members of its space, or anyone active for a
+	// global one, and a person chosen before who is none since (deactivated, deleted), by name,
+	// to take off; the active editors of its space are counted for the hint.
 	const space = $derived(
 		spaceId ? (lookup.spaces.find((entry) => entry.id === spaceId) ?? null) : null
 	);
@@ -135,7 +136,21 @@
 					.filter((user) => user.active)
 					.map((user) => ({ value: user.id, label: userChoice(user) }))
 	);
-	const editors = $derived(space?.members.filter((member) => member.role === 'edit').length ?? 0);
+	const chosenBefore = $derived.by(() => {
+		if (action.type !== 'notify') return [];
+		const offered = new Set(people.map((person) => person.value));
+		return [...new Set(action.user_ids)]
+			.filter((id) => !offered.has(id))
+			.flatMap((id) => {
+				const person =
+					lookup.users.find((user) => user.id === id) ??
+					space?.members.find((member) => member.user_id === id);
+				return person ? [{ value: id, label: userChoice(person) }] : [];
+			});
+	});
+	const editors = $derived(
+		space?.members.filter((member) => member.role === 'edit' && member.active).length ?? 0
+	);
 	const recipients = [
 		{ value: 'editors', label: m.rule_notify_editors() },
 		{ value: 'users', label: m.rule_notify_users() }
@@ -294,7 +309,7 @@
 					<MultiPicker
 						id="notify-users-{action.key}"
 						label={m.rule_notify_users()}
-						options={people}
+						options={[...people, ...chosenBefore]}
 						selected={action.user_ids}
 						invalid={invalid && action.user_ids.length === 0}
 						max={LIMITS.notifyUsers}
