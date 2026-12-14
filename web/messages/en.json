@@ -3425,6 +3425,7 @@
 	"thing_rule_version": "Rule version",
 	"thing_rule_application": "Rule application",
 	"thing_rule_date_mark": "Date mark of a rule",
+	"thing_date_event_mark": "Date mark of an event",
 	"thing_webhook": "Webhook",
 	"thing_webhook_delivery": "Webhook delivery",
 	"thing_lens": "Lens",

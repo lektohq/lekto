@@ -1384,6 +1384,7 @@ class Thing(StrEnum):
     CONTACT = "contact"
     CONTACT_GROUP = "contact group"
     CREDENTIAL = "credential"
+    DATE_EVENT_MARK = "date event mark"
     DEVICE_NAME = "device name"
     DISPLAY_NAME = "display name"
     DOCUMENT = "document"
