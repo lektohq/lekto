@@ -673,6 +673,43 @@ describe('DocumentForm', () => {
 		expect(onconfirmed).toHaveBeenCalledWith('doc-2');
 	});
 
+	it('leaves the confirming of a yellow document under a rule review to its form', () => {
+		const reviews = [
+			{
+				reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
+				rule_id: 'r1',
+				version: 3,
+				since: '2027-03-17T06:00:00Z'
+			}
+		];
+		render(DocumentForm, props({ document: { ...documentOf('review'), reviews } }));
+		const box = screen.getByRole('status', { name: m.inbox_group_review() });
+		expect(within(box).getByText('Kündigungsfrist endet')).toBeTruthy();
+		expect(within(box).queryByRole('button', { name: m.review_confirm() })).toBeNull();
+		expect(within(box).queryByText(m.review_rules_hint())).toBeNull();
+	});
+
+	it('does not confirm a green document under a rule review while the form holds changes', async () => {
+		const reviews = [
+			{
+				reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
+				rule_id: 'r1',
+				version: 3,
+				since: '2027-03-17T06:00:00Z'
+			}
+		];
+		const green = { ...documentOf('completed', 'green'), reviews };
+		render(DocumentForm, props({ document: green, review: null }));
+		const box = screen.getByRole('status', { name: m.inbox_group_review() });
+		const confirm = within(box).getByRole('button', { name: m.review_confirm() });
+		expect((confirm as HTMLButtonElement).disabled).toBe(false);
+		expect(within(box).getByText(m.review_rules_hint())).toBeTruthy();
+		await userEvent.type(screen.getByLabelText('Notiz', { selector: 'input' }), 'bezahlt');
+		expect((confirm as HTMLButtonElement).disabled).toBe(true);
+		expect(within(box).getByText(m.review_rules_held())).toBeTruthy();
+		expect(within(box).queryByText(m.review_rules_hint())).toBeNull();
+	});
+
 	it('outside the inbox, shows a change as a dry run first', async () => {
 		render(
 			DocumentForm,
