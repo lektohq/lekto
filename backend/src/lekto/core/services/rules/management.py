@@ -412,9 +412,7 @@ class RuleService:
     ) -> dict[str, TemplateValue]:
         """What the templates of a rule with `date` see of `document` as `trigger`: its base
         date and the day it reaches; nothing where it has no such date."""
-        base = date.base_of(
-            document.document_date, document.fields, document.created_at, self._zone
-        )
+        base = date.base_of_document(document, self._zone)
         reached = None if base is None else date.reached(base)
         if base is None or reached is None:
             return {}

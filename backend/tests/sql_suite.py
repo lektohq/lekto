@@ -6317,6 +6317,24 @@ def _drawer(table: sa.TableClause) -> sa.TableClause:
 _INBOX_COLUMNS = frozenset({"new_at", "processing_baseline", "processing_decided"})
 
 
+def _before_0105(table: sa.Table) -> sa.TableClause:
+    """`table` as the revisions before 0105 had it: no resubmission, retention date or state
+    hidden of a document, no retention period of a type or tag."""
+    added = {
+        "documents": {
+            column.name
+            for column in t.documents.c
+            if column.name.startswith(("resubmission_", "retain", "retention_", "hidden_"))
+        },
+        "document_types": {"retention"},
+        "tags": {"retention"},
+    }
+    return sa.table(
+        table.name,
+        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+    )
+
+
 def _before_0102(table: sa.Table) -> sa.TableClause:
     """`table` as the revisions before 0102 had it: no trigger by a date, no review without
     questions, no bundled notices."""
@@ -6329,7 +6347,11 @@ def _before_0102(table: sa.Table) -> sa.TableClause:
     }
     return sa.table(
         table.name,
-        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+        *(
+            sa.column(c.name, c.type)
+            for c in _before_0105(table).c
+            if c.name not in added.get(table.name, ())
+        ),
     )
 
 

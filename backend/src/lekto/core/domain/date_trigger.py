@@ -19,6 +19,7 @@ from enum import StrEnum
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain.dates import End, Shift, end_of
+from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId
 from lekto.core.domain.periods import Period
@@ -31,6 +32,14 @@ class DateBase(StrEnum):
     DOCUMENT_DATE = "document_date"
     ADDED = "added"  # the day it came in (`Document.created_at`), in the time zone of `TZ`
     FIELD = "field"  # a date field, or the start or end of a period field (`Bound`)
+    RESUBMISSION = "resubmission"  # the day of its resubmission (`domain.resubmission`)
+    RETENTION = "retention"  # its retention date (`domain.retention`); never for good
+    # The day the rule runs: only for the day the action `set_resubmission` sets, not a trigger.
+    RUN_DAY = "run_day"
+
+
+DOCUMENT_BASES = frozenset(base for base in DateBase if base is not DateBase.RUN_DAY)
+"""The bases that are dates of the document: those the trigger `date` counts from."""
 
 
 class Bound(StrEnum):
@@ -54,12 +63,18 @@ _LABELS = {
     "de": {
         DateBase.DOCUMENT_DATE: "Dokumentdatum",
         DateBase.ADDED: "Hinzugefügt",
+        DateBase.RESUBMISSION: "Wiedervorlage",
+        DateBase.RETENTION: "Aufbewahren bis",
+        DateBase.RUN_DAY: "Tag des Laufs",
         Bound.START: "Beginn",
         Bound.END: "Ende",
     },
     "en": {
         DateBase.DOCUMENT_DATE: "Document date",
         DateBase.ADDED: "Added",
+        DateBase.RESUBMISSION: "Resubmission",
+        DateBase.RETENTION: "Retain until",
+        DateBase.RUN_DAY: "Day of the run",
         Bound.START: "start",
         Bound.END: "end",
     },
@@ -119,18 +134,44 @@ class DateTrigger:
         fields: Mapping[FieldId, object],
         added: datetime,
         zone: ZoneInfo,
+        *,
+        resubmission: date | None = None,
+        retention: date | None = None,
+        today: date | None = None,
     ) -> date | None:
-        """The base date of a document with `document_date`, the values `fields` and added at
-        `added`: the day in `zone` for the base `added`; None where it has none."""
+        """The base date of a document with `document_date`, the values `fields`, added at
+        `added`, with the resubmission day `resubmission` and the retention date `retention`
+        (`date.max` for good: never reached): the day in `zone` for the base `added`, `today`
+        for the base `run_day`; None where it has none."""
         match self.base:
             case DateBase.DOCUMENT_DATE:
                 return document_date
             case DateBase.ADDED:
                 return added.astimezone(zone).date()
+            case DateBase.RESUBMISSION:
+                return resubmission
+            case DateBase.RETENTION:
+                return None if retention == date.max else retention
+            case DateBase.RUN_DAY:
+                return today
         value = fields.get(self.field_id) if self.field_id is not None else None
         if isinstance(value, Period):
             return value.end if self.bound is Bound.END else value.start
         return value if isinstance(value, date) else None
+
+    def base_of_document(
+        self, document: Document, zone: ZoneInfo, today: date | None = None
+    ) -> date | None:
+        """The base date of `document` (`base_of`)."""
+        return self.base_of(
+            document.document_date,
+            document.fields,
+            document.created_at,
+            zone,
+            resubmission=None if document.resubmission is None else document.resubmission.day,
+            retention=None if document.retention is None else document.retention.until,
+            today=today,
+        )
 
     def values(self, label: str, base: date, reached: date) -> dict[str, TemplateValue]:
         """What the rule's templates see as `trigger` when the day is reached: the base by

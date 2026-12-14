@@ -210,6 +210,22 @@ class DocumentRestored(DocumentEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class DocumentHidden(DocumentEvent):
+    """A person or a rule (`by_rule`) hid the document (`domain.hiding`): it is missing wherever
+    people browse or count from now on."""
+
+    type: ClassVar[str] = "document.hidden"
+    by_rule: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
+class DocumentUnhidden(DocumentEvent):
+    """A person showed the hidden document again."""
+
+    type: ClassVar[str] = "document.unhidden"
+
+
+@dataclass(frozen=True, kw_only=True)
 class ClassifierTrained(DomainEvent):
     """A new model of the classifier was stored. For the admins (event stream), not for
     webhooks."""
@@ -271,6 +287,8 @@ DOCUMENT_EVENT_TYPES: dict[str, type[DocumentEvent]] = {
         DocumentDeleted,
         DocumentTrashed,
         DocumentRestored,
+        DocumentHidden,
+        DocumentUnhidden,
     )
 }
 """The events about a document: those webhooks subscribe to."""

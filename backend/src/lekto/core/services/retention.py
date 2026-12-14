@@ -1,0 +1,318 @@
+"""The retention dates of the documents kept in line with their periods
+(`domain.retention_periods`, `.knowledge/plans/retention.md`).
+
+- A done document (green, out of processing) gets the date the periods of its type, the type's
+  groups and its tags give it (`Retainer.keep`); one in processing, yellow or red keeps the one
+  it had. A date set by hand stays.
+- A person's change of a done document computes it in the same transaction (`retain`, from
+  `documents`); every other change of a document that may move it (the lane it ends in, its
+  type, tags, date, fields, when it came in, a restore) queues `COMPUTE_JOB` (`on_event`).
+- A period set, changed or removed at a type, a type group or a tag, a type put into other
+  groups, a tag nested elsewhere or deleted queues `SOURCE_JOB`: it computes the documents of
+  the source anew, a page at a time, and those whose date came from it.
+- Only a changed date is written (`document.updated` with `retention`).
+"""
+
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from lekto.core.domain.classification import CHANGE_FIELDS, CUSTOM_FIELDS, DOCUMENT_DATE, TAGS
+from lekto.core.domain.classification import DOCUMENT_TYPE as TYPE_FIELD
+from lekto.core.domain.documents import RECEIPT, Document
+from lekto.core.domain.events import (
+    DocumentEvent,
+    DocumentRestored,
+    DocumentUpdated,
+    DomainEvent,
+    LaneChanged,
+)
+from lekto.core.domain.ids import DocumentId, DocumentTypeId, TagId
+from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.master_data import DocumentType, TagScope
+from lekto.core.domain.pipeline import Lane
+from lekto.core.domain.retention import Retention
+from lekto.core.domain.retention_periods import RetentionPeriod, retained, sources
+from lekto.core.domain.tag_tree import TagTree
+from lekto.core.ports.clock import Clock
+from lekto.core.ports.repository import DocumentFilter, DocumentPosition
+from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
+from lekto.core.services._jobs import LEASE, JobRunner, document_payload, payload_document
+
+log = logging.getLogger(__name__)
+
+COMPUTE_JOB = "retention.compute"
+"""Compute one document's retention date (`document_payload`)."""
+SOURCE_JOB = "retention.source"
+"""Compute the retention dates of a type's, a type group's or a tag's documents anew."""
+SUBSCRIBER = "retention"
+"""The event bus subscriber that follows a changed document to its retention date."""
+PAGE = 500
+"""Documents computed in one transaction by `SOURCE_JOB`."""
+_RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
+
+_MOVING = frozenset(
+    {
+        CHANGE_FIELDS[TYPE_FIELD],
+        CHANGE_FIELDS[TAGS],
+        CHANGE_FIELDS[DOCUMENT_DATE],
+        CUSTOM_FIELDS,
+        RECEIPT,
+    }
+)
+"""What of a document `DocumentUpdated` names that may move its retention date."""
+
+
+@dataclass(frozen=True)
+class Retainer:
+    """The master data a retention date is computed from, read once for many documents."""
+
+    types: Mapping[DocumentTypeId, DocumentType]
+    tags: TagTree
+    zone: ZoneInfo
+
+    @classmethod
+    async def load(cls, uow: UnitOfWork, zone: ZoneInfo) -> Retainer:
+        types = {item.id: item for item in await uow.document_types.list_all()}
+        return cls(types, TagTree.of(await uow.tags.list_all()), zone)
+
+    def retention(self, document: Document) -> Retention | None:
+        """The date the periods give `document` as it is now."""
+        type_ = (
+            None if document.document_type_id is None else self.types.get(document.document_type_id)
+        )
+        return retained(
+            sources(type_, document.tag_ids, self.tags),
+            document.document_date,
+            document.fields,
+            document.created_at,
+            self.zone,
+        )
+
+    def keep(self, document: Document, now: datetime) -> bool:
+        """Give a done document in use the date of the periods (`Document.keep`); whether it
+        changed. One not done, or in the trash, keeps its own."""
+        if not document.done or document.trash is not None:
+            return False
+        before = document.retention
+        document.keep(self.retention(document), now)
+        return document.retention != before
+
+    def expired(self, document: Document, period: RetentionPeriod, today: date) -> bool:
+        """Whether a done document would be expired on `today` with `period` as one more
+        source (the dialog's count before saving); one whose date a person set counts as it
+        is."""
+        current = document.retention
+        if current is not None and current.manual:
+            return current.expired(today)
+        until = period.until(
+            document.document_date, document.fields, document.created_at, self.zone
+        )
+        own = self.retention(document)
+        latest = max(
+            (day for day in (until, None if own is None else own.until) if day is not None),
+            default=None,
+        )
+        return latest is not None and latest <= today
+
+
+async def retain(uow: UnitOfWork, document: Document, zone: ZoneInfo, now: datetime) -> None:
+    """Give `document` the retention date of its periods now, if it is done (`Retainer.keep`);
+    the caller stores it."""
+    if document.done and document.trash is None:
+        (await Retainer.load(uow, zone)).keep(document, now)
+
+
+async def queue_compute(uow: UnitOfWork, document: DocumentId, now: datetime) -> None:
+    """A `COMPUTE_JOB` for the document, once while one waits."""
+    await uow.jobs.enqueue(
+        COMPUTE_JOB, document_payload(document), run_at=now, coalesce_key=f"{document}:retention"
+    )
+
+
+async def queue_source(
+    uow: UnitOfWork,
+    now: datetime,
+    *,
+    document_type: DocumentTypeId | None = None,
+    tag: TagId | None = None,
+) -> None:
+    """A `SOURCE_JOB` for the documents of a type or a tag (a document tag or a type group),
+    also one just deleted; once while one waits."""
+    if (document_type is None) == (tag is None):
+        raise ValueError("a type or a tag")
+    payload: JsonObject = (
+        {"document_type": str(document_type)} if document_type is not None else {"tag": str(tag)}
+    )
+    key = f"type:{document_type}" if document_type is not None else f"tag:{tag}"
+    await uow.jobs.enqueue(SOURCE_JOB, payload, run_at=now, coalesce_key=f"{key}:retention")
+
+
+class RetentionService:
+    job_kinds = (COMPUTE_JOB, SOURCE_JOB)
+    """The kinds of jobs `run_next_job` runs."""
+
+    def __init__(
+        self, uow: UnitOfWorkFactory, clock: Clock, *, zone: ZoneInfo, lease: timedelta = LEASE
+    ) -> None:
+        """`zone`: the time zone of `TZ`, in which the day a document was added is counted."""
+        self._uow = uow
+        self._clock = clock
+        self._zone = zone
+        self._lease = lease
+        self._jobs = JobRunner(uow, clock)
+
+    # --- the event subscriber ------------------------------------------------------------------
+
+    async def on_event(self, event: DomainEvent) -> None:
+        """The event bus subscriber: a change of a document that may move its retention date
+        queues `COMPUTE_JOB` for it: its processing ended green, its type, tags, date, fields
+        or when it came in changed, or it came back out of the trash."""
+        if not isinstance(event, DocumentEvent):
+            return
+        match event:
+            case LaneChanged(new=Lane.GREEN) | DocumentRestored():
+                pass
+            case DocumentUpdated(fields=fields) if _MOVING & set(fields):
+                pass
+            case _:
+                return
+        async with self._uow() as uow:
+            await queue_compute(uow, event.document_id, self._clock.now())
+            await uow.commit()
+
+    # --- the jobs ------------------------------------------------------------------------------
+
+    async def run_next_job(self) -> bool:
+        """Run the most overdue job of `job_kinds`; False if none was due."""
+        return await self._jobs.run_next(self.job_kinds, self._lease, self._run)
+
+    async def _run(self, job: Job) -> None:
+        if job.kind == SOURCE_JOB:
+            await self._source(job)
+            return
+        try:
+            document_id = payload_document(job.payload)
+        except (KeyError, ValueError) as error:
+            await self._jobs.invalid(job, error)
+            return
+
+        async def store() -> None:
+            async with self._uow() as uow:
+                now = self._clock.now()
+                changed = await self._compute(uow, document_id, now)
+                await uow.jobs.complete(job, now=now, result={"changed": changed})
+                await uow.commit()
+
+        try:
+            await self._jobs.storing(job, store)
+        except Exception as error:
+            await self._jobs.failed(
+                job,
+                error,
+                _RETRY,
+                "computing a retention date failed",
+                document_id=str(document_id),
+            )
+
+    async def _compute(self, uow: UnitOfWork, id: DocumentId, now: datetime) -> bool:
+        document = await uow.documents.find(id)
+        if document is None:
+            return False
+        retainer = await Retainer.load(uow, self._zone)
+        if not retainer.keep(document, now):
+            return False
+        await uow.documents.update(document)
+        await uow.outbox.add(document.pull_events())
+        return True
+
+    async def _source(self, job: Job) -> None:
+        """Compute anew the documents of the type or tag the job names, and those whose date
+        came from it, a page at a time."""
+        try:
+            document_type, tag = _source_payload(job.payload)
+        except (KeyError, ValueError) as error:
+            await self._jobs.invalid(job, error)
+            return
+        source: UUID = document_type if document_type is not None else _given(tag)
+        try:
+            async with self._uow() as uow:
+                filter = await _documents_of(uow, document_type, tag)
+                held = set(await uow.documents.retained_by(source))
+            changed = await self._pages(filter, held) if filter is not None else 0
+            changed += await self._pages(DocumentFilter(), held, only=True)
+            async with self._uow() as uow:
+                await uow.jobs.complete(job, now=self._clock.now(), result={"changed": changed})
+                await uow.commit()
+        except Exception as error:
+            await self._jobs.failed(job, error, _RETRY, "computing retention dates anew failed")
+
+    async def _pages(
+        self, filter: DocumentFilter, held: set[DocumentId], *, only: bool = False
+    ) -> int:
+        """Compute the documents `filter` matches (with `only`, those of `held` instead) a page
+        at a time, each page in a transaction of its own; how many changed. What a page
+        computed leaves `held`."""
+        changed = 0
+        if only:
+            ids = sorted(held)
+            for start in range(0, len(ids), PAGE):
+                async with self._uow() as uow:
+                    found = await uow.documents.find_many(ids[start : start + PAGE])
+                    changed += await self._store(uow, list(found.values()), held)
+                    await uow.commit()
+            return changed
+        after: DocumentPosition | None = None
+        while True:
+            async with self._uow() as uow:
+                page = await uow.documents.query(filter, after=after, limit=PAGE)
+                changed += await self._store(uow, page, held)
+                await uow.commit()
+            if len(page) < PAGE:
+                return changed
+            after = DocumentPosition.after(page[-1].id)
+
+    async def _store(self, uow: UnitOfWork, page: list[Document], held: set[DocumentId]) -> int:
+        retainer = await Retainer.load(uow, self._zone)
+        now = self._clock.now()
+        changed = 0
+        for document in page:
+            held.discard(document.id)
+            if retainer.keep(document, now):
+                await uow.documents.update(document)
+                await uow.outbox.add(document.pull_events())
+                changed += 1
+        return changed
+
+
+async def _documents_of(
+    uow: UnitOfWork, document_type: DocumentTypeId | None, tag: TagId | None
+) -> DocumentFilter | None:
+    """The filter of the documents a type's or tag's period holds for (a document tag: with the
+    tags below it; a type group: the types in it or in a group below it); None for a source that
+    no longer exists."""
+    if document_type is not None:
+        return DocumentFilter(document_types=frozenset({document_type}))
+    assert tag is not None
+    tree = TagTree.of(await uow.tags.list_all())
+    if tag not in tree:
+        return None
+    below = tree.with_descendants([tag])
+    if tree.get(tag).scope is TagScope.DOCUMENT_TYPE:
+        return DocumentFilter(document_type_groups=(below,))
+    return DocumentFilter(tags=(below,))
+
+
+def _given[T](value: T | None) -> T:
+    assert value is not None
+    return value
+
+
+def _source_payload(payload: JsonObject) -> tuple[DocumentTypeId | None, TagId | None]:
+    if "document_type" in payload:
+        return DocumentTypeId(UUID(str(payload["document_type"]))), None
+    return None, TagId(UUID(str(payload["tag"])))

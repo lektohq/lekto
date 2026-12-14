@@ -12,8 +12,12 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from enum import StrEnum
 from typing import Self
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.errors import ValidationError
+
+UTC_ZONE = ZoneInfo("UTC")
+"""Where `TZ` names no time zone, days are counted in UTC."""
 
 MAX_SHIFT = 100_000
 """The most days, weeks, months or years one shift may move a date."""

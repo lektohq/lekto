@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
-from typing import Self
+from typing import TYPE_CHECKING, Self
 from uuid import UUID
 
 from lekto.core.domain.appearance import (
@@ -35,6 +35,9 @@ from lekto.core.domain.identifiers import (
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.validation import name_key, one_line, require_name, require_utc
+
+if TYPE_CHECKING:  # it counts from the trigger `date`, whose templates see documents
+    from lekto.core.domain.retention_periods import RetentionPeriod
 
 MAX_ALIASES = 100
 """Aliases of one contact."""
@@ -98,6 +101,10 @@ _SCOPE_LABELS = {
     TagScope.DOCUMENT_TYPE: "document type group",
     TagScope.TOPIC: "topic",
 }
+
+
+RETENTION_SCOPES = frozenset({TagScope.DOCUMENT, TagScope.DOCUMENT_TYPE})
+"""The scopes of tags that hold a retention period: document tags and type groups."""
 
 
 @dataclass(kw_only=True)
@@ -378,7 +385,8 @@ class DocumentType(MasterData):
     of a Lucide icon (`appearance.checked_icon`). `relation_target`: documents refer to those of the
     type (a contract, a policy) by a contract or customer number they share
     (`.knowledge/decisions/2026-10-25-relations.md`, decision 8); without it such a number connects
-    no documents."""
+    no documents. `retention`: how long its documents are kept (`retention_periods`); None:
+    no period of its own."""
 
     id: DocumentTypeId
     description: str | None = None
@@ -386,6 +394,7 @@ class DocumentType(MasterData):
     group_ids: frozenset[TagId] = frozenset()
     icon: str | None = None
     relation_target: bool = False
+    retention: RetentionPeriod | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -430,6 +439,9 @@ class DocumentType(MasterData):
     def set_groups(self, group_ids: Iterable[TagId]) -> None:
         self.group_ids = _groups(group_ids)
 
+    def set_retention(self, retention: RetentionPeriod | None) -> None:
+        self.retention = retention
+
 
 @dataclass(kw_only=True)
 class Tag(MasterData):
@@ -445,7 +457,9 @@ class Tag(MasterData):
     it, a document tag of a season or a project that is over
     (`.knowledge/decisions/2026-11-30-closed-tags.md`): it stays on its documents, in the search and
     in the rules, the classification no longer proposes it, and the UI hides it but in the document
-    view and the master data. The tags below a closed one count as closed (`TagTree.closed`)."""
+    view and the master data. The tags below a closed one count as closed (`TagTree.closed`).
+    `retention`: how long documents with it (a document tag) or of the types in it (a type group)
+    are kept (`retention_periods`); None: the one of the tag above it, if any."""
 
     id: TagId
     scope: TagScope = TagScope.DOCUMENT
@@ -455,6 +469,7 @@ class Tag(MasterData):
     icon: str | None = None
     color: str | None = None
     closed_at: datetime | None = None
+    retention: RetentionPeriod | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -515,6 +530,10 @@ class Tag(MasterData):
     def reopen(self) -> None:
         self.closed_at = None
 
+    def set_retention(self, retention: RetentionPeriod | None) -> None:
+        self.retention = retention
+        self._check()
+
     @property
     def is_target(self) -> bool:
         """Whether the classification may propose and set it as a tag: a document tag set
@@ -537,6 +556,8 @@ class Tag(MasterData):
             raise ValidationError(because(ReasonCode.GROUPS_MANUAL))
         if self.closed_at is not None and self.scope is not TagScope.DOCUMENT:
             raise ValidationError(because(ReasonCode.CLOSED_DOCUMENT_TAGS_ONLY))
+        if self.retention is not None and self.scope not in RETENTION_SCOPES:
+            raise ValidationError("a retention period is for document tags and type groups only")
 
 
 def _aliases(name: str, aliases: Iterable[str]) -> list[str]:

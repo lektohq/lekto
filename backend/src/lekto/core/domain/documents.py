@@ -40,10 +40,12 @@ from lekto.core.domain.events import (
     DocumentDeleted,
     DocumentEvent,
     DocumentFiled,
+    DocumentHidden,
     DocumentMoved,
     DocumentReceived,
     DocumentRestored,
     DocumentTrashed,
+    DocumentUnhidden,
     DocumentUpdated,
     LaneChanged,
     NodeCompleted,
@@ -53,6 +55,7 @@ from lekto.core.domain.events import (
     ReviewRequired,
 )
 from lekto.core.domain.fields import FieldDefinition, FieldValue, field_to_json
+from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import (
     ContactId,
     DocumentId,
@@ -79,6 +82,8 @@ from lekto.core.domain.pipeline import (
     ProcessingStatus,
 )
 from lekto.core.domain.reasons import Reason, ReasonCode, because
+from lekto.core.domain.resubmission import Resubmission
+from lekto.core.domain.retention import Retention
 from lekto.core.domain.trash import Trash, TrashReason, holds, merged_detail
 from lekto.core.domain.validation import require_name, require_utc
 
@@ -218,6 +223,11 @@ def reviews_from_json(data: JsonValue) -> tuple[RuleReview, ...]:
     return tuple(RuleReview.from_json(item) for item in as_list(data))
 
 
+RESUBMISSION = "resubmission"
+"""The name `DocumentUpdated` gives a changed resubmission (`Document.resubmit`)."""
+RETENTION = "retention"
+"""The name `DocumentUpdated` gives a changed retention date (`Document.keep`)."""
+
 RECEIPT = "created_at"
 """The attribute of `Document` and `DocumentChanges` that holds when the document came in, as
 `Document.apply_changes` names it among the changed fields."""
@@ -327,6 +337,14 @@ class Document:
     # What rules asked the editors to look at outside processing (`ask_review`), one for each
     # rule; it stands in their inbox under review until a person confirms it.
     reviews: tuple[RuleReview, ...] = ()
+    # The day its editors want to look at it again, with a note (`domain.resubmission`); None:
+    # none. Only its editors see it.
+    resubmission: Resubmission | None = None
+    # Until when Lekto keeps it (`domain.retention`): from the periods of its type, groups and
+    # tags once it is done, or by hand; None: none holds (yet).
+    retention: Retention | None = None
+    # Since when and by whom it is hidden (`domain.hiding`); None: shown.
+    hidden: Hidden | None = None
     # When it came in: when it was received, unless a migration took over the source system's
     # date or a person corrected it since (`DocumentChanges.created_at`). The id still tells
     # when Lekto received it.
@@ -729,6 +747,104 @@ class Document:
         self.new_at = None
         self._record(DocumentConfirmed(document_id=self.id, occurred_at=now, review=True))
         self._touch(now)
+
+    # --- resubmission, retention, hidden -------------------------------------------------------
+
+    @property
+    def done(self) -> bool:
+        """Done with processing and green: filed by itself or confirmed out of the inbox. Only
+        a done document gets a retention date from the periods (`keep`)."""
+        return self.lane is Lane.GREEN and self.processing.status is ProcessingStatus.COMPLETED
+
+    def resubmit(self, resubmission: Resubmission, now: datetime) -> None:
+        """Set the day its editors want to look at it again, replacing one it had. Permissions,
+        and that a person's day is not before today (`Resubmission.require_ahead`), are the
+        caller's. InvalidTransitionError in the trash."""
+        self.require_in_use()
+        if resubmission != self.resubmission:
+            self._set_resubmission(resubmission, now)
+
+    def clear_resubmission(self, now: datetime) -> None:
+        """Remove its resubmission, if it has one. InvalidTransitionError in the trash."""
+        self.require_in_use()
+        if self.resubmission is not None:
+            self._set_resubmission(None, now)
+
+    def clear_due_resubmission(self, today: date, now: datetime) -> None:
+        """A person confirmed the document: a due resubmission (its day `today` or before) is
+        done; a later one stays."""
+        if self.resubmission is not None and self.resubmission.due(today):
+            self._set_resubmission(None, now)
+
+    def later(
+        self, resubmission: Resubmission, rules: Collection[RuleId], today: date, now: datetime
+    ) -> None:
+        """ "Later" in the inbox: the due resubmission moves to the day of `resubmission`, and the
+        reviews the rules `rules` asked for end (those that count from the resubmission); the
+        others stay. It confirms nothing. InvalidTransitionError (`resubmission_not_due`)
+        without a due one, or in the trash."""
+        self.require_in_use()
+        if self.resubmission is None or not self.resubmission.due(today):
+            raise InvalidTransitionError(because(ReasonCode.RESUBMISSION_NOT_DUE, id=str(self.id)))
+        self.reviews = tuple(review for review in self.reviews if review.rule_id not in rules)
+        self._set_resubmission(resubmission, now)
+
+    def _set_resubmission(self, resubmission: Resubmission | None, now: datetime) -> None:
+        self.resubmission = resubmission
+        self._record(DocumentUpdated(document_id=self.id, occurred_at=now, fields=(RESUBMISSION,)))
+        self._touch(now)
+
+    def keep(self, retention: Retention | None, now: datetime) -> None:
+        """The retention date the periods give it now (`retention_periods.retained`; None: none),
+        unless a person set one (that holds)."""
+        if retention is not None and retention.manual:
+            raise ValueError("keep takes the date of the periods; by hand is set_retention")
+        if self.retention is None or not self.retention.manual:
+            self._set_retention(retention, now)
+
+    def set_retention(self, retention: Retention, now: datetime) -> None:
+        """A person set the retention date: it holds over every period, an earlier one too.
+        InvalidTransitionError in the trash."""
+        if not retention.manual:
+            raise ValueError("set_retention takes a date by hand")
+        self.require_in_use()
+        self._set_retention(retention, now)
+
+    def reset_retention(self, retention: Retention | None, now: datetime) -> None:
+        """A person let go of the date they set: the one of the periods (`retention`) holds
+        again. InvalidTransitionError in the trash."""
+        self.require_in_use()
+        if retention is not None and retention.manual:
+            raise ValueError("reset_retention takes the date of the periods")
+        self._set_retention(retention, now)
+
+    def _set_retention(self, retention: Retention | None, now: datetime) -> None:
+        if retention != self.retention:
+            self.retention = retention
+            self._record(DocumentUpdated(document_id=self.id, occurred_at=now, fields=(RETENTION,)))
+            self._touch(now)
+
+    def hide(self, hidden: Hidden) -> None:
+        """Hide it (`domain.hiding`); nothing changes if it is hidden already. Permissions are
+        the caller's. InvalidTransitionError in the trash."""
+        self.require_in_use()
+        if self.hidden is None:
+            self.hidden = hidden
+            self._record(
+                DocumentHidden(
+                    document_id=self.id, occurred_at=hidden.at, by_rule=hidden.rule_id is not None
+                )
+            )
+            self._touch(hidden.at)
+
+    def unhide(self, now: datetime) -> None:
+        """Show it again; nothing changes if it is not hidden. InvalidTransitionError in the
+        trash."""
+        self.require_in_use()
+        if self.hidden is not None:
+            self.hidden = None
+            self._record(DocumentUnhidden(document_id=self.id, occurred_at=now))
+            self._touch(now)
 
     def settle(self, node: Node, now: datetime) -> None:
         """A later node of the run answered what `node` left uncertain (the rules filed the

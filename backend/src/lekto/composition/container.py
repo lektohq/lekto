@@ -158,6 +158,7 @@ from lekto.core.services.profiles import ProfileService
 from lekto.core.services.push import PushService
 from lekto.core.services.relating import RelateNode
 from lekto.core.services.relations import RelationService
+from lekto.core.services.retention import RetentionService
 from lekto.core.services.rules import RuleService
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.dates import DateRules
@@ -630,6 +631,7 @@ class Services:
     inbox: InboxService
     pipeline: PipelineService
     template_fields: TemplateFieldsService
+    retention: RetentionService
     editing: EditingService
     maintenance: MaintenanceService
     trash: TrashService
@@ -964,6 +966,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         templates=container.templates,
         pipeline_version=__version__,
         text_max=settings.api_max_text,
+        zone=settings.zone,
     )
     trash = TrashService(uow, clock, days=settings.trash_days)
     pipeline = PipelineService(
@@ -984,6 +987,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         vision_lease=vision_lease(settings),
         poor_reading=settings.ocr_poor_reading_threshold,
         facts=facts,
+        zone=settings.zone,
     )
     search = (
         None
@@ -1081,6 +1085,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         template_fields=TemplateFieldsService(
             uow, clock, container.templates, pipeline_version=__version__
         ),
+        retention=RetentionService(uow, clock, zone=settings.zone),
         editing=EditingService(
             uow,
             clock,

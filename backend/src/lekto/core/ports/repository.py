@@ -694,14 +694,23 @@ class DocumentPosition:
                 return cls(document.id, sort_value(value))
 
 
+class DateColumn(StrEnum):
+    """A date of the document's own (`DateSource`)."""
+
+    DOCUMENT_DATE = "document_date"
+    RESUBMISSION = "resubmission"  # the day of its resubmission
+    RETENTION = "retention"  # its retention date; never `date.max`, kept for good
+
+
 @dataclass(frozen=True)
 class DateSource:
-    """Where a document holds a date (`DocumentRepository.dated`): its document date
-    (`field_id` None), or the value of a date field, of a period field its start or (`end`) its
+    """Where a document holds a date (`DocumentRepository.dated`): one of its own (`column`,
+    `field_id` None), or the value of a date field, of a period field its start or (`end`) its
     end."""
 
     field_id: FieldId | None = None
     end: bool = False
+    column: DateColumn = DateColumn.DOCUMENT_DATE
 
 
 @dataclass(frozen=True)
@@ -739,6 +748,11 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
 
     async def find_with_trash(self, id: DocumentId) -> Document | None:
         """The document, in use or in the trash."""
+        ...
+
+    async def retained_by(self, source: UUID) -> list[DocumentId]:
+        """The documents in use whose retention date came from the type, type group or tag
+        `source` (`Retention.source_id`)."""
         ...
 
     async def find_in_trash(self, id: DocumentId) -> Document | None:

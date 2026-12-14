@@ -45,11 +45,13 @@ from lekto.core.domain.documents import (
 )
 from lekto.core.domain.fields import FieldType, FieldValue, Money, Url
 from lekto.core.domain.filters import Without
+from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import (
     ContactId,
     DocumentId,
     DocumentTypeId,
     FieldId,
+    RuleId,
     SpaceId,
     TagId,
     UserId,
@@ -68,6 +70,8 @@ from lekto.core.domain.pipeline import (
     ProcessingStatus,
 )
 from lekto.core.domain.reasons import reasons_from_json, reasons_to_json
+from lekto.core.domain.resubmission import Resubmission
+from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.trash import Trash, TrashReason
@@ -76,6 +80,7 @@ from lekto.core.ports.repository import (
     MICROSECOND,
     NEWEST_FIRST,
     CountBy,
+    DateColumn,
     DateSource,
     DocumentFilter,
     DocumentOrder,
@@ -176,7 +181,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
     ) -> list[tuple[DocumentId, date]]:
         documents = t.documents
         if source.field_id is None:
-            column = documents.c.document_date
+            column = _DATE_COLUMNS[source.column]
             statement = select(documents.c.id, column.label("day")).where(_IN_USE)
         else:
             values = t.document_fields
@@ -191,6 +196,13 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
             statement = statement.where(documents.c.space_id.in_(list(spaces)))
         rows = await self._tx.read(statement.order_by(documents.c.id))
         return [(DocumentId(row.id), row.day) for row in rows]
+
+    async def retained_by(self, source: UUID) -> list[DocumentId]:
+        documents = t.documents
+        rows = await self._tx.read(
+            select(documents.c.id).where(_IN_USE, documents.c.retention_source_id == source)
+        )
+        return [DocumentId(row.id) for row in rows]
 
     async def added(
         self, start: datetime, end: datetime, *, spaces: Collection[SpaceId] | None
@@ -578,6 +590,9 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
                 new_at=row.new_at,
                 trash=_trash(row),
                 reviews=reviews_from_json(row.reviews),
+                resubmission=_resubmission(row),
+                retention=_retention(row),
+                hidden=_hidden(row),
                 processing=Processing(
                     status=ProcessingStatus(row.processing_status),
                     run=row.processing_run,
@@ -632,6 +647,9 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
             "processing_decided": processing.decided,
             **_trash_values(entity.trash),
             "reviews": reviews_to_json(entity.reviews),
+            **_resubmission_values(entity.resubmission),
+            **_retention_values(entity.retention),
+            **_hidden_values(entity.hidden),
             "created_at": entity.created_at,
             "updated_at": entity.updated_at,
             "version": entity.version,
@@ -663,6 +681,11 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
 
 
 _IN_USE = t.documents.c.trashed_at.is_(None)
+_DATE_COLUMNS = {
+    DateColumn.DOCUMENT_DATE: t.documents.c.document_date,
+    DateColumn.RESUBMISSION: t.documents.c.resubmission_on,
+    DateColumn.RETENTION: t.documents.c.retain_until,
+}
 _IN_TRASH = t.documents.c.trashed_at.is_not(None)
 
 
@@ -685,6 +708,92 @@ def _trash_values(trash: Trash | None) -> Values:
         "trashed_by": trash.by,
         "trash_reason": trash.reason.value,
         "trash_detail": trash.detail or None,
+    }
+
+
+def _resubmission(row: Row[Any]) -> Resubmission | None:
+    if row.resubmission_on is None:
+        return None
+    return Resubmission(
+        day=row.resubmission_on,
+        note=row.resubmission_note or "",
+        at=row.resubmission_at,
+        by=None if row.resubmission_by is None else UserId(row.resubmission_by),
+        rule_id=None if row.resubmission_rule_id is None else RuleId(row.resubmission_rule_id),
+    )
+
+
+def _resubmission_values(resubmission: Resubmission | None) -> Values:
+    if resubmission is None:
+        return dict.fromkeys(
+            (
+                "resubmission_on",
+                "resubmission_note",
+                "resubmission_at",
+                "resubmission_by",
+                "resubmission_rule_id",
+            )
+        )
+    return {
+        "resubmission_on": resubmission.day,
+        "resubmission_note": resubmission.note or None,
+        "resubmission_at": resubmission.at,
+        "resubmission_by": resubmission.by,
+        "resubmission_rule_id": resubmission.rule_id,
+    }
+
+
+def _retention(row: Row[Any]) -> Retention | None:
+    if row.retain_until is None:
+        return None
+    return Retention(
+        until=row.retain_until,
+        origin=RetentionOrigin(row.retention_origin),
+        source_id=row.retention_source_id,
+        by=None if row.retention_by is None else UserId(row.retention_by),
+        at=row.retention_at,
+    )
+
+
+def _retention_values(retention: Retention | None) -> Values:
+    if retention is None:
+        return dict.fromkeys(
+            (
+                "retain_until",
+                "retention_origin",
+                "retention_source_id",
+                "retention_by",
+                "retention_at",
+            )
+        )
+    return {
+        "retain_until": retention.until,
+        "retention_origin": retention.origin.value,
+        "retention_source_id": retention.source_id,
+        "retention_by": retention.by,
+        "retention_at": retention.at,
+    }
+
+
+def _hidden(row: Row[Any]) -> Hidden | None:
+    if row.hidden_at is None:
+        return None
+    return Hidden(
+        at=row.hidden_at,
+        by=None if row.hidden_by is None else UserId(row.hidden_by),
+        rule_id=None if row.hidden_rule_id is None else RuleId(row.hidden_rule_id),
+        rule_version=row.hidden_rule_version,
+    )
+
+
+def _hidden_values(hidden: Hidden | None) -> Values:
+    if hidden is None:
+        return dict.fromkeys(("hidden_at", "hidden_by", "hidden_rule_id", "hidden_rule_version"))
+    return {
+        "hidden_at": hidden.at,
+        "hidden_by": hidden.by,
+        "hidden_rule_id": hidden.rule_id,
+        "hidden_rule_version": hidden.rule_version,
     }
 
 

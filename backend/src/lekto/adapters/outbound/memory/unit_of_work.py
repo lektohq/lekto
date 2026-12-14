@@ -161,6 +161,7 @@ from lekto.core.ports.repository import (
     NEWEST_FIRST,
     ContactRepository,
     CountBy,
+    DateColumn,
     DateSource,
     DocumentFactRepository,
     DocumentFilter,
@@ -716,13 +717,22 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             if spaces is not None and row.space_id not in spaces:
                 continue
             value = (
-                row.document_date if source.field_id is None else row.fields.get(source.field_id)
+                _own_date(row, source.column)
+                if source.field_id is None
+                else row.fields.get(source.field_id)
             )
             if isinstance(value, Period):
                 value = value.end if source.end else value.start
             if isinstance(value, date) and first <= value <= last:
                 found.append((row.id, value))
         return sorted(found)
+
+    async def retained_by(self, source: UUID) -> list[DocumentId]:
+        return sorted(
+            row.id
+            for row in self._all()
+            if row.retention is not None and row.retention.source_id == source
+        )
 
     async def added(
         self, start: datetime, end: datetime, *, spaces: Collection[SpaceId] | None
@@ -1595,3 +1605,14 @@ def _job_order(job: Job, now: datetime) -> tuple[Any, ...]:
     else:
         when = -(job.finished_at.timestamp()) if job.finished_at is not None else float("inf")
     return (_JOB_RANKS[state], when, job.id)
+
+
+def _own_date(document: Document, column: DateColumn) -> date | None:
+    """A date of the document's own (`DateSource.column`)."""
+    match column:
+        case DateColumn.DOCUMENT_DATE:
+            return document.document_date
+        case DateColumn.RESUBMISSION:
+            return None if document.resubmission is None else document.resubmission.day
+        case DateColumn.RETENTION:
+            return None if document.retention is None else document.retention.until

@@ -12,17 +12,20 @@ import tempfile
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain import media_types
 from lekto.core.domain.aggregates import Aggregate, FieldSum, GroupBy, aggregate
 from lekto.core.domain.classification import CONFIRMING, SPACE
 from lekto.core.domain.codes import Code, GiroCode, code_identifiers, giro_code
 from lekto.core.domain.condition_tree import Group
+from lekto.core.domain.date_trigger import DateBase
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import (
     NUMBER_KINDS,
     DocumentFact,
@@ -66,6 +69,7 @@ from lekto.core.domain.fields import (
 )
 from lekto.core.domain.filters import FilterCondition, Without
 from lekto.core.domain.first_runs import Decision
+from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import (
@@ -87,6 +91,8 @@ from lekto.core.domain.permissions import (
 )
 from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.reasons import Action, ReasonCode, because
+from lekto.core.domain.resubmission import Resubmission
+from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rule_planner import given_fields
 from lekto.core.domain.spaces import Space, SpaceRole
@@ -155,6 +161,7 @@ from lekto.core.services.objects import (
 from lekto.core.services.places import PLACES, Place, place_of
 from lekto.core.services.profiles import matching_persons
 from lekto.core.services.relating import queue_relate, relates_between
+from lekto.core.services.retention import Retainer, retain
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.running import Prepared, RuleRun, corrected_fields
 
@@ -495,13 +502,16 @@ class DocumentService:
         templates: TemplateRenderer | None = None,
         pipeline_version: str = "",
         text_max: int = TEXT_MAX,
+        zone: ZoneInfo = UTC_ZONE,
     ) -> None:
         """`rules`: run the change rules when a person changes a document's metadata;
         `metadata` reads what its files say about themselves; `templates`: compute the
         template fields when a person changes a document's metadata, and log them with
         `pipeline_version`; `text_max`: the most characters of a document's text one piece
-        holds (`read_text`)."""
+        holds (`read_text`); `zone`: the time zone of `TZ`, in which days are counted (today,
+        the day a document was added)."""
         self._text_max = text_max
+        self._zone = zone
         self._templates = templates
         self._version = pipeline_version
         self._uow = uow
@@ -1375,6 +1385,8 @@ class DocumentService:
                     via=via,
                 )
                 computed = await self._compute(uow, document, definitions, now)
+            # Its retention date follows the change at once (a done document).
+            await retain(uow, document, self._zone, now)
             space = await uow.spaces.get(document.space_id)
             access = document_access(user, document, space)
             if not dry_run:
@@ -1463,6 +1475,121 @@ class DocumentService:
                 via=via,
             )
             await uow.commit()
+
+    # --- resubmission, retention, hidden ---------------------------------------------------
+
+    async def resubmit(self, actor: Actor, id: DocumentId, day: date, note: str = "") -> Document:
+        """Editors and admins: the day the document's editors want to look at it again, with a
+        note, replacing one it has. ValidationError (`resubmission_in_past`) for a day before
+        today, InvalidTransitionError (`in_trash`) in the trash."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            document, _ = await controllable_document(uow, user, id, Action.RESUBMIT_DOCUMENT)
+            now = self._clock.now()
+            resubmission = Resubmission(day=day, note=note, at=now, by=user.id)
+            resubmission.require_ahead(self._today(now))
+            document.resubmit(resubmission, now)
+            await _save(uow, document)
+            await uow.commit()
+        return document
+
+    async def clear_resubmission(self, actor: Actor, id: DocumentId) -> Document:
+        """Editors and admins: remove the document's resubmission, if it has one."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            document, _ = await controllable_document(uow, user, id, Action.RESUBMIT_DOCUMENT)
+            document.clear_resubmission(self._clock.now())
+            await _save(uow, document)
+            await uow.commit()
+        return document
+
+    async def later(
+        self, actor: Actor, id: DocumentId, day: date, note: str | None = None
+    ) -> Document:
+        """Editors and admins, "later" in the inbox: the due resubmission moves to `day`, with
+        `note` (None: the one it has); the reviews of the rules that count from the
+        resubmission end, the others stay; nothing is confirmed. ValidationError
+        (`resubmission_in_past`) for a day before today, InvalidTransitionError
+        (`resubmission_not_due`) without a due resubmission."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            document, _ = await controllable_document(uow, user, id, Action.RESUBMIT_DOCUMENT)
+            now = self._clock.now()
+            today = self._today(now)
+            current = document.resubmission
+            kept = "" if current is None else current.note
+            resubmission = Resubmission(
+                day=day, note=kept if note is None else note, at=now, by=user.id
+            )
+            resubmission.require_ahead(today)
+            rules = {
+                rule.id
+                for rule in await uow.rules.list_for(spaces=None, include_global=True)
+                if rule.definition.date is not None
+                and rule.definition.date.base is DateBase.RESUBMISSION
+            }
+            document.later(resubmission, rules, today, now)
+            await _save(uow, document)
+            await uow.commit()
+        return document
+
+    async def set_retention(self, actor: Actor, id: DocumentId, until: date | None) -> Document:
+        """Editors and admins: keep the document until `until` (None: for good), over every
+        period, an earlier one too."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            document, _ = await controllable_document(uow, user, id, Action.CHANGE_DOCUMENT)
+            now = self._clock.now()
+            kept = Retention(
+                until=KEPT_FOR_GOOD if until is None else until,
+                origin=RetentionOrigin.MANUAL,
+                by=user.id,
+                at=now,
+            )
+            document.set_retention(kept, now)
+            await _save(uow, document)
+            await uow.commit()
+        return document
+
+    async def reset_retention(self, actor: Actor, id: DocumentId) -> Document:
+        """Editors and admins: let go of the retention date set by hand: the document has the
+        one of its periods again (none while it is not done)."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            document, _ = await controllable_document(uow, user, id, Action.CHANGE_DOCUMENT)
+            computed = (
+                (await Retainer.load(uow, self._zone)).retention(document)
+                if document.done
+                else None
+            )
+            document.reset_retention(computed, self._clock.now())
+            await _save(uow, document)
+            await uow.commit()
+        return document
+
+    async def hide(self, actor: Actor, id: DocumentId) -> Document:
+        """Editors and admins: hide the document (`domain.hiding`); nothing changes for one
+        hidden already."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            document, _ = await controllable_document(uow, user, id, Action.HIDE_DOCUMENT)
+            document.hide(Hidden(at=self._clock.now(), by=user.id))
+            await _save(uow, document)
+            await uow.commit()
+        return document
+
+    async def unhide(self, actor: Actor, id: DocumentId) -> Document:
+        """Editors and admins: show the hidden document again; nothing changes for one shown."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            document, _ = await controllable_document(uow, user, id, Action.HIDE_DOCUMENT)
+            document.unhide(self._clock.now())
+            await _save(uow, document)
+            await uow.commit()
+        return document
+
+    def _today(self, now: datetime) -> date:
+        return now.astimezone(self._zone).date()
 
     async def delete(self, actor: Actor, id: DocumentId) -> None:
         """Editors and admins: lay the document in the trash (`domain.trash`); it stays there

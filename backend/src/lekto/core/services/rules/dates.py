@@ -69,7 +69,7 @@ from lekto.core.domain.templates import TemplateValue
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.patterns import PatternMatcher
-from lekto.core.ports.repository import DateEventMark, DateSource
+from lekto.core.ports.repository import DateColumn, DateEventMark, DateSource
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import field_definitions
@@ -424,9 +424,7 @@ class DateRules:
         for item in items:
             trigger = item.rule.definition.date
             assert trigger is not None
-            base = trigger.base_of(
-                document.document_date, document.fields, document.created_at, self._zone
-            )
+            base = trigger.base_of_document(document, self._zone)
             reached = (
                 None
                 if base is None or not item.rule.reaches(document.space_id)
@@ -461,7 +459,11 @@ class DateRules:
         first = today if previous is None else previous.day
         if first > today:
             return []
-        sources: list[tuple[str, DateSource]] = [(base_name(DateBase.DOCUMENT_DATE), DateSource())]
+        sources: list[tuple[str, DateSource]] = [
+            (base_name(DateBase.DOCUMENT_DATE), DateSource()),
+            (base_name(DateBase.RESUBMISSION), DateSource(column=DateColumn.RESUBMISSION)),
+            (base_name(DateBase.RETENTION), DateSource(column=DateColumn.RETENTION)),
+        ]
         for field in sorted(definitions.values(), key=lambda item: item.key):
             if field.data_type is FieldType.DATE:
                 sources.append((base_name(DateBase.FIELD, field.key), DateSource(field.id)))
@@ -490,7 +492,7 @@ def date_reached(rule: Rule, document: Document, zone: ZoneInfo) -> tuple[date, 
     trigger = rule.definition.date
     if trigger is None or Trigger.DATE not in rule.definition.triggers:
         return None
-    base = trigger.base_of(document.document_date, document.fields, document.created_at, zone)
+    base = trigger.base_of_document(document, zone)
     reached = None if base is None else trigger.reached(base)
     return None if base is None or reached is None else (base, reached)
 

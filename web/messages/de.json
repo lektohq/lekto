@@ -535,6 +535,8 @@
 	"job_kind_tags_normalise": "Verschobenen Tag nachziehen",
 	"job_kind_rules_apply": "Regel anwenden",
 	"job_kind_rules_dates": "Regeln nach Datum ausführen",
+	"job_kind_retention_compute": "Ablaufdatum rechnen",
+	"job_kind_retention_source": "Ablaufdaten einer Frist nachrechnen",
 	"job_kind_maintenance_cleanup": "Aufräumen",
 	"job_kind_updates_check": "Nach neuer Version sehen",
 	"update_title": "Lekto {version} ist da",

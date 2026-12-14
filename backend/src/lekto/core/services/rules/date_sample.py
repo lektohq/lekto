@@ -20,7 +20,7 @@ from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger, day_sta
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import DocumentId, SpaceId
 from lekto.core.domain.permissions import Reach
-from lekto.core.ports.repository import DateSource
+from lekto.core.ports.repository import DateColumn, DateSource
 from lekto.core.ports.unit_of_work import UnitOfWork
 
 FIRST_WINDOW = 31
@@ -115,8 +115,19 @@ async def dated_documents(
         end = _LATEST if high == date.max else day_start(high + timedelta(days=1), zone)
         added = await uow.documents.added(start, end, spaces=spaces)
         return [(id, at.astimezone(zone).date()) for id, at in added]
-    source = DateSource(trigger.field_id, end=trigger.bound is Bound.END)
-    return await uow.documents.dated(source, low, high, spaces=spaces)
+    return await uow.documents.dated(date_source(trigger), low, high, spaces=spaces)
+
+
+def date_source(trigger: DateTrigger) -> DateSource:
+    """Where documents hold the base date of `trigger` (not `added` nor the run's day)."""
+    match trigger.base:
+        case DateBase.RESUBMISSION:
+            return DateSource(column=DateColumn.RESUBMISSION)
+        case DateBase.RETENTION:
+            return DateSource(column=DateColumn.RETENTION)
+        case DateBase.FIELD:
+            return DateSource(trigger.field_id, end=trigger.bound is Bound.END)
+    return DateSource()
 
 
 async def _first_within(
