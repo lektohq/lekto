@@ -47,6 +47,7 @@ from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
+from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
@@ -125,7 +126,8 @@ class BulkService:
         an empty selection, too many ids or more than `MAX_DOCUMENTS` documents of a filter;
         NotFoundError for a tag, contact, type, topic, space or field the action names that does
         not exist (told once here, not with every document); ValidationError for a field value
-        that does not fit its field; PermissionDeniedError for
+        that does not fit its field, and for the day of a resubmission before today
+        (`resubmission_in_past`); PermissionDeniedError for
         `all_users` without being an admin, or to delete for good (`purge`);
         SearchUnavailableError for words without a search index."""
         if action.kind is BulkKind.PURGE:
@@ -135,6 +137,10 @@ class BulkService:
                     Action.PURGE_DOCUMENT,
                     TokenRight.ADMIN_DOCUMENTS_ALL,
                 )
+        if action.day is not None:
+            Resubmission(day=action.day, at=self._clock.now()).require_ahead(
+                self._documents.today()
+            )
         documents = await self._resolve(actor, selection)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
@@ -330,6 +336,13 @@ class BulkService:
             case BulkKind.PURGE:
                 assert self._trash is not None
                 await self._trash.purge(actor, id)
+            case BulkKind.RESUBMIT:
+                assert action.day is not None
+                await self._documents.resubmit(actor, id, action.day, action.note)
+            case BulkKind.HIDE:
+                await self._documents.hide(actor, id)
+            case BulkKind.UNHIDE:
+                await self._documents.unhide(actor, id)
             case _:
                 changes = _changes(action, document)
                 await self._documents.change_metadata(actor, id, changes, via=via)
@@ -382,6 +395,16 @@ def _already(action: BulkAction, document: Document) -> bool:
             return document.space_id == action.space
         case BulkKind.CONFIRM:
             return document.lane is Lane.GREEN and not document.under_review
+        case BulkKind.RESUBMIT:
+            current = document.resubmission
+            return current is not None and (current.day, current.note) == (
+                action.day,
+                action.note,
+            )
+        case BulkKind.HIDE:
+            return document.hidden is not None
+        case BulkKind.UNHIDE:
+            return document.hidden is None
         case _:
             return False
 

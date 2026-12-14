@@ -20,7 +20,7 @@ import logging
 from collections.abc import Mapping
 from copy import copy
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -42,7 +42,12 @@ from lekto.core.domain.master_data import DocumentType, TagScope
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import Action
 from lekto.core.domain.retention import Retention
-from lekto.core.domain.retention_periods import RetentionPeriod, retained, sources
+from lekto.core.domain.retention_periods import (
+    RetentionPeriod,
+    RetentionSource,
+    retained,
+    sources,
+)
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import check_date_field
 from lekto.core.domain.tag_tree import TagTree
@@ -74,6 +79,26 @@ _MOVING = frozenset(
     }
 )
 """What of a document `DocumentUpdated` names that may move its retention date."""
+
+
+@dataclass(frozen=True)
+class HeldSource:
+    """A period that holds for a document, with the day it gives it (`KEPT_FOR_GOOD` for good;
+    None while the document lacks its base date)."""
+
+    source: RetentionSource
+    until: date | None
+
+
+@dataclass(frozen=True)
+class RetentionView:
+    """A document's retention date, where it comes from: every period that holds for it with
+    its day (the latest of them holds, unless a person set the date), and whether it is done
+    (only a done document gets the date of its periods)."""
+
+    retention: Retention | None
+    done: bool
+    sources: tuple[HeldSource, ...]
 
 
 @dataclass(frozen=True)
@@ -111,6 +136,22 @@ class Retainer:
             document.created_at,
             self.zone,
         )
+
+    def view(self, document: Document) -> RetentionView:
+        """`document`'s date and each period that holds for it, with the day it gives."""
+        type_ = (
+            None if document.document_type_id is None else self.types.get(document.document_type_id)
+        )
+        held = tuple(
+            HeldSource(
+                source,
+                source.period.until(
+                    document.document_date, document.fields, document.created_at, self.zone
+                ),
+            )
+            for source in sources(type_, document.tag_ids, self.tags)
+        )
+        return RetentionView(document.retention, document.done, held)
 
     def keep(self, document: Document, now: datetime) -> bool:
         """Give a done document in use the date of the periods (`Document.keep`); whether it

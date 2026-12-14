@@ -76,6 +76,9 @@ READS = {
 WRITES = {
     "documents_update",
     "documents_retry",
+    "documents_resubmit",
+    "documents_hide",
+    "documents_keep",
     "documents_restore",
     "inbox_confirm",
     "inbox_mark_seen",
@@ -747,6 +750,41 @@ async def test_documents_retry_repeats_what_failed(api: Api) -> None:
     await api.drain()
     again = data(await call(api, auth(owner), "documents_get", id=id))
     assert again["lane"] == "green"
+
+
+async def test_a_document_is_resubmitted_hidden_and_kept_through_the_tools(api: Api) -> None:
+    owner, reader = await api.user(), await api.user()
+    o, r = auth(owner), auth(reader)
+    space = await api.services.spaces.create(Actor(owner.id), "Shared")
+    await api.services.spaces.set_member(Actor(owner.id), space.id, reader.id, SpaceRole.READ)
+    id = await upload(api, o, content=unique_pdf("states"), space=str(space.id))
+    short = shorts(id).pop()
+    today = api.clock.now().date()
+    past = await call(api, o, "documents_resubmit", id=id, day=str(today - timedelta(days=1)))
+    assert "resubmission_in_past" in error(past) or "before today" in error(past)
+    day = str(today + timedelta(days=7))
+    set_ = data(await call(api, o, "documents_resubmit", id=id, day=day, note="Frist"))
+    assert set_ == {"id": short, "resubmission": {"day": day, "note": "Frist"}}
+    assert data(await call(api, o, "documents_get", id=id))["resubmission"]["day"] == day
+    assert "resubmission" not in data(await call(api, r, "documents_get", id=id))
+    cleared = data(await call(api, o, "documents_resubmit", id=id, day=None))
+    assert cleared == {"id": short}
+
+    kept = data(await call(api, o, "documents_keep", id=id, until="never"))
+    assert kept["retention"] == {"until": "never", "origin": "manual"}
+    reset = data(await call(api, o, "documents_keep", id=id, until=None))
+    assert reset == {"id": short}
+
+    assert data(await call(api, o, "documents_hide", id=id)) == {"id": short, "hidden": True}
+    listed = data(await call(api, o, "documents_list"))
+    assert short not in {item["id"] for item in listed.get("items", [])}
+    hidden = data(await call(api, o, "documents_list", hidden="true"))
+    assert [item["id"] for item in hidden["items"]] == [short]
+    assert hidden["items"][0]["hidden"] is True
+    shown = data(await call(api, o, "documents_hide", id=id, hidden=False))
+    assert shown == {"id": short}
+    refused = await call(api, r, "documents_hide", id=id)
+    assert refused.is_error
 
 
 async def test_documents_delete_lays_it_in_the_trash_and_restore_takes_it_out(api: Api) -> None:

@@ -32,14 +32,25 @@ from lekto.core.domain.documents import (
     Unset,
     changed_fields,
 )
+from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldValue, field_from_input, field_to_json
-from lekto.core.domain.ids import DocumentId, FieldId, SpaceId, UserId, short_id
+from lekto.core.domain.ids import (
+    DocumentId,
+    DocumentTypeId,
+    FieldId,
+    SpaceId,
+    TagId,
+    UserId,
+    short_id,
+)
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH
 from lekto.core.domain.mail_intake import OriginRole
 from lekto.core.domain.mail_message import address_line
 from lekto.core.domain.pipeline import ACTOR, CONFIRMED_BY, VIA_TOKEN, NodeRun
 from lekto.core.domain.relations import RelationState
+from lekto.core.domain.resubmission import MAX_NOTE, Resubmission
+from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rule_planner import RuleReport
 from lekto.core.domain.spaces import SpaceRole
@@ -125,6 +136,25 @@ class SeriesOut(BaseModel):
     next_expected: date | None = None  # for the newest: when the next is due
 
 
+class ResubmissionMcp(BaseModel):
+    day: date
+    note: str | None
+    rules: list[str] | None = None  # by name, those it sets off; none: only a note
+
+
+class RetentionMcp(BaseModel):
+    until: date | Literal["never"]
+    origin: str  # manual, or the type, type group or tag it comes from
+    source: str | None = None  # its name
+
+
+class StateOut(BaseModel):
+    id: str
+    resubmission: ResubmissionMcp | None = None
+    retention: RetentionMcp | None = None
+    hidden: bool | None = None
+
+
 class DocumentOut(BaseModel):
     id: str
     title: str
@@ -144,6 +174,9 @@ class DocumentOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     trashed_at: datetime | None = None  # deleted: in the trash since, read only
+    resubmission: ResubmissionMcp | None = None  # for editors only
+    retention: RetentionMcp | None = None
+    hidden_since: datetime | None = None  # out of lists and searches unless asked for
     relations: list[RelationOut] = []
     series: SeriesOut | None = None
     facts: list[FactOut] = []
@@ -458,6 +491,77 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         return compact(RetryOut(id=short_id(view.document.id), status=status))
 
     @tools.write(
+        "documents_resubmit",
+        "Set the day a document's editors want to look at it again, with a note (edit access); "
+        "it replaces the one it has, null removes it. A day before today is refused. Only a "
+        "rule by the date resubmission sets something off on the day: rules names them. later:"
+        " from the inbox, a due resubmission moves to day and the reviews of those rules end; "
+        "nothing is confirmed.",
+        idempotent=True,
+        needs=TokenRight.DOCUMENTS_WRITE,
+    )
+    async def documents_resubmit(
+        ctx: Context,
+        id: str,
+        day: date | None,
+        note: Annotated[str | None, Field(max_length=MAX_NOTE)] = None,
+        later: bool = False,
+    ) -> str:
+        user = principal_of(ctx).actor
+        document = await context.documents.resolve(user, id)
+        if later:
+            if day is None:
+                raise ValidationError("later: give the day")
+            await context.documents.later(user, document, day, note)
+        elif day is None:
+            await context.documents.clear_resubmission(user, document)
+        else:
+            await context.documents.resubmit(user, document, day, note or "")
+        resubmission, rules = await context.documents.resubmission_view(user, document)
+        out = resubmission_out(resubmission)
+        if out is not None:
+            out.rules = [rule.definition.name for rule in rules]
+        return compact(StateOut(id=short_id(document), resubmission=out))
+
+    @tools.write(
+        "documents_hide",
+        "Hide a document (edit access): out of lists, searches, counts and lenses unless they "
+        "ask for hidden ones; it is read, changed and run by rules as before. hidden false "
+        "shows it again.",
+        idempotent=True,
+        needs=TokenRight.DOCUMENTS_WRITE,
+    )
+    async def documents_hide(ctx: Context, id: str, hidden: bool = True) -> str:
+        user = principal_of(ctx).actor
+        document = await context.documents.resolve(user, id)
+        if hidden:
+            changed = await context.documents.hide(user, document)
+        else:
+            changed = await context.documents.unhide(user, document)
+        return compact(StateOut(id=short_id(document), hidden=changed.hidden is not None or None))
+
+    @tools.write(
+        "documents_keep",
+        "Keep a document until a day (YYYY-MM-DD), or for good (never) (edit access): it holds "
+        "over the periods of its type and tags. null: the day of its periods again. A day "
+        "already past sets off nothing by itself.",
+        idempotent=True,
+        needs=TokenRight.DOCUMENTS_WRITE,
+    )
+    async def documents_keep(ctx: Context, id: str, until: date | Literal["never"] | None) -> str:
+        user = principal_of(ctx).actor
+        document = await context.documents.resolve(user, id)
+        if until is None:
+            await context.documents.reset_retention(user, document)
+        else:
+            day = None if until == "never" else until
+            await context.documents.set_retention(user, document, day)
+        view = await context.documents.retention_view(user, document)
+        names = await Names.load(context, user)
+        out = StateOut(id=short_id(document), retention=retention_out(view.retention, names))
+        return compact(out)
+
+    @tools.write(
         "documents_update",
         "Change a document's metadata (edit access). Leave a parameter out to keep it; null "
         "removes contact, document_type, topic or document_date. tags replaces all tags. "
@@ -516,6 +620,34 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         return compact(out)
 
 
+def resubmission_out(resubmission: Resubmission | None) -> ResubmissionMcp | None:
+    if resubmission is None:
+        return None
+    return ResubmissionMcp(day=resubmission.day, note=resubmission.note or None)
+
+
+def retention_out(retention: Retention | None, names: Names) -> RetentionMcp | None:
+    if retention is None:
+        return None
+    match retention.origin:
+        case RetentionOrigin.DOCUMENT_TYPE:
+            source = names.document_type(DocumentTypeId(_given(retention.source_id)))
+        case RetentionOrigin.MANUAL:
+            source = None
+        case _:
+            source = next(iter(names.tag_names([TagId(_given(retention.source_id))])), None)
+    return RetentionMcp(
+        until="never" if retention.kept_for_good else retention.until,
+        origin=retention.origin.value,
+        source=source,
+    )
+
+
+def _given[T](value: T | None) -> T:
+    assert value is not None
+    return value
+
+
 def document_out(document: Document, access: SpaceRole, names: Names) -> DocumentOut:
     return DocumentOut(
         id=short_id(document.id),
@@ -540,6 +672,9 @@ def document_out(document: Document, access: SpaceRole, names: Names) -> Documen
         created_at=document.created_at,
         updated_at=document.updated_at,
         trashed_at=None if document.trash is None else document.trash.at,
+        resubmission=resubmission_out(document.resubmission) if access.can_edit else None,
+        retention=retention_out(document.retention, names),
+        hidden_since=None if document.hidden is None else document.hidden.at,
     )
 
 

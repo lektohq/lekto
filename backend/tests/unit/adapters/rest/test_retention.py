@@ -1,10 +1,11 @@
 """The retention periods of types and tags over HTTP."""
 
+from datetime import timedelta
 from typing import Any
 
 from lekto.adapters.inbound.rest import PREFIX
 from tests.api import auth
-from tests.unit.adapters.rest.support import Api
+from tests.unit.adapters.rest.support import Api, upload
 
 TEN_YEARS: dict[str, Any] = {
     "base": "document_date",
@@ -72,3 +73,65 @@ async def test_a_period_that_counts_from_no_date_of_the_document_is_refused(api:
         headers=admin,
     )
     assert topic.status_code == 422
+
+
+async def test_rules_count_from_both_dates_and_hide_resubmit_or_trash(api: Api) -> None:
+    owner = await api.user()
+    o = auth(owner)
+    id = await upload(api, o)
+    yesterday = api.clock.now().date() - timedelta(days=1)
+    kept = await api.client.put(
+        f"{PREFIX}/documents/{id}/retention", json={"until": str(yesterday)}, headers=o
+    )
+    assert kept.status_code == 200, kept.text
+    channel = {"all": [{"field": "channel", "op": "is", "value": "api"}]}
+    expired = await api.client.post(
+        f"{PREFIX}/rules",
+        json={
+            "name": "Expired",
+            "triggers": ["date"],
+            "date": {"base": "retention"},
+            "conditions": channel,
+            "actions": [{"type": "hide"}],
+        },
+        headers=o,
+    )
+    assert expired.status_code == 201, expired.text
+    assert expired.json()["actions"] == [{"type": "hide"}]
+    preview = await api.client.post(
+        f"{PREFIX}/rules/{expired.json()['id']}/apply/preview", json={}, headers=o
+    )
+    assert [item["reached"] for item in preview.json()["items"]] == [str(yesterday)]
+
+    later = {
+        "type": "set_resubmission",
+        "date": {"base": "run_day", "shift": {"count": 14, "unit": "days"}},
+        "note": "Nachfassen bei {{ contact }}",
+    }
+    resubmitting = await api.client.post(
+        f"{PREFIX}/rules",
+        json={
+            "name": "Follow up",
+            "triggers": ["change"],
+            "conditions": channel,
+            "actions": [later],
+        },
+        headers=o,
+    )
+    assert resubmitting.status_code == 201, resubmitting.text
+    (action,) = resubmitting.json()["actions"]
+    assert (action["type"], action["date"]["base"], action["note"]) == (
+        "set_resubmission",
+        "run_day",
+        later["note"],
+    )
+    for refused in (
+        {"triggers": ["change"], "actions": [{"type": "trash"}, {"type": "hide"}]},
+        {"triggers": ["date"], "date": {"base": "run_day"}, "actions": [{"type": "hide"}]},
+    ):
+        answer = await api.client.post(
+            f"{PREFIX}/rules",
+            json={"name": "Refused", "conditions": channel, **refused},
+            headers=o,
+        )
+        assert answer.status_code == 422, (refused, answer.text)

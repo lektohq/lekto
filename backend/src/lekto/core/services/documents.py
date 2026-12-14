@@ -95,6 +95,7 @@ from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rule_planner import given_fields
+from lekto.core.domain.rules import Rule
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.template_fields import Cause, Computed
@@ -161,7 +162,7 @@ from lekto.core.services.objects import (
 from lekto.core.services.places import PLACES, Place, place_of
 from lekto.core.services.profiles import matching_persons
 from lekto.core.services.relating import queue_relate, relates_between
-from lekto.core.services.retention import Retainer, retain
+from lekto.core.services.retention import Retainer, RetentionView, retain
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.running import Prepared, RuleRun, corrected_fields
 
@@ -1587,6 +1588,41 @@ class DocumentService:
             await _save(uow, document)
             await uow.commit()
         return document
+
+    async def resubmission_view(
+        self, actor: Actor, id: DocumentId
+    ) -> tuple[Resubmission | None, list[Rule]]:
+        """Editors and admins: the document's resubmission, and the rules by the date
+        `resubmission` that reach it, switched on, global or of its space, whatever their
+        conditions say. No rule: its resubmission sets nothing off by itself (the hint of the
+        web UI)."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            document, _ = await controllable_document(
+                uow, user, id, Action.RESUBMIT_DOCUMENT, with_trash=True
+            )
+            rules = await uow.rules.list_for(spaces=[document.space_id], include_global=True)
+        reaching = [
+            rule
+            for rule in rules
+            if rule.enabled
+            and rule.definition.date is not None
+            and rule.definition.date.base is DateBase.RESUBMISSION
+        ]
+        return document.resubmission, reaching
+
+    async def retention_view(self, actor: Actor, id: DocumentId) -> RetentionView:
+        """Whoever reads the document: its retention date and where it comes from, each period
+        that holds for it with its day (`Retainer.view`)."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            document, _ = await readable_document(uow, user, id, with_trash=True)
+            retainer = await Retainer.load(uow, self._zone)
+        return retainer.view(document)
+
+    def today(self) -> date:
+        """Today in the time zone of `TZ`, as a person's resubmission is checked against it."""
+        return self._today(self._clock.now())
 
     def _today(self, now: datetime) -> date:
         return now.astimezone(self._zone).date()

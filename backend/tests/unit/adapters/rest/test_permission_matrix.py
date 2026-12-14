@@ -17,6 +17,7 @@ import json
 import re
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from types import MappingProxyType
 from typing import Any
 from uuid import UUID
@@ -106,6 +107,11 @@ async def with_fact(scene: Scene, which: str) -> str:
     )
     assert response.status_code == 200, response.text
     return scene.api.container.refs.seal(FACT["value"], context=FACT["kind"])
+
+
+def ahead(scene: Scene) -> str:
+    """A day a week after today, by the scene's clock."""
+    return str(scene.api.clock.now().date() + timedelta(days=7))
 
 
 FACT = {"action": "add", "kind": "customer_number", "value": "12345"}
@@ -338,6 +344,19 @@ GREEN: dict[str, tuple[Call, Mapping[str, int]]] = {
         editors(200),
     ),
     "unrelate": (doc("DELETE", "/relations/{before}", before=related), editors(200)),
+    "resubmission": (doc("GET", "/resubmission"), editors(200, read_token=200)),
+    "resubmit": (doc("PUT", "/resubmission", lambda scene, _: {"day": ahead(scene)}), editors(200)),
+    "remove_resubmission": (doc("DELETE", "/resubmission"), editors(204)),
+    # Only with a resubmission due: refused on the green one, which has none.
+    "later": (
+        doc("POST", "/resubmission/later", lambda scene, _: {"day": ahead(scene)}),
+        editors(409),
+    ),
+    "retention": (doc("GET", "/retention"), READ_ALL),
+    "keep": (doc("PUT", "/retention", {"never": True}), editors(200)),
+    "reset_retention": (doc("DELETE", "/retention"), editors(200)),
+    "hide": (doc("PUT", "/hidden"), editors(204)),
+    "unhide": (doc("DELETE", "/hidden"), editors(204)),
     "confirm": (
         doc("POST", "/confirm", {}),
         {
