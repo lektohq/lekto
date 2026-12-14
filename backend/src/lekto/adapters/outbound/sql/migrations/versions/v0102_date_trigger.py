@@ -15,7 +15,8 @@ outside processing without making the document yellow (`.knowledge/plans/date-tr
   the run finds the documents.
 - `documents.reviews`: the reviews rules ask for outside processing; null for every document.
 - `push_preferences.notices`: what rules notified a person of; none for anyone. The kind `rule`
-  (a rule notifies) is on for everyone who saved preferences, as it is by default.
+  (a rule notifies) is on for everyone who saved preferences with a kind on, as it is by
+  default; whoever switched every kind off keeps none.
 
 The upgrade changes no rule or document. The downgrade drops what it added and the kind `rule`;
 a rule with the trigger `date` or the action `notify` is one the version before cannot read:
@@ -64,7 +65,7 @@ def upgrade() -> None:
         "push_preferences",
         sa.Column("notices", types.json_type(), nullable=False, server_default="[]"),
     )
-    _kinds(lambda kinds: sorted({*kinds, _RULE_KIND}))
+    _kinds(lambda kinds: sorted({*kinds, _RULE_KIND}) if kinds else kinds)
     op.create_table(
         "rule_date_marks",
         sa.Column("rule_id", sa.Uuid(), nullable=False),

@@ -4997,26 +4997,33 @@ class MigrationSuite:
     ) -> None:
         """Revision 0102: the rules' date and since when they wait for it, the last run of the
         dates, the marks, the reviews of documents and the notices of people; none for what
-        there is (`notices` empty). The kind `rule` is on for whoever saved preferences. The
-        downgrade drops them, and the kind."""
+        there is (`notices` empty). The kind `rule` is on for whoever saved preferences with a kind
+        on. The downgrade drops them, and the kind."""
         await migrate(empty_database, "0101")
         async with empty_database.reading() as connection:
             before = await connection.run_sync(_schema)
-        user = new_id()
+        user, silent = new_id(), new_id()
         old = _before_0102(t.push_preferences)
         await _insert(
             empty_database,
             [
                 (t.users, _user(user)),
+                (t.users, {**_user(silent), "username": "b", "username_key": "b"}),
                 (old, {"user_id": user, "kinds": ["waiting"], "titles": True, "pending": []}),
+                (old, {"user_id": silent, "kinds": [], "titles": True, "pending": []}),
             ],
         )
         await migrate(empty_database, "0102")
         preferences = t.push_preferences
         async with empty_database.reading() as connection:
-            assert await _read_all(
-                connection, select(preferences.c.kinds, preferences.c.notices)
-            ) == [(["rule", "waiting"], [])]
+            rows = await _read_all(
+                connection,
+                select(preferences.c.user_id, preferences.c.kinds, preferences.c.notices),
+            )
+        assert {row[0]: (row[1], row[2]) for row in rows} == {
+            user: (["rule", "waiting"], []),
+            silent: ([], []),  # whoever switched everything off keeps it so
+        }
         async with empty_database.reading() as connection:
             columns = await connection.run_sync(
                 lambda sync: {
@@ -5038,7 +5045,8 @@ class MigrationSuite:
         await downgrade(empty_database, "0101")
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == before
-            assert await _read_all(connection, select(old.c.kinds)) == [(["waiting"],)]
+            rows = await _read_all(connection, select(old.c.user_id, old.c.kinds))
+        assert {row[0]: row[1] for row in rows} == {user: ["waiting"], silent: []}
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
