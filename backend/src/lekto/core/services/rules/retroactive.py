@@ -300,7 +300,8 @@ class RuleApplicationService:
                 break
             async with self._uow() as uow:
                 candidate = await _candidate(uow, user, rule, document)
-            if not candidate or not self._day_has_come(rule, document):
+                candidate = candidate and await self._is_due(uow, rule, document)
+            if not candidate:
                 last = document.id
                 looked_at += 1
                 continue
@@ -639,7 +640,7 @@ class RuleApplicationService:
         """Apply the rule to `document` in `uow`, with its log entry and the chain of the
         spaces it files the document into: what applying does and the preview plays (in a unit
         it does not commit). None if the rule does not hold."""
-        if not self._day_has_come(rule, document):
+        if not await self._is_due(uow, rule, document):
             return None
         day = date_reached(rule, document, self._zone)
         run = await self._evaluate(uow, user, rule, document, prepared, accept=accept, day=day)
@@ -735,13 +736,17 @@ class RuleApplicationService:
         )
         return run if run.plan.reports else None
 
-    def _day_has_come(self, rule: Rule, document: Document) -> bool:
+    async def _is_due(self, uow: UnitOfWork, rule: Rule, document: Document) -> bool:
         """A rule with the trigger `date` holds once the document's base date reached its day,
-        today included; any other rule always."""
+        today included, and only if the rule did not run there for that day yet (a mark that
+        is not pending); any other rule always."""
         if Trigger.DATE not in rule.definition.triggers:
             return True
         day = date_reached(rule, document, self._zone)
-        return day is not None and day[1] <= self._clock.now().astimezone(self._zone).date()
+        if day is None or day[1] > self._clock.now().astimezone(self._zone).date():
+            return False
+        marks = await uow.rules.date_marks(rule.id, [document.id])
+        return not any(mark.day == day[1] and not mark.pending for mark in marks)
 
 
 async def _applicable_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:

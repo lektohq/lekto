@@ -505,6 +505,43 @@ async def test_a_rule_applied_while_the_run_goes_does_not_run_there_again(
     assert await date_entries(r, document) == []  # the run did not run the rule there again
 
 
+async def test_the_dry_run_leaves_out_the_documents_the_rule_ran_on_for_their_day(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    rule = await global_by_date(r, before(notice, 0), Notify("Due {{ trigger.day }}"))
+    ran = await dated(r, owner, notice, date(2026, 10, 7))
+    await run_on(r, date(2026, 10, 7))
+    waiting = await dated(r, owner, notice, date(2026, 10, 7))  # its day came after the run
+    assert len(await date_entries(r, ran)) == 1
+
+    preview = await r.applications.preview(Actor(owner.id), rule.id)
+
+    assert [item.document.id for item in preview.items] == [waiting.id]
+
+
+async def test_applying_does_not_run_the_rule_where_it_ran_for_the_day_meanwhile(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    rule = await global_by_date(r, before(notice, 0), Notify("Due {{ trigger.day }}"))
+    ran = await dated(r, owner, notice, date(2026, 10, 7))
+    waiting = await dated(r, owner, notice, date(2026, 10, 7))
+    world.clock.set(datetime(2026, 10, 7, 6, tzinfo=BERLIN).astimezone(ZoneInfo("UTC")))
+    before_run = await r.applications.preview(Actor(owner.id), rule.id)
+    assert {item.document.id for item in before_run.items} == {ran.id, waiting.id}
+    await run_on(r, date(2026, 10, 7))  # the run takes `ran` and `waiting` meanwhile
+    await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[ran.id, waiting.id])
+    await builders.drain(r.applications)
+
+    assert [len(await r.rule_entries(item, RULES_APPLY)) for item in (ran, waiting)] == [0, 0]
+    assert [len(await date_entries(r, item)) for item in (ran, waiting)] == [1, 1]
+
+
 # --- the event --------------------------------------------------------------------------------
 
 

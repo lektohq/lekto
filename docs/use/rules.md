@@ -175,7 +175,8 @@ conditions can leave and goes on loading until all are checked, or **Stop**.
 
 A rule with **When a date is reached** looks only at the documents whose day has come, today
 included, names for each the day it was reached, and runs on them as on their day; the daily run
-does not run it there again that day.
+does not run it there again that day. A document on which the rule already ran for that day is
+not listed again, and applying does not run it there a second time.
 
 Choose the documents (**Choose all without a conflict**), then **Apply**, or, while the rule is
 paused, **Activate and apply**. A document marked **Conflict** gets the rule's value only with
