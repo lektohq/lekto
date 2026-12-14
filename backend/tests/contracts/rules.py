@@ -248,9 +248,8 @@ class RuleRepositoriesContract:
         assert first.definition.date == dated.date
 
     async def test_the_marks_of_the_dates(self, uow_factory: UnitOfWorkFactory) -> None:
-        """Kept by rule, document and day, `pending` replaced; the pending ones of every rule;
-        forgotten one by one, or before a day unless pending; gone with their rule or their
-        document."""
+        """Kept by rule, document and day, whatever the day, `pending` replaced; the pending
+        ones of every rule; forgotten one by one."""
         owner, owned = await owner_with_space(uow_factory)
         first, second = space_rule(owner, owned.id), space_rule(owner, owned.id)
         one, two = (builders.document(owner, owned, content=str(n)) for n in range(2))
@@ -290,18 +289,56 @@ class RuleRepositoriesContract:
                 marks[0],
                 replace(marks[1], pending=False),
             ]
-            assert await uow.rules.purge_date_marks(april) == 1  # March's, not April's
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert await uow.rules.date_marks(first.id, [one.id]) == [
-                replace(marks[1], pending=False)
-            ]
             assert await uow.rules.pending_date_marks() == [marks[3]]
-            assert await uow.rules.purge_date_marks(date(2028, 1, 1)) == 1  # not the pending
-            await uow.documents.remove(one.id)
+
+    async def test_the_marks_of_the_dates_go_with_their_rule_or_their_document(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """A rule that is deleted keeps none, settled or pending, nor does a rule whose space
+        goes; a document removed for good takes its own; the others stay."""
+        owner, owned = await owner_with_space(uow_factory)
+        _, other = await owner_with_space(uow_factory)
+        deleted, kept, gone = (
+            space_rule(owner, owned.id),
+            space_rule(owner, owned.id),
+            space_rule(owner, other.id),
+        )
+        one, two = (builders.document(owner, owned, content=str(n)) for n in range(2))
+        day = date(2027, 3, 17)
+        async with uow_factory() as uow:
+            await uow.documents.add(one)
+            await uow.documents.add(two)
+            await uow.commit()
+        await store(uow_factory, deleted, kept, gone)
+        async with uow_factory() as uow:
+            await uow.rules.mark_dates(
+                [
+                    DateMark(rule_id=deleted.id, document_id=one.id, day=day),
+                    DateMark(rule_id=deleted.id, document_id=two.id, day=day, pending=True),
+                    *(
+                        DateMark(rule_id=kept.id, document_id=item.id, day=day)
+                        for item in (one, two)
+                    ),
+                    DateMark(rule_id=gone.id, document_id=one.id, day=day),
+                ]
+            )
             await uow.commit()
         async with uow_factory() as uow:
+            rule = await uow.rules.get(deleted.id)
+            rule.delete(LATER)
+            await uow.rules.update(rule)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.rules.date_marks(deleted.id, [one.id, two.id]) == []
             assert await uow.rules.pending_date_marks() == []
+            await uow.documents.remove(two.id)
+            await uow.spaces.remove(other.id)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.rules.date_marks(kept.id, [one.id, two.id]) == [
+                DateMark(rule_id=kept.id, document_id=one.id, day=day)
+            ]
+            assert await uow.rules.date_marks(gone.id, [one.id]) == []
 
     async def test_a_global_rule_has_no_space(self, uow_factory: UnitOfWorkFactory) -> None:
         (admin,) = await users(uow_factory, 1)

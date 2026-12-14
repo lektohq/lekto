@@ -3,8 +3,7 @@
 - The recurring cleanup removes finished jobs, delivered events, ended sessions, stale counts
   of failed sign-ins, old webhook deliveries, the previous secrets of webhooks whose grace
   period is over, what only the inbox's done needs once it is older than `DONE_PERIOD`, and the
-  records of an intake folder beyond its latest (`folder_intake.KEPT_RECORDS`), and the marks
-  of the rules by date before the window of the next run (`rules.dates`).
+  records of an intake folder beyond its latest (`folder_intake.KEPT_RECORDS`).
 - The cleanup deletes for good what lay in the trash for its time (`TrashService.purge_due`).
 - `documents.remove_files`, queued with the deletion of a document, removes its derivatives
   and its original, unless another document (of any owner) has the same file. Deleting the
@@ -163,7 +162,6 @@ class MaintenanceService:
                 inbox = await uow.inbox.purge(before=now - DONE_PERIOD)
                 mails = await _forget_old_mails(uow, now)
                 files = await _prune_folder_records(uow)
-                marks = await _purge_date_marks(uow)
                 await uow.jobs.complete(job, now=now)
                 await uow.jobs.enqueue(CLEANUP_JOB, {}, run_at=next_run, dedup_key=CLEANUP_JOB)
                 await uow.commit()
@@ -187,7 +185,6 @@ class MaintenanceService:
                 "inbox_marks_removed": inbox,
                 "mail_records_forgotten": mails,
                 "folder_records_removed": files,
-                "date_marks_removed": marks,
                 "trashed_documents_purged": purged,
             },
         )
@@ -209,13 +206,6 @@ async def _prune_folder_records(uow: UnitOfWork) -> int:
     for folder in await uow.intake_folders.list_all():
         removed += await uow.folder_records.prune(folder.id, keep=folder_intake.KEPT_RECORDS)
     return removed
-
-
-async def _purge_date_marks(uow: UnitOfWork) -> int:
-    """The marks of the rules by date before the day of the last run: no run looks back that
-    far (`rules.dates`); pending ones stay."""
-    last = await uow.instance.date_run()
-    return 0 if last is None else await uow.rules.purge_date_marks(before=last.day)
 
 
 async def _drop_expired_secrets(uow: UnitOfWork, now: datetime) -> int:

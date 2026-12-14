@@ -1,13 +1,13 @@
 """Rule repositories on SQL tables: `rules` with the current version number, every version in
-`rule_versions` (JSON definitions), the rules of title patterns in `title_pattern_rules`,
-applications in `rule_applications`."""
+`rule_versions` (JSON definitions), the rules of title patterns in `title_pattern_rules`, the
+marks of the dates in `rule_date_marks`, applications in `rule_applications`."""
 
 from collections.abc import Collection, Sequence
 from datetime import date
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, and_, delete, false, insert, or_, select, true, tuple_
+from sqlalchemy import Row, and_, delete, insert, or_, select, true, tuple_
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import (
@@ -61,6 +61,10 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
         await super().update(rule)
         await self._store_version(rule.current)
         await self._store_managed(rule)
+        if rule.deleted_at is not None:
+            # The marks of the dates go with their rule.
+            marks = t.rule_date_marks
+            await self._tx.write(delete(marks).where(marks.c.rule_id == rule.id))
 
     async def _store_managed(self, rule: Rule) -> None:
         """The link to the document type whose title pattern the rule is, while it lives."""
@@ -164,13 +168,6 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
                 marks.c.rule_id == rule, marks.c.document_id == document, marks.c.day == day
             )
         )
-
-    async def purge_date_marks(self, before: date) -> int:
-        marks = t.rule_date_marks
-        result = await self._tx.write(
-            delete(marks).where(marks.c.pending.is_(false()), marks.c.day < before)
-        )
-        return int(result.rowcount)
 
     async def _entities(self, rows: Sequence[Row[Any]]) -> list[Rule]:
         if not rows:

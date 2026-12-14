@@ -8,8 +8,9 @@
   than the day its date was set or it was switched on (`Rule.dates_since`); with the first run
   ever, it begins there. A worker that was down catches the days up. The documents come from an
   index by their base date (`DateTrigger.bases`), not by reading every document.
-- Once per rule, document and day reached (`DateMark`): a date changed to a later day is a new
-  day and runs again; the marks before the window go with the cleanup.
+- Once per rule, document and day reached (`DateMark`), for good: a date changed to a later day
+  is a new day and runs again, a rule whose actions changed does not run again for a day it
+  ran for. The marks go with their rule or their document.
 - Only documents the rule reaches (a space rule: those of its space, as the document is when
   the rule runs) and done with processing; in the trash never. One still in processing (or waiting
   in the inbox) is marked pending; a later run takes it once it is done, as long as its date

@@ -5048,6 +5048,57 @@ class MigrationSuite:
             rows = await _read_all(connection, select(old.c.user_id, old.c.kinds))
         assert {row[0]: row[1] for row in rows} == {user: ["waiting"], silent: []}
 
+    async def test_the_marks_of_the_dates_stay_from_revision_0103(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0103: the marks of deleted rules go, the others stay; no index on their day.
+        The downgrade puts the index back."""
+        await migrate(empty_database, "0102")
+        async with empty_database.reading() as connection:
+            before = await connection.run_sync(_schema)
+        names = ("user", "space", "document", "deleted", "kept")
+        ids = {name: new_id() for name in names}
+        day = date(2026, 10, 7)
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(ids["user"])),
+                (t.spaces, {"id": ids["space"], "name": "A", "name_key": "a"}),
+                (t.documents, {"id": ids["document"], "space_id": ids["space"]}),
+                (
+                    t.rules,
+                    {"id": ids["deleted"], "scope": "global", "current_version": 1}
+                    | {"enabled": False, "deleted_at": NOW},
+                ),
+                (t.rules, {"id": ids["kept"], "scope": "global", "current_version": 1}),
+                *(
+                    (
+                        t.rule_date_marks,
+                        {"rule_id": ids[rule], "document_id": ids["document"], "day": on}
+                        | {"pending": on > day},
+                    )
+                    for rule, on in (
+                        ("deleted", day),
+                        ("deleted", day + timedelta(days=1)),
+                        ("kept", day),
+                    )
+                ),
+            ],
+        )
+        await migrate(empty_database, "0103")
+        marks = t.rule_date_marks
+        async with empty_database.reading() as connection:
+            assert await _read_all(connection, select(marks.c.rule_id, marks.c.day)) == [
+                (ids["kept"], day)
+            ]
+            indexes = await connection.run_sync(
+                lambda sync: {item["name"] for item in sa.inspect(sync).get_indexes(marks.name)}
+            )
+        assert indexes == {"ix_rule_date_marks_document_id"}
+        await downgrade(empty_database, "0102")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == before
+
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
     ) -> None:

@@ -693,7 +693,8 @@ title_pattern_rules = Table(
 )
 
 # The documents a rule with the trigger `date` ran on, by the day the date reached: it runs on
-# each once. `pending`: the document was not done with processing then; a later run takes it.
+# each once, for good. `pending`: the document was not done with processing then; a later run
+# takes it. A deleted rule's go (`SqlRuleRepository.update`).
 rule_date_marks = Table(
     "rule_date_marks",
     metadata,
@@ -705,7 +706,7 @@ rule_date_marks = Table(
         primary_key=True,
         index=True,
     ),
-    Column("day", Date, primary_key=True, index=True),
+    Column("day", Date, primary_key=True),
     Column("pending", Boolean, nullable=False),
 )
 

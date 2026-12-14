@@ -695,6 +695,23 @@ async def test_the_pending_mark_of_a_deleted_rule_is_forgotten(world: World) -> 
         assert len(await uow.rules.date_marks(rule.id, [received.id])) == 1
 
     await r.rules.delete(Actor(r.admin.id), rule.id)
+
+    async with world.uow() as uow:
+        assert await uow.rules.date_marks(rule.id, [received.id]) == []
+
+
+async def test_the_pending_mark_of_a_paused_rule_is_forgotten(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    rule = await global_by_date(
+        r,
+        DateTrigger(base=DateBase.ADDED, shift=Shift(1, Unit.DAYS)),
+        add_tags((await r.tag("welcome")).id),
+    )
+    received = await r.pipeline().receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
+    await run_on(r, date(2026, 10, 7))
+    await r.rules.set_enabled(Actor(r.admin.id), rule.id, False)
+
     await run_on(r, date(2026, 10, 8))
 
     async with world.uow() as uow:
@@ -866,28 +883,27 @@ async def test_the_dates_of_today_send_date_reached(world: World) -> None:
     ]
 
 
-async def test_the_cleanup_forgets_the_marks_before_the_last_run(world: World) -> None:
+async def test_the_marks_stay_and_the_dry_run_leaves_the_document_out_days_later(
+    world: World,
+) -> None:
     r = await rule_world(world)
     owner = await world.user()
     notice = await field(r, "Cancellable by")
-    rule = await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
-    documents = [await dated(r, owner, notice, date(2026, 10, day)) for day in (7, 8)]
-    waiting = await r.pipeline().receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
-    async with world.uow() as uow:
-        await uow.rules.mark_dates([DateMark(rule.id, waiting.id, date(2026, 10, 1), pending=True)])
-        await uow.commit()
+    rule = await global_by_date(r, before(notice, 0), Notify("Due {{ trigger.day }}"))
+    ran = await dated(r, owner, notice, date(2026, 10, 7))
     await run_on(r, date(2026, 10, 7))
-    await run_on(r, date(2026, 10, 8))
+    await run_on(r, date(2026, 10, 12))
+    await run_on(r, date(2026, 10, 13))
 
     cleanup = world.maintenance()
     await cleanup.schedule()
     assert await cleanup.run_next_job()
+
+    assert (await r.applications.preview(Actor(owner.id), rule.id)).items == ()
     async with world.uow() as uow:
-        marks = await uow.rules.date_marks(rule.id, [*(item.id for item in documents), waiting.id])
-    assert sorted((mark.day, mark.pending) for mark in marks) == [
-        (date(2026, 10, 1), True),
-        (date(2026, 10, 8), False),
-    ]
+        assert await uow.rules.date_marks(rule.id, [ran.id]) == [
+            DateMark(rule.id, ran.id, date(2026, 10, 7))
+        ]
 
 
 async def test_only_a_rule_by_date_writes_the_day_reached(world: World) -> None:

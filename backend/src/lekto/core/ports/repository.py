@@ -1286,7 +1286,10 @@ class ProcessingFacts(Protocol):
 class RuleRepository(Protocol):
     """Rules with their versions. A rule is stored with its current version; `update` stores a
     new current version as well and keeps the earlier ones. Deleted rules (`deleted_at`) stay
-    stored for their versions; `get` and `find` return them, the lists leave them out."""
+    stored for their versions; `get` and `find` return them, the lists leave them out.
+
+    The marks of the dates (`DateMark`) stay for good: they go with their rule (deleted, or
+    removed with its space) or their document (removed for good), not with time."""
 
     async def get(self, id: RuleId) -> Rule: ...
 
@@ -1296,7 +1299,7 @@ class RuleRepository(Protocol):
 
     async def update(self, rule: Rule) -> None:
         """Version check as for every repository. If `rule.current` is a version that is not
-        stored yet, it is added."""
+        stored yet, it is added. A deleted rule's marks of the dates are forgotten."""
         ...
 
     async def list_for(
@@ -1333,11 +1336,6 @@ class RuleRepository(Protocol):
 
     async def unmark_date(self, rule: RuleId, document: DocumentId, day: date) -> None:
         """Forget the mark of `rule` on `document` for `day`, if there is one."""
-        ...
-
-    async def purge_date_marks(self, before: date) -> int:
-        """Forget the marks that are not pending of a day before `before`: no run looks back
-        that far. Returns how many."""
         ...
 
 

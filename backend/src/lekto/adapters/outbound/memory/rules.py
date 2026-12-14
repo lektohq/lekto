@@ -68,6 +68,11 @@ class MemoryRuleRepository(MemoryRepository[RuleId, Rule], RuleRepository):
     async def update(self, rule: Rule) -> None:
         await super().update(rule)
         await self._store_version(rule.current)
+        if rule.deleted_at is not None:
+            # The marks of the dates go with their rule.
+            self._marks._remove_rows(
+                [row for row in self._marks._all() if row.mark.rule_id == rule.id]
+            )
 
     async def list_for(
         self, *, spaces: Collection[SpaceId] | None, include_global: bool
@@ -144,11 +149,6 @@ class MemoryRuleRepository(MemoryRepository[RuleId, Rule], RuleRepository):
     async def unmark_date(self, rule: RuleId, document: DocumentId, day: date) -> None:
         self._marks._remove_rows(
             [row for row in self._marks._all() if row.id == date_mark_row_id(rule, document, day)]
-        )
-
-    async def purge_date_marks(self, before: date) -> int:
-        return self._marks._remove_rows(
-            [row for row in self._marks._all() if not row.mark.pending and row.mark.day < before]
         )
 
     async def _store_version(self, version: RuleVersion) -> None:
