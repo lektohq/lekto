@@ -115,7 +115,8 @@ const EVERY_ACTION: ApiDefinition['actions'] = [
 	{ type: 'remove_tags', tag_ids: [ID(6)] },
 	{ type: 'set_field', field_id: ID(104), value: { amount: '12.50', currency: 'EUR' } },
 	{ type: 'set_field', field_id: ID(106), value: false },
-	{ type: 'force_review', reason: 'check the contract term' }
+	{ type: 'force_review', reason: 'check the contract term' },
+	{ type: 'notify', recipients: 'users', user_ids: [ID(20), ID(21)], title: 'Term', text: 'Soon' }
 ];
 
 function definition(conditions: ApiGroup, actions = EVERY_ACTION): ApiDefinition {
@@ -145,6 +146,53 @@ describe('the rule model', () => {
 	it('gives every condition and action back unchanged', () => {
 		const api = definition({ all: EVERY_CONDITION, not: false });
 		expect(toApi(fromApi(api))).toEqual(api);
+	});
+
+	it('gives a notification to the editors back unchanged', () => {
+		const api = definition({ all: [], not: false }, [
+			{ type: 'notify', recipients: 'editors', user_ids: [], title: 'Term', text: '' }
+		]);
+		expect(toApi(fromApi(api))).toEqual(api);
+	});
+
+	it('keeps the persons of a notification while the editors are chosen, and sends none then', () => {
+		const model = fromApi(
+			definition({ all: [], not: false }, [
+				{ type: 'notify', recipients: 'users', user_ids: [ID(20)], title: 'Term', text: '' }
+			])
+		);
+		const action = model.actions[0];
+		if (action.type !== 'notify') throw new Error('a notification');
+		action.recipients = 'editors';
+		expect(validate(model, FIELDS)[action.key]).toBeUndefined();
+		expect(toApi(model).actions[0]).toEqual({
+			type: 'notify',
+			recipients: 'editors',
+			user_ids: [],
+			title: 'Term',
+			text: ''
+		});
+		action.recipients = 'users';
+		expect(toApi(model).actions[0]).toMatchObject({ recipients: 'users', user_ids: [ID(20)] });
+	});
+
+	it('does not count the persons of a notification while the editors are chosen', () => {
+		const model = fromApi(
+			definition({ all: [], not: false }, [
+				{
+					type: 'notify',
+					recipients: 'users',
+					user_ids: Array.from({ length: 25 }, (_, i) => ID(i + 1)),
+					title: 'Term',
+					text: ''
+				}
+			])
+		);
+		const action = model.actions[0];
+		if (action.type !== 'notify') throw new Error('a notification');
+		expect(validate(model, FIELDS)[action.key]).toBeDefined();
+		action.recipients = 'editors';
+		expect(validate(model, FIELDS)[action.key]).toBeUndefined();
 	});
 
 	it('keeps repeated values of a list', () => {

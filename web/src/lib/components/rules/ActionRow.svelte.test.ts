@@ -7,7 +7,14 @@ import { fakeApi } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { newAction, newModel, type ActionNode, type SetFieldNode } from '#lib/rules/model.ts';
+import {
+	newAction,
+	newModel,
+	toApi,
+	validate,
+	type ActionNode,
+	type SetFieldNode
+} from '#lib/rules/model.ts';
 import { session } from '#lib/session.svelte.ts';
 import ActionRow from './ActionRow.svelte';
 import { quoted } from '#lib/i18n.ts';
@@ -250,6 +257,26 @@ describe('notifying', () => {
 		expect(screen.getByText(m.rule_notify_members_hint({ max: '20' }))).toBeTruthy();
 		await userEvent.setup().click(screen.getByRole('checkbox', { name: 'Max' }));
 		expect(action).toMatchObject({ recipients: 'users', user_ids: ['max'] });
+	});
+
+	it('sends no persons once the editors are chosen again, and has them back on the persons', async () => {
+		serve();
+		const action = $state(newAction('notify') as ActionNode);
+		render(ActionRow, { action, lookup: house, targets, onremove: vi.fn() });
+		const user = userEvent.setup();
+		await user.click(screen.getByRole('button', { name: m.rule_notify_users() }));
+		await user.click(screen.getByRole('checkbox', { name: 'Fremd (stranger)' }));
+		await user.click(screen.getByRole('button', { name: m.rule_notify_editors() }));
+		if (action.type === 'notify') action.title = 'Frist';
+		const model = { ...newModel(), name: 'Frist', actions: [action] };
+		expect(validate(model, [])[action.key]).toBeUndefined();
+		expect(toApi(model).actions[0]).toMatchObject({ recipients: 'editors', user_ids: [] });
+		await user.click(screen.getByRole('button', { name: m.rule_notify_users() }));
+		expect(screen.getByRole('checkbox', { name: 'Fremd (stranger)' })).toHaveProperty(
+			'checked',
+			true
+		);
+		expect(toApi(model).actions[0]).toMatchObject({ recipients: 'users', user_ids: ['stranger'] });
 	});
 
 	it('offers anyone active for a global rule', async () => {

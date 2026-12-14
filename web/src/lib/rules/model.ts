@@ -430,6 +430,7 @@ function actionToApi(node: ActionNode): WrittenAction {
 	delete action.key;
 	delete action.templated;
 	const plain = action as WrittenAction;
+	if (plain.type === 'notify' && plain.recipients !== 'users') return { ...plain, user_ids: [] };
 	if (plain.type === 'add_tags' || plain.type === 'remove_tags') {
 		return { ...plain, tag_ids: [...plain.tag_ids].sort() };
 	}
@@ -1077,9 +1078,11 @@ function checkAction(action: ActionNode, fields: readonly FieldInfo[]): Problem 
 				? null
 				: { code: 'timeout', params: { min: TIMEOUT.min / 60, max: TIMEOUT.max / 3600 } };
 		case 'notify':
-			if (action.recipients === 'users' && action.user_ids.length === 0) return { code: 'list' };
-			if (action.user_ids.length > LIMITS.notifyUsers)
-				return { code: 'list_long', params: { max: LIMITS.notifyUsers } };
+			if (action.recipients === 'users') {
+				if (action.user_ids.length === 0) return { code: 'list' };
+				if (action.user_ids.length > LIMITS.notifyUsers)
+					return { code: 'list_long', params: { max: LIMITS.notifyUsers } };
+			}
 			return checkText(action.title, LIMITS.text);
 		case 'condition':
 			return null;
