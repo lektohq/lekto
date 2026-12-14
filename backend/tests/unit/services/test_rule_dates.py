@@ -429,6 +429,61 @@ async def test_a_rule_notifies_the_editors_on_the_day(world: World) -> None:
     assert message.url == f"/ui/documents/{document.id}"
 
 
+async def test_a_date_set_after_the_run_to_the_day_of_the_run_sets_the_rule_off_the_next_run(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
+    document = await dated(r, owner, notice, date(2026, 10, 20))
+    await run_on(r, date(2026, 10, 7))
+    await r.documents.change_metadata(
+        Actor(owner.id), document.id, DocumentChanges(fields={notice.id: date(2026, 10, 7)})
+    )
+    assert await date_entries(r, document) == []
+
+    await run_on(r, date(2026, 10, 8))
+
+    assert [entry["dates"][0]["reached"] for entry in await date_entries(r, document)] == [  # type: ignore[index]
+        "2026-10-07"
+    ]
+
+
+async def test_a_rule_saved_before_the_run_does_not_reach_back_to_the_days_between_the_runs(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    await run_on(r, date(2026, 10, 7))
+    world.clock.set(datetime(2026, 10, 9, 6, tzinfo=BERLIN).astimezone(ZoneInfo("UTC")))
+    await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
+    between = await dated(r, owner, notice, date(2026, 10, 8))  # its day passed before it was saved
+    today = await dated(r, owner, notice, date(2026, 10, 9))
+
+    await run_on(r, date(2026, 10, 9))
+
+    assert [len(await date_entries(r, item)) for item in (between, today)] == [0, 1]
+
+
+async def test_a_rule_saved_after_midnight_counts_from_the_day_in_the_time_zone(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    # 00:30 on 7 October in Berlin is still 6 October in UTC.
+    world.clock.set(datetime(2026, 10, 7, 0, 30, tzinfo=BERLIN).astimezone(ZoneInfo("UTC")))
+    await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
+    yesterday = await dated(r, owner, notice, date(2026, 10, 6))
+    today = await dated(r, owner, notice, date(2026, 10, 7))
+
+    await run_on(r, date(2026, 10, 7))
+
+    assert [len(await date_entries(r, item)) for item in (yesterday, today)] == [0, 1]
+
+
 # --- dates that passed -----------------------------------------------------------------------
 
 
@@ -503,6 +558,23 @@ async def test_a_rule_applied_while_the_run_goes_does_not_run_there_again(
 
     assert len(await r.rule_entries(document, RULES_APPLY)) == 1  # the application ran
     assert await date_entries(r, document) == []  # the run did not run the rule there again
+
+
+async def test_the_dry_run_takes_the_day_in_the_time_zone_after_midnight(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    # 00:30 on 7 October in Berlin is still 6 October in UTC.
+    world.clock.set(datetime(2026, 10, 7, 0, 30, tzinfo=BERLIN).astimezone(ZoneInfo("UTC")))
+    rule = await global_by_date(r, before(notice, 0), SetTitle("Due {{ trigger.day }}"))
+    today = await dated(r, owner, notice, date(2026, 10, 7))
+    await dated(r, owner, notice, date(2026, 10, 8))
+
+    preview = await r.applications.preview(Actor(owner.id), rule.id)
+
+    assert [(item.document.id, item.reached) for item in preview.items] == [
+        (today.id, date(2026, 10, 7))
+    ]
 
 
 async def test_the_dry_run_leaves_out_the_documents_the_rule_ran_on_for_their_day(

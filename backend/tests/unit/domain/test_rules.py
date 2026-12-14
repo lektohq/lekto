@@ -3,6 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 import json
+from dataclasses import replace
 from datetime import timedelta
 from uuid import UUID
 
@@ -785,6 +786,29 @@ def test_enable_and_disable_make_no_version() -> None:
     rule.disable(later)
     assert rule.disabled_reason is None
     assert rule.current.number == 1
+
+
+def test_a_rule_by_date_waits_for_its_dates_from_its_date_or_its_switching_on() -> None:
+    first = dated(DateTrigger(base=DateBase.ADDED))
+    rule = Rule.create(scope=RuleScope.SPACE, space_id=SPACE, definition=first, by=OWNER, now=NOW)
+    assert rule.dates_since == NOW
+    hour, day, week = (NOW + timedelta(hours=1), NOW + timedelta(days=1), NOW + timedelta(days=7))
+
+    rule.change(replace(first, name="Renamed"), ADMIN, hour)
+    assert rule.dates_since == NOW  # the same date: it waits as before
+
+    rule.change(dated(DateTrigger(base=DateBase.DOCUMENT_DATE)), ADMIN, day)
+    assert rule.dates_since == day  # another date: its dates are other ones from now on
+
+    rule.enable(week)
+    assert rule.dates_since == day  # switching on one that is on changes nothing
+
+    rule.disable(week)
+    rule.enable(week + timedelta(hours=1))
+    assert rule.dates_since == week + timedelta(hours=1)
+
+    rule.change(definition(), ADMIN, week + timedelta(days=1))
+    assert rule.dates_since is None
 
 
 def test_delete_rule() -> None:
