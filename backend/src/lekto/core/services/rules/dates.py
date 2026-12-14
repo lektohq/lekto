@@ -10,9 +10,10 @@
   index by their base date (`DateTrigger.bases`), not by reading every document.
 - Once per rule, document and day reached (`DateMark`): a date changed to a later day is a new
   day and runs again; the marks before the window go with the cleanup.
-- Only documents done with processing; in the trash never. One still in processing (or waiting
+- Only documents the rule reaches (a space rule: those of its space, as the document is when
+  the rule runs) and done with processing; in the trash never. One still in processing (or waiting
   in the inbox) is marked pending; a later run takes it once it is done, as long as its date
-  still reaches that day.
+  still reaches that day and the rule still reaches it.
 - As change rules without a person, but on the state, not on a change: the day is what sets
   them off. Values a person decided stay (`Provenance.person`); nothing turns yellow; a rule
   that files the document into another space runs that space's rules (`after_arrival`). The
@@ -417,8 +418,10 @@ class DateRules:
     async def _still_due(
         self, uow: UnitOfWork, document: Document, items: Sequence[_Due]
     ) -> list[_Due]:
-        """Those of `items` whose base date the document still has, as it is now; a pending
-        mark whose day it no longer reaches is forgotten."""
+        """Those of `items` that are still due, as the document is now: its rule reaches it (a
+        space rule: it is in the rule's space) and it has the base date. A pending mark that is
+        not due any more, because the rule no longer reaches the document or its date no longer
+        reaches that day, is forgotten."""
         kept: list[_Due] = []
         for item in items:
             trigger = item.rule.definition.date
@@ -426,7 +429,12 @@ class DateRules:
             base = trigger.base_of(
                 document.document_date, document.fields, document.created_at, self._zone
             )
-            if base is not None and trigger.reached(base) == item.reached:
+            reached = (
+                None
+                if base is None or not item.rule.reaches(document.space_id)
+                else trigger.reached(base)
+            )
+            if base is not None and reached == item.reached:
                 kept.append(_Due(item.rule, base, item.reached, item.pending))
             elif item.pending:
                 await uow.rules.unmark_date(item.rule.id, document.id, item.reached)

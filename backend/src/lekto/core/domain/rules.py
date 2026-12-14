@@ -1131,6 +1131,11 @@ class Rule:
     def is_active(self) -> bool:
         return self.enabled and self.deleted_at is None
 
+    def reaches(self, space_id: SpaceId) -> bool:
+        """Whether the rule acts on documents of the space `space_id`: a global rule on every
+        space, a space rule on its own."""
+        return self.scope is RuleScope.GLOBAL or self.space_id == space_id
+
     def change(
         self,
         definition: RuleDefinition,

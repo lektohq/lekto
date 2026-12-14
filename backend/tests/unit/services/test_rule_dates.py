@@ -2,6 +2,7 @@
 
 Why it is built so: `.knowledge/plans/date-trigger.md`."""
 
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
@@ -14,6 +15,7 @@ from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DateReached, ReviewRequired
 from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.ids import DocumentId, FieldId
 from lekto.core.domain.inbox import Departure, InboxGroup, InboxTab
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import PERSON, RULES_APPLY, RULES_CHANGE, TRIGGER, Lane
@@ -29,7 +31,7 @@ from lekto.core.domain.rules import (
     Trigger,
 )
 from lekto.core.domain.users import User
-from lekto.core.services.rules.dates import DATES, DATES_JOB, DateRules
+from lekto.core.services.rules.dates import DATES, DATES_JOB, DateRules, _Due
 from tests import builders
 from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import (
@@ -40,6 +42,7 @@ from tests.unit.services.rules_support import (
     all_of,
     channel_api,
     definition,
+    files_into,
     incoming_pdf,
     rule_world,
 )
@@ -298,6 +301,74 @@ async def test_a_space_rule_runs_on_the_documents_of_its_space_only(world: World
     theirs = await dated(r, other, notice, date(2026, 10, 7))
     await run_on(r, date(2026, 10, 7))
     assert await tagged(r, mine, theirs) == [True, False]
+
+
+async def test_a_pending_mark_does_not_run_a_space_rule_outside_its_space(world: World) -> None:
+    r = await rule_world(world)
+    alice, bob = await world.user(), await world.user()
+    theirs = await world.personal_space(bob)
+    tag = await r.tag("alice-only")
+    # Alice's rules: on arrival her uploads are handed over to Bob; the day after they came in,
+    # her rule by date tags them.
+    await r.personal_rule(alice, files_into(theirs))
+    await r.personal_rule(
+        alice,
+        by_date(
+            "Mine",
+            DateTrigger(base=DateBase.ADDED, shift=Shift(1, Unit.DAYS)),
+            add_tags(tag.id),
+        ),
+    )
+    pipeline = r.pipeline()
+    received = await pipeline.receive(Actor(alice.id), incoming_pdf(), filename="a.pdf")
+    await run_on(r, date(2026, 10, 7))  # still in processing: a pending mark
+    await world.drain(pipeline)  # handed over into Bob's personal space
+    assert (await r.stored(received)).space_id == theirs.id
+
+    await run_on(r, date(2026, 10, 8))
+
+    assert await tagged(r, received) == [False]
+    async with world.uow() as uow:
+        rule_id = next(
+            rule.id
+            for rule in await uow.rules.list_for(spaces=None, include_global=True)
+            if rule.definition.date is not None
+        )
+        assert await uow.rules.date_marks(rule_id, [received.id]) == []  # forgotten
+
+
+async def test_a_document_moved_during_the_run_gets_no_rule_of_the_space_it_left(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    archive = await world.spaces.create(Actor(owner.id), "Archive")
+    rule = await r.personal_rule(
+        owner, by_date("Mine", before(notice, 0), add_tags((await r.tag("mine")).id))
+    )
+    document = await dated(r, owner, notice, date(2026, 10, 7))
+    original = DateRules._document
+
+    async def moved_meanwhile(
+        self: DateRules,
+        id: DocumentId,
+        items: Sequence[_Due],
+        definitions: Mapping[FieldId, FieldDefinition],
+        following: Sequence[Rule],
+    ) -> None:
+        # Found in the space of the rule, filed elsewhere before the run reaches it.
+        await r.documents.move(Actor(owner.id), id, archive.id)
+        await original(self, id, items, definitions, following)
+
+    monkeypatch.setattr(DateRules, "_document", moved_meanwhile)
+    await run_on(r, date(2026, 10, 7))
+
+    assert (await r.stored(document)).space_id == archive.id
+    assert await tagged(r, document) == [False]
+    assert await date_entries(r, document) == []
+    async with world.uow() as uow:
+        assert await uow.rules.date_marks(rule.id, [document.id]) == []
 
 
 async def test_the_end_of_a_period_and_the_conditions_on_the_day(world: World) -> None:
