@@ -410,3 +410,78 @@ async def test_a_rule_naming_a_user_who_left_is_saved_or_switched_on_without_the
     with pytest.raises(NotFoundError):
         await r.rules.change(Actor(r.admin.id), rule.id, naming(alice, bob))
     await r.rules.change(Actor(r.admin.id), rule.id, naming(alice), enabled=True)
+
+
+async def test_the_editors_of_a_space_are_notified_and_its_readers_are_not(world: World) -> None:
+    r = await rule_world(world)
+    acme = await r.contact("ACME")
+    john, erika = await world.user("john"), await world.user("erika")
+    space = await world.spaces.create(Actor(john.id), "Haushalt")
+    await world.spaces.set_member(Actor(john.id), space.id, erika.id, SpaceRole.READ)
+    await r.space_rule(
+        john, space.id, definition("Look", contact_is(acme.id), Notify("Look"), triggers=CHANGE)
+    )
+    service, sender = await listening(r, john, erika)
+    document = await r.arrive(john, space=space.id)
+
+    await changed(r, john, document, contact_id=acme.id)
+
+    before = len(sender.sent)
+    (message,) = await told(world, service, sender)
+    assert message.kind is PushKind.RULE
+    assert [device.user_id for device, _ in sender.sent[before:]] == [john.id]
+    [notice] = await told_in_log(r, document, Node.APPLY_RULES)
+    assert (notice["to"], notice["skipped"]) == ([str(john.id)], [])
+
+
+async def test_who_lost_the_space_before_the_notification_goes_gets_none(world: World) -> None:
+    r = await rule_world(world)
+    acme = await r.contact("ACME")
+    john, erika = await world.user("john"), await world.user("erika")
+    space = await world.spaces.create(Actor(john.id), "Haushalt")
+    await world.spaces.set_member(Actor(john.id), space.id, erika.id, SpaceRole.READ)
+    await r.global_rule(
+        definition(
+            "Look",
+            contact_is(acme.id),
+            Notify("Look", recipients=Recipients.USERS, user_ids=frozenset({erika.id})),
+            triggers=CHANGE,
+        )
+    )
+    service, sender = await listening(r, erika)
+    document = await r.arrive(john, space=space.id)
+    await changed(r, john, document, contact_id=acme.id)
+    [notice] = await told_in_log(r, document, Node.APPLY_RULES)
+    assert notice["to"] == [str(erika.id)]
+
+    await world.spaces.remove_member(Actor(john.id), space.id, erika.id)
+
+    assert await told(world, service, sender) == []
+
+
+async def test_a_space_s_rule_changed_or_switched_on_names_members_only(world: World) -> None:
+    r = await rule_world(world)
+    john, erika, stranger = await world.user("john"), await world.user("erika"), await world.user()
+    space = await world.spaces.create(Actor(john.id), "Haushalt")
+    await world.spaces.set_member(Actor(john.id), space.id, erika.id, SpaceRole.READ)
+
+    def naming(*users: User) -> RuleDefinition:
+        notify = Notify(
+            "Look", recipients=Recipients.USERS, user_ids=frozenset(user.id for user in users)
+        )
+        return definition("Tell", channel_api(), notify)
+
+    rule = await r.space_rule(john, space.id, naming(john, erika))
+    with pytest.raises(ValidationError) as changing:
+        await r.rules.change(Actor(john.id), rule.id, naming(john, stranger))
+    assert changing.value.reason == because(
+        ReasonCode.RULE_NOTIFIES_NON_MEMBER, space="Haushalt", user=stranger.username
+    )
+    await r.rules.set_enabled(Actor(john.id), rule.id, False)
+    await world.spaces.remove_member(Actor(john.id), space.id, erika.id)
+    with pytest.raises(ValidationError) as enabling:
+        await r.rules.set_enabled(Actor(john.id), rule.id, True)
+    assert enabling.value.reason == because(
+        ReasonCode.RULE_NOTIFIES_NON_MEMBER, space="Haushalt", user=erika.username
+    )
+    await r.rules.change(Actor(john.id), rule.id, naming(john), enabled=True)
