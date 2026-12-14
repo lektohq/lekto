@@ -190,6 +190,15 @@ describe('filing', () => {
 		);
 	});
 
+	it('leaves a deactivated member out of the chips', () => {
+		const members = [
+			{ user_id: JOHN, role: 'edit', username: 'john', active: true },
+			{ user_id: 'u-alice', role: 'edit', username: 'alice', active: true },
+			{ user_id: 'u-carol', role: 'edit', username: 'carol', active: false }
+		] as unknown as Member[];
+		expect(memberChips(members, john, true).map((chip) => chip.key)).toEqual([JOHN, 'u-alice']);
+	});
+
 	it('keeps two members of one display name apart', () => {
 		const twins = [
 			{ user_id: JOHN, role: 'edit', username: 'john', active: true },

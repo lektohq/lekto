@@ -306,15 +306,18 @@ export interface MemberChip {
 	text: string;
 }
 
-/** The members of the space as chips: the caller first ("Du · bearbeitest"), then the others
- * with their role; readers of a document that is not green yet see it once it is. */
+/** The members of the space who see the document, as chips: the caller first ("Du ·
+ * bearbeitest"), then the other active ones with their role; readers of a document that is not
+ * green yet see it once it is. */
 export function memberChips(
 	members: readonly Member[],
 	viewer: Viewer,
 	green: boolean
 ): MemberChip[] {
 	const own = members.find((member) => member.user_id === viewer.id);
-	const others = members.filter((member) => member.user_id !== viewer.id);
+	const others = members.filter(
+		(member) => member.user_id !== viewer.id && member.active !== false
+	);
 	return [
 		...(own
 			? [

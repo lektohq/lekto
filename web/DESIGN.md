@@ -2231,8 +2231,9 @@ deleted user keeps their name where the history names them, with "(gelöscht)" a
 user stands there only as the choice made before, with "(deaktiviert)" or "(gelöscht)" after the
 name (`userChoice`). A save the API refuses for a person chosen says so on the row: "deactivated"
 where the master data know them so, else "deleted or no longer visible".
-A text that says who sees a document ("visible to", newly visible, the dry run) names active
-members only; the list of a space's members stays whole.
+A text that says who sees a document ("visible to", newly visible, the dry run) and the chips
+under "Sichtbar für" of the filing name active members only; the list of a space's members stays
+whole.
 
 A decision a person made through an API token (a script, an assistant over MCP) names the token
 after them, as it was named then: "John über Token „Claude“", "Bestätigt von Dir über Token
