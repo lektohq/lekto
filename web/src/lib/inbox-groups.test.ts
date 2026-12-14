@@ -69,4 +69,22 @@ describe('the groups of the inbox', () => {
 		// As a yellow one's: with the rule that asked.
 		expect(waitsFor(green, LOOKUP)).toBe(reasonText(review.reason));
 	});
+
+	it('names the reviews of rules only under the group of reviews', () => {
+		const review = {
+			reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
+			rule_id: 'r1',
+			version: 3,
+			since: '2027-03-17T06:00:00Z'
+		};
+		const open = [
+			openNode('judge', 'contact', [
+				openCheck('contact', 'contact', 'nur ein Signal nennt „Muster Bank“')
+			])
+		];
+		const item = (group: Parameters<typeof groupTone>[0]) =>
+			inboxItem('review', { reviews: [review] }, { open, group });
+		expect(waitsFor(item('contact'), LOOKUP)).toBe('Nur ein Signal nennt „Muster Bank“');
+		expect(waitsFor(item('review'), LOOKUP)).toBe(reasonText(review.reason));
+	});
 });
