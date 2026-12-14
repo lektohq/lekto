@@ -29,18 +29,21 @@ from lekto.core.domain.lenses import Lens
 from lekto.core.domain.mail_traits import MailMarks, keyword_holds, texts_hold
 from lekto.core.domain.periods import Period
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.rule_conditions import FolderOf, field_holds, folder_holds
 from lekto.core.domain.rules import FOLDER_FIELDS, Condition, ConditionField, mail_trait
 from lekto.core.domain.users import User
 from lekto.core.ports.repository import (
     Check,
     DocumentFilter,
+    Expiry,
     InboxCriterion,
+    Resubmitted,
     Within,
     compares_text,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork
-from lekto.core.services._access import check_fact_filter, field_definitions
+from lekto.core.services._access import check_fact_filter, edited_spaces, field_definitions
 
 
 async def check_filter(
@@ -98,6 +101,9 @@ def lens_filter(lens: Lens, today: date) -> DocumentFilter:
         inbox=None
         if chosen.in_inbox is None
         else InboxCriterion(lens.owner_id, everyone=False, open=chosen.in_inbox),
+        hidden=chosen.hidden,
+        expired=chosen.expired,
+        resubmitted=chosen.resubmitted,
         conditions=chosen.conditions,
     )
 
@@ -171,7 +177,9 @@ async def prepared(
     """`filter` with its conditions ready to ask (`DocumentFilter.checks`), the lenses they
     name being `user`'s own. ValidationError for a lens that leads back to itself, for lenses
     nested more than `MAX_LENS_DEPTH` deep, a lens that searches for words, and for more than
-    `MAX_CONDITIONS` conditions together. A lens that is gone holds no document."""
+    `MAX_CONDITIONS` conditions together. A lens that is gone holds no document. Its states
+    too (`states`)."""
+    filter = await states(uow, user, filter, today)
     if filter.conditions is None:
         return filter
     preparing = _Preparing(
@@ -182,6 +190,26 @@ async def prepared(
         lenses={item.id: item for item in await uow.lenses.list_for_owner(user.id)},
     )
     return replace(filter, conditions=None, checks=await preparing.prepare(filter.conditions))
+
+
+async def states(
+    uow: UnitOfWork, user: User, filter: DocumentFilter, today: date
+) -> DocumentFilter:
+    """`filter` with `expired` and `resubmitted` as the adapters ask them: the retention date
+    on `today` or before (`Expiry`), and a resubmission only where `user` edits, an admin
+    everywhere (`Resubmitted`): its readers do not see it."""
+    if filter.expired is not None:
+        filter = replace(filter, expired=None, expiry=Expiry(today, filter.expired))
+    if filter.resubmitted is not None:
+        spaces = (
+            None
+            if user.may(TokenRight.ADMIN_DOCUMENTS_ALL)
+            else frozenset(await edited_spaces(uow, user.id))
+        )
+        filter = replace(
+            filter, resubmitted=None, resubmission=Resubmitted(filter.resubmitted, spaces)
+        )
+    return filter
 
 
 @dataclass(kw_only=True)
@@ -235,7 +263,7 @@ class _Preparing:
             return Within(filter=None, inside=condition.inside)
         if lens.query:
             raise ValidationError(because(ReasonCode.LENS_CONDITION_WORDS, name=lens.name))
-        filter = lens_filter(lens, self.today)
+        filter = await states(self.uow, self.user, lens_filter(lens, self.today), self.today)
         check_fact_filter(self.user, filter)
         if filter.conditions is not None:
             checks = await self.group(filter.conditions, (*path, lens.id))

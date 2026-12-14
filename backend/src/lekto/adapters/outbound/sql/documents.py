@@ -1058,6 +1058,18 @@ def _matching(filter: DocumentFilter, user: UserId | None) -> list[ColumnElement
     if filter.inbox is not None:
         in_inbox = _open_in_inbox(filter.inbox)
         criteria.append(in_inbox if filter.inbox.open else not_(in_inbox))
+    if filter.hidden is not None:
+        hidden = documents.c.hidden_at
+        criteria.append(hidden.is_not(None) if filter.hidden else hidden.is_(None))
+    if filter.expiry is not None:
+        until = documents.c.retain_until
+        expired = and_(until.is_not(None), until <= filter.expiry.day)
+        criteria.append(expired if filter.expiry.expired else not_(expired))
+    if filter.resubmission is not None:
+        seen = [documents.c.resubmission_on.is_not(None)]
+        if filter.resubmission.spaces is not None:
+            seen.append(documents.c.space_id.in_(sorted(filter.resubmission.spaces)))
+        criteria.append(and_(*seen) if filter.resubmission.set else not_(and_(*seen)))
     if filter.field is not None:
         fields = t.document_fields
         wanted = [fields.c.field_id == filter.field]

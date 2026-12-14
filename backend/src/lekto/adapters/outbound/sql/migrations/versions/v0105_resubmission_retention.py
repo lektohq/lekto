@@ -20,7 +20,7 @@ The downgrade refuses while a rule counts from the resubmission or the retention
 resubmission, hides, puts into the trash or has a condition on them: delete such rules first.
 It puts the documents a rule put into the trash there as deleted, forgets which events of the
 two dates went out, takes `document.hidden` and `document.unhidden` out of the webhooks and the
-outbox, and drops the columns with what they hold.
+outbox, the states out of the lenses' filters, and drops the columns with what they hold.
 """
 
 from collections.abc import Sequence
@@ -58,6 +58,7 @@ _NEW_BASES = {"resubmission", "retention"}
 _NEW_ACTIONS = {"set_resubmission", "hide", "trash"}
 _NEW_CONDITIONS = {"resubmission", "retention", "hidden"}
 _NEW_EVENTS = ("document.hidden", "document.unhidden")
+_LENS_KEYS = ("hidden", "expired", "resubmitted")
 
 _rules = sa.table("rules", sa.column("id", sa.Uuid()), sa.column("deleted_at", types.UtcDateTime()))
 _versions = sa.table(
@@ -71,6 +72,7 @@ _versions = sa.table(
 _webhooks = sa.table(
     "webhooks", sa.column("id", sa.Uuid()), sa.column("event_types", types.json_type())
 )
+_lenses = sa.table("lenses", sa.column("id", sa.Uuid()), sa.column("filter", types.json_type()))
 
 
 def upgrade() -> None:
@@ -106,6 +108,12 @@ def downgrade() -> None:
         if kept != list(kinds or []):
             connection.execute(
                 _webhooks.update().where(_webhooks.c.id == id).values(event_types=kept)
+            )
+    for id, filter in connection.execute(sa.select(_lenses.c.id, _lenses.c.filter)):
+        if filter and any(key in filter for key in _LENS_KEYS):
+            kept_filter = {key: value for key, value in filter.items() if key not in _LENS_KEYS}
+            connection.execute(
+                _lenses.update().where(_lenses.c.id == id).values(filter=kept_filter)
             )
     op.drop_column("tags", "retention")
     op.drop_column("document_types", "retention")

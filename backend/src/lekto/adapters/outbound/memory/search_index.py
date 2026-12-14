@@ -318,6 +318,8 @@ def _matches_filter(document: IndexDocument, criteria: DocumentFilter) -> bool:
             field_dates=dict(document.field_dates),
             document_date=document.document_date,
             facts=frozenset(document.facts),
+            hidden=document.hidden,
+            retain_until=document.retain_until,
         )
     )
 

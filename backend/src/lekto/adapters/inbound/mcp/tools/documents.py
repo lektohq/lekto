@@ -19,6 +19,7 @@ from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.mcp.tools.spaces import space_name
 from lekto.adapters.inbound.schemas import FieldJson, field_json
+from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.classification import CheckField, field_id_of
 from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.documents import (
@@ -165,6 +166,7 @@ class SearchItem(BaseModel):
     topic: str | None
     tags: list[str]
     document_date: date | None
+    hidden: bool | None  # only true
 
 
 class SearchOut(BaseModel):
@@ -269,7 +271,8 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         "documents_search",
         "Find documents by words and meaning, best first, with a snippet of the matching text. "
         "Filters by name: contact, document_type, tags (all of them), topics (one of them); a "
-        "tag or topic finds those below it too.",
+        "tag or topic finds those below it too; hidden: as in documents_list, left out by "
+        "default.",
         needs=TokenRight.DOCUMENTS_READ,
     )
     async def documents_search(
@@ -281,6 +284,7 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         document_type: str | None = None,
         tags: Annotated[list[str] | None, Field(max_length=MAX_FILTER_VALUES)] = None,
         topics: Annotated[list[str] | None, Field(max_length=MAX_FILTER_VALUES)] = None,
+        hidden: HiddenFilter = HiddenFilter.FALSE,
     ) -> str:
         user = principal_of(ctx).actor
         searching = context.require_search()
@@ -297,6 +301,7 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
                 ),
                 tags=tuple(frozenset({names.find_tag(tag)}) for tag in tags or ()),
                 topics=frozenset(names.find_topic(topic) for topic in topics) if topics else None,
+                hidden=hidden.hidden,
             ),
             offset=offset,
             limit=limit,
@@ -316,6 +321,7 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
                         topic=names.topic(item.document.topic_id),
                         tags=names.tag_names(item.document.tag_ids),
                         document_date=item.document.document_date,
+                        hidden=item.document.hidden is not None or None,
                     )
                     for item in page.items
                 ],

@@ -17,7 +17,7 @@ from lekto.core.domain.appearance import ContactLogo, FailedLogoFetch, LogoSourc
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.classifier import ClassifierModel
 from lekto.core.domain.configuration import ConfigurationView, Setting, SettingValue
-from lekto.core.domain.date_trigger import DateRun
+from lekto.core.domain.date_trigger import DateBase, DateRun, DateTrigger
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactCriterion,
@@ -37,6 +37,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url
 from lekto.core.domain.filters import Without
 from lekto.core.domain.folder_intake import FolderOrigin
+from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.identity import LoginMethod, Session
 from lekto.core.domain.ids import (
@@ -49,6 +50,7 @@ from lekto.core.domain.ids import (
     IntakeFolderId,
     MailboxId,
     MailRecordId,
+    RuleId,
     SpaceId,
     TagId,
     UserId,
@@ -75,6 +77,9 @@ from lekto.core.domain.progress import ProgressStatus
 from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.releases import Release, UpdateCheck
+from lekto.core.domain.resubmission import Resubmission
+from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
+from lekto.core.domain.retention_periods import RetentionPeriod
 from lekto.core.domain.rules import (
     AddTags,
     Condition,
@@ -98,7 +103,9 @@ from lekto.core.ports.repository import (
     DocumentFilter,
     DocumentOrder,
     DocumentPosition,
+    Expiry,
     FacetBy,
+    Resubmitted,
     SortKey,
     TagSets,
     TrashPosition,
@@ -1990,6 +1997,80 @@ class UnitOfWorkContract:
                 for item in (full, no_date, no_type, bare)
             )
             assert len(await uow.documents.ages(DocumentFilter(), limit=2)) == 2
+
+    async def test_a_document_keeps_its_resubmission_retention_and_hidden_state(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """The resubmission, the retention date and the state hidden are stored, and documents
+        filter by them; types and tags keep their retention periods."""
+        owner, home = await owner_with_space(uow_factory)
+        kind = DocumentType.create(name="Rechnung", now=NOW)
+        kind.set_retention(RetentionPeriod(DateTrigger(base=DateBase.DOCUMENT_DATE)))
+        tag = Tag.create(name="Steuer", now=NOW)
+        tag.set_retention(RetentionPeriod.never())
+        due, ahead, kept, hidden, bare = (builders.processed(owner, home) for _ in range(5))
+        due.resubmit(
+            Resubmission(day=date(2026, 3, 1), note="Frist prüfen", at=NOW, by=owner.id), NOW
+        )
+        due.keep(
+            Retention(
+                until=date(2026, 3, 15), origin=RetentionOrigin.DOCUMENT_TYPE, source_id=kind.id
+            ),
+            NOW,
+        )
+        ahead.keep(
+            Retention(until=date(2036, 12, 31), origin=RetentionOrigin.TAG, source_id=tag.id), NOW
+        )
+        kept.set_retention(
+            Retention(until=KEPT_FOR_GOOD, origin=RetentionOrigin.MANUAL, by=owner.id, at=NOW),
+            NOW,
+        )
+        rule = RuleId(UUID(int=7))
+        hidden.hide(Hidden(at=NOW, rule_id=rule, rule_version=2))
+        async with uow_factory() as uow:
+            await uow.document_types.add(kind)
+            await uow.tags.add(tag)
+            for document in (due, ahead, kept, hidden, bare):
+                await uow.documents.add(document)
+            await uow.commit()
+
+        async def found(filter: DocumentFilter) -> set[DocumentId]:
+            async with uow_factory() as uow:
+                return {item.id for item in await uow.documents.query(filter, limit=9)}
+
+        async with uow_factory() as uow:
+            assert (await uow.document_types.get(kind.id)).retention == kind.retention
+            assert (await uow.tags.get(tag.id)).retention == RetentionPeriod.never()
+            stored = await uow.documents.get(due.id)
+            assert stored.resubmission == due.resubmission
+            assert stored.retention == due.retention
+            assert (await uow.documents.get(kept.id)).retention == kept.retention
+            assert (await uow.documents.get(hidden.id)).hidden == Hidden(
+                at=NOW, rule_id=rule, rule_version=2
+            )
+            assert (await uow.documents.get(bare.id)).hidden is None
+        everyone = {due.id, ahead.id, kept.id, hidden.id, bare.id}
+        assert await found(DocumentFilter(hidden=True)) == {hidden.id}
+        assert await found(DocumentFilter(hidden=False)) == everyone - {hidden.id}
+        assert await found(DocumentFilter()) == everyone
+        # Expired on the day itself; kept for good never.
+        today = date(2026, 3, 15)
+        assert await found(DocumentFilter(expiry=Expiry(today, expired=True))) == {due.id}
+        assert await found(DocumentFilter(expiry=Expiry(today, expired=False))) == everyone - {
+            due.id
+        }
+        assert await found(DocumentFilter(expiry=Expiry(date(2026, 3, 14), True))) == set()
+        # A resubmission counts only in the spaces the caller edits.
+        assert await found(DocumentFilter(resubmission=Resubmitted(True))) == {due.id}
+        mine = frozenset({home.id})
+        assert await found(DocumentFilter(resubmission=Resubmitted(True, mine))) == {due.id}
+        assert await found(DocumentFilter(resubmission=Resubmitted(True, frozenset()))) == set()
+        assert await found(DocumentFilter(resubmission=Resubmitted(False, mine))) == everyone - {
+            due.id
+        }
+        assert await found(DocumentFilter(resubmission=Resubmitted(False, frozenset()))) == everyone
+        async with uow_factory() as uow:
+            assert await uow.documents.count(DocumentFilter(hidden=False), None) == 4
 
     async def test_decided_spaces(self, uow_factory: UnitOfWorkFactory) -> None:
         """When a person decided a document's space is kept; such documents are labelled (the

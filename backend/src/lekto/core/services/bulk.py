@@ -82,9 +82,11 @@ class Selection:
     in_inbox: bool | None = None
 
     def __post_init__(self) -> None:
-        """Ids or a filter and words, not both."""
+        """Ids or a filter and words, not both; whether the filter takes the hidden documents
+        does not count (named by id, a hidden one is taken)."""
+        named = replace(self.filter, hidden=None)
         if self.ids is not None and (
-            self.text is not None or self.filter != DocumentFilter() or self.in_inbox is not None
+            self.text is not None or named != DocumentFilter() or self.in_inbox is not None
         ):
             raise ValidationError(because(ReasonCode.BULK_IDS_AND_FILTER))
 

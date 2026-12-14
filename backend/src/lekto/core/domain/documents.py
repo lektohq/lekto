@@ -825,11 +825,13 @@ class Document:
             self._touch(now)
 
     def hide(self, hidden: Hidden) -> None:
-        """Hide it (`domain.hiding`); nothing changes if it is hidden already. Permissions are
-        the caller's. InvalidTransitionError in the trash."""
+        """Hide it (`domain.hiding`); nothing changes if it is hidden already. It is new for no
+        one then (out of the inbox's new; under review it stays). Permissions are the caller's.
+        InvalidTransitionError in the trash."""
         self.require_in_use()
         if self.hidden is None:
             self.hidden = hidden
+            self.new_at = None
             self._record(
                 DocumentHidden(
                     document_id=self.id, occurred_at=hidden.at, by_rule=hidden.rule_id is not None
@@ -951,9 +953,10 @@ class Document:
         )
 
     def _becomes_new(self) -> bool:
-        """Whether the run that just ended green makes the document new (`Processing`)."""
+        """Whether the run that just ended green makes the document new (`Processing`); a
+        hidden one never is."""
         processing = self.processing
-        if processing.decided:
+        if processing.decided or self.hidden is not None:
             return False
         return processing.baseline == NOT_GREEN or processing.baseline != metadata_digest(self)
 
@@ -1043,7 +1046,10 @@ class Document:
 
     def mark_new(self, now: datetime) -> None:
         """It became new for the inbox outside processing: moved into a space whose editors
-        could not read it before (who could keeps their seen, `services.inbox.arrived`)."""
+        could not read it before (who could keeps their seen, `services.inbox.arrived`); a
+        hidden one does not."""
+        if self.hidden is not None:
+            return
         self.new_at = require_utc(now, "new_at")
         self._touch(now)
 

@@ -28,7 +28,7 @@ from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, FieldId
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.search import LAYOUT, EmbeddingStamp, Segment, Visibility
-from lekto.core.ports.repository import DocumentFilter
+from lekto.core.ports.repository import DocumentFilter, Expiry
 from lekto.core.ports.search_index import MAX_CHECKED, SearchQuery, TextMatch
 from tests.builders import DEFAULT_SETTINGS, NOW, index_document, search_query
 
@@ -795,6 +795,32 @@ def test_the_filter_of_a_search_over_everything() -> None:
         "x", everything, filter=DocumentFilter(contacts=frozenset({ContactId(uid(3))}))
     )
     assert filter_expression(query.visibility, query.filter) == f'contact_id IN ["{uid(3)}"]'
+
+
+def test_the_filter_by_the_states_counts_a_missing_value_as_not_hidden_and_undated() -> None:
+    everything = Visibility(frozenset(), everything=True)
+    day = date(2026, 3, 15)  # 1773532800
+    shown = DocumentFilter(hidden=False, expiry=Expiry(day, expired=False))
+    assert filter_expression(everything, shown) == (
+        "NOT hidden = true AND NOT retain_until <= 1773532800"
+    )
+    only = DocumentFilter(hidden=True, expiry=Expiry(day, expired=True))
+    assert filter_expression(everything, only) == "hidden = true AND retain_until <= 1773532800"
+
+
+async def test_a_document_is_sent_with_its_states() -> None:
+    sim = SimulatedMeilisearch()
+    sim.settings = wanted_settings(sim, dimensions=2)
+    kept = index_document(hidden=True, retain_until=date(2026, 3, 15))
+    plain = index_document()
+    await sim.index(dimensions=2).upsert([kept, plain])
+    (write,) = sim.calls("PUT", "/documents")
+    first, second = sim.body(write)
+    assert (first["hidden"], first["retain_until"]) == (True, 1773532800)
+    assert (second["hidden"], second["retain_until"]) == (False, None)
+    assert {"hidden", "retain_until"} <= set(
+        wanted_settings(sim, dimensions=2)["filterableAttributes"]
+    )
 
 
 def test_the_filter_by_a_fields_value() -> None:
