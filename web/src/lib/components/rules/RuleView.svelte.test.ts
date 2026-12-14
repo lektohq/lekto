@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import type { ReadDefinition } from '#lib/rules/model.ts';
+import { describeDate } from '#lib/rules/describe.ts';
+import { dateFromApi, type ReadDefinition } from '#lib/rules/model.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import RuleView from './RuleView.svelte';
 
@@ -52,5 +53,15 @@ describe('a version of a rule', () => {
 		const conditions = { all: [{ ...channel, case_sensitive: false }], not: false };
 		render(RuleView, { definition: version(conditions), lookup });
 		expect(screen.queryByText(m.rule_conditions_dropped())).toBeNull();
+	});
+
+	it('says when a rule by date runs, by its date and not only by its trigger', () => {
+		const date = { base: 'added' as const, shift: { count: 3, unit: 'days' as const } };
+		render(RuleView, {
+			definition: { ...version({ all: [], not: false }), triggers: ['date'], date },
+			lookup
+		});
+		expect(screen.getByText(describeDate(dateFromApi(date), lookup))).toBeTruthy();
+		expect(screen.queryByText(m.rule_trigger_date())).toBeNull();
 	});
 });
