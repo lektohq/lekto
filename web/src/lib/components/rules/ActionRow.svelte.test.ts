@@ -11,6 +11,7 @@ import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	dateToApi,
+	LIMITS,
 	newAction,
 	newModel,
 	toApi,
@@ -457,6 +458,30 @@ describe('notifying', () => {
 			const marked = await refused({ recipients: 'users', user_ids: [ERASED] } as never, ERASED);
 			expect(marked.persons).toBe(true);
 			expect(marked.title).not.toBe('true');
+		});
+
+		it('marks the persons, not the title, for more of them than a rule notifies', async () => {
+			serve();
+			const model = $state(newModel());
+			model.name = 'Frist';
+			const user_ids = Array.from({ length: LIMITS.notifyUsers + 1 }, (_, i) => `person-${i}`);
+			model.actions = [
+				{ ...newAction('notify'), title: 'Frist', recipients: 'users', user_ids } as ActionNode
+			];
+			render(ActionRow, {
+				action: model.actions[0],
+				lookup: people,
+				targets,
+				spaceId: 'house',
+				model,
+				error: m.rule_error_list_long({ max: LIMITS.notifyUsers }),
+				onremove: vi.fn()
+			});
+			const title = await screen.findByLabelText(m.rule_notify_title());
+			expect(title.getAttribute('aria-invalid')).not.toBe('true');
+			expect(screen.getByRole('group', { name: m.rule_notify_users() }).className).toContain(
+				'border-destructive'
+			);
 		});
 
 		it('marks the persons for one no list of the editor knows', async () => {
