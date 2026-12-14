@@ -166,6 +166,9 @@ export const NO_LENS_FILTER: Lens['filter'] = {
 	not_space_ids: [],
 	without: [],
 	in_inbox: null,
+	hidden: 'false',
+	expired: null,
+	resubmission: null,
 	conditions: null,
 	conditions_ref: null
 };

@@ -73,6 +73,11 @@ lack a kind too.
   lens keeps it too, as a condition of another lens as well. A green document a rule asked a
   review of counts as open until a person confirms it; its `reviews` name each rule and since
   when, for the editors of its space.
+- `hidden` leaves the hidden documents out (`false`, the default), keeps only them (`true`) or
+  takes both (`any`); the list, its count, sums and facets, the search, the stream, a lens and an
+  action on many take it, the IDs of an action on many ignore it. `expired` keeps the documents
+  whose retention date is today or earlier (`true`) or the others (`false`); `resubmission`
+  those with a resubmission in a space you edit (`true`) or the others (`false`).
 
 ## Uploads
 
@@ -94,8 +99,9 @@ background.
 
 `GET /api/v1/events` is a stream of server-sent events about the documents the caller may read,
 as they happen: a document came in, a step of its processing ran, its lane changed, it was filed,
-changed or deleted. Of a green document a rule put up for review, `document.review_required` and
-`document.confirmed` reach only who may edit it. `?document_id=` follows one document. The
+changed, hidden, shown again or deleted. Of a green document a rule put up for review,
+`document.review_required` and `document.confirmed` reach only who may edit it, and so does
+`document.date_reached` of a resubmission. `?document_id=` follows one document. The
 events are thin: fetch the document for its state. There is no replay: after reconnecting, fetch
 the current state. The stream starts with the comment `: ready`; every event after it arrives,
 and one from a moment before may still follow. A stream whose token is revoked or whose session

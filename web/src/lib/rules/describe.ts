@@ -29,7 +29,13 @@ import type {
 	Trigger,
 	Unit
 } from '#lib/rules/model.ts';
-import { isTagField, isTemplated, PATH_FIELDS, type Source } from '#lib/rules/model.ts';
+import {
+	dateFromApi,
+	isTagField,
+	isTemplated,
+	PATH_FIELDS,
+	type Source
+} from '#lib/rules/model.ts';
 import { session } from '#lib/session.svelte.ts';
 import { pathLabel } from '#lib/tags.ts';
 import {
@@ -50,6 +56,9 @@ const CONDITION_FIELDS: Record<Exclude<ConditionField, 'field'>, () => string> =
 	channel: m.rule_field_channel,
 	text: m.rule_field_text,
 	document_date: m.field_date,
+	resubmission: m.rule_field_resubmission,
+	retention: m.rule_field_retention,
+	hidden: m.rule_field_hidden,
 	step: m.rule_field_step,
 	fact: m.rule_field_fact,
 	relation: m.rule_field_relation,
@@ -169,6 +178,9 @@ export function dateBaseLabel(
 ): string {
 	if (date.base === 'document_date') return m.rule_date_base_document_date();
 	if (date.base === 'added') return m.rule_date_base_added();
+	if (date.base === 'resubmission') return m.rule_date_base_resubmission();
+	if (date.base === 'retention') return m.rule_date_base_retention();
+	if (date.base === 'run_day') return m.rule_date_base_run_day();
 	const field = fieldOf(date.fieldId, lookup)?.name ?? m.rule_unknown();
 	if (date.bound === 'start') return m.rule_date_base_start({ field });
 	if (date.bound === 'end') return m.rule_date_base_end({ field });
@@ -222,6 +234,9 @@ export const ACTION_LABELS: Record<ActionType, () => string> = {
 	send_webhook: m.rule_action_send_webhook,
 	ask_webhook: m.rule_action_ask_webhook,
 	notify: m.rule_action_notify,
+	set_resubmission: m.rule_action_set_resubmission,
+	hide: m.rule_action_hide,
+	trash: m.rule_action_trash,
 	condition: m.rule_action_condition
 };
 
@@ -480,6 +495,14 @@ export function describeAction(action: ActionNode | ApiAction, lookup: Lookup | 
 		}
 		case 'notify':
 			return `${label} ${recipientsOf(action, lookup)}: ${m.rule_quoted({ text: action.title })}`;
+		case 'set_resubmission': {
+			const when = describeDate(dateFromApi(action.date), lookup);
+			return action.note
+				? `${label}: ${when}, ${m.rule_quoted({ text: action.note })}`
+				: `${label}: ${when}`;
+		}
+		case 'hide':
+		case 'trash':
 		case 'condition':
 			return label;
 	}

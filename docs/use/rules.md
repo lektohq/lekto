@@ -46,8 +46,9 @@ rules. Deleting a space deletes its rules.
   **Rules that run**.
 - **When a date is reached**: once a day at `LEKTO_RULE_DATE_TIME` (07:00) in the time zone of
   `TZ` ([Configuration](../reference/configuration.md)), on the documents whose date reaches the
-  rule's day. The date is the document date, the day the document was added, a date field, or the
-  start or end of a period field; the day is that date, or a number of days, weeks, months or
+  rule's day. The date is the document date, the day the document was added, the document's
+  resubmission or retention date, a date field, or the start or end of a period field; the day is
+  that date, or a number of days, weeks, months or
   years before or after it, and if wanted the end of that day's month, quarter or year: "14 days
   before *Cancellable by*". A rule acts once per document and day; a date changed to another day
   sets it off again. It counts from the day it was saved with its date or switched on: dates that
@@ -80,6 +81,8 @@ Conditions stand in groups: **All of these apply** or **At least one applies**, 
 | **Channel** | **is**, **is one of**: **Web**, **API**, **Migration**, **E-mail**, **Folder** |
 | **Text** | **contains**, **matches the pattern** (a regular expression; **Match case**) |
 | **Document date** | **is on**, **is after**, **is before**, **is set**, **is not set** |
+| **Resubmission**, **Retain until** | as the document date; kept for good **is set** and **is after** every date, never **is before** one |
+| **Hidden** | **is**: yes or no |
 | **Field** | by its type: text and link as the text, numbers, amounts and dates by their size, yes/no and choices by their value, a period **overlaps**, **starts after**, **ends before**; every field **is set**, **is not set** |
 | **Fact** | a fact of a kind: **is set**, **is not set**, **is**, **is one of**, **matches the pattern**; a fact a person rejected does not count |
 | **Relation** | **to a document**, **to none**, **to type**, **to one of the types**: the relations that are set, not the suggestions |
@@ -105,6 +108,9 @@ Rules read the first `LEKTO_RULE_MAX_TEXT` characters of the text.
 | **Send webhook** | `send_webhook` | tells a webhook about the document ([Webhooks](../connect/webhooks.md#rules-that-send)) |
 | **Notify** | `notify` | notifies the editors of the document's space, or chosen persons, on their devices with a **Title** and a **Text** ([Notifications](#notifications)) |
 | **Ask a webhook** | `ask_webhook` | gives a webhook a task and waits for its answer ([Tasks](../connect/tasks.md#rules-that-ask)) |
+| **Set resubmission** | `set_resubmission` | sets the day the document's editors look at it again, counted from a date of the document or from the day the rule runs, with a note from a template; a day before today becomes today, and a resubmission a person set stays |
+| **Hide** | `hide` | hides the document; on arrival once it is filed: a green one at once, a yellow one after it was confirmed, a red one never |
+| **Move to trash** | `trash` | lays the document in the [trash](trash.md) with the reason **Rule**, after the rule's other steps; no step comes after it, and on arrival it waits until the document is filed, as **Hide** |
 | **Condition** | `condition` | ends the rule here unless its conditions hold |
 
 **File into space** files only where whoever saved the rule last may file, an editor of the

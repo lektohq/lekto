@@ -718,6 +718,26 @@ export interface paths {
 		patch: operations['change_document_type_api_v1_document_types__id__patch'];
 		trace?: never;
 	};
+	'/api/v1/document-types/{id}/retention-outlook': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * What a retention period of a document type would mean
+		 * @description Admins only. What a retention period, not yet saved, would mean today: how many documents in use it holds for, and how many of those done it would leave expired at once. A period sets off no rule by itself; a rule by the date `retention` finds those on its dry run. A base field that holds no date is 422.
+		 */
+		post: operations['document_type_retention_outlook_api_v1_document_types__id__retention_outlook_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/document-types/{id}/fields': {
 		parameters: {
 			query?: never;
@@ -785,6 +805,26 @@ export interface paths {
 		 * @description Admins only. Name, parent (of the same scope, not below the tag itself; at most five levels), assignment, whether documents show it, icon and colour; `closed` closes a document tag or opens it again. The scope stays. A new name or parent brings the search index of the documents concerned up to date. After a new parent, a job leaves documents (for a group: contacts or document types) that carry the tag and one now above it only the one below; a topic needs none.
 		 */
 		patch: operations['change_tag_api_v1_tags__id__patch'];
+		trace?: never;
+	};
+	'/api/v1/tags/{id}/retention-outlook': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * What a retention period of a tag would mean
+		 * @description Admins only. What a retention period, not yet saved, would mean today: how many documents in use it holds for, and how many of those done it would leave expired at once. A period sets off no rule by itself; a rule by the date `retention` finds those on its dry run. A base field that holds no date is 422. Only a document tag or a type group (422 otherwise).
+		 */
+		post: operations['tag_retention_outlook_api_v1_tags__id__retention_outlook_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/api/v1/fields': {
@@ -1660,6 +1700,106 @@ export interface paths {
 		 */
 		post: operations['train_api_v1_classifier_train_post'];
 		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/documents/{id}/resubmission': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * A document's resubmission
+		 * @description Editors of the document's space and admins. The day its editors want to look at it again, and the rules it sets off: without one the resubmission only stands at the document. Readers see none (403).
+		 */
+		get: operations['get_resubmission_api_v1_documents__id__resubmission_get'];
+		/**
+		 * Set a document's resubmission
+		 * @description Editors of the document's space and admins. Replaces the one it has. A day before today (in the time zone of `TZ`): 422 `resubmission_in_past`; today sets off a rule by the date `resubmission` with its next run. Confirming the document (`POST /documents/{id}/confirm`) ends a due one; a later one stays. A document in the trash: 409 `in_trash`.
+		 */
+		put: operations['set_resubmission_api_v1_documents__id__resubmission_put'];
+		post?: never;
+		/**
+		 * Remove a document's resubmission
+		 * @description Editors of the document's space and admins. Nothing changes for one without. A document in the trash: 409 `in_trash`.
+		 */
+		delete: operations['remove_resubmission_api_v1_documents__id__resubmission_delete'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/documents/{id}/resubmission/later': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Look at a document again later
+		 * @description Editors of the document's space and admins. "Later" in the inbox: the due resubmission (today or before) moves to `day`; the reviews the rules by the date `resubmission` asked for end, those of other rules stay; nothing is confirmed. Without a due resubmission: 409 `resubmission_not_due`; a day before today: 422 `resubmission_in_past`. A document in the trash: 409 `in_trash`.
+		 */
+		post: operations['later_api_v1_documents__id__resubmission_later_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/documents/{id}/retention': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * A document's retention date and where it comes from
+		 * @description Whoever reads the document: the day it is kept until, and every period of its type, type groups and tags that holds for it with the day it gives; the latest wins, for good above all, a day a person set over every period. Only a done document (green, out of processing) gets the day of its periods.
+		 */
+		get: operations['get_retention_api_v1_documents__id__retention_get'];
+		/**
+		 * Set a document's retention date by hand
+		 * @description Editors of the document's space and admins. Kept until `until`, or for good (`never`): it holds over every period, an earlier day too, until it is reset (`DELETE`). A day already past sets off no rule by itself; a rule by the date `retention` finds it on its dry run. A document in the trash: 409 `in_trash`.
+		 */
+		put: operations['set_retention_api_v1_documents__id__retention_put'];
+		post?: never;
+		/**
+		 * Reset a document's retention date
+		 * @description Editors of the document's space and admins. Lets go of the day set by hand: the document has the one of its periods again (none while it is not done). A document in the trash: 409 `in_trash`.
+		 */
+		delete: operations['reset_retention_api_v1_documents__id__retention_delete'];
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/documents/{id}/hidden': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/**
+		 * Hide a document
+		 * @description Editors of the document's space and admins. It leaves the lists, searches, counts, lenses, the stream, the expected documents and the inbox's new ones unless a filter asks for it (`hidden`); it is read, changed and run by rules as before. Nothing changes for one hidden already. A document in the trash: 409 `in_trash`.
+		 */
+		put: operations['hide_api_v1_documents__id__hidden_put'];
+		post?: never;
+		/**
+		 * Show a hidden document again
+		 * @description Editors of the document's space and admins. Nothing changes for one shown. A document in the trash: 409 `in_trash`.
+		 */
+		delete: operations['unhide_api_v1_documents__id__hidden_delete'];
 		options?: never;
 		head?: never;
 		patch?: never;
@@ -2610,7 +2750,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.hidden`, `document.unhidden`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review, and `document.date_reached` of the date `resubmission`, reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -4484,6 +4624,16 @@ export interface components {
 						| components['schemas']['PeriodValue']
 				  )
 				| null;
+			/**
+			 * Day
+			 * @description `resubmit`: the day, today or later (422 `resubmission_in_past`); it replaces the resubmission a document has. `hide` and `unhide` take nothing.
+			 */
+			day?: string | null;
+			/**
+			 * Note
+			 * @description `resubmit`: the note; none: no note.
+			 */
+			note?: string | null;
 		};
 		/**
 		 * BulkKind
@@ -4500,7 +4650,10 @@ export interface components {
 			| 'reprocess'
 			| 'delete'
 			| 'restore'
-			| 'purge';
+			| 'purge'
+			| 'resubmit'
+			| 'hide'
+			| 'unhide';
 		/** BulkOperationOut */
 		BulkOperationOut: {
 			/**
@@ -4912,7 +5065,10 @@ export interface components {
 			| 'mail_flag'
 			| 'folder'
 			| 'folder_subfolder'
-			| 'folder_filename';
+			| 'folder_filename'
+			| 'resubmission'
+			| 'retention'
+			| 'hidden';
 		/**
 		 * ConditionSchema
 		 * @description `field` `op` `value`. Operators by field: contact, document_type: `is`, `in`, `present`,
@@ -4921,8 +5077,10 @@ export interface components {
 		 *     the document's contact),
 		 *     document_type_group (those of its type): `contains` (this one), `in` (one of), `present`
 		 *     (any), `missing` (none), where a tag or group matches the ones below it too; channel:
-		 *     `is`, `in`; text: `contains`, `matches` (regular expression); document_date and
-		 *     number, amount, date fields: `is`, `gt`, `lt`, `present`, `missing`; text and link
+		 *     `is`, `in`; text: `contains`, `matches` (regular expression); document_date,
+		 *     resubmission, retention (kept for good is `present` and after every date, never before
+		 *     one) and number, amount, date fields: `is`, `gt`, `lt`, `present`, `missing`; hidden:
+		 *     `is` true or false; text and link
 		 *     fields: `is`, `in`, `contains`, `matches`, `present`, `missing`; choice: `is`, `in`,
 		 *     `present`, `missing`; boolean: `is`, `present`, `missing`; period fields: `is`,
 		 *     `overlaps` (shares a day with the given period), `gt` (starts after the date), `lt` (ends
@@ -5399,7 +5557,7 @@ export interface components {
 		 * @description The date of the document a rule with the trigger `date` counts from.
 		 * @enum {string}
 		 */
-		DateBase: 'document_date' | 'added' | 'field';
+		DateBase: 'document_date' | 'added' | 'field' | 'resubmission' | 'retention' | 'run_day';
 		/** DateShiftSchema */
 		DateShiftSchema: {
 			/**
@@ -5426,7 +5584,7 @@ export interface components {
 		 *     }
 		 */
 		DateTriggerSchema: {
-			/** @description `document_date`; `added`: the day it came in, in the time zone of `TZ`; `field`: a date field (`field_id`), or the start or end of a period field (`bound`). */
+			/** @description `document_date`; `added`: the day it came in, in the time zone of `TZ`; `field`: a date field (`field_id`), or the start or end of a period field (`bound`); `resubmission` and `retention`: the document's resubmission and retention date (the trigger of a rule, the step `set_resubmission`); `run_day`: the day the rule runs (only the step `set_resubmission`). A retention period counts from the first three. */
 			base: components['schemas']['DateBase'];
 			/**
 			 * Field Id
@@ -5738,6 +5896,12 @@ export interface components {
 			 * @default []
 			 */
 			reviews: components['schemas']['RuleReviewOut'][];
+			/** @description For editors: the day they want to look at it again (`PUT /documents/{id}/resubmission`); null without one, and always for readers. */
+			resubmission?: components['schemas']['ResubmissionOut'] | null;
+			/** @description The day it is kept until, from the periods of its type, type groups and tags or set by a person (`GET /documents/{id}/retention`); null without one. A rule by the date `retention` says what happens then. */
+			retention?: components['schemas']['RetentionOut'] | null;
+			/** @description Since when it is hidden (`PUT /documents/{id}/hidden`); null while it is shown. */
+			hidden?: components['schemas']['HiddenOut'] | null;
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
 			trash?: components['schemas']['TrashOut'] | null;
 			/**
@@ -5901,6 +6065,12 @@ export interface components {
 			 * @default []
 			 */
 			reviews: components['schemas']['RuleReviewOut'][];
+			/** @description For editors: the day they want to look at it again (`PUT /documents/{id}/resubmission`); null without one, and always for readers. */
+			resubmission?: components['schemas']['ResubmissionOut'] | null;
+			/** @description The day it is kept until, from the periods of its type, type groups and tags or set by a person (`GET /documents/{id}/retention`); null without one. A rule by the date `retention` says what happens then. */
+			retention?: components['schemas']['RetentionOut'] | null;
+			/** @description Since when it is hidden (`PUT /documents/{id}/hidden`); null while it is shown. */
+			hidden?: components['schemas']['HiddenOut'] | null;
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
 			trash?: components['schemas']['TrashOut'] | null;
 			/**
@@ -6253,6 +6423,12 @@ export interface components {
 			 */
 			relation_target: boolean;
 			/**
+			 * Retention
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Admins only, as every change of a type.
+			 */
+			retention?:
+				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
+			/**
 			 * Fields
 			 * @description The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`).
 			 */
@@ -6317,11 +6493,18 @@ export interface components {
 			 * @description Documents refer to those of the type (a contract, a policy) by a contract or customer number they share; without it such a number connects no documents.
 			 */
 			relation_target: boolean;
+			/**
+			 * Retention
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it.
+			 */
+			retention:
+				components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood'] | null;
 		};
 		/**
 		 * DocumentTypePatch
-		 * @description Fields left out stay; a `description` or `title_pattern` of null or empty removes
-		 *     it.
+		 * @description Fields left out stay; a `description`, `title_pattern` or `retention` of null (the first
+		 *     two: or empty) removes it. Another `retention` or other `group_ids` compute the retention
+		 *     dates of its documents anew, in the background.
 		 * @example {
 		 *       "description": "Entgeltbescheinigung"
 		 *     }
@@ -6339,6 +6522,12 @@ export interface components {
 			icon?: string | null;
 			/** Relation Target */
 			relation_target?: boolean | null;
+			/**
+			 * Retention
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it.
+			 */
+			retention?:
+				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
 		};
 		/**
 		 * DocumentVersionOut
@@ -6524,6 +6713,7 @@ export interface components {
 				| 'document.date_reached'
 				| 'document.deleted'
 				| 'document.filed'
+				| 'document.hidden'
 				| 'document.lane_changed'
 				| 'document.moved'
 				| 'document.node_completed'
@@ -6534,6 +6724,7 @@ export interface components {
 				| 'document.restored'
 				| 'document.review_required'
 				| 'document.trashed'
+				| 'document.unhidden'
 				| 'document.updated'
 				| 'webhook.test';
 			/**
@@ -8198,6 +8389,49 @@ export interface components {
 			};
 		};
 		/**
+		 * HiddenFilter
+		 * @description The hidden documents in a filter: left out (`false`), only they (`true`), or both
+		 *     (`any`).
+		 * @enum {string}
+		 */
+		HiddenFilter: 'false' | 'true' | 'any';
+		/**
+		 * HiddenOut
+		 * @description Since when the document is hidden: out of lists, searches, counts, lenses and the inbox's
+		 *     new ones unless a filter asks for it (`hidden`), still read, changed and run by rules.
+		 */
+		HiddenOut: {
+			/**
+			 * Since
+			 * Format: date-time
+			 */
+			since: string;
+			/**
+			 * By
+			 * @description The person who hid it; null if a rule did or their account is deleted.
+			 */
+			by: string | null;
+			/**
+			 * Rule Id
+			 * @description The rule that hid it, if one did.
+			 */
+			rule_id: string | null;
+			/** Rule Version */
+			rule_version: number | null;
+		};
+		/**
+		 * HideAction
+		 * @description Hides the document: on arrival once it is filed (a yellow one after it was confirmed, a
+		 *     red one never), after a change once it is stored. No rule shows it again.
+		 */
+		HideAction: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			type: 'hide';
+		};
+		/**
 		 * HolderCaseOut
 		 * @description One decision behind a number of the holders' evaluation.
 		 */
@@ -8938,6 +9172,17 @@ export interface components {
 			 */
 			kept_since: string;
 		};
+		/**
+		 * KeptForGood
+		 * @description Kept for good: the documents never expire, whatever other period holds for them.
+		 */
+		KeptForGood: {
+			/**
+			 * Never
+			 * @constant
+			 */
+			never: true;
+		};
 		/** KindDurationsOut */
 		KindDurationsOut: {
 			/**
@@ -9075,6 +9320,25 @@ export interface components {
 			document_date: string;
 		};
 		/**
+		 * LaterIn
+		 * @example {
+		 *       "day": "2027-01-22"
+		 *     }
+		 */
+		LaterIn: {
+			/**
+			 * Day
+			 * Format: date
+			 * @description Today or later (422 `resubmission_in_past` otherwise).
+			 */
+			day: string;
+			/**
+			 * Note
+			 * @description Null: the note it has stays.
+			 */
+			note?: string | null;
+		};
+		/**
 		 * Layout
 		 * @enum {string}
 		 */
@@ -9197,6 +9461,21 @@ export interface components {
 			 */
 			in_inbox?: boolean | null;
 			/**
+			 * @description The hidden documents, as `hidden` of `GET /documents`: left out by default.
+			 * @default false
+			 */
+			hidden: components['schemas']['HiddenFilter'];
+			/**
+			 * Expired
+			 * @description As `expired` of `GET /documents`, as of the day it is opened.
+			 */
+			expired?: boolean | null;
+			/**
+			 * Resubmission
+			 * @description As `resubmission` of `GET /documents`.
+			 */
+			resubmission?: boolean | null;
+			/**
 			 * Conditions
 			 * @description Conditions as `POST /documents/conditions` takes them, here as written: the lens's own. Nested at most 5 deep, at most 50 conditions, those of the lenses they name counted in; lenses within lenses at most 3 deep. A lens that searches for words is no condition; conditions too long for the reference of an address are refused (`conditions_too_long`), and so are those that would make a lens containing this one, however deep, fail (`lens_condition_breaks`, naming it).
 			 */
@@ -9256,6 +9535,11 @@ export interface components {
 			without: components['schemas']['Without'][];
 			/** In Inbox */
 			in_inbox: boolean | null;
+			hidden: components['schemas']['HiddenFilter'];
+			/** Expired */
+			expired: boolean | null;
+			/** Resubmission */
+			resubmission: boolean | null;
 			/** Conditions */
 			conditions:
 				| components['schemas']['AllGroup_FilterConditionSchema_-Output']
@@ -9538,6 +9822,12 @@ export interface components {
 			 * @default []
 			 */
 			reviews: components['schemas']['RuleReviewOut'][];
+			/** @description For editors: the day they want to look at it again (`PUT /documents/{id}/resubmission`); null without one, and always for readers. */
+			resubmission?: components['schemas']['ResubmissionOut'] | null;
+			/** @description The day it is kept until, from the periods of its type, type groups and tags or set by a person (`GET /documents/{id}/retention`); null without one. A rule by the date `retention` says what happens then. */
+			retention?: components['schemas']['RetentionOut'] | null;
+			/** @description Since when it is hidden (`PUT /documents/{id}/hidden`); null while it is shown. */
+			hidden?: components['schemas']['HiddenOut'] | null;
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
 			trash?: components['schemas']['TrashOut'] | null;
 			/**
@@ -12091,6 +12381,7 @@ export interface components {
 			| 'tag_used_by_rules'
 			| 'field_used_by_patterns'
 			| 'field_used_by_rules'
+			| 'field_used_by_retention'
 			| 'field_used_by_webhooks'
 			| 'field_used_by_template_fields'
 			| 'type_used_by_template_fields'
@@ -12141,6 +12432,10 @@ export interface components {
 			| 'file_in_trash'
 			| 'file_in_trash_unseen'
 			| 'in_trash'
+			| 'resubmission_in_past'
+			| 'resubmission_not_due'
+			| 'resubmission_by_person'
+			| 'resubmission_without_base'
 			| 'not_in_trash'
 			| 'merged_into_trashed'
 			| 'merged_into_trashed_unseen'
@@ -12675,10 +12970,199 @@ export interface components {
 			from_node: components['schemas']['ReprocessNode'];
 		};
 		/**
+		 * ResubmissionIn
+		 * @example {
+		 *       "day": "2027-01-15",
+		 *       "note": "Kündigung prüfen"
+		 *     }
+		 */
+		ResubmissionIn: {
+			/**
+			 * Day
+			 * Format: date
+			 * @description Today or later (422 `resubmission_in_past` otherwise).
+			 */
+			day: string;
+			/**
+			 * Note
+			 * @default
+			 */
+			note: string;
+		};
+		/**
+		 * ResubmissionOut
+		 * @description The day the document's editors want to look at it again; only they see it.
+		 */
+		ResubmissionOut: {
+			/**
+			 * Day
+			 * Format: date
+			 */
+			day: string;
+			/**
+			 * Note
+			 * @description Why, as a person or a rule's template wrote it.
+			 */
+			note: string;
+			/**
+			 * Set At
+			 * Format: date-time
+			 */
+			set_at: string;
+			/**
+			 * Set By
+			 * @description The person who set it; null if a rule did or their account is deleted.
+			 */
+			set_by: string | null;
+			/**
+			 * Rule Id
+			 * @description The rule that set it, if one did.
+			 */
+			rule_id: string | null;
+		};
+		/**
+		 * ResubmissionState
+		 * @description A document's resubmission, and the rules it sets off.
+		 */
+		ResubmissionState: {
+			resubmission: components['schemas']['ResubmissionOut'] | null;
+			/**
+			 * Rules
+			 * @description The rules switched on with the trigger `date` on `resubmission` that reach the document (global, or of its space), whatever their conditions say. Empty: the resubmission sets nothing off by itself; a rule must say what happens on the day.
+			 */
+			rules: components['schemas']['RuleRef'][];
+		};
+		/**
 		 * ResumeNode
 		 * @enum {string}
 		 */
 		ResumeNode: 'fields' | 'apply_rules';
+		/**
+		 * RetentionIn
+		 * @description A day (`until`), or for good (`never`).
+		 * @example {
+		 *       "until": "2036-12-31"
+		 *     }
+		 * @example {
+		 *       "never": true
+		 *     }
+		 */
+		RetentionIn: {
+			/** Until */
+			until?: string | null;
+			/** Never */
+			never?: true | null;
+		};
+		/**
+		 * RetentionOrigin
+		 * @description Where a document's retention date comes from.
+		 * @enum {string}
+		 */
+		RetentionOrigin: 'manual' | 'document_type' | 'document_type_group' | 'tag';
+		/**
+		 * RetentionOut
+		 * @description The day the document is kept until.
+		 */
+		RetentionOut: {
+			/**
+			 * Until
+			 * @description Null: kept for good.
+			 */
+			until: string | null;
+			/** Kept For Good */
+			kept_for_good: boolean;
+			/** @description `manual`: a person set it, it holds over every period; else the type, a type group or a document tag whose period it comes from (`source_id`). */
+			origin: components['schemas']['RetentionOrigin'];
+			/**
+			 * Source Id
+			 * @description The type or tag; null for `manual`.
+			 */
+			source_id: string | null;
+			/**
+			 * Set By
+			 * @description For `manual`: who; null once the account is gone.
+			 */
+			set_by: string | null;
+			/**
+			 * Set At
+			 * @description For `manual`: when.
+			 */
+			set_at: string | null;
+		};
+		/**
+		 * RetentionOutlookIn
+		 * @description A period not yet saved at an existing type or tag.
+		 * @example {
+		 *       "retention": {
+		 *         "base": "document_date",
+		 *         "end_of": "year"
+		 *       }
+		 *     }
+		 */
+		RetentionOutlookIn: {
+			/**
+			 * Retention
+			 * @description The period; null: none.
+			 */
+			retention:
+				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
+		};
+		/**
+		 * RetentionOutlookOut
+		 * @description What the period would mean today, before it is saved: no rule sets off for the
+		 *     documents it leaves expired, a rule by the date `retention` finds them on its dry run.
+		 */
+		RetentionOutlookOut: {
+			/**
+			 * Documents
+			 * @description The documents in use of the type or with the tag.
+			 */
+			documents: number;
+			/**
+			 * Expired
+			 * @description Of them those done whose retention date would be today or before; one whose date a person set does not count.
+			 */
+			expired: number;
+		};
+		/**
+		 * RetentionSourceOut
+		 * @description A period that holds for the document, with the day it gives.
+		 */
+		RetentionSourceOut: {
+			/** @description `document_type`, `document_type_group`, `tag`. */
+			origin: components['schemas']['RetentionOrigin'];
+			/**
+			 * Source Id
+			 * Format: uuid
+			 */
+			source_id: string;
+			/** Period */
+			period: components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood'];
+			/**
+			 * Until
+			 * @description Null: kept for good, or its base date is missing.
+			 */
+			until: string | null;
+			/** Kept For Good */
+			kept_for_good: boolean;
+		};
+		/**
+		 * RetentionState
+		 * @description A document's retention date and where it comes from.
+		 */
+		RetentionState: {
+			retention: components['schemas']['RetentionOut'] | null;
+			/**
+			 * Done
+			 * @description Green and out of processing: only then the periods give it a date; until it is, it keeps the one it has.
+			 */
+			done: boolean;
+			/**
+			 * Sources
+			 * @description Every period that holds for it; the latest day wins, for good above all.
+			 */
+			sources: components['schemas']['RetentionSourceOut'][];
+		};
 		/**
 		 * RetryWay
 		 * @description How an admin tries a failed job again: the job itself, or (a processing step) its
@@ -12864,6 +13348,9 @@ export interface components {
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
+				| components['schemas']['SetResubmissionAction']
+				| components['schemas']['HideAction']
+				| components['schemas']['TrashAction']
 				| components['schemas']['ConditionStepAction']
 			)[];
 			/** @description Moves the rule: `space`, into `space_id` (one the caller edits; default: the caller's personal space); `global` (admins). Without it the rule stays where it is. */
@@ -12957,6 +13444,9 @@ export interface components {
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
+				| components['schemas']['SetResubmissionAction']
+				| components['schemas']['HideAction']
+				| components['schemas']['TrashAction']
 				| components['schemas']['ConditionStepAction']
 			)[];
 			/**
@@ -13098,6 +13588,9 @@ export interface components {
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
+				| components['schemas']['SetResubmissionAction']
+				| components['schemas']['HideAction']
+				| components['schemas']['TrashAction']
 				| components['schemas']['ConditionStepOut']
 			)[];
 			/**
@@ -13158,6 +13651,16 @@ export interface components {
 		RulePatch: {
 			/** Enabled */
 			enabled: boolean;
+		};
+		/** RuleRef */
+		RuleRef: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
 		};
 		/**
 		 * RuleReportOut
@@ -13280,6 +13783,9 @@ export interface components {
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
+				| components['schemas']['SetResubmissionAction']
+				| components['schemas']['HideAction']
+				| components['schemas']['TrashAction']
 				| components['schemas']['ConditionStepOut']
 			)[];
 			/**
@@ -13722,6 +14228,23 @@ export interface components {
 				| boolean
 				| components['schemas']['MoneyValue']
 				| components['schemas']['PeriodValue'];
+		};
+		/** SetResubmissionAction */
+		SetResubmissionAction: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			type: 'set_resubmission';
+			/** @description The day: from a date of the document, or from the day the rule runs (`run_day`), shifted and to the end of a month, quarter or year; a day before today becomes today. Without its base date the step is skipped. A resubmission a person set stays; rules that set different ones on one run hold the document for a person. */
+			date: components['schemas']['DateTriggerSchema'];
+			/**
+			 * Note
+			 * @description A template, as a title's; written at most 500 characters long.
+			 * @default
+			 * @example Kündigung prüfen bis {{ field.vertragsende | date: '%d.%m.%Y' }}
+			 */
+			note: string;
 		};
 		/** SetSpaceAction */
 		SetSpaceAction: {
@@ -14193,6 +14716,12 @@ export interface components {
 			icon?: string | null;
 			/** Color */
 			color?: string | null;
+			/**
+			 * Retention
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Only a document tag or a type group (`document_type`).
+			 */
+			retention?:
+				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
 		};
 		/**
 		 * TagOut
@@ -14270,6 +14799,12 @@ export interface components {
 			 */
 			closed: boolean;
 			/**
+			 * Retention
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Only a document tag or a type group.
+			 */
+			retention:
+				components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood'] | null;
+			/**
 			 * Contact Count
 			 * @description With `document_counts`, for a contact group or a topic (else null): how many contacts are in it or a group below it (enable it or a topic below it), each once.
 			 */
@@ -14282,7 +14817,10 @@ export interface components {
 		};
 		/**
 		 * TagPatch
-		 * @description Fields left out stay; a `parent_id` of null makes it a top-level tag. The scope stays.
+		 * @description Fields left out stay; a `parent_id` of null makes it a top-level tag, a `retention` of
+		 *     null removes the period. The scope stays. Another `retention` or `parent_id` of a document
+		 *     tag or a type group computes the retention dates of its documents anew, in the
+		 *     background.
 		 * @example {
 		 *       "shown": false
 		 *     }
@@ -14304,6 +14842,12 @@ export interface components {
 			 * @description `true` closes a document tag (a season or a project that is over), `false` opens it again; see `closed_at`.
 			 */
 			closed?: boolean | null;
+			/**
+			 * Retention
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Only a document tag or a type group (`document_type`).
+			 */
+			retention?:
+				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
 		};
 		/**
 		 * TagScope
@@ -14685,6 +15229,20 @@ export interface components {
 			otpauth_uri: string;
 		};
 		/**
+		 * TrashAction
+		 * @description Lays the document in the trash with the reason `rule`, where it can be restored: on
+		 *     arrival once it is filed (a yellow one after it was confirmed, a red one never), after a
+		 *     change once it is stored, after the rule's other steps. No step comes after it, and no other
+		 *     rule runs on the document then.
+		 */
+		TrashAction: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			type: 'trash';
+		};
+		/**
 		 * TrashOut
 		 * @description Since when and why a document lies in the trash.
 		 */
@@ -14732,7 +15290,7 @@ export interface components {
 		 * TrashReason
 		 * @enum {string}
 		 */
-		TrashReason: 'deleted' | 'merged' | 'split';
+		TrashReason: 'deleted' | 'merged' | 'split' | 'rule';
 		/**
 		 * TrashedInto
 		 * @description A document a document in the trash went into, one the caller may read.
@@ -15025,7 +15583,7 @@ export interface components {
 			url: string;
 			/**
 			 * Event Types
-			 * @description Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.
+			 * @description Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.hidden`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.unhidden`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.
 			 * @default []
 			 */
 			event_types: string[];
@@ -15251,7 +15809,7 @@ export interface components {
 			url?: string | null;
 			/**
 			 * Event Types
-			 * @description Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only.
+			 * @description Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.hidden`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.unhidden`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only.
 			 */
 			event_types?: string[] | null;
 			/**
@@ -20985,6 +21543,134 @@ export interface operations {
 			};
 		};
 	};
+	document_type_retention_outlook_api_v1_document_types__id__retention_outlook_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RetentionOutlookIn'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RetentionOutlookOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	assign_fields_api_v1_document_types__id__fields_put: {
 		parameters: {
 			query?: never;
@@ -21666,6 +22352,134 @@ export interface operations {
 					 *       "title": "Conflict",
 					 *       "status": 409,
 					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	tag_retention_outlook_api_v1_tags__id__retention_outlook_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RetentionOutlookIn'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RetentionOutlookOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];
@@ -26218,6 +27032,12 @@ export interface operations {
 				without?: components['schemas']['Without'][] | null;
 				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
 				conditions?: string | null;
+				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
+				hidden?: components['schemas']['HiddenFilter'];
+				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				expired?: boolean | null;
+				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
+				resubmission?: boolean | null;
 			};
 			header?: never;
 			path?: never;
@@ -26855,6 +27675,12 @@ export interface operations {
 				without?: components['schemas']['Without'][] | null;
 				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
 				conditions?: string | null;
+				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
+				hidden?: components['schemas']['HiddenFilter'];
+				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				expired?: boolean | null;
+				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
+				resubmission?: boolean | null;
 			};
 			header?: never;
 			path?: never;
@@ -27121,6 +27947,12 @@ export interface operations {
 				without?: components['schemas']['Without'][] | null;
 				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
 				conditions?: string | null;
+				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
+				hidden?: components['schemas']['HiddenFilter'];
+				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				expired?: boolean | null;
+				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
+				resubmission?: boolean | null;
 			};
 			header?: never;
 			path?: never;
@@ -27452,6 +28284,1128 @@ export interface operations {
 			};
 		};
 	};
+	get_resubmission_api_v1_documents__id__resubmission_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ResubmissionState'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	set_resubmission_api_v1_documents__id__resubmission_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ResubmissionIn'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ResubmissionState'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	remove_resubmission_api_v1_documents__id__resubmission_delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	later_api_v1_documents__id__resubmission_later_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['LaterIn'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ResubmissionState'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_retention_api_v1_documents__id__retention_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RetentionState'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	set_retention_api_v1_documents__id__retention_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RetentionIn'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RetentionState'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	reset_retention_api_v1_documents__id__retention_delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RetentionState'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	hide_api_v1_documents__id__hidden_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	unhide_api_v1_documents__id__hidden_delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	list_documents_api_v1_documents_get: {
 		parameters: {
 			query?: {
@@ -27497,6 +29451,12 @@ export interface operations {
 				without?: components['schemas']['Without'][] | null;
 				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
 				conditions?: string | null;
+				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
+				hidden?: components['schemas']['HiddenFilter'];
+				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				expired?: boolean | null;
+				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
+				resubmission?: boolean | null;
 			};
 			header?: never;
 			path?: never;
@@ -28372,6 +30332,12 @@ export interface operations {
 				without?: components['schemas']['Without'][] | null;
 				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
 				conditions?: string | null;
+				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
+				hidden?: components['schemas']['HiddenFilter'];
+				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				expired?: boolean | null;
+				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
+				resubmission?: boolean | null;
 			};
 			header?: never;
 			path?: never;
@@ -28497,6 +30463,12 @@ export interface operations {
 				without?: components['schemas']['Without'][] | null;
 				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
 				conditions?: string | null;
+				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
+				hidden?: components['schemas']['HiddenFilter'];
+				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				expired?: boolean | null;
+				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
+				resubmission?: boolean | null;
 			};
 			header?: never;
 			path?: never;
@@ -28620,6 +30592,12 @@ export interface operations {
 				without?: components['schemas']['Without'][] | null;
 				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
 				conditions?: string | null;
+				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
+				hidden?: components['schemas']['HiddenFilter'];
+				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				expired?: boolean | null;
+				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
+				resubmission?: boolean | null;
 			};
 			header?: never;
 			path?: never;
