@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { formatDate } from '#lib/i18n.ts';
-import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, problem, recording, type Sent } from '#lib/testing/api.ts';
+import { settled } from '#lib/testing/time.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { newDate, type DateNode } from '#lib/rules/model.ts';
 import { dateBaseLabel, describeDate } from '#lib/rules/describe.ts';
@@ -183,6 +184,70 @@ describe('the trigger date in the rule builder', () => {
 		date.count = 0;
 		await waitFor(() => expect(status.textContent).not.toContain('Stromvertrag Stadtwerke'));
 		expect(asked()).toHaveLength(1);
+	});
+
+	/** The API, which answers the first ask only when `release` is called, the later ones at
+	 * once with `later` (an answer, or null for an error). */
+	function serveLate(later: Sample | null) {
+		let release: (answer: Sample | Response) => void = () => {};
+		let asks = 0;
+		const api = fakeApi({
+			'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'Europe/Berlin' }),
+			'POST /api/v1/rules/dates/sample': () => {
+				asks++;
+				if (asks > 1) return later ?? problem(500);
+				return new Promise<Sample | Response>((resolve) => (release = resolve));
+			}
+		});
+		vi.stubGlobal('fetch', api);
+		return { release: (answer: Sample | Response) => release(answer), asks: () => asks };
+	}
+
+	it('drops the late answer for a trigger changed since', async () => {
+		const { release, asks } = serveLate({ ...contract, title: 'Neuer Vertrag' });
+		const date = $state({ ...newDate(), base: 'field' as const, fieldId: 'due' });
+		render(DateTrigger, { date, lookup });
+		const status = screen.getByRole('status');
+		await waitFor(() => expect(asks()).toBe(1));
+		date.count = 7;
+		await waitFor(() => expect(status.textContent).toContain('Neuer Vertrag'));
+		release({ ...contract, title: 'Alter Vertrag' });
+		await settled();
+		expect(status.textContent).toContain('Neuer Vertrag');
+		expect(status.textContent).not.toContain('Alter Vertrag');
+	});
+
+	it('drops the late error for a trigger changed since', async () => {
+		const { release, asks } = serveLate({ ...contract, title: 'Neuer Vertrag' });
+		const date = $state({ ...newDate(), base: 'field' as const, fieldId: 'due' });
+		render(DateTrigger, { date, lookup });
+		const status = screen.getByRole('status');
+		await waitFor(() => expect(asks()).toBe(1));
+		date.count = 7;
+		await waitFor(() => expect(status.textContent).toContain('Neuer Vertrag'));
+		release(problem(500));
+		await settled();
+		expect(status.textContent).toContain('Neuer Vertrag');
+	});
+
+	it('drops the document of an earlier ask when the next one fails', async () => {
+		let failing = false;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'Europe/Berlin' }),
+				'POST /api/v1/rules/dates/sample': () => (failing ? problem(500) : contract)
+			})
+		);
+		const date = $state({ ...newDate(), base: 'field' as const, fieldId: 'due' });
+		render(DateTrigger, { date, lookup });
+		const status = screen.getByRole('status');
+		await waitFor(() => expect(status.textContent).toContain('Stromvertrag Stadtwerke'));
+		failing = true;
+		date.count = 7;
+		await waitFor(() => expect(status.textContent).not.toContain('Stromvertrag Stadtwerke'));
+		// It still says when the rule runs.
+		expect(status.textContent).toContain('07:00');
 	});
 
 	it('takes the start or the end of a period as the date, and the size of the shift typed', async () => {

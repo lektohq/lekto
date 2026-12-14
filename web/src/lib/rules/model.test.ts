@@ -848,6 +848,28 @@ describe('steps of a rule', () => {
 		expect(referencedIds(users.actions[0])).toEqual([ID(20)]);
 		expect(referencedIds(editors.actions[0])).toEqual([]);
 	});
+
+	it('does not count the persons kept while the editors are chosen, and counts them again', () => {
+		const model = fromApi(
+			definition({ all: [], not: false }, [
+				{ type: 'notify', recipients: 'users', user_ids: [ID(20)], title: 'T', text: '' }
+			])
+		);
+		const action = model.actions[0];
+		if (action.type !== 'notify') throw new Error('a notification');
+		action.recipients = 'editors';
+		expect(action.user_ids).toEqual([ID(20)]);
+		expect(referencedIds(action)).toEqual([]);
+		// A refused person is no problem of a notification that does not name them.
+		const gone = failed(404, `user ${ID(20)} not found`, {
+			code: 'not_found',
+			params: { kind: 'user', id: ID(20) }
+		});
+		expect(saveErrors(gone, model).byKey).toEqual({});
+		action.recipients = 'users';
+		expect(referencedIds(action)).toEqual([ID(20)]);
+		expect(saveErrors(gone, model).byKey).toEqual({ [action.key]: m.rule_error_missing() });
+	});
 });
 
 describe('a field value as a template', () => {

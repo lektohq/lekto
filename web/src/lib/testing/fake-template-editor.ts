@@ -6,8 +6,17 @@
  */
 import type { EditorHandle, EditorOptions } from '#lib/templates/codemirror.ts';
 
+const completions = new WeakMap<HTMLTextAreaElement, EditorOptions['completions']>();
+
+/** The names (`trigger.day`, `title`) the editor in `area` offers to complete. */
+export function namesOffered(area: HTMLElement): string[] {
+	const lists = area instanceof HTMLTextAreaElement ? completions.get(area) : undefined;
+	return lists ? lists().names.map((entry) => entry.name) : [];
+}
+
 export function mountTemplateEditor(options: EditorOptions): EditorHandle {
 	const area = document.createElement('textarea');
+	completions.set(area, options.completions);
 	area.value = options.value;
 	if (options.id) area.id = options.id;
 	if (options.label) area.setAttribute('aria-label', options.label);

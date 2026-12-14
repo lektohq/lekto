@@ -23,6 +23,7 @@ import ActionRow from './ActionRow.svelte';
 import { quoted } from '#lib/i18n.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { namesOffered } from '#lib/testing/fake-template-editor.ts';
 
 const lookup = lookupOf({
 	fields: [
@@ -482,7 +483,8 @@ describe('a template of a rule by date', () => {
 	const DAY = "{{ trigger.day | date: '%d.%m.%Y' }}";
 
 	/** The newest document and the previews of its templates, as the server gives them: with
-	 * the day the document reaches, or none when it lacks the date. */
+	 * the day the document reaches, or none when it lacks the date; the day only for a rule with
+	 * the trigger `date` (its `date` in the request). */
 	function serve(undated = false) {
 		const sent: Sent[] = [];
 		vi.stubGlobal(
@@ -490,8 +492,19 @@ describe('a template of a rule by date', () => {
 			fakeApi(
 				recording(
 					{
-						'POST /api/v1/templates/preview': () =>
-							undated
+						'POST /api/v1/templates/preview': async (request) => {
+							const asked = await request.clone().json();
+							if (!asked.date) {
+								return {
+									used: [],
+									rendered: null,
+									missing: 'trigger',
+									undated: false,
+									error: null,
+									values: { title: 'Mietvertrag' }
+								};
+							}
+							return undated
 								? {
 										used: [],
 										rendered: null,
@@ -512,7 +525,8 @@ describe('a template of a rule by date', () => {
 											'trigger.day': '2027-01-20',
 											'trigger.reached': '2027-01-06'
 										}
-									},
+									};
+						},
 						'GET /api/v1/documents': () => ({
 							items: [{ id: 'd1', title: 'Mietvertrag' }],
 							next_cursor: null
@@ -582,6 +596,37 @@ describe('a template of a rule by date', () => {
 		).toBeTruthy();
 	});
 
+	it('offers the day reached to complete in the editor, and says when the example lacks the date', async () => {
+		serve(true);
+		notify(true);
+		const user = userEvent.setup();
+		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
+		await user.click(open);
+		const sheet = await screen.findByRole('dialog');
+		const editor = within(sheet).getByRole('textbox', { name: m.template_editor() });
+		expect(namesOffered(editor)).toContain('trigger.day');
+		expect(
+			await within(sheet).findByText(
+				m.template_undated({ title: 'Mietvertrag', base: m.rule_date_base_document_date() })
+			)
+		).toBeTruthy();
+		expect(
+			within(sheet).queryByText(m.template_missing({ title: 'Mietvertrag', value: 'trigger' }))
+		).toBeNull();
+	});
+
+	it('offers no day reached to complete in the editor of a rule without the trigger date', async () => {
+		serve();
+		notify(false);
+		const user = userEvent.setup();
+		const [open] = screen.getAllByRole('button', { name: m.template_editor_open() });
+		await user.click(open);
+		const sheet = await screen.findByRole('dialog');
+		const editor = within(sheet).getByRole('textbox', { name: m.template_editor() });
+		expect(namesOffered(editor)).not.toContain('trigger.day');
+		expect(namesOffered(editor)).toContain('title');
+	});
+
 	it('offers no day reached in a rule without the trigger date, and asks with none', async () => {
 		const previewed = serve();
 		notify(false);
@@ -599,5 +644,84 @@ describe('a template of a rule by date', () => {
 		).toBeNull();
 		await waitFor(() => expect(previewed().length).toBeGreaterThan(0));
 		expect(previewed().some((body) => Object.hasOwn(body as object, 'date'))).toBe(false);
+	});
+
+	describe('in every action with a template', () => {
+		const withText = lookupOf({
+			fields: [
+				fieldOf({ id: 'f1', name: 'Netto', key: 'netto', data_type: 'amount' }),
+				fieldOf({ id: 'note', name: 'Notiz', key: 'notiz', data_type: 'text' })
+			]
+		});
+		const cases: [string, ActionNode][] = [
+			['a title', { ...newAction('set_title'), template: DAY } as ActionNode],
+			[
+				'the text of a field',
+				{ ...newAction('set_field'), field_id: 'note', value: DAY } as ActionNode
+			],
+			[
+				'a template as the value of a field that is no text',
+				{ ...newAction('set_field'), field_id: 'f1', value: DAY, templated: true } as ActionNode
+			],
+			['the reason of a review', { ...newAction('force_review'), reason: DAY } as ActionNode],
+			['the title of a notification', { ...newAction('notify'), title: DAY } as ActionNode],
+			['the text of a notification', { ...newAction('notify'), text: DAY } as ActionNode]
+		];
+
+		/** The row of `action` in a rule with the trigger `date` or without; the editors of its
+		 * templates. */
+		async function templated(action: ActionNode, dated: boolean) {
+			const model = $state(newModel());
+			if (dated) model.triggers = ['date'];
+			model.actions = [action];
+			render(ActionRow, {
+				action: model.actions[0],
+				lookup: withText,
+				targets,
+				model,
+				onremove: vi.fn()
+			});
+			// The editors load one by one: a notification has two (its title and its text).
+			const count = action.type === 'notify' ? 2 : 1;
+			const areas = await waitFor(() => {
+				const found = screen
+					.queryAllByRole('textbox')
+					.filter((entry): entry is HTMLTextAreaElement => entry instanceof HTMLTextAreaElement);
+				expect(found).toHaveLength(count);
+				return found;
+			});
+			return { model, areas };
+		}
+
+		it.each(cases)('sends the trigger date with the preview of %s', async (_, action) => {
+			const previewed = serve();
+			const { model } = await templated(action, true);
+			await waitFor(() =>
+				expect(previewed()).toContainEqual(
+					expect.objectContaining({ template: DAY, date: dateToApi(model.date) })
+				)
+			);
+		});
+
+		it.each(cases)('offers the day reached to complete in %s', async (_, action) => {
+			serve();
+			const { areas } = await templated(action, true);
+			for (const area of areas) {
+				expect(namesOffered(area)).toEqual(
+					expect.arrayContaining(['trigger.date', 'trigger.day', 'trigger.reached'])
+				);
+			}
+		});
+
+		it.each(cases)(
+			'sends no date and offers no day reached in %s without the trigger',
+			async (_, action) => {
+				const previewed = serve();
+				const { areas } = await templated(action, false);
+				await waitFor(() => expect(previewed().length).toBeGreaterThan(0));
+				expect(previewed().some((body) => Object.hasOwn(body as object, 'date'))).toBe(false);
+				for (const area of areas) expect(namesOffered(area)).not.toContain('trigger.day');
+			}
+		);
 	});
 });
