@@ -14,10 +14,11 @@ import re
 import stat
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import time, timedelta
 from pathlib import Path
 from types import UnionType
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     AfterValidator,
@@ -50,6 +51,9 @@ ENV_PREFIX = "LEKTO_"
 FILE_SUFFIX = "_FILE"
 # The variable that names the configuration file (`lekto --config FILE` sets it); no setting.
 CONFIG_FILE_VARIABLE = ENV_PREFIX + "CONFIG_FILE"
+# The time zone Lekto counts days and times of day in (`time_zone`): no setting of its own, the
+# variable every program reads.
+TIME_ZONE_VARIABLE = "TZ"
 # Settings only their variable sets (`LEKTO_ROLE`, which the image's `stage2-hook` reads); a
 # configuration file that names one is refused.
 ENVIRONMENT_ONLY = frozenset({"role"})
@@ -70,19 +74,16 @@ API_ONLY = frozenset({
     "ui_shortcut_url", "webhook_max_per_user", "webhook_secret_grace",
 })  # fmt: skip
 WORKER_ONLY = frozenset({
-    "classifier_contact_threshold", "classifier_document_type_threshold",
-    "classifier_space_threshold", "classifier_tag_threshold", "classifier_topic_threshold",
-    "cleanup_interval", "cleanup_retention", "embedding_document_prefix", "llm_api_key",
-    "llm_base_url", "llm_max_tags", "llm_max_text", "llm_model", "llm_page_images",
-    "llm_response_format", "llm_seed", "llm_temperature", "llm_timeout", "mail_render_timeout",
-    "master_data_contact_match_threshold", "master_data_contact_suggest_threshold",
+    "cleanup_interval", "embedding_document_prefix", "llm_api_key", "llm_base_url", "llm_max_tags",
+    "llm_max_text", "llm_model", "llm_page_images", "llm_response_format", "llm_seed",
+    "llm_temperature", "llm_timeout", "mail_render_timeout", "master_data_contact_match_threshold",
     "meilisearch_task_timeout", "neighbours_count", "neighbours_min_similarity", "ocr_languages",
-    "ocr_poor_reading_threshold", "ocr_timeout", "pdf_separator_codes", "pdf_timeout",
-    "pipeline_max_attempts", "pipeline_retry_delay", "search_chunk_size", "search_max_chunks",
-    "search_max_text", "search_rebuild_timeout", "search_reconcile_interval", "vision_api_key",
-    "vision_timeout", "webhook_concurrency", "webhook_disable_after", "webhook_max_attempts",
-    "webhook_retry_delay", "webhook_timeout", "worker_concurrency", "worker_max_child_memory",
-    "worker_poll_interval", "worker_shutdown_timeout",
+    "ocr_timeout", "pdf_separator_codes", "pdf_timeout", "pipeline_max_attempts",
+    "pipeline_retry_delay", "search_chunk_size", "search_max_chunks", "search_max_text",
+    "search_rebuild_timeout", "search_reconcile_interval", "vision_api_key", "vision_timeout",
+    "webhook_concurrency", "webhook_disable_after", "webhook_max_attempts", "webhook_retry_delay",
+    "worker_concurrency", "worker_max_child_memory", "worker_poll_interval",
+    "worker_shutdown_timeout",
 })  # fmt: skip
 
 # Sections of two words; every other section is the first word of a name.
@@ -176,6 +177,18 @@ def _seconds(value: Any) -> Any:
 # A positive duration, configured in seconds.
 Seconds = Annotated[timedelta, BeforeValidator(_seconds), Field(gt=timedelta(0))]
 
+_TIME_OF_DAY = re.compile(r"(?P<hour>[01]?\d|2[0-3]):(?P<minute>[0-5]\d)")
+
+
+def _time_of_day(value: Any) -> Any:
+    """A time of day as `HH:MM` (`07:00`, `7:30`), to the minute."""
+    if isinstance(value, str):
+        found = _TIME_OF_DAY.fullmatch(value.strip())
+        if found is None:
+            raise ValueError("a time of day as HH:MM, from 00:00 to 23:59")
+        return time(int(found.group("hour")), int(found.group("minute")))
+    return value
+
 
 def _locale(value: str) -> str:
     language_name(value)  # a locale whose language a prompt can name
@@ -212,6 +225,7 @@ class Settings(BaseSettings):
     _sources: dict[str, Source] = PrivateAttr(default_factory=dict)
     _secret_files: dict[str, str] = PrivateAttr(default_factory=dict)
     _config_warnings: tuple[str, ...] = PrivateAttr(default=())
+    _time_zone: str | None = PrivateAttr(default=None)
 
     log_format: Literal["console", "json"] = "json"
     log_level: LogLevel = "INFO"
@@ -450,10 +464,13 @@ class Settings(BaseSettings):
     update_check_enabled: bool = True
 
     # Rules: the time limit of one regular expression, the characters of document text that
-    # text conditions see, and the documents one retroactive application may cover.
+    # text conditions see, the documents one retroactive application may cover, and the time
+    # of day (in the time zone of `TZ`) the rules with the trigger `date` run: the worker runs
+    # them then, the API names it to the rule editor.
     rule_pattern_timeout: Seconds = timedelta(milliseconds=200)
     rule_max_text: Annotated[int, Field(ge=1000, le=10_000_000)] = 200_000
     rule_max_apply_documents: Annotated[int, Field(ge=1, le=MAX_APPLY_DOCUMENTS)] = 1000
+    rule_date_time: Annotated[time, BeforeValidator(_time_of_day)] = time(7, 0)
     # Templates of rules and title patterns write dates and amounts in this locale (`de`,
     # `en_US`, ...; Babel's names); the head of a mail set as a PDF speaks its language too
     # (German, else English), and the language model names a new document type in its language
@@ -649,6 +666,16 @@ class Settings(BaseSettings):
     def config_warnings(self) -> tuple[str, ...]:
         """What is wrong with the configuration file without stopping Lekto."""
         return self._config_warnings
+
+    @property
+    def time_zone(self) -> str | None:
+        """The time zone `TZ` names; None without one (UTC). Set by `load_settings`."""
+        return self._time_zone
+
+    @property
+    def zone(self) -> ZoneInfo:
+        """The time zone days and times of day are counted in: `TZ`'s, else UTC."""
+        return ZoneInfo(self._time_zone or "UTC")
 
     def describe(self) -> dict[str, Any]:
         """The effective configuration for logging; secrets and the credentials of URLs are
@@ -1011,7 +1038,28 @@ def load_settings() -> Settings:
     settings._sources = sources
     settings._secret_files = _secret_files(os.environ, sources, file)
     settings._config_warnings = () if file is None else file.warnings
+    settings._time_zone = time_zone(os.environ)
     return settings
+
+
+def time_zone(environ: Mapping[str, str]) -> str | None:
+    """The time zone `TZ` names in `environ`, an IANA name (`Europe/Berlin`); None where it is
+    not set or blank (UTC). ConfigurationError for a name that is no known time zone."""
+    name = environ.get(TIME_ZONE_VARIABLE, "").strip()
+    if not name:
+        return None
+    try:
+        ZoneInfo(name)
+    except ZoneInfoNotFoundError, ValueError:
+        raise ConfigurationError(
+            _report(
+                [
+                    f"{TIME_ZONE_VARIABLE} is {name!r}, which is no known time zone "
+                    "(an IANA name such as Europe/Berlin)"
+                ]
+            )
+        ) from None
+    return name
 
 
 def _secret_files(

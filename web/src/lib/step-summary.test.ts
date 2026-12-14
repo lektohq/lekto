@@ -250,6 +250,14 @@ describe('stepSummary', () => {
 		expect(summary('apply_rules', { problem: 'rules move it back and forth' })).toBe(
 			'rules move it back and forth'
 		);
+		// A rule by date: that a date was reached, not who changed the document.
+		expect(
+			summary(
+				'apply_rules',
+				{ rules: [{ name: 'Due' }] },
+				{ model_version: 'rules:change', input: { trigger: 'date', rules: [{}, {}] } }
+			)
+		).toBe([m.summary_rules_date(), m.summary_rules_matched_one({ count: '2' })].join(' · '));
 	});
 
 	it('says nothing while a step has nothing to tell, but a waiting filing why', () => {

@@ -4,7 +4,8 @@ classifier, and for a searcher that the meaning of their query is ready
 
 `EventHub` subscribes to the event bus (subscriber `api.sse`, dispatched by the API process
 with `waiting.dispatch_events`) and hands each document event to the open streams of the users
-who may read the document at that moment, and `classifier.trained` to every stream that does not
+who may read the document at that moment (one only for its editors, `DocumentEvent.for_editors`:
+who may edit it), and `classifier.trained` to every stream that does not
 follow one document (a token's only with `system:read`); `mailbox.fetched` to those streams of
 the active admins (a token's only with `admin:mailboxes`), `intake_folder.scanned` too (a
 token's only with `admin:manage`). Events are pushed only to connected
@@ -166,7 +167,9 @@ class EventHub:
             readers = {actor for actor in actors if actor.id in event.readers}
             readers |= await self._documents.who_may(actors, TokenRight.ADMIN_DOCUMENTS_ALL)
         else:
-            readers = await self._documents.filter_readers(event.document_id, actors)
+            readers = await self._documents.filter_readers(
+                event.document_id, actors, editing=event.for_editors
+            )
             if isinstance(event, DocumentUpdated) and event.related is not None:
                 # A relation: only who reads its other document too.
                 readers &= await self._documents.filter_readers(event.related, actors)
@@ -247,7 +250,7 @@ def message(event: DomainEvent) -> dict[str, Any]:
     fields = {
         field.name: getattr(event, field.name)
         for field in dataclasses.fields(event)
-        if field.name not in ("readers", "user_id", "related")
+        if field.name not in ("readers", "user_id", "related", "review")
     }
     payload: dict[str, Any] = jsonable_encoder({"type": event.type, **fields})
     return payload

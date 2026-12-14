@@ -16,8 +16,9 @@ How the actions of all matching rules come together (`plan`):
   (also those set by hand); the result is normalised: a tag above one the document keeps is not
   added, and a parent gives way to its child.
 - On arrival (`ingest`) conflicts, refused actions and forced reviews make the node uncertain:
-  the document waits in the inbox. On a change by a person (`change`) nothing turns yellow: what
-  cannot be applied is only reported.
+  the document waits in the inbox. On a change by a person (`change`), a date and applying a
+  rule nothing turns yellow: what cannot be applied is only reported, and a forced review is
+  asked of the document outside processing (`RulePlan.asked`, `Document.ask_review`).
 - Applied to existing documents on request (`retroactive`), one rule: a field that has another
   value already is a conflict, applied only where the person accepted it.
 
@@ -31,7 +32,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
@@ -53,7 +54,7 @@ from lekto.core.domain.classification import (
 )
 from lekto.core.domain.codes import Code
 from lekto.core.domain.document_facts import DocumentFact
-from lekto.core.domain.documents import Document, DocumentChanges, Unset
+from lekto.core.domain.documents import Document, DocumentChanges, RuleReview, Unset
 from lekto.core.domain.errors import MissingValueError, ValidationError
 from lekto.core.domain.fields import (
     FieldDefinition,
@@ -82,9 +83,13 @@ from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, typed_value, written
 from lekto.core.domain.rule_conditions import FolderOf, MailOf, Match, Taxonomy
 from lekto.core.domain.rules import (
+    NOTICE_TEXT,
+    NOTICE_TITLE,
     AddTags,
     AskWebhook,
     ForceReview,
+    Notify,
+    Recipients,
     RemoveTags,
     RuleScope,
     SendWebhook,
@@ -97,7 +102,7 @@ from lekto.core.domain.rules import (
     StepCondition,
     is_template,
 )
-from lekto.core.domain.templates import STEPS, Render, TemplateValue, template_values
+from lekto.core.domain.templates import STEPS, TRIGGER, Render, TemplateValue, template_values
 
 
 class Mode(StrEnum):
@@ -156,6 +161,8 @@ class Situation:
       asks without an answer), the actions before that; others act with all of theirs.
     - `steps`: what a rule's steps that ask brought, by step name; its templates see them as
       `steps.<name>`.
+    - `triggers`: of a rule with the trigger `date` that runs for the day reached, what its
+      templates see as `trigger` (`templates.TRIGGER`).
     - `kept_facts`, `codes`: the document's facts and the codes on its pages; templates see
       them as `facts` and `fact_list` (`templates.template_values`).
     - `referred_types`: the types of the documents it refers to, by the author of a rule as
@@ -184,6 +191,7 @@ class Situation:
     applier: UserId | None = None
     actions: Mapping[RuleId, Sequence[object]] = field(default_factory=dict)
     steps: Mapping[RuleId, Mapping[str, TemplateValue]] = field(default_factory=dict)
+    triggers: Mapping[RuleId, Mapping[str, TemplateValue]] = field(default_factory=dict)
     kept_facts: tuple[DocumentFact, ...] = ()
     referred_types: Mapping[UserId | None, tuple[DocumentTypeId | None, ...]] = field(
         default_factory=dict
@@ -210,7 +218,7 @@ class NoteKind(StrEnum):
     OVERRULED = "overruled"  # a person decided the field
     REFUSED = "refused"  # rights, scope, unconfirmed values
     CONFLICT = "conflict"  # rules or values disagree
-    REVIEW = "review"  # the rule holds the document for a review
+    REVIEW = "review"  # the rule holds the document for a review, or asks one outside processing
     YIELDED = "yielded"  # the type's title pattern gave way to another rule
 
 
@@ -251,16 +259,88 @@ class RuleReport:
         }
 
 
+@dataclass(frozen=True)
+class AskedReview:
+    """A review a rule asks of the document outside processing: which rule in which version,
+    and why (`Reason.by_rule`)."""
+
+    rule_id: RuleId
+    version: int
+    reason: Reason
+
+    def at(self, now: datetime) -> RuleReview:
+        """The review as the document keeps it, asked at `now`."""
+        return RuleReview(self.reason, self.rule_id, self.version, now)
+
+
+NOTIFY = "notify"
+"""What a note names for a notification a rule could not write (`Notice`)."""
+
+
+@dataclass(frozen=True)
+class Notice:
+    """A notification a rule that holds sends (`rules.Notify`), its title and text written:
+    sent on arrival when the document is filed, otherwise once the run is stored."""
+
+    rule_id: RuleId
+    version: int
+    name: str
+    recipients: Recipients
+    user_ids: tuple[UserId, ...]
+    title: str
+    text: str
+
+    def to_json(self) -> JsonObject:
+        return {
+            "rule_id": str(self.rule_id),
+            "version": self.version,
+            "name": self.name,
+            "recipients": self.recipients.value,
+            "user_ids": [str(user) for user in self.user_ids],
+            "title": self.title,
+            "text": self.text,
+        }
+
+    @classmethod
+    def from_json(cls, data: JsonValue) -> Notice | None:
+        """The notice of a log entry's output; None if it is not one."""
+        item = as_object(data) or {}
+        rule, version = as_uuid(item.get("rule_id")), item.get("version")
+        title, text = item.get("title"), item.get("text")
+        recipients = item.get("recipients")
+        if (
+            rule is None
+            or not isinstance(version, int)
+            or not isinstance(title, str)
+            or not isinstance(text, str)
+            or recipients not in tuple(Recipients)
+        ):
+            return None
+        users = (as_uuid(user) for user in as_list(item.get("user_ids")))
+        name = item.get("name")
+        return cls(
+            rule_id=RuleId(rule),
+            version=version,
+            name=name if isinstance(name, str) else "",
+            recipients=Recipients(str(recipients)),
+            user_ids=tuple(UserId(user) for user in users if user is not None),
+            title=title,
+            text=text,
+        )
+
+
 @dataclass
 class RulePlan:
     """The combined change of all matching rules.
 
     `checks`: per single field the rules touched, as in the model nodes: OK if applied,
     uncertain (on arrival) if a person has to decide; the inbox reads them. `reviews`:
-    reasons of forced reviews that hold. `labels`: how `reasons` names a field (`field:<id>`)
-    of a check, by its name. `distrusted` and `distrusted_tags`: the single fields and tags set
-    by rules that hold only through unconfirmed model values; a chain of rule runs keeps them
-    unconfirmed for the rules of the next space (`running.Chain`)."""
+    reasons of forced reviews that hold on arrival; outside processing they are `asked` of the
+    document instead of making it yellow. `notices`: the notifications of the rules, written.
+    `labels`: how `reasons` names a field (`field:<id>`) of a check, by its name. `distrusted`
+    and `distrusted_tags`: the single fields and tags set by rules that hold only through
+    unconfirmed model values; a chain of rule runs keeps them unconfirmed for the rules of the
+    next space (`running.Chain`)."""
 
     changes: DocumentChanges
     space: SpaceId | None
@@ -268,6 +348,8 @@ class RulePlan:
     checks: list[FieldCheck]
     reviews: list[Reason]
     labels: Mapping[str, str] = field(default_factory=dict)
+    asked: list[AskedReview] = field(default_factory=list)
+    notices: list[Notice] = field(default_factory=list)
     distrusted: frozenset[str] = frozenset()
     distrusted_tags: frozenset[TagId] = frozenset()
 
@@ -336,12 +418,15 @@ class _Planner:
         ]
         self._checks: dict[str, FieldCheck] = {}
         self._reviews: list[Reason] = []
+        self._asked: list[AskedReview] = []
         self._candidates: dict[str, list[_Candidate]] = {}
         self._adds: dict[TagId, list[RuleReport]] = {}
         self._removes: dict[TagId, list[RuleReport]] = {}
         self._titles: list[tuple[RuleReport, SetTitle, Match]] = []
         self._templated: list[tuple[SetField, _Candidate]] = []
         self._review_reasons: list[tuple[RuleReport, str]] = []
+        self._notifying: list[tuple[RuleReport, Notify]] = []
+        self._notices: list[Notice] = []
 
     def run(self) -> RulePlan:
         for match, report in zip(self._matched, self._reports, strict=True):
@@ -374,6 +459,8 @@ class _Planner:
         self._title(result, values)
         for report, reason in self._review_reasons:
             self._review(report, self._reason(report, reason, values))
+        for report, notify in self._notifying:
+            self._notice(report, notify, values)
         changes = DocumentChanges(fields=fields)
         if CONTACT in result:
             changes = replace(changes, contact_id=ContactId(UUID(str(result[CONTACT]))))
@@ -402,6 +489,8 @@ class _Planner:
             reports=self._reports,
             checks=list(self._checks.values()),
             reviews=self._reviews,
+            asked=self._asked,
+            notices=self._notices,
             labels={
                 name: definitions[id].name
                 for name in self._checks
@@ -467,6 +556,8 @@ class _Planner:
                 self._candidates.setdefault(name, []).append(_Candidate(report, value, match))
             case ForceReview(reason=reason):
                 self._review_reasons.append((report, reason))
+            case Notify():
+                self._notifying.append((report, action))
             case SendWebhook() | AskWebhook() | StepCondition():
                 pass  # no change of the document: the run sends, asks and checks apart
 
@@ -483,7 +574,7 @@ class _Planner:
         s = self._s
         target = s.spaces.get(space)
         rule = match.rule
-        if rule.scope is RuleScope.SPACE and rule.space_id != self._document.space_id:
+        if not rule.reaches(self._document.space_id):
             other = because(ReasonCode.RULE_OTHER_SPACE)
             report.notes.append(Note(SPACE, NoteKind.REFUSED, other))
         elif target is None:
@@ -526,16 +617,17 @@ class _Planner:
 
     def _review(self, report: RuleReport, reason: str) -> None:
         s = self._s
-        if s.mode is not Mode.INGEST:
-            arrival = because(ReasonCode.REVIEW_ON_ARRIVAL_ONLY)
-            report.notes.append(Note(REVIEW, NoteKind.SKIPPED, arrival))
-        elif report.rule_id in s.reviewed:
+        if s.mode is Mode.INGEST and report.rule_id in s.reviewed:
             confirmed = because(ReasonCode.REVIEW_CONFIRMED)
             report.notes.append(Note(REVIEW, NoteKind.OVERRULED, confirmed))
+            return
+        report.notes.append(Note(REVIEW, NoteKind.REVIEW, written(reason)))
+        by_rule = written(reason).by_rule(report.name)
+        if s.mode is Mode.INGEST:
+            self._reviews.append(by_rule)
+            self._uncertain(REVIEW, by_rule, suggestion=None)
         else:
-            report.notes.append(Note(REVIEW, NoteKind.REVIEW, written(reason)))
-            self._reviews.append(written(reason).by_rule(report.name))
-            self._uncertain(REVIEW, written(reason).by_rule(report.name), suggestion=None)
+            self._asked.append(AskedReview(report.rule_id, report.version, by_rule))
 
     # --- resolving ----------------------------------------------------------------------------
 
@@ -811,6 +903,27 @@ class _Planner:
         except MissingValueError, ValidationError:
             return template
 
+    def _notice(
+        self, report: RuleReport, notify: Notify, values: Mapping[str, TemplateValue]
+    ) -> None:
+        """The notification with its title and text written; none, and why in the report, if
+        one cannot be (a missing value)."""
+        title = self._render(report, NOTIFY, notify.title, values)
+        text = self._render(report, NOTIFY, notify.text, values) if notify.text else ""
+        if title is None or text is None:
+            return
+        self._notices.append(
+            Notice(
+                rule_id=report.rule_id,
+                version=report.version,
+                name=report.name,
+                recipients=notify.recipients,
+                user_ids=tuple(sorted(notify.user_ids)),
+                title=_shortened(title, NOTICE_TITLE) or report.name,
+                text=_shortened(text, NOTICE_TEXT),
+            )
+        )
+
     def _render(
         self,
         report: RuleReport,
@@ -833,9 +946,17 @@ class _Planner:
     def _with_steps(
         self, report: RuleReport, values: Mapping[str, TemplateValue]
     ) -> Mapping[str, TemplateValue]:
-        """`values` with what the rule's steps that ask brought (`steps.<name>`)."""
+        """`values` with what the rule's steps that ask brought (`steps.<name>`) and the day
+        reached of a rule with the trigger `date` (`trigger.*`)."""
         steps = self._s.steps.get(report.rule_id)
-        return values if not steps else {**values, STEPS: steps}
+        trigger = self._s.triggers.get(report.rule_id)
+        if not steps and trigger is None:
+            return values
+        return {
+            **values,
+            **({} if not steps else {STEPS: steps}),
+            **({} if trigger is None else {TRIGGER: trigger}),
+        }
 
     # --- helpers ------------------------------------------------------------------------------
 
@@ -952,11 +1073,11 @@ def _error(error: Exception) -> Reason:
 _SHOWN = 100  # characters of a rendered value a reason repeats
 
 
-def _shortened(text: str) -> str:
-    """What a template rendered, as a reason repeats it: on one line, at most `_SHOWN`
-    characters."""
+def _shortened(text: str, limit: int = _SHOWN) -> str:
+    """What a template rendered, as a reason or a notification repeats it: on one line, at
+    most `limit` characters."""
     line = " ".join(text.split())
-    return line if len(line) <= _SHOWN else line[: _SHOWN - 1] + "…"
+    return line if len(line) <= limit else line[: limit - 1] + "…"
 
 
 def _key(value: JsonValue) -> str:

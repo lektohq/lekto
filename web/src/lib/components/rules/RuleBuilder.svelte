@@ -7,6 +7,7 @@
 	import RuleFormHead from '#lib/components/rules/RuleFormHead.svelte';
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
 	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
+	import DateTrigger from '#lib/components/rules/DateTrigger.svelte';
 	import HintLabel from '#lib/components/HintLabel.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
@@ -25,9 +26,11 @@
 		newCondition,
 		type ActionType,
 		type ConditionNode,
+		type DateSample,
 		type RuleModel
 	} from '#lib/rules/model.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
+	import { GLOBAL } from '#lib/rules/save.ts';
 
 	// The form of a rule: name, priority, when it runs, its conditions and actions. The page
 	// saves it; `errors` are by key (see `validate` and `saveErrors`). It does not save while a
@@ -41,6 +44,7 @@
 		lookup,
 		targets,
 		errors,
+		dateFault = 'field',
 		general,
 		busy,
 		cancelHref,
@@ -59,6 +63,8 @@
 		/** Where the rule may file documents (spaces, hand-overs). */
 		targets: readonly { value: string; label: string }[];
 		errors: Record<string, string>;
+		/** What the error at `date` is about, as it arose (`RuleForm.dateFault`). */
+		dateFault?: 'field' | 'shift';
 		general: string | null;
 		busy: boolean;
 		cancelHref: string;
@@ -68,6 +74,10 @@
 	} = $props();
 
 	const asks = $derived(model.actions.some((action) => action.type === 'ask_webhook'));
+	/** The space of a space rule; null for a global one. */
+	const spaceOfPlace = $derived(place && place !== GLOBAL ? place : null);
+	/** The document the trigger `date` reaches next, told by its row: the templates preview with it. */
+	let sample = $state<DateSample | null>(null);
 	let unreadable = $state<Record<string, boolean>>({});
 	const blocked = $derived(Object.values(unreadable).some(Boolean));
 
@@ -122,6 +132,16 @@
 			>
 				{TRIGGER_LABELS[trigger]()}
 			</Choice>
+			{#if trigger === 'date' && model.triggers.includes('date')}
+				<DateTrigger
+					date={model.date}
+					{lookup}
+					spaceId={spaceOfPlace}
+					error={errors.date}
+					fault={dateFault}
+					bind:sample
+				/>
+			{/if}
 		{/each}
 		{#if asks}<p class="text-sm text-muted-foreground">{m.rule_triggers_ask_hint()}</p>{/if}
 		{#if errors.triggers}<Field.Error>{errors.triggers}</Field.Error>{/if}
@@ -156,7 +176,9 @@
 				{action}
 				{lookup}
 				{targets}
+				spaceId={spaceOfPlace}
 				{model}
+				{sample}
 				{errors}
 				steps={asksBefore(model, index)}
 				number={index + 1}

@@ -5,6 +5,8 @@ import json
 
 import pytest
 
+from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
+from lekto.core.domain.dates import End, Shift
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import (
     ContactId,
@@ -12,17 +14,21 @@ from lekto.core.domain.ids import (
     FieldId,
     SpaceId,
     TagId,
+    UserId,
     WebhookId,
     new_id,
 )
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.rules import (
+    DEFAULT_TRIGGERS,
     AddTags,
     Condition,
     ConditionField,
     ForceReview,
     Group,
+    Notify,
     Operator,
+    Recipients,
     RemoveTags,
     RuleDefinition,
     SendWebhook,
@@ -42,6 +48,7 @@ OTHER_TAG = TagId(new_id())
 SPACE = SpaceId(new_id())
 WEBHOOK = WebhookId(new_id())
 FIELD = FieldId(new_id())
+PERSON = UserId(new_id())
 
 
 def full_definition() -> RuleDefinition:
@@ -99,6 +106,8 @@ def full_definition() -> RuleDefinition:
             SetField(FIELD, {"amount": "12.50", "currency": "EUR"}),
             ForceReview("check the amount"),
             SendWebhook(WEBHOOK),
+            Notify(title="{{ title }}", text="due"),
+            Notify(title="Paid", recipients=Recipients.USERS, user_ids=frozenset({PERSON})),
         ),
     )
 
@@ -108,6 +117,34 @@ def test_definition_json_round_trip() -> None:
 
     data = json.loads(json.dumps(definition_to_json(original)))
 
+    assert definition_from_json(data) == original
+
+
+def test_the_trigger_date_round_trips() -> None:
+    original = RuleDefinition(
+        name="Notice",
+        triggers=frozenset({Trigger.DATE, Trigger.CHANGE}),
+        date=DateTrigger(
+            base=DateBase.FIELD,
+            field_id=FIELD,
+            bound=Bound.END,
+            shift=Shift.parse("-3 months"),
+            end_of=End.MONTH,
+        ),
+        conditions=Group(
+            mode="all", items=(Condition(field=ConditionField.TAGS, op=Operator.PRESENT),)
+        ),
+        actions=(ForceReview("cancel"),),
+    )
+    data = json.loads(json.dumps(definition_to_json(original)))
+    assert data["triggers"] == ["change", "date"]
+    assert data["date"] == {
+        "base": "field",
+        "field_id": str(FIELD),
+        "bound": "end",
+        "shift": {"count": -3, "unit": "months"},
+        "end_of": "month",
+    }
     assert definition_from_json(data) == original
 
 
@@ -151,6 +188,8 @@ def test_definition_json_shape() -> None:
         "set_field",
         "force_review",
         "send_webhook",
+        "notify",
+        "notify",
     ]
     assert actions[4] == {"type": "add_tags", "tag_ids": sorted([str(TAG), str(OTHER_TAG)])}
 
@@ -165,7 +204,9 @@ def test_definition_json_defaults() -> None:
     )
 
     assert parsed.priority == 100
-    assert parsed.triggers == frozenset(Trigger)
+    assert parsed.triggers == DEFAULT_TRIGGERS == {Trigger.INGEST, Trigger.CHANGE}
+    assert parsed.date is None
+    assert "date" not in definition_to_json(parsed)
     assert parsed.conditions == Group(
         mode="any",
         items=(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="web"),),
@@ -203,6 +244,25 @@ VALID_RULE: JsonObject = {
             {"actions": [{"type": "set_title", "template": "x", "extra": 1}]},
             r"actions\[0\]: unknown key 'extra'",
         ),
+        ({"triggers": ["date"]}, "date is given exactly with the trigger 'date'"),
+        (
+            {"triggers": ["date"], "date": {"base": "added", "when": "now"}},
+            "date: unknown key 'when'",
+        ),
+        ({"triggers": ["date"], "date": {"base": "due"}}, "date.base: unknown value 'due'"),
+        ({"triggers": ["date"], "date": {"base": "field"}}, "date: field_id is given exactly"),
+        (
+            {"triggers": ["date"], "date": {"base": "added", "shift": {"count": 1.5}}},
+            "date.shift.count: a whole number",
+        ),
+        (
+            {"triggers": ["date"], "date": {"base": "added", "shift": {"count": 1, "unit": "h"}}},
+            "date.shift.unit: unknown value 'h'",
+        ),
+        (
+            {"triggers": ["date"], "date": {"base": "added", "end_of": "week"}},
+            "date.end_of: unknown value 'week'",
+        ),
         ({"conditions": []}, "conditions: expected an object"),
         (
             {"conditions": {"all": [CHANNEL_JSON], "any": [CHANNEL_JSON]}},
@@ -228,3 +288,35 @@ def test_definition_json_errors_name_the_place(change: JsonObject, message: str)
 def test_definition_from_json_needs_an_object() -> None:
     with pytest.raises(ValidationError, match="rule: expected an object"):
         definition_from_json([])
+
+
+def test_a_notification_names_its_recipients() -> None:
+    data = definition_to_json(full_definition())
+    assert data["actions"][-2:] == [  # type: ignore[index]
+        {
+            "type": "notify",
+            "recipients": "editors",
+            "user_ids": [],
+            "title": "{{ title }}",
+            "text": "due",
+        },
+        {
+            "type": "notify",
+            "recipients": "users",
+            "user_ids": [str(PERSON)],
+            "title": "Paid",
+            "text": "",
+        },
+    ]
+    with pytest.raises(ValidationError, match="exactly with the recipients"):
+        Notify(title="Paid", recipients=Recipients.USERS)
+    with pytest.raises(ValidationError, match="exactly with the recipients"):
+        Notify(title="Paid", user_ids=frozenset({PERSON}))
+    with pytest.raises(ValidationError, match="at most 20 persons"):
+        Notify(
+            title="Paid",
+            recipients=Recipients.USERS,
+            user_ids=frozenset(UserId(new_id()) for _ in range(21)),
+        )
+    with pytest.raises(ValidationError, match="needs a title"):
+        Notify(title=" ")

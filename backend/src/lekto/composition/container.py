@@ -160,6 +160,7 @@ from lekto.core.services.relating import RelateNode
 from lekto.core.services.relations import RelationService
 from lekto.core.services.rules import RuleService
 from lekto.core.services.rules.changes import ChangeRules
+from lekto.core.services.rules.dates import DateRules
 from lekto.core.services.rules.nodes import ApplyRulesNode, FileNode
 from lekto.core.services.rules.retroactive import RuleApplicationService
 from lekto.core.services.search import SearchPolicy, SearchService
@@ -609,6 +610,7 @@ class Services:
     logos: LogoService
     rules: RuleService
     rule_applications: RuleApplicationService
+    dates: DateRules
     bulk: BulkService
     webhooks: WebhookService
     webhook_delivery: WebhookDeliveryService
@@ -1018,6 +1020,8 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.patterns,
             links=links,
             store=store,
+            zone=settings.zone,
+            language=settings.locale_code.split("_")[0].lower(),
         ),
         webhooks=WebhookService(
             uow,
@@ -1055,6 +1059,20 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.templates,
             max_text=settings.rule_max_text,
             max_documents=settings.rule_max_apply_documents,
+            pipeline_version=__version__,
+            zone=settings.zone,
+            language=settings.locale_code.split("_")[0].lower(),
+        ),
+        dates=DateRules(
+            uow,
+            clock,
+            store,
+            container.patterns,
+            container.templates,
+            zone=settings.zone,
+            at=settings.rule_date_time,
+            language=settings.locale_code.split("_")[0].lower(),
+            max_text=settings.rule_max_text,
             pipeline_version=__version__,
         ),
         documents=documents,

@@ -9,16 +9,22 @@
  */
 import { ApiError } from '#lib/api/problem.ts';
 import { describeError } from '#lib/errors.ts';
+import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { referencedIds, type GroupNode, type RuleModel } from '#lib/rules/model.ts';
 import type { TreeCondition, TreeGroup } from '#lib/rules/tree.ts';
 
 export interface SaveErrors {
-	/** Messages by key, as `validate` gives them: `name`, `priority`, `triggers`, a block's key. */
+	/** Messages by key, as `validate` gives them: `name`, `priority`, `triggers`, `date`, a
+	 * block's key. */
 	byKey: Record<string, string>;
 	/** What belongs to no block. */
 	general: string | null;
+	/** What the error at `date` is about: the date chosen (`field`) or the shift (`shift`). */
+	dateFault?: DateFault;
 }
+
+export type DateFault = 'field' | 'shift';
 
 /**
  * What the editor of a kind of rule (a document's, a mail's) tells the errors of a save about
@@ -58,7 +64,7 @@ export function keyInTree<C extends TreeCondition>(
 /** The key of the block at `path`, or null. */
 export function keyAt(path: string, model: RuleModel): string | null {
 	const [head, ...rest] = partsOf(path);
-	if (head === 'name' || head === 'priority' || head === 'triggers') return head;
+	if (head === 'name' || head === 'priority' || head === 'triggers' || head === 'date') return head;
 	if (head === 'actions') {
 		const index = Number(rest[0]);
 		return Number.isInteger(index) ? (model.actions[index]?.key ?? null) : 'actions';
@@ -70,20 +76,39 @@ export function keyAt(path: string, model: RuleModel): string | null {
 /** The places of a document rule's form. */
 function rulePlaces(model: RuleModel): Places {
 	return {
-		heads: ['name', 'priority', 'triggers', 'scope', 'conditions', 'actions'],
+		heads: ['name', 'priority', 'triggers', 'date', 'scope', 'conditions', 'actions'],
 		keyAt: (path) => keyAt(path, model),
 		fits: (path) => fits(path, model),
 		matching: (pattern) => conditionsMatching(model, pattern)
 	};
 }
 
-export function saveErrors(error: unknown, model: RuleModel): SaveErrors {
-	return saveErrorsAt(error, rulePlaces(model), (result) => {
+/** Whether `lookup` knows `id` as a user deactivated, not deleted. */
+function isDeactivated(lookup: Pick<Lookup, 'users' | 'spaces'>, id: string): boolean {
+	const user = lookup.users.find((entry) => entry.id === id);
+	if (user) return user.active === false && !user.deleted_at;
+	return lookup.spaces.some((space) =>
+		space.members.some((member) => member.user_id === id && member.active === false)
+	);
+}
+
+/** `lookup` names a person the API refuses as deactivated instead of as gone. */
+export function saveErrors(
+	error: unknown,
+	model: RuleModel,
+	lookup: Pick<Lookup, 'users' | 'spaces'> = { users: [], spaces: [] }
+): SaveErrors {
+	const places = rulePlaces(model);
+	const result = saveErrorsAt(error, places, (result) => {
 		const detail = error instanceof ApiError ? (error.problem?.detail ?? '') : '';
 		if (error instanceof ApiError && error.status === 404) {
-			const missing = /^(.+?) ([0-9a-f-]{36}) not found$/i.exec(detail)?.[2];
+			const [, kind, missing] = /^(.+?) ([0-9a-f-]{36}) not found$/i.exec(detail) ?? [];
 			const blocks = missing ? blocksUsing(model, missing) : [];
-			for (const key of blocks) result.byKey[key] = m.rule_error_missing();
+			const text =
+				kind === 'user' && isDeactivated(lookup, missing)
+					? m.rule_error_deactivated()
+					: m.rule_error_missing();
+			for (const key of blocks) result.byKey[key] = text;
 			return blocks.length > 0;
 		}
 		if (error instanceof ApiError && error.status === 403 && error.problem?.space_id) {
@@ -93,6 +118,23 @@ export function saveErrors(error: unknown, model: RuleModel): SaveErrors {
 		}
 		return false;
 	});
+	if (result.byKey.date !== undefined) result.dateFault = dateFaultOf(error, places);
+	return result;
+}
+
+/** What the first error at `date` is about: the shift for a 422 at `date.shift…`, else the date
+ * chosen. */
+function dateFaultOf(error: unknown, places: Places): DateFault {
+	if (!(error instanceof ApiError) || error.status !== 422) return 'field';
+	const at = error.problem?.reason?.params.at;
+	const paths =
+		typeof at === 'string'
+			? [at]
+			: partsOfDetail(error.problem?.detail ?? '', places).flatMap((part) =>
+					part.path === null ? [] : [part.path]
+				);
+	const path = paths.find((entry) => places.keyAt(entry) === 'date');
+	return path !== undefined && partsOf(path)[1] === 'shift' ? 'shift' : 'field';
 }
 
 /**
@@ -233,6 +275,7 @@ function blocksUsing(model: RuleModel, id: string): string[] {
 		}
 	};
 	visit(model.conditions);
+	if (model.triggers.includes('date') && model.date.fieldId === id) keys.push('date');
 	for (const action of model.actions) {
 		if (referencedIds(action).includes(id)) keys.push(action.key);
 	}

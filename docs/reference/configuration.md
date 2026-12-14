@@ -41,7 +41,8 @@ it. This page lists them all, with their defaults, the values they take and what
 
 The column Role says which service reads a variable: `API`, `Worker` or `both`. A container with
 `LEKTO_ROLE=all` (the default) needs them all; separate API and worker containers need only
-theirs, the connection and storage settings in both.
+theirs, the connection and storage settings in both. Separate containers set a variable of both
+alike, `TZ` too: System › Configuration marks where the worker's value is not the API's.
 
 The column Values names what a variable takes:
 
@@ -228,7 +229,7 @@ or none, and register `<LEKTO_PUBLIC_URL>/api/v1/auth/oidc/callback` as redirect
 | --- | --- | --- | --- | --- |
 | `LEKTO_WEBHOOK_MAX_PER_USER` | API | `20` | 1–1,000 | Webhooks a user may have |
 | `LEKTO_WEBHOOK_SECRET_GRACE` | API | `P1D` | duration | How long the old secret still signs after renewing; the cleanup drops it afterwards |
-| `LEKTO_WEBHOOK_TIMEOUT` | Worker | `10` | duration, 1–120 s | Time per delivery attempt |
+| `LEKTO_WEBHOOK_TIMEOUT` | both | `10` | duration, 1–120 s | Time per delivery attempt (worker: the deliveries; API: the test send) |
 | `LEKTO_WEBHOOK_MAX_ATTEMPTS` | Worker | `10` | 1–50 | Attempts per delivery |
 | `LEKTO_WEBHOOK_RETRY_DELAY` | Worker | `30` | duration | Before the second attempt, doubling after, at most an hour |
 | `LEKTO_WEBHOOK_DISABLE_AFTER` | Worker | `20` | 1–10,000 | Deliveries given up in a row until a webhook is switched off |
@@ -256,7 +257,7 @@ Background jobs, the delivery of events and the cleanup.
 | `LEKTO_EVENT_POLL_INTERVAL` | both | `1` | duration | How often the outbox is dispatched while no signal comes |
 | `LEKTO_EVENT_MAX_ATTEMPTS` | both | `10` | 1–100 | Delivery attempts of an event per subscriber |
 | `LEKTO_CLEANUP_INTERVAL` | Worker | `3600` | duration | Time between cleanups |
-| `LEKTO_CLEANUP_RETENTION` | Worker | `P7D` | duration | Age from which finished jobs, delivered events and webhook log rows are removed |
+| `LEKTO_CLEANUP_RETENTION` | both | `P7D` | duration | Age from which finished jobs, delivered events and webhook log rows are removed (worker: the cleanup; API: the "kept since" in the summaries of jobs and of webhook deliveries) |
 | `LEKTO_TRASH_DAYS` | both | `30` | 0–3,650 | Days a deleted document lies in the [trash](../use/trash.md) before the cleanup deletes it for good; `0`: two hours |
 
 ## OCR and mail
@@ -346,16 +347,16 @@ there. Set base URL and model together or neither; off without them.
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
 | `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` | Worker | `0.9` | more than 0, at most 1 | How well a name must match: the sender the model reads names an existing contact (a recipient's name a user) from this similarity on. A lower value matches names more loosely, not more values green. Also the lowest confidence shown for a value taken |
-| `LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD` | Worker | `0.75` | more than 0, at most 1 | An existing contact is suggested from this similarity on; not above `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` |
-| `LEKTO_OCR_POOR_READING_THRESHOLD` | Worker | `0.08` | more than 0, at most 1 | Share of unsure words around a value from which its place counts as poorly read, and the value is only suggested. The default lies between good scans (up to 7 %) and broken ones (from 9 %) |
+| `LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD` | both | `0.75` | more than 0, at most 1 | An existing contact is suggested from this similarity on; not above `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` |
+| `LEKTO_OCR_POOR_READING_THRESHOLD` | both | `0.08` | more than 0, at most 1 | Share of unsure words around a value from which its place counts as poorly read, and the value is only suggested. The default lies between good scans (up to 7 %) and broken ones (from 9 %) |
 | `LEKTO_CLASSIFIER_TYPE` | both | `scikit-learn` | `scikit-learn`, `none` | The classifier trained from confirmed documents; `none` turns it off |
 | `LEKTO_CLASSIFIER_MIN_EXAMPLES` | both | `20` | 2–1,000,000 | Confirmed documents before the first model is trained |
 | `LEKTO_CLASSIFIER_RETRAIN_AFTER` | both | `25` | 1–1,000,000 | Documents confirmed since the last model before it is trained again |
-| `LEKTO_CLASSIFIER_CONTACT_THRESHOLD` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its contact. `lekto calibrate` measures each threshold on the confirmed documents and suggests one |
-| `LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its document type |
-| `LEKTO_CLASSIFIER_TOPIC_THRESHOLD` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its topic |
-| `LEKTO_CLASSIFIER_SPACE_THRESHOLD` | Worker | `0.8` | more than 0, at most 1 | A prediction this sure names its space. Higher than the others: a space the classifier names can move a document where fewer people see it |
-| `LEKTO_CLASSIFIER_TAG_THRESHOLD` | Worker | `0.8` | more than 0, at most 1 | A tag the classifier gives this probability is named |
+| `LEKTO_CLASSIFIER_CONTACT_THRESHOLD` | both | `0.65` | more than 0, at most 1 | A prediction this sure names its contact. `lekto calibrate` measures each threshold on the confirmed documents and suggests one |
+| `LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD` | both | `0.65` | more than 0, at most 1 | A prediction this sure names its document type |
+| `LEKTO_CLASSIFIER_TOPIC_THRESHOLD` | both | `0.65` | more than 0, at most 1 | A prediction this sure names its topic |
+| `LEKTO_CLASSIFIER_SPACE_THRESHOLD` | both | `0.8` | more than 0, at most 1 | A prediction this sure names its space. Higher than the others: a space the classifier names can move a document where fewer people see it |
+| `LEKTO_CLASSIFIER_TAG_THRESHOLD` | both | `0.8` | more than 0, at most 1 | A tag the classifier gives this probability is named |
 | `LEKTO_NEIGHBOURS_COUNT` | Worker | `5` | 0–20 | Similar confirmed documents that vote on a new one's contact, topic, tags and space (needs the search index with embeddings); `0` turns them off. They name no document type |
 | `LEKTO_NEIGHBOURS_MIN_SIMILARITY` | Worker | `0.85` | 0–1 | Only similar documents at least this similar vote; `0`: all. Those less similar still count as having had the chance to name a value. `lekto calibrate` suggests a value |
 
@@ -385,6 +386,7 @@ logos. Set both variables or neither; without them Lekto sends no notification.
 | `LEKTO_RULE_PATTERN_TIMEOUT` | both | `0.2` | duration | Time a regular expression of a rule may run per text or value (worker: rules; API: previews) |
 | `LEKTO_RULE_MAX_TEXT` | both | `200000` | 1,000–10,000,000 | Characters of document text that rules look at |
 | `LEKTO_RULE_MAX_APPLY_DOCUMENTS` | both | `1000` | 1–100,000 | Documents per retroactive application of a rule; a request of `LEKTO_API_MAX_REQUEST_SIZE` (1 MiB) holds about 26,000 of their ids |
+| `LEKTO_RULE_DATE_TIME` | both | `07:00` | time of day as `HH:MM` | When the rules with the trigger *Date reached* run each day, in the time zone of `TZ` ([rules.md](../use/rules.md)) (worker: the run; API: the time the rule editor names) |
 
 ## Locale
 
@@ -399,6 +401,7 @@ Variables of the image `ghcr.io/lektohq/lekto` that are not settings of Lekto it
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `TZ` | – (UTC) | The time zone Lekto counts days and times of day in, an IANA name such as `Europe/Berlin`, also an older one such as `US/Eastern`; Docker passes it to the container as any variable. A name that is no known time zone stops the start. The API and the worker both read it (worker: the daily run of the rules by date and their application; API: their dry run and the zone the rule editor names); separate containers set it alike. System › Configuration shows the worker's zone and the API's where it differs. The rules with the trigger *Date reached* run at `LEKTO_RULE_DATE_TIME` in this zone. Expected documents and automation (`?tz=`) count in the caller's zone instead |
 | `PUID`, `PGID` | `1000` | User and group of the Lekto processes; `0` is refused. The volume and the secret files must be readable by them, the volume writable |
 | `LEKTO_VERSION` | the release's | Set by the release build from its tag; Lekto reports it. Not to be set |
 | `S6_SERVICES_GRACETIME` | `40000` | Milliseconds s6 waits for the services on `docker stop`; at least `LEKTO_WORKER_SHUTDOWN_TIMEOUT` plus 10 s ([Stopping](../run/container.md#stopping)) |

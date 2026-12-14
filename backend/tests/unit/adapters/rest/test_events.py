@@ -19,14 +19,24 @@ from lekto.adapters.inbound.rest import PREFIX, close_event_streams
 from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, Listener, message
 from lekto.adapters.outbound.memory import FakeEmbeddings
 from lekto.composition.openapi import openapi_document
-from lekto.core.domain.events import ClassifierTrained, DocumentUpdated, MailboxFetched
-from lekto.core.domain.ids import DocumentId, MailboxId, UserId, new_id
+from lekto.core.domain.documents import RuleReview
+from lekto.core.domain.events import (
+    ClassifierTrained,
+    DocumentUpdated,
+    DomainEvent,
+    MailboxFetched,
+    ReviewRequired,
+)
+from lekto.core.domain.ids import DocumentId, MailboxId, RuleId, UserId, new_id
+from lekto.core.domain.pipeline import Lane, Node
+from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.ports.embeddings import EmbeddingResult
+from tests import builders
 from tests.api import Stream, auth, listen, serving, until
-from tests.builders import NOW, SAMPLES, settings_of
+from tests.builders import NOW, SAMPLES, UNCERTAIN, settings_of
 from tests.unit.adapters.rest.support import Api, api_with
 
 EVENTS = f"{PREFIX}/events"
@@ -315,7 +325,9 @@ class _Readers:
     def __init__(self, readers: dict[DocumentId, set[UserId]]) -> None:
         self._readers = readers
 
-    async def filter_readers(self, id: DocumentId, candidates: set[Actor]) -> set[Actor]:
+    async def filter_readers(
+        self, id: DocumentId, candidates: set[Actor], *, editing: bool = False
+    ) -> set[Actor]:
         readers = self._readers.get(id, set())
         return {candidate for candidate in candidates if candidate.id in readers}
 
@@ -358,3 +370,48 @@ async def test_a_token_hears_what_its_rights_open(api: Api) -> None:
         await hub.handle(MailboxFetched(occurred_at=NOW, mailbox_id=MailboxId(new_id()), mails=1))
         await hub.handle(ClassifierTrained(occurred_at=NOW, number=1, examples=2))
         assert (narrow.queue.qsize(), wide.queue.qsize()) == (0, 3)
+
+
+async def test_the_review_of_a_green_document_reaches_its_editors_only(api: Api) -> None:
+    """A reader keeps a green document under a rule's review, but its `document.review_required`
+    and `document.confirmed` reach only who may edit it; its other events reach the reader as
+    before. Of a yellow document a reader hears nothing: a reader reads green documents only."""
+    owner, reader, admin = await api.user(), await api.user(), await api.admin()
+    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
+    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    green = builders.processed(owner, shared)
+    yellow = builders.processed(owner, shared, {Node.JUDGE: UNCERTAIN})
+    async with api.container.unit_of_work() as uow:
+        await uow.documents.add(green)
+        await uow.documents.add(yellow)
+        await uow.commit()
+    review = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, NOW)
+    green.ask_review([review], NOW)
+    green.confirm_review(NOW)
+    events = [
+        *green.pull_events(),
+        DocumentUpdated(document_id=green.id, occurred_at=NOW, fields=("title",)),
+        ReviewRequired(document_id=yellow.id, occurred_at=NOW, lane=Lane.YELLOW),
+    ]
+    hub = EventHub(api.services.documents)
+    async with (
+        hub.listen(Actor(owner.id)) as editing,
+        hub.listen(Actor(reader.id)) as reading,
+        hub.listen(Actor(admin.id)) as administering,
+    ):
+        for event in events:
+            await hub.handle(event)
+
+        def heard(listener: Listener) -> list[str]:
+            items = [listener.queue.get_nowait() for _ in range(listener.queue.qsize())]
+            return [item.type for item in items if isinstance(item, DomainEvent)]
+
+        everything = [
+            "document.review_required",
+            "document.confirmed",
+            "document.updated",
+            "document.review_required",
+        ]
+        assert heard(editing) == heard(administering) == everything
+        assert heard(reading) == ["document.updated"]
+    assert "review" not in message(events[1])

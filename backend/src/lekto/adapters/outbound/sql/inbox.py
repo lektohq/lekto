@@ -1,8 +1,8 @@
 """The inbox in SQL: the seen marks (`inbox_seen`) and confirmations (`inbox_confirmations`),
 and the inbox's queries. `domain.inbox.inbox_state` is written here once more, as conditions on
 the documents joined with the viewer's mark and the document's confirmation. Under the open
-tabs the documents are joined with their questions as well (`document_questions`): a yellow
-document is listed once per question, and every entry is sorted by its group
+tabs the documents are joined with their questions as well (`document_questions`): a document
+under review is listed once per question, and every entry is sorted by its group
 (`domain.inbox.InboxGroup`) first."""
 
 from collections.abc import Collection, Sequence
@@ -292,10 +292,9 @@ def _entry_rows(viewer: UserId) -> Select[Any]:
 
 
 def _with_questions(viewer: UserId) -> FromClause:
-    """`_joined` with the questions of the yellow documents, one row for each."""
+    """`_joined` with the questions of the documents under review, one row for each."""
     return _joined(viewer).outerjoin(
-        _questions,
-        and_(_questions.c.document_id == _documents.c.id, _documents.c.lane == Lane.YELLOW.value),
+        _questions, and_(_questions.c.document_id == _documents.c.id, _under_review())
     )
 
 
@@ -307,12 +306,14 @@ def _grouped_rows(viewer: UserId) -> Select[Any]:
 
 def _group() -> ColumnElement[Any]:
     """The group of a row of `_with_questions` under the open tabs, by the document's lane: red,
-    its question (other where a yellow document names none), processing, or new (green)."""
+    its question under review (other where a yellow document names none), processing, or new
+    (green)."""
     lane = _documents.c.lane
     return case(
         (lane == Lane.RED.value, InboxGroup.INTERVENE.value),
         (lane == Lane.YELLOW.value, func.coalesce(_questions.c.question, InboxGroup.OTHER.value)),
         (lane.is_(None), InboxGroup.PROCESSING.value),
+        (_reviewed(), InboxGroup.REVIEW.value),
         else_=InboxGroup.NEW.value,
     )
 
@@ -331,12 +332,23 @@ def _left_at() -> ColumnElement[Any]:
     )
 
 
+def _reviewed() -> ColumnElement[bool]:
+    """Green under a review a rule asked for (`Document.under_review`)."""
+    return and_(_documents.c.lane == Lane.GREEN.value, _documents.c.reviews.is_not(None))
+
+
+def _under_review() -> ColumnElement[bool]:
+    """The tab review: yellow, or green under a review a rule asked for."""
+    return or_(_documents.c.lane == Lane.YELLOW.value, _reviewed())
+
+
 def _new() -> ColumnElement[bool]:
-    """The tab new on `_joined`: green, new, and not seen by the viewer since
+    """The tab new on `_joined`: green without a review, new, and not seen by the viewer since
     (`domain.inbox.is_unseen`)."""
     new_at, seen_at = _documents.c.new_at, _seen.c.seen_at
     return and_(
         _documents.c.lane == Lane.GREEN.value,
+        _documents.c.reviews.is_(None),
         new_at.is_not(None),
         or_(seen_at.is_(None), seen_at < new_at),
     )
@@ -347,7 +359,7 @@ def _open_conditions() -> dict[InboxTab, ColumnElement[bool]]:
     lane = _documents.c.lane
     return {
         InboxTab.NEW: _new(),
-        InboxTab.REVIEW: lane == Lane.YELLOW.value,
+        InboxTab.REVIEW: _under_review(),
         InboxTab.INTERVENE: lane == Lane.RED.value,
         InboxTab.PROCESSING: lane.is_(None),
     }
@@ -365,5 +377,7 @@ def _conditions(since: datetime) -> dict[InboxTab, ColumnElement[bool]]:
         new_at.is_not(None), seen_at >= new_at, seen_at >= since, _seen.c.silent == false()
     )
     confirmed = and_(new_at.is_(None), _confirmations.c.confirmed_at >= since)
-    done = and_(lane == Lane.GREEN.value, or_(seen_since_new, confirmed))
+    done = and_(
+        lane == Lane.GREEN.value, _documents.c.reviews.is_(None), or_(seen_since_new, confirmed)
+    )
     return {**_open_conditions(), InboxTab.DONE: done}

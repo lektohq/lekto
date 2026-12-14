@@ -62,7 +62,8 @@ export const EVENT_LABELS: Record<WebhookEventType, () => string> = {
 	'document.deleted': m.event_deleted,
 	'document.review_required': m.event_review_required,
 	'document.confirmed': m.event_confirmed,
-	'document.moved': m.event_moved
+	'document.moved': m.event_moved,
+	'document.date_reached': m.event_date_reached
 };
 
 // What else the log of a webhook holds: a test, a rule sending or asking, a model call.
@@ -104,7 +105,8 @@ export const EVENT_VOLUME: Record<WebhookEventType, Volume> = {
 	'document.deleted': { least: 0, most: 1 },
 	'document.review_required': { least: 0, most: 3 },
 	'document.confirmed': { least: 0, most: 2 },
-	'document.moved': { least: 0, most: 1 }
+	'document.moved': { least: 0, most: 1 },
+	'document.date_reached': { least: 0, most: 3 }
 };
 
 /** How often an event comes for one document, in words: "1×", "2–7×", "≈ 13× per run". */

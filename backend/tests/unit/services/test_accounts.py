@@ -31,6 +31,7 @@ from lekto.core.domain.profiles import Profile
 from lekto.core.domain.push import PushKind, PushPreferences
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.rules import Notify, Recipients
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import (
     BlockingSpace,
@@ -48,6 +49,7 @@ from tests.builders import NOW, PASSWORD, incoming
 from tests.contracts.push import a_device
 from tests.contracts.rules import application, space_rule
 from tests.mails import LOGIN
+from tests.unit.services.rules_support import RuleWorld, channel_api, definition
 from tests.unit.services.support import World
 
 NEW_PASSWORD = "another long passphrase"
@@ -487,6 +489,7 @@ REFUSALS: dict[str, tuple[type[Exception], str]] = {
     "folder_rule_for": (ValidationError, "user_id: no such active user"),
     "contact_identifier": (NotFoundError, "user {user} not found"),
     "uploaded_by": (NotFoundError, "user {user} not found"),
+    "notify_recipient": (NotFoundError, "user {user} not found"),
 }
 CHOICES = list(REFUSALS)
 
@@ -565,6 +568,10 @@ async def test_a_deleted_user_is_no_choice(world: World, choice: str) -> None:
             call = world.pipeline().receive(
                 as_admin, incoming(b"%PDF-1.7 for gone"), filename="a.pdf", uploaded_by=gone.id
             )
+        case "notify_recipient":
+            notify = Notify("Due", recipients=Recipients.USERS, user_ids=frozenset({gone.id}))
+            rules = RuleWorld(world, admin)
+            call = rules.global_rule(definition("Tell", channel_api(), notify))
         case _:
             raise AssertionError(choice)
 

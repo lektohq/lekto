@@ -92,6 +92,7 @@ DECLINED = Identifier(IdentifierKind.IBAN, "DE02120300000000202051")
 
 SQL_SUITES = frozenset(
     {
+        "DateEventMarkRepositoryContract",
         "EventBusContract",
         "FolderOriginRepositoryContract",
         "FolderRecordRepositoryContract",
@@ -425,9 +426,14 @@ class SqlAdapterSuite(ServicesOverPersistence):
 
         for other in others:
             assert await kept(other) is None, other
+        assert await kept({**view, "time_zone": 1}) is None
         more = await kept({**view, "pid": 7, "settings": [{**setting, "note": "new"}]})
         assert more is not None
         assert [one.current.value for one in more.settings] == ["DEBUG"]
+        # Kept before the time zone: the worker counted in UTC.
+        assert more.time_zone is None
+        zoned = await kept({**view, "time_zone": "Europe/Berlin"})
+        assert zoned is not None and zoned.time_zone == "Europe/Berlin"
 
     # --- concurrency ----------------------------------------------------------------------------
 
@@ -4592,6 +4598,7 @@ class MigrationSuite:
             "earlier": [True, None],
             "off": [False, None],
         }
+        await migrate(empty_database)  # the current code reads the current tables
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             read = await uow.rules.list_for(spaces=None, include_global=True)
             for name in names:
@@ -4649,6 +4656,7 @@ class MigrationSuite:
             {1: [step(None), review], 2: [title, step(None), review]},
             [False, why],
         )
+        await migrate(empty_database)  # the current code reads the current tables
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             versions = await uow.rules.versions(RuleId(rule))
         assert [item.definition.conditions_dropped for item in versions] == [True, True]
@@ -4702,6 +4710,7 @@ class MigrationSuite:
                 }
 
         assert await stored() == {(earlier, 1): None, (earlier, 2): kept, (deleted, 1): None}
+        await migrate(empty_database)  # the current code reads the current tables
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             versions = await uow.rules.versions(RuleId(earlier))
             first = await uow.rules.get_version(RuleId(earlier), 1)
@@ -4983,6 +4992,158 @@ class MigrationSuite:
             assert await _read_all(
                 connection, select(old.c.name, old.c.assignment).order_by(old.c.name)
             ) == [("Brutto", "auto"), ("Netto", "manual")]
+
+    async def test_dates_reviews_and_notices_from_revision_0102(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0102: the rules' date and since when they wait for it, the last run of the
+        dates, the marks, the reviews of documents and the notices of people; none for what
+        there is (`notices` empty). The kind `rule` is on for whoever saved preferences with a kind
+        on. The downgrade drops them, and the kind."""
+        await migrate(empty_database, "0101")
+        async with empty_database.reading() as connection:
+            before = await connection.run_sync(_schema)
+        user, silent = new_id(), new_id()
+        old = _before_0102(t.push_preferences)
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(user)),
+                (t.users, {**_user(silent), "username": "b", "username_key": "b"}),
+                (old, {"user_id": user, "kinds": ["waiting"], "titles": True, "pending": []}),
+                (old, {"user_id": silent, "kinds": [], "titles": True, "pending": []}),
+            ],
+        )
+        await migrate(empty_database, "0102")
+        preferences = t.push_preferences
+        async with empty_database.reading() as connection:
+            rows = await _read_all(
+                connection,
+                select(preferences.c.user_id, preferences.c.kinds, preferences.c.notices),
+            )
+        assert {row[0]: (row[1], row[2]) for row in rows} == {
+            user: (["rule", "waiting"], []),
+            silent: ([], []),  # whoever switched everything off keeps it so
+        }
+        async with empty_database.reading() as connection:
+            columns = await connection.run_sync(
+                lambda sync: {
+                    table: {item["name"] for item in sa.inspect(sync).get_columns(table)}
+                    for table in (
+                        "rules",
+                        "rule_versions",
+                        "instance",
+                        "documents",
+                        "push_preferences",
+                        "rule_date_marks",
+                    )
+                }
+            )
+        assert "dates_since" in columns["rules"] and "date" in columns["rule_versions"]
+        assert {"rule_date_day", "rule_date_at"} <= columns["instance"]
+        assert "reviews" in columns["documents"] and "notices" in columns["push_preferences"]
+        assert columns["rule_date_marks"] == {"rule_id", "document_id", "day", "pending"}
+        await downgrade(empty_database, "0101")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == before
+            rows = await _read_all(connection, select(old.c.user_id, old.c.kinds))
+        assert {row[0]: row[1] for row in rows} == {user: ["waiting"], silent: []}
+
+    async def test_the_marks_of_the_dates_stay_and_the_event_gets_its_own_from_revision_0103(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0103: the marks of deleted rules go, the others stay; no index on their day.
+        The marks of `document.date_reached`, none yet. The downgrade drops them and puts the
+        index back."""
+        await migrate(empty_database, "0102")
+        async with empty_database.reading() as connection:
+            before = await connection.run_sync(_schema)
+        names = ("user", "space", "document", "deleted", "kept")
+        ids = {name: new_id() for name in names}
+        day = date(2026, 10, 7)
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(ids["user"])),
+                (t.spaces, {"id": ids["space"], "name": "A", "name_key": "a"}),
+                (t.documents, {"id": ids["document"], "space_id": ids["space"]}),
+                (
+                    t.rules,
+                    {"id": ids["deleted"], "scope": "global", "current_version": 1}
+                    | {"enabled": False, "deleted_at": NOW},
+                ),
+                (t.rules, {"id": ids["kept"], "scope": "global", "current_version": 1}),
+                *(
+                    (
+                        t.rule_date_marks,
+                        {"rule_id": ids[rule], "document_id": ids["document"], "day": on}
+                        | {"pending": on > day},
+                    )
+                    for rule, on in (
+                        ("deleted", day),
+                        ("deleted", day + timedelta(days=1)),
+                        ("kept", day),
+                    )
+                ),
+            ],
+        )
+        await migrate(empty_database, "0103")
+        marks = t.rule_date_marks
+        async with empty_database.reading() as connection:
+            assert await _read_all(connection, select(marks.c.rule_id, marks.c.day)) == [
+                (ids["kept"], day)
+            ]
+            indexes = await connection.run_sync(
+                lambda sync: {
+                    table: {item["name"] for item in sa.inspect(sync).get_indexes(table)}
+                    for table in (marks.name, "date_event_marks")
+                }
+            )
+            events = t.date_event_marks
+            assert await _read_all(connection, select(events)) == []
+        assert indexes == {
+            "rule_date_marks": {"ix_rule_date_marks_document_id"},
+            "date_event_marks": {"ix_date_event_marks_day"},
+        }
+        await _insert(
+            empty_database,
+            [(events, {"document_id": ids["document"], "source": "document_date", "day": day})],
+        )
+        await downgrade(empty_database, "0102")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == before
+
+    async def test_the_index_of_the_trash_covers_only_the_trash_from_revision_0104(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0104: `ix_documents_trashed_at` is partial, so a search among the documents
+        in use goes by the index of what it searches for, and the trash still by its own. The
+        downgrade puts the index over all documents back."""
+        await migrate(empty_database, "0103")
+        async with empty_database.reading() as connection:
+            before = await connection.run_sync(_schema)
+            assert "NOT NULL" not in await _index_definition(connection, empty_database)
+        await migrate(empty_database, "0104")
+        async with empty_database.reading() as connection:
+            definition = await _index_definition(connection, empty_database)
+            assert "trashed_at IS NOT NULL" in definition
+            if empty_database.is_sqlite:
+                in_use = "SELECT id FROM documents WHERE trashed_at IS NULL AND "
+                plans = {
+                    name: await _plan(connection, statement)
+                    for name, statement in (
+                        ("dated", in_use + "document_date >= '2026-01-01'"),
+                        ("added", in_use + "created_at >= '2026-01-01'"),
+                        ("trash", "SELECT id FROM documents WHERE trashed_at IS NOT NULL"),
+                    )
+                }
+                assert "ix_documents_document_date_id" in plans["dated"]
+                assert "ix_documents_created_at_id" in plans["added"]
+                assert "ix_documents_trashed_at" in plans["trash"]
+        await downgrade(empty_database, "0103")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == before
+            assert "NOT NULL" not in await _index_definition(connection, empty_database)
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
@@ -6156,6 +6317,22 @@ def _drawer(table: sa.TableClause) -> sa.TableClause:
 _INBOX_COLUMNS = frozenset({"new_at", "processing_baseline", "processing_decided"})
 
 
+def _before_0102(table: sa.Table) -> sa.TableClause:
+    """`table` as the revisions before 0102 had it: no trigger by a date, no review without
+    questions, no bundled notices."""
+    added = {
+        "documents": {"reviews"},
+        "rules": {"dates_since"},
+        "rule_versions": {"date"},
+        "instance": {"rule_date_day", "rule_date_at"},
+        "push_preferences": {"notices"},
+    }
+    return sa.table(
+        table.name,
+        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+    )
+
+
 def _before_0094(table: sa.Table) -> sa.TableClause:
     """`table` as the revisions before 0094 had it: no trash."""
     added = {
@@ -6164,7 +6341,11 @@ def _before_0094(table: sa.Table) -> sa.TableClause:
     }
     return sa.table(
         table.name,
-        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+        *(
+            sa.column(c.name, c.type)
+            for c in _before_0102(table).c
+            if c.name not in added.get(table.name, ())
+        ),
     )
 
 
@@ -6546,3 +6727,19 @@ def _table_clauses(sql: str) -> tuple[str, frozenset[str]]:
         else:
             current += char
     return head.strip(), frozenset([*clauses, current.strip()])
+
+
+async def _index_definition(connection: AsyncConnection, database: Database) -> str:
+    """How the database defines `ix_documents_trashed_at`, as it words it."""
+    statement = (
+        "SELECT sql FROM sqlite_master WHERE name = 'ix_documents_trashed_at'"
+        if database.is_sqlite
+        else "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_documents_trashed_at'"
+    )
+    return str((await connection.execute(sa.text(statement))).scalar_one())
+
+
+async def _plan(connection: AsyncConnection, statement: str) -> str:
+    """SQLite's plan of a statement, its steps in one line."""
+    rows = (await connection.execute(sa.text("EXPLAIN QUERY PLAN " + statement))).all()
+    return " | ".join(str(row[3]) for row in rows)

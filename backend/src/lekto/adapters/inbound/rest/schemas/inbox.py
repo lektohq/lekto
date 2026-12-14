@@ -371,7 +371,8 @@ class InboxDoneOut(BaseModel):
 
     how: Departure = Field(
         description=(
-            "`confirmed`: a person confirmed it out of yellow or red (it left every inbox); "
+            "`confirmed`: a person confirmed it out of yellow, red or a review (it left every "
+            "inbox); "
             "`seen`: the caller saw it."
         )
     )
@@ -400,15 +401,17 @@ class InboxItemOut(BaseModel):
     tab: InboxTab = Field(
         description=(
             "Where it stands: `new` (green by itself, not seen by the caller since it became "
-            "new), `review` (yellow), `intervene` (red), `processing` (no lane yet), `done` "
+            "new), `review` (yellow, or green under a review rules asked for: "
+            "`document.reviews`), `intervene` (red), `processing` (no lane yet), `done` "
             f"(left the caller's inbox in the last {DONE_PERIOD.days} days)."
         )
     )
     group: InboxGroup | None = Field(
         description=(
             "The group it stands in, by what is to be done (`GET /inbox`): `intervene`, a "
-            f"question of a yellow document ({QUESTIONS_LISTED}), `processing`, `new`; null "
-            "under `done`. A yellow document stands once under each question."
+            f"question of a document under review ({QUESTIONS_LISTED}; a green one: "
+            "`review`), `processing`, `new`; null under `done`. A yellow document stands once "
+            "under each question."
         )
     )
     open: list[OpenNodeOut]

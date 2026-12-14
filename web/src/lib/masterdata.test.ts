@@ -110,6 +110,17 @@ describe('a user offered for a choice', () => {
 		expect(userChoice({ username: 'erika', display_name: 'Erika' })).toBe('Erika');
 		expect(userChoice({ username: 'erika', display_name: null })).toBe('erika');
 	});
+
+	it('marks a deactivated user, who stands there only as the choice made before', () => {
+		expect(userChoice({ username: 'bob', display_name: 'erika', active: false })).toBe(
+			m.user_deactivated_name({ name: 'erika (bob)' })
+		);
+		expect(userChoice({ username: 'erika', active: true })).toBe('erika');
+		// A deleted user is deactivated too, and marked as deleted.
+		expect(
+			userChoice({ username: 'erika', active: false, deleted_at: '2026-12-11T09:00:00Z' })
+		).toBe(m.user_deleted_name({ name: 'erika' }));
+	});
 });
 
 describe('the index of a list', () => {

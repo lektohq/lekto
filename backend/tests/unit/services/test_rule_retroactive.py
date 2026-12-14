@@ -97,7 +97,7 @@ async def test_the_preview_lists_changes_and_the_job_applies_the_pinned_version(
     assert set(items) == {first.id, second.id, third.id}
     assert [effect.field for effect in items[first.id].effects] == ["tags"]
     assert [conflict.field for conflict in items[first.id].conflicts] == ["title"]
-    assert [(note.field, note.kind) for note in items[first.id].notes] == [("review", "skipped")]
+    assert [(note.field, note.kind) for note in items[first.id].notes] == [("review", "review")]
     assert [effect.field for effect in items[third.id].effects] == ["tags", "title"]
     assert items[third.id].conflicts == ()
 
@@ -125,7 +125,8 @@ async def test_the_preview_lists_changes_and_the_job_applies_the_pinned_version(
     assert titles == ["Tax First", "Mine 2", "Tax Third"]  # the conflict only where accepted
     for document in (first, second, third):
         stored = await r.stored(document)
-        assert (stored.tag_ids, stored.lane) == ({tax.id}, Lane.GREEN)  # no forced review
+        assert (stored.tag_ids, stored.lane) == ({tax.id}, Lane.GREEN)  # a review without yellow
+        assert [(review.rule_id, review.version) for review in stored.reviews] == [(rule.id, 1)]
     (entry,) = await r.rule_entries(first, RULES_APPLY)
     assert entry.result.input == {
         "trigger": "apply",

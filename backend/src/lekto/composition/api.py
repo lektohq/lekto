@@ -93,6 +93,7 @@ def api_context(container: Container, settings: Settings, services: Services) ->
         inbox=services.inbox,
         rules=services.rules,
         rule_applications=services.rule_applications,
+        dates=services.dates,
         bulk=services.bulk,
         trash=services.trash,
         webhooks=services.webhooks,

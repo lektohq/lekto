@@ -1,5 +1,5 @@
-"""The instance's id, the last look at the releases and the worker's configuration, kept with
-the in-memory database."""
+"""The instance's id, the last look at the releases, the worker's configuration and the last run
+of the dates, kept with the in-memory database."""
 
 import uuid
 from dataclasses import dataclass, replace
@@ -8,6 +8,7 @@ from uuid import UUID
 
 from lekto.adapters.outbound.memory.database import Table
 from lekto.core.domain.configuration import ConfigurationView
+from lekto.core.domain.date_trigger import DateRun
 from lekto.core.domain.releases import UpdateCheck
 from lekto.core.ports.instance import InstanceRepository
 
@@ -22,6 +23,7 @@ class InstanceRow:
     id: UUID
     update_check: UpdateCheck | None = None
     worker_configuration: ConfigurationView | None = None
+    date_run: DateRun | None = None
 
 
 INSTANCE: Table[InstanceRow] = Table("instance", lambda _: ["the instance"])
@@ -56,3 +58,12 @@ class MemoryInstanceRepository(InstanceRepository):
         id = await self.id()
         row = next(row for row in self._uow._rows(INSTANCE) if row.id == id)
         self._uow._write(INSTANCE, id, replace(row, worker_configuration=view))
+
+    async def date_run(self) -> DateRun | None:
+        rows = self._uow._rows(INSTANCE)
+        return rows[0].date_run if rows else None
+
+    async def record_date_run(self, run: DateRun) -> None:
+        id = await self.id()
+        row = next(row for row in self._uow._rows(INSTANCE) if row.id == id)
+        self._uow._write(INSTANCE, id, replace(row, date_run=run))

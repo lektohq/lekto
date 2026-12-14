@@ -36,6 +36,7 @@ const KINDS: Record<string, () => string> = {
 	'webhooks.deliver': m.job_kind_webhooks_deliver,
 	'tags.normalise': m.job_kind_tags_normalise,
 	'rules.apply': m.job_kind_rules_apply,
+	'rules.dates': m.job_kind_rules_dates,
 	'maintenance.cleanup': m.job_kind_maintenance_cleanup,
 	'updates.check': m.job_kind_updates_check,
 	'documents.remove_files': m.job_kind_documents_remove_files,

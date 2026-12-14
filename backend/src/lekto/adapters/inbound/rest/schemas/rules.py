@@ -24,6 +24,8 @@ from lekto.adapters.inbound.schemas import (
     RuleNoteOut,
     RuleReportOut,
 )
+from lekto.core.domain.date_trigger import Bound, DateBase
+from lekto.core.domain.dates import MAX_SHIFT, End, Unit
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.json_value import JsonValue
@@ -31,18 +33,23 @@ from lekto.core.domain.progress import ProgressStatus
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.rules import (
     DEFAULT_PRIORITY,
+    DEFAULT_TRIGGERS,
     MAX_ACTIONS,
     MAX_CONDITIONS,
     MAX_DEPTH,
     MAX_LIST,
     MAX_PRIORITY,
+    MAX_RECIPIENTS,
     MAX_STEP_NAME,
     MAX_STEP_PATH,
     MAX_TEXT,
     MIN_PRIORITY,
+    NOTICE_TEXT,
+    NOTICE_TITLE,
     ConditionField,
     Missing,
     Operator,
+    Recipients,
     Rule,
     RuleApplication,
     RuleScope,
@@ -290,6 +297,41 @@ class SendWebhookAction(BaseModel):
     )
 
 
+class NotifyAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["notify"]
+    recipients: Recipients = Field(
+        default=Recipients.EDITORS,
+        description=(
+            "`editors`: the editors of the space the document lies in then; `users`: the "
+            "persons `user_ids` names."
+        ),
+    )
+    user_ids: list[UUID] = Field(
+        default=[],
+        max_length=MAX_RECIPIENTS,
+        description=(
+            "With `users` only: whom it notifies; a space's rule its members only (422 "
+            "`rule_notifies_non_member`)."
+        ),
+    )
+    title: str = Field(
+        min_length=1,
+        max_length=MAX_TEXT,
+        examples=["{{ document_type }} of {{ contact }}"],
+        description=(
+            f"A template, as a title's; written at most {NOTICE_TITLE} characters long, on one "
+            "line."
+        ),
+    )
+    text: str = Field(
+        default="",
+        max_length=MAX_TEXT,
+        examples=["Cancellable until {{ trigger.day | date: '%d.%m.%Y' }}"],
+        description=f"A template, as a title's; written at most {NOTICE_TEXT} characters long.",
+    )
+
+
 class AskWebhookAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["ask_webhook"]
@@ -361,6 +403,7 @@ ActionSchema = Annotated[
     | SetFieldAction
     | ForceReviewAction
     | SendWebhookAction
+    | NotifyAction
     | AskWebhookAction
     | ConditionStepAction,
     Field(discriminator="type"),
@@ -376,11 +419,62 @@ ActionOutSchema = Annotated[
     | SetFieldAction
     | ForceReviewAction
     | SendWebhookAction
+    | NotifyAction
     | AskWebhookAction
     | ConditionStepOut,
     Field(discriminator="type"),
 ]
 """An action as Lekto answers with it: a condition step may have no conditions left."""
+
+
+class DateShiftSchema(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    count: int = Field(
+        ge=-MAX_SHIFT,
+        le=MAX_SHIFT,
+        description="Negative: before the base date, positive: after it; 0: on the day itself.",
+    )
+    unit: Unit
+
+
+class DateTriggerSchema(BaseModel):
+    """When a rule with the trigger `date` runs on a document: on the day its base date
+    reaches, shifted by `shift`, then, with `end_of`, at the end of the month, quarter or year
+    of that day. It runs once a day at `LEKTO_RULE_DATE_TIME` in the time zone of `TZ`, for
+    the days since the run before; days before the rule's date was set or it was switched on
+    (`dates_since`) do not set it off."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "base": "field",
+                    "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+                    "shift": {"count": -14, "unit": "days"},
+                }
+            ]
+        },
+    )
+
+    base: DateBase = Field(
+        description=(
+            "`document_date`; `added`: the day it came in, in the time zone of `TZ`; `field`: "
+            "a date field (`field_id`), or the start or end of a period field (`bound`)."
+        )
+    )
+    field_id: UUID | None = Field(default=None, description="The field of the base `field`.")
+    bound: Bound | None = Field(
+        default=None, description="Of a period field: its `start` or `end`; none for a date."
+    )
+    shift: DateShiftSchema | None = Field(
+        default=None, description="None: on the base date itself."
+    )
+    end_of: End | None = Field(
+        default=None,
+        description="After the shift: the last day of the month, quarter or year of that day.",
+    )
 
 
 _RULE_EXAMPLE: dict[str, Any] = {
@@ -416,13 +510,17 @@ class RuleDefinitionIn(RequestBody):
         ),
     )
     triggers: list[Trigger] = Field(
-        default_factory=lambda: list(Trigger),
+        default_factory=lambda: sorted(DEFAULT_TRIGGERS),
         min_length=1,
         max_length=len(Trigger),
         description=(
-            "`ingest`: when a document arrives; `change`: when a person changes it. A rule "
-            "with a step that asks a webhook: `ingest` only."
+            "`ingest`: when a document arrives; `change`: when a person changes it; `date`: "
+            "when a date of it is reached (`date`). A rule with a step that asks a webhook: "
+            "`ingest` only."
         ),
+    )
+    date: DateTriggerSchema | None = Field(
+        default=None, description="Exactly with the trigger `date`: which date, and when."
     )
     conditions: AllGroup | AnyGroup = Field(
         description=f"Nested at most {MAX_DEPTH} deep, at most {MAX_CONDITIONS} conditions."
@@ -503,6 +601,9 @@ class _RuleDefinitionOut(BaseModel):
     name: str
     priority: int
     triggers: list[Trigger]
+    date: DateTriggerSchema | None = Field(
+        default=None, description="With the trigger `date`: which date, and when."
+    )
 
 
 class RuleVersionOut(_RuleDefinitionOut):
@@ -558,6 +659,12 @@ class RuleOut(_RuleDefinitionOut):
     disabled_reasons: list[ReasonOut] = Field(
         default_factory=list, description="The same with its code (one, or none)."
     )
+    dates_since: datetime | None = Field(
+        description=(
+            "With the trigger `date`: since when the rule waits for its dates, when its date "
+            "was set or it was switched on last; a day before it does not set it off."
+        )
+    )
     managed_by_document_type_id: UUID | None = Field(
         description="The document type whose title pattern this rule is: it follows the type "
         "and is read-only (changing, switching or deleting it is 409); None for other rules."
@@ -578,6 +685,7 @@ class RuleOut(_RuleDefinitionOut):
                 "enabled": rule.enabled,
                 "disabled_reason": None if reason is None else reason.text,
                 "disabled_reasons": [] if reason is None else [ReasonOut.of(reason)],
+                "dates_since": rule.dates_since,
                 "managed_by_document_type_id": rule.managed_by,
                 "created_at": rule.created_at,
                 "updated_at": rule.updated_at,
@@ -632,6 +740,60 @@ class TemplatePreviewIn(RequestBody):
         description="With `purpose` `field` and no `field_id` (a field not saved yet): the "
         "data type what it renders is read as.",
     )
+    date: DateTriggerSchema | None = Field(
+        default=None,
+        description="A rule's template: the rule's trigger `date`, saved or not. With a "
+        "document the template sees `trigger` as when the document's date reaches its day "
+        "(`trigger.date`, `trigger.day`, `trigger.reached`); without a document that has the "
+        "date they are missing (`undated`). Without the trigger, or with another part of "
+        "`trigger`, `trigger` is an unknown value (`error`), as when the rule is saved.",
+    )
+
+
+class RuleDatesOut(BaseModel):
+    time: str = Field(
+        description="The time of day the rules with the trigger `date` run "
+        "(`LEKTO_RULE_DATE_TIME`), `HH:MM`.",
+        examples=["07:00"],
+    )
+    time_zone: str = Field(
+        description="The time zone of that time and of the days (`TZ`); `UTC` where it is not set.",
+        examples=["Europe/Berlin"],
+    )
+
+
+class RuleDateSampleIn(RequestBody):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "date": {
+                        "base": "field",
+                        "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+                        "shift": {"count": -14, "unit": "days"},
+                    },
+                    "space_id": "01999d5e-5555-7c1e-b6a3-2f4d5e6f7a8b",
+                }
+            ]
+        },
+    )
+
+    date: DateTriggerSchema = Field(description="The trigger `date`, saved or not.")
+    space_id: UUID | None = Field(
+        default=None,
+        description="The space of a space rule, which the caller is a member of; none for a "
+        "global rule (every space).",
+    )
+
+
+class RuleDateSampleOut(BaseModel):
+    document_id: UUID
+    title: str
+    day: date = Field(description="The document's date the trigger counts from (`trigger.day`).")
+    reached: date = Field(description="The day it reaches (`trigger.reached`).")
+    passed: bool = Field(
+        description="The day is before today: no document's day comes, this one's passed last."
+    )
 
 
 class TemplatePreviewOut(BaseModel):
@@ -668,6 +830,11 @@ class TemplatePreviewOut(BaseModel):
         default=False,
         description="With `field_id`: the rendered text cannot be read as the field's type has "
         "it, so the action would set nothing.",
+    )
+    undated: bool = Field(
+        default=False,
+        description="With `date`: `missing` is a value of `trigger` because the document does "
+        "not have the date the trigger counts from; the rule never reaches it by that date.",
     )
 
 
@@ -771,6 +938,11 @@ class ApplyPreviewItemOut(BaseModel):
     sends_refused: list[ReasonOut] = Field(
         default_factory=list,
         description="Requests that would not go, and why (the owner may not read the document).",
+    )
+    reached: date | None = Field(
+        default=None,
+        description="A rule with the trigger `date`: the day the document's date reached, today "
+        "or before; null for other rules.",
     )
 
 

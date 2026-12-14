@@ -16,9 +16,9 @@ from lekto.core.domain.classification import (
     checks_to_json,
 )
 from lekto.core.domain.condition_tree import Group
-from lekto.core.domain.documents import Document
+from lekto.core.domain.documents import Document, RuleReview
 from lekto.core.domain.errors import ConflictError
-from lekto.core.domain.ids import DocumentId, TagId, UserId, new_id
+from lekto.core.domain.ids import DocumentId, RuleId, TagId, UserId, new_id
 from lekto.core.domain.inbox import DONE_PERIOD, Confirmation, InboxGroup, InboxTab, left_at
 from lekto.core.domain.master_data import Tag
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
@@ -58,6 +58,11 @@ def green(owner: User, space: Space, *, new: bool = True) -> Document:
     if not new:
         document.new_at = None
     return document
+
+
+def review(text: str) -> RuleReview:
+    """A review a rule asks, since `NOW`."""
+    return RuleReview(written(text).by_rule("Audit"), RuleId(new_id()), 1, NOW)
 
 
 def asking_result(*fields: str) -> NodeResult:
@@ -548,6 +553,67 @@ class InboxRepositoryContract:
             assert [(entry.document.id, entry.group) for entry in listed] == [
                 (asking.id, InboxGroup.PROCESSING)
             ]
+
+    async def test_a_review_of_rules_holds_a_green_document_under_review(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """A green document rules asked a review of stands under review in the group review,
+        unseen, seen or confirmed before, never new or done; a yellow one gets the question
+        review to its own, a red one stays under intervene alone. Confirmed, it is done."""
+        owner, space = await owner_with_space(uow_factory)
+        fresh, seen, confirmed = green(owner, space), green(owner, space), green(owner, space)
+        confirmed.new_at = None
+        yellow = builders.processed(owner, space, {Node.JUDGE: UNCERTAIN})
+        red = builders.processed(owner, space, {Node.OCR: FAILED})
+        for document in (fresh, seen, confirmed, yellow, red):
+            document.ask_review([review("check")], NOW)
+        await store(uow_factory, fresh, seen, confirmed, yellow, red)
+        async with uow_factory() as uow:
+            await uow.inbox.mark_seen(owner.id, seen.id, LATER)
+            await uow.inbox.record_confirmation(confirmed.id, Confirmation(owner.id, NOW))
+            await uow.commit()
+        ids = sorted((fresh.id, seen.id, confirmed.id, yellow.id), reverse=True)
+        async with uow_factory() as uow:
+            assert (await uow.documents.get(seen.id)).reviews == seen.reviews
+            tabs: tuple[tuple[InboxTab, list[DocumentId]], ...] = (
+                (InboxTab.REVIEW, ids),
+                (InboxTab.INTERVENE, [red.id]),
+                (InboxTab.NEW, []),
+                (InboxTab.DONE, []),
+            )
+            for tab, expected in tabs:
+                entries = await uow.inbox.query(
+                    owner.id, editor=owner.id, tab=tab, since=SINCE, limit=9
+                )
+                assert [entry.document.id for entry in entries] == expected, tab
+            counts = await uow.inbox.count(owner.id, editor=owner.id, since=SINCE)
+            assert [counts[tab] for tab, _ in tabs] == [4, 1, 0, 0]
+            grouped = await uow.inbox.query(
+                owner.id, editor=owner.id, tab=None, since=SINCE, limit=9, grouped=True
+            )
+            assert [(entry.document.id, entry.group) for entry in grouped] == [
+                (red.id, InboxGroup.INTERVENE),
+                *((id, InboxGroup.REVIEW) for id in ids),
+                (yellow.id, InboxGroup.OTHER),
+            ]
+            groups = await uow.inbox.count_groups(owner.id, editor=owner.id)
+            assert (groups[InboxGroup.REVIEW], groups[InboxGroup.OTHER]) == (4, 1)
+            assert (groups[InboxGroup.INTERVENE], groups[InboxGroup.NEW]) == (1, 0)
+            criterion = DocumentFilter(inbox=InboxCriterion(owner.id, everyone=False, open=True))
+            found = await uow.documents.query_visible(owner.id, criterion, limit=9)
+            assert {document.id for document in found} == {*ids, red.id}
+        async with uow_factory() as uow:
+            document = await uow.documents.get(seen.id)
+            document.confirm_review(LAST)
+            await uow.documents.update(document)
+            await uow.inbox.record_confirmation(seen.id, Confirmation(owner.id, LAST))
+            await uow.commit()
+        async with uow_factory() as uow:
+            done = await uow.inbox.query(
+                owner.id, editor=owner.id, tab=InboxTab.DONE, since=SINCE, limit=9
+            )
+            assert [entry.document.id for entry in done] == [seen.id]
+            assert (await uow.documents.get(seen.id)).reviews == ()
 
     async def test_done_goes_by_when_documents_left(self, uow_factory: UnitOfWorkFactory) -> None:
         """Newest first by when they left (`left_at`), ties by id, whenever they arrived; the

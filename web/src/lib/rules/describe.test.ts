@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
-import { formatNumber } from '#lib/i18n.ts';
+import { formatList, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	actionTemplate,
 	describeAction,
 	describeCondition,
+	describeDate,
+	describeTriggers,
 	operatorLabel,
 	pathOperatorLabel
 } from './describe.ts';
-import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { newDate, type ApiAction, type DateNode } from './model.ts';
+import { fieldOf, lookupOf, userOf } from '#lib/testing/master-data.ts';
 
 function textField(id: string, name: string, data_type: FieldDefinition['data_type']) {
 	return fieldOf({ id, name, key: name.toLowerCase(), data_type });
@@ -23,7 +26,9 @@ const lookup = lookupOf({
 	fields: [
 		textField('f1', 'Notiz', 'text'),
 		textField('f2', 'Betrag', 'amount'),
-		textField('f3', 'Menge', 'number')
+		textField('f3', 'Menge', 'number'),
+		textField('f4', 'Kündbar bis', 'date'),
+		textField('f5', 'Laufzeit', 'period')
 	]
 });
 
@@ -52,6 +57,30 @@ describe('the template of an action', () => {
 		expect(actionTemplate({ type: 'set_field', field_id: 'f2', value }, lookup)?.template).toBe(
 			value
 		);
+	});
+});
+
+describe('a notification', () => {
+	it('names whom it goes to and its title', () => {
+		const editors: ApiAction = {
+			type: 'notify',
+			recipients: 'editors',
+			user_ids: [],
+			title: 'Frist',
+			text: ''
+		};
+		expect(describeAction(editors, lookup)).toBe(
+			`${m.rule_action_notify()} ${m.rule_notify_editors()}: ${m.rule_quoted({ text: 'Frist' })}`
+		);
+		const named: ApiAction = { ...editors, recipients: 'users', user_ids: ['u1', 'gone'] };
+		const people = lookupOf({ ...lookup, users: [userOf({ id: 'u1', display_name: 'Erika' })] });
+		expect(describeAction(named, people)).toBe(
+			`${m.rule_action_notify()} ${formatList(['Erika', m.user_unknown()])}: ${m.rule_quoted({ text: 'Frist' })}`
+		);
+		expect(actionTemplate(named, people)).toEqual({
+			lead: `${m.rule_action_notify()} ${formatList(['Erika', m.user_unknown()])}: `,
+			template: 'Frist'
+		});
 	});
 });
 
@@ -211,5 +240,38 @@ describe('where a rule files', () => {
 		expect(describeAction({ type: 'set_space', space_id: 'gone' }, spaces)).toBe(
 			`${label}: ${m.rule_unknown()}`
 		);
+	});
+});
+
+describe('the trigger date in words', () => {
+	const date = (changes: Partial<DateNode>): DateNode => ({ ...newDate(), ...changes });
+
+	it('names the base, the shift and the end', () => {
+		const due = { base: 'field', fieldId: 'f4' } as const;
+		const days = m.rule_date_days({ count: formatNumber(14) });
+		expect(describeDate(date(due), lookup)).toBe(
+			m.rule_date_before({ shift: days, base: 'Kündbar bis' })
+		);
+		const month = m.rule_date_months_one({ count: formatNumber(1) });
+		expect(
+			describeDate(date({ ...due, direction: 'after', count: 1, unit: 'months' }), lookup)
+		).toBe(m.rule_date_after({ shift: month, base: 'Kündbar bis' }));
+		const term = { base: 'field', fieldId: 'f5', bound: 'end' } as const;
+		expect(describeDate(date({ ...term, direction: 'on', endOf: 'year' }), lookup)).toBe(
+			m.rule_date_at_end_year({
+				when: m.rule_date_on({ base: m.rule_date_base_end({ field: 'Laufzeit' }) })
+			})
+		);
+		expect(describeDate(date({ base: 'field', fieldId: 'gone', direction: 'on' }), lookup)).toBe(
+			m.rule_date_on({ base: m.rule_unknown() })
+		);
+	});
+
+	it('stands for the trigger among the others', () => {
+		const on = date({ base: 'added', direction: 'on' });
+		expect(describeTriggers(['ingest', 'date'], on, lookup)).toBe(
+			`${m.rule_trigger_ingest()} · ${m.rule_date_on({ base: m.rule_date_base_added() })}`
+		);
+		expect(describeTriggers(['date'], null, lookup)).toBe(m.rule_trigger_date());
 	});
 });

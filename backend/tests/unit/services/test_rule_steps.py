@@ -37,6 +37,7 @@ from lekto.core.services.rules.running import STEPS_LOG
 from tests import builders
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
 from tests.unit.services.rules_support import (
+    ZONE,
     RuleWorld,
     add_tags,
     channel_api,
@@ -309,7 +310,9 @@ async def test_steps_refer_only_to_steps_before_and_need_the_public_url(world: W
         await s.rule(
             SetField(s.beleg.id, "{{ steps.flow.beleg }}"), AskWebhook("flow", s.webhook.id)
         )
-    without = RuleService(world.uow, world.clock, builders.TEMPLATES, s.r.matcher)
+    without = RuleService(
+        world.uow, world.clock, builders.TEMPLATES, s.r.matcher, zone=ZONE, language="en"
+    )
     with pytest.raises(ValidationError) as refused:
         await without.create(
             Actor(s.owner.id),

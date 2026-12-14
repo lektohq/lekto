@@ -1213,6 +1213,46 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/rules/dates': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * When the rules by date run
+		 * @description The time of day and the time zone of the daily run of the rules with the trigger `date`, as the API reads them; the worker reads the same settings. Everyone who reads rules.
+		 */
+		get: operations['rule_dates_api_v1_rules_dates_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/rules/dates/sample': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * The document a trigger date reaches next
+		 * @description For the editor of a rule with the trigger `date`, saved or not: the document whose date reaches the trigger's day next, today included (in the time zone of `TZ`), as the daily run counts it; if no document's day comes, the one whose day passed last (`passed`); `null` if no document has the date. Only documents within the caller's reach (every one in the spaces they edit, the green ones in those they read): of `space_id`, a space the caller is a member of (404 otherwise), or of every space for a global rule. Looks up to 100 years ahead and back. A field that does not exist is 404, one that holds no date 422. Nothing is stored.
+		 */
+		post: operations['rule_date_sample_api_v1_rules_dates_sample_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/rules/{id}': {
 		parameters: {
 			query?: never;
@@ -2392,7 +2432,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Confirm a document from the inbox
-		 * @description Editors of the document's space and admins, for yellow and red documents that are not being processed. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has; otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green.
+		 * @description Editors of the document's space and admins, for yellow and red documents that are not being processed, and for green ones under a review rules asked for (`reviews`): such a one is confirmed as it is, without `changes` or `space_id` (422 otherwise); the review ends and nothing runs again. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has; otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green. Confirming ends the reviews rules asked for as well.
 		 */
 		post: operations['confirm_api_v1_documents__id__confirm_post'];
 		delete?: never;
@@ -2410,7 +2450,7 @@ export interface paths {
 		};
 		/**
 		 * The caller's inbox
-		 * @description The documents in the spaces the caller edits that wait for them: in processing, yellow (`review`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. They stand in groups by what is to be done (`group`), in the order of the groups, newest first in each: red (`intervene`), the questions a yellow document leaves open in the order of its details (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`; `review`: a rule asks for it), `processing`, `new`. A yellow document stands once under each of its questions; `GET /inbox/summary` counts the groups. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow or red, or seen), when and by whom, newest first by when it left, without groups (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.
+		 * @description The documents in the spaces the caller edits that wait for them: in processing, yellow or green under a review rules asked for (`review`, `document.reviews`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. They stand in groups by what is to be done (`group`), in the order of the groups, newest first in each: red (`intervene`), the questions a yellow document leaves open in the order of its details (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`; `review`: a rule asks for it, also of a green document), `processing`, `new`. A yellow document stands once under each of its questions; `GET /inbox/summary` counts the groups. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow, red or a review, or seen), when and by whom, newest first by when it left, without groups (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents and reviews with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.
 		 */
 		get: operations['list_inbox_api_v1_inbox_get'];
 		put?: never;
@@ -2570,7 +2610,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -4109,6 +4149,11 @@ export interface components {
 			 * @description Requests that would not go, and why (the owner may not read the document).
 			 */
 			sends_refused?: components['schemas']['ReasonOut'][];
+			/**
+			 * Reached
+			 * @description A rule with the trigger `date`: the day the document's date reached, today or before; null for other rules.
+			 */
+			reached?: string | null;
 		};
 		/** ApplyPreviewOut */
 		ApplyPreviewOut: {
@@ -4358,6 +4403,12 @@ export interface components {
 		 * @enum {string}
 		 */
 		BodyFormat: 'thin' | 'full' | 'template';
+		/**
+		 * Bound
+		 * @description Which day of a period field.
+		 * @enum {string}
+		 */
+		Bound: 'start' | 'end';
 		/**
 		 * BoxOut
 		 * @description A rectangle on the page as shown (rotation applied), in fractions of its width and
@@ -5040,7 +5091,13 @@ export interface components {
 		 *       "api": {
 		 *         "config_file": "/config/lekto.yaml",
 		 *         "host": "lekto",
+		 *         "time_zone": "Europe/Berlin",
 		 *         "version": "0.17.0"
+		 *       },
+		 *       "dates": {
+		 *         "last_at": "2026-12-07T06:00:00Z",
+		 *         "last_day": "2026-12-07",
+		 *         "next_at": "2026-12-08T06:00:00Z"
 		 *       },
 		 *       "settings": [
 		 *         {
@@ -5067,6 +5124,7 @@ export interface components {
 		 *         "config_file": "/config/lekto.yaml",
 		 *         "host": "lekto",
 		 *         "recorded_at": "2026-12-07T21:00:00Z",
+		 *         "time_zone": "Europe/Berlin",
 		 *         "version": "0.17.0"
 		 *       }
 		 *     }
@@ -5080,6 +5138,8 @@ export interface components {
 			 * @description Every setting, in the order of the reference.
 			 */
 			settings: components['schemas']['SettingOut'][];
+			/** @description The daily run of the rules by date and of `document.date_reached`. */
+			dates: components['schemas']['DatesOut'];
 		};
 		/**
 		 * ConfirmRequest
@@ -5333,6 +5393,70 @@ export interface components {
 			 * @description The contact's `version` as read: if it changed since (someone else, a confirmation that taught it an alias, a logo fetched), nothing changes (409, reason `contact_changed_meanwhile`), and the parts given do not replace what changed meanwhile. Left out: no check.
 			 */
 			version?: number | null;
+		};
+		/**
+		 * DateBase
+		 * @description The date of the document a rule with the trigger `date` counts from.
+		 * @enum {string}
+		 */
+		DateBase: 'document_date' | 'added' | 'field';
+		/** DateShiftSchema */
+		DateShiftSchema: {
+			/**
+			 * Count
+			 * @description Negative: before the base date, positive: after it; 0: on the day itself.
+			 */
+			count: number;
+			unit: components['schemas']['Unit'];
+		};
+		/**
+		 * DateTriggerSchema
+		 * @description When a rule with the trigger `date` runs on a document: on the day its base date
+		 *     reaches, shifted by `shift`, then, with `end_of`, at the end of the month, quarter or year
+		 *     of that day. It runs once a day at `LEKTO_RULE_DATE_TIME` in the time zone of `TZ`, for
+		 *     the days since the run before; days before the rule's date was set or it was switched on
+		 *     (`dates_since`) do not set it off.
+		 * @example {
+		 *       "base": "field",
+		 *       "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+		 *       "shift": {
+		 *         "count": -14,
+		 *         "unit": "days"
+		 *       }
+		 *     }
+		 */
+		DateTriggerSchema: {
+			/** @description `document_date`; `added`: the day it came in, in the time zone of `TZ`; `field`: a date field (`field_id`), or the start or end of a period field (`bound`). */
+			base: components['schemas']['DateBase'];
+			/**
+			 * Field Id
+			 * @description The field of the base `field`.
+			 */
+			field_id?: string | null;
+			/** @description Of a period field: its `start` or `end`; none for a date. */
+			bound?: components['schemas']['Bound'] | null;
+			/** @description None: on the base date itself. */
+			shift?: components['schemas']['DateShiftSchema'] | null;
+			/** @description After the shift: the last day of the month, quarter or year of that day. */
+			end_of?: components['schemas']['End'] | null;
+		};
+		/** DatesOut */
+		DatesOut: {
+			/**
+			 * Last Day
+			 * @description The day the last run ran for, in the worker's time zone; null: none yet.
+			 */
+			last_day: string | null;
+			/**
+			 * Last At
+			 * @description When it ran.
+			 */
+			last_at: string | null;
+			/**
+			 * Next At
+			 * @description When the next run is due (`LEKTO_RULE_DATE_TIME` in the worker's time zone); a time past: it is due now. Null while none is queued: no worker has started.
+			 */
+			next_at: string | null;
 		};
 		/**
 		 * DecidedVia
@@ -5608,6 +5732,12 @@ export interface components {
 			 */
 			space_confirmed_at?: string | null;
 			processing: components['schemas']['Processing'];
+			/**
+			 * Reviews
+			 * @description For editors: the reviews rules asked of the document outside processing, one for each rule. A green document with one stands in its editors' inbox under `review` until a person confirms it (`POST /documents/{id}/confirm`), also in bulk; confirming a yellow or red document ends them too. Empty for readers.
+			 * @default []
+			 */
+			reviews: components['schemas']['RuleReviewOut'][];
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
 			trash?: components['schemas']['TrashOut'] | null;
 			/**
@@ -5765,6 +5895,12 @@ export interface components {
 			 */
 			space_confirmed_at?: string | null;
 			processing: components['schemas']['Processing'];
+			/**
+			 * Reviews
+			 * @description For editors: the reviews rules asked of the document outside processing, one for each rule. A green document with one stands in its editors' inbox under `review` until a person confirms it (`POST /documents/{id}/confirm`), also in bulk; confirming a yellow or red document ends them too. Empty for readers.
+			 * @default []
+			 */
+			reviews: components['schemas']['RuleReviewOut'][];
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
 			trash?: components['schemas']['TrashOut'] | null;
 			/**
@@ -6363,6 +6499,12 @@ export interface components {
 			merged: string[];
 		};
 		/**
+		 * End
+		 * @description The period whose last day `end_of` takes.
+		 * @enum {string}
+		 */
+		End: 'month' | 'quarter' | 'year';
+		/**
 		 * EventBody
 		 * @description An event (body `thin`), with the document for body `full`.
 		 */
@@ -6379,6 +6521,7 @@ export interface components {
 			 */
 			type:
 				| 'document.confirmed'
+				| 'document.date_reached'
 				| 'document.deleted'
 				| 'document.filed'
 				| 'document.lane_changed'
@@ -6403,6 +6546,17 @@ export interface components {
 			 * @description null for `webhook.test`.
 			 */
 			document_id: string | null;
+			/**
+			 * Date
+			 * @description `document.date_reached` only: which date of the document reached its day: `document_date`, `field.<key>` of a date field, `field.<key>.start` or `field.<key>.end` of a period field.
+			 * @example field.cancellable_by
+			 */
+			date?: string | null;
+			/**
+			 * Day
+			 * @description `document.date_reached` only: the day the date reached, in the time zone of `TZ`: today; the day of the run before, for a date set to it after that run; or a past day the run makes up for after it did not run. One event per document, date and day.
+			 */
+			day?: string | null;
 			/** @description Body `full` only; null when the document is gone (`document.deleted`). */
 			document?: components['schemas']['SentDocument'] | null;
 		};
@@ -8288,7 +8442,7 @@ export interface components {
 		 * @description How a document left the caller's inbox.
 		 */
 		InboxDoneOut: {
-			/** @description `confirmed`: a person confirmed it out of yellow or red (it left every inbox); `seen`: the caller saw it. */
+			/** @description `confirmed`: a person confirmed it out of yellow, red or a review (it left every inbox); `seen`: the caller saw it. */
 			how: components['schemas']['Departure'];
 			/**
 			 * At
@@ -8331,9 +8485,9 @@ export interface components {
 		/** InboxItemOut */
 		InboxItemOut: {
 			document: components['schemas']['DocumentDetails'];
-			/** @description Where it stands: `new` (green by itself, not seen by the caller since it became new), `review` (yellow), `intervene` (red), `processing` (no lane yet), `done` (left the caller's inbox in the last 14 days). */
+			/** @description Where it stands: `new` (green by itself, not seen by the caller since it became new), `review` (yellow, or green under a review rules asked for: `document.reviews`), `intervene` (red), `processing` (no lane yet), `done` (left the caller's inbox in the last 14 days). */
 			tab: components['schemas']['InboxTab'];
-			/** @description The group it stands in, by what is to be done (`GET /inbox`): `intervene`, a question of a yellow document (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`), `processing`, `new`; null under `done`. A yellow document stands once under each question. */
+			/** @description The group it stands in, by what is to be done (`GET /inbox`): `intervene`, a question of a document under review (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`; a green one: `review`), `processing`, `new`; null under `done`. A yellow document stands once under each question. */
 			group: components['schemas']['InboxGroup'] | null;
 			/** Open */
 			open: components['schemas']['OpenNodeOut'][];
@@ -9378,6 +9532,12 @@ export interface components {
 			 */
 			space_confirmed_at?: string | null;
 			processing: components['schemas']['Processing'];
+			/**
+			 * Reviews
+			 * @description For editors: the reviews rules asked of the document outside processing, one for each rule. A green document with one stands in its editors' inbox under `review` until a person confirms it (`POST /documents/{id}/confirm`), also in bulk; confirming a yellow or red document ends them too. Empty for readers.
+			 * @default []
+			 */
+			reviews: components['schemas']['RuleReviewOut'][];
 			/** @description Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored. */
 			trash?: components['schemas']['TrashOut'] | null;
 			/**
@@ -9393,7 +9553,7 @@ export interface components {
 			updated_at: string;
 			/**
 			 * In Inbox
-			 * @description It stands open in the caller's inbox (`GET /inbox`; with `all_users`, in every user's): in processing, yellow, red, or new and not seen by the caller.
+			 * @description It stands open in the caller's inbox (`GET /inbox`; with `all_users`, in every user's): in processing, yellow, red, green under a review a rule asked for (until it is confirmed), or new and not seen by the caller.
 			 */
 			in_inbox: boolean;
 		};
@@ -10817,6 +10977,38 @@ export interface components {
 		 * @enum {string}
 		 */
 		NoteKind: 'skipped' | 'overruled' | 'refused' | 'conflict' | 'review' | 'yielded';
+		/** NotifyAction */
+		NotifyAction: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			type: 'notify';
+			/**
+			 * @description `editors`: the editors of the space the document lies in then; `users`: the persons `user_ids` names.
+			 * @default editors
+			 */
+			recipients: components['schemas']['Recipients'];
+			/**
+			 * User Ids
+			 * @description With `users` only: whom it notifies; a space's rule its members only (422 `rule_notifies_non_member`).
+			 * @default []
+			 */
+			user_ids: string[];
+			/**
+			 * Title
+			 * @description A template, as a title's; written at most 100 characters long, on one line.
+			 * @example {{ document_type }} of {{ contact }}
+			 */
+			title: string;
+			/**
+			 * Text
+			 * @description A template, as a title's; written at most 300 characters long.
+			 * @default
+			 * @example Cancellable until {{ trigger.day | date: '%d.%m.%Y' }}
+			 */
+			text: string;
+		};
 		/**
 		 * OccurrenceOut
 		 * @description One place the pages show the value.
@@ -11605,12 +11797,14 @@ export interface components {
 		PushPreferencesBody: {
 			/**
 			 * Kinds
-			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch) and `job_failed` (a job was given up).
+			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch), `folder_failed` (an intake folder fails to read) and `job_failed` (a job was given up).
 			 */
-			kinds: ('waiting' | 'mailbox_failed' | 'folder_failed' | 'webhook_disabled' | 'job_failed')[];
+			kinds: (
+				'waiting' | 'mailbox_failed' | 'folder_failed' | 'webhook_disabled' | 'job_failed' | 'rule'
+			)[];
 			/**
 			 * Titles
-			 * @description Whether a notification names the documents' titles.
+			 * @description Whether a notification names the documents' titles; without them, a rule's notification names neither the rule nor its words.
 			 */
 			titles: boolean;
 		};
@@ -12034,6 +12228,7 @@ export interface components {
 			| 'task_run_stopped'
 			| 'rule_asks_on_arrival'
 			| 'rule_asks_without_public_url'
+			| 'rule_notifies_non_member'
 			| 'task_no_public_url'
 			| 'task_token_invalid'
 			| 'task_link_invalid'
@@ -12243,6 +12438,12 @@ export interface components {
 			 */
 			field?: string | null;
 		};
+		/**
+		 * Recipients
+		 * @description Whom a rule notifies (`Notify`).
+		 * @enum {string}
+		 */
+		Recipients: 'editors' | 'users';
 		/**
 		 * Recommendation
 		 * @description What the documents recommend doing with an open identifier (`_recommended`).
@@ -12634,9 +12835,11 @@ export interface components {
 			priority: number;
 			/**
 			 * Triggers
-			 * @description `ingest`: when a document arrives; `change`: when a person changes it. A rule with a step that asks a webhook: `ingest` only.
+			 * @description `ingest`: when a document arrives; `change`: when a person changes it; `date`: when a date of it is reached (`date`). A rule with a step that asks a webhook: `ingest` only.
 			 */
 			triggers?: components['schemas']['Trigger'][];
+			/** @description Exactly with the trigger `date`: which date, and when. */
+			date?: components['schemas']['DateTriggerSchema'] | null;
 			/**
 			 * Conditions
 			 * @description Nested at most 5 deep, at most 50 conditions.
@@ -12659,6 +12862,7 @@ export interface components {
 				| components['schemas']['SetFieldAction']
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
+				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
 				| components['schemas']['ConditionStepAction']
 			)[];
@@ -12724,9 +12928,11 @@ export interface components {
 			priority: number;
 			/**
 			 * Triggers
-			 * @description `ingest`: when a document arrives; `change`: when a person changes it. A rule with a step that asks a webhook: `ingest` only.
+			 * @description `ingest`: when a document arrives; `change`: when a person changes it; `date`: when a date of it is reached (`date`). A rule with a step that asks a webhook: `ingest` only.
 			 */
 			triggers?: components['schemas']['Trigger'][];
+			/** @description Exactly with the trigger `date`: which date, and when. */
+			date?: components['schemas']['DateTriggerSchema'] | null;
 			/**
 			 * Conditions
 			 * @description Nested at most 5 deep, at most 50 conditions.
@@ -12749,6 +12955,7 @@ export interface components {
 				| components['schemas']['SetFieldAction']
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
+				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
 				| components['schemas']['ConditionStepAction']
 			)[];
@@ -12768,6 +12975,71 @@ export interface components {
 			 * @default true
 			 */
 			enabled: boolean;
+		};
+		/**
+		 * RuleDateSampleIn
+		 * @example {
+		 *       "date": {
+		 *         "base": "field",
+		 *         "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+		 *         "shift": {
+		 *           "count": -14,
+		 *           "unit": "days"
+		 *         }
+		 *       },
+		 *       "space_id": "01999d5e-5555-7c1e-b6a3-2f4d5e6f7a8b"
+		 *     }
+		 */
+		RuleDateSampleIn: {
+			/** @description The trigger `date`, saved or not. */
+			date: components['schemas']['DateTriggerSchema'];
+			/**
+			 * Space Id
+			 * @description The space of a space rule, which the caller is a member of; none for a global rule (every space).
+			 */
+			space_id?: string | null;
+		};
+		/** RuleDateSampleOut */
+		RuleDateSampleOut: {
+			/**
+			 * Document Id
+			 * Format: uuid
+			 */
+			document_id: string;
+			/** Title */
+			title: string;
+			/**
+			 * Day
+			 * Format: date
+			 * @description The document's date the trigger counts from (`trigger.day`).
+			 */
+			day: string;
+			/**
+			 * Reached
+			 * Format: date
+			 * @description The day it reaches (`trigger.reached`).
+			 */
+			reached: string;
+			/**
+			 * Passed
+			 * @description The day is before today: no document's day comes, this one's passed last.
+			 */
+			passed: boolean;
+		};
+		/** RuleDatesOut */
+		RuleDatesOut: {
+			/**
+			 * Time
+			 * @description The time of day the rules with the trigger `date` run (`LEKTO_RULE_DATE_TIME`), `HH:MM`.
+			 * @example 07:00
+			 */
+			time: string;
+			/**
+			 * Time Zone
+			 * @description The time zone of that time and of the days (`TZ`); `UTC` where it is not set.
+			 * @example Europe/Berlin
+			 */
+			time_zone: string;
 		};
 		/** RuleEffectOut */
 		RuleEffectOut: {
@@ -12806,6 +13078,8 @@ export interface components {
 			priority: number;
 			/** Triggers */
 			triggers: components['schemas']['Trigger'][];
+			/** @description With the trigger `date`: which date, and when. */
+			date?: components['schemas']['DateTriggerSchema'] | null;
 			/** Conditions */
 			conditions:
 				| components['schemas']['AllGroup_ConditionSchema_-Output']
@@ -12822,6 +13096,7 @@ export interface components {
 				| components['schemas']['SetFieldAction']
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
+				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
 				| components['schemas']['ConditionStepOut']
 			)[];
@@ -12853,6 +13128,11 @@ export interface components {
 			 * @description The same with its code (one, or none).
 			 */
 			disabled_reasons?: components['schemas']['ReasonOut'][];
+			/**
+			 * Dates Since
+			 * @description With the trigger `date`: since when the rule waits for its dates, when its date was set or it was switched on last; a day before it does not set it off.
+			 */
+			dates_since: string | null;
 			/**
 			 * Managed By Document Type Id
 			 * @description The document type whose title pattern this rule is: it follows the type and is read-only (changing, switching or deleting it is 409); None for other rules.
@@ -12908,6 +13188,31 @@ export interface components {
 			sends?: string[];
 		};
 		/**
+		 * RuleReviewOut
+		 * @description A review a rule asked of the document outside processing (a change, a date, applying the
+		 *     rule).
+		 */
+		RuleReviewOut: {
+			/** @description Why, as the rule writes it (`rule`: its name). */
+			reason: components['schemas']['ReasonOut'];
+			/**
+			 * Rule Id
+			 * Format: uuid
+			 */
+			rule_id: string;
+			/**
+			 * Version
+			 * @description The rule's version that asked.
+			 */
+			version: number;
+			/**
+			 * Since
+			 * Format: date-time
+			 * @description When the rule first asked, while the review is open.
+			 */
+			since: string;
+		};
+		/**
 		 * RuleScope
 		 * @enum {string}
 		 */
@@ -12951,6 +13256,8 @@ export interface components {
 			priority: number;
 			/** Triggers */
 			triggers: components['schemas']['Trigger'][];
+			/** @description With the trigger `date`: which date, and when. */
+			date?: components['schemas']['DateTriggerSchema'] | null;
 			/**
 			 * Conditions
 			 * @description None: an update dropped every condition of this version (they named kinds of facts Lekto no longer knows); it matches no document, and applying it is 422 (`rule_conditions_dropped`).
@@ -12971,6 +13278,7 @@ export interface components {
 				| components['schemas']['SetFieldAction']
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
+				| components['schemas']['NotifyAction']
 				| components['schemas']['AskWebhookAction']
 				| components['schemas']['ConditionStepOut']
 			)[];
@@ -13332,6 +13640,11 @@ export interface components {
 			 * @description The configuration file it read; null: none.
 			 */
 			config_file: string | null;
+			/**
+			 * Time Zone
+			 * @description The time zone it counts days and times of day in, as `TZ` names it (`Europe/Berlin`); null: `TZ` is not set, UTC.
+			 */
+			time_zone?: string | null;
 			/**
 			 * Recorded At
 			 * @description When the worker kept its view, at its start; null for the API.
@@ -14070,6 +14383,8 @@ export interface components {
 			field_id?: string | null;
 			/** @description With `purpose` `field` and no `field_id` (a field not saved yet): the data type what it renders is read as. */
 			data_type?: components['schemas']['FieldType'] | null;
+			/** @description A rule's template: the rule's trigger `date`, saved or not. With a document the template sees `trigger` as when the document's date reaches its day (`trigger.date`, `trigger.day`, `trigger.reached`); without a document that has the date they are missing (`undated`). Without the trigger, or with another part of `trigger`, `trigger` is an unknown value (`error`), as when the rule is saved. */
+			date?: components['schemas']['DateTriggerSchema'] | null;
 		};
 		/** TemplatePreviewOut */
 		TemplatePreviewOut: {
@@ -14124,6 +14439,12 @@ export interface components {
 			 * @default false
 			 */
 			unreadable: boolean;
+			/**
+			 * Undated
+			 * @description With `date`: `missing` is a value of `trigger` because the document does not have the date the trigger counts from; the rule never reaches it by that date.
+			 * @default false
+			 */
+			undated: boolean;
 		};
 		/**
 		 * TextHitOut
@@ -14432,7 +14753,12 @@ export interface components {
 		 * Trigger
 		 * @enum {string}
 		 */
-		Trigger: 'ingest' | 'change';
+		Trigger: 'ingest' | 'change' | 'date';
+		/**
+		 * Unit
+		 * @enum {string}
+		 */
+		Unit: 'days' | 'weeks' | 'months' | 'years';
 		/**
 		 * UserCreate
 		 * @example {
@@ -14699,7 +15025,7 @@ export interface components {
 			url: string;
 			/**
 			 * Event Types
-			 * @description Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.
+			 * @description Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.
 			 * @default []
 			 */
 			event_types: string[];
@@ -14925,7 +15251,7 @@ export interface components {
 			url?: string | null;
 			/**
 			 * Event Types
-			 * @description Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only.
+			 * @description Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only.
 			 */
 			event_types?: string[] | null;
 			/**
@@ -14977,7 +15303,11 @@ export interface components {
 		 *     `occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and
 		 *     `examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the
 		 *     mails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the
-		 *     `files` it took in; `search.meaning_ready`: the `query`).
+		 *     `files` it took in; `search.meaning_ready`: the `query`; `document.date_reached`: the
+		 *     `date` of the document that reached its day (`document_date`, `field.<key>`,
+		 *     `field.<key>.start` or `.end`) and the `day`: today, the day of the run before for a date set
+		 *     to it after that run, or a past day the daily run makes up for; once per document, date and
+		 *     day).
 		 */
 		EventMessage: {
 			/**
@@ -24329,6 +24659,203 @@ export interface operations {
 					 *       "title": "Conflict",
 					 *       "status": 409,
 					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	rule_dates_api_v1_rules_dates_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RuleDatesOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	rule_date_sample_api_v1_rules_dates_sample_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RuleDateSampleIn'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RuleDateSampleOut'] | null;
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

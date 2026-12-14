@@ -17,6 +17,7 @@ TASK_FILE = TASKS + "{id}/files/{name}"
 # Below the web UI's prefix.
 HOME = "/"
 DOCUMENT = "/documents/{id}"
+DOCUMENTS = "/documents"
 INBOX = "/inbox"
 NOTIFICATIONS = "/settings?tab=notifications"
 MAILBOX = "/system/mailboxes/{id}"

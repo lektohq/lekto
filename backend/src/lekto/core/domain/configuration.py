@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal
 
+from lekto.core.domain.date_trigger import DateRun
+
 type Source = Literal["environment", "file", "default"]
 """Where a value came from: the environment wins over the configuration file, the file over
 the default."""
@@ -43,13 +45,15 @@ class Setting:
 
 @dataclass(frozen=True, kw_only=True)
 class ConfigurationView:
-    """The configuration of one service: where it runs, its version, its configuration file
-    and every setting, in the order of `settings.py`."""
+    """The configuration of one service: where it runs, its version, its configuration file,
+    the time zone it counts days in (`TZ`; None: none set, UTC) and every setting, in the order
+    of `settings.py`."""
 
     host: str
     version: str
     config_file: str | None
     settings: tuple[Setting, ...]
+    time_zone: str | None = None
     recorded_at: datetime | None = None  # when the worker kept it; None for the API's own
 
 
@@ -64,9 +68,14 @@ class SettingRow:
 
 @dataclass(frozen=True, kw_only=True)
 class ConfigurationOverview:
+    """`dates_last`: the last run of the rules by date; `dates_next`: when the next is due (a
+    time past: now), None while none is queued (no worker has started yet)."""
+
     api: ConfigurationView
     worker: ConfigurationView | None  # None while no worker has kept its view
     rows: tuple[SettingRow, ...]
+    dates_last: DateRun | None = None
+    dates_next: datetime | None = None
 
 
 OWN_TO_EACH = frozenset({"role"})

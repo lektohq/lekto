@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { formatDate } from '#lib/i18n.ts';
+import { formatDate, formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { named, neighbourList, signalSummary } from '#lib/signals.ts';
@@ -224,6 +224,73 @@ describe('the space in the signals and the rules', () => {
 			[m.log_rules_problem(), ['rules move it back and forth: Haushalt → Persönlich → Haushalt']]
 		]);
 		expect(signalSummary(withInput('apply_rules', { trigger: 'change' }), spaces)).toEqual([]);
+	});
+
+	it('names the dates the rules by date reached, for the rules that took effect', () => {
+		const dates = signalSummary(
+			withInput(
+				'apply_rules',
+				{
+					trigger: 'date',
+					dates: [
+						{ rule_id: 'r1', day: '2026-12-27', reached: '2026-12-13' },
+						{ rule_id: 'r2', day: '2026-12-13', reached: '2026-12-13' },
+						{ rule_id: 'r3', day: '2026-12-01', reached: '2026-12-13' }
+					]
+				},
+				{
+					rules: [
+						{ rule_id: 'r1', name: 'Invoice due' },
+						{ rule_id: 'r2', name: 'Contract ends' }
+					]
+				}
+			),
+			spaces
+		);
+		expect(texts(dates)).toEqual([
+			[
+				m.log_rules_date(),
+				[
+					m.log_rules_date_shifted({
+						rule: 'Invoice due',
+						day: formatDate('2026-12-27'),
+						reached: formatDate('2026-12-13')
+					}),
+					m.log_rules_date_item({ rule: 'Contract ends', day: formatDate('2026-12-13') })
+				]
+			]
+		]);
+	});
+
+	it('names whom the rules notified and skipped, or that they go once it is filed', () => {
+		const notice = { rule_id: 'r1', name: 'Invoice due', title: 'Pay', text: 'Soon' };
+		const sent = signalSummary(
+			withInput(
+				'apply_rules',
+				{ trigger: 'change' },
+				{
+					notices: [
+						{ ...notice, to: [ERIKA, ME], skipped: ['gone'] },
+						{ ...notice, name: 'Contract ends', to: [], skipped: [] }
+					]
+				}
+			),
+			spaces
+		);
+		expect(texts(sent)).toEqual([
+			[
+				m.log_notified({ rule: 'Invoice due' }),
+				[formatList(['erika', 'john']), m.log_notified_skipped({ names: m.space_named_someone() })]
+			],
+			[m.log_notified({ rule: 'Contract ends' }), [m.log_notified_nobody()]]
+		]);
+		// In processing they wait for the filing, whose entry then names them.
+		const waiting = signalSummary(entry('apply_rules', { notices: [notice] }), spaces);
+		expect(texts(waiting)).toEqual([
+			[m.log_notified({ rule: 'Invoice due' }), [m.log_notified_later()]]
+		]);
+		const filed = signalSummary(entry('file', { notices: [{ ...notice, to: [ERIKA] }] }), spaces);
+		expect(texts(filed)).toEqual([[m.log_notified({ rule: 'Invoice due' }), ['erika']]]);
 	});
 
 	it('names the persons the facts found and the judge weighed, and who would not see it', () => {

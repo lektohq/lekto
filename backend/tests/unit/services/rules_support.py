@@ -6,6 +6,7 @@ import re
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import FieldCheck, checks_to_json
 from lekto.core.domain.documents import Channel, Document, DocumentChanges
@@ -50,6 +51,8 @@ from tests.unit.services.support import World
 
 MAX_TEXT = 10_000
 MAX_DOCUMENTS = 100
+ZONE = ZoneInfo("Europe/Berlin")
+"""The zone of `TZ`: what today is for the rules by date."""
 
 
 class FakeMatcher:
@@ -219,6 +222,8 @@ class RuleWorld:
             self.matcher,
             links=builders.LINKS,
             store=self.world.object_store,
+            zone=ZONE,
+            language="en",
         )
 
     @property
@@ -232,6 +237,8 @@ class RuleWorld:
             max_text=MAX_TEXT,
             max_documents=MAX_DOCUMENTS,
             pipeline_version="test",
+            zone=ZONE,
+            language="en",
         )
 
     @property

@@ -23,6 +23,7 @@ import {
 	newAction,
 	newCondition,
 	newGroup,
+	newDate,
 	newModel,
 	referencedIds,
 	toApi,
@@ -114,11 +115,19 @@ const EVERY_ACTION: ApiDefinition['actions'] = [
 	{ type: 'remove_tags', tag_ids: [ID(6)] },
 	{ type: 'set_field', field_id: ID(104), value: { amount: '12.50', currency: 'EUR' } },
 	{ type: 'set_field', field_id: ID(106), value: false },
-	{ type: 'force_review', reason: 'check the contract term' }
+	{ type: 'force_review', reason: 'check the contract term' },
+	{ type: 'notify', recipients: 'users', user_ids: [ID(20), ID(21)], title: 'Term', text: 'Soon' }
 ];
 
 function definition(conditions: ApiGroup, actions = EVERY_ACTION): ApiDefinition {
-	return { name: 'Everything', priority: 250, triggers: ['change', 'ingest'], conditions, actions };
+	return {
+		name: 'Everything',
+		priority: 250,
+		triggers: ['change', 'ingest'],
+		date: null,
+		conditions,
+		actions
+	};
 }
 
 /** Groups `depth` deep, the innermost holding `items`. */
@@ -137,6 +146,53 @@ describe('the rule model', () => {
 	it('gives every condition and action back unchanged', () => {
 		const api = definition({ all: EVERY_CONDITION, not: false });
 		expect(toApi(fromApi(api))).toEqual(api);
+	});
+
+	it('gives a notification to the editors back unchanged', () => {
+		const api = definition({ all: [], not: false }, [
+			{ type: 'notify', recipients: 'editors', user_ids: [], title: 'Term', text: '' }
+		]);
+		expect(toApi(fromApi(api))).toEqual(api);
+	});
+
+	it('keeps the persons of a notification while the editors are chosen, and sends none then', () => {
+		const model = fromApi(
+			definition({ all: [], not: false }, [
+				{ type: 'notify', recipients: 'users', user_ids: [ID(20)], title: 'Term', text: '' }
+			])
+		);
+		const action = model.actions[0];
+		if (action.type !== 'notify') throw new Error('a notification');
+		action.recipients = 'editors';
+		expect(validate(model, FIELDS)[action.key]).toBeUndefined();
+		expect(toApi(model).actions[0]).toEqual({
+			type: 'notify',
+			recipients: 'editors',
+			user_ids: [],
+			title: 'Term',
+			text: ''
+		});
+		action.recipients = 'users';
+		expect(toApi(model).actions[0]).toMatchObject({ recipients: 'users', user_ids: [ID(20)] });
+	});
+
+	it('does not count the persons of a notification while the editors are chosen', () => {
+		const model = fromApi(
+			definition({ all: [], not: false }, [
+				{
+					type: 'notify',
+					recipients: 'users',
+					user_ids: Array.from({ length: 25 }, (_, i) => ID(i + 1)),
+					title: 'Term',
+					text: ''
+				}
+			])
+		);
+		const action = model.actions[0];
+		if (action.type !== 'notify') throw new Error('a notification');
+		expect(validate(model, FIELDS)[action.key]).toBeDefined();
+		action.recipients = 'editors';
+		expect(validate(model, FIELDS)[action.key]).toBeUndefined();
 	});
 
 	it('keeps repeated values of a list', () => {
@@ -496,6 +552,48 @@ describe('errors of saving', () => {
 		});
 	});
 
+	it('puts the errors of the trigger date at it', () => {
+		const dated = newModel();
+		dated.triggers = ['date'];
+		dated.date = { ...newDate(), base: 'field', fieldId: ID(105) };
+		const wrong = failed(422, "date: field 'Notiz' (text) holds no date");
+		expect(saveErrors(wrong, dated)).toEqual({
+			byKey: { date: "field 'Notiz' (text) holds no date" },
+			general: null,
+			dateFault: 'field'
+		});
+		const gone = failed(404, `field ${ID(105)} not found`, {
+			code: 'not_found',
+			params: { kind: 'field', id: ID(105) }
+		});
+		expect(saveErrors(gone, dated).byKey).toEqual({ date: m.rule_error_missing() });
+		expect(saveErrors(gone, dated).dateFault).toBe('field');
+	});
+
+	it('says whether the error of the trigger date is about the shift or the date chosen', () => {
+		const dated = newModel();
+		dated.triggers = ['date'];
+		dated.date = { ...newDate(), base: 'field', fieldId: ID(105) };
+		const fault = (detail: string) => saveErrors(failed(422, detail), dated).dateFault;
+		expect(fault('date.shift.count: Input should be less than or equal to 100000')).toBe('shift');
+		expect(fault('date.shift: Field required')).toBe('shift');
+		expect(fault('date.field_id: Field required')).toBe('field');
+		expect(fault('date: base field needs a field')).toBe('field');
+		// The first error at the date is the one shown.
+		expect(fault('date.field_id: Field required; date.shift.count: Input should be valid')).toBe(
+			'field'
+		);
+		expect(fault('name: too long; date.shift.count: Input should be valid')).toBe('shift');
+		// A place the reason names.
+		const placed = failed(422, 'unknown value x', {
+			code: 'template_unknown_value',
+			params: { at: 'date.shift.count' }
+		});
+		expect(saveErrors(placed, dated).dateFault).toBe('shift');
+		// Nothing at the date: nothing to say.
+		expect(saveErrors(failed(422, 'name: too long'), dated).dateFault).toBeUndefined();
+	});
+
 	it('puts messages next to their block', () => {
 		const invalid = failed(422, "conditions.all[1].any[1]: operator 'contains' does not apply");
 		expect(saveErrors(invalid, model)).toEqual({
@@ -537,8 +635,55 @@ describe('errors of saving', () => {
 			params: { kind: 'document type', id: ID(9) }
 		});
 		expect(Object.keys(saveErrors(type, typed).byKey)).toEqual([typed.actions[0].key]);
+		const notified = fromApi(
+			definition({ all: [cond('channel', 'is', 'web')], not: false }, [
+				{ type: 'notify', recipients: 'users', user_ids: [ID(20)], title: 'T', text: '' }
+			])
+		);
+		const person = failed(404, `user ${ID(20)} not found`, {
+			code: 'not_found',
+			params: { kind: 'user', id: ID(20) }
+		});
+		expect(saveErrors(person, notified).byKey).toEqual({
+			[notified.actions[0].key]: m.rule_error_missing()
+		});
 		const other = failed(409, 'changed meanwhile');
 		expect(saveErrors(other, model)).toEqual({ byKey: {}, general: 'changed meanwhile' });
+	});
+
+	it('says a person refused is deactivated where the master data know them so, else gone', () => {
+		const notified = fromApi(
+			definition({ all: [cond('channel', 'is', 'web')], not: false }, [
+				{ type: 'notify', recipients: 'users', user_ids: [ID(20)], title: 'T', text: '' }
+			])
+		);
+		const key = notified.actions[0].key;
+		const person = failed(404, `user ${ID(20)} not found`, {
+			code: 'not_found',
+			params: { kind: 'user', id: ID(20) }
+		});
+		const user = (changes: Record<string, unknown>) =>
+			({ id: ID(20), username: 'bob', ...changes }) as never;
+		const known = (users: never[], spaces: never[] = []) =>
+			saveErrors(person, notified, { users, spaces }).byKey;
+		expect(known([user({ active: false })])).toEqual({ [key]: m.rule_error_deactivated() });
+		// Deleted: gone, however the account stands.
+		expect(known([user({ active: false, deleted_at: '2026-12-01T00:00:00Z' })])).toEqual({
+			[key]: m.rule_error_missing()
+		});
+		expect(known([user({ active: true })])).toEqual({ [key]: m.rule_error_missing() });
+		expect(known([])).toEqual({ [key]: m.rule_error_missing() });
+		// A member of a space the users do not list.
+		const space = { members: [{ user_id: ID(20), active: false }] } as never;
+		expect(known([], [space])).toEqual({ [key]: m.rule_error_deactivated() });
+		// Only a user is told so, whatever else shares the id.
+		const tag = failed(404, `tag ${ID(20)} not found`, {
+			code: 'not_found',
+			params: { kind: 'tag', id: ID(20) }
+		});
+		expect(
+			saveErrors(tag, notified, { users: [user({ active: false })], spaces: [] }).byKey
+		).toEqual({ [key]: m.rule_error_missing() });
 	});
 
 	it("says an invalid pattern in the user's language, at the conditions that hold it", () => {
@@ -595,6 +740,7 @@ describe('steps of a rule', () => {
 		name: 'Invoices',
 		priority: 100,
 		triggers: ['ingest'],
+		date: null,
 		conditions: {
 			all: [{ field: 'channel', op: 'is', value: 'api', field_id: null, case_sensitive: false }],
 			not: false
@@ -719,6 +865,46 @@ describe('steps of a rule', () => {
 		}
 		expect(referencedIds(condition)).toEqual([ID(5)]);
 	});
+
+	it('names the persons a notification names, not the editors it leaves to the space', () => {
+		const [users, editors] = ['users', 'editors'].map((recipients) =>
+			fromApi(
+				definition({ all: [], not: false }, [
+					{
+						type: 'notify',
+						recipients,
+						user_ids: recipients === 'users' ? [ID(20)] : [],
+						title: 'T',
+						text: ''
+					}
+				] as ApiDefinition['actions'])
+			)
+		);
+		expect(referencedIds(users.actions[0])).toEqual([ID(20)]);
+		expect(referencedIds(editors.actions[0])).toEqual([]);
+	});
+
+	it('does not count the persons kept while the editors are chosen, and counts them again', () => {
+		const model = fromApi(
+			definition({ all: [], not: false }, [
+				{ type: 'notify', recipients: 'users', user_ids: [ID(20)], title: 'T', text: '' }
+			])
+		);
+		const action = model.actions[0];
+		if (action.type !== 'notify') throw new Error('a notification');
+		action.recipients = 'editors';
+		expect(action.user_ids).toEqual([ID(20)]);
+		expect(referencedIds(action)).toEqual([]);
+		// A refused person is no problem of a notification that does not name them.
+		const gone = failed(404, `user ${ID(20)} not found`, {
+			code: 'not_found',
+			params: { kind: 'user', id: ID(20) }
+		});
+		expect(saveErrors(gone, model).byKey).toEqual({});
+		action.recipients = 'users';
+		expect(referencedIds(action)).toEqual([ID(20)]);
+		expect(saveErrors(gone, model).byKey).toEqual({ [action.key]: m.rule_error_missing() });
+	});
 });
 
 describe('a field value as a template', () => {
@@ -760,5 +946,90 @@ describe('a field value as a template', () => {
 		expect(toApi(model).actions).toEqual([
 			{ type: 'set_field', field_id: ID(103), value: '{{ x }}' }
 		]);
+	});
+});
+
+describe('the trigger date', () => {
+	const date = (changes: Partial<RuleModel['date']>): RuleModel['date'] => ({
+		...newDate(),
+		...changes
+	});
+
+	it('goes to the API with the rule and comes back unchanged', () => {
+		const model = newModel();
+		model.triggers = ['date', 'change'];
+		model.date = date({ base: 'field', fieldId: ID(108), bound: 'end', endOf: 'quarter' });
+		const out = toApi(model);
+		expect(out.triggers).toEqual(['change', 'date']);
+		expect(out.date).toEqual({
+			base: 'field',
+			field_id: ID(108),
+			bound: 'end',
+			shift: { count: -14, unit: 'days' },
+			end_of: 'quarter'
+		});
+		expect(toApi(fromApi(out as ApiDefinition))).toEqual(out);
+		const after = toApi({ ...model, date: date({ direction: 'after', count: 2, unit: 'years' }) });
+		expect(after.date?.shift).toEqual({ count: 2, unit: 'years' });
+		expect(toApi({ ...model, date: date({ direction: 'on' }) }).date?.shift).toBeNull();
+	});
+
+	it('keeps its shift while on the day, and is not sent without the trigger', () => {
+		const read = fromApi({ ...toApi(newModel()), date: { base: 'added' } } as ApiDefinition);
+		expect(read.date).toMatchObject({ base: 'added', direction: 'on', count: 14, unit: 'days' });
+		const model = newModel();
+		model.date = date({ base: 'added' });
+		expect(toApi(model).date).toBeNull();
+	});
+
+	it('needs a date or period field, of a period its start or end, and a shift in bounds', () => {
+		const model = newModel();
+		model.actions = [newAction('force_review')];
+		model.triggers = ['date'];
+		const check = (changes: Partial<RuleModel['date']>) => {
+			model.date = date(changes);
+			return validate(model, FIELDS).date;
+		};
+		expect(check({})).toBeUndefined();
+		expect(check({ base: 'field' })).toEqual({ code: 'field' });
+		expect(check({ base: 'field', fieldId: ID(101) })).toEqual({ code: 'field' });
+		expect(check({ base: 'field', fieldId: ID(108) })).toEqual({ code: 'field' });
+		expect(check({ base: 'field', fieldId: ID(105), bound: 'end' })).toEqual({ code: 'field' });
+		expect(check({ base: 'field', fieldId: ID(108), bound: 'start' })).toBeUndefined();
+		expect(check({ count: 0 })).toEqual({ code: 'shift', params: { max: 100_000 } });
+		expect(check({ count: 100_001 })).toEqual({ code: 'shift', params: { max: 100_000 } });
+		expect(check({ count: 0, direction: 'on' })).toBeUndefined();
+		model.triggers = ['change'];
+		expect(check({ base: 'field' })).toBeUndefined();
+	});
+
+	it('checks a notification: persons when chosen, at most 20 of them, and a title', () => {
+		const model = newModel();
+		const action = newAction('notify');
+		if (action.type !== 'notify') throw new Error('a notification');
+		model.actions = [action];
+		const check = (changes: Partial<typeof action>) => {
+			Object.assign(action, { title: 'Term' }, changes);
+			return validate(model, FIELDS)[action.key];
+		};
+		const persons = (count: number) => Array.from({ length: count }, (_, i) => ID(i + 1));
+		expect(check({})).toBeUndefined();
+		expect(check({ recipients: 'users', user_ids: [] })).toEqual({ code: 'list' });
+		expect(check({ recipients: 'users', user_ids: persons(1) })).toBeUndefined();
+		expect(check({ recipients: 'users', user_ids: persons(20) })).toBeUndefined();
+		expect(check({ recipients: 'users', user_ids: persons(21) })).toEqual({
+			code: 'list_long',
+			params: { max: 20 }
+		});
+		expect(check({ recipients: 'editors', user_ids: [], title: '' })).toEqual({ code: 'value' });
+		expect(check({ title: 'x'.repeat(500) })).toBeUndefined();
+		expect(check({ title: 'x'.repeat(501) })).toEqual({ code: 'text_long', params: { max: 500 } });
+	});
+
+	it('is no trigger of a rule that asks a webhook', () => {
+		const model = newModel();
+		model.triggers = ['ingest', 'date'];
+		model.actions = [{ ...newAction('ask_webhook'), name: 'flow', webhook_id: ID(900) } as never];
+		expect(validate(model, FIELDS).triggers).toEqual({ code: 'triggers_ask' });
 	});
 });

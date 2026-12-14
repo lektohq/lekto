@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { TEMPLATES_GUIDE } from '#lib/templates/guide.ts';
+import { newDate } from '#lib/rules/model.ts';
 import TemplateInput from './TemplateInput.svelte';
 import { type Routes, fakeApi, json } from '#lib/testing/api.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -102,6 +103,18 @@ describe('TemplateInput', () => {
 			document_type_id: null,
 			purpose: 'rule'
 		});
+	});
+
+	it('stays red while it has the focus: the focus does not take the colour of the frame', async () => {
+		const frame = () =>
+			document.querySelector<HTMLElement>('[data-slot="template-editor"]')!.className.split(' ');
+		const view = render(TemplateInput, { id: 'title', maxlength: 500, label: 'Title', value: '' });
+		expect(frame()).toContain('focus-within:border-ring');
+		expect(frame()).not.toContain('focus-within:border-destructive');
+		await view.rerender({ invalid: true });
+		expect(frame()).toContain('border-destructive');
+		expect(frame()).toContain('focus-within:border-destructive');
+		expect(frame()).toContain('focus-within:ring-destructive/20');
 	});
 
 	it('keeps the verdict on the newest template when an older answer arrives late', async () => {
@@ -405,5 +418,30 @@ describe("a template field's template", () => {
 		expect(insert('LA_Brutto')).toBeTruthy();
 		// The one before has the fields of its types; a contract's are those of a related one.
 		expect(within(sheet).queryByText('series.previous.field.laufzeit')).toBeNull();
+	});
+
+	it('previews with the sample of the trigger date, the newest document without one', async () => {
+		const sample = {
+			document_id: 'd9',
+			title: 'Pachtvertrag',
+			day: '2027-01-20',
+			reached: '2027-01-06',
+			passed: false
+		};
+		const date = { ...newDate(), base: 'document_date' as const };
+		const props = {
+			id: 'title',
+			maxlength: 500,
+			label: 'Title',
+			value: 'Hallo',
+			example: true,
+			date
+		};
+		const { rerender } = render(TemplateInput, { ...props, sample });
+		await waitFor(() => expect(previews.at(-1)).toMatchObject({ document_id: 'd9' }));
+		expect(await screen.findByText(m.template_preview({ title: 'Pachtvertrag' }))).toBeTruthy();
+		await rerender({ sample: null });
+		await waitFor(() => expect(previews.at(-1)).toMatchObject({ document_id: 'd1' }));
+		expect(await screen.findByText(m.template_preview({ title: 'Lohn März' }))).toBeTruthy();
 	});
 });

@@ -31,12 +31,18 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { describeError } from '#lib/errors.ts';
-	import type { Space, UserName } from '#lib/masterdata.svelte.ts';
+	import {
+		NO_LOOKUP,
+		type FieldDefinition,
+		type Space,
+		type UserName
+	} from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonsText } from '#lib/reasons.ts';
 	import { scope } from '#lib/scope.svelte.ts';
 	import { canChangeRule } from '#lib/permissions.ts';
-	import { TRIGGER_LABELS } from '#lib/rules/describe.ts';
+	import { describeTriggers } from '#lib/rules/describe.ts';
+	import { dateFromApi } from '#lib/rules/model.ts';
 	import { switchFolderRule, switchMailRule, switchRule } from '#lib/rules/switch.ts';
 	import { placeLabel, placeOf } from '#lib/rules/places.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -94,6 +100,9 @@
 	let rules = $state<Rule[] | null>(null);
 	let users = $state<UserName[]>([]);
 	let spaces = $state<Space[]>([]);
+	// The fields, for the names of the dates rules run on.
+	let fields = $state<FieldDefinition[]>([]);
+	const lookup = $derived({ ...NO_LOOKUP, fields });
 	let problem = $state<string | null>(null);
 	let busy = $state<string | null>(null);
 
@@ -105,18 +114,19 @@
 	async function load() {
 		const current = ++loads;
 		try {
-			const [found, names, known] = await Promise.all([
+			const [found, names, known, defined] = await Promise.all([
 				unwrap(
 					api.GET('/api/v1/rules', {
 						params: { query: { include_disabled: true, all_users: scope.query } }
 					})
 				),
 				users.length > 0 ? users : unwrap(api.GET('/api/v1/users')),
-				unwrap(api.GET('/api/v1/spaces', { params: { query: { all_users: scope.query } } }))
+				unwrap(api.GET('/api/v1/spaces', { params: { query: { all_users: scope.query } } })),
+				unwrap(api.GET('/api/v1/fields'))
 			]);
 			// An earlier answer arriving late (the toggle switched twice) is dropped.
 			if (current !== loads) return;
-			[rules, users, spaces, problem] = [found, names, known, null];
+			[rules, users, spaces, fields, problem] = [found, names, known, defined, null];
 		} catch (error) {
 			if (current === loads) problem = describeError(error);
 		}
@@ -255,7 +265,7 @@
 					{/snippet}
 					{#snippet summary()}
 						{m.rule_priority_short({ priority: rule.priority })} ·
-						{rule.triggers.map((trigger) => TRIGGER_LABELS[trigger]()).join(' · ')}
+						{describeTriggers(rule.triggers, rule.date ? dateFromApi(rule.date) : null, lookup)}
 					{/snippet}
 				</RuleListRow>
 			{/each}

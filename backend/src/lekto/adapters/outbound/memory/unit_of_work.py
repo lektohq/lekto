@@ -65,6 +65,7 @@ from lekto.adapters.outbound.memory.database import (
     relation_row_id,
     version_row_id,
 )
+from lekto.adapters.outbound.memory.date_events import MemoryDateEventMarkRepository
 from lekto.adapters.outbound.memory.identity import (
     MemoryApiTokenRepository,
     MemoryCredentialRepository,
@@ -141,6 +142,7 @@ from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.mail_intake import MailOrigin
 from lekto.core.domain.master_data import Contact, DocumentType, MasterData, Tag, TagScope
 from lekto.core.domain.open_identifiers import Sighting
+from lekto.core.domain.periods import Period
 from lekto.core.domain.permissions import Reach
 from lekto.core.domain.pipeline import NodeRun
 from lekto.core.domain.profiles import Profile
@@ -159,6 +161,7 @@ from lekto.core.ports.repository import (
     NEWEST_FIRST,
     ContactRepository,
     CountBy,
+    DateSource,
     DocumentFactRepository,
     DocumentFilter,
     DocumentOrder,
@@ -223,6 +226,7 @@ class MemoryUnitOfWork(UnitOfWork):
         self.inbox = MemoryInboxRepository(self)
         self.rules = MemoryRuleRepository(self, RULES)
         self.rule_applications = MemoryRuleApplicationRepository(self, RULE_APPLICATIONS)
+        self.date_event_marks = MemoryDateEventMarkRepository(self)
         self.bulk_operations = MemoryBulkOperationRepository(self, BULK_OPERATIONS)
         self.classifier_models = MemoryClassifierModelRepository(self, CLASSIFIER_MODELS)
         self.webhooks = MemoryWebhookRepository(self, WEBHOOKS)
@@ -698,6 +702,36 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
     async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
         rows = await self._trash_of(user)
         return sum(space is None or row.space_id == space for row in rows)
+
+    async def dated(
+        self,
+        source: DateSource,
+        first: date,
+        last: date,
+        *,
+        spaces: Collection[SpaceId] | None,
+    ) -> list[tuple[DocumentId, date]]:
+        found: list[tuple[DocumentId, date]] = []
+        for row in self._all():
+            if spaces is not None and row.space_id not in spaces:
+                continue
+            value = (
+                row.document_date if source.field_id is None else row.fields.get(source.field_id)
+            )
+            if isinstance(value, Period):
+                value = value.end if source.end else value.start
+            if isinstance(value, date) and first <= value <= last:
+                found.append((row.id, value))
+        return sorted(found)
+
+    async def added(
+        self, start: datetime, end: datetime, *, spaces: Collection[SpaceId] | None
+    ) -> list[tuple[DocumentId, datetime]]:
+        return sorted(
+            (row.id, row.created_at)
+            for row in self._all()
+            if (spaces is None or row.space_id in spaces) and start <= row.created_at < end
+        )
 
     async def trash_due(self, before: datetime, *, limit: int) -> list[Document]:
         due = [row for row in self._trash() if _trashed_at(row) <= before]

@@ -8,7 +8,7 @@ import { fieldLabel } from '#lib/describe.ts';
 import type { InboxItem } from '#lib/inbox-view.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { labelled, reasonsText } from '#lib/reasons.ts';
+import { labelled, reasonText, reasonsText } from '#lib/reasons.ts';
 
 export type InboxGroup = components['schemas']['InboxGroup'];
 
@@ -90,6 +90,8 @@ export function waitsFor(item: InboxItem, lookup: Lookup | null): string | null 
 				return upperFirst(text);
 			})
 			.filter((text) => text !== null);
+		// The reviews rules asked outside processing, of a green or yellow document.
+		if (group === 'review') texts.push(...item.document.reviews.map((r) => reasonText(r.reason)));
 		if (texts.length > 0) return [...new Set(texts)].join('; ');
 	}
 	const node =

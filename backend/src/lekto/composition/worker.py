@@ -71,6 +71,7 @@ def build_worker(container: Container, settings: Settings, services: Services) -
         shutdown_timeout=settings.worker_shutdown_timeout,
         indexing=services.indexing,
         rules=services.rule_applications,
+        dates=services.dates,
         bulk=services.bulk,
         webhooks=services.webhook_delivery,
         tasks=services.tasks,

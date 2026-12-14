@@ -3,11 +3,14 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 import json
+from dataclasses import replace
 from datetime import timedelta
 from uuid import UUID
 
 import pytest
 
+from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
+from lekto.core.domain.dates import Shift
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType, Writing
 from lekto.core.domain.ids import (
@@ -52,6 +55,7 @@ from lekto.core.domain.rules import (
     SetSpace,
     SetTitle,
     SetTopic,
+    Trigger,
     check_fields,
 )
 from lekto.core.domain.rules_json import (
@@ -585,6 +589,74 @@ def test_errors_of_stored_data_and_scope_name_the_place() -> None:
         definition(SetTitle("A"), AddTags(frozenset({TAG})), SetTitle("B"))
 
 
+# --- the trigger date -------------------------------------------------------------------------
+
+
+def dated(base: DateTrigger, *triggers: Trigger) -> RuleDefinition:
+    return RuleDefinition(
+        name="Notice",
+        conditions=group(ALWAYS),
+        actions=(AddTags(frozenset({TAG})),),
+        triggers=frozenset(triggers or {Trigger.DATE}),
+        date=base,
+    )
+
+
+def test_the_trigger_date_comes_with_its_date() -> None:
+    with pytest.raises(ValidationError, match="date is given exactly with the trigger 'date'"):
+        RuleDefinition(
+            name="R",
+            conditions=group(ALWAYS),
+            actions=(AddTags(frozenset({TAG})),),
+            triggers=frozenset({Trigger.DATE}),
+        )
+    with pytest.raises(ValidationError, match="date is given exactly with the trigger 'date'"):
+        dated(DateTrigger(base=DateBase.ADDED), Trigger.INGEST)
+
+
+def test_a_rule_without_triggers_named_runs_on_arrival_and_on_a_change() -> None:
+    assert definition().triggers == {Trigger.INGEST, Trigger.CHANGE}
+
+
+def test_the_trigger_date_goes_with_the_others() -> None:
+    both = dated(DateTrigger(base=DateBase.DOCUMENT_DATE), Trigger.DATE, Trigger.CHANGE)
+    assert both.triggers == {Trigger.DATE, Trigger.CHANGE}
+
+
+@pytest.mark.parametrize(
+    ("data_type", "bound"),
+    [(FieldType.DATE, None), (FieldType.PERIOD, Bound.START), (FieldType.PERIOD, Bound.END)],
+)
+def test_the_base_field_holds_a_date(data_type: FieldType, bound: Bound | None) -> None:
+    attr = field(data_type)
+    rule = dated(DateTrigger(base=DateBase.FIELD, field_id=attr.id, bound=bound))
+    check_fields(rule, {attr.id: attr}, WRITING)
+
+
+@pytest.mark.parametrize(
+    ("data_type", "bound", "message"),
+    [
+        (FieldType.TEXT, None, "holds no date"),
+        (FieldType.DATE, Bound.END, "is a date: it takes no bound"),
+        (FieldType.PERIOD, None, "is a period: give bound start or end"),
+    ],
+)
+def test_a_base_field_without_a_date_is_refused(
+    data_type: FieldType, bound: Bound | None, message: str
+) -> None:
+    attr = field(data_type)
+    rule = dated(DateTrigger(base=DateBase.FIELD, field_id=attr.id, bound=bound))
+    with pytest.raises(ValidationError, match=rf"date: field .* {message}"):
+        check_fields(rule, {attr.id: attr}, WRITING)
+    with pytest.raises(ValidationError, match=r"date: field .* does not exist"):
+        check_fields(rule, {}, WRITING)
+
+
+def test_the_base_field_is_a_reference() -> None:
+    rule = dated(DateTrigger(base=DateBase.FIELD, field_id=FIELD, shift=Shift.parse("-14 days")))
+    assert rule.references().fields == {FIELD}
+
+
 # --- references -------------------------------------------------------------------------------
 
 
@@ -714,6 +786,29 @@ def test_enable_and_disable_make_no_version() -> None:
     rule.disable(later)
     assert rule.disabled_reason is None
     assert rule.current.number == 1
+
+
+def test_a_rule_by_date_waits_for_its_dates_from_its_date_or_its_switching_on() -> None:
+    first = dated(DateTrigger(base=DateBase.ADDED))
+    rule = Rule.create(scope=RuleScope.SPACE, space_id=SPACE, definition=first, by=OWNER, now=NOW)
+    assert rule.dates_since == NOW
+    hour, day, week = (NOW + timedelta(hours=1), NOW + timedelta(days=1), NOW + timedelta(days=7))
+
+    rule.change(replace(first, name="Renamed"), ADMIN, hour)
+    assert rule.dates_since == NOW  # the same date: it waits as before
+
+    rule.change(dated(DateTrigger(base=DateBase.DOCUMENT_DATE)), ADMIN, day)
+    assert rule.dates_since == day  # another date: its dates are other ones from now on
+
+    rule.enable(week)
+    assert rule.dates_since == day  # switching on one that is on changes nothing
+
+    rule.disable(week)
+    rule.enable(week + timedelta(hours=1))
+    assert rule.dates_since == week + timedelta(hours=1)
+
+    rule.change(definition(), ADMIN, week + timedelta(days=1))
+    assert rule.dates_since is None
 
 
 def test_delete_rule() -> None:

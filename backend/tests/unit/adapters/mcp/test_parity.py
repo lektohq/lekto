@@ -192,6 +192,8 @@ ENDPOINTS: dict[str, str | Excluded] = {
     # rules
     "GET /rules": "rules_list",
     "POST /rules": RULES,
+    "GET /rules/dates": RULES,
+    "POST /rules/dates/sample": RULES,
     "GET /rules/{id}": "rules_get",
     "PUT /rules/{id}": RULES,
     "PATCH /rules/{id}": RULES,

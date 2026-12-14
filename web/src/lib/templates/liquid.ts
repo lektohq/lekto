@@ -272,7 +272,7 @@ function openAt(text: string, cursor: number): number {
 export type SpotKind = 'value' | 'field' | 'step' | 'path' | 'filter' | 'tag';
 
 /** What fits at the cursor: a value, a field's key after `field.`, the next part of a path
- * after `facts.` (`facts.girocode.`), a filter after `|`, or a tag after `{%`;
+ * after `facts.` (`facts.girocode.`) or `trigger.`, a filter after `|`, or a tag after `{%`;
  * `from` is where the word typed so far begins. */
 export interface Spot {
 	kind: SpotKind;
@@ -297,7 +297,9 @@ export function completionSpot(text: string, cursor: number): Spot | null {
 	if (/\|\s*$/.test(lead)) return { kind: 'filter', from, value };
 	if (/(?:^|[^\w.])field\.$/.test(lead)) return { kind: 'field', from, value };
 	if (/(?:^|[^\w.])steps\.$/.test(lead)) return { kind: 'step', from, value };
-	const path = /(?:^|[^\w.])((?:facts|series|related|related_list)\.(?:\w+\.)*)$/.exec(lead);
+	const path = /(?:^|[^\w.])((?:facts|series|related|related_list|trigger)\.(?:\w+\.)*)$/.exec(
+		lead
+	);
 	if (path) return { kind: 'path', from, value, path: path[1] };
 	if (lead.endsWith('.')) return null;
 	if (!value && /^-?\s*$/.test(lead)) return { kind: 'tag', from, value };

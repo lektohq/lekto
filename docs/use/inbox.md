@@ -10,7 +10,7 @@ have seen it.
 | Tab | Holds |
 | --- | --- |
 | **All** | everything open |
-| **Review** | yellow documents: Lekto is unsure about something |
+| **Review** | yellow documents, where Lekto is unsure about something, and documents a rule put up for review |
 | **Action needed** | red documents: a step failed, or something is missing |
 | **New** | green documents you have not opened yet |
 | **Processing** | documents being processed |
@@ -39,6 +39,16 @@ suggests **Read with VLM**.
 
 What you confirm teaches Lekto: the classifier learns from confirmed documents, and the similar
 documents of later ones are confirmed ones ([How Lekto decides](deciding.md)).
+
+## A review by a rule
+
+A rule with **Ask for a review** that acts after a change or on a date, or that is applied to
+documents already there, puts a document up for review without making it yellow
+([Rules](rules.md#when-rules-disagree)). The document stays green, and whoever only reads its
+space keeps seeing it. Its editors find it under **Review**, in the group **Put up for review by a
+rule**, with the reason of each rule that asked, and are notified as for a yellow document. The
+document names each reason with its rule and since when. Seeing it does not end the review:
+**Confirm** does, without anything to decide, for everyone, and processing does not run again. Confirming a yellow or red document ends a rule's review as well.
 
 ## New and seen
 

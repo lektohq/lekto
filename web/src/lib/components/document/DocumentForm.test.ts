@@ -12,6 +12,7 @@ import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatMoment } from '#lib/i18n.ts';
 import { session } from '#lib/session.svelte.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { toast } from 'svelte-sonner';
@@ -644,6 +645,69 @@ describe('DocumentForm', () => {
 			resume_at: 'apply_rules'
 		});
 		expect(onconfirmed).toHaveBeenCalledWith('doc-2');
+	});
+
+	it('confirms a green document a rule put up for review as it is', async () => {
+		const onconfirmed = vi.fn();
+		const reviews = [
+			{
+				reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
+				rule_id: 'r1',
+				version: 3,
+				since: '2027-03-17T06:00:00Z'
+			}
+		];
+		const green = { ...documentOf('completed', 'green'), reviews };
+		render(DocumentForm, props({ document: green, review: null, onconfirmed }));
+		const box = screen.getByRole('status', { name: m.inbox_group_review() });
+		expect(within(box).getByText('Kündigungsfrist endet')).toBeTruthy();
+		expect(
+			within(box).getByText(
+				m.review_rule_meta({ rule: 'Frist', version: '3', since: formatMoment(reviews[0].since) })
+			)
+		).toBeTruthy();
+		await userEvent.click(within(box).getByRole('button', { name: m.review_confirm() }));
+		const request = fetchMock.mock.calls[0][0];
+		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/confirm');
+		expect(await request.json()).toEqual({ accept_suggestions: false, resume_at: 'apply_rules' });
+		expect(onconfirmed).toHaveBeenCalledWith('doc-2');
+	});
+
+	it('leaves the confirming of a yellow document under a rule review to its form', () => {
+		const reviews = [
+			{
+				reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
+				rule_id: 'r1',
+				version: 3,
+				since: '2027-03-17T06:00:00Z'
+			}
+		];
+		render(DocumentForm, props({ document: { ...documentOf('review'), reviews } }));
+		const box = screen.getByRole('status', { name: m.inbox_group_review() });
+		expect(within(box).getByText('Kündigungsfrist endet')).toBeTruthy();
+		expect(within(box).queryByRole('button', { name: m.review_confirm() })).toBeNull();
+		expect(within(box).queryByText(m.review_rules_hint())).toBeNull();
+	});
+
+	it('does not confirm a green document under a rule review while the form holds changes', async () => {
+		const reviews = [
+			{
+				reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
+				rule_id: 'r1',
+				version: 3,
+				since: '2027-03-17T06:00:00Z'
+			}
+		];
+		const green = { ...documentOf('completed', 'green'), reviews };
+		render(DocumentForm, props({ document: green, review: null }));
+		const box = screen.getByRole('status', { name: m.inbox_group_review() });
+		const confirm = within(box).getByRole('button', { name: m.review_confirm() });
+		expect((confirm as HTMLButtonElement).disabled).toBe(false);
+		expect(within(box).getByText(m.review_rules_hint())).toBeTruthy();
+		await userEvent.type(screen.getByLabelText('Notiz', { selector: 'input' }), 'bezahlt');
+		expect((confirm as HTMLButtonElement).disabled).toBe(true);
+		expect(within(box).getByText(m.review_rules_held())).toBeTruthy();
+		expect(within(box).queryByText(m.review_rules_hint())).toBeNull();
 	});
 
 	it('outside the inbox, shows a change as a dry run first', async () => {

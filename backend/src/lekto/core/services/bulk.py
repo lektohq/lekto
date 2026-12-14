@@ -379,7 +379,7 @@ def _already(action: BulkAction, document: Document) -> bool:
         case BulkKind.MOVE:
             return document.space_id == action.space
         case BulkKind.CONFIRM:
-            return document.lane is Lane.GREEN
+            return document.lane is Lane.GREEN and not document.under_review
         case _:
             return False
 

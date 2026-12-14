@@ -54,15 +54,20 @@ def document_link(links: Links | None, document: Document) -> str | None:
     return None if links is None else links.ui_absolute(DOCUMENT.format(id=document.id))
 
 
-def event_values(event_id: EventId, type: str, occurred_at: datetime) -> dict[str, TemplateValue]:
-    """`event` as a webhook's template sees it."""
-    return {
-        EVENT: {
-            "id": str(event_id),
-            "type": type,
-            "occurred_at": webhook_timestamp(occurred_at),
-        }
+def event_values(
+    event_id: EventId, type: str, occurred_at: datetime, details: JsonObject | None = None
+) -> dict[str, TemplateValue]:
+    """`event` as a webhook's template sees it, with what it says beyond its document
+    (`details`: `event.date` and `event.day` of `document.date_reached`)."""
+    event: dict[str, TemplateValue] = {
+        "id": str(event_id),
+        "type": type,
+        "occurred_at": webhook_timestamp(occurred_at),
     }
+    for key, value in (details or {}).items():
+        if isinstance(value, str):
+            event[key] = value
+    return {EVENT: event}
 
 
 async def webhook_values(

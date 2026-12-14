@@ -89,6 +89,36 @@ describe('the suggested space', () => {
 		expect(newReaders('house', 'mine', null)).toEqual([]);
 	});
 
+	it('leaves out a deactivated member, who sees nothing there', () => {
+		const sleeping = lookupOf({
+			spaces: [
+				{
+					id: 'mine',
+					name: 'Personal',
+					personal_of: 'u1',
+					role: 'edit',
+					members: [member('u1', 'john')]
+				},
+				{
+					id: 'house',
+					name: 'Haushalt',
+					personal_of: null,
+					role: 'edit',
+					members: [
+						member('u1', 'john'),
+						member('u2', 'erika', 'read'),
+						{ ...member('u3', 'jane'), active: false }
+					]
+				}
+			],
+			users: [{ id: 'u1', username: 'john', role: 'user', personal_space_id: 'mine' }]
+		});
+		expect(newReaders('house', 'mine', sleeping)).toEqual(['erika']);
+		expect(suggestionText('house', 'mine', sleeping)).toBe(
+			m.space_suggestion_for({ space: 'Haushalt', names: 'erika' })
+		);
+	});
+
 	it('reads as a suggestion with the new readers', () => {
 		expect(suggestionText('house', 'mine', lookup)).toBe(
 			m.space_suggestion_for({ space: 'Haushalt', names: formatList(['erika', 'jane']) })

@@ -136,8 +136,8 @@ async def test_a_change_rule_keeps_what_the_person_decided_earlier(world: World)
 
 
 async def test_nothing_turns_yellow_on_a_change(world: World) -> None:
-    """Conflicts, refused actions and forced reviews are only reported; a global rule never
-    changes who sees the document."""
+    """Conflicts and refused actions are only reported, a forced review is asked of the green
+    document; a global rule never changes who sees the document."""
     r = await rule_world(world)
     owner, reader = await world.user(), await world.user()
     acme = await r.contact("ACME")
@@ -168,7 +168,7 @@ async def test_nothing_turns_yellow_on_a_change(world: World) -> None:
     assert kinds == {
         ("space", "refused"),
         ("title", "conflict"),
-        ("review", "skipped"),
+        ("review", "review"),
     }
     assert applied(change) == ["tags"]
     stored = await r.stored(document)
@@ -176,6 +176,7 @@ async def test_nothing_turns_yellow_on_a_change(world: World) -> None:
     assert stored.processing.status is ProcessingStatus.COMPLETED
     assert stored.space_id == (await world.personal_space(owner)).id
     assert (stored.title, stored.tag_ids) == ("scan", {paid.id, seen.id})
+    assert [review.reason.text for review in stored.reviews] == ["rule 'Audit': audit"]
     assert await world.visible(reader.id) == []
 
 

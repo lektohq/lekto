@@ -409,13 +409,15 @@ async def run_rules(
     book: TaskBook | None = None,
     links: Links | None = None,
     now: datetime | None = None,
+    triggers: Mapping[RuleId, Mapping[str, TemplateValue]] | None = None,
 ) -> RuleRun:
     """Evaluate `rules` on the document, walk the steps of those that match and plan their
     change (nothing is applied). `before`: for a change, the state before it and its field
     pattern results (`kept_before`: the facts before it, where a person decided one; else the
     facts are as now); only rules that become true with the change act. `applier`: who applies
     the rules to existing documents. `book`: what the tasks of the node's run brought, on
-    arrival; without it, no step asks (`links`: where consumers answer)."""
+    arrival; without it, no step asks (`links`: where consumers answer). `triggers`: what the
+    templates of each rule with the trigger `date` see as `trigger` (`Situation.triggers`)."""
     kept = tuple(await uow.document_facts.of_document(document.id))
     patterns, problems = await field_patterns(matcher, rules, document, kept)
     loaded = await taxonomy(uow, [document, *([] if before is None else [before[0]])], rules)
@@ -481,6 +483,7 @@ async def run_rules(
         context,
         actions={walk.rule.id: walk.actions for walk in acting if walk.ended_early},
         steps=template_steps(acting),
+        triggers=dict(triggers or {}),
     )
     sends = tuple(
         Send(

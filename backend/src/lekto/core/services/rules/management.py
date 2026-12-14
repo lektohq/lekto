@@ -17,8 +17,11 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.codes import Code
+from lekto.core.domain.date_trigger import DateTrigger
+from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
     ConflictError,
     MissingValueError,
@@ -45,7 +48,7 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.links import Links
-from lekto.core.domain.permissions import can_file_into, space_role
+from lekto.core.domain.permissions import Reach, can_file_into, space_role
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import (
@@ -53,12 +56,14 @@ from lekto.core.domain.rules import (
     TEMPLATE_MARKUP,
     AskWebhook,
     ForceReview,
+    Notify,
     Rule,
     RuleDefinition,
     RuleScope,
     RuleVersion,
     SetField,
     SetTitle,
+    check_date_field,
     check_fields,
     is_template,
 )
@@ -73,6 +78,8 @@ from lekto.core.domain.templates import (
     FIELD,
     NAMES,
     STEPS,
+    TRIGGER,
+    TRIGGER_VALUES,
     WEBHOOK_NAMES,
     TemplateValue,
     rename_field_key,
@@ -95,11 +102,13 @@ from lekto.core.services._access import (
     load_actor,
     load_lister,
     readable_document,
+    visible_space,
 )
 from lekto.core.services._tags import tag_tree
 from lekto.core.services._template_fields import other_documents
 from lekto.core.services._templates import document_values, event_values, webhook_values
 from lekto.core.services.objects import load_codes
+from lekto.core.services.rules.date_sample import DateSample, date_sample
 
 MAX_SPACE_RULES = 200
 """Rules a space (personal or shared) holds at most
@@ -114,7 +123,9 @@ class TemplatePreview:
     `values`: what the document has, each value as a template writes it (by its path, such as
     `field.la_brutto`); None without a document.
     `read`: for a field's template, the value the rendered text gives the field; `unreadable` if
-    it gives none (the action would set nothing)."""
+    it gives none (the action would set nothing).
+    `undated`: the `missing` value is one of `trigger`, as the document lacks the date the
+    trigger `date` counts from (the rule never reaches it by that date)."""
 
     used: tuple[str, ...] = ()
     rendered: str | None = None
@@ -124,6 +135,7 @@ class TemplatePreview:
     values: Mapping[str, str] | None = None
     read: FieldValue | None = None
     unreadable: bool = False
+    undated: bool = False
 
 
 class RuleService:
@@ -136,15 +148,21 @@ class RuleService:
         *,
         links: Links | None = None,
         store: ObjectStore | None = None,
+        zone: ZoneInfo,
+        language: str,
     ) -> None:
         """`links` (`LEKTO_PUBLIC_URL`): the link to a document a webhook's template sees;
-        `store`: where the codes on its pages are (`facts.girocode` in a preview)."""
+        `store`: where the codes on its pages are (`facts.girocode` in a preview); `zone`
+        (`TZ`): what today is for a trigger `date`, and the day a document came in; `language`:
+        in which a preview names a base of the trigger that is no field (`trigger.date`)."""
         self._uow = uow
         self._clock = clock
         self._templates = templates
         self._patterns = patterns
         self._links = links
         self._store = store
+        self._zone = zone
+        self._language = language
 
     async def list_rules(
         self,
@@ -224,6 +242,7 @@ class RuleService:
             await check_references(
                 uow, rule.definition, author=user, writing=self._templates.writing
             )
+            await check_recipients(uow, rule.definition, space)
             check_rule_facts(user, rule.definition)
             check_patterns(self._patterns, rule.definition)
             await check_templates(uow, self._templates, rule.definition)
@@ -231,6 +250,31 @@ class RuleService:
             await uow.rules.add(rule)
             await uow.commit()
         return rule
+
+    async def date_sample(
+        self, actor: Actor, trigger: DateTrigger, *, space: SpaceId | None
+    ) -> DateSample | None:
+        """For the editor of a rule with `trigger`, saved or not: the document whose day it
+        reaches next, today in `TZ` included, or without one the one whose day passed last
+        (`date_sample.date_sample`); among the documents of `space` (a space rule's; None: a
+        global rule's, of every space) within the caller's reach. NotFoundError for a space
+        the caller is no member of or a field that does not exist; ValidationError for a field
+        that holds no date (`check_date_field`)."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            if trigger.field_id is not None:
+                check_date_field(trigger, await uow.fields.get(trigger.field_id))
+            if space is not None:
+                await visible_space(uow, user, space)
+            reach = Reach.of(user.id, await uow.spaces.list_accessible(user.id))
+            return await date_sample(
+                uow,
+                trigger,
+                today=self._clock.now().astimezone(self._zone).date(),
+                zone=self._zone,
+                reach=reach,
+                space=space,
+            )
 
     async def preview_template(
         self,
@@ -243,6 +287,7 @@ class RuleService:
         field: FieldId | None = None,
         template_field: bool = False,
         data_type: FieldType | None = None,
+        date: DateTrigger | None = None,
     ) -> TemplatePreview:
         """`template` checked (syntax, values; the fields of `document_type`, or of the
         document's type, else all) and rendered with a document the caller may read, as it
@@ -257,7 +302,11 @@ class RuleService:
 
         `template_field`: the template of a template field (`field`, or one not saved yet of
         `data_type`): it sees what a template field sees of other documents
-        (`_template_fields.other_documents`) and no `steps`."""
+        (`_template_fields.other_documents`) and no `steps`.
+
+        `date`: the trigger `date` of the rule whose template it is (saved or not): it sees
+        `trigger` as when the document's date reaches its day; `undated` where the document has
+        no such date and a value of `trigger` is missing. Without it, `trigger` is unknown."""
         limit = MAX_BODY_TEMPLATE if webhook else MAX_FIELD_TEMPLATE if template_field else MAX_TEXT
         if len(template) > limit:
             return TemplatePreview(error=f"the template has more than {limit} characters")
@@ -284,6 +333,8 @@ class RuleService:
                 values = await webhook_values(uow, found, self._links, codes)
             else:
                 values = await document_values(uow, found, kind, applying, codes)
+                if date is not None and not template_field:
+                    values |= self._trigger(date, found, fields)
             written = None if values is None else self._written(values)
             type_names = {item.id: item.name for item in await uow.document_types.list_all()}
             if values is not None and found is not None and template_field:
@@ -301,14 +352,17 @@ class RuleService:
         except ValidationError as invalid:
             return TemplatePreview(error=str(invalid), values=written)
         paths = tuple(sorted(used))
-        # A rule's template may write what a step before it asks for; the preview knows no
-        # answer, so such a value is missing here.
+        # A rule's template may write what a step before it asks for, and the day a date
+        # reached; the former the preview never knows, so such a value is missing here, the
+        # latter only with the trigger (`date`): without it `trigger` is unknown, as when
+        # saving, and with it a part that is none of the trigger's.
         names = WEBHOOK_NAMES if webhook else (*NAMES, STEPS)
         keys = {item.key for item in applying}
+        trigger = set() if webhook or template_field else trigger_paths(used)
         unknown = (
             unknown_reads(used, keys, set(type_keys(type_names).values()))
             if template_field
-            else unknown_values(used, keys, names)
+            else unknown_values(used - trigger, keys, names) + unknown_trigger(trigger, date)
         )
         if unknown:
             reason = because(ReasonCode.TEMPLATE_UNKNOWN_VALUE, value=unknown[0])
@@ -326,7 +380,15 @@ class RuleService:
             if webhook:
                 rendered_body(rendered)
         except MissingValueError as missing:
-            return TemplatePreview(used=paths, missing=missing.path, values=written)
+            undated = (
+                date is not None
+                and found is not None
+                and missing.path.split(".")[0] == TRIGGER
+                and TRIGGER not in values
+            )
+            return TemplatePreview(
+                used=paths, missing=missing.path, values=written, undated=undated
+            )
         except (ValidationError, ValueError) as invalid:
             return TemplatePreview(used=paths, error=str(invalid), values=written)
         if target is None or not rendered:
@@ -344,6 +406,20 @@ class RuleService:
             read=read,
             unreadable=read is None,
         )
+
+    def _trigger(
+        self, date: DateTrigger, document: Document, fields: Iterable[FieldDefinition]
+    ) -> dict[str, TemplateValue]:
+        """What the templates of a rule with `date` see of `document` as `trigger`: its base
+        date and the day it reaches; nothing where it has no such date."""
+        base = date.base_of(
+            document.document_date, document.fields, document.created_at, self._zone
+        )
+        reached = None if base is None else date.reached(base)
+        if base is None or reached is None:
+            return {}
+        name = next((field.name for field in fields if field.id == date.field_id), None)
+        return {TRIGGER: date.values(date.label(name, self._language), base, reached)}
 
     def _paths(self, template: str) -> frozenset[str]:
         """The values `template` uses; none if it is no template (the check says so later)."""
@@ -396,6 +472,7 @@ class RuleService:
                     await _room_in(uow, place)
                 rule.change(definition, user.id, self._clock.now(), scope=scope, space_id=place)
             await check_references(uow, definition, author=user, writing=self._templates.writing)
+            await check_recipients(uow, definition, rule.space_id)
             check_rule_facts(user, definition)
             check_patterns(self._patterns, definition)
             await check_templates(uow, self._templates, definition)
@@ -414,7 +491,7 @@ class RuleService:
             raise ValidationError(because(ReasonCode.RULE_ASKS_WITHOUT_PUBLIC_URL))
 
     async def set_enabled(self, actor: Actor, id: RuleId, enabled: bool) -> Rule:
-        """Enabling checks the references and templates again."""
+        """Enabling checks the references, recipients and templates again."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             rule = await _managed_rule(uow, user, id)
@@ -425,6 +502,7 @@ class RuleService:
                     author=await _author(uow, rule),
                     writing=self._templates.writing,
                 )
+                await check_recipients(uow, rule.definition, rule.space_id)
                 await check_templates(uow, self._templates, rule.definition)
                 rule.enable(self._clock.now())
             else:
@@ -490,6 +568,27 @@ async def check_references(
             raise SpaceWriteDeniedError(space.id, space.name)
 
 
+async def check_recipients(
+    uow: UnitOfWork, definition: RuleDefinition, space_id: SpaceId | None
+) -> None:
+    """The persons the rule notifies by name are active users (NotFoundError: unknown, deleted or
+    deactivated ones are none to choose), and those of a space's rule (`space_id`) are its members
+    (ValidationError, `RULE_NOTIFIES_NON_MEMBER`); a global rule notifies anyone. Whether each
+    may read a document is checked when it goes."""
+    persons = definition.references().users
+    if not persons:
+        return
+    space = None if space_id is None else await uow.spaces.get(space_id)
+    for id in sorted(persons):
+        user = await uow.users.find(id)
+        if user is None or not user.active:
+            raise NotFoundError("user", id)
+        if space is not None and id not in space.members:
+            raise ValidationError(
+                because(ReasonCode.RULE_NOTIFIES_NON_MEMBER, space=space.name, user=user.username)
+            )
+
+
 def check_patterns(patterns: PatternMatcher, definition: RuleDefinition) -> None:
     """The regular expressions of the conditions are patterns the matcher that runs them can
     run (ValidationError)."""
@@ -511,10 +610,12 @@ async def check_templates(
             raise ValidationError(f"actions[{index}]: {error}") from None
         asked = {step.name for step in definition.actions[:index] if isinstance(step, AskWebhook)}
         steps = {path for path in used if path.split(".")[0] == STEPS}
-        unknown = unknown_values(used - steps, keys)
+        trigger = trigger_paths(used)
+        unknown = unknown_values(used - steps - trigger, keys)
         unknown += sorted(
             path for path in steps if path.partition(".")[2].split(".")[0] not in asked
         )
+        unknown += unknown_trigger(trigger, definition.date)
         if unknown:
             known = tuple(name for name in NAMES if name != FIELD)
             raise ValidationError(
@@ -527,18 +628,36 @@ async def check_templates(
             )
 
 
+def trigger_paths(used: Iterable[str]) -> set[str]:
+    """The paths among `used` (`TemplateRenderer.check`) that read `trigger`."""
+    return {path for path in used if path.split(".")[0] == TRIGGER}
+
+
+def unknown_trigger(paths: Iterable[str], date: DateTrigger | None) -> list[str]:
+    """The paths of `trigger` that name nothing a rule's template has: any of them in a rule
+    without the trigger `date` (`date`), else those that are none of `trigger.date`,
+    `trigger.day` and `trigger.reached`."""
+    return sorted(
+        path
+        for path in paths
+        if date is None or path.partition(".")[2].split(".")[0] not in ("", *TRIGGER_VALUES)
+    )
+
+
 def action_templates(
     definition: RuleDefinition, fields: Iterable[FieldDefinition] | None = None
 ) -> list[tuple[int, str]]:
     """The templates among the actions, with their place: a title, a field's value given as
-    text, a review's reason. With `fields`, a choice field's value that is one of its options is
-    no template (`rules.is_template`)."""
+    text, a review's reason, a notification's title and text. With `fields`, a choice field's
+    value that is one of its options is no template (`rules.is_template`)."""
     by_id = None if fields is None else {field.id: field for field in fields}
     found: list[tuple[int, str]] = []
     for index, action in enumerate(definition.actions):
         match action:
             case SetTitle(template=template) | ForceReview(reason=template):
                 found.append((index, template))
+            case Notify(title=title, text=text):
+                found += [(index, template) for template in (title, text) if template]
             case SetField(field_id=field, value=str() as value):
                 definition_of = None if by_id is None else by_id.get(field)
                 if definition_of is None or is_template(definition_of, value):
@@ -568,6 +687,12 @@ def renamed_field(definition: RuleDefinition, old: str, new: str) -> RuleDefinit
                 action = replace(action, template=rename_field_key(template, old, new))
             case ForceReview(reason=reason):
                 action = replace(action, reason=rename_field_key(reason, old, new))
+            case Notify(title=title, text=text):
+                action = replace(
+                    action,
+                    title=rename_field_key(title, old, new),
+                    text=rename_field_key(text, old, new),
+                )
             case SetField(value=str() as value) if TEMPLATE_MARKUP.search(value):
                 action = replace(action, value=rename_field_key(value, old, new))
         actions.append(action)

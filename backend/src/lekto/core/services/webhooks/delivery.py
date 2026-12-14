@@ -5,7 +5,8 @@ Two steps, both idempotent and safe to repeat:
 1. **Fan-out** (`on_event`, the event bus subscriber `webhooks.fanout`): for an event, queue one
    `webhooks.deliver` job for each active webhook that wants its type and whose owner has the
    document within their reach (`permissions.in_reach`: an admin's webhooks report what the
-   admin reaches as a user, not every document), and for a changed relation
+   admin reaches as a user, not every document; for an event only for its editors,
+   `DocumentEvent.for_editors`, as its editor), and for a changed relation
    (`document.updated` with `relations`) its other document too. The job's dedup key is
    `<webhook>:<event>`: a repeated event adds no second job while the first is queued or
    running. `document.deleted` and `document.trashed` use the readers stored in the event (the
@@ -59,6 +60,7 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.events import (
+    DateReached,
     DocumentDeleted,
     DocumentEvent,
     DocumentFiled,
@@ -70,7 +72,7 @@ from lekto.core.domain.ids import DocumentId, EventId, TaskId, UserId, WebhookId
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject, as_object
 from lekto.core.domain.links import Links
-from lekto.core.domain.permissions import in_reach
+from lekto.core.domain.permissions import edits_in_reach, in_reach
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
@@ -118,7 +120,9 @@ DELIVER_JOB = "webhooks.deliver"
 class Delivery:
     """The payload of a `DELIVER_JOB`: the webhook, the event (its id, type and time) and its
     document; a rule's request (`RULE_SEND`) also `rule` (`id`, `name`), a task's request
-    `task_id`, an update that relates another document `related_id`."""
+    `task_id`, an update that relates another document `related_id`, an event that says more
+    than its document `details` (`DateReached.details`), an event only the editors of its
+    document hear of `editors` (`DocumentEvent.for_editors`)."""
 
     webhook_id: WebhookId
     event_id: EventId
@@ -128,6 +132,8 @@ class Delivery:
     rule: JsonObject | None = None
     task_id: TaskId | None = None
     related_id: DocumentId | None = None
+    details: JsonObject | None = None
+    editors: bool = False
 
     def to_json(self) -> JsonObject:
         payload: JsonObject = {
@@ -143,6 +149,10 @@ class Delivery:
             payload["task_id"] = str(self.task_id)
         if self.related_id is not None:
             payload["related_id"] = str(self.related_id)
+        if self.details is not None:
+            payload["details"] = self.details
+        if self.editors:
+            payload["editors"] = True
         return payload
 
     @classmethod
@@ -162,6 +172,8 @@ class Delivery:
             rule=as_object(payload.get("rule")),
             task_id=optional("task_id", TaskId),
             related_id=optional("related_id", DocumentId),
+            details=as_object(payload.get("details")),
+            editors=payload.get("editors") is True,
         )
 
 
@@ -236,6 +248,8 @@ class WebhookDeliveryService:
                     event.occurred_at,
                     event.document_id,
                     related_id=event.related if isinstance(event, DocumentUpdated) else None,
+                    details=dict(event.details()) if isinstance(event, DateReached) else None,
+                    editors=event.for_editors,
                 )
                 job = await uow.jobs.enqueue(
                     DELIVER_JOB,
@@ -332,6 +346,8 @@ class WebhookDeliveryService:
                     delivery.document_id,
                     delivery.rule,
                     delivery.related_id,
+                    delivery.details,
+                    editors=delivery.editors,
                 )
         except Exception as error:
             if not await self._jobs.claim_lost(job, error):
@@ -347,6 +363,9 @@ class WebhookDeliveryService:
         document_id: DocumentId | None,
         rule: JsonObject | None = None,
         related: DocumentId | None = None,
+        details: JsonObject | None = None,
+        *,
+        editors: bool = False,
     ) -> None:
         codes = await self._codes(webhook_id, document_id)
         now = self._clock.now()
@@ -357,14 +376,22 @@ class WebhookDeliveryService:
                 await uow.jobs.complete(job, now=now)
                 await uow.commit()
                 return
-            reason = await _reason_to_drop(uow, webhook, event_type, document_id)
+            reason = await _reason_to_drop(uow, webhook, event_type, document_id, editors=editors)
             if reason is None and related is not None:
                 reason = await _reason_to_drop(uow, webhook, event_type, related)
             body = (
                 None
                 if reason is not None
                 else await self._body(
-                    uow, webhook, event_id, event_type, occurred_at, document_id, rule, codes
+                    uow,
+                    webhook,
+                    event_id,
+                    event_type,
+                    occurred_at,
+                    document_id,
+                    rule,
+                    codes,
+                    details,
                 )
             )
             private = await self._private(uow, webhook)
@@ -550,10 +577,12 @@ class WebhookDeliveryService:
         document_id: DocumentId | None,
         rule: JsonObject | None = None,
         codes: tuple[Code, ...] = (),
+        details: JsonObject | None = None,
     ) -> bytes | WebhookResponse:
         """The body of the request, made with the document as it is now (and `rule`, the rule
-        that sends it, and `codes`, those on its pages: `_codes`); for a template that cannot
-        be rendered into JSON the answer that gives up (without sending), naming why."""
+        that sends it, `codes`, those on its pages: `_codes`, and `details`, what the event says
+        beyond its document); for a template that cannot be rendered into JSON the answer that
+        gives up (without sending), naming why."""
         document = None
         if webhook.body is not BodyFormat.THIN and document_id is not None:
             document = await uow.documents.find(document_id)
@@ -568,9 +597,10 @@ class WebhookDeliveryService:
                     document=data,
                     full=webhook.body is BodyFormat.FULL,
                     rule=rule,
+                    details=details,
                 )
         assert webhook.body_template is not None
-        values = event_values(event_id, event_type, occurred_at)
+        values = event_values(event_id, event_type, occurred_at, details)
         if document is not None:
             values |= await webhook_values(uow, document, self._links, codes)
         elif document_id is not None:
@@ -821,10 +851,11 @@ async def _owners_who_may_read(
         related = await uow.documents.find(event.related)
         if related is None:
             return set()
+    reached = edits_in_reach if event.for_editors else in_reach
     allowed: set[UserId] = set()
     for owner in owners:
         user = await uow.users.find(owner)
-        if user is None or not in_reach(user, document, space):
+        if user is None or not reached(user, document, space):
             continue
         if related is None or await may_reach(uow, user, related):
             allowed.add(owner)
@@ -838,9 +869,15 @@ _READERS_FIXED = frozenset({DocumentDeleted.type, DocumentTrashed.type})
 
 
 async def _reason_to_drop(
-    uow: UnitOfWork, webhook: Webhook, event_type: str, document_id: DocumentId | None
+    uow: UnitOfWork,
+    webhook: Webhook,
+    event_type: str,
+    document_id: DocumentId | None,
+    *,
+    editors: bool = False,
 ) -> Reason | None:
-    """Why the request must not be sent now; None if it may."""
+    """Why the request must not be sent now; None if it may. `editors`: only an editor of the
+    document hears of the event."""
     if not webhook.active:
         return because(ReasonCode.DELIVERY_WEBHOOK_OFF)
     owner = await uow.users.find(webhook.owner_id)
@@ -854,7 +891,7 @@ async def _reason_to_drop(
         return unavailable
     if event_type in MODEL_CALLS:  # the webhook of a model call sees every document, an admin's
         return None if owner.is_active_admin else because(ReasonCode.DELIVERY_OWNER_NO_ADMIN)
-    if not await may_reach(uow, owner, document):
+    if not await may_reach(uow, owner, document, editing=editors):
         return unavailable  # the same reason as for a document that is gone
     return None
 

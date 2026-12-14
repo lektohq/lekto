@@ -1,12 +1,14 @@
 <script lang="ts">
 	import RuleRow from '#lib/components/rules/RuleRow.svelte';
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
+	import MultiPicker from '#lib/components/MultiPicker.svelte';
+	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { namedOptions, withChoice } from '#lib/components/rules/options.ts';
 	import ValueInput from '#lib/components/rules/ValueInput.svelte';
 	import TemplateInput from '#lib/components/templates/TemplateInput.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
-	import type { Lookup } from '#lib/masterdata.svelte.ts';
+	import { spaceLabel, userChoice, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { ACTION_LABELS } from '#lib/rules/describe.ts';
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
@@ -24,10 +26,11 @@
 		newCondition,
 		type ActionNode,
 		type ConditionNode,
+		type DateSample,
 		type Missing,
 		type RuleModel
 	} from '#lib/rules/model.ts';
-	import { formatList, quoted } from '#lib/i18n.ts';
+	import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { TIMEOUT_MINUTES } from '#lib/tasks.ts';
 	import TagPicker from '#lib/components/TagPicker.svelte';
@@ -37,12 +40,17 @@
 	// (handing the document over). `onunreadable` says while the value's text cannot be read
 	// (see `ValueInput`). A condition step edits its conditions in `model` (the limits are the
 	// rule's), with `errors` by key; `steps` are the names of the steps before that ask.
+	// `sample`: the document its trigger `date` reaches next, which the previews of its templates
+	// show. `spaceId`: the space of a space rule, whose members alone it notifies by name. The
+	// templates of a rule with the trigger `date` in `model` see the day reached (`trigger.*`).
 	let {
 		action,
 		lookup,
 		targets,
+		spaceId = null,
 		error,
 		model = null,
+		sample = null,
 		errors = {},
 		steps = [],
 		number,
@@ -55,8 +63,10 @@
 		action: ActionNode;
 		lookup: Lookup;
 		targets: readonly { value: string; label: string }[];
+		spaceId?: string | null;
 		error?: string;
 		model?: RuleModel | null;
+		sample?: DateSample | null;
 		errors?: Record<string, string>;
 		steps?: readonly string[];
 		onunreadable?: (unreadable: boolean) => void;
@@ -69,6 +79,20 @@
 	} = $props();
 
 	const invalid = $derived(Boolean(error));
+	// The API refusing a person of a notification (deleted or deactivated since, or not visible)
+	// is the one problem of the persons it has not found itself.
+	const personRefused = $derived(
+		error === m.rule_error_missing() || error === m.rule_error_deactivated()
+	);
+	// A problem of the persons of a notification: none chosen, more than the limit, or one refused.
+	const personsWrong = $derived(
+		action.type === 'notify' &&
+			action.recipients === 'users' &&
+			(action.user_ids.length === 0 || action.user_ids.length > LIMITS.notifyUsers || personRefused)
+	);
+	const date = $derived(model?.triggers.includes('date') ? model.date : null);
+	// Only a rule by date has one.
+	const reached = $derived(date ? sample : null);
 	const label = $derived(ACTION_LABELS[action.type]());
 
 	// A space the rule files into that the caller may not file into (another editor saved it,
@@ -115,6 +139,41 @@
 		action.templated = next;
 		if (!next) onunreadable?.(false);
 	}
+
+	// Whom a rule notifies by name: the active members of its space, or anyone active for a
+	// global one, and a person chosen before who is none since (deactivated, deleted), by name,
+	// to take off; the active editors of its space are counted for the hint.
+	const space = $derived(
+		spaceId ? (lookup.spaces.find((entry) => entry.id === spaceId) ?? null) : null
+	);
+	const people = $derived(
+		space
+			? space.members
+					.filter((member) => member.active)
+					.map((member) => ({ value: member.user_id, label: userChoice(member) }))
+			: lookup.users
+					.filter((user) => user.active)
+					.map((user) => ({ value: user.id, label: userChoice(user) }))
+	);
+	const chosenBefore = $derived.by(() => {
+		if (action.type !== 'notify') return [];
+		const offered = new Set(people.map((person) => person.value));
+		return [...new Set(action.user_ids)]
+			.filter((id) => !offered.has(id))
+			.flatMap((id) => {
+				const person =
+					lookup.users.find((user) => user.id === id) ??
+					space?.members.find((member) => member.user_id === id);
+				return person ? [{ value: id, label: userChoice(person) }] : [];
+			});
+	});
+	const editors = $derived(
+		space?.members.filter((member) => member.role === 'edit' && member.active).length ?? 0
+	);
+	const recipients = [
+		{ value: 'editors', label: m.rule_notify_editors() },
+		{ value: 'users', label: m.rule_notify_users() }
+	];
 
 	const MISSING_LABELS: Record<Missing, () => string> = {
 		red: m.rule_missing_red,
@@ -185,6 +244,8 @@
 				{invalid}
 				fields={lookup.fields}
 				{steps}
+				{date}
+				sample={reached}
 				maxlength={LIMITS.text}
 				bind:value={action.template}
 			/>
@@ -229,6 +290,8 @@
 					ontemplated={switchTemplated}
 					fields={lookup.fields}
 					{steps}
+					{date}
+					sample={reached}
 					id="value-{action.key}"
 					label={m.rule_condition_value()}
 					value={action.value}
@@ -249,9 +312,84 @@
 				{invalid}
 				fields={lookup.fields}
 				{steps}
+				{date}
+				sample={reached}
 				maxlength={LIMITS.text}
 				bind:value={action.reason}
 			/>
+			<p class="text-sm text-muted-foreground">{m.rule_review_hint()}</p>
+		{:else if action.type === 'notify'}
+			<div class="flex flex-col gap-2">
+				<span id="notify-to-{action.key}" class="text-sm font-medium">{m.rule_notify_to()}</span>
+				<Segmented
+					class="w-fit"
+					value={action.recipients}
+					options={recipients}
+					labelledby="notify-to-{action.key}"
+					onchange={(value) => {
+						if (action.type === 'notify') action.recipients = value as typeof action.recipients;
+					}}
+				/>
+				{#if action.recipients === 'users'}
+					<MultiPicker
+						id="notify-users-{action.key}"
+						label={m.rule_notify_users()}
+						options={[...people, ...chosenBefore]}
+						selected={action.user_ids}
+						invalid={invalid && personsWrong}
+						max={LIMITS.notifyUsers}
+						full={m.rule_notify_full({ max: formatNumber(LIMITS.notifyUsers) })}
+						onchange={(next) => {
+							if (action.type === 'notify') action.user_ids = next;
+						}}
+					/>
+					<p class="text-sm text-muted-foreground">
+						{space
+							? m.rule_notify_members_hint({ max: formatNumber(LIMITS.notifyUsers) })
+							: m.rule_notify_users_hint({ max: formatNumber(LIMITS.notifyUsers) })}
+					</p>
+				{:else}
+					<p class="text-sm text-muted-foreground">
+						{#if !space}
+							{m.rule_notify_editors_hint()}
+						{:else if editors === 1}
+							{m.rule_notify_editors_space_one({
+								space: spaceLabel(space, lookup.users, session.user?.id),
+								count: formatNumber(editors)
+							})}
+						{:else}
+							{m.rule_notify_editors_space({
+								space: spaceLabel(space, lookup.users, session.user?.id),
+								count: formatNumber(editors)
+							})}
+						{/if}
+					</p>
+				{/if}
+			</div>
+			<TemplateInput
+				id="notify-title-{action.key}"
+				label={m.rule_notify_title()}
+				invalid={invalid && !personsWrong}
+				fields={lookup.fields}
+				{steps}
+				{date}
+				sample={reached}
+				maxlength={LIMITS.text}
+				bind:value={action.title}
+				example
+			/>
+			<TemplateInput
+				id="notify-text-{action.key}"
+				label={m.rule_notify_text()}
+				fields={lookup.fields}
+				{steps}
+				{date}
+				sample={reached}
+				maxlength={LIMITS.text}
+				bind:value={action.text}
+				example
+			/>
+			<p class="text-sm text-muted-foreground">{m.rule_notify_hint()}</p>
 		{:else if action.type === 'ask_webhook'}
 			<div class="grid gap-3 sm:grid-cols-2">
 				<Field.Field>

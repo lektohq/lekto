@@ -97,15 +97,15 @@ function personOf(target: string, lookup: Lookup, viewer: Viewer): string | null
 	return holder && holder.id !== viewer.id ? userLabel(holder) : null;
 }
 
-/** The members of `target` who are no members of `current`; empty where the caller cannot
- * tell. */
+/** The active members of `current` who are no members of `target`, by name: a deactivated one
+ * sees nothing now; empty where the caller cannot tell. */
 function lostReaders(target: string, current: string, lookup: Lookup): string[] {
 	const there = lookup.spaces.find((space) => space.id === target);
 	const here = lookup.spaces.find((space) => space.id === current);
 	if (!there || !here) return [];
 	const staying = new Set(there.members.map((member) => member.user_id));
 	return here.members
-		.filter((member) => !staying.has(member.user_id))
+		.filter((member) => member.active !== false && !staying.has(member.user_id))
 		.map((member) => userLabel(member));
 }
 
@@ -253,14 +253,17 @@ export function initialChoice(filing: Filing): string {
 	return suggested?.value ?? '';
 }
 
-/** The members who see the document besides the caller, by name: editors always, readers once
- * it is green; and the readers who see it once it is green. */
+/** The active members who see the document besides the caller, by name: editors always,
+ * readers once it is green; and the readers who see it once it is green. A deactivated member
+ * sees nothing. */
 export function visibleNames(
 	members: readonly Member[],
 	viewer: Viewer,
 	green: boolean
 ): { now: string[]; later: string[] } {
-	const others = members.filter((member) => member.user_id !== viewer.id);
+	const others = members.filter(
+		(member) => member.user_id !== viewer.id && member.active !== false
+	);
 	return {
 		now: others
 			.filter((member) => member.role === 'edit' || green)
@@ -303,15 +306,18 @@ export interface MemberChip {
 	text: string;
 }
 
-/** The members of the space as chips: the caller first ("Du · bearbeitest"), then the others
- * with their role; readers of a document that is not green yet see it once it is. */
+/** The members of the space who see the document, as chips: the caller first ("Du ·
+ * bearbeitest"), then the other active ones with their role; readers of a document that is not
+ * green yet see it once it is. */
 export function memberChips(
 	members: readonly Member[],
 	viewer: Viewer,
 	green: boolean
 ): MemberChip[] {
 	const own = members.find((member) => member.user_id === viewer.id);
-	const others = members.filter((member) => member.user_id !== viewer.id);
+	const others = members.filter(
+		(member) => member.user_id !== viewer.id && member.active !== false
+	);
 	return [
 		...(own
 			? [

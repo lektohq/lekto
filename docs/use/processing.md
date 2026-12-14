@@ -78,9 +78,12 @@ The tab **Processing** shows every run of the document and each step in it: its 
 **Result**, the **Reason** and the **Duration**, and who decided where a person did. For the steps
 that ask a model, editors and admins see what Lekto sent and what came back. The step **Fields**
 also lists each time Lekto computed [template fields](../reference/templates.md#template-fields):
-the values, why one is empty, and why it computed them. The tab
-**Properties** shows the files: the **Original**, the **Archive**, every version with its pages,
-and the **Metadata of the file**.
+the values, why one is empty, and why it computed them. The step **Rules** also lists each time
+rules acted outside processing: after a change, who made it; on a date, the date each rule
+reached; and whom a rule's notification went to or skipped because they may not read the
+document. A notification on arrival waits for the filing: **Rules** says so, and the step
+**Filing** names whom it went to or skipped. The tab **Properties** shows the files: the
+**Original**, the **Archive**, every version with its pages, and the **Metadata of the file**.
 
 ## Deleting
 

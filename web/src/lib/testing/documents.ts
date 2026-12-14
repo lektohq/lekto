@@ -54,6 +54,7 @@ export function documentOf(changes: Partial<Document> = {}): Document {
 		page_count: 1,
 		confirmed_at: null,
 		processing: processingOf(changes.lane === null),
+		reviews: [],
 		created_at: '2026-10-18T08:00:00Z',
 		updated_at: '2026-10-18T08:00:00Z',
 		...changes

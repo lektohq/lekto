@@ -77,9 +77,12 @@ async def _visible_document(
     description=(
         "A stream of document events (`document.received`, `document.node_started`, "
         "`document.node_deferred`, `document.node_completed`, `document.lane_changed`, "
-        "`document.filed`, `document.updated`, `document.deleted`), "
+        "`document.filed`, `document.updated`, `document.deleted`, `document.date_reached` "
+        "with its `date` and `day`), "
         "only for documents the caller may read at that moment (`document.deleted`: could "
         "read when it was deleted); other users' documents are visible once green. "
+        "`document.review_required` and `document.confirmed` of a green document a rule put "
+        "up for review reach only who may edit it. "
         "Every user also gets `classifier.trained` (a new model, with its `number` and "
         "`examples`), unless the stream follows one document; an active admin gets "
         "`mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, "

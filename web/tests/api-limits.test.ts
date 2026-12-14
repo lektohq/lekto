@@ -17,7 +17,7 @@ import { LIST_PAGE_MAX, SEARCH_PAGE_MAX } from '#lib/list-places.ts';
 import { MAX_MERGED } from '#lib/merge.ts';
 import { MASTER_LIMITS } from '#lib/masterdata-api.ts';
 import { PROFILE_LIMITS } from '#lib/profile.ts';
-import { LIMITS } from '#lib/rules/model.ts';
+import { LIMITS, MAX_SHIFT } from '#lib/rules/model.ts';
 import { TREE_LIMITS } from '#lib/rules/tree.ts';
 import { MAX_CHOSEN } from '#lib/bulk.ts';
 import { MAX_SELECTED } from '#lib/selection.ts';
@@ -135,6 +135,10 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 	['LIMITS.actions', LIMITS.actions, 'RuleCreate.actions', 'maxItems'],
 	['LIMITS.text', LIMITS.text, 'SetTitleAction.template', 'maxLength'],
 	['LIMITS.text', LIMITS.text, 'ForceReviewAction.reason', 'maxLength'],
+	['LIMITS.text', LIMITS.text, 'NotifyAction.title', 'maxLength'],
+	['LIMITS.text', LIMITS.text, 'NotifyAction.text', 'maxLength'],
+	['LIMITS.notifyUsers', LIMITS.notifyUsers, 'NotifyAction.user_ids', 'maxItems'],
+	['MAX_SHIFT', MAX_SHIFT, 'DateShiftSchema.count', 'maximum'],
 	['LIMITS.list', LIMITS.list, 'ConditionSchema.value', 'maxItems'],
 	['LIMITS.list', LIMITS.list, 'AddTagsAction.tag_ids', 'maxItems'],
 	['LIMITS.path', LIMITS.path, 'ConditionSchema.path', 'maxLength'],

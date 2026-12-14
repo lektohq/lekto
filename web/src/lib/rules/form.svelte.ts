@@ -5,10 +5,10 @@
  * each next to the block it names.
  */
 import { toast } from 'svelte-sonner';
-import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
+import type { FieldDefinition, Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { problemText } from '#lib/rules/describe.ts';
-import { saveErrors, type SaveErrors } from '#lib/rules/errors.ts';
+import { saveErrors, type DateFault, type SaveErrors } from '#lib/rules/errors.ts';
 import { validate, type RuleModel } from '#lib/rules/model.ts';
 
 export class RuleForm {
@@ -16,6 +16,8 @@ export class RuleForm {
 	errors = $state<Record<string, string>>({});
 	/** What belongs to no block. */
 	general = $state<string | null>(null);
+	/** What the problem at `date` is about, as it arose (not as the date is now). */
+	dateFault = $state<DateFault>('field');
 	/** While a save is on its way. */
 	busy = $state(false);
 
@@ -28,17 +30,21 @@ export class RuleForm {
 
 	/** Whether `model` holds; else its problems are shown. */
 	check(model: RuleModel, fields: readonly FieldDefinition[]): boolean {
+		const found = validate(model, fields);
+		this.dateFault = found.date?.code === 'shift' ? 'shift' : 'field';
 		return this.show(
-			Object.fromEntries(
-				Object.entries(validate(model, fields)).map(([key, entry]) => [key, problemText(entry)])
-			)
+			Object.fromEntries(Object.entries(found).map(([key, entry]) => [key, problemText(entry)]))
 		);
 	}
 
 	/** Save through `save`: what it returns (with a toast), or null with the API's problems
-	 * shown beside the blocks of `model`. */
-	save<T>(model: RuleModel, save: () => Promise<T>): Promise<T | null> {
-		return this.saveAt(save, (error) => saveErrors(error, model));
+	 * shown beside the blocks of `model`; `lookup` tells a refused person deactivated from gone. */
+	save<T>(
+		model: RuleModel,
+		save: () => Promise<T>,
+		lookup?: Pick<Lookup, 'users' | 'spaces'>
+	): Promise<T | null> {
+		return this.saveAt(save, (error) => saveErrors(error, model, lookup));
 	}
 
 	/** The same for any kind of rule: `placed` says where the API's problems belong. */
@@ -52,8 +58,9 @@ export class RuleForm {
 			toast.success(m.rule_saved());
 			return saved;
 		} catch (error) {
-			const { byKey, general } = placed(error);
+			const { byKey, general, dateFault } = placed(error);
 			this.errors = byKey;
+			this.dateFault = dateFault ?? 'field';
 			this.general = general ?? (Object.keys(byKey).length > 0 ? m.rule_form_invalid() : null);
 			return null;
 		} finally {

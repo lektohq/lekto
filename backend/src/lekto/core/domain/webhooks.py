@@ -308,17 +308,21 @@ def event_body(
     rule: JsonObject | None = None,
     task: JsonObject | None = None,
     steps: JsonObject | None = None,
+    details: JsonObject | None = None,
 ) -> bytes:
-    """The body of a request: compact JSON in UTF-8, signed exactly as sent. Thin: the event;
-    `full`: with `document` too (None: the document is gone, or there is none), and `steps`,
-    what the rule's steps before brought. `rule`: the rule that sends or asks (`id`, `name`);
-    `task`: the task a request is (`id`, `callback`, `token`, `deadline`)."""
+    """The body of a request: compact JSON in UTF-8, signed exactly as sent. Thin: the event,
+    with what it says beyond its document (`details`: `date` and `day` of
+    `document.date_reached`); `full`: with `document` too (None: the document is gone, or there
+    is none), and `steps`, what the rule's steps before brought. `rule`: the rule that sends or
+    asks (`id`, `name`); `task`: the task a request is (`id`, `callback`, `token`,
+    `deadline`)."""
     occurred_at = require_utc(occurred_at, "occurred_at")
     payload: JsonObject = {
         "id": str(event_id),
         "type": type,
         "occurred_at": webhook_timestamp(occurred_at),
         "document_id": None if document_id is None else str(document_id),
+        **(details or {}),
     }
     if rule is not None:
         payload["rule"] = rule

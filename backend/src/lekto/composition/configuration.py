@@ -19,6 +19,7 @@ def configuration_view(settings: Settings) -> ConfigurationView:
         host=socket.gethostname(),
         version=__version__,
         config_file=None if settings.config_file is None else str(settings.config_file),
+        time_zone=settings.time_zone,
         settings=tuple(
             Setting(
                 name=name,

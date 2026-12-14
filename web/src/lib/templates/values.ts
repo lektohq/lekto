@@ -123,6 +123,17 @@ export const WEBHOOK_TEMPLATE_NAME_LABELS: Record<WebhookTemplateName, () => str
 	'task.deadline': m.template_value_task_deadline
 };
 
+/** What a rule's template sees in a rule with the trigger `date`, as the server names it: the
+ * date it counts from by name, that date, and the day reached. */
+export const TRIGGER_TEMPLATE_NAMES = ['trigger.date', 'trigger.day', 'trigger.reached'] as const;
+export type TriggerTemplateName = (typeof TRIGGER_TEMPLATE_NAMES)[number];
+
+export const TRIGGER_TEMPLATE_NAME_LABELS: Record<TriggerTemplateName, () => string> = {
+	'trigger.date': m.template_value_trigger_date,
+	'trigger.day': m.template_value_trigger_day,
+	'trigger.reached': m.template_value_trigger_reached
+};
+
 /** What a rule's template sees of the steps before it that ask: `steps.<name>`, the answer. */
 export function stepNames(steps: readonly string[]): { name: string; label: string }[] {
 	return steps.map((step) => ({
@@ -161,15 +172,23 @@ const GIROCODE_LABELS: Record<(typeof GIROCODE_PARTS)[number], () => string> = {
 };
 
 /** The values a template of `purpose` sees, with their names, for completion and lists; in a
- * rule's step also what the steps before it that ask brought (`steps`), in a template field's
- * what it sees of other documents (`others`, `otherNames`). */
+ * rule's step also what the steps before it that ask brought (`steps`), in a rule with the
+ * trigger `date` (`dated`) the day it reached, in a template field's what it sees of other
+ * documents (`others`, `otherNames`). */
 export function templateNames(
 	purpose: TemplatePurpose,
 	steps: readonly string[] = [],
-	others: readonly { name: string; label: string }[] = []
+	others: readonly { name: string; label: string }[] = [],
+	dated = false
 ): { name: string; label: string }[] {
 	const own = [
 		...TEMPLATE_NAMES.map((name) => ({ name, label: TEMPLATE_NAME_LABELS[name]() })),
+		...(dated && purpose === 'rule'
+			? TRIGGER_TEMPLATE_NAMES.map((name) => ({
+					name,
+					label: TRIGGER_TEMPLATE_NAME_LABELS[name]()
+				}))
+			: []),
 		...factNames()
 	];
 	// A template field's template knows no steps; it sees other documents (`otherNames`).

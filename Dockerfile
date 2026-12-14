@@ -42,7 +42,7 @@ ENV PYTHONUNBUFFERED=1 \
 ARG DEBIAN_FRONTEND=noninteractive
 
 # apt gives up on a mirror that stops answering and tries again; the stages on `base` keep this.
-# The job `integration` installs the same packages but ca-certificates on the runner (`PACKAGES` in
+# The job `integration` installs the same packages but ca-certificates and tzdata-legacy on the runner (`PACKAGES` in
 # .github/scripts/ocr-packages.sh); .github/scripts/test_ocr_packages.py compares the two.
 RUN printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' \
         > /etc/apt/apt.conf.d/80-network \
@@ -58,6 +58,7 @@ RUN printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https:
         tesseract-ocr \
         tesseract-ocr-deu \
         tesseract-ocr-eng \
+        tzdata-legacy \
         unpaper \
     && rm -rf /var/lib/apt/lists/*
 

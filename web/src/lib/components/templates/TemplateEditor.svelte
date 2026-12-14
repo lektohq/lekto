@@ -18,6 +18,8 @@
 	import { fieldTypeLabel } from '#lib/fields.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { dateBaseLabel } from '#lib/rules/describe.ts';
+	import { dateToApi, type DateNode, type DateSample } from '#lib/rules/model.ts';
 	import { previewError } from '#lib/templates/preview.ts';
 	import type { EditorHandle } from '#lib/templates/codemirror.ts';
 	import { TEMPLATES_GUIDE } from '#lib/templates/guide.ts';
@@ -29,6 +31,8 @@
 		isList,
 		TEMPLATE_NAMES,
 		TEMPLATE_NAME_LABELS,
+		TRIGGER_TEMPLATE_NAMES,
+		TRIGGER_TEMPLATE_NAME_LABELS,
 		WEBHOOK_TEMPLATE_NAMES,
 		WEBHOOK_TEMPLATE_NAME_LABELS,
 		stepNames,
@@ -46,7 +50,9 @@
 	// its values and fields to insert with a click, each with what the document has; filters as
 	// chips; the result below. "Apply" hands the template back, closing it drops the draft. The
 	// editor takes the focus itself once loaded. A template field's (`purpose` `field`) shows what
-	// it sees of other documents too: the one before in the series, the related ones by type.
+	// it sees of other documents too: the one before in the series, the related ones by type. A
+	// rule's with the trigger `date` shows the day the reference document reaches by it, at first
+	// that of its `sample`, the document the trigger reaches next (the picker changes it).
 	let {
 		open = $bindable(false),
 		value,
@@ -56,6 +62,8 @@
 		maxlength,
 		purpose = 'rule',
 		steps = [],
+		date = null,
+		sample = null,
 		target = null,
 		types = [],
 		others = [],
@@ -73,6 +81,10 @@
 		purpose?: TemplatePurpose;
 		/** A rule's step: the names of the steps before it that ask (`steps.<name>`). */
 		steps?: readonly string[];
+		/** A rule's with the trigger `date`: that trigger, as the form holds it. */
+		date?: DateNode | null;
+		/** A rule's with the trigger `date`: the document it reaches next, the first reference. */
+		sample?: DateSample | null;
 		/** The field the template sets (a rule's action) or computes (a template field; one not
 		 * saved yet has no id): the result is read as its type has it. */
 		target?: FieldDefinition | null;
@@ -91,6 +103,20 @@
 	let handle = $state<EditorHandle | null>(null);
 	let reference = $state<Reference | null>(null);
 	let preview = $state<Preview | null>(null);
+
+	// The sample becomes the reference as it first comes and when it is another document; a
+	// document the person chose stays until then.
+	let seeded: string | null = null;
+	$effect(() => {
+		const found = sample;
+		if (!found) {
+			seeded = null;
+			return;
+		}
+		if (found.document_id === seeded) return;
+		seeded = found.document_id;
+		reference = { id: found.document_id, title: found.title, filename: '' };
+	});
 
 	// Escape, a click beside the sheet and its X ask before a changed draft is dropped
 	// (`lib/close-guard.svelte.ts`); "Abbrechen" drops it at once.
@@ -114,6 +140,7 @@
 		const document = reference?.id ?? null;
 		const kind = documentType ?? null;
 		const field = target;
+		const trigger = date ? dateToApi(date) : null;
 		const current = previewed();
 		const timer = setTimeout(() => {
 			void unwrap(
@@ -123,7 +150,8 @@
 						document_id: document,
 						document_type_id: kind,
 						purpose,
-						...targetParams(field)
+						...targetParams(field),
+						...(trigger ? { date: trigger } : {})
 					}
 				})
 			).then(
@@ -204,6 +232,7 @@
 					{maxlength}
 					{purpose}
 					{steps}
+					dated={date !== null}
 					{others}
 					invalid={Boolean(preview?.error)}
 					large
@@ -252,6 +281,11 @@
 					{#each TEMPLATE_NAMES as name (name)}
 						{@render row(name, TEMPLATE_NAME_LABELS[name]())}
 					{/each}
+					{#if date}
+						{#each TRIGGER_TEMPLATE_NAMES as name (name)}
+							{@render row(name, TRIGGER_TEMPLATE_NAME_LABELS[name]())}
+						{/each}
+					{/if}
 					{#each stepNames(steps) as step (step.name)}
 						<!-- An answer is only known when the step asks: no value to show. -->
 						{@render row(step.name, step.label, true)}
@@ -346,6 +380,10 @@
 					<span class="text-destructive">{previewError(preview)}</span>
 				{:else if !reference}
 					<span class="text-muted-foreground">{m.template_preview_none()}</span>
+				{:else if preview?.undated && date}
+					<span class="text-muted-foreground">
+						{m.template_undated({ title: reference.title, base: dateBaseLabel(date, { fields }) })}
+					</span>
 				{:else if preview?.missing}
 					<span class="text-muted-foreground">
 						{m.template_missing({ title: reference.title, value: preview.missing })}

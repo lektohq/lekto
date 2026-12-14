@@ -1,9 +1,11 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { RuleForm } from '#lib/rules/form.svelte.ts';
 import { newAction, newCondition, newModel } from '#lib/rules/model.ts';
 import RuleBuilder from './RuleBuilder.svelte';
+import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 
 const lookup = lookupOf({
@@ -153,5 +155,261 @@ describe('a period in an action', () => {
 		await fireEvent.submit(save.form as HTMLFormElement);
 		expect(onsubmit).toHaveBeenCalledOnce();
 		expect(model.actions[0]).toMatchObject({ value: { start: '2026-11-01', end: '2026-11-30' } });
+	});
+});
+
+describe('the trigger date in the builder', () => {
+	const dated = lookupOf({
+		fields: [fieldOf({ id: 'due', name: 'Kündbar bis', key: 'kuendbar_bis', data_type: 'date' })]
+	});
+
+	function datedBuilder(
+		date: Partial<ReturnType<typeof newModel>['date']>,
+		error: string,
+		dateFault: 'field' | 'shift' = 'field'
+	) {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' })
+			})
+		);
+		const model = $state(newModel());
+		model.name = 'Regel';
+		model.triggers = ['date'];
+		Object.assign(model.date, { base: 'field', fieldId: 'due' }, date);
+		render(RuleBuilder, {
+			model,
+			lookup: dated,
+			targets: [],
+			errors: { date: error },
+			dateFault,
+			general: null,
+			busy: false,
+			cancelHref: '/rules',
+			onsubmit: vi.fn()
+		});
+	}
+
+	it('hands the error to the date trigger, at the number when the shift is wrong', () => {
+		datedBuilder({ count: 0 }, 'wrong shift', 'shift');
+		expect(screen.getByText('wrong shift')).toBeTruthy();
+		expect(screen.getByLabelText(m.rule_date_count()).getAttribute('aria-invalid')).toBe('true');
+		expect(
+			screen.getByRole('combobox', { name: m.rule_date_base() }).getAttribute('aria-invalid')
+		).not.toBe('true');
+	});
+
+	/** The builder as a page holds it: the form is checked, its problems stand until the next
+	 * save. */
+	function checked() {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
+				'POST /api/v1/rules/dates/sample': () => null
+			})
+		);
+		const model = $state(newModel());
+		model.name = 'Regel';
+		model.triggers = ['date'];
+		model.actions = [newAction('remove_tags')];
+		Object.assign(model.date, { base: 'field', fieldId: 'due', count: 0 });
+		const form = new RuleForm();
+		form.check(model, dated.fields);
+		expect(form.errors.date).toBeTruthy();
+		render(RuleBuilder, {
+			model,
+			lookup: dated,
+			targets: [],
+			errors: form.errors,
+			dateFault: form.dateFault,
+			general: form.general,
+			busy: false,
+			cancelHref: '/rules',
+			onsubmit: vi.fn()
+		});
+	}
+	const base = () => screen.getByRole('combobox', { name: m.rule_date_base() });
+
+	it('keeps the mark at the shift once the shift is corrected', async () => {
+		checked();
+		const count = screen.getByLabelText(m.rule_date_count());
+		expect(count.getAttribute('aria-invalid')).toBe('true');
+		expect(base().getAttribute('aria-invalid')).not.toBe('true');
+		const user = userEvent.setup();
+		await user.clear(count);
+		await user.type(count, '14');
+		expect(base().getAttribute('aria-invalid')).not.toBe('true');
+		expect(count.getAttribute('aria-invalid')).toBe('true');
+	});
+
+	it('keeps the mark at the shift once "On the day" is chosen', async () => {
+		checked();
+		await userEvent.setup().click(screen.getByRole('button', { name: m.rule_date_on_day() }));
+		expect(base().getAttribute('aria-invalid')).not.toBe('true');
+	});
+
+	it('marks the date chosen when that is wrong', () => {
+		datedBuilder({ fieldId: null }, 'choose a date');
+		expect(
+			screen.getByRole('combobox', { name: m.rule_date_base() }).getAttribute('aria-invalid')
+		).toBe('true');
+		expect(screen.getByLabelText(m.rule_date_count()).getAttribute('aria-invalid')).not.toBe(
+			'true'
+		);
+	});
+});
+
+describe('a rule of a space in the builder', () => {
+	const house = lookupOf({
+		fields: [fieldOf({ id: 'due', name: 'Kündbar bis', key: 'kuendbar_bis', data_type: 'date' })],
+		spaces: [
+			{
+				id: 'house',
+				name: 'Haushalt',
+				members: [
+					{ user_id: 'erika', username: 'erika', display_name: 'Erika', role: 'edit', active: true }
+				]
+			}
+		],
+		users: [{ id: 'stranger', display_name: 'Fremd' }]
+	});
+
+	function spaceBuilder(place: string) {
+		const sent: Sent[] = [];
+		const api = fakeApi(
+			recording(
+				{
+					'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
+					'POST /api/v1/rules/dates/sample': () => null,
+					'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
+					'POST /api/v1/templates/preview': () => ({
+						used: [],
+						rendered: null,
+						missing: null,
+						error: null,
+						values: null
+					})
+				},
+				sent
+			)
+		);
+		vi.stubGlobal('fetch', api);
+		const model = $state(newModel());
+		model.triggers = ['date'];
+		Object.assign(model.date, { base: 'field', fieldId: 'due' });
+		model.actions = [{ ...newAction('notify'), recipients: 'users', user_ids: [] } as never];
+		render(RuleBuilder, {
+			model,
+			lookup: house,
+			targets: [],
+			place,
+			errors: {},
+			general: null,
+			busy: false,
+			cancelHref: '/rules',
+			onsubmit: vi.fn()
+		});
+		// The space the date trigger asks about the next document in.
+		return async () => {
+			const asked = () => sent.filter((request) => request.path.endsWith('/rules/dates/sample'));
+			await waitFor(() => expect(asked()).toHaveLength(1));
+			return (asked()[0].body as { space_id: string | null }).space_id;
+		};
+	}
+
+	it('lets its notification choose among the members, and looks for its own documents', async () => {
+		const spaceAsked = spaceBuilder('house');
+		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
+		expect(picker.textContent).toContain('Erika');
+		expect(picker.textContent).not.toContain('Fremd');
+		expect(await spaceAsked()).toBe('house');
+	});
+
+	it('lets the notification of a global rule choose among everyone', async () => {
+		const spaceAsked = spaceBuilder('global');
+		const picker = screen.getByRole('group', { name: m.rule_notify_users() });
+		expect(picker.textContent).toContain('Fremd');
+		expect(await spaceAsked()).toBeNull();
+	});
+});
+
+describe('the documents a rule by date previews its templates with', () => {
+	const due = fieldOf({
+		id: 'due',
+		name: 'Kündbar bis',
+		key: 'kuendbar_bis',
+		data_type: 'date'
+	});
+
+	/** A rule by date whose notification has a title; the date row's sample is `sample`. */
+	function dated(sample: unknown) {
+		const sent: Sent[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi(
+				recording(
+					{
+						'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
+						'POST /api/v1/rules/dates/sample': () => sample,
+						'GET /api/v1/documents': () => ({
+							items: [{ id: 'd1', title: 'Mietvertrag' }],
+							next_cursor: null
+						}),
+						'POST /api/v1/templates/preview': () => ({
+							used: [],
+							rendered: 'x',
+							missing: null,
+							error: null,
+							values: null
+						})
+					},
+					sent
+				)
+			)
+		);
+		const model = $state(newModel());
+		model.name = 'Frist';
+		model.triggers = ['ingest', 'date'];
+		Object.assign(model.date, { base: 'field', fieldId: 'due' });
+		model.actions = [{ ...newAction('notify'), title: 'Frist' } as never];
+		render(RuleBuilder, {
+			model,
+			lookup: lookupOf({ fields: [due] }),
+			targets: [],
+			errors: {},
+			general: null,
+			busy: false,
+			cancelHref: '/rules',
+			onsubmit: vi.fn()
+		});
+		return () =>
+			sent
+				.filter((request) => request.path === '/api/v1/templates/preview')
+				.map((request) => (request.body as { document_id?: string }).document_id);
+	}
+
+	const SAMPLE = {
+		document_id: 'd9',
+		title: 'Pachtvertrag',
+		day: '2027-01-20',
+		reached: '2027-01-06',
+		passed: false
+	};
+
+	it('is the document the date row names, the newest while it names none', async () => {
+		const previewed = dated(SAMPLE);
+		await waitFor(() => expect(previewed()).toContain('d9'));
+		// The line under the date and the preview of the notification name the same document.
+		await waitFor(() => expect(screen.getAllByText(/Pachtvertrag/).length).toBeGreaterThan(1));
+		await userEvent.setup().click(screen.getByRole('checkbox', { name: m.rule_trigger_date() }));
+		await waitFor(() => expect(previewed().at(-1)).toBe('d1'));
+	});
+
+	it('is the newest document where the date row finds none', async () => {
+		const previewed = dated(null);
+		await waitFor(() => expect(previewed()).toContain('d1'));
+		expect(previewed()).not.toContain('d9');
 	});
 });

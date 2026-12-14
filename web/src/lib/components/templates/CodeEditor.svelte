@@ -22,6 +22,7 @@
 		maxlength,
 		purpose = 'rule',
 		steps = [],
+		dated = false,
 		others = [],
 		class: className = ''
 	}: {
@@ -41,6 +42,8 @@
 		purpose?: TemplatePurpose;
 		/** A rule's step: the names of the steps before it that ask (`steps.<name>`). */
 		steps?: readonly string[];
+		/** A rule with the trigger `date`: it sees the day reached (`trigger.*`). */
+		dated?: boolean;
 		/** A template field's: what it sees of other documents (`otherNames`). */
 		others?: readonly { name: string; label: string }[];
 		class?: string;
@@ -60,7 +63,7 @@
 				value: untrack(() => value),
 				onchange: (next) => (value = next),
 				completions: () => ({
-					names: templateNames(purpose, steps, others),
+					names: templateNames(purpose, steps, others, dated),
 					fields: fields.map((field) => ({ key: field.key, name: field.name })),
 					filters: filtersFor(purpose)
 				}),
@@ -93,7 +96,7 @@
 	class={cn(
 		'rounded-xl border border-input bg-card transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 dark:bg-input/30',
 		invalid &&
-			'border-destructive ring-3 ring-destructive/20 dark:border-destructive/50 dark:ring-destructive/40',
+			'border-destructive ring-3 ring-destructive/20 focus-within:border-destructive focus-within:ring-destructive/20 dark:border-destructive/50 dark:ring-destructive/40 dark:focus-within:border-destructive/50 dark:focus-within:ring-destructive/40',
 		large ? 'min-h-40' : 'min-h-11',
 		className
 	)}

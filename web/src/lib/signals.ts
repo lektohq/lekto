@@ -9,7 +9,7 @@ import type { components } from '#lib/api/schema.ts';
 import { fieldText } from '#lib/card-fields.ts';
 import { causeText, emptyText } from '#lib/computed.ts';
 import { describeValue, fieldLabel } from '#lib/describe.ts';
-import { formatNumber, formatPercent } from '#lib/i18n.ts';
+import { formatDate, formatList, formatNumber, formatPercent } from '#lib/i18n.ts';
 import { labelOfKind, printed } from '#lib/identifiers.ts';
 import type { Strength } from '#lib/facts.ts';
 import { userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
@@ -255,8 +255,9 @@ function labels(output: Json, lookup: Lookup | null): SummaryRow[] {
 }
 
 /** The rules' entry: the spaces the document went through, one after another (the rules of
- * each filed it into the next), and for the rules of a space it arrived in, that space and what
- * stopped them (rules moving it back and forth). */
+ * each filed it into the next), and for the rules of a space it arrived in, that space; for the
+ * rules by date, the dates reached; what stopped them (rules moving it back and forth), the
+ * steps of each rule and whom they notified. */
 function rules(entry: LogEntry, lookup: Lookup | null): SummaryRow[] {
 	const output = object(entry.output);
 	const input = object(entry.input);
@@ -271,20 +272,68 @@ function rules(entry: LogEntry, lookup: Lookup | null): SummaryRow[] {
 	if (input.trigger === 'ingest' && typeof input.space_id === 'string') {
 		rows.push({ label: m.log_rules_arrived(), items: [{ text: named(input.space_id, lookup) }] });
 	}
+	if (input.trigger === 'date') rows.push(...reached(input, output));
 	const problem = outputReasonText(output.problem_reason, output.problem, labelled(lookup));
 	if (problem) rows.push({ label: m.log_rules_problem(), items: [{ text: problem }] });
 	rows.push(...ruleSteps(output, lookup));
+	rows.push(...notified(output, lookup));
 	return rows;
+}
+
+/** The names of the rules that took effect in an entry, by their ids. */
+function ruleNames(output: Json): Map<string | null, string | null> {
+	return new Map(
+		list(output.rules)
+			.map(object)
+			.map((report) => [text(report.rule_id), text(report.name)] as const)
+	);
+}
+
+/** For the rules by date that took effect, the date each document's date reached: "“Invoice
+ * due”: 27 Dec 2026, reached on 13 Dec 2026". */
+function reached(input: Json, output: Json): SummaryRow[] {
+	const names = ruleNames(output);
+	const items = list(input.dates)
+		.map(object)
+		.filter((item) => names.has(text(item.rule_id)))
+		.map((item) => {
+			const rule = names.get(text(item.rule_id)) ?? m.rule_unknown();
+			const day = text(item.day) ?? '';
+			const on = text(item.reached) ?? day;
+			return {
+				text:
+					on === day
+						? m.log_rules_date_item({ rule, day: formatDate(day) })
+						: m.log_rules_date_shifted({ rule, day: formatDate(day), reached: formatDate(on) })
+			};
+		});
+	return items.length > 0 ? [{ label: m.log_rules_date(), items }] : [];
+}
+
+/** The notifications of the rules (`notify`), a row per rule: whom they went to, and whom they
+ * skipped because they may not read the document; in processing, that they go once it is
+ * filed. Who has no device or switched notifications of rules off is in neither. */
+function notified(output: Json, lookup: Lookup | null): SummaryRow[] {
+	const names = (ids: unknown[]) => formatList(ids.map((id) => person(id, lookup)));
+	return list(output.notices)
+		.map(object)
+		.map((notice) => {
+			const label = m.log_notified({ rule: text(notice.name) ?? m.rule_unknown() });
+			if (!Array.isArray(notice.to)) return { label, items: [{ text: m.log_notified_later() }] };
+			const to = list(notice.to);
+			const skipped = list(notice.skipped);
+			const items = [{ text: to.length > 0 ? names(to) : m.log_notified_nobody() }];
+			if (skipped.length > 0) {
+				items.push({ text: m.log_notified_skipped({ names: names(skipped) }) });
+			}
+			return { label, items };
+		});
 }
 
 /** The steps of the rules that ask or check between their actions: a row per rule, an item
  * per step. */
 function ruleSteps(output: Json, lookup: Lookup | null): SummaryRow[] {
-	const names = new Map(
-		list(output.rules)
-			.map(object)
-			.map((report) => [text(report.rule_id), text(report.name)] as const)
-	);
+	const names = ruleNames(output);
 	return list(output.steps)
 		.map(object)
 		.map((logged) => ({
@@ -318,9 +367,9 @@ function stepText(step: Json, lookup: Lookup | null): string {
 		: m.log_step_no_answer({ name, reason });
 }
 
-/** The rows of a signal's entry, or the labels of the fields node's; none for other nodes. The
- * OCR, the classifier and the similar documents draw their details (`StepDetails`): of them
- * only why one abstained stands here. */
+/** The rows of a signal's entry, the labels of the fields node's, what the rules did and whom
+ * the filing notified; none for other nodes. The OCR, the classifier and the similar documents
+ * draw their details (`StepDetails`): of them only why one abstained stands here. */
 export function signalSummary(entry: LogEntry, lookup: Lookup | null): SummaryRow[] {
 	if (entry.node === 'judge') return judged(object(entry.output), lookup);
 	if (entry.node === 'fields' && entry.model_version === 'fields:template') {
@@ -328,6 +377,7 @@ export function signalSummary(entry: LogEntry, lookup: Lookup | null): SummaryRo
 	}
 	if (entry.node === 'fields') return labels(object(entry.output), lookup);
 	if (entry.node === 'apply_rules') return rules(entry, lookup);
+	if (entry.node === 'file') return notified(object(entry.output), lookup);
 	if (!(SIGNAL_NODES as readonly string[]).includes(entry.node)) return [];
 	const output = object(entry.output);
 	const abstained = outputReasonText(output.abstained_reason, output.abstained, labelled(lookup));

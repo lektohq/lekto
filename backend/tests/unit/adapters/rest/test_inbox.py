@@ -16,12 +16,15 @@ from lekto.core.domain.classification import (
     checks_to_json,
     field_key,
 )
-from lekto.core.domain.ids import DocumentId, FieldId, new_id
+from lekto.core.domain.documents import RuleReview
+from lekto.core.domain.ids import DocumentId, FieldId, RuleId, new_id
 from lekto.core.domain.inbox import QUESTIONS
 from lekto.core.domain.labels import LabelCheck, LabelOutcome
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
+from lekto.core.domain.rights import Actor
+from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from tests.api import auth
 from tests.builders import NOW, Returns
@@ -367,3 +370,43 @@ async def test_the_document_list_filters_by_the_inbox(api: Api) -> None:
         )
     invalid = await api.client.get(DOCUMENTS, params={"in_inbox": "maybe"}, headers=auth(owner))
     assert invalid.status_code == 422
+
+
+async def test_a_review_of_rules_stands_in_the_inbox_and_is_confirmed_as_it_is(api: Api) -> None:
+    owner, reader = await api.user(), await api.user()
+    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
+    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    id = await upload(api, auth(owner), space=str(shared.id))
+    url = f"{DOCUMENTS}/{id}"
+    rule = RuleId(new_id())
+    async with api.container.unit_of_work() as uow:
+        document = await uow.documents.get(DocumentId(UUID(id)))
+        document.ask_review([RuleReview(written("check").by_rule("Audit"), rule, 3, NOW)], NOW)
+        await uow.documents.update(document)
+        await uow.commit()
+
+    (item,) = (await api.client.get(f"{PREFIX}/inbox", headers=auth(owner))).json()["items"]
+    assert (item["tab"], item["group"], item["open"]) == ("review", "review", [])
+    assert item["document"]["lane"] == "green"
+    (review,) = item["document"]["reviews"]
+    assert (review["reason"]["rule"], review["rule_id"], review["version"]) == (
+        "Audit",
+        str(rule),
+        3,
+    )
+    summary = (await api.client.get(f"{PREFIX}/inbox/summary", headers=auth(owner))).json()
+    assert (summary["review"], summary["worst_lane"]) == (1, "yellow")
+    # A reader sees the green document, without the reviews.
+    assert (await api.client.get(url, headers=auth(reader))).json()["reviews"] == []
+
+    changed = await api.client.post(
+        f"{url}/confirm", json={"changes": {"title": "Other"}}, headers=auth(owner)
+    )
+    assert changed.status_code == 422
+    confirmed = await api.client.post(f"{url}/confirm", json={}, headers=auth(owner))
+    assert confirmed.status_code == 202, confirmed.text
+    assert (confirmed.json()["reviews"], confirmed.json()["lane"]) == ([], "green")
+    (done,) = (
+        await api.client.get(f"{PREFIX}/inbox", params={"tab": "done"}, headers=auth(owner))
+    ).json()["items"]
+    assert (done["document"]["id"], done["done"]["how"]) == (id, "confirmed")

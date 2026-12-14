@@ -17,12 +17,13 @@ from datetime import timedelta
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
 from lekto.core.domain.events import DomainEvent, ReviewRequired
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import PushDeviceId, UserId, new_id
+from lekto.core.domain.ids import PushDeviceId, RuleId, UserId, new_id
 from lekto.core.domain.inbox import InboxTab
 from lekto.core.domain.jobs import Job, RetryPolicy
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.json_value import JsonObject, as_uuid
 from lekto.core.domain.links import (
     DOCUMENT,
+    DOCUMENTS,
     HOME,
     INBOX,
     INTAKE_FOLDER,
@@ -44,11 +45,13 @@ from lekto.core.domain.push import (
 )
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.push import PushOutcome, PushResult, PushSender
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
+from lekto.core.services._access import may_reach
 from lekto.core.services._jobs import STORE_ATTEMPTS, JobRunner, retrying
-from lekto.core.services._push_queue import PUSH_JOB, payload_push, queue_push
+from lekto.core.services._push_queue import PUSH_JOB, RULE_PARAM, payload_push, queue_push
 from lekto.core.services.inbox import InboxService, in_inbox
 
 log = logging.getLogger(__name__)
@@ -61,6 +64,10 @@ RETRY = RetryPolicy(max_attempts=3, delay=timedelta(minutes=1))
 """A notification whose attempt failed: again after one minute, then two."""
 TITLES = 3
 """Titles of documents a notification names at most."""
+LINKED = 40
+TITLE_SHOWN = 100
+"""A rule's notification links its newest `LINKED` documents and shows `TITLE_SHOWN` characters
+of a title: a push message carries 4 KB at most."""
 
 
 class PushService:
@@ -103,8 +110,9 @@ class PushService:
     # --- what causes a notification ---------------------------------------------------------
 
     async def on_event(self, event: DomainEvent) -> None:
-        """The event bus subscriber: a document came to wait (yellow or red) for its editors;
-        each who has a device and wants it notes the document for their next notification."""
+        """The event bus subscriber: a document came to wait (yellow, red, or green under a
+        review rules asked for) for its editors; each who has a device and wants it notes the
+        document for their next notification."""
         if self._sender is None or not isinstance(event, ReviewRequired):
             return
         async with self._uow() as uow:
@@ -155,14 +163,19 @@ class PushService:
     async def _message(
         self, user: UserId, kind: PushKind, params: JsonObject
     ) -> PushMessage | None:
-        """What to tell `user` now, None if nothing (switched off, gone meanwhile)."""
+        """What to tell `user` now, None if nothing (switched off, gone meanwhile). A rule's
+        notifications kept for them are dropped then, not kept for when they switch it on."""
         async with self._uow() as uow:
             person = await uow.users.find(user)
             preferences = await uow.push_preferences.find(user) or PushPreferences(id=user)
             if person is None or not person.active or not preferences.wants(kind):
+                if person is not None and kind is PushKind.RULE:
+                    await self._forget_notices(uow, preferences, params)
                 return None
             if kind in ADMIN_KINDS and not person.is_admin:
                 return None
+            if kind is PushKind.RULE:
+                return await self._rule_message(uow, person, preferences, params)
             if kind is not PushKind.WAITING:
                 return _notice(self._links, kind, params)
             pending = preferences.pending
@@ -174,7 +187,8 @@ class PushService:
             still = [
                 document
                 for document in reversed(documents)
-                if document.id in waiting and document.lane in (Lane.YELLOW, Lane.RED)
+                if document.id in waiting
+                and (document.lane in (Lane.YELLOW, Lane.RED) or document.under_review)
             ]
             await uow.commit()
         if not still:
@@ -193,6 +207,68 @@ class PushService:
             badge=summary.open,
             tag="lekto-waiting",
             topic="waiting",
+        )
+
+    async def _forget_notices(
+        self, uow: UnitOfWork, preferences: PushPreferences, params: JsonObject
+    ) -> None:
+        """Drop the notifications of the rule `params` name that are kept for the person."""
+        rule = as_uuid(params.get(RULE_PARAM))
+        if rule is not None and preferences.take_notices(RuleId(rule)):
+            await uow.push_preferences.save(preferences)
+            await uow.commit()
+
+    async def _rule_message(
+        self, uow: UnitOfWork, person: User, preferences: PushPreferences, params: JsonObject
+    ) -> PushMessage | None:
+        """What a rule notifies `person` of now (`rules.Notify`): one document with the title
+        and text the rule wrote, several counted with the titles of the newest `TITLES`, the
+        newest first, and a link to the newest `LINKED`; without `titles` neither the rule's name
+        nor its words. Documents the person may no longer read, or that went, are left out; None
+        if none is left. The count adds the notifications that gave way to `NOTICES_LIMIT`
+        (`more`): those are numbers only and not read again; one document left among them is
+        counted, not told."""
+        rule = as_uuid(params.get(RULE_PARAM))
+        if rule is None:
+            return None
+        notices = preferences.take_notices(RuleId(rule))
+        if notices:
+            await uow.push_preferences.save(preferences)
+        kept = []
+        for notice in notices:
+            document = await uow.documents.find(notice.document_id)
+            if document is not None and await may_reach(uow, person, document):
+                kept.append((notice, document))
+        await uow.commit()
+        if not kept:
+            return None
+        titles = preferences.titles
+        count = len(kept) + sum(notice.more for notice in notices)
+        if count == 1:
+            ((notice, document),) = kept
+            words: JsonObject = (
+                {"rule": notice.name, "title": notice.title, "text": notice.text} if titles else {}
+            )
+            return PushMessage(
+                kind=PushKind.RULE,
+                params={"count": 1, **words},
+                url=self._links.ui(DOCUMENT.format(id=document.id)),
+                tag=f"lekto-rule-{rule}",
+            )
+        named: JsonObject = (
+            {
+                "rule": kept[-1][0].name,
+                "titles": [_shown(d.title) for _, d in reversed(kept[-TITLES:])],
+            }
+            if titles
+            else {}
+        )
+        ids = "&".join(f"ids={document.id}" for _, document in kept[-LINKED:])
+        return PushMessage(
+            kind=PushKind.RULE,
+            params={"count": count, **named},
+            url=self._links.ui(f"{DOCUMENTS}?{ids}"),
+            tag=f"lekto-rule-{rule}",
         )
 
     @property
@@ -333,3 +409,7 @@ def _notice(links: Links, kind: PushKind, params: JsonObject) -> PushMessage:
     return PushMessage(
         kind=kind, params=params, url=links.ui(path), tag=f"lekto-{kind.value}", topic=kind.value
     )
+
+
+def _shown(title: str) -> str:
+    return title if len(title) <= TITLE_SHOWN else title[: TITLE_SHOWN - 1] + "…"

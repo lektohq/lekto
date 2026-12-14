@@ -11,8 +11,13 @@
   steps and where it ends up; with conflicts also how that goes when they are accepted.
 - The application pins one version. A background job works through the selected documents, one
   transaction each, checks the rights again, takes the rule's value where the person accepted
-  the conflict, skips other conflicts, and logs every document. A forced review does not act.
+  the conflict, skips other conflicts, and logs every document. A forced review is asked of the
+  document without making it yellow (`Document.ask_review`).
   After `BATCH` documents the job hands the worker back and continues in a new job.
+- A rule with the trigger `date` holds only on documents whose base date has reached its day,
+  today included: dates that passed before it was saved or switched on are reached here only.
+  Its templates see the day as `trigger`; applying marks the day (`DateMark`), so the run of
+  the dates does not run the rule on it again.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
@@ -22,9 +27,11 @@ import copy
 import logging
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
+from lekto.core.domain.date_trigger import DateMark
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
     ConcurrencyError,
@@ -58,6 +65,7 @@ from lekto.core.domain.rules import (
     RuleApplication,
     RuleDefinition,
     RuleScope,
+    Trigger,
     check_conditions_kept,
 )
 from lekto.core.domain.text_hits import MAX_HITS, contained, pattern_text
@@ -81,6 +89,7 @@ from lekto.core.services._tags import tag_tree
 from lekto.core.services.objects import load_layout, load_text
 from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ArrivalStep, ChangeRules
+from lekto.core.services.rules.dates import DATES, date_reached, dates_entry, trigger_values
 from lekto.core.services.rules.management import visible_rule
 from lekto.core.services.rules.prefilter import prefilter
 from lekto.core.services.rules.running import (
@@ -95,6 +104,7 @@ from lekto.core.services.rules.running import (
     deliverable,
     entry_beside,
     following_rules,
+    notify,
     prepare,
     provenance,
     queue_sends,
@@ -142,8 +152,9 @@ def _as_seen(outcome: Outcome, edited: set[SpaceId] | None) -> Outcome:
 
 @dataclass(frozen=True)
 class PreviewItem:
-    """A document the rule would change or send about: the changes, and conflicts (not applied
-    unless accepted) and other actions that would not act; the outcome of applying it, and with
+    """A document the rule would change, send about or ask a review of: the changes, and
+    conflicts (not applied unless accepted) and the other notes (a review it asks among them);
+    the outcome of applying it, and with
     conflicts the outcome when they are accepted. `sends`: the requests it would send through
     webhooks, `refused` why others would not go."""
 
@@ -155,6 +166,7 @@ class PreviewItem:
     accepted: Outcome | None = None
     sends: tuple[Send, ...] = ()
     refused: tuple[Reason, ...] = ()
+    reached: date | None = None  # a rule with the trigger `date`: the day its date reached
 
 
 @dataclass(frozen=True)
@@ -211,7 +223,11 @@ class RuleApplicationService:
         max_text: int,
         max_documents: int,
         pipeline_version: str,
+        zone: ZoneInfo,
+        language: str,
     ) -> None:
+        """`zone` (`TZ`): what today is for a rule with the trigger `date`; `language`: in which
+        its templates name a base that is no field."""
         self._uow = uow
         self._clock = clock
         self._store = store
@@ -220,6 +236,8 @@ class RuleApplicationService:
         self._max_text = max_text
         self._max_documents = max_documents
         self._version = pipeline_version
+        self._zone = zone
+        self._language = language
         self._jobs = JobRunner(uow, clock)
         # A document a rule files into another space runs that space's rules (as on arrival).
         self._arrival = ChangeRules(
@@ -282,6 +300,7 @@ class RuleApplicationService:
                 break
             async with self._uow() as uow:
                 candidate = await _candidate(uow, user, rule, document)
+                candidate = candidate and await self._is_due(uow, rule, document)
             if not candidate:
                 last = document.id
                 looked_at += 1
@@ -330,7 +349,15 @@ class RuleApplicationService:
         report = played.run.plan.reports[0]
         conflicts = tuple(note for note in report.notes if note.kind is NoteKind.CONFLICT)
         others = tuple(note for note in report.notes if note.kind is not NoteKind.CONFLICT)
-        if not (report.applied or conflicts or played.sends or played.refused):
+        plan = played.run.plan
+        if not (
+            report.applied
+            or conflicts
+            or played.sends
+            or played.refused
+            or plan.asked
+            or plan.notices
+        ):
             return None
         accepted: Outcome | None = None
         if conflicts:
@@ -341,6 +368,7 @@ class RuleApplicationService:
                     accepted = _as_seen(
                         Outcome(current.space_id, () if other is None else other.chain), edited
                     )
+        day = date_reached(rule, shown, self._zone)
         return PreviewItem(
             shown,
             tuple(report.applied),
@@ -350,6 +378,7 @@ class RuleApplicationService:
             accepted,
             played.sends,
             played.refused,
+            None if day is None else day[1],
         )
 
     async def hits(self, actor: Actor, id: RuleId, document: DocumentId) -> list[TextHit]:
@@ -579,7 +608,12 @@ class RuleApplicationService:
             application=application.id,
             via=application.via,
         )
-        if played is None or not (played.run.plan.effects or played.sends):
+        plan = None if played is None else played.run.plan
+        if (
+            played is None
+            or plan is None
+            or not (plan.effects or played.sends or plan.asked or plan.notices)
+        ):
             application.record_unchanged()
             return
         if played.problem is not None:
@@ -606,10 +640,13 @@ class RuleApplicationService:
         """Apply the rule to `document` in `uow`, with its log entry and the chain of the
         spaces it files the document into: what applying does and the preview plays (in a unit
         it does not commit). None if the rule does not hold."""
-        run = await self._evaluate(uow, user, rule, document, prepared, accept=accept)
+        if not await self._is_due(uow, rule, document):
+            return None
+        day = date_reached(rule, document, self._zone)
+        run = await self._evaluate(uow, user, rule, document, prepared, accept=accept, day=day)
         if run is None:
             return None
-        if not run.plan.effects and not run.sends:
+        if not (run.plan.effects or run.sends or run.plan.asked or run.plan.notices):
             return _Played(run, None, ())
         now = self._clock.now()
         definitions = await field_definitions(uow)
@@ -619,7 +656,7 @@ class RuleApplicationService:
             return _Played(run, problem, ())
         sends, refused = await deliverable(uow, run.sends, document)
         await queue_sends(uow, sends, document, now)
-        output = run.output()
+        output = run.output() | await notify(uow, run.plan.notices, document, now)
         if sends:
             output[SENDS] = [send.to_json() for send in sends]
         if refused:
@@ -632,6 +669,10 @@ class RuleApplicationService:
         }
         if application is not None:
             input["application_id"] = str(application)
+        if day is not None:
+            base, reached = day
+            input[DATES] = [dates_entry(rule.id, base, reached)]
+            await uow.rules.mark_dates([DateMark(rule.id, document.id, reached)])
         await uow.processing_log.append(
             entry_beside(
                 document,
@@ -667,9 +708,16 @@ class RuleApplicationService:
         prepared: Prepared,
         *,
         accept: bool,
+        day: tuple[date, date] | None = None,
     ) -> RuleRun | None:
-        """The rule on the document; None if it does not hold."""
+        """The rule on the document; None if it does not hold. `day`: the base date and the
+        day it reached, for a rule with the trigger `date`."""
         definitions = await field_definitions(uow)
+        triggers = (
+            None
+            if day is None
+            else {rule.id: trigger_values(rule, *day, definitions, self._language)}
+        )
         run = await run_rules(
             uow,
             self._matcher,
@@ -682,8 +730,21 @@ class RuleApplicationService:
             definitions=definitions,
             accept_conflicts=accept,
             applier=user.id,
+            triggers=triggers,
         )
         return run if run.plan.reports else None
+
+    async def _is_due(self, uow: UnitOfWork, rule: Rule, document: Document) -> bool:
+        """A rule with the trigger `date` holds once the document's base date reached its day,
+        today included, and only if the rule did not run there for that day yet (a mark that
+        is not pending); any other rule always."""
+        if Trigger.DATE not in rule.definition.triggers:
+            return True
+        day = date_reached(rule, document, self._zone)
+        if day is None or day[1] > self._clock.now().astimezone(self._zone).date():
+            return False
+        marks = await uow.rules.date_marks(rule.id, [document.id])
+        return not any(mark.day == day[1] and not mark.pending for mark in marks)
 
 
 async def _applicable_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:
@@ -713,7 +774,7 @@ async def _candidate(uow: UnitOfWork, user: User, rule: Rule, document: Document
     document lies in its space."""
     if document.lane is None:
         return False
-    if rule.scope is RuleScope.SPACE and document.space_id != rule.space_id:
+    if not rule.reaches(document.space_id):
         return False
     space = await uow.spaces.get(document.space_id)
     return can_edit_document(user, document, space)

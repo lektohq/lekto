@@ -44,6 +44,7 @@ from lekto.core.domain.permissions import (
     can_edit_document,
     can_read_document,
     document_access,
+    edits_in_reach,
     in_reach,
     space_role,
 )
@@ -141,11 +142,16 @@ async def load_lister(
     return user
 
 
-async def may_reach(uow: UnitOfWork, user: User, document: Document) -> bool:
-    """Whether `user` has `document` within reach where it lies now (`permissions.in_reach`);
-    False if its space is gone. What a webhook's owner must have to hear of it."""
+async def may_reach(
+    uow: UnitOfWork, user: User, document: Document, *, editing: bool = False
+) -> bool:
+    """Whether `user` has `document` within reach where it lies now (`permissions.in_reach`),
+    with `editing` as its editor (`permissions.edits_in_reach`); False if its space is gone.
+    What a webhook's owner must have to hear of it."""
     space = await uow.spaces.find(document.space_id)
-    return space is not None and in_reach(user, document, space)
+    if space is None:
+        return False
+    return (edits_in_reach if editing else in_reach)(user, document, space)
 
 
 async def readable_document(

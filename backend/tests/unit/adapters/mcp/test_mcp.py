@@ -24,11 +24,11 @@ from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.classification import FieldCheck, checks_to_json
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin
-from lekto.core.domain.documents import DocumentChanges
+from lekto.core.domain.documents import DocumentChanges, RuleReview
 from lekto.core.domain.fields import FieldType, Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import TokenScope
-from lekto.core.domain.ids import DocumentId, SpaceId, new_id, short_id
+from lekto.core.domain.ids import DocumentId, RuleId, SpaceId, new_id, short_id
 from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
@@ -662,6 +662,28 @@ async def test_inbox_list_tells_what_waits_and_why(api: Api, scene: Scene) -> No
     first = data(await call(api, owner, "inbox_list", limit=1))
     following = data(await call(api, owner, "inbox_list", limit=1, after=first["next_after"]))
     assert following["items"][0]["id"] != first["items"][0]["id"]
+
+
+async def test_the_inbox_lists_a_review_of_rules_and_confirming_ends_it(
+    api: Api, scene: Scene
+) -> None:
+    owner = scene.headers["owner"]
+    async with api.container.unit_of_work() as uow:
+        document = await uow.documents.get(DocumentId(UUID(scene.green)))
+        review = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, builders.NOW)
+        document.ask_review([review], builders.NOW)
+        await uow.documents.update(document)
+        await uow.commit()
+
+    listed = data(await call(api, owner, "inbox_list", tab="review"))
+    (item,) = [item for item in listed["items"] if {item["id"]} == shorts(scene.green)]
+    assert item["reviews"] == ["rule 'Audit': check"]
+    changed = await call(api, owner, "inbox_confirm", id=scene.green, changes={"title": "x"})
+    assert "as the document is" in error(changed)
+    data(await call(api, owner, "inbox_confirm", id=scene.green))
+    done = data(await call(api, owner, "inbox_list", tab="done"))
+    (item,) = [item for item in done["items"] if {item["id"]} == shorts(scene.green)]
+    assert item["done"]["how"] == "confirmed"
 
 
 async def test_inbox_confirm_decides_and_names_the_token(api: Api, scene: Scene) -> None:

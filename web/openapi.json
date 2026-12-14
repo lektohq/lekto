@@ -10509,6 +10509,230 @@
         ]
       }
     },
+    "/api/v1/rules/dates": {
+      "get": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "When the rules by date run",
+        "description": "The time of day and the time zone of the daily run of the rules with the trigger `date`, as the API reads them; the worker reads the same settings. Everyone who reads rules.",
+        "operationId": "rule_dates_api_v1_rules_dates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleDatesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "rules:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rules/dates/sample": {
+      "post": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "The document a trigger date reaches next",
+        "description": "For the editor of a rule with the trigger `date`, saved or not: the document whose date reaches the trigger's day next, today included (in the time zone of `TZ`), as the daily run counts it; if no document's day comes, the one whose day passed last (`passed`); `null` if no document has the date. Only documents within the caller's reach (every one in the spaces they edit, the green ones in those they read): of `space_id`, a space the caller is a member of (404 otherwise), or of every space for a global rule. Looks up to 100 years ahead and back. A field that does not exist is 404, one that holds no date 422. Nothing is stored.",
+        "operationId": "rule_date_sample_api_v1_rules_dates_sample_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleDateSampleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/RuleDateSampleOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Rule Date Sample Api V1 Rules Dates Sample Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/rules/{id}": {
       "get": {
         "tags": [
@@ -22663,7 +22887,7 @@
           "documents"
         ],
         "summary": "Confirm a document from the inbox",
-        "description": "Editors of the document's space and admins, for yellow and red documents that are not being processed. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has; otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green.",
+        "description": "Editors of the document's space and admins, for yellow and red documents that are not being processed, and for green ones under a review rules asked for (`reviews`): such a one is confirmed as it is, without `changes` or `space_id` (422 otherwise); the review ends and nothing runs again. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has; otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green. Confirming ends the reviews rules asked for as well.",
         "operationId": "confirm_api_v1_documents__id__confirm_post",
         "parameters": [
           {
@@ -22836,7 +23060,7 @@
           "inbox"
         ],
         "summary": "The caller's inbox",
-        "description": "The documents in the spaces the caller edits that wait for them: in processing, yellow (`review`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. They stand in groups by what is to be done (`group`), in the order of the groups, newest first in each: red (`intervene`), the questions a yellow document leaves open in the order of its details (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`; `review`: a rule asks for it), `processing`, `new`. A yellow document stands once under each of its questions; `GET /inbox/summary` counts the groups. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow or red, or seen), when and by whom, newest first by when it left, without groups (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.",
+        "description": "The documents in the spaces the caller edits that wait for them: in processing, yellow or green under a review rules asked for (`review`, `document.reviews`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. They stand in groups by what is to be done (`group`), in the order of the groups, newest first in each: red (`intervene`), the questions a yellow document leaves open in the order of its details (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`; `review`: a rule asks for it, also of a green document), `processing`, `new`. A yellow document stands once under each of its questions; `GET /inbox/summary` counts the groups. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow, red or a review, or seen), when and by whom, newest first by when it left, without groups (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents and reviews with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.",
         "operationId": "list_inbox_api_v1_inbox_get",
         "parameters": [
           {
@@ -23591,7 +23815,7 @@
           "events"
         ],
         "summary": "Progress of documents (server-sent events)",
-        "description": "A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).",
+        "description": "A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).",
         "operationId": "events_api_v1_events_get",
         "parameters": [
           {
@@ -33607,6 +33831,19 @@
             "type": "array",
             "title": "Sends Refused",
             "description": "Requests that would not go, and why (the owner may not read the document)."
+          },
+          "reached": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reached",
+            "description": "A rule with the trigger `date`: the day the document's date reached, today or before; null for other rules."
           }
         },
         "type": "object",
@@ -34076,6 +34313,15 @@
           "template"
         ],
         "title": "BodyFormat"
+      },
+      "Bound": {
+        "type": "string",
+        "enum": [
+          "start",
+          "end"
+        ],
+        "title": "Bound",
+        "description": "Which day of a period field."
       },
       "BoxOut": {
         "properties": {
@@ -35319,13 +35565,18 @@
             "type": "array",
             "title": "Settings",
             "description": "Every setting, in the order of the reference."
+          },
+          "dates": {
+            "$ref": "#/components/schemas/DatesOut",
+            "description": "The daily run of the rules by date and of `document.date_reached`."
           }
         },
         "type": "object",
         "required": [
           "api",
           "worker",
-          "settings"
+          "settings",
+          "dates"
         ],
         "title": "ConfigurationOut",
         "examples": [
@@ -35333,7 +35584,13 @@
             "api": {
               "config_file": "/config/lekto.yaml",
               "host": "lekto",
+              "time_zone": "Europe/Berlin",
               "version": "0.17.0"
+            },
+            "dates": {
+              "last_at": "2026-12-07T06:00:00Z",
+              "last_day": "2026-12-07",
+              "next_at": "2026-12-08T06:00:00Z"
             },
             "settings": [
               {
@@ -35360,6 +35617,7 @@
               "config_file": "/config/lekto.yaml",
               "host": "lekto",
               "recorded_at": "2026-12-07T21:00:00Z",
+              "time_zone": "Europe/Berlin",
               "version": "0.17.0"
             }
           }
@@ -35956,6 +36214,158 @@
           }
         ]
       },
+      "DateBase": {
+        "type": "string",
+        "enum": [
+          "document_date",
+          "added",
+          "field"
+        ],
+        "title": "DateBase",
+        "description": "The date of the document a rule with the trigger `date` counts from."
+      },
+      "DateShiftSchema": {
+        "properties": {
+          "count": {
+            "type": "integer",
+            "maximum": 100000.0,
+            "minimum": -100000.0,
+            "title": "Count",
+            "description": "Negative: before the base date, positive: after it; 0: on the day itself."
+          },
+          "unit": {
+            "$ref": "#/components/schemas/Unit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "count",
+          "unit"
+        ],
+        "title": "DateShiftSchema"
+      },
+      "DateTriggerSchema": {
+        "properties": {
+          "base": {
+            "$ref": "#/components/schemas/DateBase",
+            "description": "`document_date`; `added`: the day it came in, in the time zone of `TZ`; `field`: a date field (`field_id`), or the start or end of a period field (`bound`)."
+          },
+          "field_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Id",
+            "description": "The field of the base `field`."
+          },
+          "bound": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Bound"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of a period field: its `start` or `end`; none for a date."
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateShiftSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: on the base date itself."
+          },
+          "end_of": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/End"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "After the shift: the last day of the month, quarter or year of that day."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "base"
+        ],
+        "title": "DateTriggerSchema",
+        "description": "When a rule with the trigger `date` runs on a document: on the day its base date\nreaches, shifted by `shift`, then, with `end_of`, at the end of the month, quarter or year\nof that day. It runs once a day at `LEKTO_RULE_DATE_TIME` in the time zone of `TZ`, for\nthe days since the run before; days before the rule's date was set or it was switched on\n(`dates_since`) do not set it off.",
+        "examples": [
+          {
+            "base": "field",
+            "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+            "shift": {
+              "count": -14,
+              "unit": "days"
+            }
+          }
+        ]
+      },
+      "DatesOut": {
+        "properties": {
+          "last_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Day",
+            "description": "The day the last run ran for, in the worker's time zone; null: none yet."
+          },
+          "last_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last At",
+            "description": "When it ran."
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At",
+            "description": "When the next run is due (`LEKTO_RULE_DATE_TIME` in the worker's time zone); a time past: it is due now. Null while none is queued: no worker has started."
+          }
+        },
+        "type": "object",
+        "required": [
+          "last_day",
+          "last_at",
+          "next_at"
+        ],
+        "title": "DatesOut"
+      },
       "DecidedVia": {
         "type": "string",
         "enum": [
@@ -36436,6 +36846,15 @@
           "processing": {
             "$ref": "#/components/schemas/Processing"
           },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/RuleReviewOut"
+            },
+            "type": "array",
+            "title": "Reviews",
+            "description": "For editors: the reviews rules asked of the document outside processing, one for each rule. A green document with one stands in its editors' inbox under `review` until a person confirms it (`POST /documents/{id}/confirm`), also in bulk; confirming a yellow or red document ends them too. Empty for readers.",
+            "default": []
+          },
           "trash": {
             "anyOf": [
               {
@@ -36764,6 +37183,15 @@
           },
           "processing": {
             "$ref": "#/components/schemas/Processing"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/RuleReviewOut"
+            },
+            "type": "array",
+            "title": "Reviews",
+            "description": "For editors: the reviews rules asked of the document outside processing, one for each rule. A green document with one stands in its editors' inbox under `review` until a person confirms it (`POST /documents/{id}/confirm`), also in bulk; confirming a yellow or red document ends them too. Empty for readers.",
+            "default": []
           },
           "trash": {
             "anyOf": [
@@ -38097,6 +38525,16 @@
         ],
         "title": "EditedDocuments"
       },
+      "End": {
+        "type": "string",
+        "enum": [
+          "month",
+          "quarter",
+          "year"
+        ],
+        "title": "End",
+        "description": "The period whose last day `end_of` takes."
+      },
       "EventBody": {
         "properties": {
           "id": {
@@ -38109,6 +38547,7 @@
             "type": "string",
             "enum": [
               "document.confirmed",
+              "document.date_reached",
               "document.deleted",
               "document.filed",
               "document.lane_changed",
@@ -38143,6 +38582,34 @@
             ],
             "title": "Document Id",
             "description": "null for `webhook.test`."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date",
+            "description": "`document.date_reached` only: which date of the document reached its day: `document_date`, `field.<key>` of a date field, `field.<key>.start` or `field.<key>.end` of a period field.",
+            "examples": [
+              "field.cancellable_by"
+            ]
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "`document.date_reached` only: the day the date reached, in the time zone of `TZ`: today; the day of the run before, for a date set to it after that run; or a past day the run makes up for after it did not run. One event per document, date and day."
           },
           "document": {
             "anyOf": [
@@ -41909,7 +42376,7 @@
         "properties": {
           "how": {
             "$ref": "#/components/schemas/Departure",
-            "description": "`confirmed`: a person confirmed it out of yellow or red (it left every inbox); `seen`: the caller saw it."
+            "description": "`confirmed`: a person confirmed it out of yellow, red or a review (it left every inbox); `seen`: the caller saw it."
           },
           "at": {
             "type": "string",
@@ -41970,7 +42437,7 @@
           },
           "tab": {
             "$ref": "#/components/schemas/InboxTab",
-            "description": "Where it stands: `new` (green by itself, not seen by the caller since it became new), `review` (yellow), `intervene` (red), `processing` (no lane yet), `done` (left the caller's inbox in the last 14 days)."
+            "description": "Where it stands: `new` (green by itself, not seen by the caller since it became new), `review` (yellow, or green under a review rules asked for: `document.reviews`), `intervene` (red), `processing` (no lane yet), `done` (left the caller's inbox in the last 14 days)."
           },
           "group": {
             "anyOf": [
@@ -41981,7 +42448,7 @@
                 "type": "null"
               }
             ],
-            "description": "The group it stands in, by what is to be done (`GET /inbox`): `intervene`, a question of a yellow document (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`), `processing`, `new`; null under `done`. A yellow document stands once under each question."
+            "description": "The group it stands in, by what is to be done (`GET /inbox`): `intervene`, a question of a document under review (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`; a green one: `review`), `processing`, `new`; null under `done`. A yellow document stands once under each question."
           },
           "open": {
             "items": {
@@ -44375,6 +44842,15 @@
           "processing": {
             "$ref": "#/components/schemas/Processing"
           },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/RuleReviewOut"
+            },
+            "type": "array",
+            "title": "Reviews",
+            "description": "For editors: the reviews rules asked of the document outside processing, one for each rule. A green document with one stands in its editors' inbox under `review` until a person confirms it (`POST /documents/{id}/confirm`), also in bulk; confirming a yellow or red document ends them too. Empty for readers.",
+            "default": []
+          },
           "trash": {
             "anyOf": [
               {
@@ -44400,7 +44876,7 @@
           "in_inbox": {
             "type": "boolean",
             "title": "In Inbox",
-            "description": "It stands open in the caller's inbox (`GET /inbox`; with `all_users`, in every user's): in processing, yellow, red, or new and not seen by the caller."
+            "description": "It stands open in the caller's inbox (`GET /inbox`; with `all_users`, in every user's): in processing, yellow, red, green under a review a rule asked for (until it is confirmed), or new and not seen by the caller."
           }
         },
         "type": "object",
@@ -47585,6 +48061,58 @@
         "title": "NoteKind",
         "description": "Why a rule's action was not applied, or a review the rule forces."
       },
+      "NotifyAction": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "const": "notify",
+            "title": "Type"
+          },
+          "recipients": {
+            "$ref": "#/components/schemas/Recipients",
+            "description": "`editors`: the editors of the space the document lies in then; `users`: the persons `user_ids` names.",
+            "default": "editors"
+          },
+          "user_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "User Ids",
+            "description": "With `users` only: whom it notifies; a space's rule its members only (422 `rule_notifies_non_member`).",
+            "default": []
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title",
+            "description": "A template, as a title's; written at most 100 characters long, on one line.",
+            "examples": [
+              "{{ document_type }} of {{ contact }}"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Text",
+            "description": "A template, as a title's; written at most 300 characters long.",
+            "default": "",
+            "examples": [
+              "Cancellable until {{ trigger.day | date: '%d.%m.%Y' }}"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "title"
+        ],
+        "title": "NotifyAction"
+      },
       "OccurrenceOut": {
         "properties": {
           "own": {
@@ -49007,18 +49535,19 @@
                 "mailbox_failed",
                 "folder_failed",
                 "webhook_disabled",
-                "job_failed"
+                "job_failed",
+                "rule"
               ]
             },
             "type": "array",
-            "maxItems": 5,
+            "maxItems": 6,
             "title": "Kinds",
-            "description": "What the caller is told about: `waiting` (documents wait in their inbox), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch) and `job_failed` (a job was given up)."
+            "description": "What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch), `folder_failed` (an intake folder fails to read) and `job_failed` (a job was given up)."
           },
           "titles": {
             "type": "boolean",
             "title": "Titles",
-            "description": "Whether a notification names the documents' titles."
+            "description": "Whether a notification names the documents' titles; without them, a rule's notification names neither the rule nor its words."
           }
         },
         "additionalProperties": false,
@@ -49506,6 +50035,7 @@
           "task_run_stopped",
           "rule_asks_on_arrival",
           "rule_asks_without_public_url",
+          "rule_notifies_non_member",
           "task_no_public_url",
           "task_token_invalid",
           "task_link_invalid",
@@ -49743,6 +50273,15 @@
         ],
         "title": "ReasonOut",
         "description": "A reason with its code: a client translates `code` with `params`; the English text\nstands beside it (`reason`). The codes, their parameters and how each parameter is written\nare in the OpenAPI document (`x-reasons`). `text` is a reason as written: by a person, or\nfrom before reasons had codes (its `params` hold the `text`)."
+      },
+      "Recipients": {
+        "type": "string",
+        "enum": [
+          "editors",
+          "users"
+        ],
+        "title": "Recipients",
+        "description": "Whom a rule notifies (`Notify`)."
       },
       "Recommendation": {
         "type": "string",
@@ -50392,10 +50931,21 @@
               "$ref": "#/components/schemas/Trigger"
             },
             "type": "array",
-            "maxItems": 2,
+            "maxItems": 3,
             "minItems": 1,
             "title": "Triggers",
-            "description": "`ingest`: when a document arrives; `change`: when a person changes it. A rule with a step that asks a webhook: `ingest` only."
+            "description": "`ingest`: when a document arrives; `change`: when a person changes it; `date`: when a date of it is reached (`date`). A rule with a step that asks a webhook: `ingest` only."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateTriggerSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly with the trigger `date`: which date, and when."
           },
           "conditions": {
             "anyOf": [
@@ -50443,6 +50993,9 @@
                   "$ref": "#/components/schemas/SendWebhookAction"
                 },
                 {
+                  "$ref": "#/components/schemas/NotifyAction"
+                },
+                {
                   "$ref": "#/components/schemas/AskWebhookAction"
                 },
                 {
@@ -50456,6 +51009,7 @@
                   "ask_webhook": "#/components/schemas/AskWebhookAction",
                   "condition": "#/components/schemas/ConditionStepAction",
                   "force_review": "#/components/schemas/ForceReviewAction",
+                  "notify": "#/components/schemas/NotifyAction",
                   "remove_tags": "#/components/schemas/RemoveTagsAction",
                   "send_webhook": "#/components/schemas/SendWebhookAction",
                   "set_contact": "#/components/schemas/SetContactAction",
@@ -50577,10 +51131,21 @@
               "$ref": "#/components/schemas/Trigger"
             },
             "type": "array",
-            "maxItems": 2,
+            "maxItems": 3,
             "minItems": 1,
             "title": "Triggers",
-            "description": "`ingest`: when a document arrives; `change`: when a person changes it. A rule with a step that asks a webhook: `ingest` only."
+            "description": "`ingest`: when a document arrives; `change`: when a person changes it; `date`: when a date of it is reached (`date`). A rule with a step that asks a webhook: `ingest` only."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateTriggerSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Exactly with the trigger `date`: which date, and when."
           },
           "conditions": {
             "anyOf": [
@@ -50628,6 +51193,9 @@
                   "$ref": "#/components/schemas/SendWebhookAction"
                 },
                 {
+                  "$ref": "#/components/schemas/NotifyAction"
+                },
+                {
                   "$ref": "#/components/schemas/AskWebhookAction"
                 },
                 {
@@ -50641,6 +51209,7 @@
                   "ask_webhook": "#/components/schemas/AskWebhookAction",
                   "condition": "#/components/schemas/ConditionStepAction",
                   "force_review": "#/components/schemas/ForceReviewAction",
+                  "notify": "#/components/schemas/NotifyAction",
                   "remove_tags": "#/components/schemas/RemoveTagsAction",
                   "send_webhook": "#/components/schemas/SendWebhookAction",
                   "set_contact": "#/components/schemas/SetContactAction",
@@ -50729,6 +51298,111 @@
           }
         ]
       },
+      "RuleDateSampleIn": {
+        "properties": {
+          "date": {
+            "$ref": "#/components/schemas/DateTriggerSchema",
+            "description": "The trigger `date`, saved or not."
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id",
+            "description": "The space of a space rule, which the caller is a member of; none for a global rule (every space)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date"
+        ],
+        "title": "RuleDateSampleIn",
+        "examples": [
+          {
+            "date": {
+              "base": "field",
+              "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
+              "shift": {
+                "count": -14,
+                "unit": "days"
+              }
+            },
+            "space_id": "01999d5e-5555-7c1e-b6a3-2f4d5e6f7a8b"
+          }
+        ]
+      },
+      "RuleDateSampleOut": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day",
+            "description": "The document's date the trigger counts from (`trigger.day`)."
+          },
+          "reached": {
+            "type": "string",
+            "format": "date",
+            "title": "Reached",
+            "description": "The day it reaches (`trigger.reached`)."
+          },
+          "passed": {
+            "type": "boolean",
+            "title": "Passed",
+            "description": "The day is before today: no document's day comes, this one's passed last."
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "title",
+          "day",
+          "reached",
+          "passed"
+        ],
+        "title": "RuleDateSampleOut"
+      },
+      "RuleDatesOut": {
+        "properties": {
+          "time": {
+            "type": "string",
+            "title": "Time",
+            "description": "The time of day the rules with the trigger `date` run (`LEKTO_RULE_DATE_TIME`), `HH:MM`.",
+            "examples": [
+              "07:00"
+            ]
+          },
+          "time_zone": {
+            "type": "string",
+            "title": "Time Zone",
+            "description": "The time zone of that time and of the days (`TZ`); `UTC` where it is not set.",
+            "examples": [
+              "Europe/Berlin"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "time",
+          "time_zone"
+        ],
+        "title": "RuleDatesOut"
+      },
       "RuleEffectOut": {
         "properties": {
           "field": {
@@ -50801,6 +51475,17 @@
             "type": "array",
             "title": "Triggers"
           },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateTriggerSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the trigger `date`: which date, and when."
+          },
           "conditions": {
             "anyOf": [
               {
@@ -50846,6 +51531,9 @@
                   "$ref": "#/components/schemas/SendWebhookAction"
                 },
                 {
+                  "$ref": "#/components/schemas/NotifyAction"
+                },
+                {
                   "$ref": "#/components/schemas/AskWebhookAction"
                 },
                 {
@@ -50859,6 +51547,7 @@
                   "ask_webhook": "#/components/schemas/AskWebhookAction",
                   "condition": "#/components/schemas/ConditionStepOut",
                   "force_review": "#/components/schemas/ForceReviewAction",
+                  "notify": "#/components/schemas/NotifyAction",
                   "remove_tags": "#/components/schemas/RemoveTagsAction",
                   "send_webhook": "#/components/schemas/SendWebhookAction",
                   "set_contact": "#/components/schemas/SetContactAction",
@@ -50923,6 +51612,19 @@
             "title": "Disabled Reasons",
             "description": "The same with its code (one, or none)."
           },
+          "dates_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dates Since",
+            "description": "With the trigger `date`: since when the rule waits for its dates, when its date was set or it was switched on last; a day before it does not set it off."
+          },
           "managed_by_document_type_id": {
             "anyOf": [
               {
@@ -50960,6 +51662,7 @@
           "version",
           "enabled",
           "disabled_reason",
+          "dates_since",
           "managed_by_document_type_id",
           "created_at",
           "updated_at"
@@ -51040,6 +51743,39 @@
         "title": "RuleReportOut",
         "description": "What one rule did."
       },
+      "RuleReviewOut": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/ReasonOut",
+            "description": "Why, as the rule writes it (`rule`: its name)."
+          },
+          "rule_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Rule Id"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The rule's version that asked."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since",
+            "description": "When the rule first asked, while the review is open."
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "rule_id",
+          "version",
+          "since"
+        ],
+        "title": "RuleReviewOut",
+        "description": "A review a rule asked of the document outside processing (a change, a date, applying the\nrule)."
+      },
       "RuleScope": {
         "type": "string",
         "enum": [
@@ -51114,6 +51850,17 @@
             "type": "array",
             "title": "Triggers"
           },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateTriggerSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With the trigger `date`: which date, and when."
+          },
           "conditions": {
             "anyOf": [
               {
@@ -51163,6 +51910,9 @@
                   "$ref": "#/components/schemas/SendWebhookAction"
                 },
                 {
+                  "$ref": "#/components/schemas/NotifyAction"
+                },
+                {
                   "$ref": "#/components/schemas/AskWebhookAction"
                 },
                 {
@@ -51176,6 +51926,7 @@
                   "ask_webhook": "#/components/schemas/AskWebhookAction",
                   "condition": "#/components/schemas/ConditionStepOut",
                   "force_review": "#/components/schemas/ForceReviewAction",
+                  "notify": "#/components/schemas/NotifyAction",
                   "remove_tags": "#/components/schemas/RemoveTagsAction",
                   "send_webhook": "#/components/schemas/SendWebhookAction",
                   "set_contact": "#/components/schemas/SetContactAction",
@@ -51966,6 +52717,18 @@
             ],
             "title": "Config File",
             "description": "The configuration file it read; null: none."
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone",
+            "description": "The time zone it counts days and times of day in, as `TZ` names it (`Europe/Berlin`); null: `TZ` is not set, UTC."
           },
           "recorded_at": {
             "anyOf": [
@@ -53571,6 +54334,17 @@
               }
             ],
             "description": "With `purpose` `field` and no `field_id` (a field not saved yet): the data type what it renders is read as."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DateTriggerSchema"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A rule's template: the rule's trigger `date`, saved or not. With a document the template sees `trigger` as when the document's date reaches its day (`trigger.date`, `trigger.day`, `trigger.reached`); without a document that has the date they are missing (`undated`). Without the trigger, or with another part of `trigger`, `trigger` is an unknown value (`error`), as when the rule is saved."
           }
         },
         "additionalProperties": false,
@@ -53694,6 +54468,12 @@
             "type": "boolean",
             "title": "Unreadable",
             "description": "With `field_id`: the rendered text cannot be read as the field's type has it, so the action would set nothing.",
+            "default": false
+          },
+          "undated": {
+            "type": "boolean",
+            "title": "Undated",
+            "description": "With `date`: `missing` is a value of `trigger` because the document does not have the date the trigger counts from; the rule never reaches it by that date.",
             "default": false
           }
         },
@@ -54289,9 +55069,20 @@
         "type": "string",
         "enum": [
           "ingest",
-          "change"
+          "change",
+          "date"
         ],
         "title": "Trigger"
+      },
+      "Unit": {
+        "type": "string",
+        "enum": [
+          "days",
+          "weeks",
+          "months",
+          "years"
+        ],
+        "title": "Unit"
       },
       "UserCreate": {
         "properties": {
@@ -54764,9 +55555,9 @@
               "type": "string"
             },
             "type": "array",
-            "maxItems": 15,
+            "maxItems": 16,
             "title": "Event Types",
-            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.",
+            "description": "Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.",
             "default": []
           },
           "active": {
@@ -55231,14 +56022,14 @@
                   "type": "string"
                 },
                 "type": "array",
-                "maxItems": 15
+                "maxItems": 16
               },
               {
                 "type": "null"
               }
             ],
             "title": "Event Types",
-            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only."
+            "description": "Event types: `document.confirmed`, `document.date_reached`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only."
           },
           "active": {
             "anyOf": [
@@ -55368,7 +56159,7 @@
       },
       "EventMessage": {
         "additionalProperties": true,
-        "description": "A domain event, thin: fetch the document for details. Fields beyond `type`, `id`,\n`occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and\n`examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the\nmails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the\n`files` it took in; `search.meaning_ready`: the `query`).",
+        "description": "A domain event, thin: fetch the document for details. Fields beyond `type`, `id`,\n`occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and\n`examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the\nmails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the\n`files` it took in; `search.meaning_ready`: the `query`; `document.date_reached`: the\n`date` of the document that reached its day (`document_date`, `field.<key>`,\n`field.<key>.start` or `.end`) and the `day`: today, the day of the run before for a date set\nto it after that run, or a past day the daily run makes up for; once per document, date and\nday).",
         "properties": {
           "type": {
             "examples": [
@@ -56635,6 +57426,10 @@
       "rule": "text"
     },
     "rule_asks_without_public_url": {},
+    "rule_notifies_non_member": {
+      "space": "text",
+      "user": "text"
+    },
     "task_no_public_url": {
       "webhook": "text"
     },
@@ -57101,6 +57896,7 @@
     "contact",
     "contact group",
     "credential",
+    "date event mark",
     "device name",
     "display name",
     "document",
@@ -57150,6 +57946,7 @@
     "relation",
     "rule",
     "rule application",
+    "rule date mark",
     "rule name",
     "rule version",
     "session",

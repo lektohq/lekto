@@ -10,6 +10,8 @@
 	import { fieldTypeLabel } from '#lib/fields.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { dateBaseLabel } from '#lib/rules/describe.ts';
+	import { dateToApi, type DateNode, type DateSample } from '#lib/rules/model.ts';
 	import { previewError, targetParams } from '#lib/templates/preview.ts';
 	import {
 		otherNames,
@@ -29,9 +31,12 @@
 	// already (a rule's lookup); without them they are fetched once. `target`: the field a rule's
 	// action sets with the template, or the template field it computes (one not saved yet has no
 	// id); what it renders is read as that field's type has it. A template field's sees other
-	// documents too (`types`: for `related.<key>`; `documentTypes`: the reference's types). With
-	// `example` a line under it shows what the template gives with the newest document of the
-	// types.
+	// documents too (`types`: for `related.<key>`; `documentTypes`: the reference's types). A
+	// rule's with the trigger `date` (`date`, as the form holds it) sees the day reached
+	// (`trigger.*`). With `example` a line under it shows what the template gives with the
+	// newest document of the types, or that the rule does not reach it by its date; with the
+	// `sample` of that trigger (the document it reaches next) that document is the one shown, in
+	// the line and as the editor's first reference.
 	let {
 		id,
 		value = $bindable(''),
@@ -43,6 +48,8 @@
 		maxlength,
 		purpose = 'rule',
 		steps = [],
+		date = null,
+		sample = null,
 		target = null,
 		types = [],
 		documentTypes = null,
@@ -63,6 +70,10 @@
 		purpose?: TemplatePurpose;
 		/** A rule's step: the names of the steps before it that ask (`steps.<name>`). */
 		steps?: readonly string[];
+		/** A rule's with the trigger `date`: that trigger, as the form holds it. */
+		date?: DateNode | null;
+		/** A rule's with the trigger `date`: the document it reaches next, in place of the newest. */
+		sample?: DateSample | null;
 		/** The field the template sets (a rule's action) or computes (a template field). */
 		target?: FieldDefinition | null;
 		/** A template field's: the document types, for `related.<key>`. */
@@ -111,9 +122,14 @@
 		};
 	});
 
-	// With `example`: the newest document of the types (else of any), once they are known.
+	// With `example`: the sample of the trigger if there is one, else the newest document of the
+	// types (else of any), once they are known.
 	$effect(() => {
 		if (!example) return;
+		if (sample) {
+			reference = { id: sample.document_id, title: sample.title };
+			return;
+		}
 		const kinds = documentTypes?.length ? [...documentTypes] : documentType ? [documentType] : [];
 		let current = true;
 		const newest = async (types: string[]) =>
@@ -145,6 +161,7 @@
 		const kind = documentType ?? null;
 		const field = target;
 		const document = example ? (reference?.id ?? null) : null;
+		const trigger = date ? dateToApi(date) : null;
 		const current = checked();
 		if (!template) {
 			error = null;
@@ -159,7 +176,8 @@
 						document_type_id: kind,
 						purpose,
 						...targetParams(field),
-						...(document ? { document_id: document } : {})
+						...(document ? { document_id: document } : {}),
+						...(trigger ? { date: trigger } : {})
 					}
 				})
 			).then(
@@ -196,6 +214,7 @@
 			{maxlength}
 			{purpose}
 			{steps}
+			dated={date !== null}
 			{others}
 			class="min-w-0 flex-1"
 		/>
@@ -209,7 +228,9 @@
 	{#if example && reference && shown && !error}
 		<!-- What it gives with the newest document of the types: as the field reads it. -->
 		<p class="text-sm break-words text-muted-foreground">
-			{#if shown.missing}
+			{#if shown.undated && date}
+				{m.template_undated({ title: reference.title, base: dateBaseLabel(date, { fields }) })}
+			{:else if shown.missing}
 				{m.template_missing({ title: reference.title, value: shown.missing })}
 			{:else if shown.rendered !== null && shown.rendered !== undefined}
 				{m.template_preview({ title: reference.title })}
@@ -232,6 +253,8 @@
 	{maxlength}
 	{purpose}
 	{steps}
+	{date}
+	{sample}
 	{target}
 	{types}
 	{others}

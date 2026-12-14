@@ -3,11 +3,12 @@
 import asyncio
 from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from lekto.core.domain.bulk import BulkOperation
 from lekto.core.domain.classifier import ClassifierModel
+from lekto.core.domain.date_trigger import DateMark
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document
 from lekto.core.domain.entity import Identified
@@ -43,6 +44,19 @@ class Table[E: Identified[UUID]]:
 
     name: str
     unique_keys: Callable[[E], Iterable[Hashable]]
+
+
+@dataclass
+class DateMarkRow:
+    """A mark of a rule with the trigger `date` (a row keyed by `date_mark_row_id`)."""
+
+    id: UUID
+    mark: DateMark
+    version: int = 1
+
+
+def date_mark_row_id(rule: UUID, document: UUID, day: date) -> UUID:
+    return uuid5(rule, f"{document}:{day.isoformat()}")
 
 
 @dataclass
@@ -206,6 +220,8 @@ LOGIN_FAILURES = Table("login failures", _no_keys)
 RULES = Table("rule", _rule_keys)
 RULE_VERSIONS = Table("rule version", _no_keys)
 RULE_APPLICATIONS = Table("rule application", _no_keys)
+RULE_DATE_MARKS = Table("rule date mark", _no_keys)
+DATE_EVENT_MARKS = Table("date event mark", _no_keys)
 BULK_OPERATIONS = Table[BulkOperation]("bulk operation", _no_keys)
 DOCUMENT_FACTS = Table[FactsRow]("document facts", _no_keys)
 DOCUMENT_RELATIONS = Table[RelationRow]("document relation", _no_keys)

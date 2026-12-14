@@ -44,6 +44,20 @@ rules. Deleting a space deletes its rules.
   complete. Such a rule acts only if it holds after the change and did not before, and it never
   changes what the person just set. Before saving, **What this change does** names the
   **Rules that run**.
+- **When a date is reached**: once a day at `LEKTO_RULE_DATE_TIME` (07:00) in the time zone of
+  `TZ` ([Configuration](../reference/configuration.md)), on the documents whose date reaches the
+  rule's day. The date is the document date, the day the document was added, a date field, or the
+  start or end of a period field; the day is that date, or a number of days, weeks, months or
+  years before or after it, and if wanted the end of that day's month, quarter or year: "14 days
+  before *Cancellable by*". A rule acts once per document and day; a date changed to another day
+  sets it off again. It counts from the day it was saved with its date or switched on: dates that
+  passed before are not reached by the daily run, only by **Dry run**, which leaves out a document
+  the rule already ran on for its day. A document still in processing or waiting in the inbox gets
+  its turn once it is done; one in the trash never. As after a change, values a person set stay
+  and nothing turns yellow. A worker that was down catches the days up. Its templates see the day
+  as `trigger` ([Templates](../reference/templates.md#values)). The editor shows when the daily
+  run comes and which of the documents you see (a space's rule: of its space) reaches the rule's
+  day next, counted as the daily run counts it; if none does, the one whose day passed last.
 - When a rule files a document into another space, that space's rules run next, and so on, each
   space once. Rules that would move it back stop the chain, and the
   document waits in the inbox. A document a person moves or hands over meets the rules of its
@@ -87,8 +101,9 @@ Rules read the first `LEKTO_RULE_MAX_TEXT` characters of the text.
 | **Add tags** | `add_tags` | adds tags; a tag above one the document has is not added |
 | **Remove tags** | `remove_tags` | removes tags |
 | **Set field** | `set_field` | sets a field to a fixed **Value** or a **Template** |
-| **Ask for a review** | `force_review` | holds the document in the inbox with a **Reason** |
+| **Ask for a review** | `force_review` | puts the document up for review in the inbox with a **Reason** |
 | **Send webhook** | `send_webhook` | tells a webhook about the document ([Webhooks](../connect/webhooks.md#rules-that-send)) |
+| **Notify** | `notify` | notifies the editors of the document's space, or chosen persons, on their devices with a **Title** and a **Text** ([Notifications](#notifications)) |
 | **Ask a webhook** | `ask_webhook` | gives a webhook a task and waits for its answer ([Tasks](../connect/tasks.md#rules-that-ask)) |
 | **Condition** | `condition` | ends the rule here unless its conditions hold |
 
@@ -100,7 +115,9 @@ A title, a field's value and a review's reason can be templates, such as
 `{{ contact }} {{ document_type }} {{ document_date }}`: [Templates](../reference/templates.md).
 **Set field** does not offer a field computed from its own template
 ([Template fields](../reference/templates.md#template-fields)); a line names those left out.
-The **Template editor** shows what a template writes for a **Reference document**. What a
+The **Template editor** shows what a template writes for a **Reference document**. In a rule
+by date, the previews under the templates and the editor start with the document the date row
+names; you can choose another one in the editor. What a
 template writes into a field is read as the field's type has it; what cannot be read sets nothing
 ([Setting a field](../reference/templates.md#setting-a-field)).
 
@@ -136,8 +153,27 @@ All rules that match run, by priority, and their actions are combined:
   file the document where more people would see it: the document waits for a click.
 
 On arrival, a conflict, a refused action or **Ask for a review** holds the document in the
-inbox, yellow, until a person confirms it ([Inbox](inbox.md)). After a change nothing turns
-yellow: what could not be applied is only reported.
+inbox, yellow, until a person confirms it ([Inbox](inbox.md)). After a change, and when a rule is
+applied to documents already there, nothing turns yellow: what could not be applied is only
+reported, and **Ask for a review** puts the document up for review while it stays green
+([A review by a rule](inbox.md#a-review-by-a-rule)).
+
+## Notifications
+
+**Notify** notifies the **Editors of the space** the document lies in, or up to 20 chosen
+**Persons**, on their devices ([Notifications](notifications.md)); a space's rule chooses among
+its members only. **Title** and **Text** are templates as a title is; a notification shows at
+most 100 characters of the title and 300 of the text.
+
+Only active persons can be chosen. A person who is deactivated or deleted later stays in the list
+by name until you take them off. A rule that still names one keeps running and skips them, but it
+can be saved or switched on again only once they are removed from it.
+
+A notification goes when the rule acts: after a change or on a date at once, on arrival once the
+document is filed (a yellow one after it was confirmed, a red one never). Only whoever may read
+the document then gets it; the processing log names the others. The notifications of one rule to
+one person within a minute come as one; tapping it opens the list of those documents, at most the
+40 newest.
 
 ## Dry run
 
@@ -145,6 +181,12 @@ Rules change no document that is there already by themselves. **Dry run** shows 
 current version would change on those documents, grouped by change, with the chain through other
 spaces and where each document ends up (**Ends up in …**). It reads only the documents the
 conditions can leave and goes on loading until all are checked, or **Stop**.
+
+A rule with **When a date is reached** looks only at the documents whose day has come, today
+included, names for each the day it was reached, and runs on them as on their day; the daily run
+does not run it there again that day. A rule runs on a document only once for a day, even after
+its actions changed: a document on which it already ran for that day is not listed again, and
+applying does not run it there a second time.
 
 Choose the documents (**Choose all without a conflict**), then **Apply**, or, while the rule is
 paused, **Activate and apply**. A document marked **Conflict** gets the rule's value only with

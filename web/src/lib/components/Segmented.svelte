@@ -21,7 +21,7 @@
 	import AlertDot from '#lib/components/AlertDot.svelte';
 	import SteadyText from '#lib/components/SteadyText.svelte';
 	import { slidingPill } from '#lib/sliding-pill.ts';
-	import { centre, sideways, SIDEWAYS_FADE } from '#lib/sideways.ts';
+	import { centred, sideways, SIDEWAYS_FADE } from '#lib/sideways.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { mergeProps } from 'bits-ui';
@@ -70,7 +70,7 @@
 	$effect(() => {
 		void value;
 		void options;
-		centre(room, '[aria-pressed="true"]');
+		return centred(room, '[aria-pressed="true"]');
 	});
 
 	function choose(next: string) {

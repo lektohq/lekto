@@ -4,7 +4,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."
 
 import asyncio
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
 
 import pytest
@@ -13,6 +13,7 @@ from lekto.adapters.outbound.memory import ManualClock
 from lekto.core.domain.events import (
     EVENT_TYPES,
     ClassifierTrained,
+    DateReached,
     DocumentConfirmed,
     DocumentDeleted,
     DocumentFiled,
@@ -129,7 +130,12 @@ class EventBusContract:
             LaneChanged(document_id=document, occurred_at=NOW, old=None, new=Lane.YELLOW),
             LaneChanged(document_id=document, occurred_at=NOW, old=Lane.RED, new=None),
             ReviewRequired(document_id=document, occurred_at=NOW, lane=Lane.RED),
+            ReviewRequired(document_id=document, occurred_at=NOW, lane=Lane.GREEN),
             DocumentConfirmed(document_id=document, occurred_at=NOW),
+            DocumentConfirmed(document_id=document, occurred_at=NOW, review=True),
+            DateReached(
+                document_id=document, occurred_at=NOW, date="field.due", day=date(2026, 10, 7)
+            ),
             DocumentFiled(document_id=document, occurred_at=NOW, space_id=SpaceId(new_id())),
             DocumentMoved(
                 document_id=document,

@@ -32,6 +32,7 @@ from lekto.core.domain.aggregates import FieldSum
 from lekto.core.domain.bulk import BulkOperation
 from lekto.core.domain.classifier import ClassifierModel
 from lekto.core.domain.condition_tree import Group
+from lekto.core.domain.date_trigger import DateMark
 from lekto.core.domain.document_facts import DocumentFact, FactCriterion
 from lekto.core.domain.documents import Channel, Document, Sha256
 from lekto.core.domain.errors import ValidationError
@@ -693,6 +694,26 @@ class DocumentPosition:
                 return cls(document.id, sort_value(value))
 
 
+@dataclass(frozen=True)
+class DateSource:
+    """Where a document holds a date (`DocumentRepository.dated`): its document date
+    (`field_id` None), or the value of a date field, of a period field its start or (`end`) its
+    end."""
+
+    field_id: FieldId | None = None
+    end: bool = False
+
+
+@dataclass(frozen=True)
+class DateEventMark:
+    """`document.date_reached` went out for the date of `document_id` at `source` on its day
+    `day` (`DateEventMarkRepository`)."""
+
+    document_id: DocumentId
+    source: DateSource
+    day: date
+
+
 class DocumentRepository(Repository[DocumentId, Document], Protocol):
     """Every lookup and query sees the documents in use only: one in the trash
     (`domain.trash`) is as good as gone, unless the call asks for it (`with_trash`,
@@ -747,6 +768,26 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
     async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
         """How many documents in the trash the user may read (None: every one), of `space`
         if given."""
+        ...
+
+    async def dated(
+        self,
+        source: DateSource,
+        first: date,
+        last: date,
+        *,
+        spaces: Collection[SpaceId] | None,
+    ) -> list[tuple[DocumentId, date]]:
+        """The documents in use in `spaces` (None: in every space) whose date of `source` lies
+        from `first` to `last`, both included, each with it; by id. Found by an index, not by
+        reading every document."""
+        ...
+
+    async def added(
+        self, start: datetime, end: datetime, *, spaces: Collection[SpaceId] | None
+    ) -> list[tuple[DocumentId, datetime]]:
+        """The documents in use in `spaces` (None: in every space) that came in
+        (`Document.created_at`) at or after `start` and before `end`, each with when; by id."""
         ...
 
     async def trash_due(self, before: datetime, *, limit: int) -> list[Document]:
@@ -1255,7 +1296,10 @@ class ProcessingFacts(Protocol):
 class RuleRepository(Protocol):
     """Rules with their versions. A rule is stored with its current version; `update` stores a
     new current version as well and keeps the earlier ones. Deleted rules (`deleted_at`) stay
-    stored for their versions; `get` and `find` return them, the lists leave them out."""
+    stored for their versions; `get` and `find` return them, the lists leave them out.
+
+    The marks of the dates (`DateMark`) stay for good: they go with their rule (deleted, or
+    removed with its space) or their document (removed for good), not with time."""
 
     async def get(self, id: RuleId) -> Rule: ...
 
@@ -1265,7 +1309,7 @@ class RuleRepository(Protocol):
 
     async def update(self, rule: Rule) -> None:
         """Version check as for every repository. If `rule.current` is a version that is not
-        stored yet, it is added."""
+        stored yet, it is added. A deleted rule's marks of the dates are forgotten."""
         ...
 
     async def list_for(
@@ -1286,6 +1330,40 @@ class RuleRepository(Protocol):
     async def remove_applications_by(self, user: UserId) -> int:
         """Delete every application of a rule the user asked for, for good; returns how
         many."""
+        ...
+
+    async def date_marks(self, rule: RuleId, documents: Collection[DocumentId]) -> list[DateMark]:
+        """The marks of `rule` on `documents` (`DateMark`), whatever their day."""
+        ...
+
+    async def pending_date_marks(self) -> list[DateMark]:
+        """Every mark still pending, of any rule (`DateMark.pending`)."""
+        ...
+
+    async def mark_dates(self, marks: Collection[DateMark]) -> None:
+        """Keep `marks`, each in place of one of the same rule, document and day."""
+        ...
+
+    async def unmark_date(self, rule: RuleId, document: DocumentId, day: date) -> None:
+        """Forget the mark of `rule` on `document` for `day`, if there is one."""
+        ...
+
+
+class DateEventMarkRepository(Protocol):
+    """What `document.date_reached` went out for (`DateEventMark`): the run of the dates sends
+    one event per document, date and day. A field is known by its id, not by its name; a
+    document's marks go with it (removed for good)."""
+
+    async def within(self, first: date, last: date) -> set[DateEventMark]:
+        """The marks of a day from `first` to `last`, both included."""
+        ...
+
+    async def add(self, marks: Collection[DateEventMark]) -> None:
+        """Keep `marks`; one kept already stays as it is."""
+        ...
+
+    async def purge(self, before: date) -> int:
+        """Forget the marks of a day before `before`. Returns how many."""
         ...
 
 

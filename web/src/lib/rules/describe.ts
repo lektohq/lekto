@@ -1,22 +1,33 @@
 /** Texts of the rule builder: fields, operators, actions, problems; a rule as sentences. */
-import { formatNumber } from '#lib/i18n.ts';
+import { formatList, formatNumber } from '#lib/i18n.ts';
 import { fieldText } from '#lib/card-fields.ts';
 import { describeValue } from '#lib/describe.ts';
 import { FOLDER_FIELD_LABELS } from '#lib/folder-fields.ts';
 import { kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
-import { byId, holderOf, spaceLabel, userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
+import {
+	byId,
+	holderOf,
+	spaceLabel,
+	userLabel,
+	userName,
+	type FieldDefinition,
+	type Lookup
+} from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type {
 	ActionNode,
 	ActionType,
 	ApiAction,
+	DateNode,
+	End,
 	FieldType,
 	Channel,
 	ConditionField,
 	ConditionNode,
 	Operator,
 	Problem,
-	Trigger
+	Trigger,
+	Unit
 } from '#lib/rules/model.ts';
 import { isTagField, isTemplated, PATH_FIELDS, type Source } from '#lib/rules/model.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -107,8 +118,88 @@ export function fieldLabel(field: ConditionField): string {
 
 export const TRIGGER_LABELS: Record<Trigger, () => string> = {
 	ingest: m.rule_trigger_ingest,
-	change: m.rule_trigger_change
+	change: m.rule_trigger_change,
+	date: m.rule_trigger_date
 };
+
+/** A shift's size in words: "14 days", "1 month". */
+const SHIFTS: Record<Unit, (count: number) => string> = {
+	days: (count) =>
+		count === 1
+			? m.rule_date_days_one({ count: formatNumber(count) })
+			: m.rule_date_days({ count: formatNumber(count) }),
+	weeks: (count) =>
+		count === 1
+			? m.rule_date_weeks_one({ count: formatNumber(count) })
+			: m.rule_date_weeks({ count: formatNumber(count) }),
+	months: (count) =>
+		count === 1
+			? m.rule_date_months_one({ count: formatNumber(count) })
+			: m.rule_date_months({ count: formatNumber(count) }),
+	years: (count) =>
+		count === 1
+			? m.rule_date_years_one({ count: formatNumber(count) })
+			: m.rule_date_years({ count: formatNumber(count) })
+};
+
+export const UNIT_LABELS: Record<Unit, () => string> = {
+	days: m.rule_date_unit_days,
+	weeks: m.rule_date_unit_weeks,
+	months: m.rule_date_unit_months,
+	years: m.rule_date_unit_years
+};
+
+export const END_LABELS: Record<End, () => string> = {
+	month: m.rule_date_end_month,
+	quarter: m.rule_date_end_quarter,
+	year: m.rule_date_end_year
+};
+
+const ENDS_OF: Record<End, (when: string) => string> = {
+	month: (when) => m.rule_date_at_end_month({ when }),
+	quarter: (when) => m.rule_date_at_end_quarter({ when }),
+	year: (when) => m.rule_date_at_end_year({ when })
+};
+
+/** The base of the trigger `date` by name: "Document date", a field's name, of a period
+ * "Term · end". */
+export function dateBaseLabel(
+	date: Pick<DateNode, 'base' | 'fieldId' | 'bound'>,
+	lookup: { fields: readonly FieldDefinition[] } | null
+): string {
+	if (date.base === 'document_date') return m.rule_date_base_document_date();
+	if (date.base === 'added') return m.rule_date_base_added();
+	const field = fieldOf(date.fieldId, lookup)?.name ?? m.rule_unknown();
+	if (date.bound === 'start') return m.rule_date_base_start({ field });
+	if (date.bound === 'end') return m.rule_date_base_end({ field });
+	return field;
+}
+
+/** The trigger `date` in words: "14 days before “Cancellable by”, at the end of the month". */
+export function describeDate(date: DateNode, lookup: Lookup | null): string {
+	const base = dateBaseLabel(date, lookup);
+	const when =
+		date.direction === 'on'
+			? m.rule_date_on({ base })
+			: date.direction === 'before'
+				? m.rule_date_before({ shift: SHIFTS[date.unit](date.count), base })
+				: m.rule_date_after({ shift: SHIFTS[date.unit](date.count), base });
+	return date.endOf === null ? when : ENDS_OF[date.endOf](when);
+}
+
+/** When a rule runs, in words: its triggers, the trigger `date` as its date
+ * ("When a document arrives · 14 days before “Cancellable by”"). */
+export function describeTriggers(
+	triggers: readonly Trigger[],
+	date: DateNode | null,
+	lookup: Lookup | null
+): string {
+	return triggers
+		.map((trigger) =>
+			trigger === 'date' && date ? describeDate(date, lookup) : TRIGGER_LABELS[trigger]()
+		)
+		.join(' · ');
+}
 
 export const CHANNEL_LABELS: Record<Channel, () => string> = {
 	web: m.rule_channel_web,
@@ -130,6 +221,7 @@ export const ACTION_LABELS: Record<ActionType, () => string> = {
 	force_review: m.rule_action_force_review,
 	send_webhook: m.rule_action_send_webhook,
 	ask_webhook: m.rule_action_ask_webhook,
+	notify: m.rule_action_notify,
 	condition: m.rule_action_condition
 };
 
@@ -237,7 +329,8 @@ const PROBLEMS: Record<Problem['code'], (params: Record<string, string | number>
 	timeout: (params) => m.rule_error_timeout({ max: formatNumber(Number(params.max)) }),
 	path: () => m.rule_error_path(),
 	step_unknown: () => m.rule_error_step_unknown(),
-	pattern: () => m.rule_error_pattern()
+	pattern: () => m.rule_error_pattern(),
+	shift: (params) => m.rule_error_shift({ max: formatNumber(Number(params.max)) })
 };
 
 export function problemText(problem: Problem): string {
@@ -249,7 +342,7 @@ export function nameOf(id: string, list: readonly { id: string; name: string }[]
 	return list.find((entry) => entry.id === id)?.name ?? m.rule_unknown();
 }
 
-function fieldOf(id: string | null, lookup: Lookup | null) {
+function fieldOf(id: string | null, lookup: { fields: readonly FieldDefinition[] } | null) {
 	return lookup?.fields.find((field) => field.id === id) ?? null;
 }
 
@@ -316,6 +409,8 @@ export function actionTemplate(
 			return { lead: `${label}: `, template: action.template };
 		case 'force_review':
 			return { lead: `${label}: `, template: action.reason };
+		case 'notify':
+			return { lead: `${label} ${recipientsOf(action, lookup)}: `, template: action.title };
 		case 'set_field': {
 			const field = fieldOf(action.field_id, lookup);
 			if (!field || typeof action.value !== 'string' || !isTemplated(field, action.value))
@@ -333,6 +428,15 @@ function targetName(id: string, lookup: Lookup | null): string {
 	if (space) return spaceLabel(space, lookup?.users ?? [], session.user?.id);
 	const user = lookup ? holderOf(lookup.users, id) : undefined;
 	return user ? m.move_hand_over({ name: userLabel(user) }) : m.rule_unknown();
+}
+
+/** Whom a notification goes to: the editors of the space, or the persons by name. */
+function recipientsOf(
+	action: Extract<ApiAction, { type: 'notify' }>,
+	lookup: Lookup | null
+): string {
+	if (action.recipients === 'editors') return m.rule_notify_editors();
+	return formatList(action.user_ids.map((id) => userName(lookup?.users ?? [], id)));
 }
 
 /** A tag by its path ("Insurance › Health"); unknown ones as such. */
@@ -374,6 +478,8 @@ export function describeAction(action: ActionNode | ApiAction, lookup: Lookup | 
 			const name = webhook?.name ?? m.rule_webhook_unknown();
 			return `${label}: ${name} ${m.rule_ask_as({ name: action.name })}`;
 		}
+		case 'notify':
+			return `${label} ${recipientsOf(action, lookup)}: ${m.rule_quoted({ text: action.title })}`;
 		case 'condition':
 			return label;
 	}

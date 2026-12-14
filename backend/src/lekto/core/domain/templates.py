@@ -76,6 +76,11 @@ EVENT = "event"
 RULE = "rule"
 TASK = "task"
 STEPS = "steps"
+TRIGGER = "trigger"
+TRIGGER_VALUES = ("date", "day", "reached")
+"""What a rule's templates see of the day a rule with the trigger `date` ran for (`TRIGGER`):
+`trigger.date` (the base by name), `trigger.day` (the base date), `trigger.reached` (the day
+reached; `date_trigger.DateTrigger.values`)."""
 WEBHOOK_NAMES = (*NAMES, EVENT, "document_id", "lane", "link", RULE, TASK, STEPS)
 """What the template of a webhook's body sees besides a rule's values: the event (`event.type`,
 `event.id`, `event.occurred_at`), the document's id, lane and link into the web UI, the rule
@@ -185,13 +190,14 @@ def field_template_value(value: FieldValue) -> TemplateValue:
 
 def writing_templates(values: Mapping[str, TemplateValue]) -> dict[str, str]:
     """For each of the `values` (`template_values`), the template that writes it:
-    `{{ contact }}`, `{{ field.la_brutto }}`, a list joined (`{{ tags | join: ', ' }}`)."""
+    `{{ contact }}`, `{{ field.la_brutto }}`, `{{ trigger.day }}`, a list joined
+    (`{{ tags | join: ', ' }}`)."""
     paths: list[tuple[str, TemplateValue]] = []
     for name, value in values.items():
         if name == FIELD and isinstance(value, Mapping):
             paths.extend((f"{FIELD}.{key}", item) for key, item in value.items())
-        elif name == FACTS and isinstance(value, Mapping):
-            paths.extend(_flat(FACTS, value))
+        elif name in (FACTS, TRIGGER) and isinstance(value, Mapping):
+            paths.extend(_flat(name, value))
         elif name == FACT_LIST:
             continue  # no template writes the list of facts as a whole
         else:

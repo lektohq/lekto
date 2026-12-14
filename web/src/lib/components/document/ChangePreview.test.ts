@@ -75,6 +75,31 @@ describe('ChangePreview', () => {
 		expect(screen.queryByText(m.dryrun_visible())).toBeNull();
 	});
 
+	it('names only active people as keeping it, a deactivated one by the master data', () => {
+		const sleeping = lookupOf({
+			...lookup,
+			users: [
+				...lookup.users,
+				{ id: 'u-dave', username: 'dave', display_name: 'Dave', active: false }
+			]
+		});
+		render(ChangePreview, {
+			before,
+			lookup: sleeping,
+			preview: previewOf({
+				changed: ['tags'],
+				visibility: {
+					space_id: 's-erika',
+					members: [
+						{ user_id: 'u-erika', role: 'edit' },
+						{ user_id: 'u-dave', role: 'read' }
+					]
+				}
+			})
+		});
+		expect(screen.getByText(m.dryrun_visible_same({ names: 'Jane Doe' }))).toBeTruthy();
+	});
+
 	it('names the new space and who is new when a rule moves it', () => {
 		render(ChangePreview, {
 			before,

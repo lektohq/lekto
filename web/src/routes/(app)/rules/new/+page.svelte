@@ -49,7 +49,7 @@
 
 	async function save() {
 		if (!lookup || !form.check(model, lookup.fields)) return;
-		const rule = await form.save(model, () => createSwitchedOff(place, toApi(model)));
+		const rule = await form.save(model, () => createSwitchedOff(place, toApi(model)), lookup);
 		if (!rule) return;
 		leaving = true;
 		await goto(`${BASE}/rules/${rule.id}/apply?saved=1`);
@@ -76,6 +76,7 @@
 			{lookup}
 			{targets}
 			errors={form.errors}
+			dateFault={form.dateFault}
 			general={form.general}
 			busy={form.busy}
 			cancelHref="{BASE}/rules"

@@ -202,6 +202,7 @@
 		page_count: 2,
 		confirmed_at: null,
 		processing: { status: 'completed', run: 1, vision: false, nodes: [] },
+		reviews: [],
 		created_at: '2026-08-01T08:00:00Z',
 		updated_at: '2026-08-01T08:00:00Z'
 	} as components['schemas']['DocumentDetails'];

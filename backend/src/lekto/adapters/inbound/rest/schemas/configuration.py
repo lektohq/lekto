@@ -1,6 +1,6 @@
 """The configuration of the API and the worker (`GET /configuration`)."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -89,6 +89,11 @@ class ServiceOut(BaseModel):
     host: str = Field(description="The host name of its process (in Docker: the container).")
     version: str = Field(description="Its version of Lekto.")
     config_file: str | None = Field(description="The configuration file it read; null: none.")
+    time_zone: str | None = Field(
+        default=None,
+        description="The time zone it counts days and times of day in, as `TZ` names it "
+        "(`Europe/Berlin`); null: `TZ` is not set, UTC.",
+    )
     recorded_at: datetime | None = Field(
         description="When the worker kept its view, at its start; null for the API."
     )
@@ -99,8 +104,22 @@ class ServiceOut(BaseModel):
             host=view.host,
             version=view.version,
             config_file=view.config_file,
+            time_zone=view.time_zone,
             recorded_at=view.recorded_at,
         )
+
+
+class DatesOut(BaseModel):
+    last_day: date | None = Field(
+        description="The day the last run ran for, in the worker's time zone; null: none yet."
+    )
+    last_at: datetime | None = Field(description="When it ran.")
+    next_at: datetime | None = Field(
+        description=(
+            "When the next run is due (`LEKTO_RULE_DATE_TIME` in the worker's time zone); a "
+            "time past: it is due now. Null while none is queued: no worker has started."
+        )
+    )
 
 
 class ConfigurationOut(BaseModel):
@@ -112,12 +131,14 @@ class ConfigurationOut(BaseModel):
                         "host": "lekto",
                         "version": "0.17.0",
                         "config_file": "/config/lekto.yaml",
+                        "time_zone": "Europe/Berlin",
                         "recorded_at": None,
                     },
                     "worker": {
                         "host": "lekto",
                         "version": "0.17.0",
                         "config_file": "/config/lekto.yaml",
+                        "time_zone": "Europe/Berlin",
                         "recorded_at": "2026-12-07T21:00:00Z",
                     },
                     "settings": [
@@ -143,6 +164,11 @@ class ConfigurationOut(BaseModel):
                             "differs": True,
                         }
                     ],
+                    "dates": {
+                        "last_day": "2026-12-07",
+                        "last_at": "2026-12-07T06:00:00Z",
+                        "next_at": "2026-12-08T06:00:00Z",
+                    },
                 }
             ]
         }
@@ -153,11 +179,20 @@ class ConfigurationOut(BaseModel):
         description="The worker that started last; null while none has kept its view."
     )
     settings: list[SettingOut] = Field(description="Every setting, in the order of the reference.")
+    dates: DatesOut = Field(
+        description="The daily run of the rules by date and of `document.date_reached`."
+    )
 
     @classmethod
     def of(cls, overview: ConfigurationOverview) -> ConfigurationOut:
+        last = overview.dates_last
         return cls(
             api=ServiceOut.of(overview.api),
             worker=None if overview.worker is None else ServiceOut.of(overview.worker),
             settings=[SettingOut.of(row) for row in overview.rows],
+            dates=DatesOut(
+                last_day=None if last is None else last.day,
+                last_at=None if last is None else last.at,
+                next_at=overview.dates_next,
+            ),
         )

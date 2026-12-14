@@ -384,6 +384,29 @@ def confirmation(
     return NodeResult(outcome=Outcome.OK, model_version=PERSON, output=output)
 
 
+REVIEWS = "reviews"
+"""Key of the reviews a person confirmed outside processing (`Document.reviews`, their reasons'
+texts), in the output of their `apply_rules` entry."""
+
+
+def review_confirmation(
+    document: Document, confirmed_by: UUID, via: ViaToken | None = None
+) -> NodeResult:
+    """The log entry's result for a review of rules a person confirmed (through `via`) on a
+    green document (`Document.confirm_review`), before it ends: the review kept, as confirming
+    keeps it out of yellow."""
+    output: JsonObject = {
+        CONFIRMED_BY: str(confirmed_by),
+        **via_entry(via),
+        "outcome_before": Outcome.OK.value,
+        ACCEPTED: [],
+        ENTERED: [],
+        KEPT: [REVIEW],
+        REVIEWS: [review.reason.text for review in document.reviews],
+    }
+    return NodeResult(outcome=Outcome.OK, model_version=PERSON, output=output)
+
+
 def _given(changes: DocumentChanges, field: str, field_id: FieldId | None) -> bool:
     if field_id is not None:
         return field_id in changes.fields

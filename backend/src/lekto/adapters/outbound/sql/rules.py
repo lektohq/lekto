@@ -1,21 +1,24 @@
 """Rule repositories on SQL tables: `rules` with the current version number, every version in
-`rule_versions` (JSON definitions), the rules of title patterns in `title_pattern_rules`,
-applications in `rule_applications`."""
+`rule_versions` (JSON definitions), the rules of title patterns in `title_pattern_rules`, the
+marks of the dates in `rule_date_marks`, applications in `rule_applications`."""
 
 from collections.abc import Collection, Sequence
+from datetime import date
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, and_, delete, insert, or_, select, tuple_
+from sqlalchemy import Row, and_, delete, insert, or_, select, true, tuple_
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import (
+    KEYS_PER_QUERY,
     SqlRepository,
     Values,
     rights_column,
     stored_rights,
     via_columns,
 )
+from lekto.core.domain.date_trigger import DateMark
 from lekto.core.domain.errors import NotFoundError
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import (
@@ -58,6 +61,10 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
         await super().update(rule)
         await self._store_version(rule.current)
         await self._store_managed(rule)
+        if rule.deleted_at is not None:
+            # The marks of the dates go with their rule.
+            marks = t.rule_date_marks
+            await self._tx.write(delete(marks).where(marks.c.rule_id == rule.id))
 
     async def _store_managed(self, rule: Rule) -> None:
         """The link to the document type whose title pattern the rule is, while it lives."""
@@ -109,6 +116,59 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
         result = await self._tx.write(delete(applications).where(applications.c.user_id == user))
         return int(result.rowcount)
 
+    async def date_marks(self, rule: RuleId, documents: Collection[DocumentId]) -> list[DateMark]:
+        marks = t.rule_date_marks
+        found: list[DateMark] = []
+        ids = sorted(set(documents))
+        for start in range(0, len(ids), KEYS_PER_QUERY):
+            rows = await self._tx.read(
+                select(marks).where(
+                    marks.c.rule_id == rule,
+                    marks.c.document_id.in_(ids[start : start + KEYS_PER_QUERY]),
+                )
+            )
+            found += [_mark(row) for row in rows]
+        return sorted(found, key=lambda mark: (mark.document_id, mark.day))
+
+    async def pending_date_marks(self) -> list[DateMark]:
+        marks = t.rule_date_marks
+        rows = await self._tx.read(
+            select(marks)
+            .where(marks.c.pending.is_(true()))
+            .order_by(marks.c.rule_id, marks.c.document_id, marks.c.day)
+        )
+        return [_mark(row) for row in rows]
+
+    async def mark_dates(self, marks: Collection[DateMark]) -> None:
+        if not marks:
+            return
+        table = t.rule_date_marks
+        statement = self._tx.database.insert(table).values(
+            [
+                {
+                    "rule_id": mark.rule_id,
+                    "document_id": mark.document_id,
+                    "day": mark.day,
+                    "pending": mark.pending,
+                }
+                for mark in marks
+            ]
+        )
+        await self._tx.write(
+            statement.on_conflict_do_update(
+                index_elements=[table.c.rule_id, table.c.document_id, table.c.day],
+                set_={"pending": statement.excluded.pending},
+            )
+        )
+
+    async def unmark_date(self, rule: RuleId, document: DocumentId, day: date) -> None:
+        marks = t.rule_date_marks
+        await self._tx.write(
+            delete(marks).where(
+                marks.c.rule_id == rule, marks.c.document_id == document, marks.c.day == day
+            )
+        )
+
     async def _entities(self, rows: Sequence[Row[Any]]) -> list[Rule]:
         if not rows:
             return []
@@ -149,6 +209,7 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
                 created_at=row.created_at,
                 updated_at=row.updated_at,
                 managed_by=managed.get(row.id),
+                dates_since=row.dates_since,
                 version=row.version,
             )
             for row in rows
@@ -165,6 +226,7 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
             "disabled_reason": None if reason is None else reason.text,
             "disabled_reasons": None if reason is None else reasons_to_json([reason]),
             "deleted_at": entity.deleted_at,
+            "dates_since": entity.dates_since,
             "created_at": entity.created_at,
             "updated_at": entity.updated_at,
             "version": entity.version,
@@ -191,6 +253,7 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
                 triggers=data["triggers"],
                 conditions=data["conditions"],
                 actions=data["actions"],
+                date=data.get("date"),
                 created_at=version.created_at,
                 created_by=version.created_by,
                 space_id=version.space_id,
@@ -206,6 +269,7 @@ def _version(row: Row[Any]) -> RuleVersion:
             "triggers": row.triggers,
             "conditions": row.conditions,
             "actions": row.actions,
+            "date": row.date,
         }
     )
     return RuleVersion(
@@ -215,6 +279,15 @@ def _version(row: Row[Any]) -> RuleVersion:
         created_at=row.created_at,
         created_by=None if row.created_by is None else UserId(row.created_by),
         space_id=None if row.space_id is None else SpaceId(row.space_id),
+    )
+
+
+def _mark(row: Row[Any]) -> DateMark:
+    return DateMark(
+        rule_id=RuleId(row.rule_id),
+        document_id=DocumentId(row.document_id),
+        day=row.day,
+        pending=row.pending,
     )
 
 

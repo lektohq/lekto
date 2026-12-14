@@ -75,6 +75,7 @@ listed: they are the bases of the repository ports below.
 | [`ProcessingLog`](../../core/ports/repository.py) | [`MemoryProcessingLog`](memory/unit_of_work.py), [`SqlProcessingLog`](sql/documents.py) |
 | [`ProcessingFacts`](../../core/ports/repository.py) | [`MemoryProcessingFacts`](memory/processing_facts.py), [`SqlProcessingFacts`](sql/processing_facts.py) |
 | [`RuleRepository`](../../core/ports/repository.py) | [`MemoryRuleRepository`](memory/rules.py), [`SqlRuleRepository`](sql/rules.py) |
+| [`DateEventMarkRepository`](../../core/ports/repository.py) | [`MemoryDateEventMarkRepository`](memory/date_events.py), [`SqlDateEventMarkRepository`](sql/date_events.py) |
 | [`RuleApplicationRepository`](../../core/ports/repository.py) | [`MemoryRuleApplicationRepository`](memory/rules.py), [`SqlRuleApplicationRepository`](sql/rules.py) |
 | [`BulkOperationRepository`](../../core/ports/repository.py) | [`MemoryBulkOperationRepository`](memory/rules.py), [`SqlBulkOperationRepository`](sql/bulk.py) |
 | [`ClassifierModelRepository`](../../core/ports/repository.py) | [`MemoryClassifierModelRepository`](memory/classifier_models.py), [`SqlClassifierModelRepository`](sql/classifier_models.py) |

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Path, Request, Response
 
-from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, Via, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, Via, area, right
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.cursors import decode_cursor, encode_cursor
 from lekto.adapters.inbound.rest.params import AllRules
@@ -20,6 +20,9 @@ from lekto.adapters.inbound.rest.schemas.rules import (
     RuleApplicationOut,
     RuleChange,
     RuleCreate,
+    RuleDateSampleIn,
+    RuleDateSampleOut,
+    RuleDatesOut,
     RuleOut,
     RulePatch,
     RuleVersionOut,
@@ -45,7 +48,8 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.rules import RuleScope
-from lekto.core.domain.rules_json import definition_from_json
+from lekto.core.domain.rules_json import date_trigger_from_json, definition_from_json
+from lekto.core.services.rules.date_sample import HORIZON_YEARS
 from lekto.core.services.rules.management import MAX_SPACE_RULES
 
 RULES_AREA = area(TokenRight.RULES_READ, TokenRight.RULES_WRITE)
@@ -120,6 +124,58 @@ async def create_rule(body: RuleCreate, user: CurrentUser, context: Context) -> 
     space = None if body.space_id is None else SpaceId(body.space_id)
     return RuleOut.of(
         await context.rules.create(user, body.scope, definition, space=space, enabled=body.enabled)
+    )
+
+
+@router.get(
+    "/dates",
+    summary="When the rules by date run",
+    description=(
+        "The time of day and the time zone of the daily run of the rules with the trigger "
+        "`date`, as the API reads them; the worker reads the same settings. Everyone who reads "
+        "rules."
+    ),
+    response_model=RuleDatesOut,
+    responses=problem_responses(401, 403),
+)
+async def rule_dates(user: CurrentUser, context: Context) -> RuleDatesOut:
+    at, zone = context.dates.time_of_day()
+    return RuleDatesOut(time=at.strftime("%H:%M"), time_zone=zone)
+
+
+@router.post(
+    "/dates/sample",
+    summary="The document a trigger date reaches next",
+    description=(
+        "For the editor of a rule with the trigger `date`, saved or not: the document whose "
+        "date reaches the trigger's day next, today included (in the time zone of `TZ`), as "
+        "the daily run counts it; if no document's day comes, the one whose day passed last "
+        "(`passed`); `null` if no document has the date. Only documents within the caller's "
+        "reach (every one in the spaces they edit, the green ones in those they read): of "
+        "`space_id`, a space the caller is a member of (404 otherwise), or of every space for "
+        f"a global rule. Looks up to {HORIZON_YEARS} years ahead and back. A field that does "
+        "not exist is 404, one that holds no date 422. Nothing is stored."
+    ),
+    response_model=RuleDateSampleOut | None,
+    responses=problem_responses(401, 403, 404, 422),
+    openapi_extra=right(TokenRight.DOCUMENTS_READ),
+)
+async def rule_date_sample(
+    body: RuleDateSampleIn, user: CurrentUser, context: Context
+) -> RuleDateSampleOut | None:
+    sample = await context.rules.date_sample(
+        user,
+        date_trigger_from_json(body.date.model_dump(mode="json")),
+        space=None if body.space_id is None else SpaceId(body.space_id),
+    )
+    if sample is None:
+        return None
+    return RuleDateSampleOut(
+        document_id=sample.document.id,
+        title=sample.document.title,
+        day=sample.base,
+        reached=sample.reached,
+        passed=sample.passed,
     )
 
 
@@ -262,6 +318,7 @@ async def preview_apply(
                 accepted=None if item.accepted is None else ApplyOutcomeOut.of(item.accepted),
                 sends=[send.webhook_id for send in item.sends],
                 sends_refused=[ReasonOut.of(reason) for reason in item.refused],
+                reached=item.reached,
             )
             for item in preview.items
         ],
@@ -371,6 +428,11 @@ async def preview_template(
         field=None if body.field_id is None else FieldId(body.field_id),
         template_field=body.purpose == "field",
         data_type=body.data_type,
+        date=(
+            None
+            if body.date is None or body.purpose != "rule"
+            else date_trigger_from_json(body.date.model_dump(mode="json"))
+        ),
     )
     return TemplatePreviewOut(
         used=list(preview.used),
@@ -381,4 +443,5 @@ async def preview_template(
         values=None if preview.values is None else dict(preview.values),
         read=None if preview.read is None else field_json(preview.read),
         unreadable=preview.unreadable,
+        undated=preview.undated,
     )

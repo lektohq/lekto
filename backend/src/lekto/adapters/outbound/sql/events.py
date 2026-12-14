@@ -4,7 +4,7 @@ from `_FIELDS`."""
 
 import dataclasses
 from collections.abc import Callable
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -52,6 +52,7 @@ _FIELDS: dict[str, tuple[Callable[[Any], JsonValue], Callable[[Any], object]]] =
     "space_id": (str, lambda value: SpaceId(UUID(value))),
     "lane": (lambda lane: lane.value, Lane),
     "by_person": (bool, bool),
+    "review": (bool, bool),
     "handed_over": (bool, bool),
     "fields": (list, tuple),
     "number": (int, int),
@@ -62,6 +63,8 @@ _FIELDS: dict[str, tuple[Callable[[Any], JsonValue], Callable[[Any], object]]] =
     "folder_id": (str, lambda value: IntakeFolderId(UUID(value))),
     "files": (int, int),
     "reason": (str, str),
+    "date": (str, str),
+    "day": (lambda day: day.isoformat(), date.fromisoformat),
 }
 """Per field of an event: how it is written to the payload and read back."""
 _COLUMNS = frozenset({"id", "occurred_at"})

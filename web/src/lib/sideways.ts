@@ -71,6 +71,16 @@ export function centre(room: HTMLElement | null, selector: string): void {
 	room.dispatchEvent(new Event('scroll'));
 }
 
+/** `centre` now and again whenever the fonts of the page have loaded, which changes the widths of
+ * what stands in the row; returns what ends the listening. Only the row scrolls, not the page. */
+export function centred(room: HTMLElement | null, selector: string): () => void {
+	centre(room, selector);
+	const fonts = document.fonts;
+	const again = () => centre(room, selector);
+	fonts?.addEventListener('loadingdone', again);
+	return () => fonts?.removeEventListener('loadingdone', again);
+}
+
 /** Scrolls the column so that the chosen one of it (`selector`) stands in its middle, unless it
  * shows already clear of a fading edge; the page around it stays where it is. */
 export function reveal(room: HTMLElement | null, selector: string): void {

@@ -24,13 +24,14 @@ export const DOCUMENT_EVENT_TYPES = [
 export type DocumentEventType = (typeof DOCUMENT_EVENT_TYPES)[number];
 
 /** Events about a document for webhooks only: what the others say, in the words a receiver
- * outside wants (waits for a review, confirmed, moved or handed over). The web UI does not
- * listen to them. */
+ * outside wants (waits for a review, confirmed, moved or handed over), and a date of it that
+ * is today. The web UI does not listen to them. */
 export const WEBHOOK_EVENT_TYPES = [
 	...DOCUMENT_EVENT_TYPES,
 	'document.review_required',
 	'document.confirmed',
-	'document.moved'
+	'document.moved',
+	'document.date_reached'
 ] as const;
 export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
 

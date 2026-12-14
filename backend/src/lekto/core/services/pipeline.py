@@ -77,6 +77,7 @@ from lekto.core.domain.reading import (
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rule_planner import given_fields
+from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
 from lekto.core.domain.validation import require_name
 from lekto.core.domain.versions import VersionKind
@@ -128,6 +129,7 @@ from lekto.core.services.inbox import (
     confirmed_into,
     decide,
     open_nodes,
+    review_confirmation,
     suggested_spaces,
 )
 from lekto.core.services.master_data import learn_alias
@@ -769,10 +771,19 @@ class PipelineService:
         it is not green yet).
 
         A type's title pattern is a rule (`rules.title_rule`): it sets the title when the rules
-        run again, as on arrival; confirming renders no title of its own."""
+        run again, as on arrival; confirming renders no title of its own.
+
+        A green document under a review rules asked for (`Document.under_review`) is confirmed
+        as it is (`_confirm_review`): ValidationError for `changes` or a `space`."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             document, source = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
+            if document.under_review:
+                if changes != DocumentChanges() or space is not None:
+                    raise ValidationError(
+                        "a review of rules is confirmed as the document is: change or move it first"
+                    )
+                return await self._confirm_review(uow, user, document, source, via)
             log = await uow.processing_log.list_for(id)
             outcomes = dict(document.processing.outcomes)
             again = {resume_at, *resume_at.descendants}
@@ -871,6 +882,40 @@ class PipelineService:
             if resume_at is Node.APPLY_RULES:
                 await queue_relate(uow, document.id, now)
             await self._restart(uow, document)
+        return None if access is None else DocumentView(document, access)
+
+    async def _confirm_review(
+        self,
+        uow: UnitOfWork,
+        user: User,
+        document: Document,
+        space: Space,
+        via: ViaToken | None,
+    ) -> DocumentView | None:
+        """`confirm` for a green document under review: the review ends, nothing runs again.
+        Its metadata and space count as confirmed, with the person's verdicts, and it leaves the
+        inbox for everyone, as out of yellow; the log keeps the reasons confirmed."""
+        now = self._clock.now()
+        before = copy.deepcopy(document)
+        result = review_confirmation(document, user.id, via)
+        document.confirm_review(now)
+        await uow.inbox.record_confirmation(document.id, Confirmation(user.id, now, via))
+        await keep_verdicts(
+            uow,
+            Decision.INBOX,
+            before=before,
+            after=document,
+            given=(),
+            definitions=await field_definitions(uow),
+            now=now,
+            via=via,
+        )
+        run = document.processing.run
+        await self._log(uow, document.id, Node.APPLY_RULES, run, result, now, now)
+        await uow.documents.update(document)
+        await uow.outbox.add(document.pull_events())
+        await uow.commit()
+        access = document_access(user, document, space)
         return None if access is None else DocumentView(document, access)
 
     async def _movable(self, uow: UnitOfWork, user: User, id: SpaceId) -> bool:

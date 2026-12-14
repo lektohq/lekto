@@ -96,6 +96,25 @@ describe('TabBar', () => {
 		}
 	});
 
+	it('brings the current tab into view again once the fonts have loaded and widened the row', () => {
+		const fonts = new EventTarget();
+		Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+		try {
+			const { nav } = bar('log');
+			const current = within(nav).getByRole('link', { name: /Log/ });
+			Object.defineProperty(nav, 'clientWidth', { value: 100, configurable: true });
+			Object.defineProperties(current, {
+				offsetLeft: { value: 150, configurable: true },
+				offsetWidth: { value: 40, configurable: true }
+			});
+			fonts.dispatchEvent(new Event('loadingdone'));
+			// 150 - (100 - 40) / 2
+			expect(nav.scrollLeft).toBe(120);
+		} finally {
+			Reflect.deleteProperty(document, 'fonts');
+		}
+	});
+
 	it('hides the pill when no tab is current', () => {
 		const { pill } = bar('none');
 		expect(pill.hidden).toBe(true);

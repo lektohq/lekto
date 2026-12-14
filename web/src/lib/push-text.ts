@@ -80,6 +80,21 @@ export function pushText(payload: PushPayload): PushText {
 					? m.push_folder_file_failed_body({ file: text(params.file) }, options)
 					: m.push_folder_failed_body({}, options)
 			};
+		case 'rule': {
+			// One document: the title and text the rule wrote; several: counted, with titles.
+			const documents = Math.max(1, count(params.count));
+			const rule = text(params.rule);
+			if (documents === 1 && text(params.title))
+				return { title: text(params.title), body: text(params.text) };
+			if (documents === 1) return { title: m.push_rule_one({}, options), body: '' };
+			const titles = Array.isArray(params.titles) ? params.titles.map(text).filter(Boolean) : [];
+			return {
+				title: rule
+					? m.push_rule_named({ rule, count: formatNumber(documents) }, options)
+					: m.push_rule_several({ count: formatNumber(documents) }, options),
+				body: titles.join(' · ')
+			};
+		}
 		case 'job_failed':
 			return {
 				title: m.push_job_failed_title({}, options),

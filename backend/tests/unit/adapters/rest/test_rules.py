@@ -1,6 +1,7 @@
 """`/rules`: managing rules over the API."""
 
 import json
+from datetime import UTC, datetime, time
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -8,6 +9,7 @@ from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.labels import grid_layout
+from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     Condition,
     ConditionField,
@@ -24,7 +26,7 @@ from lekto.core.services.objects import structure_key, text_key
 from tests import builders
 from tests.api import auth
 from tests.builders import SAMPLES
-from tests.unit.adapters.rest.support import Api, post, upload
+from tests.unit.adapters.rest.support import Api, api_with, post, upload
 
 OTHER = (SAMPLES / "screenshot.png").read_bytes()
 
@@ -412,6 +414,7 @@ async def test_a_rule_is_applied_to_existing_documents(api: Api) -> None:
         "document_type_id": None,
     }
     assert items[first]["page_count"] == 1 and items[first]["created_at"]
+    assert items[first]["reached"] is None  # no rule by date
     assert preview["total"] == 2
     # How many documents one application takes: a client selects no more.
     assert preview["max_documents"] == api.services.rule_applications.max_documents > 0
@@ -833,3 +836,380 @@ async def test_the_preview_shows_where_text_conditions_hit(api: Api) -> None:
     )
     hidden = f"{PREFIX}/rules/{theirs['id']}/apply/hits/{document}"
     assert (await api.client.get(hidden, headers=stranger)).status_code == 404
+
+
+async def test_a_rule_by_date_names_its_date_and_holds_its_field(api: Api) -> None:
+    admin, owner = await api.admin(), await api.user()
+    notice = await post(
+        api, "/fields", {"name": "Cancellable by", "data_type": "date"}, auth(admin)
+    )
+    trigger = {"base": "field", "field_id": notice["id"], "shift": {"count": -14, "unit": "days"}}
+    body = {
+        "name": "Notice",
+        "triggers": ["date"],
+        "date": trigger,
+        "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+        "actions": [{"type": "set_title", "template": "Cancel by {{ trigger.day }}"}],
+    }
+    rule = await post(api, "/rules", body, auth(owner))
+    assert rule["triggers"] == ["date"]
+    assert rule["date"] == {**trigger, "bound": None, "end_of": None}
+    assert rule["dates_since"] is not None
+    url = f"{PREFIX}/rules/{rule['id']}"
+    [version] = (await api.client.get(f"{url}/versions", headers=auth(owner))).json()
+    assert version["date"] == rule["date"]
+
+    without = await api.client.post(
+        f"{PREFIX}/rules", json={**body, "date": None}, headers=auth(owner)
+    )
+    assert without.status_code == 422, without.text
+    assert "date is given exactly with the trigger 'date'" in without.text
+    asks = {
+        **body,
+        "actions": [{"type": "ask_webhook", "name": "a", "webhook_id": str(uuid4())}],
+    }
+    refused = await api.client.post(f"{PREFIX}/rules", json=asks, headers=auth(owner))
+    assert refused.status_code == 422 and "on arrival only" in refused.text
+    plain = {**body, "triggers": ["change"], "date": None}
+    plain = await post(
+        api, "/rules", {**plain, "actions": [{"type": "set_title", "template": "x"}]}, auth(owner)
+    )
+    assert plain["date"] is None and plain["dates_since"] is None
+
+    gone = await api.client.delete(f"{PREFIX}/fields/{notice['id']}", headers=auth(admin))
+    assert gone.status_code == 409
+    assert gone.json()["reason"]["code"] == "field_used_by_rules"
+
+
+async def test_the_preview_shows_the_day_a_rule_by_date_reaches_in_each_document(api: Api) -> None:
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    notice = await post(
+        api, "/fields", {"name": "Cancellable by", "data_type": "date"}, auth(admin)
+    )
+    dated = await upload(api, o)
+    await upload(api, o, content=OTHER, filename="Other.png")
+    changed = await api.client.patch(
+        f"{PREFIX}/documents/{dated}", json={"fields": {notice["id"]: "2027-01-20"}}, headers=o
+    )
+    assert changed.status_code == 200, changed.text
+    rule = await post(
+        api,
+        "/rules",
+        {
+            "name": "Notice",
+            "triggers": ["date"],
+            "date": {
+                "base": "field",
+                "field_id": notice["id"],
+                "shift": {"count": -14, "unit": "days"},
+            },
+            "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+            "actions": [{"type": "set_title", "template": "Cancel by {{ trigger.day }}"}],
+        },
+        o,
+    )
+
+    api.clock.set(datetime(2027, 1, 10, 12, 0, tzinfo=UTC))  # after the day it reaches
+
+    response = await api.client.post(
+        f"{PREFIX}/rules/{rule['id']}/apply/preview", json={}, headers=o
+    )
+
+    assert response.status_code == 200, response.text
+    reached = {item["document_id"]: item["reached"] for item in response.json()["items"]}
+    assert reached == {dated: "2027-01-06"}  # the document without the date is left out
+
+
+async def test_the_preview_counts_the_day_a_document_came_in_in_the_zone_of_tz() -> None:
+    """A document that came in just before midnight UTC came in the next day in Berlin."""
+    settings = builders.settings_of()
+    settings._time_zone = "Europe/Berlin"
+    async with api_with(settings=settings) as api:
+        api.clock.set(datetime(2026, 12, 14, 23, 10, tzinfo=UTC))
+        owner = await api.user()
+        o = auth(owner)
+        id = await upload(api, o)
+        rule = await post(
+            api,
+            "/rules",
+            {
+                "name": "Added",
+                "triggers": ["date"],
+                "date": {"base": "added"},
+                "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+                "actions": [{"type": "set_title", "template": "Came in {{ trigger.day }}"}],
+            },
+            o,
+        )
+        response = await api.client.post(
+            f"{PREFIX}/rules/{rule['id']}/apply/preview", json={}, headers=o
+        )
+        assert response.status_code == 200, response.text
+        (item,) = response.json()["items"]
+        assert item["document_id"] == id
+        assert item["reached"] == "2026-12-15"
+
+
+async def test_a_rule_notifies_the_members_of_its_space_by_name(api: Api) -> None:
+    owner, member, stranger = await api.user(), await api.user(), await api.user()
+    space = await post(api, "/spaces", {"name": "Household"}, auth(owner))
+    await api.client.put(
+        f"{PREFIX}/spaces/{space['id']}/members/{member.id}",
+        json={"role": "read"},
+        headers=auth(owner),
+    )
+    notify = {
+        "type": "notify",
+        "recipients": "users",
+        "user_ids": sorted([str(owner.id), str(member.id)]),
+        "title": "Bill from {{ contact | default: 'someone' }}",
+        "text": "Pay it",
+    }
+    body = {
+        "name": "Tell",
+        "space_id": space["id"],
+        "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+        "actions": [notify, {"type": "notify", "title": "New"}],
+    }
+    rule = await post(api, "/rules", body, auth(owner))
+    assert rule["actions"] == [
+        notify,
+        {"type": "notify", "recipients": "editors", "user_ids": [], "title": "New", "text": ""},
+    ]
+
+    body["actions"] = [{**notify, "user_ids": [str(stranger.id)]}]
+    refused = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(owner))
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["reason"]["code"] == "rule_notifies_non_member"
+    body["actions"] = [{**notify, "recipients": "editors"}]
+    mixed = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(owner))
+    assert mixed.status_code == 422 and "exactly with the recipients 'users'" in mixed.text
+    body["actions"] = [{**notify, "user_ids": [str(uuid4()) for _ in range(21)]}]
+    many = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(owner))
+    assert many.status_code == 422, many.text
+
+
+async def test_a_deleted_user_is_no_recipient_of_a_rule(api: Api) -> None:
+    admin, gone = await api.admin(), await api.user()
+    await api.services.users.delete_user(Actor(admin.id), gone.id)
+    body = {
+        "name": "Tell",
+        "scope": "global",
+        "triggers": ["change"],
+        "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+        "actions": [
+            {"type": "notify", "recipients": "users", "user_ids": [str(gone.id)], "title": "t"}
+        ],
+    }
+
+    answer = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(admin))
+
+    assert answer.status_code == 404, answer.text
+
+
+async def test_everyone_who_reads_rules_sees_when_the_rules_by_date_run(api: Api) -> None:
+    user = await api.user()
+
+    answer = await api.client.get(f"{PREFIX}/rules/dates", headers=auth(user))
+
+    assert answer.status_code == 200
+    assert answer.json() == {"time": "07:00", "time_zone": "UTC"}
+    settings = builders.settings_of(rule_date_time=time(6, 30))
+    settings._time_zone = "Europe/Berlin"
+    async with api_with(settings=settings) as other:
+        reader = await other.user()
+        shown = await other.client.get(f"{PREFIX}/rules/dates", headers=auth(reader))
+    assert shown.json() == {"time": "06:30", "time_zone": "Europe/Berlin"}
+
+
+async def test_the_editor_learns_the_document_a_trigger_date_reaches_next() -> None:
+    """Counted in the zone of `TZ`, only in the caller's reach; `null` without one."""
+    settings = builders.settings_of()
+    settings._time_zone = "Europe/Berlin"
+    async with api_with(settings=settings) as api:
+        api.clock.set(datetime(2026, 12, 13, 23, 30, tzinfo=UTC))  # 00:30 on 14 December there
+        admin, owner, other = await api.admin(), await api.user(), await api.user()
+        o = auth(owner)
+        notice = await post(
+            api, "/fields", {"name": "Cancellable by", "data_type": "date"}, auth(admin)
+        )
+        note = await post(api, "/fields", {"name": "Note", "data_type": "text"}, auth(admin))
+        came = await upload(api, o)
+        soon = await upload(api, o, content=OTHER, filename="Soon.png")
+        later = await upload(
+            api, o, content=(SAMPLES / "photo.jpg").read_bytes(), filename="Later.jpg"
+        )
+        for id, day in ((soon, "2026-12-20"), (later, "2027-01-10")):
+            changed = await api.client.patch(
+                f"{PREFIX}/documents/{id}", json={"fields": {notice["id"]: day}}, headers=o
+            )
+            assert changed.status_code == 200, changed.text
+        api.clock.set(datetime(2026, 12, 14, 9, 0, tzinfo=UTC))
+        url = f"{PREFIX}/rules/dates/sample"
+        shift = {"count": -14, "unit": "days"}
+        before = {"base": "field", "field_id": notice["id"], "shift": shift}
+
+        answer = await api.client.post(url, json={"date": before}, headers=o)
+
+        assert answer.status_code == 200, answer.text
+        title = (await api.client.get(f"{PREFIX}/documents/{later}", headers=o)).json()["title"]
+        # "Soon" reached 6 December; "Later" reaches 27 December.
+        assert answer.json() == {
+            "document_id": later,
+            "title": title,
+            "day": "2027-01-10",
+            "reached": "2026-12-27",
+            "passed": False,
+        }
+        week = {"date": {"base": "added", "shift": {"count": 7, "unit": "days"}}}
+        added = (await api.client.post(url, json=week, headers=o)).json()
+        assert (added["document_id"], added["day"], added["reached"]) == (
+            came,
+            "2026-12-14",
+            "2026-12-21",
+        )
+        passed = {"date": {**before, "shift": {"count": -60, "unit": "days"}}}
+        assert (await api.client.post(url, json=passed, headers=o)).json()["passed"] is True
+        theirs = await api.client.post(url, json={"date": before}, headers=auth(other))
+        assert (theirs.status_code, theirs.json()) == (200, None)
+        spaces = (await api.client.get(f"{PREFIX}/spaces", headers=o)).json()
+        mine = next(item["id"] for item in spaces if item["personal_of"])
+        foreign = {"date": before, "space_id": mine}
+        assert (await api.client.post(url, json=foreign, headers=auth(other))).status_code == 404
+        text = {"date": {"base": "field", "field_id": note["id"]}}
+        assert (await api.client.post(url, json=text, headers=o)).status_code == 422
+
+
+async def test_the_preview_names_the_base_of_a_rule_by_date_in_the_language_of_the_settings() -> (
+    None
+):
+    body = {"template": "{{ trigger.date }}", "date": {"base": "document_date"}}
+    for locale, named in (("de", "Dokumentdatum"), ("en_US", "Document date")):
+        async with api_with(settings=builders.settings_of(locale_code=locale)) as api:
+            owner = await api.user()
+            o = auth(owner)
+            id = await upload(api, o)
+            changed = await api.client.patch(
+                f"{PREFIX}/documents/{id}", json={"document_date": "2027-01-20"}, headers=o
+            )
+            assert changed.status_code == 200, changed.text
+
+            answer = await api.client.post(
+                f"{PREFIX}/templates/preview", json={**body, "document_id": id}, headers=o
+            )
+
+            assert answer.status_code == 200, answer.text
+            assert answer.json()["rendered"] == named
+
+
+async def test_the_template_of_a_rule_by_date_is_previewed_with_the_day_it_reaches(
+    api: Api,
+) -> None:
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    notice = await post(
+        api, "/fields", {"name": "Cancellable by", "data_type": "date"}, auth(admin)
+    )
+    dated = await upload(api, o)
+    undated = await upload(api, o, content=OTHER, filename="Other.png")
+    changed = await api.client.patch(
+        f"{PREFIX}/documents/{dated}", json={"fields": {notice["id"]: "2027-01-20"}}, headers=o
+    )
+    assert changed.status_code == 200, changed.text
+    trigger = {"base": "field", "field_id": notice["id"], "shift": {"count": -14, "unit": "days"}}
+    body = {"template": "Cancel by {{ trigger.day | date: '%d.%m.%Y' }}", "date": trigger}
+
+    async def preview(id: str, **extra: Any) -> dict[str, Any]:
+        answer = await api.client.post(
+            f"{PREFIX}/templates/preview", json={**body, "document_id": id, **extra}, headers=o
+        )
+        assert answer.status_code == 200, answer.text
+        shown: dict[str, Any] = answer.json()
+        return shown
+
+    shown = await preview(dated)
+    assert (shown["rendered"], shown["missing"], shown["undated"]) == (
+        "Cancel by 20.01.2027",
+        None,
+        False,
+    )
+    assert shown["values"]["trigger.reached"] == "2027-01-06"
+    lacking = await preview(undated)
+    assert (lacking["missing"], lacking["undated"]) == ("trigger", True)
+    deeper = await preview(dated, template="{{ trigger.day.year }}")
+    assert (deeper["missing"], deeper["undated"]) == ("trigger.day.year", False)
+    without = await preview(dated, date=None)
+    assert (without["error"], without["missing"], without["undated"]) == (
+        "unknown value trigger.day",
+        None,
+        False,
+    )
+    assert without["error_reason"]["code"] == "template_unknown_value"
+
+
+async def test_the_preview_takes_no_trigger_where_saving_a_rule_without_date_refuses_it(
+    api: Api,
+) -> None:
+    owner = await api.user()
+    o = auth(owner)
+    document = await upload(api, o)
+    template = "Due {{ trigger.day }}"
+    rule = {
+        "name": "Due",
+        "triggers": ["change"],
+        "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+        "actions": [{"type": "set_title", "template": template}],
+    }
+
+    saved = await api.client.post(f"{PREFIX}/rules", json=rule, headers=o)
+    shown = await api.client.post(
+        f"{PREFIX}/templates/preview",
+        json={"template": template, "document_id": document},
+        headers=o,
+    )
+
+    assert saved.status_code == 422, saved.text
+    assert shown.status_code == 200, shown.text
+    body = shown.json()
+    assert body["error"] == "unknown value trigger.day", body
+    assert (body["missing"], body["undated"]) == (None, False), body
+
+
+async def test_the_preview_takes_no_unknown_part_of_trigger_that_saving_refuses(
+    api: Api,
+) -> None:
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    notice = await post(
+        api, "/fields", {"name": "Cancellable by", "data_type": "date"}, auth(admin)
+    )
+    dated = await upload(api, o)
+    undated = await upload(api, o, content=OTHER, filename="Other.png")
+    changed = await api.client.patch(
+        f"{PREFIX}/documents/{dated}", json={"fields": {notice["id"]: "2027-01-20"}}, headers=o
+    )
+    assert changed.status_code == 200, changed.text
+    trigger = {"base": "field", "field_id": notice["id"], "shift": {"count": -14, "unit": "days"}}
+    template = "Cancel by {{ trigger.dya }}"
+    rule = {
+        "name": "Notice",
+        "triggers": ["date"],
+        "date": trigger,
+        "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+        "actions": [{"type": "set_title", "template": template}],
+    }
+
+    saved = await api.client.post(f"{PREFIX}/rules", json=rule, headers=o)
+
+    assert saved.status_code == 422, saved.text
+    for id in (dated, undated):
+        shown = await api.client.post(
+            f"{PREFIX}/templates/preview",
+            json={"template": template, "document_id": id, "date": trigger},
+            headers=o,
+        )
+        assert shown.status_code == 200, shown.text
+        body = shown.json()
+        assert body["error"] == "unknown value trigger.dya", body
+        assert (body["missing"], body["undated"]) == (None, False), body

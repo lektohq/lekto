@@ -4,10 +4,10 @@
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
-		TRIGGER_LABELS,
 		actionTemplate,
 		describeAction,
-		describeCondition
+		describeCondition,
+		describeTriggers
 	} from '#lib/rules/describe.ts';
 	import { fromApi, type ConditionNode, type ReadDefinition } from '#lib/rules/model.ts';
 
@@ -30,7 +30,7 @@
 
 <dl class="grid gap-x-6 gap-y-4 sm:grid-cols-[10rem_1fr]">
 	<dt class="text-sm font-medium text-muted-foreground">{m.rule_triggers()}</dt>
-	<dd>{model.triggers.map((trigger) => TRIGGER_LABELS[trigger]()).join(' · ')}</dd>
+	<dd>{describeTriggers(model.triggers, model.date, lookup)}</dd>
 	<dt class="text-sm font-medium text-muted-foreground">{m.rule_conditions()}</dt>
 	<dd>
 		{#if dropped}

@@ -386,10 +386,12 @@ documents = Table(
     Column("new_at", UtcDateTime, nullable=True),
     # Since when and why it lies in the trash (`Document.trash`); all four null while it is in
     # use. `trashed_by` has no key; deleting a user keeps them (`users.deleted_at`).
-    Column("trashed_at", UtcDateTime, nullable=True, index=True),
+    Column("trashed_at", UtcDateTime, nullable=True),
     Column("trashed_by", Uuid, nullable=True),
     Column("trash_reason", Text, nullable=True),
     Column("trash_detail", json_type(), nullable=True),
+    # The reviews rules ask for outside processing (`Document.reviews`); NULL: none.
+    Column("reviews", json_type(), nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("updated_at", UtcDateTime, nullable=False),
     Column("version", Integer, nullable=False),
@@ -442,6 +444,9 @@ document_fields = Table(
     Column("value_date", Date, nullable=True),  # also a period's start
     Column("value_date_end", Date, nullable=True),  # a period's end
     Column("value_boolean", Boolean, nullable=True),
+    # The run of the trigger `date` finds documents by the dates of a field.
+    Index(None, "field_id", "value_date"),
+    Index(None, "field_id", "value_date_end"),
 )
 
 # The facts of a document (`domain.document_facts`): kind and normalised value, where it comes
@@ -507,6 +512,15 @@ document_versions = Table(
     Column("detail", json_type(), nullable=False, server_default="{}"),
     # Its document lies in the trash (`documents.trashed_at`), kept alike.
     Column("trashed", Boolean, nullable=False, server_default=false()),
+)
+# The trash, listed and emptied by when a document went there. Only the documents in the trash:
+# an index over all of them would stand for every search among those in use (`trashed_at IS
+# NULL`), which SQLite then takes instead of the index of what is searched for.
+Index(
+    "ix_documents_trashed_at",
+    documents.c.trashed_at,
+    sqlite_where=documents.c.trashed_at.is_not(None),
+    postgresql_where=documents.c.trashed_at.is_not(None),
 )
 # Every file exists once per installation, also against concurrent uploads, the earlier
 # versions' too; a document in the trash may share its file with one that came in again.
@@ -639,6 +653,8 @@ rules = Table(
     # The same with its code (`Reason.to_json`, a list of one); null before revision 0039.
     Column("disabled_reasons", json_type(), nullable=True),
     Column("deleted_at", UtcDateTime, nullable=True),
+    # Of a rule with the trigger `date`: since when it waits for its dates (`Rule.dates_since`).
+    Column("dates_since", UtcDateTime, nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("updated_at", UtcDateTime, nullable=False),
     Column("version", Integer, nullable=False),
@@ -657,6 +673,8 @@ rule_versions = Table(
     # NULL: an update dropped every condition of the version (`RuleDefinition.conditions`).
     Column("conditions", json_type(), nullable=True),
     Column("actions", json_type(), nullable=False),
+    # The date the trigger `date` waits for (`rules_json.date_trigger_to_json`); NULL without it.
+    Column("date", json_type(), nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("created_by", Uuid, nullable=True),
     # The space the rule belonged to with this version (None: global); no foreign key, the
@@ -681,6 +699,35 @@ title_pattern_rules = Table(
         nullable=False,
         unique=True,
     ),
+)
+
+# The documents a rule with the trigger `date` ran on, by the day the date reached: it runs on
+# each once, for good. `pending`: the document was not done with processing then; a later run
+# takes it. A deleted rule's go (`SqlRuleRepository.update`).
+rule_date_marks = Table(
+    "rule_date_marks",
+    metadata,
+    Column("rule_id", Uuid, ForeignKey("rules.id", ondelete="CASCADE"), primary_key=True),
+    Column(
+        "document_id",
+        Uuid,
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    ),
+    Column("day", Date, primary_key=True),
+    Column("pending", Boolean, nullable=False),
+)
+
+# What `document.date_reached` went out for: one event per document, date and day. `source`:
+# `document_date`, or the id of the field, with `.end` for the end of a period. The daily run
+# forgets those of the days before its own.
+date_event_marks = Table(
+    "date_event_marks",
+    metadata,
+    Column("document_id", Uuid, ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True),
+    Column("source", Text, primary_key=True),
+    Column("day", Date, primary_key=True, index=True),
 )
 
 rule_applications = Table(
@@ -894,6 +941,8 @@ push_preferences = Table(
     Column("kinds", json_type(), nullable=False),
     Column("titles", Boolean, nullable=False),
     Column("pending", json_type(), nullable=False),
+    # What rules notified the person of since their last notification of each rule.
+    Column("notices", json_type(), nullable=False, server_default="[]"),
     Column("version", Integer, nullable=False),
 )
 
@@ -911,6 +960,10 @@ instance = Table(
     # The configuration the worker kept when it last started, without secrets (revision 0092).
     Column("worker_configuration", json_type(), nullable=True),
     Column("worker_configuration_at", UtcDateTime, nullable=True),
+    # The last run of the rules with the trigger `date` (revision 0102): the day it ran for, in
+    # the time zone of `TZ`, and when.
+    Column("rule_date_day", Date, nullable=True),
+    Column("rule_date_at", UtcDateTime, nullable=True),
 )
 
 api_tokens = Table(

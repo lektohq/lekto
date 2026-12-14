@@ -5,7 +5,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 import re
 import subprocess
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import time, timedelta
 from pathlib import Path
 from types import UnionType
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
@@ -71,6 +71,47 @@ def test_defaults() -> None:
     assert settings.meilisearch_url is None
     assert settings.llm_base_url is None
     assert settings.embedding_base_url is None
+
+
+def test_without_tz_lekto_counts_in_utc(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TZ", raising=False)
+    settings = load_settings()
+    assert settings.time_zone is None
+    assert settings.zone.key == "UTC"
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_a_blank_tz_counts_as_unset(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    monkeypatch.setenv("TZ", value)
+    assert load_settings().time_zone is None
+
+
+def test_tz_names_the_time_zone(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TZ", " Europe/Berlin ")
+    settings = load_settings()
+    assert settings.time_zone == "Europe/Berlin"
+    assert settings.zone.key == "Europe/Berlin"
+
+
+@pytest.mark.parametrize("value", ["Europe/Berln", "CET-1CEST", "../etc/passwd"])
+def test_an_unknown_time_zone_stops_the_start(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    message = error_message(monkeypatch, {"TZ": value})
+    assert f"TZ is {value!r}, which is no known time zone" in message
+    assert "Europe/Berlin" in message
+
+
+@pytest.mark.parametrize(("value", "expected"), [("07:00", time(7)), (" 6:45 ", time(6, 45))])
+def test_the_rules_by_date_run_at_a_time_of_day(
+    monkeypatch: pytest.MonkeyPatch, value: str, expected: time
+) -> None:
+    monkeypatch.setenv("LEKTO_RULE_DATE_TIME", value)
+    assert load_settings().rule_date_time == expected
+
+
+@pytest.mark.parametrize("value", ["24:00", "7", "07:60", "07:00:00", "7am"])
+def test_a_time_of_day_takes_hours_and_minutes(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    message = error_message(monkeypatch, {"LEKTO_RULE_DATE_TIME": value})
+    assert "a time of day as HH:MM" in message
 
 
 def test_valid_postgres_and_s3(monkeypatch: pytest.MonkeyPatch) -> None:

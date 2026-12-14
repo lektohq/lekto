@@ -21,8 +21,9 @@ A webhook chooses the events it hears of, or `*` for all, also those that come l
 | `document.node_delegated` | a step waits for the answers to its [tasks](tasks.md) |
 | `document.node_completed` | a step ended |
 | `document.lane_changed` | its lane changed: green, yellow, red, or being processed |
-| `document.review_required` | it waits in the inbox for a person, yellow or red |
-| `document.confirmed` | a person confirmed it in the inbox |
+| `document.review_required` | it waits in the inbox for a person: yellow, red, or green when a rule put it up for review; the green one only for who may edit it, not for who only reads it |
+| `document.confirmed` | a person confirmed it in the inbox; out of a rule's review of a green one only for who may edit it |
+| `document.date_reached` | one of its dates reached its day: the document date, a date field, or the start or end of a period field; once a day at `LEKTO_RULE_DATE_TIME` (07:00), in the time zone of `TZ`, and once per document, date and day. The body says which (`date`: `document_date`, `field.<key>`, `field.<key>.start`, `field.<key>.end`) and `day`: today; the day of the run before, for a date set to it after that run; or, after days the run missed, each of those days the next time it runs |
 | `document.filed` | it was filed; not while it is still being processed |
 | `document.moved` | it lies in another space now |
 | `document.updated` | it changed, also when a relation to another document was set, changed or removed |
@@ -54,7 +55,8 @@ webhook's own headers and the signature. The body is what the webhook's **Body**
 - **Template** (`template`) sends what its template makes: Liquid that has to give JSON, up to
   10,000 characters ([Templates](../reference/templates.md)). It sees what a rule's template
   sees (`title`, `contact`, `document_date`, `field.<key>` …), and `event` (`type`, `id`,
-  `occurred_at`), `document_id`, `lane` and `link`. The filter `json` writes a value as JSON,
+  `occurred_at`; for `document.date_reached` also `date` and `day`), `document_id`, `lane` and
+  `link`. The filter `json` writes a value as JSON,
   `| default: nil` a missing one as `null`. A notification for Home Assistant:
 
   ```liquid

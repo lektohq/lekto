@@ -9,12 +9,23 @@ from enum import StrEnum
 
 from lekto.core.domain.condition_tree import group_from_json as tree_from_json
 from lekto.core.domain.condition_tree import group_to_json as tree_to_json
+from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
+from lekto.core.domain.dates import MAX_SHIFT, End, Shift, Unit
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import IdentifierKind
-from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, WebhookId
+from lekto.core.domain.ids import (
+    ContactId,
+    DocumentTypeId,
+    FieldId,
+    SpaceId,
+    TagId,
+    UserId,
+    WebhookId,
+)
 from lekto.core.domain.json_value import JsonObject, JsonValue, require_object, require_uuid
 from lekto.core.domain.rules import (
     DEFAULT_PRIORITY,
+    DEFAULT_TRIGGERS,
     Action,
     AddTags,
     AskWebhook,
@@ -23,7 +34,9 @@ from lekto.core.domain.rules import (
     ForceReview,
     Group,
     Missing,
+    Notify,
     Operator,
+    Recipients,
     RemoveTags,
     RuleDefinition,
     SendWebhook,
@@ -39,7 +52,8 @@ from lekto.core.domain.rules import (
 
 
 def definition_to_json(definition: RuleDefinition) -> JsonObject:
-    return {
+    """`date` only for a rule with the trigger `date`."""
+    data: JsonObject = {
         "name": definition.name,
         "priority": definition.priority,
         "triggers": _strings(sorted(trigger.value for trigger in definition.triggers)),
@@ -48,6 +62,54 @@ def definition_to_json(definition: RuleDefinition) -> JsonObject:
         else group_to_json(definition.conditions),
         "actions": [action_to_json(action) for action in definition.actions],
     }
+    if definition.date is not None:
+        data["date"] = date_trigger_to_json(definition.date)
+    return data
+
+
+def date_trigger_to_json(trigger: DateTrigger) -> JsonObject:
+    """`{"base", "field_id", "bound", "shift": {"count", "unit"}, "end_of"}`, each but `base`
+    null where it is not given."""
+    return {
+        "base": trigger.base.value,
+        "field_id": None if trigger.field_id is None else str(trigger.field_id),
+        "bound": None if trigger.bound is None else trigger.bound.value,
+        "shift": None
+        if trigger.shift is None
+        else {"count": trigger.shift.count, "unit": trigger.shift.unit.value},
+        "end_of": None if trigger.end_of is None else trigger.end_of.value,
+    }
+
+
+def date_trigger_from_json(data: JsonValue, where: str = "date") -> DateTrigger:
+    """ValidationError, naming the place, if `data` is no trigger `date`."""
+    object_ = require_object(data, where)
+    _only(object_, {"base", "field_id", "bound", "shift", "end_of"}, where)
+    field_id = object_.get("field_id")
+    bound = object_.get("bound")
+    end = object_.get("end_of")
+    shift = object_.get("shift")
+    try:
+        return DateTrigger(
+            base=_enum(DateBase, object_.get("base"), f"{where}.base"),
+            field_id=None if field_id is None else FieldId(require_uuid(field_id, "field_id")),
+            bound=None if bound is None else _enum(Bound, bound, f"{where}.bound"),
+            shift=None if shift is None else _shift(shift, f"{where}.shift"),
+            end_of=None if end is None else _enum(End, end, f"{where}.end_of"),
+        )
+    except ValidationError as error:
+        if str(error).startswith(where):
+            raise
+        raise ValidationError(f"{where}: {error}") from None
+
+
+def _shift(data: JsonValue, where: str) -> Shift:
+    object_ = require_object(data, where)
+    _only(object_, {"count", "unit"}, where)
+    count = object_.get("count")
+    if isinstance(count, bool) or not isinstance(count, int) or abs(count) > MAX_SHIFT:
+        raise ValidationError(f"{where}.count: a whole number from -{MAX_SHIFT} to {MAX_SHIFT}")
+    return Shift(count, _enum(Unit, object_.get("unit"), f"{where}.unit"))
 
 
 def group_to_json(group: Group[Condition]) -> JsonObject:
@@ -89,6 +151,14 @@ def action_to_json(action: Action) -> JsonObject:
             return {"type": action.type, "reason": reason}
         case SendWebhook(webhook_id=webhook):
             return {"type": action.type, "webhook_id": str(webhook)}
+        case Notify():
+            return {
+                "type": action.type,
+                "recipients": action.recipients.value,
+                "user_ids": _strings(sorted(str(user) for user in action.user_ids)),
+                "title": action.title,
+                "text": action.text,
+            }
         case AskWebhook():
             return {
                 "type": action.type,
@@ -107,8 +177,8 @@ def action_to_json(action: Action) -> JsonObject:
 def definition_from_json(data: JsonValue) -> RuleDefinition:
     """ValidationError, naming the place, if `data` is no valid definition."""
     object_ = require_object(data, "rule")
-    _only(object_, {"name", "priority", "triggers", "conditions", "actions"}, "rule")
-    triggers = object_.get("triggers", [trigger.value for trigger in Trigger])
+    _only(object_, {"name", "priority", "triggers", "conditions", "actions", "date"}, "rule")
+    triggers = object_.get("triggers", sorted(trigger.value for trigger in DEFAULT_TRIGGERS))
     if not isinstance(triggers, list):
         raise ValidationError("triggers: expected a list")
     actions = object_.get("actions")
@@ -122,10 +192,12 @@ def definition_from_json(data: JsonValue) -> RuleDefinition:
         raise ValidationError("name: expected text")
     # `null`: an update dropped every condition (`RuleDefinition.conditions`).
     dropped = "conditions" in object_ and object_["conditions"] is None
+    date = object_.get("date")
     return RuleDefinition(
         name=name,
         priority=priority,
         triggers=frozenset(_enum(Trigger, item, "triggers") for item in triggers),
+        date=None if date is None else date_trigger_from_json(date),
         conditions=None if dropped else group_from_json(object_.get("conditions"), "conditions"),
         actions=tuple(
             action_from_json(item, f"actions[{index}]") for index, item in enumerate(actions)
@@ -214,6 +286,23 @@ def action_from_json(data: JsonValue, where: str = "action") -> Action:
             case "send_webhook":
                 _only(object_, {"type", "webhook_id"}, where)
                 return SendWebhook(WebhookId(require_uuid(object_.get("webhook_id"), "webhook_id")))
+            case "notify":
+                _only(object_, {"type", "recipients", "user_ids", "title", "text"}, where)
+                title, text = object_.get("title"), object_.get("text", "")
+                if not isinstance(title, str) or not isinstance(text, str):
+                    raise ValidationError("title, text: expected text")
+                users = object_.get("user_ids", [])
+                if not isinstance(users, list):
+                    raise ValidationError("user_ids: expected a list")
+                recipients = object_.get("recipients", Recipients.EDITORS.value)
+                if recipients not in tuple(Recipients):
+                    raise ValidationError(f"recipients: {recipients!r}")
+                return Notify(
+                    title=title,
+                    text=text,
+                    recipients=Recipients(str(recipients)),
+                    user_ids=frozenset(UserId(require_uuid(item, "user_ids")) for item in users),
+                )
             case "ask_webhook":
                 _only(object_, {"type", "name", "webhook_id", "timeout_seconds", "missing"}, where)
                 name = object_.get("name")

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeApi } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatMoment } from '#lib/i18n.ts';
 import { SECRET_MASK, type Configuration, type ConfigSetting } from '#lib/configuration.ts';
 import ConfigurationTab from './ConfigurationTab.svelte';
 
@@ -11,6 +12,7 @@ const API = {
 	config_file: '/config/lekto.yaml',
 	recorded_at: null
 };
+const DATES = { last_day: null, last_at: null, next_at: null };
 
 function configuration(worker: boolean): Configuration {
 	const level: ConfigSetting = {
@@ -51,7 +53,8 @@ function configuration(worker: boolean): Configuration {
 	return {
 		api: API,
 		worker: worker ? { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' } : null,
-		settings: [role, level, key]
+		settings: [role, level, key],
+		dates: DATES
 	};
 }
 
@@ -92,6 +95,71 @@ describe('ConfigurationTab', () => {
 		expect(screen.queryByText('role')).toBeNull();
 		expect(screen.getByText(m.configuration_defaults_rest_one())).toBeTruthy();
 		expect(screen.queryByText(m.configuration_differs_title())).toBeNull();
+	});
+
+	it('names the time zone and the runs of the rules by date', async () => {
+		const body = configuration(true);
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/configuration': () => ({
+					...body,
+					worker: { ...body.worker!, time_zone: 'Europe/Berlin' },
+					dates: {
+						last_day: '2027-03-17',
+						last_at: '2027-03-17T06:00:00Z',
+						next_at: '2027-03-18T06:00:00Z'
+					}
+				})
+			})
+		);
+		render(ConfigurationTab);
+		expect(
+			await screen.findByText(m.configuration_time_zone_set({ zone: 'Europe/Berlin' }))
+		).toBeTruthy();
+		expect(
+			screen.getByText(
+				m.configuration_dates_runs({
+					next: formatMoment('2027-03-18T06:00:00Z'),
+					last: formatMoment('2027-03-17T06:00:00Z')
+				})
+			)
+		).toBeTruthy();
+	});
+
+	it("marks the API's time zone where it is not the worker's", async () => {
+		const body = configuration(true);
+		const zones = (api: string | null, worker: string | null) =>
+			fakeApi({
+				'GET /api/v1/configuration': () => ({
+					...body,
+					api: { ...body.api, time_zone: api },
+					worker: { ...body.worker!, time_zone: worker }
+				})
+			});
+		const differs = m.configuration_time_zone_api({
+			zone: m.configuration_time_zone_set({ zone: 'Europe/Berlin' })
+		});
+		vi.stubGlobal('fetch', zones('Europe/Berlin', null));
+		const { unmount } = render(ConfigurationTab);
+		// The worker's zone, which the rules by date run in, and the API's in yellow.
+		expect(await screen.findByText(m.configuration_time_zone_unset())).toBeTruthy();
+		expect(screen.getByText(differs).className).toContain('text-lane-yellow-foreground');
+		unmount();
+
+		vi.stubGlobal('fetch', zones('Europe/Berlin', 'Europe/Berlin'));
+		render(ConfigurationTab);
+		expect(
+			await screen.findByText(m.configuration_time_zone_set({ zone: 'Europe/Berlin' }))
+		).toBeTruthy();
+		expect(screen.queryByText(differs)).toBeNull();
+	});
+
+	it('says when TZ is not set and no run is queued yet', async () => {
+		serve(false);
+		render(ConfigurationTab);
+		expect(await screen.findByText(m.configuration_time_zone_unset())).toBeTruthy();
+		expect(screen.getByText(m.configuration_dates_none())).toBeTruthy();
 	});
 
 	it('breaks a long path of the configuration file in the heading of its group', async () => {
@@ -213,7 +281,8 @@ function serveSecret(workerFile: string | null) {
 	const body: Configuration = {
 		api: API,
 		worker: { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' },
-		settings: [key]
+		settings: [key],
+		dates: DATES
 	};
 	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
 }
@@ -328,7 +397,8 @@ function serveMixed() {
 	const body: Configuration = {
 		api: API,
 		worker: { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' },
-		settings
+		settings,
+		dates: DATES
 	};
 	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
 }
@@ -457,7 +527,8 @@ function serveSplit(worker: boolean) {
 	const body: Configuration = {
 		api: { ...API, config_file: null },
 		worker: worker ? { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' } : null,
-		settings
+		settings,
+		dates: DATES
 	};
 	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
 }
@@ -537,7 +608,7 @@ describe('ConfigurationTab, the source of a value', () => {
 				worker: null
 			}
 		];
-		const body: Configuration = { api: API, worker: null, settings };
+		const body: Configuration = { api: API, worker: null, settings, dates: DATES };
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
 		render(ConfigurationTab);
 		await fireEvent.click(await screen.findByRole('button', { name: m.configuration_show_all() }));

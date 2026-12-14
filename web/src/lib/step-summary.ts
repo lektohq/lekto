@@ -305,8 +305,9 @@ function related(output: Json): string {
 	});
 }
 
-/** The spaces the document went through or the one whose rules ran when it arrived, and how
- * many of the rules looked at took effect; what stopped them instead, if anything did. */
+/** The spaces the document went through, the one whose rules ran when it arrived or that a
+ * date was reached, and how many of the rules looked at took effect; what stopped them instead,
+ * if anything did. */
 function ruled(entry: LogEntry, lookup: Lookup | null): string {
 	const output = object(entry.output);
 	const input = object(entry.input);
@@ -318,7 +319,9 @@ function ruled(entry: LogEntry, lookup: Lookup | null): string {
 			? chain.map((id) => named(id, lookup)).join(' → ')
 			: input.trigger === 'ingest' && typeof input.space_id === 'string'
 				? m.summary_rules_arrived({ space: named(input.space_id, lookup) })
-				: null;
+				: input.trigger === 'date'
+					? m.summary_rules_date()
+					: null;
 	const looked = list(input.rules).length;
 	const matched = list(output.rules).length;
 	const took =

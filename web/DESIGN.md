@@ -318,7 +318,9 @@ divider.
   "Am Dokument zeigen" and "Abgeschlossen" in the tag dialog, "Alle
   Ereignisse" and "Anfragen signieren" of a webhook. `design-system.test.ts` allows a described
   switch only in it, and keeps its line short.
-- **Errors:** `Field.Error` under the field, tied to it with `aria-describedby`.
+- **Errors:** `Field.Error` under the field, tied to it with `aria-describedby`. A field in error stays
+  red while it has the focus (`aria-invalid:border-destructive`; the template editor says the same
+  with `focus-within:`).
 - **`Select`**: a short, fixed list. On desktop a list in the style of the other pickers, on the
   phone the system's native picker. Options of one `group` follow each other under its heading
   (`optgroup` on the phone): the kinds of facts by their labels, a person's alone below
@@ -549,7 +551,8 @@ Two components that **look different on purpose**:
 - **`TabBar`**: the tabs of a page (inbox lanes, document, master data, system, settings). Links that change
   the URL. **Underline tabs:** text in `muted-foreground`, the current tab in `foreground` with a
   2 px `brand` underline. A bottom border runs across the bar. It scrolls sideways on the phone
-  with a fade at the cut edge. Counts and dots sit beside the label; a dot is `AlertDot` (8 px,
+  with a fade at the cut edge, the current tab in view (again when the fonts have loaded and
+  widened the row; only the bar scrolls). Counts and dots sit beside the label; a dot is `AlertDot` (8 px,
   red or yellow), always with its words for a screen reader.
 - **`Segmented`**: a choice of how to show something (pages, grid/list/stream, text/pages,
   form/facts, the period of the automation, which decisions the system page counts ("Entschieden"),
@@ -557,7 +560,8 @@ Two components that **look different on purpose**:
   parts of a long dialog under its title: a contact's, an account's), which
   part of a list shows (the open identifiers by source, the identifiers at contacts by source, the tags by kind, the jobs by state, the
   deliveries by outcome; with counts), and in a form a choice among two or
-  three short options that changes what follows (a webhook's trigger and body). A grey bar with
+  three short options that changes what follows (a webhook's trigger and body; the date of a
+  rule: on the day, before or after, its unit, the end of which period). A grey bar with
   the choice on a light pill that slides over (`motion-safe`, not on first show). Sizes: `md`
   40 px, `sm` 32 px; 44 px on the phone. With icons only (`names="hidden"`) every option has a label for its tooltip.
   Where it is wider than the room (a phone, five options with counts), it scrolls sideways as the
@@ -871,6 +875,8 @@ list pages the same way (see [Lists](#lists)).
   safe areas free. A template field's adds two cards after the fields: "Serie" (the document
   before in the series) and "Bezüge" (per type documents refer to, or that the reference has,
   the related document and the list of them), each with its `SectionTitle` `tip`.
+  A rule by date shows in the previews under its templates and as the editor's first reference
+  the document its date row names (the picker changes it in the editor); without one, the newest.
 - A dialog title names its object: "„Stromrechnung Oktober“ löschen", never a bare "Löschen".
 
 ### Beam
@@ -1365,7 +1371,10 @@ each document once.
   under "Felder prüfen" each field with its name): on a desktop at the end of the row
   (`text-sm`, muted), the `LaneBadge` beside it at the outer right; on a phone as a line under
   the tags, without a `LaneBadge`. Where the list stands without
-  titles (a tab of one group), the phone keeps the badge.
+  titles (a tab of one group), the phone keeps the badge. A green document a rule put up for
+  review outside processing stands under "Von einer Regel zur Prüfung vorgelegt" with its green
+  `LaneBadge` and the rule's reason; its form shows the reasons in an `Alert`,
+  each with the rule, its version and since when, and "Bestätigen" there confirms it as it is.
 - **Nothing is decided in the list:** no candidates to pick, no confirming many at once; the
   row opens the document. "Als gesehen markieren" stays.
 
@@ -2219,7 +2228,12 @@ has the user, and a `name` the API sends for a user follows the same rule (`User
 choice among users adds the username where it differs (`userChoice`: "Jane Doe (erika)"). A
 deleted user keeps their name where the history names them, with "(gelöscht)" after it
 (`userLabel`, `userChoice`). A choice offers the active users only; a deactivated or deleted
-user stands there only as the choice made before.
+user stands there only as the choice made before, with "(deaktiviert)" or "(gelöscht)" after the
+name (`userChoice`). A save the API refuses for a person chosen says so on the row: "deactivated"
+where the master data know them so, else "deleted or no longer visible".
+A text that says who sees a document ("visible to", newly visible, the dry run) and the chips
+under "Sichtbar für" of the filing name active members only; the list of a space's members stays
+whole.
 
 A decision a person made through an API token (a script, an assistant over MCP) names the token
 after them, as it was named then: "John über Token „Claude“", "Bestätigt von Dir über Token

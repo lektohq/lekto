@@ -53,6 +53,7 @@ from tests import builders
 from tests.builders import DEFAULT_SETTINGS
 from tests.contracts.classifier import ClassifierContract
 from tests.contracts.clock import ClockContract
+from tests.contracts.date_events import DateEventMarkRepositoryContract
 from tests.contracts.event_bus import EventBusContract, EventBusFactory
 from tests.contracts.identity import (
     Consent,
@@ -160,6 +161,10 @@ class TestMemoryServices(ServicesOverPersistence):
 
 
 class TestMemoryRuleRepositories(RuleRepositoriesContract):
+    pass
+
+
+class TestMemoryDateEventMarkRepository(DateEventMarkRepositoryContract):
     pass
 
 
