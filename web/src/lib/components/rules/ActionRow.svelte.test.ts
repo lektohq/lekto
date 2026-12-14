@@ -322,6 +322,57 @@ describe('notifying', () => {
 		expect(picker.textContent).not.toContain(m.rule_unknown());
 	});
 
+	it('chooses several persons, and types the text of the notification', async () => {
+		serve();
+		const action = $state(newAction('notify'));
+		render(ActionRow, { action, lookup: house, targets, spaceId: 'house', onremove: vi.fn() });
+		const user = userEvent.setup();
+		await user.click(screen.getByRole('button', { name: m.rule_notify_users() }));
+		await user.click(screen.getByRole('checkbox', { name: 'Erika' }));
+		await user.click(screen.getByRole('checkbox', { name: 'Berta' }));
+		await user.click(screen.getByRole('checkbox', { name: 'Max' }));
+		expect(action).toMatchObject({ user_ids: ['erika', 'berta', 'max'] });
+		await user.type(await screen.findByLabelText(m.rule_notify_text()), 'Soon');
+		expect(action).toMatchObject({ text: 'Soon' });
+	});
+
+	describe('marking what is wrong', () => {
+		const wrong = async (changes: Partial<ActionNode>) => {
+			serve();
+			const action = $state({ ...newAction('notify'), ...changes } as ActionNode);
+			render(ActionRow, {
+				action,
+				lookup: house,
+				targets,
+				spaceId: 'house',
+				error: 'wrong',
+				onremove: vi.fn()
+			});
+			return {
+				title: (await screen.findByLabelText(m.rule_notify_title())).getAttribute('aria-invalid'),
+				persons: screen
+					.queryByRole('group', { name: m.rule_notify_users() })
+					?.className.includes('border-destructive')
+			};
+		};
+
+		it('marks the title when the editors are chosen', async () => {
+			expect((await wrong({ recipients: 'editors' })).title).toBe('true');
+		});
+
+		it('marks the title when persons are chosen', async () => {
+			expect((await wrong({ recipients: 'users', user_ids: ['erika'] } as never)).title).toBe(
+				'true'
+			);
+		});
+
+		it('marks the list, not the title, when no person is chosen', async () => {
+			const marked = await wrong({ recipients: 'users', user_ids: [] } as never);
+			expect(marked.persons).toBe(true);
+			expect(marked.title).not.toBe('true');
+		});
+	});
+
 	it('offers anyone active for a global rule', async () => {
 		serve();
 		row(newAction('notify'), { lookup: house });
