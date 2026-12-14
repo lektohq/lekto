@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { newAction, newCondition, newModel } from '#lib/rules/model.ts';
 import RuleBuilder from './RuleBuilder.svelte';
+import { fakeApi } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 
 const lookup = lookupOf({
@@ -153,5 +154,54 @@ describe('a period in an action', () => {
 		await fireEvent.submit(save.form as HTMLFormElement);
 		expect(onsubmit).toHaveBeenCalledOnce();
 		expect(model.actions[0]).toMatchObject({ value: { start: '2026-11-01', end: '2026-11-30' } });
+	});
+});
+
+describe('the trigger date in the builder', () => {
+	const dated = lookupOf({
+		fields: [fieldOf({ id: 'due', name: 'Kündbar bis', key: 'kuendbar_bis', data_type: 'date' })]
+	});
+
+	function datedBuilder(date: Partial<ReturnType<typeof newModel>['date']>, error: string) {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
+				'GET /api/v1/documents': () => ({ items: [], next_cursor: null })
+			})
+		);
+		const model = $state(newModel());
+		model.name = 'Regel';
+		model.triggers = ['date'];
+		Object.assign(model.date, { base: 'field', fieldId: 'due' }, date);
+		render(RuleBuilder, {
+			model,
+			lookup: dated,
+			targets: [],
+			errors: { date: error },
+			general: null,
+			busy: false,
+			cancelHref: '/rules',
+			onsubmit: vi.fn()
+		});
+	}
+
+	it('hands the error to the date trigger, at the number when the shift is wrong', () => {
+		datedBuilder({ count: 0 }, 'wrong shift');
+		expect(screen.getByText('wrong shift')).toBeTruthy();
+		expect(screen.getByLabelText(m.rule_date_count()).getAttribute('aria-invalid')).toBe('true');
+		expect(
+			screen.getByRole('combobox', { name: m.rule_date_base() }).getAttribute('aria-invalid')
+		).not.toBe('true');
+	});
+
+	it('marks the date chosen when that is wrong', () => {
+		datedBuilder({ fieldId: null }, 'choose a date');
+		expect(
+			screen.getByRole('combobox', { name: m.rule_date_base() }).getAttribute('aria-invalid')
+		).toBe('true');
+		expect(screen.getByLabelText(m.rule_date_count()).getAttribute('aria-invalid')).not.toBe(
+			'true'
+		);
 	});
 });

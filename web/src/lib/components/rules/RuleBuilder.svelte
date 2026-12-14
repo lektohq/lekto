@@ -21,6 +21,7 @@
 		asksBefore,
 		canAddCondition,
 		canAddGroup,
+		checkDate,
 		move,
 		newAction,
 		newCondition,
@@ -127,7 +128,13 @@
 				{TRIGGER_LABELS[trigger]()}
 			</Choice>
 			{#if trigger === 'date' && model.triggers.includes('date')}
-				<DateTrigger date={model.date} {lookup} spaceId={spaceOfPlace} error={errors.date} />
+				<DateTrigger
+					date={model.date}
+					{lookup}
+					spaceId={spaceOfPlace}
+					error={errors.date}
+					fault={checkDate(model.date, lookup.fields)?.code === 'shift' ? 'shift' : 'field'}
+				/>
 			{/if}
 		{/each}
 		{#if asks}<p class="text-sm text-muted-foreground">{m.rule_triggers_ask_hint()}</p>{/if}

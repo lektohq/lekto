@@ -35,12 +35,15 @@
 		date,
 		lookup,
 		spaceId = null,
-		error
+		error,
+		fault = 'field'
 	}: {
 		date: DateNode;
 		lookup: Lookup;
 		spaceId?: string | null;
 		error?: string;
+		/** What the error is about: the date chosen (`field`) or the shift (`shift`). */
+		fault?: 'field' | 'shift';
 	} = $props();
 
 	const NONE = 'none';
@@ -129,7 +132,7 @@
 		<Field.Label for="rule-date-base">{m.rule_date_base()}</Field.Label>
 		<Select
 			id="rule-date-base"
-			aria-invalid={(Boolean(error) && date.base === 'field') || undefined}
+			aria-invalid={(Boolean(error) && fault === 'field') || undefined}
 			aria-describedby={error ? 'rule-date-error' : undefined}
 			value={baseValue}
 			options={bases}
@@ -150,7 +153,7 @@
 					min={MIN_SHIFT}
 					max={MAX_SHIFT}
 					aria-label={m.rule_date_count()}
-					aria-invalid={(Boolean(error) && date.base !== 'field') || undefined}
+					aria-invalid={(Boolean(error) && fault === 'shift') || undefined}
 					aria-describedby={error ? 'rule-date-error' : undefined}
 					value={String(date.count)}
 					oninput={(event) => (date.count = Number(event.currentTarget.value))}

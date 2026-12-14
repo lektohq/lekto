@@ -108,3 +108,31 @@ describe('the trigger date in the rule builder', () => {
 		expect(date).toMatchObject({ direction: 'on', count: 14 });
 	});
 });
+
+describe('the error of the trigger date', () => {
+	const marked = (name: string, role: 'combobox' | 'spinbutton') =>
+		screen.getByRole(role, { name }).getAttribute('aria-invalid');
+
+	it('marks the number when the shift is wrong, even with a field as the base', () => {
+		serve();
+		const date = { ...newDate(), base: 'field' as const, fieldId: 'due', count: 0 };
+		render(DateTrigger, { date, lookup, error: 'wrong', fault: 'shift' });
+		expect(marked(m.rule_date_count(), 'spinbutton')).toBe('true');
+		expect(marked(m.rule_date_base(), 'combobox')).not.toBe('true');
+	});
+
+	it('marks the date chosen when it is the date that is wrong', () => {
+		serve();
+		const date = { ...newDate(), base: 'field' as const, fieldId: 'note' };
+		render(DateTrigger, { date, lookup, error: 'wrong', fault: 'field' });
+		expect(marked(m.rule_date_base(), 'combobox')).toBe('true');
+		expect(marked(m.rule_date_count(), 'spinbutton')).not.toBe('true');
+	});
+
+	it('marks nothing without an error', () => {
+		serve();
+		render(DateTrigger, { date: newDate(), lookup, fault: 'shift' });
+		expect(marked(m.rule_date_count(), 'spinbutton')).not.toBe('true');
+		expect(marked(m.rule_date_base(), 'combobox')).not.toBe('true');
+	});
+});
