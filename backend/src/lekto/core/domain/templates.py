@@ -155,6 +155,11 @@ def template_values(
     return {name: value for name in NAMES if (value := getattr(given, name)) is not None}
 
 
+EDITORS_ONLY = ("resubmission", "resubmission_note")
+"""The values only the document's editors see: a webhook of someone who only reads it lacks
+them."""
+
+
 _ORIGINS = (FactOrigin.PERSON, FactOrigin.MODEL, FactOrigin.PATTERN, FactOrigin.CODE)
 
 

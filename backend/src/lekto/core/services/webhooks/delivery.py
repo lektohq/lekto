@@ -602,7 +602,10 @@ class WebhookDeliveryService:
         assert webhook.body_template is not None
         values = event_values(event_id, event_type, occurred_at, details)
         if document is not None:
-            values |= await webhook_values(uow, document, self._links, codes)
+            owner = await uow.users.find(webhook.owner_id)
+            space = await uow.spaces.get(document.space_id)
+            editor = owner is not None and edits_in_reach(owner, document, space)
+            values |= await webhook_values(uow, document, self._links, codes, editor=editor)
         elif document_id is not None:
             values["document_id"] = str(document_id)
         if rule is not None:

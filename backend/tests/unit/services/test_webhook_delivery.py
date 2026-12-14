@@ -40,6 +40,7 @@ from lekto.core.domain.locations import Box
 from lekto.core.domain.master_data import Contact, DocumentType
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.reasons import ReasonCode, because, written
+from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import AskWebhook, Trigger
 from lekto.core.domain.spaces import Space, SpaceRole
@@ -722,6 +723,40 @@ async def test_a_template_body_is_what_the_template_makes(world: World) -> None:
         "topic": None,
         "open": f"https://lekto.example.org/ui/documents/{document.id}",
     }
+
+
+async def test_a_template_body_shows_the_resubmission_only_to_an_editor(world: World) -> None:
+    owner, reader = await world.user(), await world.user()
+    document = await described(world, owner)
+    shared = builders.space(owner, "shared")
+    shared.set_member(reader.id, SpaceRole.READ)
+    async with world.uow() as uow:
+        await uow.spaces.add(shared)
+        stored = await uow.documents.get(document.id)
+        stored.space_id = shared.id
+        stored.resubmit(Resubmission(day=NOW.date(), note="Frist", at=NOW, by=owner.id), NOW)
+        await uow.documents.update(stored)
+        await uow.commit()
+    template = (
+        '{"day": {{ resubmission | default: nil | json }}, '
+        '"note": {{ resubmission_note | default: nil | json }}}'
+    )
+    for user in (owner, reader):
+        await world.webhooks.create(
+            Actor(user.id),
+            name="HA",
+            url=URL,
+            event_types=["*"],
+            signed=False,
+            body=BodyFormat.TEMPLATE,
+            body_template=template,
+        )
+    service = world.webhook_delivery()
+    await queue(world, document, service)
+    while await service.run_next_job():
+        pass
+    bodies = sorted(json.loads(request.body)["note"] or "" for request in world.sender.requests)
+    assert bodies == ["", "Frist"]
 
 
 async def test_a_template_body_writes_the_codes_on_the_pages(world: World) -> None:
