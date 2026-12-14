@@ -220,6 +220,37 @@ describe('filing', () => {
 		);
 	});
 
+	it('names no deactivated member as seeing the document, now or later', () => {
+		const sleeping = [
+			{ user_id: JOHN, role: 'edit', username: 'john', active: true },
+			{ user_id: 'u-jane', role: 'edit', username: 'jane', display_name: 'Jane Doe', active: true },
+			{ user_id: 'u-carol', role: 'edit', username: 'carol', display_name: 'Carol', active: false },
+			{ user_id: 'u-dave', role: 'read', username: 'dave', display_name: 'Dave', active: false }
+		] as unknown as Member[];
+		expect(visibleText(sleeping, john, false)).toBe(m.visible_to({ names: 'Jane Doe' }));
+		expect(visibleText(sleeping, john, true)).toBe(m.visible_to({ names: 'Jane Doe' }));
+		expect(readersLaterText(sleeping, john, false)).toBeNull();
+		// Nobody active else: visible to you only.
+		expect(visibleText(sleeping.slice(2), john, true)).toBe(m.visible_to_you());
+	});
+
+	it('names no deactivated member as newly or no longer seeing it in a move', () => {
+		const gone = { ...lookup.spaces[1].members[1], active: false };
+		const sleeping = lookupOf({
+			spaces: [
+				{
+					...lookup.spaces[0],
+					members: [lookup.spaces[0].members[0], { ...gone, user_id: 'u-old' }]
+				},
+				{ ...lookup.spaces[1], members: [lookup.spaces[1].members[0], gone] }
+			],
+			users: lookup.users
+		});
+		expect(confirmHint(HOME, MINE, sleeping, john)?.text).toBe(
+			m.filing_hint_move({ space: 'Haushalt' })
+		);
+	});
+
 	it('says who sees the document now and who once it is green', () => {
 		const home = lookup.spaces[1].members;
 		expect(visibleText(home, john, true)).toBe(m.visible_to({ names: 'Jane Doe' }));

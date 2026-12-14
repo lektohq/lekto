@@ -26,6 +26,9 @@ in that space alone. A document has no owner: **Uploaded by** only tells who bro
 
 Readers keep no rules: through a rule they would change what they may not change by hand.
 
+A deactivated member keeps their place in the list of members but sees nothing, and the texts that
+name who sees a document leave them out.
+
 ## Lanes
 
 Every document stands in a lane:

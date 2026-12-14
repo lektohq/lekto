@@ -68,12 +68,19 @@
 			.map((key): DetailRow => [fieldLabel(key, lookup), fieldChange, key])
 	);
 
-	// Who sees it before (the members of its space now) and after.
+	// Who sees it before (the members of its space now) and after: the active ones; a deactivated
+	// member sees nothing (the preview's members carry no `active`, the master data know it).
 	const visibility = $derived(preview.visibility);
+	const seeing = <T extends { user_id: string; active?: boolean }>(members: readonly T[]) =>
+		members.filter(
+			(member) =>
+				member.active !== false &&
+				lookup?.users.find((user) => user.id === member.user_id)?.active !== false
+		);
 	const membersBefore = $derived(
-		lookup?.spaces.find((space) => space.id === before.space_id)?.members ?? []
+		seeing(lookup?.spaces.find((space) => space.id === before.space_id)?.members ?? [])
 	);
-	const membersAfter = $derived(visibility?.members ?? []);
+	const membersAfter = $derived(seeing(visibility?.members ?? []));
 	const key = (member: Member) => `${member.user_id}:${member.role}`;
 	const same = $derived(
 		visibility !== null &&
