@@ -8,7 +8,7 @@ import { toast } from 'svelte-sonner';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { problemText } from '#lib/rules/describe.ts';
-import { saveErrors, type SaveErrors } from '#lib/rules/errors.ts';
+import { saveErrors, type DateFault, type SaveErrors } from '#lib/rules/errors.ts';
 import { validate, type RuleModel } from '#lib/rules/model.ts';
 
 export class RuleForm {
@@ -16,6 +16,8 @@ export class RuleForm {
 	errors = $state<Record<string, string>>({});
 	/** What belongs to no block. */
 	general = $state<string | null>(null);
+	/** What the problem at `date` is about, as it arose (not as the date is now). */
+	dateFault = $state<DateFault>('field');
 	/** While a save is on its way. */
 	busy = $state(false);
 
@@ -28,10 +30,10 @@ export class RuleForm {
 
 	/** Whether `model` holds; else its problems are shown. */
 	check(model: RuleModel, fields: readonly FieldDefinition[]): boolean {
+		const found = validate(model, fields);
+		this.dateFault = found.date?.code === 'shift' ? 'shift' : 'field';
 		return this.show(
-			Object.fromEntries(
-				Object.entries(validate(model, fields)).map(([key, entry]) => [key, problemText(entry)])
-			)
+			Object.fromEntries(Object.entries(found).map(([key, entry]) => [key, problemText(entry)]))
 		);
 	}
 
@@ -52,8 +54,9 @@ export class RuleForm {
 			toast.success(m.rule_saved());
 			return saved;
 		} catch (error) {
-			const { byKey, general } = placed(error);
+			const { byKey, general, dateFault } = placed(error);
 			this.errors = byKey;
+			this.dateFault = dateFault ?? 'field';
 			this.general = general ?? (Object.keys(byKey).length > 0 ? m.rule_form_invalid() : null);
 			return null;
 		} finally {

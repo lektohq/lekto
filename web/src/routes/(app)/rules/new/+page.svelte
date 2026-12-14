@@ -76,6 +76,7 @@
 			{lookup}
 			{targets}
 			errors={form.errors}
+			dateFault={form.dateFault}
 			general={form.general}
 			busy={form.busy}
 			cancelHref="{BASE}/rules"

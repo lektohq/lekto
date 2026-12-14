@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { RuleForm } from '#lib/rules/form.svelte.ts';
 import { newAction, newCondition, newModel } from '#lib/rules/model.ts';
 import RuleBuilder from './RuleBuilder.svelte';
 import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
@@ -162,7 +163,11 @@ describe('the trigger date in the builder', () => {
 		fields: [fieldOf({ id: 'due', name: 'Kündbar bis', key: 'kuendbar_bis', data_type: 'date' })]
 	});
 
-	function datedBuilder(date: Partial<ReturnType<typeof newModel>['date']>, error: string) {
+	function datedBuilder(
+		date: Partial<ReturnType<typeof newModel>['date']>,
+		error: string,
+		dateFault: 'field' | 'shift' = 'field'
+	) {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
@@ -178,6 +183,7 @@ describe('the trigger date in the builder', () => {
 			lookup: dated,
 			targets: [],
 			errors: { date: error },
+			dateFault,
 			general: null,
 			busy: false,
 			cancelHref: '/rules',
@@ -186,12 +192,62 @@ describe('the trigger date in the builder', () => {
 	}
 
 	it('hands the error to the date trigger, at the number when the shift is wrong', () => {
-		datedBuilder({ count: 0 }, 'wrong shift');
+		datedBuilder({ count: 0 }, 'wrong shift', 'shift');
 		expect(screen.getByText('wrong shift')).toBeTruthy();
 		expect(screen.getByLabelText(m.rule_date_count()).getAttribute('aria-invalid')).toBe('true');
 		expect(
 			screen.getByRole('combobox', { name: m.rule_date_base() }).getAttribute('aria-invalid')
 		).not.toBe('true');
+	});
+
+	/** The builder as a page holds it: the form is checked, its problems stand until the next
+	 * save. */
+	function checked() {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/rules/dates': () => ({ time: '07:00', time_zone: 'UTC' }),
+				'POST /api/v1/rules/dates/sample': () => null
+			})
+		);
+		const model = $state(newModel());
+		model.name = 'Regel';
+		model.triggers = ['date'];
+		model.actions = [newAction('remove_tags')];
+		Object.assign(model.date, { base: 'field', fieldId: 'due', count: 0 });
+		const form = new RuleForm();
+		form.check(model, dated.fields);
+		expect(form.errors.date).toBeTruthy();
+		render(RuleBuilder, {
+			model,
+			lookup: dated,
+			targets: [],
+			errors: form.errors,
+			dateFault: form.dateFault,
+			general: form.general,
+			busy: false,
+			cancelHref: '/rules',
+			onsubmit: vi.fn()
+		});
+	}
+	const base = () => screen.getByRole('combobox', { name: m.rule_date_base() });
+
+	it('keeps the mark at the shift once the shift is corrected', async () => {
+		checked();
+		const count = screen.getByLabelText(m.rule_date_count());
+		expect(count.getAttribute('aria-invalid')).toBe('true');
+		expect(base().getAttribute('aria-invalid')).not.toBe('true');
+		const user = userEvent.setup();
+		await user.clear(count);
+		await user.type(count, '14');
+		expect(base().getAttribute('aria-invalid')).not.toBe('true');
+		expect(count.getAttribute('aria-invalid')).toBe('true');
+	});
+
+	it('keeps the mark at the shift once "On the day" is chosen', async () => {
+		checked();
+		await userEvent.setup().click(screen.getByRole('button', { name: m.rule_date_on_day() }));
+		expect(base().getAttribute('aria-invalid')).not.toBe('true');
 	});
 
 	it('marks the date chosen when that is wrong', () => {

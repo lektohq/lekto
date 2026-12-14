@@ -21,7 +21,6 @@
 		asksBefore,
 		canAddCondition,
 		canAddGroup,
-		checkDate,
 		move,
 		newAction,
 		newCondition,
@@ -44,6 +43,7 @@
 		lookup,
 		targets,
 		errors,
+		dateFault = 'field',
 		general,
 		busy,
 		cancelHref,
@@ -62,6 +62,8 @@
 		/** Where the rule may file documents (spaces, hand-overs). */
 		targets: readonly { value: string; label: string }[];
 		errors: Record<string, string>;
+		/** What the error at `date` is about, as it arose (`RuleForm.dateFault`). */
+		dateFault?: 'field' | 'shift';
 		general: string | null;
 		busy: boolean;
 		cancelHref: string;
@@ -133,7 +135,7 @@
 					{lookup}
 					spaceId={spaceOfPlace}
 					error={errors.date}
-					fault={checkDate(model.date, lookup.fields)?.code === 'shift' ? 'shift' : 'field'}
+					fault={dateFault}
 				/>
 			{/if}
 		{/each}

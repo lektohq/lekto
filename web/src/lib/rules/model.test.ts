@@ -559,13 +559,39 @@ describe('errors of saving', () => {
 		const wrong = failed(422, "date: field 'Notiz' (text) holds no date");
 		expect(saveErrors(wrong, dated)).toEqual({
 			byKey: { date: "field 'Notiz' (text) holds no date" },
-			general: null
+			general: null,
+			dateFault: 'field'
 		});
 		const gone = failed(404, `field ${ID(105)} not found`, {
 			code: 'not_found',
 			params: { kind: 'field', id: ID(105) }
 		});
 		expect(saveErrors(gone, dated).byKey).toEqual({ date: m.rule_error_missing() });
+		expect(saveErrors(gone, dated).dateFault).toBe('field');
+	});
+
+	it('says whether the error of the trigger date is about the shift or the date chosen', () => {
+		const dated = newModel();
+		dated.triggers = ['date'];
+		dated.date = { ...newDate(), base: 'field', fieldId: ID(105) };
+		const fault = (detail: string) => saveErrors(failed(422, detail), dated).dateFault;
+		expect(fault('date.shift.count: Input should be less than or equal to 100000')).toBe('shift');
+		expect(fault('date.shift: Field required')).toBe('shift');
+		expect(fault('date.field_id: Field required')).toBe('field');
+		expect(fault('date: base field needs a field')).toBe('field');
+		// The first error at the date is the one shown.
+		expect(fault('date.field_id: Field required; date.shift.count: Input should be valid')).toBe(
+			'field'
+		);
+		expect(fault('name: too long; date.shift.count: Input should be valid')).toBe('shift');
+		// A place the reason names.
+		const placed = failed(422, 'unknown value x', {
+			code: 'template_unknown_value',
+			params: { at: 'date.shift.count' }
+		});
+		expect(saveErrors(placed, dated).dateFault).toBe('shift');
+		// Nothing at the date: nothing to say.
+		expect(saveErrors(failed(422, 'name: too long'), dated).dateFault).toBeUndefined();
 	});
 
 	it('puts messages next to their block', () => {

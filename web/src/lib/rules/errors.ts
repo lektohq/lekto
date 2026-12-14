@@ -19,7 +19,11 @@ export interface SaveErrors {
 	byKey: Record<string, string>;
 	/** What belongs to no block. */
 	general: string | null;
+	/** What the error at `date` is about: the date chosen (`field`) or the shift (`shift`). */
+	dateFault?: DateFault;
 }
+
+export type DateFault = 'field' | 'shift';
 
 /**
  * What the editor of a kind of rule (a document's, a mail's) tells the errors of a save about
@@ -79,7 +83,8 @@ function rulePlaces(model: RuleModel): Places {
 }
 
 export function saveErrors(error: unknown, model: RuleModel): SaveErrors {
-	return saveErrorsAt(error, rulePlaces(model), (result) => {
+	const places = rulePlaces(model);
+	const result = saveErrorsAt(error, places, (result) => {
 		const detail = error instanceof ApiError ? (error.problem?.detail ?? '') : '';
 		if (error instanceof ApiError && error.status === 404) {
 			const missing = /^(.+?) ([0-9a-f-]{36}) not found$/i.exec(detail)?.[2];
@@ -94,6 +99,23 @@ export function saveErrors(error: unknown, model: RuleModel): SaveErrors {
 		}
 		return false;
 	});
+	if (result.byKey.date !== undefined) result.dateFault = dateFaultOf(error, places);
+	return result;
+}
+
+/** What the first error at `date` is about: the shift for a 422 at `date.shift…`, else the date
+ * chosen. */
+function dateFaultOf(error: unknown, places: Places): DateFault {
+	if (!(error instanceof ApiError) || error.status !== 422) return 'field';
+	const at = error.problem?.reason?.params.at;
+	const paths =
+		typeof at === 'string'
+			? [at]
+			: partsOfDetail(error.problem?.detail ?? '', places).flatMap((part) =>
+					part.path === null ? [] : [part.path]
+				);
+	const path = paths.find((entry) => places.keyAt(entry) === 'date');
+	return path !== undefined && partsOf(path)[1] === 'shift' ? 'shift' : 'field';
 }
 
 /**
