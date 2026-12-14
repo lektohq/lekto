@@ -103,7 +103,10 @@
 		return m.configuration_service_line({ host: service.host, version: service.version });
 	}
 
-	const facts = $derived.by(() => {
+	/** A fact at the top; `differs`: what the API has where the worker's differs. */
+	type Fact = { label: string; text: string; mono: boolean; differs?: string | null };
+
+	const facts = $derived.by((): Fact[] => {
 		if (!configuration) return [];
 		const { api: own, worker } = configuration;
 		return [
@@ -123,16 +126,30 @@
 					: m.configuration_worker_none(),
 				mono: false
 			},
-			{ label: m.configuration_time_zone(), text: zoneText(worker ?? own), mono: false },
+			{
+				label: m.configuration_time_zone(),
+				text: zoneText(worker ?? own),
+				mono: false,
+				differs:
+					worker && zoneOf(worker) !== zoneOf(own)
+						? m.configuration_time_zone_api({ zone: zoneText(own) })
+						: null
+			},
 			{ label: m.configuration_dates(), text: datesText(configuration.dates), mono: false }
 		];
 	});
 
-	/** The time zone days are counted in: the worker's, which runs the rules by date. */
+	/** The time zone days are counted in: the worker's, which runs the rules by date. Where the
+	 * API's is another, the fact says it as a setting that differs. */
 	function zoneText(service: Configuration['api']): string {
 		return service.time_zone
 			? m.configuration_time_zone_set({ zone: service.time_zone })
 			: m.configuration_time_zone_unset();
+	}
+
+	/** The zone `TZ` names in a service; null where it is not set. */
+	function zoneOf(service: Configuration['api']): string | null {
+		return service.time_zone ?? null;
 	}
 
 	/** The next and the last run of the rules by date. */
@@ -303,7 +320,12 @@
 			{#each facts as fact, index (index)}
 				<div class="contents sm:flex sm:gap-2">
 					<dt class="text-muted-foreground">{fact.label}</dt>
-					<dd class={cn('break-words', fact.mono && 'font-mono')}>{fact.text}</dd>
+					<dd class={cn('break-words', fact.mono && 'font-mono')}>
+						{fact.text}
+						{#if fact.differs}
+							<span class="block text-xs text-lane-yellow-foreground">{fact.differs}</span>
+						{/if}
+					</dd>
 				</div>
 			{/each}
 		</dl>

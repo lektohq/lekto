@@ -202,6 +202,7 @@
 	"configuration_time_zone": "Zeitzone",
 	"configuration_time_zone_set": "{zone} · aus TZ",
 	"configuration_time_zone_unset": "UTC · TZ nicht gesetzt",
+	"configuration_time_zone_api": "API: {zone}",
 	"configuration_dates": "Datum erreicht",
 	"configuration_dates_runs": "nächster Lauf {next} · letzter {last}",
 	"configuration_dates_first": "nächster Lauf {next} · noch keiner gelaufen",

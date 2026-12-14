@@ -89,7 +89,8 @@ configuration file ([Configuration](../reference/configuration.md)).
   version of Lekto made, in a form this one does not read, counts as none until the worker
   starts again.
 - **Time zone**: the zone of `TZ` the worker counts days and times of day in, or
-  **UTC · TZ not set**. **Date reached**: when the rules that run on a date
+  **UTC · TZ not set**; where the API's is another, it follows in yellow, as a setting that
+  differs. **Date reached**: when the rules that run on a date
   ([Rules](rules.md#when-a-rule-runs)) run next and last ran; until a worker has started, no
   run is queued.
 - **Different in the worker** lists, side by side, the settings where the worker's value is not

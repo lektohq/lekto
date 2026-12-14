@@ -77,7 +77,6 @@ WORKER_ONLY = frozenset({
     "classifier_contact_threshold", "classifier_document_type_threshold",
     "classifier_space_threshold", "classifier_tag_threshold", "classifier_topic_threshold",
     "cleanup_interval", "cleanup_retention", "embedding_document_prefix", "llm_api_key",
-    "rule_date_time",
     "llm_base_url", "llm_max_tags", "llm_max_text", "llm_model", "llm_page_images",
     "llm_response_format", "llm_seed", "llm_temperature", "llm_timeout", "mail_render_timeout",
     "master_data_contact_match_threshold", "master_data_contact_suggest_threshold",
@@ -469,7 +468,8 @@ class Settings(BaseSettings):
 
     # Rules: the time limit of one regular expression, the characters of document text that
     # text conditions see, the documents one retroactive application may cover, and the time
-    # of day (in the time zone of `TZ`) the rules with the trigger `date` run.
+    # of day (in the time zone of `TZ`) the rules with the trigger `date` run: the worker runs
+    # them then, the API names it to the rule editor.
     rule_pattern_timeout: Seconds = timedelta(milliseconds=200)
     rule_max_text: Annotated[int, Field(ge=1000, le=10_000_000)] = 200_000
     rule_max_apply_documents: Annotated[int, Field(ge=1, le=MAX_APPLY_DOCUMENTS)] = 1000

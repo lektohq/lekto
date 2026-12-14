@@ -127,6 +127,34 @@ describe('ConfigurationTab', () => {
 		).toBeTruthy();
 	});
 
+	it("marks the API's time zone where it is not the worker's", async () => {
+		const body = configuration(true);
+		const zones = (api: string | null, worker: string | null) =>
+			fakeApi({
+				'GET /api/v1/configuration': () => ({
+					...body,
+					api: { ...body.api, time_zone: api },
+					worker: { ...body.worker!, time_zone: worker }
+				})
+			});
+		const differs = m.configuration_time_zone_api({
+			zone: m.configuration_time_zone_set({ zone: 'Europe/Berlin' })
+		});
+		vi.stubGlobal('fetch', zones('Europe/Berlin', null));
+		const { unmount } = render(ConfigurationTab);
+		// The worker's zone, which the rules by date run in, and the API's in yellow.
+		expect(await screen.findByText(m.configuration_time_zone_unset())).toBeTruthy();
+		expect(screen.getByText(differs).className).toContain('text-lane-yellow-foreground');
+		unmount();
+
+		vi.stubGlobal('fetch', zones('Europe/Berlin', 'Europe/Berlin'));
+		render(ConfigurationTab);
+		expect(
+			await screen.findByText(m.configuration_time_zone_set({ zone: 'Europe/Berlin' }))
+		).toBeTruthy();
+		expect(screen.queryByText(differs)).toBeNull();
+	});
+
 	it('says when TZ is not set and no run is queued yet', async () => {
 		serve(false);
 		render(ConfigurationTab);

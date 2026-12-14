@@ -1,10 +1,14 @@
 """`GET /configuration`: the settings of the API beside the worker's, for admins."""
 
-from datetime import UTC, date, datetime
+from dataclasses import replace
+from datetime import UTC, date, datetime, time
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.composition.configuration import configuration_view
 from lekto.core.domain.date_trigger import DateRun
+from tests import builders
 from tests.api import auth
+from tests.builders import NOW
 from tests.unit.adapters.rest.support import Api
 
 URL = f"{PREFIX}/configuration"
@@ -61,6 +65,27 @@ async def test_admins_see_the_last_run_of_the_rules_by_date(api: Api) -> None:
     assert answer.status_code == 200, answer.text
     dates = answer.json()["dates"]
     assert (dates["last_day"], dates["last_at"]) == ("2026-12-14", "2026-12-14T06:00:03Z")
+
+
+async def test_a_worker_that_runs_the_rules_by_date_at_another_time_differs(api: Api) -> None:
+    """The rule editor shows the API's time (`GET /rules/dates`); the worker runs at its own."""
+    admin = await api.admin()
+    worker = configuration_view(builders.settings_of(rule_date_time=time(5, 0)))
+    async with api.container.unit_of_work() as uow:
+        await uow.instance.record_worker_configuration(replace(worker, recorded_at=NOW))
+        await uow.commit()
+
+    shown = (await api.client.get(f"{PREFIX}/rules/dates", headers=auth(admin))).json()
+    body = (await api.client.get(URL, headers=auth(admin))).json()
+
+    assert shown["time"] == "07:00"
+    (row,) = [row for row in body["settings"] if row["name"] == "rule_date_time"]
+    assert (row["role"], row["api"]["value"], row["worker"]["value"]) == (
+        "both",
+        "07:00:00",
+        "05:00:00",
+    )
+    assert row["differs"]
 
 
 async def test_only_admins_see_the_settings(api: Api) -> None:
