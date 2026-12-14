@@ -51,13 +51,13 @@ rules. Deleting a space deletes its rules.
   years before or after it, and if wanted the end of that day's month, quarter or year: "14 days
   before *Cancellable by*". A rule acts once per document and day; a date changed to another day
   sets it off again. It counts from the day it was saved with its date or switched on: dates that
-  passed before are reached only with **Dry run**. A document still in processing or waiting in
-  the inbox gets its turn once it is done; one in the trash never. As after a change, values a
-  person set stay and nothing turns yellow. A worker that was down catches the days up. Its
-  templates see the day as `trigger` ([Templates](../reference/templates.md#values)). The editor
-  shows when the daily run comes and which of the documents you see (a space's rule: of its
-  space) reaches the rule's day next, counted as the daily run counts it; if none does, the one
-  whose day passed last.
+  passed before are not reached by the daily run, only by **Dry run**, which leaves out a document
+  the rule already ran on for its day. A document still in processing or waiting in the inbox gets
+  its turn once it is done; one in the trash never. As after a change, values a person set stay
+  and nothing turns yellow. A worker that was down catches the days up. Its templates see the day
+  as `trigger` ([Templates](../reference/templates.md#values)). The editor shows when the daily
+  run comes and which of the documents you see (a space's rule: of its space) reaches the rule's
+  day next, counted as the daily run counts it; if none does, the one whose day passed last.
 - When a rule files a document into another space, that space's rules run next, and so on, each
   space once. Rules that would move it back stop the chain, and the
   document waits in the inbox. A document a person moves or hands over meets the rules of its

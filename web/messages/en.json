@@ -1820,7 +1820,7 @@
 	"rule_date_end_none": "None",
 	"rule_date_runs": "{when}, daily at {time} ({zone}).",
 	"rule_date_sample": "“{title}”: {base} {day} → runs on {reached}.",
-	"rule_date_sample_passed": "“{title}”: {base} {day} → {reached}, already passed: only through the dry run.",
+	"rule_date_sample_passed": "“{title}”: {base} {day} → {reached}, already passed.",
 	"rule_date_hint": "The rule takes only the dates that pass while it is active. The dry run shows those already passed; “Activate and apply” takes them too.",
 	"rule_mode": "Combine",
 	"rule_mode_all": "All of these apply",

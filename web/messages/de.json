@@ -1820,7 +1820,7 @@
 	"rule_date_end_none": "Keinem",
 	"rule_date_runs": "{when}, täglich um {time} ({zone}).",
 	"rule_date_sample": "„{title}“: {base} {day} → löst am {reached} aus.",
-	"rule_date_sample_passed": "„{title}“: {base} {day} → {reached}, schon verstrichen: nur über den Probelauf.",
+	"rule_date_sample_passed": "„{title}“: {base} {day} → {reached}, schon verstrichen.",
 	"rule_date_hint": "Die Regel nimmt nur Daten, die verstreichen, während sie aktiv ist. Schon verstrichene zeigt der Probelauf; „Aktivieren und anwenden“ nimmt sie mit.",
 	"rule_mode": "Verknüpfung",
 	"rule_mode_all": "Alle treffen zu",

@@ -155,6 +155,8 @@ describe('the trigger date in the rule builder', () => {
 				})
 			)
 		);
+		// It says the day has passed, and promises nothing about the dry run.
+		expect(screen.getByRole('status').textContent).not.toMatch(/dry run|Probelauf/i);
 	});
 
 	it('names no document where none has the date, and asks only once the date is chosen', async () => {
