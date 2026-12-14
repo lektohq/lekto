@@ -549,7 +549,8 @@ Two components that **look different on purpose**:
 - **`TabBar`**: the tabs of a page (inbox lanes, document, master data, system, settings). Links that change
   the URL. **Underline tabs:** text in `muted-foreground`, the current tab in `foreground` with a
   2 px `brand` underline. A bottom border runs across the bar. It scrolls sideways on the phone
-  with a fade at the cut edge. Counts and dots sit beside the label; a dot is `AlertDot` (8 px,
+  with a fade at the cut edge, the current tab in view (again when the fonts have loaded and
+  widened the row; only the bar scrolls). Counts and dots sit beside the label; a dot is `AlertDot` (8 px,
   red or yellow), always with its words for a screen reader.
 - **`Segmented`**: a choice of how to show something (pages, grid/list/stream, text/pages,
   form/facts, the period of the automation, which decisions the system page counts ("Entschieden"),

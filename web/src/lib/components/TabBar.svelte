@@ -21,7 +21,7 @@
 	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
 	import SteadyText from '#lib/components/SteadyText.svelte';
 	import { slidingPill } from '#lib/sliding-pill.ts';
-	import { centre, sideways, SIDEWAYS_FADE } from '#lib/sideways.ts';
+	import { centred, sideways, SIDEWAYS_FADE } from '#lib/sideways.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The tabs of a page (inbox, document, master data, system), web/DESIGN.md "Tabs and
@@ -49,7 +49,7 @@
 	$effect(() => {
 		void current;
 		void tabs;
-		centre(bar, '[aria-current="page"]');
+		return centred(bar, '[aria-current="page"]');
 	});
 </script>
 
