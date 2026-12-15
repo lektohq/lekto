@@ -72,6 +72,7 @@
 	let keptForGood = $state(false);
 	let until = $state('');
 	let busy = $state(false);
+	let card = $state<HTMLElement | null>(null);
 	const today = $derived(serverDay.today());
 
 	const begin = latest();
@@ -123,11 +124,13 @@
 		await changed();
 	}
 
+	// "Entfernen" and "Zurücksetzen" go with what they remove: the focus goes to the card.
 	async function act(call: () => Promise<unknown>) {
 		busy = true;
 		try {
 			await call();
 			await changed();
+			card?.focus();
 		} catch (error) {
 			reportError(error);
 		} finally {
@@ -190,9 +193,18 @@
 			: describeDate(dateFromApi(source.period), lookup);
 	}
 	const ruleHref = $derived(resubmissionRuleHref(document.space_id));
+	/** An action beside a value, outside running text: a finger's 44 px on a phone, 24 px wider. */
+	const INLINE = 'min-h-6 max-sm:min-h-11 max-sm:min-w-11';
 </script>
 
-<Card.Root as="section" size="row" aria-labelledby="{uid}-title" class="flex flex-col gap-3">
+<Card.Root
+	bind:ref={card}
+	as="section"
+	size="row"
+	tabindex={-1}
+	aria-labelledby="{uid}-title"
+	class="flex flex-col gap-3"
+>
 	<SectionTitle size="card" id="{uid}-title">{m.keeping_title()}</SectionTitle>
 	{#if problem}
 		<LoadProblem {problem} onretry={load} />
@@ -209,10 +221,22 @@
 							{#if isDue(current, today)}
 								<Badge variant="yellow" size="sm">{m.resubmission_due()}</Badge>
 							{/if}
-							<Button variant="link" size="inline" onclick={() => (resubmitting = true)}>
+							<Button
+								variant="link"
+								size="inline"
+								class={INLINE}
+								aria-label={m.keeping_change_resubmission()}
+								onclick={() => (resubmitting = true)}
+							>
 								{m.keeping_change()}
 							</Button>
-							<Button variant="link" size="inline" {busy} onclick={removeResubmission}>
+							<Button
+								variant="link"
+								size="inline"
+								class={INLINE}
+								{busy}
+								onclick={removeResubmission}
+							>
 								{m.keeping_remove()}
 							</Button>
 						</div>
@@ -221,7 +245,12 @@
 					{:else}
 						<div class="flex flex-wrap items-center gap-x-2">
 							<span class="text-muted-foreground">–</span>
-							<Button variant="link" size="inline" onclick={() => (resubmitting = true)}>
+							<Button
+								variant="link"
+								size="inline"
+								class={INLINE}
+								onclick={() => (resubmitting = true)}
+							>
 								{m.document_resubmit()}
 							</Button>
 						</div>
@@ -251,11 +280,17 @@
 						<span class="text-muted-foreground">{m.retention_pending()}</span>
 					{/if}
 					{#if editable}
-						<Button variant="link" size="inline" onclick={startKeeping}>
+						<Button
+							variant="link"
+							size="inline"
+							class={INLINE}
+							aria-label={m.keeping_change_retention()}
+							onclick={startKeeping}
+						>
 							{m.keeping_change()}
 						</Button>
 						{#if manual}
-							<Button variant="link" size="inline" {busy} onclick={resetRetention}>
+							<Button variant="link" size="inline" class={INLINE} {busy} onclick={resetRetention}>
 								{m.retention_reset()}
 							</Button>
 						{/if}

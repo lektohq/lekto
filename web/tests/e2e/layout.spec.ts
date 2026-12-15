@@ -164,11 +164,11 @@ async function measure(root: Locator, target: number) {
 		for (const element of controls) {
 			const box = element.getBoundingClientRect();
 			if (box.width === 0 || box.height === 0) continue;
-			// `data-small-target`: an exception DESIGN.md names ("Touch targets").
-			if (
-				element.closest('[aria-hidden="true"], .sr-only, [data-inline], [data-small-target], p, dd')
-			)
-				continue;
+			// `data-small-target`: an exception DESIGN.md names ("Touch targets"). A word in running
+			// text (`p`) is no target of its own, nor a value in a description (`dd`); an `inline`
+			// button beside a value is ("Buttons").
+			if (element.closest('[aria-hidden="true"], .sr-only, [data-small-target], p')) continue;
+			if (!element.closest('[data-inline]') && element.closest('dd')) continue;
 			let [w, h] = [box.width, box.height];
 			// A field inside its label or its frame (the search box, the date input; no taller than a
 			// field) takes the pointer on the whole of it.

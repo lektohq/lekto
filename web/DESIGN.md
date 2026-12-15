@@ -273,8 +273,11 @@ Chips and badges are pills; a pill is never a button that starts an action.
 | `inline`        | text   | A button that reads as a word in a line                                                                |
 
 On the phone every button is at least 44 px tall (see [Touch targets](#touch-targets)). The
-component handles this. Pages and components do not give a `Button` or `IconButton` a height of
-their own (`h-*`, `size-*`, also through a class constant); a size from the table does it, and
+component handles this, but for `inline`, which has no height: a word in running text (`p`) stays
+a word; an action beside a value, outside running text ("Ändern" in `document/KeepingCard`), takes
+`min-h-6 max-sm:min-h-11 max-sm:min-w-11` (24 px, 44 px on a phone), and the layout spec measures
+it there. Pages and components do not give a `Button` or `IconButton` a height of their own
+(`h-*`, `size-*`, also through a class constant); a size from the table does it, and
 `design-system.test.ts` refuses one. A button in a row of small things (the inbox's "Als gesehen
 markieren") is `sm`; one that shows only its icon on a phone ("Als gesehen markieren",
 "Wiederherstellen" in the trash and of a deleted user) is `sm-phone-icon`, never `sm` narrowed by

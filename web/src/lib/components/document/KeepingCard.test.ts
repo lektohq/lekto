@@ -102,6 +102,24 @@ describe('KeepingCard', () => {
 		expect(
 			sent.some((call) => call.method === 'DELETE' && call.path.endsWith('/resubmission'))
 		).toBe(true);
+		// The button went with what it removed: the focus stands on the card.
+		await vi.waitFor(() =>
+			expect(globalThis.document.activeElement).toBe(
+				screen.getByRole('region', { name: m.keeping_title() })
+			)
+		);
+	});
+
+	it('names each "Ändern" by what it changes', async () => {
+		render(KeepingCard, { document, lookup, editable: true, onchanged: vi.fn() });
+		const resubmission = await screen.findByRole('button', {
+			name: m.keeping_change_resubmission()
+		});
+		const retention = screen.getByRole('button', { name: m.keeping_change_retention() });
+		expect([resubmission.textContent?.trim(), retention.textContent?.trim()]).toEqual([
+			m.keeping_change(),
+			m.keeping_change()
+		]);
 	});
 
 	it('says due and expired by the server’s day, not by the browser’s', async () => {
@@ -168,8 +186,7 @@ describe('KeepingCard', () => {
 		const onchanged = vi.fn();
 		render(KeepingCard, { document, lookup, editable: true, onchanged });
 		await screen.findByText(m.retention_sources());
-		const changes = screen.getAllByRole('button', { name: m.keeping_change() });
-		await userEvent.click(changes[changes.length - 1]);
+		await userEvent.click(screen.getByRole('button', { name: m.keeping_change_retention() }));
 		await userEvent.click(screen.getByRole('button', { name: m.retention_for_good_label() }));
 		await userEvent.click(screen.getByRole('button', { name: m.keeping_apply() }));
 		await vi.waitFor(() =>
@@ -199,6 +216,11 @@ describe('KeepingCard', () => {
 			expect(
 				sent.some((call) => call.method === 'DELETE' && call.path.endsWith('/retention'))
 			).toBe(true)
+		);
+		await vi.waitFor(() =>
+			expect(globalThis.document.activeElement).toBe(
+				screen.getByRole('region', { name: m.keeping_title() })
+			)
 		);
 	});
 

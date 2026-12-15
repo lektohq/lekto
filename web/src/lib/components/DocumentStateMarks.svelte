@@ -14,7 +14,8 @@
 	>;
 
 	// The states of a document in a list (docs/use/documents.md, "Resubmission and retention"):
-	// the clock with the day of its resubmission (only its editors get one), yellow once due;
+	// the clock with the day of its resubmission (only its editors get one), yellow and "fällig"
+	// for a screen reader once due;
 	// "abgelaufen" once it is kept until today or before (the server's day); "ausgeblendet".
 	let { document, class: className = '' }: { document: Document; class?: string } = $props();
 
@@ -27,9 +28,15 @@
 {#if resubmission || expired || hidden}
 	<span class="flex flex-wrap items-center gap-1.5 {className}">
 		{#if resubmission}
-			<Badge variant={isDue(resubmission, today) ? 'yellow' : 'muted'} size="sm">
+			{@const due = isDue(resubmission, today)}
+			<Badge variant={due ? 'yellow' : 'muted'} size="sm">
 				<AlarmClock aria-hidden="true" />
-				<span class="sr-only">{m.resubmission_on({ day: formatDate(resubmission.day) })}</span>
+				<!-- "fällig" in words, not only by the yellow. -->
+				<span class="sr-only">
+					{(due ? m.resubmission_on_due : m.resubmission_on)({
+						day: formatDate(resubmission.day)
+					})}
+				</span>
 				<span aria-hidden="true">
 					{formatDate(resubmission.day, { day: '2-digit', month: '2-digit' })}
 				</span>

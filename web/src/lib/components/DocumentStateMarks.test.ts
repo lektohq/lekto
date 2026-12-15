@@ -29,12 +29,12 @@ describe('DocumentStateMarks', () => {
 		expect(container.textContent?.trim()).toBe('');
 	});
 
-	it('marks the resubmission by its day, yellow once due', () => {
+	it('marks the resubmission by its day, yellow and due in words once due', () => {
 		const today = serverDay.today();
 		render(DocumentStateMarks, {
 			document: { resubmission: resubmission(today), retention: null, hidden: null }
 		});
-		const mark = screen.getByText(m.resubmission_on({ day: formatDate(today) })).parentElement;
+		const mark = screen.getByText(m.resubmission_on_due({ day: formatDate(today) })).parentElement;
 		expect(mark?.className).toMatch(/yellow/);
 	});
 
@@ -66,6 +66,7 @@ describe('DocumentStateMarks', () => {
 		});
 		const mark = screen.getByText(m.resubmission_on({ day: formatDate('2026-12-16') }));
 		expect(mark.parentElement?.className).not.toMatch(/yellow/);
+		expect(mark.textContent).not.toContain(m.resubmission_due());
 		expect(screen.queryByText(m.state_expired())).toBeNull();
 	});
 
