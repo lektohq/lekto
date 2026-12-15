@@ -20,6 +20,7 @@ from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import FieldId, RuleId, new_id
 from lekto.core.domain.master_data import DocumentType, Tag, TagScope
 from lekto.core.domain.periods import Period
+from lekto.core.domain.pipeline import Lane, ProcessingStatus
 from lekto.core.domain.reasons import written
 from lekto.core.domain.resubmission import (
     RESUBMISSION,
@@ -123,7 +124,29 @@ def test_the_latest_period_of_type_groups_and_tags_holds() -> None:
         until=date(2025, 12, 31), origin=RetentionOrigin.DOCUMENT_TYPE, source_id=invoice.id
     )
     assert best.expired(TODAY)
+    assert best.expired(date(2025, 12, 31))  # on the day itself
     assert not best.expired(date(2025, 12, 30))
+
+
+def test_of_equal_dates_the_first_source_holds() -> None:
+    """Type, group and tag give the same day: the type's holds, then the group's."""
+    group = tag("Belege", TagScope.DOCUMENT_TYPE)
+    group.set_retention(years(10))
+    tax = tag("Steuer")
+    tax.set_retention(years(10))
+    invoice = DocumentType.create(name="Rechnung", now=builders.NOW)
+    invoice.set_groups([group.id])
+    tree = TagTree.of([group, tax])
+    day = date(2026, 3, 15)
+    with_type = DocumentType.create(name="Vertrag", now=builders.NOW)
+    with_type.set_retention(years(10))
+    with_type.set_groups([group.id])
+    assert retained(sources(with_type, {tax.id}, tree), day, {}, ADDED, UTC) == Retention(
+        until=date(2036, 12, 31), origin=RetentionOrigin.DOCUMENT_TYPE, source_id=with_type.id
+    )
+    assert retained(sources(invoice, {tax.id}, tree), day, {}, ADDED, UTC) == Retention(
+        until=date(2036, 12, 31), origin=RetentionOrigin.DOCUMENT_TYPE_GROUP, source_id=group.id
+    )
 
 
 def test_never_beats_every_period_and_a_shorter_tag_shortens_nothing() -> None:
@@ -223,6 +246,11 @@ def test_a_document_in_processing_is_not_done() -> None:
     owner = builders.user()
     received = builders.document(owner, builders.personal_space(owner))
     assert not received.done
+    # Green, but processed again: not done until it is out of processing.
+    again = done()
+    assert again.done
+    again.processing.status = ProcessingStatus.PROCESSING
+    assert again.lane is Lane.GREEN and not again.done
 
 
 # --- resubmission -----------------------------------------------------------------------------

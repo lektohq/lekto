@@ -3,31 +3,35 @@ events to the documents they name, and computed anew for a source's documents wh
 changes; a date by hand stays."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
+from uuid import UUID
 
 import pytest
 
+from lekto.adapters.outbound.memory import MemoryEventBus
 from lekto.adapters.outbound.memory.unit_of_work import MemoryDocumentRepository
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.dates import UTC_ZONE, End, Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
-from lekto.core.domain.events import DocumentUpdated, LaneChanged
+from lekto.core.domain.events import DocumentRestored, DocumentUpdated, LaneChanged
 from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue
 from lekto.core.domain.hiding import Hidden
-from lekto.core.domain.ids import DocumentTypeId, FieldId, TagId
+from lekto.core.domain.ids import DocumentId, DocumentTypeId, FieldId, TagId
 from lekto.core.domain.master_data import DocumentType, Tag, TagScope
 from lekto.core.domain.pipeline import Lane, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.retention_periods import RetentionPeriod
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.rules import SetTitle
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.services import retention
+from lekto.core.services._jobs import document_payload
 from lekto.core.services.retention import (
     COMPUTE_JOB,
     SOURCE_JOB,
@@ -36,6 +40,7 @@ from lekto.core.services.retention import (
     queue_source,
 )
 from tests import builders
+from tests.unit.services.rules_support import RuleWorld, add_tags, channel_api, definition
 from tests.unit.services.support import World
 
 DAY = date(2026, 3, 15)
@@ -116,6 +121,19 @@ async def setup(world: World) -> Setup:
     return Setup(world, await world.user(role=Role.ADMIN), await world.user())
 
 
+def followed(setup: Setup) -> MemoryEventBus:
+    """The event bus with the retention dates subscribed, as the worker has them."""
+    bus = MemoryEventBus(setup.world.database, clock=setup.world.clock, retry=builders.EVENT_RETRY)
+    bus.subscribe(retention.SUBSCRIBER, setup.world.retention.on_event)
+    return bus
+
+
+async def computing(setup: Setup) -> list[DocumentId]:
+    """The documents a `COMPUTE_JOB` waits for."""
+    jobs = await builders.queued_jobs(setup.world.uow, COMPUTE_JOB, now=builders.NOW)
+    return [DocumentId(UUID(str(job.payload["document_id"]))) for job in jobs]
+
+
 async def test_a_persons_change_gives_the_date_in_the_same_go(setup: Setup) -> None:
     invoice = await setup.document_type("Rechnung", years(10))
     document = await setup.document()
@@ -146,6 +164,102 @@ async def test_a_document_that_ends_green_gets_its_date_by_a_job(setup: Setup) -
     assert kept is not None and kept.until == date(2036, 12, 31)
 
 
+@pytest.mark.parametrize(
+    "moved", ["document_type_id", "tag_ids", "document_date", "fields", "created_at"]
+)
+async def test_a_change_that_may_move_the_date_queues_its_computation(
+    setup: Setup, moved: str
+) -> None:
+    """What changes a document outside a person's change (a rule, the pipeline, a migration)
+    reaches its date by the event: its type, tags, date, fields or when it came in; its title
+    alone does not."""
+    document = await setup.document()
+    service = setup.world.retention
+    titled = DocumentUpdated(document_id=document.id, occurred_at=builders.NOW, fields=("title",))
+    await service.on_event(titled)
+    assert await computing(setup) == []
+    await service.on_event(
+        DocumentUpdated(document_id=document.id, occurred_at=builders.NOW, fields=("title", moved))
+    )
+    assert await computing(setup) == [document.id]
+    [job] = await builders.queued_jobs(setup.world.uow, COMPUTE_JOB, now=builders.NOW)
+    assert job.payload == document_payload(document.id)
+
+
+async def test_a_rule_applied_to_documents_moves_their_dates_through_the_events(
+    setup: Setup,
+) -> None:
+    """A rule applied to documents in use changes them outside a person's change: the date
+    follows by the event the worker hands on; a rule that sets the title computes nothing."""
+    rules = RuleWorld(setup.world, setup.admin)
+    bus = followed(setup)
+    tax = await setup.tag("Steuer", years(10))
+    document = await setup.document()
+    owner = Actor(setup.owner.id)
+    titling = await rules.personal_rule(
+        setup.owner, definition("Title", channel_api(), SetTitle("Beleg"))
+    )
+    tagging = await rules.personal_rule(
+        setup.owner, definition("Tax", channel_api(), add_tags(tax.id))
+    )
+    for rule in (titling, tagging):
+        await rules.applications.start(owner, rule.id, version=1, documents=[document.id])
+        await builders.drain(rules.applications)
+        if rule is titling:
+            await bus.dispatch()
+            assert await computing(setup) == []
+    assert await setup.kept(document) is None  # not in the rule's change
+    await bus.dispatch()
+    assert await setup.run() == 1
+    assert await setup.kept(document) == Retention(
+        until=date(2036, 12, 31), origin=RetentionOrigin.TAG, source_id=tax.id
+    )
+
+
+async def test_a_document_back_from_the_trash_gets_the_date_of_its_periods_now(
+    setup: Setup,
+) -> None:
+    """In the trash it keeps the date it had, a changed period passes it by; restored, the
+    event computes it anew."""
+    bus = followed(setup)
+    admin, owner = Actor(setup.admin.id), Actor(setup.owner.id)
+    master = setup.world.master_data
+    invoice = await master.create_document_type(admin, "Rechnung", retention=years(10))
+    document = await setup.document(invoice.id)
+    await master.change_document_type(admin, invoice.id, retention=years(9))
+    await setup.run()
+    await setup.world.documents.delete(owner, document.id)
+    await master.change_document_type(admin, invoice.id, retention=years(2))
+    await setup.run()
+    async with setup.world.uow() as uow:
+        trashed = await uow.documents.find_with_trash(document.id)
+        retainer = await Retainer.load(uow, UTC_ZONE)
+    assert trashed is not None and trashed.trash is not None
+    kept = trashed.retention
+    assert kept is not None and kept.until == date(2035, 12, 31)
+    assert not retainer.keep(trashed, builders.NOW) and trashed.retention == kept
+    await bus.dispatch()
+    assert await computing(setup) == []
+    await setup.world.trash.restore(owner, document.id)
+    await bus.dispatch()
+    assert await setup.run() == 1
+    restored = await setup.kept(document)
+    assert restored is not None and restored.until == date(2028, 12, 31)
+
+
+async def test_the_events_hand_a_restored_document_on_and_no_other_lane_than_green(
+    setup: Setup,
+) -> None:
+    document = await setup.document()
+    service = setup.world.retention
+    await service.on_event(
+        LaneChanged(document_id=document.id, occurred_at=builders.NOW, old=None, new=Lane.YELLOW)
+    )
+    assert await computing(setup) == []
+    await service.on_event(DocumentRestored(document_id=document.id, occurred_at=builders.NOW))
+    assert await computing(setup) == [document.id]
+
+
 async def test_a_document_in_the_inbox_gets_no_date(setup: Setup) -> None:
     invoice = await setup.document_type("Rechnung", years(10))
     document = await setup.document(invoice.id, lane=Lane.YELLOW)
@@ -173,6 +287,37 @@ async def test_a_changed_period_reaches_its_documents_page_by_page(
         assert kept is not None and kept.until == date(2029, 12, 31)
         assert kept.origin is RetentionOrigin.TAG and kept.source_id == tax.id
     assert await setup.kept(other) is None
+
+
+async def test_a_changed_period_reaches_the_documents_of_the_tags_below(setup: Setup) -> None:
+    admin = Actor(setup.admin.id)
+    master = setup.world.master_data
+    tax = await setup.tag("Steuer", None)
+    wages = await master.create_tag(admin, "Lohnsteuer", parent_id=tax.id)
+    document = await setup.document(tags=frozenset({wages.id}))
+    await master.change_tag(admin, tax.id, retention=years(3))
+    await setup.run()
+    assert await setup.kept(document) == Retention(
+        until=date(2029, 12, 31), origin=RetentionOrigin.TAG, source_id=tax.id
+    )
+
+
+async def test_a_type_put_into_a_group_takes_its_period_and_out_of_it_loses_it(
+    setup: Setup,
+) -> None:
+    admin = Actor(setup.admin.id)
+    master = setup.world.master_data
+    group = await setup.tag("Belege", years(6), TagScope.DOCUMENT_TYPE)
+    receipt = await master.create_document_type(admin, "Quittung")
+    document = await setup.document(receipt.id)
+    await master.change_document_type(admin, receipt.id, group_ids=[group.id])
+    await setup.run()
+    assert await setup.kept(document) == Retention(
+        until=date(2032, 12, 31), origin=RetentionOrigin.DOCUMENT_TYPE_GROUP, source_id=group.id
+    )
+    await master.change_document_type(admin, receipt.id, group_ids=[])
+    await setup.run()
+    assert await setup.kept(document) is None
 
 
 async def test_a_type_out_of_its_group_loses_the_groups_date(setup: Setup) -> None:
@@ -286,6 +431,42 @@ async def test_the_outlook_counts_the_documents_a_period_leaves_expired(setup: S
     assert await service.outlook(admin, at_once, tag=tax.id) == Outlook(0, 0)
     with pytest.raises(PermissionDeniedError):
         await service.outlook(Actor(setup.owner.id), at_once, document_type=invoice.id)
+
+
+async def test_the_outlook_of_a_tag_counts_its_documents_and_those_below_it(
+    setup: Setup,
+) -> None:
+    """As if the tag had the period: the documents it or a tag below it holds for, expired on
+    the day itself."""
+    admin = Actor(setup.admin.id)
+    tax = await setup.tag("Steuer", None)
+    wages = await setup.world.master_data.create_tag(admin, "Lohnsteuer", parent_id=tax.id)
+    today = builders.NOW.date()
+    await setup.document(tags=frozenset({tax.id}), day=today)
+    await setup.document(tags=frozenset({wages.id}), day=today - timedelta(days=1))
+    await setup.document(tags=frozenset({wages.id}), day=today + timedelta(days=1))
+    await setup.document(day=today)
+    service = setup.world.retention
+    at_once = RetentionPeriod(DateTrigger(base=DateBase.DOCUMENT_DATE))
+    assert await service.outlook(admin, at_once, tag=tax.id) == Outlook(3, 2)
+    assert await service.outlook(admin, None, tag=tax.id) == Outlook(3, 0)
+    assert await service.outlook(admin, at_once, tag=wages.id) == Outlook(2, 1)
+
+
+async def test_a_reset_gives_a_done_document_the_date_of_its_periods_and_others_none(
+    setup: Setup,
+) -> None:
+    invoice = await setup.document_type("Rechnung", years(10))
+    owner = Actor(setup.owner.id)
+    documents = setup.world.documents
+    done = await setup.document(invoice.id)
+    waiting = await setup.document(invoice.id, lane=Lane.YELLOW)
+    for document in (done, waiting):
+        await documents.set_retention(owner, document.id, date(2030, 6, 30))
+        await documents.reset_retention(owner, document.id)
+    kept = await setup.kept(done)
+    assert kept is not None and kept.until == date(2036, 12, 31)
+    assert await setup.kept(waiting) is None
 
 
 async def outlook_of_the_documents(
