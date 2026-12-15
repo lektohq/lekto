@@ -579,7 +579,8 @@ OUTLOOK = (
     ADMINS_ONLY + " What a retention period, not yet saved, would mean today: how many documents "
     "in use it holds for, and how many of those done it would leave expired at once. A period "
     "sets off no rule by itself; a rule by the date `retention` finds those on its dry run. "
-    "A base field that holds no date is 422."
+    "A base field that holds no date is 422. It counts every user's documents: an admin's "
+    "token needs `admin:count_all` besides `admin:manage` (403 without)."
 )
 
 

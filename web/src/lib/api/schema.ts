@@ -729,7 +729,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * What a retention period of a document type would mean
-		 * @description Admins only. What a retention period, not yet saved, would mean today: how many documents in use it holds for, and how many of those done it would leave expired at once. A period sets off no rule by itself; a rule by the date `retention` finds those on its dry run. A base field that holds no date is 422.
+		 * @description Admins only. What a retention period, not yet saved, would mean today: how many documents in use it holds for, and how many of those done it would leave expired at once. A period sets off no rule by itself; a rule by the date `retention` finds those on its dry run. A base field that holds no date is 422. It counts every user's documents: an admin's token needs `admin:count_all` besides `admin:manage` (403 without).
 		 */
 		post: operations['document_type_retention_outlook_api_v1_document_types__id__retention_outlook_post'];
 		delete?: never;
@@ -818,7 +818,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * What a retention period of a tag would mean
-		 * @description Admins only. What a retention period, not yet saved, would mean today: how many documents in use it holds for, and how many of those done it would leave expired at once. A period sets off no rule by itself; a rule by the date `retention` finds those on its dry run. A base field that holds no date is 422. Only a document tag or a type group (422 otherwise).
+		 * @description Admins only. What a retention period, not yet saved, would mean today: how many documents in use it holds for, and how many of those done it would leave expired at once. A period sets off no rule by itself; a rule by the date `retention` finds those on its dry run. A base field that holds no date is 422. It counts every user's documents: an admin's token needs `admin:count_all` besides `admin:manage` (403 without). Only a document tag or a type group (422 otherwise).
 		 */
 		post: operations['tag_retention_outlook_api_v1_tags__id__retention_outlook_post'];
 		delete?: never;

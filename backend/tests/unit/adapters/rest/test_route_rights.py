@@ -80,3 +80,15 @@ def test_only_numbers_of_no_document_need_the_counting_right() -> None:
         ("GET", "/documents/trash/count"),
         ("GET", "/inbox/summary"),
     }
+
+
+def test_the_outlook_of_a_period_names_the_right_to_count_every_user() -> None:
+    """The outlook of a retention period counts every user's documents: besides its area's
+    right, the core asks an admin's token for `admin:count_all` (`test_retention.py`), and
+    the operation says so."""
+    operations = _operations()
+    for path in ("/document-types/{id}/retention-outlook", "/tags/{id}/retention-outlook"):
+        operation = operations["POST", path]
+        assert operation[RIGHT_KEY] == "master_data:write"
+        assert "`admin:count_all`" in operation["description"]
+        assert "403" in operation["responses"]

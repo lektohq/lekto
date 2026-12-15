@@ -5,8 +5,15 @@ from typing import Any
 
 from lekto.adapters.inbound.rest import PREFIX
 from tests import builders
-from tests.api import auth
-from tests.unit.adapters.rest.support import DOCUMENTS, Api, api_with, post, upload
+from tests.api import auth, bearer
+from tests.unit.adapters.rest.support import (
+    DOCUMENTS,
+    Api,
+    api_with,
+    post,
+    unique_pdf,
+    upload,
+)
 
 TEN_YEARS: dict[str, Any] = {
     "base": "document_date",
@@ -74,6 +81,47 @@ async def test_the_outlook_counts_the_day_in_the_zone_of_tz() -> None:
             headers=admin,
         )
         assert outlook.json() == {"documents": 1, "expired": 1}
+
+
+async def test_the_outlook_takes_an_admins_token_that_counts_every_user(api: Api) -> None:
+    """The outlook counts every user's documents of the type: through a token it needs
+    `admin:count_all` as every other number of all users does, and `admin:manage` as every
+    change of master data does."""
+    admin, owner = await api.admin(), await api.user()
+    kind = await post(api, "/document-types", {"name": "Rechnung"}, auth(admin))
+    document = await upload(api, auth(owner), content=unique_pdf("outlook"))
+    typed = await api.client.patch(
+        f"{DOCUMENTS}/{document}", json={"document_type_id": kind["id"]}, headers=auth(owner)
+    )
+    assert typed.status_code == 200, typed.text
+
+    async def token(*rights: str) -> dict[str, str]:
+        async with api.sign_in(admin) as session:
+            created = await session.client.post(
+                f"{PREFIX}/auth/tokens",
+                json={"name": "master data", "rights": ["master_data:write", *rights]},
+                headers=session.headers,
+            )
+        assert created.status_code == 201, created.text
+        return bearer(created.json()["token"])
+
+    async def outlook(headers: dict[str, str]) -> Any:
+        return await api.client.post(
+            f"{PREFIX}/document-types/{kind['id']}/retention-outlook",
+            json={"retention": TEN_YEARS},
+            headers=headers,
+        )
+
+    for rights, lacking in (
+        (("admin:manage",), "admin:count_all"),
+        (("admin:count_all",), "admin:manage"),
+    ):
+        refused = await outlook(await token(*rights))
+        assert refused.status_code == 403, (rights, refused.text)
+        assert refused.json()["reason"]["params"] == {"right": lacking}
+    counted = await outlook(await token("admin:manage", "admin:count_all"))
+    assert counted.status_code == 200, counted.text
+    assert counted.json() == {"documents": 1, "expired": 0}
 
 
 async def test_a_period_that_counts_from_no_date_of_the_document_is_refused(api: Api) -> None:
