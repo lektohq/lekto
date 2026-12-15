@@ -87,4 +87,30 @@ describe('DocumentRowMenu', () => {
 			note: ''
 		});
 	});
+
+	it('resubmits it anew with the note it has', async () => {
+		const resubmitted = {
+			...document(false),
+			resubmission: {
+				day: '2026-01-15',
+				note: 'Zahlung prüfen',
+				set_at: '2026-01-08T09:00:00Z',
+				set_by: null,
+				rule_id: null
+			}
+		};
+		render(DocumentRowMenu, {
+			document: resubmitted,
+			href: '/ui/documents/doc-1',
+			onchanged: vi.fn()
+		});
+		await openMenu();
+		await userEvent.click(
+			await screen.findByRole('menuitem', { name: m.document_resubmit_more() })
+		);
+		expect(await screen.findByRole('textbox', { name: m.resubmit_note() })).toHaveProperty(
+			'value',
+			'Zahlung prüfen'
+		);
+	});
 });

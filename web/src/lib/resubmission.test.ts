@@ -11,6 +11,7 @@ import {
 	periodShort,
 	samePeriod,
 	presetDay,
+	sourceName,
 	resubmissionBy,
 	resubmissionRuleHref,
 	resubmissionRuleModel,
@@ -109,6 +110,33 @@ describe('who set it and where it comes from', () => {
 		);
 	});
 
+	it('names a type group by its name, and the period of a tag by the tag', () => {
+		const groups = lookupOf({
+			documentTypes: [{ id: 'invoice', name: 'Rechnung' }],
+			tags: [
+				{ id: 'contracts', name: 'Verträge' },
+				{ id: 'tax', name: 'Steuer' }
+			]
+		});
+		expect(sourceName('document_type_group', 'contracts', groups)).toBe(
+			m.retention_source_group({ name: 'Verträge' })
+		);
+		expect(sourceName('tag', 'tax', groups)).toBe(m.retention_source_tag({ name: 'Steuer' }));
+	});
+
+	it('names one who set a date by hand and is gone as such', () => {
+		const gone: Retention = {
+			...retention,
+			origin: 'manual',
+			source_id: null,
+			set_by: null,
+			set_at: '2026-12-14T10:00:00Z'
+		};
+		expect(retentionOrigin(gone, lookup)).toBe(
+			m.retention_by_gone({ date: formatDate('2026-12-14T10:00:00Z') })
+		);
+	});
+
 	it('words kept for good as such', () => {
 		expect(retentionDay(retention)).toBe(formatDate('2036-12-31'));
 		expect(retentionDay({ until: null, kept_for_good: true })).toBe(m.retention_for_good());
@@ -154,6 +182,11 @@ describe('a retention period', () => {
 		expect(periodShort({ never: true }, null)).toBe(m.retention_for_good());
 		const onField = { ...tenYears, base: 'field' as const, field_id: 'due', shift: null };
 		expect(periodShort(onField, null)).toBe(m.retention_mode_period());
+		// On a date of its own, without fields known: that date by name.
+		expect(periodShort({ ...tenYears, shift: null }, null)).toBe(m.rule_date_base_document_date());
+		// Before a date: how long, as after one.
+		const before = { ...tenYears, shift: { count: -2, unit: 'years' as const } };
+		expect(periodShort(before, null)).toBe(m.rule_date_years({ count: '2' }));
 	});
 });
 

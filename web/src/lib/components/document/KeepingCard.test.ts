@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -162,6 +162,30 @@ describe('KeepingCard', () => {
 		expect(sent).toEqual([]);
 	});
 
+	it('says nothing of a missing rule where one reacts to the resubmission', async () => {
+		serve({
+			'GET /api/v1/documents/doc-1/resubmission': () => ({
+				...resubmission,
+				rules: [{ id: 'resubmit', name: 'Wiedervorlage' }]
+			})
+		});
+		render(KeepingCard, { document, lookup, editable: true, onchanged: vi.fn() });
+		expect(await screen.findByText(weekdayDate('2026-01-15'))).toBeTruthy();
+		expect(screen.queryByText(m.resubmission_no_rule_short(), { exact: false })).toBeNull();
+	});
+
+	it('marks a retention date of today or before as expired', async () => {
+		serve({
+			'GET /api/v1/documents/doc-1/retention': () => ({
+				...retention,
+				retention: { ...retention.retention, until: '2020-12-31' }
+			})
+		});
+		render(KeepingCard, { document, lookup, editable: false, onchanged: vi.fn() });
+		expect(await screen.findByText(formatDate('2020-12-31'))).toBeTruthy();
+		expect(screen.getByText(m.status_expired())).toBeTruthy();
+	});
+
 	it('shows a reader no resubmission and offers nothing to change', async () => {
 		render(KeepingCard, { document, lookup, editable: false, onchanged: vi.fn() });
 		expect(await screen.findByText(m.retention_sources())).toBeTruthy();
@@ -180,6 +204,43 @@ describe('KeepingCard', () => {
 		expect(list.getByText(m.retention_source_tag({ name: 'Steuer' }))).toBeTruthy();
 		expect(list.getAllByText(m.retention_holds())).toHaveLength(1);
 		expect(list.getByText(formatDate('2032-12-31'))).toBeTruthy();
+	});
+
+	it('says of a period that keeps for good that it does, not that a date is missing', async () => {
+		serve({
+			'GET /api/v1/documents/doc-1/retention': () => ({
+				...retention,
+				sources: [
+					...retention.sources,
+					{
+						origin: 'tag',
+						source_id: 'keep',
+						period: { never: true },
+						until: null,
+						kept_for_good: true
+					}
+				]
+			})
+		});
+		render(KeepingCard, { document, lookup, editable: false, onchanged: vi.fn() });
+		const sources = await screen.findByText(m.retention_sources());
+		const list = within(sources.parentElement as HTMLElement);
+		expect(list.getByText(m.retention_for_good())).toBeTruthy();
+		expect(list.queryByText(m.retention_no_base())).toBeNull();
+	});
+
+	it('holds "Übernehmen" while no date is given', async () => {
+		render(KeepingCard, { document, lookup, editable: true, onchanged: vi.fn() });
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.keeping_change_retention() })
+		);
+		const apply = await screen.findByRole('button', { name: m.keeping_apply() });
+		expect(apply).toHaveProperty('disabled', false);
+		await fireEvent.input(screen.getByLabelText(m.rule_field_retention(), { selector: 'input' }), {
+			target: { value: '' }
+		});
+		expect(apply).toHaveProperty('disabled', true);
+		expect(sent.some((call) => call.method === 'PUT')).toBe(false);
 	});
 
 	it('keeps a document for good by hand', async () => {
