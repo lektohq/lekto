@@ -86,6 +86,30 @@ describe('the trigger date in the rule builder', () => {
 		]);
 	});
 
+	it('offers the day the rule runs for the step that sets the resubmission only, and takes it', async () => {
+		serve();
+		const date = $state(newDate());
+		render(DateTrigger, { date, lookup, purpose: 'resubmission' });
+		expect(await bases()).toContain(m.rule_date_base_run_day());
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		await user.click(
+			await waitFor(() => {
+				const found = [...document.querySelectorAll<HTMLElement>('[data-select-item]')].find(
+					(item) => item.getAttribute('data-label') === m.rule_date_base_run_day()
+				);
+				expect(found).toBeDefined();
+				return found!;
+			})
+		);
+		expect(date).toMatchObject({ base: 'run_day', fieldId: null, bound: null });
+	});
+
+	it('offers no day the rule runs for the trigger of a rule', async () => {
+		serve();
+		render(DateTrigger, { date: newDate(), lookup });
+		expect(await bases()).not.toContain(m.rule_date_base_run_day());
+	});
+
 	it('counts a retention period from the document date, the day it came in or a date field, said in words alone', async () => {
 		const asked = serve();
 		const date: DateNode = {
@@ -349,6 +373,33 @@ describe('the error of the trigger date', () => {
 		render(DateTrigger, { date, lookup, error: 'wrong', fault: 'field' });
 		expect(marked(m.rule_date_base(), 'combobox')).toBe('true');
 		expect(marked(m.rule_date_count(), 'spinbutton')).not.toBe('true');
+	});
+
+	it('is described by the error beside it, one id for each trigger on the page', () => {
+		serve();
+		render(DateTrigger, { date: newDate(), lookup, error: 'first wrong' });
+		render(DateTrigger, { date: newDate(), lookup, error: 'second wrong' });
+		const ids = ['first wrong', 'second wrong'].map((text) => screen.getByText(text).id);
+		expect(ids[0]).toBeTruthy();
+		expect(new Set(ids).size).toBe(2);
+		const described = screen
+			.getAllByRole('combobox', { name: m.rule_date_base() })
+			.map((box) => box.getAttribute('aria-describedby'));
+		expect(described).toEqual(ids);
+	});
+
+	it('leaves the error to the step that shows it, and points at it', () => {
+		serve();
+		render(DateTrigger, {
+			date: newDate(),
+			lookup,
+			error: 'at the step',
+			errorId: 'action-error-x'
+		});
+		expect(screen.queryByText('at the step')).toBeNull();
+		expect(
+			screen.getByRole('combobox', { name: m.rule_date_base() }).getAttribute('aria-describedby')
+		).toBe('action-error-x');
 	});
 
 	it('marks nothing without an error', () => {

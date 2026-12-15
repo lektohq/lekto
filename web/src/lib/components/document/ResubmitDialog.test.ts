@@ -51,8 +51,11 @@ describe('ResubmitDialog', () => {
 		await fireEvent.input(input, { target: { value: yesterday } });
 		const submit = screen.getByRole('button', { name: m.document_resubmit() });
 		expect(input.getAttribute('aria-invalid')).toBe('true');
+		expect((submit as HTMLButtonElement).disabled).toBe(true);
+		expect(input.getAttribute('min')).toBe(serverDay.today());
 		expect(input.getAttribute('aria-describedby')).toBeTruthy();
 		await fireEvent.input(input, { target: { value: '2999-12-31' } });
+		expect((submit as HTMLButtonElement).disabled).toBe(false);
 		await userEvent.click(submit);
 		await vi.waitFor(() => expect(action).toHaveBeenCalledWith('2999-12-31', ''));
 	});
