@@ -351,7 +351,8 @@ const PROBLEMS: Record<Problem['code'], (params: Record<string, string | number>
 	path: () => m.rule_error_path(),
 	step_unknown: () => m.rule_error_step_unknown(),
 	pattern: () => m.rule_error_pattern(),
-	shift: (params) => m.rule_error_shift({ max: formatNumber(Number(params.max)) })
+	shift: (params) => m.rule_error_shift({ max: formatNumber(Number(params.max)) }),
+	after_trash: () => m.rule_error_after_trash()
 };
 
 export function problemText(problem: Problem): string {

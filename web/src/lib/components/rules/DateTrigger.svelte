@@ -34,42 +34,52 @@
 	// rule's), or the one whose day passed last. That document is told to the form (`sample`), whose
 	// templates preview with it. The same block is a retention period (`purpose` `retention`, at a
 	// type, a type group or a tag): from the document date, the day it came in or a date field
-	// only, with the line in words alone.
+	// only, with the line in words alone; and the day of the step that sets the resubmission
+	// (`resubmission`), which may count from the day the rule runs too.
 	let {
 		date,
 		lookup,
 		spaceId = null,
 		purpose = 'rule',
 		error,
+		errorId,
 		fault = 'field',
 		sample = $bindable(null)
 	}: {
 		date: DateNode;
 		lookup: { fields: readonly FieldDefinition[] };
 		spaceId?: string | null;
-		/** The trigger of a rule, or a retention period. */
-		purpose?: 'rule' | 'retention';
+		/** The trigger of a rule, a retention period, or the day of a resubmission step. */
+		purpose?: 'rule' | 'retention' | 'resubmission';
 		error?: string;
+		/** The id of the error where another part shows it (a step's row); else it stands below. */
+		errorId?: string;
 		/** What the error is about: the date chosen (`field`) or the shift (`shift`). */
 		fault?: 'field' | 'shift';
 		/** The document whose day comes next, or whose day passed last; none while unknown. */
 		sample?: DateSample | null;
 	} = $props();
 	const rule = $derived(purpose === 'rule');
+	const uid = $props.id();
+	const describedBy = $derived(error ? (errorId ?? `${uid}-error`) : undefined);
 
 	const NONE = 'none';
 
-	// The bases: the document date, the day it came in, for a rule the resubmission and the
-	// retention date, each date field, each period's start and end. A field's option is
-	// `field:<id>`, a period's `field:<id>:start` or `:end`.
+	// The bases: the document date, the day it came in, but for a period the resubmission and the
+	// retention date, for a resubmission step the day the rule runs, each date field, each
+	// period's start and end. A field's option is `field:<id>`, a period's `field:<id>:start` or
+	// `:end`.
 	const bases = $derived([
 		{ value: 'document_date', label: m.rule_date_base_document_date() },
 		{ value: 'added', label: m.rule_date_base_added() },
-		...(rule
+		...(purpose !== 'retention'
 			? [
 					{ value: 'resubmission', label: m.rule_date_base_resubmission() },
 					{ value: 'retention', label: m.rule_date_base_retention() }
 				]
+			: []),
+		...(purpose === 'resubmission'
+			? [{ value: 'run_day', label: m.rule_date_base_run_day() }]
 			: []),
 		...lookup.fields.filter(isDateBase).flatMap((field) =>
 			field.data_type === 'period'
@@ -91,7 +101,8 @@
 			value === 'document_date' ||
 			value === 'added' ||
 			value === 'resubmission' ||
-			value === 'retention'
+			value === 'retention' ||
+			value === 'run_day'
 		) {
 			date.base = value;
 			date.fieldId = null;
@@ -156,21 +167,21 @@
 
 <div class={['flex flex-col gap-4 rounded-xl border bg-muted/40 p-3', rule && 'sm:ml-7']}>
 	<div class="grid gap-3 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center">
-		<Field.Label for="rule-date-base">{m.rule_date_base()}</Field.Label>
+		<Field.Label for="{uid}-base">{m.rule_date_base()}</Field.Label>
 		<Select
-			id="rule-date-base"
+			id="{uid}-base"
 			aria-invalid={(Boolean(error) && fault === 'field') || undefined}
-			aria-describedby={error ? 'rule-date-error' : undefined}
+			aria-describedby={describedBy}
 			value={baseValue}
 			options={bases}
 			onchange={chooseBase}
 		/>
-		<span id="rule-date-when" class="text-sm font-medium">{m.rule_date_when()}</span>
+		<span id="{uid}-when" class="text-sm font-medium">{m.rule_date_when()}</span>
 		<div class="flex flex-wrap items-center gap-2">
 			<Segmented
 				value={date.direction}
 				options={directions}
-				labelledby="rule-date-when"
+				labelledby="{uid}-when"
 				onchange={(value) => (date.direction = value as DateNode['direction'])}
 			/>
 			{#if date.direction !== 'on'}
@@ -181,7 +192,7 @@
 					max={MAX_SHIFT}
 					aria-label={m.rule_date_count()}
 					aria-invalid={(Boolean(error) && fault === 'shift') || undefined}
-					aria-describedby={error ? 'rule-date-error' : undefined}
+					aria-describedby={describedBy}
 					value={String(date.count)}
 					oninput={(event) => (date.count = Number(event.currentTarget.value))}
 				/>
@@ -193,19 +204,21 @@
 				/>
 			{/if}
 		</div>
-		<span id="rule-date-end" class="text-sm font-medium">{m.rule_date_end_of()}</span>
+		<span id="{uid}-end" class="text-sm font-medium">{m.rule_date_end_of()}</span>
 		<Segmented
 			class="w-fit"
 			value={date.endOf ?? NONE}
 			options={ends}
-			labelledby="rule-date-end"
+			labelledby="{uid}-end"
 			onchange={(value) => (date.endOf = value === NONE ? null : (value as End))}
 		/>
 	</div>
-	{#if error}<Field.Error id="rule-date-error">{error}</Field.Error>{/if}
+	{#if error && !errorId}<Field.Error id="{uid}-error">{error}</Field.Error>{/if}
 	{#if !rule}
 		<p class="text-sm text-muted-foreground" aria-live="polite">
-			{m.retention_period_line({ when: summary })}
+			{purpose === 'retention'
+				? m.retention_period_line({ when: summary })
+				: m.resubmission_step_line({ when: summary })}
 		</p>
 	{:else}
 		<Alert.Root variant="note" role="status">

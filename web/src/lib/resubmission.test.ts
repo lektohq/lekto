@@ -13,6 +13,7 @@ import {
 	presetDay,
 	resubmissionBy,
 	resubmissionRuleHref,
+	resubmissionRuleModel,
 	retentionDay,
 	retentionOrigin,
 	type Resubmission,
@@ -146,5 +147,19 @@ describe('a retention period', () => {
 		expect(periodShort({ never: true }, null)).toBe(m.retention_for_good());
 		const onField = { ...tenYears, base: 'field' as const, field_id: 'due', shift: null };
 		expect(periodShort(onField, null)).toBe(m.retention_mode_period());
+	});
+});
+
+describe('resubmissionRuleModel', () => {
+	it('puts the document up for review on the day of its resubmission, its note as the reason', () => {
+		const model = resubmissionRuleModel();
+		expect(model.name).toBe(m.rule_field_resubmission());
+		expect(model.triggers).toEqual(['date']);
+		expect(model.date).toMatchObject({ base: 'resubmission', direction: 'on' });
+		expect(model.actions).toHaveLength(1);
+		const [review] = model.actions;
+		expect(review.type === 'force_review' && review.reason).toBe(
+			`{{ resubmission_note | default: '${m.rule_field_resubmission()}' }}`
+		);
 	});
 });

@@ -11,7 +11,14 @@ import { formatDate } from '#lib/i18n.ts';
 import { userName, type FieldDefinition, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { SHIFTS, dateBaseLabel, describeDate } from '#lib/rules/describe.ts';
-import { dateFromApi, dateToApi, type DateNode } from '#lib/rules/model.ts';
+import {
+	dateFromApi,
+	dateToApi,
+	newAction,
+	newModel,
+	type DateNode,
+	type RuleModel
+} from '#lib/rules/model.ts';
 
 export type Resubmission = components['schemas']['ResubmissionOut'];
 export type ResubmissionState = components['schemas']['ResubmissionState'];
@@ -64,6 +71,21 @@ export function resubmissionRuleHref(space: string | null): string {
 	const params = new URLSearchParams({ for: 'resubmission' });
 	if (space) params.set('space', space);
 	return `${BASE}/rules/new?${params}`;
+}
+
+/** The rule "Regel anlegen" fills in: on the day of the resubmission, a review with its note as
+ * the reason ("Wiedervorlage" without one). */
+export function resubmissionRuleModel(): RuleModel {
+	const model = newModel();
+	model.name = m.rule_field_resubmission();
+	model.triggers = ['date'];
+	model.date = { ...model.date, base: 'resubmission', direction: 'on' };
+	const review = newAction('force_review');
+	if (review.type === 'force_review') {
+		review.reason = `{{ resubmission_note | default: '${m.rule_field_resubmission()}' }}`;
+	}
+	model.actions = [review];
+	return model;
 }
 
 /** Whether the resubmission's day has come (today or before). */

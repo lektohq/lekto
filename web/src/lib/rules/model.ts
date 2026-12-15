@@ -314,6 +314,9 @@ export const ACTION_TYPES: readonly ActionType[] = [
 	'remove_tags',
 	'set_field',
 	'force_review',
+	'set_resubmission',
+	'hide',
+	'trash',
 	'notify',
 	'send_webhook',
 	'ask_webhook',
@@ -537,7 +540,13 @@ export function newAction(type: ActionType): ActionNode {
 		case 'notify':
 			return { key, type, recipients: 'editors', user_ids: [], title: '', text: '' };
 		case 'set_resubmission':
-			return { key, type, date: dateToApi(newDate()), note: '' };
+			// Fourteen days after the day the rule runs.
+			return {
+				key,
+				type,
+				date: dateToApi({ ...newDate(), base: 'run_day', direction: 'after' }),
+				note: ''
+			};
 		case 'hide':
 		case 'trash':
 			return { key, type };
@@ -735,6 +744,7 @@ export function referencedIds(node: ConditionNode | ActionNode): string[] {
 export type ProblemCode =
 	| 'name'
 	| 'name_long'
+	| 'after_trash'
 	| 'priority'
 	| 'triggers'
 	| 'value'
@@ -817,6 +827,10 @@ export function validate(model: RuleModel, fields: readonly FieldInfo[]): Record
 		}
 		const problem = checkAction(action, fields);
 		if (problem) problems[action.key] = problem;
+		// "In den Papierkorb" is the last step.
+		if (model.actions.slice(0, index).some((before) => before.type === 'trash')) {
+			problems[action.key] ??= { code: 'after_trash' };
+		}
 		const single = singleKey(action);
 		if (single !== null && seen.has(single)) problems[action.key] ??= { code: 'twice' };
 		if (single !== null) seen.add(single);
@@ -1107,9 +1121,12 @@ function checkAction(action: ActionNode, fields: readonly FieldInfo[]): Problem 
 			}
 			return checkText(action.title, LIMITS.text);
 		case 'set_resubmission':
-			return action.note.length > LIMITS.text
-				? { code: 'text_long', params: { max: LIMITS.text } }
-				: null;
+			return (
+				checkDate(dateFromApi(action.date), fields) ??
+				(action.note.length > LIMITS.text
+					? { code: 'text_long', params: { max: LIMITS.text } }
+					: null)
+			);
 		case 'hide':
 		case 'trash':
 		case 'condition':
