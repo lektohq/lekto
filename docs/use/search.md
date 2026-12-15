@@ -2,7 +2,10 @@
 
 Search from the field at the top of the web UI or in the document list (**Search documents**).
 Lekto looks for your words and for what they mean together, and shows the hits in the list, with
-the same filters, lenses and actions ([Working with documents](documents.md)).
+the same filters, lenses and actions ([Working with documents](documents.md)). Hidden documents
+are left out unless the row **Status** of the filters asks for them; **Resubmission set** and
+**Expired** narrow the hits as in the list
+([Resubmission and retention](documents.md#resubmission-and-retention)).
 
 ## Words
 
