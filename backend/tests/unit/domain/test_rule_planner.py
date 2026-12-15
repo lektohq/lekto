@@ -13,6 +13,7 @@ from lekto.core.domain.classification import field_key
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url, Writing
+from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import ContactId, FieldId, RuleId, SpaceId, TagId, new_id
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.master_data import MAX_TITLE_PATTERN
@@ -21,11 +22,13 @@ from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, written
 from lekto.core.domain.rule_conditions import Facts, matches
 from lekto.core.domain.rule_planner import (
+    HIDDEN,
     Effect,
     Mode,
     Note,
     NoteKind,
     Notice,
+    RuleAct,
     RulePlan,
     RuleReport,
     Situation,
@@ -39,6 +42,7 @@ from lekto.core.domain.rules import (
     AddTags,
     ConditionField,
     ForceReview,
+    Hide,
     Notify,
     Operator,
     Recipients,
@@ -1225,3 +1229,25 @@ def test_a_missing_value_sends_no_notification() -> None:
     assert result.reports[0].notes == [
         Note("notify", NoteKind.SKIPPED, because(ReasonCode.TEMPLATE_MISSING_VALUE, path="contact"))
     ]
+
+
+# --- hiding and the trash ---------------------------------------------------------------------
+
+
+def test_a_rule_hides_a_document_that_is_not_hidden_and_the_first_rule_is_named() -> None:
+    first, second = rule(Hide(), name="Erste"), rule(Hide(), name="Zweite")
+    result = run([first, second], situation(doc()))
+
+    assert result.hides == RuleAct(first.id, 1, "Erste")
+    assert [report.applied for report in result.reports] == [
+        [Effect(HIDDEN, False, True)],
+        [Effect(HIDDEN, False, True)],
+    ]
+
+
+def test_a_rule_does_not_hide_a_document_that_is_hidden_already() -> None:
+    document = doc(hidden=Hidden(at=NOW, by=OWNER))
+    result = run([rule(Hide())], situation(document))
+
+    assert result.hides is None
+    assert [report.applied for report in result.reports] == [[]]

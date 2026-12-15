@@ -315,3 +315,16 @@ def test_a_lens_asks_its_owners_inbox() -> None:
         assert lens_filter(lens, builders.NOW.date()).inbox == InboxCriterion(
             owner, everyone=False, open=open
         )
+
+
+def test_a_lens_asks_the_states_it_names_and_leaves_the_hidden_out_unless_told_otherwise() -> None:
+    lens = Lens.create(owner_id=UserId(new_id()), name="States", position=0, now=builders.NOW)
+    asked = lens_filter(lens, builders.NOW.date())
+    assert (asked.hidden, asked.expired, asked.resubmitted) == (False, None, None)
+    for state in (True, False, None):
+        lens.filter = LensFilter(hidden=state, expired=state, resubmitted=state)
+        asked = lens_filter(lens, builders.NOW.date())
+        assert (asked.hidden, asked.expired, asked.resubmitted) == (state, state, state)
+    lens.filter = LensFilter(hidden=True, expired=False, resubmitted=None)
+    asked = lens_filter(lens, builders.NOW.date())
+    assert (asked.hidden, asked.expired, asked.resubmitted) == (True, False, None)

@@ -23,6 +23,7 @@ from lekto.core.domain.classification import (
 )
 from lekto.core.domain.documents import Document, DocumentChanges, RuleReview, metadata_digest
 from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import ContactId, FieldId, RuleId, TagId, UserId, new_id
 from lekto.core.domain.inbox import (
     DONE_PERIOD,
@@ -127,6 +128,28 @@ def test_a_document_that_was_not_green_is_new_whatever_changed() -> None:
     once_green.reprocess_from(Node.JUDGE, LAST)
     finish(once_green, LAST, change=DocumentChanges(contact_id=CONTACT))  # unchanged
     assert (once_green.lane, once_green.new_at) == (Lane.GREEN, LAST)
+
+
+def test_a_hidden_document_becomes_new_for_no_one() -> None:
+    """Not by its first run, not by a reprocessing that changes it, not by a move into a
+    space whose editors could not read it (`mark_new`)."""
+    first = builders.received()
+    first.hide(Hidden(at=NOW, by=first.uploaded_by))
+    finish(first, NOW, change=DocumentChanges(contact_id=CONTACT))
+    assert (first.lane, first.new_at) == (Lane.GREEN, None)
+
+    document = green()
+    document.hide(Hidden(at=LATER, by=document.uploaded_by))
+    document.reprocess_from(Node.JUDGE, LATER)
+    assert document.new_at is None  # hiding takes away what was new
+    finish(document, LATER, change=DocumentChanges(contact_id=None))
+    assert document.new_at is None
+
+    document.mark_new(LAST)
+    assert document.new_at is None
+    document.unhide(LAST)
+    document.mark_new(LAST)
+    assert document.new_at == LAST
 
 
 def test_a_confirmed_document_is_new_for_no_one() -> None:

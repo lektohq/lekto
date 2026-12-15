@@ -305,3 +305,21 @@ def test_nothing_changes_on_a_document_in_the_trash() -> None:
         document.hide(Hidden(at=builders.NOW))
     with pytest.raises(InvalidTransitionError):
         document.resubmit(resubmission(TODAY), builders.NOW)
+    with pytest.raises(InvalidTransitionError):
+        document.unhide(builders.NOW)
+    by_hand = Retention(
+        until=date(2027, 1, 31),
+        origin=RetentionOrigin.MANUAL,
+        by=builders.user().id,
+        at=builders.NOW,
+    )
+    with pytest.raises(InvalidTransitionError):
+        document.set_retention(by_hand, builders.NOW)
+    with pytest.raises(InvalidTransitionError):
+        document.reset_retention(computed(date(2030, 12, 31)), builders.NOW)
+    assert document.retention is None
+
+
+def test_a_document_is_hidden_by_a_person_or_by_a_rule() -> None:
+    with pytest.raises(ValidationError, match="by a person or by a rule"):
+        Hidden(at=builders.NOW, by=builders.user().id, rule_id=RuleId(new_id()), rule_version=1)

@@ -14,6 +14,7 @@ from lekto.core.domain.document_facts import (
 )
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import PermissionDeniedError
+from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.master_data import Contact, DocumentType
 from lekto.core.domain.rights import Actor
@@ -47,8 +48,12 @@ async def bill(
     kind: DocumentType,
     day: date,
     number: str | None = None,
+    *,
+    hidden: bool = False,
 ) -> Document:
     document = builders.processed(owner, space)
+    if hidden:
+        document.hide(Hidden(at=NOW, by=owner.id))
     document.apply_changes(
         DocumentChanges(contact_id=contact.id, document_type_id=kind.id, document_date=day),
         {},
@@ -173,3 +178,32 @@ async def test_today_is_the_day_in_the_caller_s_time_zone(world: World) -> None:
     (utc,) = await service.expected(Actor(owner.id))
     (berlin,) = await service.expected(Actor(owner.id), zone=ZoneInfo("Europe/Berlin"))
     assert (utc.state, berlin.state) == (SeriesState.SOON, SeriesState.OVERDUE)
+
+
+async def test_a_hidden_document_is_no_part_of_a_series(world: World) -> None:
+    owner = await world.user()
+    space = await world.personal_space(owner)
+    contact, kind = await seed(world)
+    for month in (6, 7, 8):
+        await bill(world, owner, space, contact, kind, date(2026, month, 15))
+    await bill(world, owner, space, contact, kind, date(2026, 9, 15), hidden=True)
+    world.clock.set(datetime(2026, 9, 1, 12, tzinfo=NOW.tzinfo))
+    service = ExpectedService(world.uow, world.clock)
+    (found,) = await service.expected(Actor(owner.id))
+    assert found.series.next_date == date(2026, 9, 15)  # the hidden one of September is not it
+    assert found.last.document_date == date(2026, 8, 15)
+
+
+async def test_the_place_of_a_document_leaves_out_the_hidden_ones(world: World) -> None:
+    owner = await world.user()
+    space = await world.personal_space(owner)
+    contact, kind = await seed(world)
+    documents = [
+        await bill(world, owner, space, contact, kind, date(2026, month, 15)) for month in (6, 7, 8)
+    ]
+    await bill(world, owner, space, contact, kind, date(2026, 9, 15), hidden=True)
+    world.clock.set(datetime(2026, 9, 1, 12, tzinfo=NOW.tzinfo))
+    place = await ExpectedService(world.uow, world.clock).place(Actor(owner.id), documents[-1].id)
+    assert place is not None
+    assert place.next is None and place.state is not None  # the newest of the visible ones
+    assert place.previous == documents[1]
