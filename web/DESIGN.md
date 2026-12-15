@@ -1029,6 +1029,40 @@ picker (the dialog a field opens for a name not there yet) stands in it.
   beneath it; it opens once the pointer moved. Tooltips are built with `ui/tooltip` only, which
   keeps these rules.
 
+### Resubmission and retention
+
+A document's resubmission, its retention date and the state hidden (`lib/resubmission.ts`).
+
+- **In a list**, `DocumentStateMarks` after the tags of a row and a card: the clock (`AlarmClock`)
+  with the day as dd.mm (`muted`, `yellow` once due; only its editors get one), "abgelaufen"
+  (`red`) once it is kept until today or before, "ausgeblendet" (`muted`, `EyeOff`). A hidden
+  document stands dimmed (`opacity-60`), its row and card as a relation with it.
+- **The row menu** (`DocumentRowMenu`, "…" at the end of a row of the documents list, editors, not
+  in the selection mode): "Öffnen", "Wiedervorlegen …", "Ausblenden" or "Einblenden", then "In den
+  Papierkorb" after a separator, with the toast of the [trash](#trash). The bar of the list carries
+  the same under "Mehr".
+- **"Wiedervorlegen"** (`document/ResubmitDialog`, a `FormDialog`): `Segmented` "Morgen · In einer
+  Woche · In einem Monat · Datum" (a week to start with), the day with its weekday and the time of
+  the daily run below, live; the note with its count. Without a rule on the resubmission that
+  reaches the document a `muted` alert says that nothing happens on the day, with "Regel anlegen"
+  (the rule editor filled in, nothing saved). For many documents it names how many and that it
+  replaces what each has.
+- **The document view**: "Wiedervorlegen" (`AlarmClock`, `outline`) in the head beside the menu,
+  "Ausblenden" or "Einblenden" in the menu. `document/HiddenBanner` below the head of a hidden
+  document says since when and by whom or which rule, with "Einblenden" (`outline`, editors).
+  `document/KeepingCard` in the properties tab: the resubmission (editors) with its day, "fällig"
+  (`yellow`), "Ändern", "Entfernen", the note and who set it; the retention date with where it
+  comes from, "abgelaufen" (`red`), "Ändern" and "Zurücksetzen" when set by hand, and each period
+  that reaches it below, "gilt" at the one that holds.
+- **"Aufbewahren"** in the dialog of a type, a type group and a document tag: `Segmented` "Keine
+  Frist · Frist · Nie", below it `rules/DateTrigger` with `purpose` `retention` (the document
+  date, the day it came in, date fields; the period in words, no run, no sample); a changed one
+  of an item that exists says for how many documents it holds, a `warning` alert where some would
+  be expired at once. Lists show a period as a `muted` badge or a fact "Aufbewahren: 10 Jahre".
+- **The inbox**: a review a rule on the resubmission asked carries the clock and the day it was
+  set; while the resubmission is due, "Später" (`outline`, `AlarmClock`) beside "Bestätigen" asks
+  the day anew with the note kept, and moves on as confirming does.
+
 ### Document card
 
 The grid card "contact on top":

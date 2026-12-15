@@ -86,9 +86,13 @@
 				event.type === 'document.updated' &&
 				Array.isArray(event.fields) &&
 				event.fields.includes('relations');
-			// A related document went to the trash or came back: it shows so.
+			// A related document went to the trash or came back, was hidden or shown again: it
+			// shows so.
 			const trashed =
-				(event.type === 'document.trashed' || event.type === 'document.restored') &&
+				(event.type === 'document.trashed' ||
+					event.type === 'document.restored' ||
+					event.type === 'document.hidden' ||
+					event.type === 'document.unhidden') &&
 				related(event.document_id);
 			if (changed || trashed) void load(id);
 		});
@@ -244,11 +248,12 @@
 	{#each groups as group (group.key)}
 		<Eyebrow as="h3" class="mt-2 px-1">{group.title}</Eyebrow>
 		{#each group.items as item (item.document.id)}
-			<!-- One in the trash stands dimmed, marked so: read only, and the relation with it. -->
+			<!-- One in the trash stands dimmed, marked so: read only, and the relation with it. One
+				hidden stands dimmed too, marked so. -->
 			<div
 				class={[
 					'flex items-center gap-2 rounded-xl px-2.5 py-2',
-					item.document.in_trash && 'opacity-60'
+					(item.document.in_trash || item.document.hidden) && 'opacity-60'
 				]}
 			>
 				<Link2 class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -265,6 +270,7 @@
 					<span class="truncate text-xs text-muted-foreground">
 						{[
 							item.document.in_trash ? m.trash_related() : null,
+							item.document.hidden ? m.hidden_related() : null,
 							typeName(item.document.document_type_id),
 							item.document.document_date ? formatDate(item.document.document_date) : null
 						]

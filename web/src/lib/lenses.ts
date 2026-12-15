@@ -63,6 +63,9 @@ export function filtersOf(filter: AnyLensFilter, today: Date): Filters {
 		facts: (filter.facts ?? []).map((fact) => factFilter(fact.kind, fact.ref ?? null)),
 		without: [...(filter.without ?? [])],
 		inbox: filter.in_inbox ?? null,
+		resubmission: filter.resubmission ?? null,
+		expired: filter.expired ?? null,
+		hidden: filter.hidden ?? 'false',
 		conditions: 'conditions_ref' in filter ? (filter.conditions_ref ?? null) : null
 	};
 }
@@ -129,7 +132,9 @@ export function lensFilter(filters: Filters): LensFilter {
 		}),
 		without: [...filters.without],
 		in_inbox: filters.inbox,
-		hidden: 'false',
+		resubmission: filters.resubmission,
+		expired: filters.expired,
+		hidden: filters.hidden,
 		conditions
 	};
 }

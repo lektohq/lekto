@@ -15,6 +15,10 @@ filters and searches.
 - A card shows the contact, the first page, the title, the document type, the date, the tags and
   whether the document waits in your inbox. Sorted by date, the documents stand under their
   months, 50 to a page.
+- A card and a row mark the [resubmission and retention](#resubmission-and-retention): the clock
+  with the day of the resubmission (yellow once it is due), **expired** and **hidden**; a hidden
+  document stands dimmed. In **List**, a row of a document you edit has a menu with **Open**,
+  **Resubmit …**, **Hide** or **Show again**, and **Move to trash**.
 - The keyboard moves through the list, opens and selects documents
   ([Keyboard shortcuts](keyboard.md#lists)).
 
@@ -35,10 +39,16 @@ stays folded away. **Search filters** finds a value in all of them.
   documents that have none, alone or beside the chosen values.
 - **Contact** and **Document type** show their groups first, then their values: those chosen
   when the list opens first, then the rest, each the most frequent first.
-- **Status**: **In the inbox** keeps the documents that stand open in your inbox; left out, it
-  keeps the others.
-- **Conditions** are those of the [rules](rules.md#conditions) on what no row has: a field, a
-  fact, a relation, the channel, the mail or the folder a document came with, and a lens
+- **Status** has **In the inbox** (open in your inbox), **Resubmission set** (a resubmission,
+  which only editors see), **Expired** (kept until today or before) and **Hidden**; each is
+  chosen, left out or neither, as any value. **Hidden** stands left out by default, so the row
+  reads **All but the hidden ones**: hidden documents are missing from the list, the search,
+  the counts and the sums until you choose **Hidden** (only them) or let it go (**hidden ones
+  too**).
+- **Conditions** are those of the [rules](rules.md#conditions) on what no row has:
+  **Resubmission** and **Retain until** (kept for good **is set** and **is after** every date,
+  never **is before** one), a field, a fact, a relation, the channel, the mail or the folder a
+  document came with, and a lens
   (**is in**, **is not in**). Groups combine them as in a rule. A condition applies once it is
   complete. There is no condition on the text: the search finds it. Conditions too long for a
   link, with hundreds of documents to relate to, are refused.
@@ -101,6 +111,8 @@ The bar above the list names how many are selected, with **Select this page**,
 | **More** › **Move to a space …** | moves the documents, or hands them over to a user |
 | **More** › **Merge …** | merges the documents into one ([Merging](#merging)) |
 | **More** › **Confirm** | confirms what Lekto decided |
+| **More** › **Resubmit …** | sets the day and note of a [resubmission](#resubmission-and-retention), replacing the one a document has |
+| **More** › **Hide**, **Show again** | hides the documents or shows them again ([Resubmission and retention](#resubmission-and-retention)) |
 | **More** › **Process again …** | processes them again from the step chosen; from a step that asks the language model on, with more than 15 documents, it names the number of calls |
 | **More** › **Move to trash** | puts them in the [trash](trash.md); **Undo** in the message brings them back. All hits of a search or the filters go after asking with their number, without **Undo** |
 
@@ -114,9 +126,10 @@ offers no **Select all … hits**: narrow it first.
 ## The document view
 
 The head shows the title, the lane and the file, with **Download** (**Download original**,
-**Download archive PDF**), **Move** and **More actions**: **Repeat failed step**,
-**Process again**, **Edit PDF**, **Upload a new version**, **Read with VLM** and **Move to
-trash** ([Trash](trash.md)).
+**Download archive PDF**), **Move**, **Resubmit** and **More actions**: **Repeat failed step**,
+**Process again**, **Edit PDF**, **Upload a new version**, **Read with VLM**, **Hide** or
+**Show again** ([Resubmission and retention](#resubmission-and-retention)) and **Move to trash**
+([Trash](trash.md)).
 **Show in stream** shows the stream of its contact. **Previous document** and **Next document**
 go through the list or the inbox it was opened from. `J` and `K` do the same, `Esc` goes back
 ([Keyboard shortcuts](keyboard.md#a-document)).
@@ -146,13 +159,56 @@ the codes on the pages ([How Lekto decides](deciding.md#facts-and-persons)).
 
 ### Properties
 
-The life of the file: its **Milestones** (when it came in, with **Change when it came in**; when
+**Resubmission and retention** first ([Resubmission and retention](#resubmission-and-retention)),
+then the life of the file: its **Milestones** (when it came in, with **Change when it came in**; when
 it was archived and reviewed), the **Original** as it arrived, the **Archive** with its format,
 size, fingerprint and the tools that made it, the **Versions** and the **Metadata of the file**.
 
 ### Processing
 
 Every run and each step in it: [The processing log](processing.md#the-processing-log).
+
+## Resubmission and retention
+
+A resubmission is the day the editors of a document want to look at it again, with a note.
+Only who edits the document sees it; a reader never does.
+
+- **Resubmit** in the head of a document, in the menu of a row and for many documents under
+  **More** asks **When**: **Tomorrow**, **In 1 week**, **In 1 month** or **Date …** (today or
+  later), and a **Note** of up to 500 characters. It shows the day with its weekday and the time
+  of the daily run of the rules.
+- A resubmission does nothing by itself: a switched-on rule with the trigger **Date reached** on
+  **Resubmission** says what happens on the day ([Rules](rules.md#when-a-rule-runs)), most often
+  **Ask for a review** with the note as its reason. Without such a rule reaching the document, the
+  dialog and the document say so, with **Create rule**: it opens the rule editor filled in for
+  that, and saves nothing until you do.
+- Under **Properties**, **Resubmission** shows the day, **due** from that day on, the note and who
+  set it, with **Change** and **Remove**.
+- In the inbox, the review such a rule asked shows the clock and the day the resubmission was
+  set. **Confirm** ends it and the resubmission that is due; a later one stays. **Later** asks
+  the day anew, with the note kept and changeable, ends only the reviews of the rules on the
+  resubmission, and confirms nothing ([Inbox](inbox.md#a-review-by-a-rule)).
+
+**Retain until** is the day a document is kept until. It comes from a period at its document
+type, a type group or a tag ([Master data](master-data.md)), or you set it by hand.
+
+- Under **Properties** it shows the day or **for good**, where it comes from, and **expired** once
+  it is today or before. **Where from: the latest holds** lists every period that reaches the
+  document, each with its day, and marks the one that **holds**: the latest day wins, **for good**
+  above all.
+- **Change** sets a **Date** or **For good** by hand; it holds over every period, a shorter one
+  too. **Reset** counts it from the periods again.
+- A document that waits in the inbox shows **Once decided**: once it is done, its date comes from
+  what holds then. Until then it keeps the date it has.
+- Expiring does nothing by itself either: a rule with the trigger **Date reached** on **Retain
+  until** hides the document or moves it to the [trash](trash.md) ([Rules](rules.md)).
+
+A **hidden** document is missing from the list, the search, the lenses, the counts, the sums, the
+overview, the stream and the inbox's **New** until you choose **Hidden** in the row **Status** of
+the [filters](#filters). Opened by its link, it says **Hidden since …**, by whom or by which rule,
+with **Show again** for its editors. A relation with a hidden document stands dimmed, marked
+**hidden**. Rules keep running on it. **Hide** and **Show again** stand in the document's menu, in
+the menu of a row and for many documents under **More**.
 
 ## Versions
 

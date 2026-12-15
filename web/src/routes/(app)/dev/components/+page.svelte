@@ -12,6 +12,8 @@
 	import Upload from '@lucide/svelte/icons/upload';
 	import { toast } from 'svelte-sonner';
 	import ChangeDialog from '#lib/components/ChangeDialog.svelte';
+	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
+	import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import Lenses from '#lib/components/Lenses.svelte';
@@ -145,6 +147,27 @@
 		{ title: 'Finanzamt · Bescheid', date: new Date(2026, 8, 19), lane: 'red' as const },
 		{ title: 'scan_0042.pdf', date: new Date(2026, 9, 8), lane: null }
 	];
+	const SAMPLE_RESUBMISSION = {
+		day: '2026-01-15',
+		note: '',
+		set_at: '2026-01-08T09:00:00Z',
+		set_by: null,
+		rule_id: null
+	};
+	const SAMPLE_RETENTION = {
+		until: null,
+		kept_for_good: false,
+		origin: 'manual' as const,
+		source_id: null,
+		set_by: null,
+		set_at: null
+	};
+	const SAMPLE_HIDDEN = {
+		since: '2026-01-08T09:00:00Z',
+		by: null,
+		rule_id: null,
+		rule_version: null
+	};
 	const BUTTONS = ['default', 'secondary', 'outline', 'ghost', 'destructive', 'link'] as const;
 	const TONES: Tone[] = ['green', 'yellow', 'red', 'running', 'muted', 'note', 'primary'];
 	const CHIPS = ['neutral', 'outline', 'selected', 'add'] as const;
@@ -490,6 +513,35 @@
 			<LaneBadge lane={null} />
 			<!-- A field Lekto computes from a template. -->
 			<ComputedBadge />
+		</div>
+		<!-- A document's resubmission (due, then later), expired and hidden, and the menu of its
+			row in the documents list. -->
+		<div class="flex flex-wrap items-center gap-2">
+			<DocumentStateMarks
+				document={{
+					resubmission: SAMPLE_RESUBMISSION,
+					retention: { ...SAMPLE_RETENTION, until: '2026-01-31' },
+					hidden: SAMPLE_HIDDEN
+				}}
+			/>
+			<DocumentStateMarks
+				document={{
+					resubmission: { ...SAMPLE_RESUBMISSION, day: '2999-12-31' },
+					retention: null,
+					hidden: null
+				}}
+			/>
+			<DocumentRowMenu
+				document={{
+					id: 'sample',
+					title: m.dev_sample_text(),
+					hidden: null,
+					space_id: 'sample',
+					resubmission: null
+				}}
+				href="#dev-badges"
+				onchanged={() => {}}
+			/>
 		</div>
 		<!-- A state in its tone: with its icon, or a plain fact without one. -->
 		<div class="flex flex-wrap items-center gap-2">

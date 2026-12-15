@@ -768,11 +768,15 @@
 
 		{#if document.reviews.length > 0}
 			<RuleReviews
+				documentId={document.id}
 				reviews={document.reviews}
 				confirmable={editable && document.lane === 'green'}
+				resubmission={document.resubmission}
+				{editable}
 				held={dirty}
 				{busy}
 				onconfirm={() => void confirmReview()}
+				onlater={() => onconfirmed(openNext ? next : null)}
 			/>
 		{/if}
 

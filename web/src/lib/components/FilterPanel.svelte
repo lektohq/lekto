@@ -19,7 +19,10 @@
 	import {
 		dropChip,
 		filterChips,
+		STATUS_NAMES,
 		WITHOUT_NAMES,
+		YES_NO_STATUSES,
+		type YesNoStatus,
 		type FilterChip,
 		type LensName
 	} from '#lib/filter-chips.ts';
@@ -184,11 +187,22 @@
 		valueRows(typeValues, filters.typeGroups.length > 0, (type) => ({ icon: type.icon ?? null }))
 	);
 	const spaces = $derived(byKind.spaces.map(({ id, label }) => ({ id, label, count: null })));
-	// The status of a document in the user's eyes: open in the inbox (true), or not (false).
-	const INBOX = 'inbox';
-	const statuses = $derived([{ id: INBOX, label: m.in_inbox(), count: null }]);
-	function stepInbox() {
-		set({ inbox: filters.inbox === null ? true : filters.inbox ? false : null });
+	// The states of a document in the user's eyes: open in the inbox, with a resubmission,
+	// expired, hidden. Each step goes chosen → left out → neither; the hidden ones stand left out
+	// by default (`hidden` false), neither is either (`any`).
+	type Status = YesNoStatus | 'hidden';
+	const STATUSES: readonly Status[] = [...YES_NO_STATUSES, 'hidden'];
+	const statuses = $derived(STATUSES.map((id) => ({ id, label: STATUS_NAMES[id](), count: null })));
+	function statusOf(id: Status): boolean | null {
+		if (id !== 'hidden') return filters[id];
+		return filters.hidden === 'any' ? null : filters.hidden === 'true';
+	}
+	function stepStatus(id: string) {
+		const status = id as Status;
+		const now = statusOf(status);
+		const next = now === null ? true : now ? false : null;
+		if (status !== 'hidden') set({ [status]: next });
+		else set({ hidden: next === null ? 'any' : next ? 'true' : 'false' });
 	}
 	/** How many documents lack a contact or a type, from the facets; null where unknown. */
 	function lacking(kind: Without): number | null {
@@ -417,7 +431,11 @@
 						<ChosenFilterChip chip={value} {size} onremove={() => void remove(value)} />
 					{:else}
 						<span class="truncate text-sm text-muted-foreground">
-							{row.kind === 'conditions' ? m.filter_conditions_hint() : m.facet_all()}
+							{row.kind === 'conditions'
+								? m.filter_conditions_hint()
+								: row.kind === 'status'
+									? m.facet_all_but_hidden()
+									: m.facet_all()}
 						</span>
 					{/each}
 				</div>
@@ -553,10 +571,11 @@
 			look="plain"
 			label={m.facet_status()}
 			items={statuses}
-			selected={filters.inbox === true ? [INBOX] : []}
-			excluded={filters.inbox === false ? [INBOX] : []}
-			onstep={stepInbox}
+			selected={STATUSES.filter((id) => statusOf(id) === true)}
+			excluded={STATUSES.filter((id) => statusOf(id) === false)}
+			onstep={stepStatus}
 		/>
+		<p class="text-sm text-muted-foreground">{m.filter_status_hint()}</p>
 	{:else}
 		{#key conditionsRun}
 			<FilterConditions bind:this={conditionsBody} {filters} {lookup} {lenses} {onchange} />

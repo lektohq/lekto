@@ -7,6 +7,7 @@ import { unwrap } from '#lib/api/call.ts';
 import type { IdentifierIn, IdentifierOut } from '#lib/identifiers.ts';
 import type { Contact, MasterData, Tag, TagScope } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import type { Period } from '#lib/resubmission.ts';
 
 /** What the API takes of master data (`tests/api-limits.test.ts` holds them to `openapi.json`). */
 export const MASTER_LIMITS = {
@@ -64,6 +65,8 @@ export type Item = MasterData & {
 	closed?: boolean;
 	icon?: string | null;
 	color?: string | null;
+	/** The retention period of a document type, a type group or a document tag; null: none. */
+	retention?: Period | null;
 	logo?: Contact['logo'];
 	logo_failure?: Contact['logo_failure'];
 	/** A contact's version: saving passes it, and the API refuses a change of one changed
@@ -119,6 +122,9 @@ export interface Values {
 	color: string | null;
 	/** A tag's scope (chosen for a new one); null for the other kinds. */
 	scope: TagScope | null;
+	/** The retention period of a document type, a type group or a document tag (null: none);
+	 * left out where it does not change. */
+	retention?: Period | null;
 }
 
 export interface KindOps {
@@ -182,7 +188,7 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 		get: (id) => unwrap(api.GET('/api/v1/document-types/{id}', path(id))),
 		// With its fields, in one request: all or nothing.
 		create: (
-			{ name, description, title_pattern, relation_target, group_ids, icon, fields },
+			{ name, description, title_pattern, relation_target, group_ids, icon, fields, retention },
 			made
 		) =>
 			unwrap(
@@ -194,16 +200,28 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 						relation_target,
 						group_ids,
 						icon,
+						retention: retention ?? null,
 						fields: (fields ?? []).map(({ id, required }) => ({ field_id: id, required })),
 						from_document_id: made?.fromDocument ?? null
 					}
 				})
 			),
-		change: (id, { name, description, title_pattern, relation_target, group_ids, icon }) =>
+		change: (
+			id,
+			{ name, description, title_pattern, relation_target, group_ids, icon, retention }
+		) =>
 			unwrap(
 				api.PATCH('/api/v1/document-types/{id}', {
 					...path(id),
-					body: { name, description, title_pattern, relation_target, group_ids, icon }
+					body: {
+						name,
+						description,
+						title_pattern,
+						relation_target,
+						group_ids,
+						icon,
+						...(retention === undefined ? {} : { retention })
+					}
 				})
 			),
 		remove: (id) => unwrap(api.DELETE('/api/v1/document-types/{id}', path(id)))
@@ -229,6 +247,11 @@ function tagOps(
 	const scope = TAG_KINDS[kind];
 	const assigned = (assignment: Tag['assignment']) =>
 		scope === 'document' || scope === 'topic' ? { assignment } : {};
+	// A document tag and a type group keep their documents for a period; left out, it stays.
+	const kept = (retention: Period | null | undefined) =>
+		retention !== undefined && (scope === 'document' || scope === 'document_type')
+			? { retention }
+			: {};
 	return {
 		title,
 		add,
@@ -241,13 +264,22 @@ function tagOps(
 				})
 			),
 		get: (id) => unwrap(api.GET('/api/v1/tags/{id}', path(id))),
-		create: ({ name, parent_id, assignment, shown, icon, color }) =>
+		create: ({ name, parent_id, assignment, shown, icon, color, retention }) =>
 			unwrap(
 				api.POST('/api/v1/tags', {
-					body: { name, scope, parent_id, shown, icon, color, ...assigned(assignment) }
+					body: {
+						name,
+						scope,
+						parent_id,
+						shown,
+						icon,
+						color,
+						...assigned(assignment),
+						...kept(retention)
+					}
 				})
 			),
-		change: (id, { name, parent_id, assignment, shown, closed, icon, color }) =>
+		change: (id, { name, parent_id, assignment, shown, closed, icon, color, retention }) =>
 			unwrap(
 				api.PATCH('/api/v1/tags/{id}', {
 					...path(id),
@@ -258,6 +290,7 @@ function tagOps(
 						icon,
 						color,
 						...assigned(assignment),
+						...kept(retention),
 						...(closed === null ? {} : { closed })
 					}
 				})

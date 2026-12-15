@@ -9,6 +9,7 @@
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import CutText from '#lib/components/CutText.svelte';
 	import FactLine, { type Fact } from '#lib/components/FactLine.svelte';
+	import { periodLong, periodShort } from '#lib/resubmission.ts';
 	import MasterPages from '#lib/components/MasterPages.svelte';
 	import MasterRow from '#lib/components/MasterRow.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
@@ -148,7 +149,8 @@
 	}
 
 	/** What else it holds: a contact's identifiers and topics; a type's fields, its title pattern
-	 * (in full as tooltip) and whether a relation target. */
+	 * (in full as tooltip), whether a relation target and its retention period (in full as
+	 * tooltip). */
 	function factsOf(item: Item): Fact[] {
 		const facts: (Fact | null)[] = [];
 		if (kind === 'contacts') {
@@ -177,7 +179,13 @@
 			facts.push(
 				fieldsText ? { text: fieldsText } : null,
 				item.title_pattern ? { text: m.master_title_pattern(), tooltip: item.title_pattern } : null,
-				item.relation_target ? { text: m.master_relation_target() } : null
+				item.relation_target ? { text: m.master_relation_target() } : null,
+				item.retention
+					? {
+							text: m.retention_badge({ period: periodShort(item.retention, { fields }) }),
+							tooltip: periodLong(item.retention, { fields })
+						}
+					: null
 			);
 		}
 		return facts.filter((fact) => fact !== null);

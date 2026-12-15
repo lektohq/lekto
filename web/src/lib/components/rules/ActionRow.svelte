@@ -20,10 +20,14 @@
 		asTemplate,
 		canAddCondition,
 		canAddGroup,
+		checkDate,
+		dateFromApi,
+		dateToApi,
 		defaultValue,
 		isTemplated,
 		LIMITS,
 		newCondition,
+		newDate,
 		type ActionNode,
 		type ConditionNode,
 		type DateSample,
@@ -34,6 +38,8 @@
 	import { session } from '#lib/session.svelte.ts';
 	import { TIMEOUT_MINUTES } from '#lib/tasks.ts';
 	import TagPicker from '#lib/components/TagPicker.svelte';
+	import DateTrigger from '#lib/components/rules/DateTrigger.svelte';
+	import { untrack } from 'svelte';
 
 	// One step: an action, a step that asks a webhook, or a condition. `targets` are where the
 	// rule may file: the spaces whoever saves it edits, and other users' personal spaces
@@ -94,6 +100,24 @@
 	// Only a rule by date has one.
 	const reached = $derived(date ? sample : null);
 	const label = $derived(ACTION_LABELS[action.type]());
+
+	// The day of a step that sets the resubmission, as the date block edits it; written back to
+	// the step where it differs.
+	const resubmitDate = $state(
+		untrack(() => (action.type === 'set_resubmission' ? dateFromApi(action.date) : newDate()))
+	);
+	const resubmitProblem = $derived(
+		action.type === 'set_resubmission' ? checkDate(resubmitDate, lookup.fields) : null
+	);
+	$effect(() => {
+		const next = dateToApi(resubmitDate);
+		untrack(() => {
+			if (action.type !== 'set_resubmission') return;
+			if (JSON.stringify(dateToApi(dateFromApi(action.date))) !== JSON.stringify(next)) {
+				action.date = next;
+			}
+		});
+	});
 
 	// A space the rule files into that the caller may not file into (another editor saved it,
 	// into a space the caller is no member of): kept, but saving needs another choice.
@@ -189,6 +213,7 @@
 	info={action.type === 'condition' ? m.rule_condition_step_hint() : undefined}
 	name={number ? m.rule_row_action({ number, kind: label }) : undefined}
 	{error}
+	errorId="action-error-{action.key}"
 	moves
 	{onup}
 	{ondown}
@@ -318,6 +343,30 @@
 				bind:value={action.reason}
 			/>
 			<p class="text-sm text-muted-foreground">{m.rule_review_hint()}</p>
+		{:else if action.type === 'set_resubmission'}
+			<DateTrigger
+				date={resubmitDate}
+				{lookup}
+				purpose="resubmission"
+				error={resubmitProblem ? error : undefined}
+				errorId="action-error-{action.key}"
+				fault={resubmitProblem?.code === 'shift' ? 'shift' : 'field'}
+			/>
+			<TemplateInput
+				id="resubmission-note-{action.key}"
+				label={m.resubmit_note()}
+				fields={lookup.fields}
+				{steps}
+				{date}
+				sample={reached}
+				maxlength={LIMITS.text}
+				bind:value={action.note}
+			/>
+			<p class="text-sm text-muted-foreground">{m.rule_resubmission_hint()}</p>
+		{:else if action.type === 'hide'}
+			<p class="text-sm text-muted-foreground">{m.rule_hide_hint()}</p>
+		{:else if action.type === 'trash'}
+			<p class="text-sm text-muted-foreground">{m.rule_trash_hint()}</p>
 		{:else if action.type === 'notify'}
 			<div class="flex flex-col gap-2">
 				<span id="notify-to-{action.key}" class="text-sm font-medium">{m.rule_notify_to()}</span>

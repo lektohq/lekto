@@ -12,6 +12,7 @@ import { BulkRun } from '#lib/bulk.svelte.ts';
 import { MAX_CHOSEN } from '#lib/bulk.ts';
 import DocumentsBulkBar from './DocumentsBulkBar.svelte';
 import { left } from '#lib/testing/layers.ts';
+import { presetDay } from '#lib/resubmission.ts';
 
 const node = (name: string, requires: string[] = []) => ({ node: name, requires, waits_for: [] });
 const GRAPH = [
@@ -187,6 +188,57 @@ describe('the selection bar of the documents', () => {
 		const item = await screen.findByRole('menuitem', { name: new RegExp(m.bulk_merge()) });
 		expect(item.getAttribute('aria-disabled')).toBe('true');
 		expect(item.textContent).toContain(m.bulk_merge_two());
+	});
+
+	/** The bar with `count` chosen documents, the actions it starts in `sent`. */
+	function serveBulk(count: number): unknown[] {
+		const sent: unknown[] = [];
+		const op = { id: 'op', total: count, done: count, skipped: [] };
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+				'POST /api/v1/documents/bulk': async (request) => {
+					sent.push(await request.json());
+					return { ...op, status: 'queued', done: 0 };
+				},
+				'GET /api/v1/documents/bulk/op': () => ({ ...op, status: 'done' })
+			})
+		);
+		renderBar(count);
+		return sent;
+	}
+
+	it('resubmits the chosen documents', async () => {
+		const sent = serveBulk(2);
+		const more = screen.getByRole('button', { name: m.bulk_more() });
+		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
+		await userEvent.click(
+			await screen.findByRole('menuitem', { name: m.document_resubmit_more() })
+		);
+		const dialog = await screen.findByRole('dialog', {
+			name: m.bulk_resubmit_title({ documents: usageLabel(2) })
+		});
+		expect(within(dialog).getByText(m.resubmit_many())).toBeTruthy();
+		await userEvent.click(within(dialog).getByRole('button', { name: m.document_resubmit() }));
+		await vi.waitFor(() =>
+			expect(sent).toEqual([
+				{
+					document_ids: ['d1'],
+					action: { kind: 'resubmit', day: presetDay('week', new Date()), note: '' }
+				}
+			])
+		);
+	});
+
+	it('hides the chosen documents', async () => {
+		const sent = serveBulk(2);
+		const more = screen.getByRole('button', { name: m.bulk_more() });
+		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
+		await userEvent.click(await screen.findByRole('menuitem', { name: m.document_hide() }));
+		await vi.waitFor(() =>
+			expect(sent).toEqual([{ document_ids: ['d1'], action: { kind: 'hide' } }])
+		);
 	});
 
 	it('says what the chosen documents of a lens add up to', () => {

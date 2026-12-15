@@ -113,6 +113,12 @@ Rules read the first `LEKTO_RULE_MAX_TEXT` characters of the text.
 | **Move to trash** | `trash` | lays the document in the [trash](trash.md) with the reason **Rule**, after the rule's other steps; no step comes after it, and on arrival it waits until the document is filed, as **Hide** |
 | **Condition** | `condition` | ends the rule here unless its conditions hold |
 
+**Set resubmission** asks for its day as the date of a rule does, with **Day of the run** as a
+date too, and for a **Note** (a template). **Create rule** at a resubmission without a rule
+([Resubmission and retention](documents.md#resubmission-and-retention)) opens a new rule filled in
+for it, in the document's space: when the date **Resubmission** is reached, **Ask for a review**
+with the note as the reason. Nothing is saved until you save it.
+
 **File into space** files only where whoever saved the rule last may file, an editor of the
 space or an admin. If they lose that right, the action is refused and the document waits in the
 inbox. A space's rule never moves a document that lies in another space.

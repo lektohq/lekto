@@ -11,6 +11,10 @@ import { isIsoDay, isoDayLocal, lastDayOfMonth, pad2 } from '#lib/dates.ts';
 export type Without = components['schemas']['Without'];
 export const WITHOUT: readonly Without[] = ['contact', 'document_type', 'topic', 'tags'];
 
+/** The hidden documents: left out (`false`, as by default), only they (`true`), or either
+ * (`any`). */
+export type HiddenFilter = components['schemas']['HiddenFilter'];
+
 export interface Filters {
 	/** One of them (each repeats in the URL). */
 	contacts: string[];
@@ -39,6 +43,14 @@ export interface Filters {
 	/** Only the documents that stand open in the user's inbox (true), or those that do not
 	 * (false); the row "Status". */
 	inbox: boolean | null;
+	/** Only the documents with a resubmission (true), or those without (false); the row
+	 * "Status". A reader's documents have none. */
+	resubmission: boolean | null;
+	/** Only the documents whose retention date is today or before (true), or the others
+	 * (false); the row "Status". */
+	expired: boolean | null;
+	/** The hidden documents; the row "Status". */
+	hidden: HiddenFilter;
 	/** Conditions as the rules have them, by their reference (`POST /documents/conditions`):
 	 * their values never stand in an address. */
 	conditions: string | null;
@@ -77,6 +89,9 @@ export const NO_FILTERS: Filters = {
 	notSpaces: [],
 	without: [],
 	inbox: null,
+	resubmission: null,
+	expired: null,
+	hidden: 'false',
 	conditions: null,
 	field: null,
 	fieldFrom: null,
@@ -161,6 +176,9 @@ export const FILTER_KINDS = {
 	notSpaces: { row: 'space', param: 'not_space', api: 'not_space_id', lens: 'not_space_ids' },
 	without: { row: null, param: 'without' },
 	inbox: { row: 'status', param: 'in_inbox' },
+	resubmission: { row: 'status', param: 'resubmission' },
+	expired: { row: 'status', param: 'expired' },
+	hidden: { row: 'status', param: 'hidden' },
 	conditions: { row: 'conditions', param: 'conditions' },
 	field: { row: 'conditions', param: 'field' },
 	fieldFrom: { row: 'conditions', param: 'field_from' },
@@ -245,7 +263,9 @@ export function parseFilters(params: URLSearchParams, today: Date = new Date()):
 	const all = (key: string) => [...new Set(params.getAll(key).filter((value) => value !== ''))];
 	const period = RELATIVE_PERIODS.find((known) => known === params.get('period')) ?? null;
 	const field = params.get('field') || null;
-	const inbox = params.get('in_inbox');
+	const yesNo = (key: string) =>
+		params.get(key) === 'true' ? true : params.get(key) === 'false' ? false : null;
+	const hidden = params.get('hidden');
 	const days = period
 		? relativePeriod(period, today)
 		: { dateFrom: day(params.get('date_from')), dateTo: day(params.get('date_to')) };
@@ -261,7 +281,10 @@ export function parseFilters(params: URLSearchParams, today: Date = new Date()):
 		period,
 		facts: all('fact'),
 		without: WITHOUT.filter((kind) => params.getAll('without').includes(kind)),
-		inbox: inbox === 'true' ? true : inbox === 'false' ? false : null,
+		inbox: yesNo('in_inbox'),
+		resubmission: yesNo('resubmission'),
+		expired: yesNo('expired'),
+		hidden: hidden === 'true' || hidden === 'any' ? hidden : 'false',
 		conditions: params.get('conditions') || null
 	};
 }
@@ -286,6 +309,9 @@ export function writeFilters(params: URLSearchParams, filters: Filters): URLSear
 	for (const fact of filters.facts) params.append('fact', fact);
 	for (const kind of filters.without) params.append('without', kind);
 	if (filters.inbox !== null) params.set('in_inbox', String(filters.inbox));
+	if (filters.resubmission !== null) params.set('resubmission', String(filters.resubmission));
+	if (filters.expired !== null) params.set('expired', String(filters.expired));
+	if (filters.hidden !== 'false') params.set('hidden', filters.hidden);
 	if (filters.conditions) params.set('conditions', filters.conditions);
 	return params;
 }
@@ -306,12 +332,15 @@ export function apiQuery(filters: Filters, allUsers = false) {
 		fact: list(filters.facts),
 		without: list(filters.without),
 		in_inbox: filters.inbox ?? undefined,
+		resubmission: filters.resubmission ?? undefined,
+		expired: filters.expired ?? undefined,
+		hidden: filters.hidden === 'false' ? undefined : filters.hidden,
 		conditions: filters.conditions ?? undefined,
 		all_users: allUsers || undefined
 	};
 }
 
-/** Whether a filter narrows the list. */
+/** Whether a filter narrows the list, or widens it to the hidden documents. */
 export function isFiltered(filters: Filters): boolean {
 	return Boolean(
 		filters.field ||
@@ -320,6 +349,9 @@ export function isFiltered(filters: Filters): boolean {
 		filters.facts.length > 0 ||
 		filters.without.length > 0 ||
 		filters.inbox !== null ||
+		filters.resubmission !== null ||
+		filters.expired !== null ||
+		filters.hidden !== 'false' ||
 		filters.conditions !== null ||
 		ID_LISTS.some((list) => filters[list].length > 0)
 	);

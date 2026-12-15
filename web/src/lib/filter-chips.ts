@@ -70,6 +70,18 @@ const CHOSEN_OF = Object.fromEntries(
 	])
 ) as Record<IdList, ChosenList>;
 
+/** The states of the row "Status" a document has or has not, in their order there. */
+export const YES_NO_STATUSES = ['inbox', 'resubmission', 'expired'] as const;
+export type YesNoStatus = (typeof YES_NO_STATUSES)[number];
+
+/** A state of the row "Status" as its chip names it. */
+export const STATUS_NAMES: Record<YesNoStatus | 'hidden', () => string> = {
+	inbox: m.in_inbox,
+	resubmission: m.status_resubmission,
+	expired: m.status_expired,
+	hidden: m.status_hidden
+};
+
 /** A kind a document may lack, as its chip names it: "Ohne Kontakt". */
 export const WITHOUT_NAMES: Record<Without, () => string> = {
 	contact: m.filter_without_contact,
@@ -166,16 +178,31 @@ export function filterChips(
 			without: { without: withWithout(filters, kind, false).without }
 		});
 	}
-	if (filters.inbox !== null) {
-		const name = m.in_inbox();
+	for (const status of YES_NO_STATUSES) {
+		const value = filters[status];
+		if (value === null) continue;
+		const name = STATUS_NAMES[status]();
 		result.push({
-			key: 'inbox',
+			key: status,
 			kind: 'status',
 			name,
-			label: filters.inbox ? m.filter_remove({ name }) : m.filter_not_remove({ name }),
+			label: value ? m.filter_remove({ name }) : m.filter_not_remove({ name }),
 			shape: 'round',
-			state: filters.inbox ? 'on' : 'not',
-			without: { inbox: null }
+			state: value ? 'on' : 'not',
+			without: { [status]: null }
+		});
+	}
+	// Left out by default: no chip then; only the hidden ones, or the hidden ones too.
+	if (filters.hidden !== 'false') {
+		const name = filters.hidden === 'true' ? m.status_hidden() : m.filter_hidden_too();
+		result.push({
+			key: 'hidden',
+			kind: 'status',
+			name,
+			label: m.filter_remove({ name }),
+			shape: 'round',
+			state: 'on',
+			without: { hidden: 'false' }
 		});
 	}
 	if (filters.conditions) result.push(...conditionChips(filters.conditions, lookup, lenses));

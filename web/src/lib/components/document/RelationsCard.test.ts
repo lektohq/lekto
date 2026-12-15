@@ -117,6 +117,24 @@ describe('RelationsCard', () => {
 		).toBeNull();
 	});
 
+	it('marks a related document that is hidden, and reads anew when one is hidden', async () => {
+		const emit = streamEvents();
+		const hidden = {
+			...accepted,
+			refers_to: [
+				{ ...accepted.refers_to[0], document: { ...accepted.refers_to[0].document, hidden: true } }
+			]
+		};
+		let current = accepted;
+		serve(() => current);
+		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
+		expect(await screen.findByText('Rechnung 4711')).toBeTruthy();
+		expect(screen.queryByText(m.hidden_related(), { exact: false })).toBeNull();
+		current = hidden;
+		emit('document.hidden', { document_id: 'invoice' });
+		expect(await screen.findByText(m.hidden_related(), { exact: false })).toBeTruthy();
+	});
+
 	it('says on the card that it could not load, and tries again', async () => {
 		let down = true;
 		serve(() => (down ? problem(500, { detail: 'boom' }) : suggested));

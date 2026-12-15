@@ -132,7 +132,7 @@ export const TRIGGER_LABELS: Record<Trigger, () => string> = {
 };
 
 /** A shift's size in words: "14 days", "1 month". */
-const SHIFTS: Record<Unit, (count: number) => string> = {
+export const SHIFTS: Record<Unit, (count: number) => string> = {
 	days: (count) =>
 		count === 1
 			? m.rule_date_days_one({ count: formatNumber(count) })
@@ -188,7 +188,10 @@ export function dateBaseLabel(
 }
 
 /** The trigger `date` in words: "14 days before “Cancellable by”, at the end of the month". */
-export function describeDate(date: DateNode, lookup: Lookup | null): string {
+export function describeDate(
+	date: DateNode,
+	lookup: { fields: readonly FieldDefinition[] } | null
+): string {
 	const base = dateBaseLabel(date, lookup);
 	const when =
 		date.direction === 'on'
@@ -283,6 +286,9 @@ const PATH_OPERATORS: Partial<Record<Operator, () => string>> = {
 	matches: m.rule_op_path_matches
 };
 
+/** The dates of a document a condition compares with a day. */
+const DATED_FIELDS: readonly ConditionField[] = ['document_date', 'resubmission', 'retention'];
+
 /** The operator in the words of the field: tags "has", dates "after", numbers "greater". */
 export function operatorLabel(
 	field: ConditionField,
@@ -294,7 +300,7 @@ export function operatorLabel(
 	let special: Partial<Record<Operator, () => string>> = {};
 	if (isTagField(field)) special = TAG_OPERATORS;
 	else if (field === 'relation') special = RELATION_OPERATORS;
-	else if (field === 'document_date' || type === 'date') special = DATE_OPERATORS;
+	else if (DATED_FIELDS.includes(field) || type === 'date') special = DATE_OPERATORS;
 	else if (type === 'number' || type === 'amount') special = NUMBER_OPERATORS;
 	else if (type === 'period') special = PERIOD_OPERATORS;
 	else if (PATH_FIELDS.includes(field)) special = PATH_OPERATORS;
@@ -345,7 +351,8 @@ const PROBLEMS: Record<Problem['code'], (params: Record<string, string | number>
 	path: () => m.rule_error_path(),
 	step_unknown: () => m.rule_error_step_unknown(),
 	pattern: () => m.rule_error_pattern(),
-	shift: (params) => m.rule_error_shift({ max: formatNumber(Number(params.max)) })
+	shift: (params) => m.rule_error_shift({ max: formatNumber(Number(params.max)) }),
+	after_trash: () => m.rule_error_after_trash()
 };
 
 export function problemText(problem: Problem): string {

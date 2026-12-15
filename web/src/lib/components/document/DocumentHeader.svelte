@@ -1,5 +1,8 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	import AlarmClock from '@lucide/svelte/icons/alarm-clock';
+	import Eye from '@lucide/svelte/icons/eye';
+	import EyeOff from '@lucide/svelte/icons/eye-off';
 	import Waypoints from '@lucide/svelte/icons/waypoints';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Download from '@lucide/svelte/icons/download';
@@ -36,7 +39,7 @@
 	import { hinted, keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import { SHORTCUTS, type Shortcut } from '#lib/shortcuts.ts';
 	import { readersLaterText, visibleText, type Viewer } from '#lib/filing.ts';
-	import { formatDate, formatNumber } from '#lib/i18n.ts';
+	import { formatDate, formatNumber, quoted } from '#lib/i18n.ts';
 	import { spaceLabel, userLabel, userName, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { canChange } from '#lib/permissions.ts';
@@ -60,6 +63,9 @@
 	import { leaveDocument } from '#lib/way-back.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import TrashBanner from '#lib/components/document/TrashBanner.svelte';
+	import HiddenBanner from '#lib/components/document/HiddenBanner.svelte';
+	import ResubmitDialog from '#lib/components/document/ResubmitDialog.svelte';
+	import { resubmissionRuleHref, weekdayDate } from '#lib/resubmission.ts';
 	import { heldForTrash, trashedToast, undoTrash } from '#lib/trash.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
@@ -67,6 +73,7 @@
 
 	type Document = components['schemas']['DocumentDetails'];
 	type ReprocessNode = components['schemas']['ReprocessNode'];
+	type RuleRef = components['schemas']['RuleRef'];
 
 	// The head of the document view: the way back (to the inbox or to the document list, with
 	// the place among the documents there), title, lane and file, and what one can do with it.
@@ -117,6 +124,9 @@
 	let editing = $state(false);
 	let downloading = $state(false);
 	let upload = $state<ReturnType<typeof VersionUpload> | null>(null);
+	let resubmitting = $state(false);
+	// The rules that react to the document's resubmission, asked when the dialog opens.
+	let resubmissionRules = $state<RuleRef[] | null>(null);
 
 	const base = $derived(documentApi(document.id));
 	const user = $derived(session.user);
@@ -168,10 +178,6 @@
 	// replaced (a new version).
 	const fileOfPages = $derived(
 		manageable && status !== 'processing' && document.media_type !== 'message/rfc822'
-	);
-	// "In den Papierkorb" stands last in the menu, behind a line when anything stands before it.
-	const actions = $derived(
-		status === 'failed' || (status !== 'processing' && nodes.length > 0) || fileOfPages || readable
 	);
 
 	async function edited(result: components['schemas']['EditedDocuments'], target: string | null) {
@@ -320,6 +326,61 @@
 		onleave?.();
 		await leaveDocument(Boolean(inbox));
 	}
+
+	async function startResubmit() {
+		resubmissionRules = null;
+		resubmitting = true;
+		try {
+			const found = await unwrap(
+				api.GET('/api/v1/documents/{id}/resubmission', { params: { path: { id: document.id } } })
+			);
+			resubmissionRules = found.rules;
+		} catch {
+			resubmissionRules = null;
+		}
+	}
+
+	async function resubmit(day: string, note: string) {
+		await unwrap(
+			api.PUT('/api/v1/documents/{id}/resubmission', {
+				params: { path: { id: document.id } },
+				body: { day, note }
+			})
+		);
+		toast.success(m.resubmitted_one({ title: quoted(document.title), day: weekdayDate(day) }));
+		onchanged();
+	}
+
+	// Out of lists, the search and the counts, at once; the banner shows it again.
+	async function hide() {
+		busy = true;
+		try {
+			await unwrap(
+				api.PUT('/api/v1/documents/{id}/hidden', { params: { path: { id: document.id } } })
+			);
+			toast.success(m.hidden_one({ title: quoted(document.title) }));
+			onchanged();
+		} catch (error) {
+			reportError(error);
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function unhide() {
+		busy = true;
+		try {
+			await unwrap(
+				api.DELETE('/api/v1/documents/{id}/hidden', { params: { path: { id: document.id } } })
+			);
+			toast.success(m.unhidden_one({ title: quoted(document.title) }));
+			onchanged();
+		} catch (error) {
+			reportError(error);
+		} finally {
+			busy = false;
+		}
+	}
 </script>
 
 <svelte:window onkeydown={keydown} />
@@ -427,6 +488,17 @@
 					</Button>
 				{/snippet}
 				{@render named(m.move_title(), move)}
+				{#snippet resubmitButton(props: Record<string, unknown>)}
+					<Button
+						{...mergeProps(props, { onclick: startResubmit })}
+						variant="outline"
+						class="max-sm:w-11 max-sm:px-0"
+					>
+						<AlarmClock aria-hidden="true" />
+						<span class="max-sm:sr-only">{m.document_resubmit()}</span>
+					</Button>
+				{/snippet}
+				{@render named(m.document_resubmit(), resubmitButton)}
 			{/if}
 			{#if manageable}
 				<DropdownMenu.Root>
@@ -483,9 +555,17 @@
 								{/if}
 							</DropdownMenu.Item>
 						{/if}
-						{#if actions}
-							<DropdownMenu.Separator />
-						{/if}
+						<!-- Hide or show again; "In den Papierkorb" stands last, behind a line. -->
+						<DropdownMenu.Item disabled={busy} onSelect={document.hidden ? unhide : hide}>
+							{#if document.hidden}
+								<Eye aria-hidden="true" />
+								{m.document_unhide()}
+							{:else}
+								<EyeOff aria-hidden="true" />
+								{m.document_hide()}
+							{/if}
+						</DropdownMenu.Item>
+						<DropdownMenu.Separator />
 						<DropdownMenu.Item
 							variant="destructive"
 							disabled={busy}
@@ -509,8 +589,29 @@
 			onrestored={onchanged}
 			onpurged={leave}
 		/>
+	{:else if document.hidden}
+		<HiddenBanner
+			id={document.id}
+			title={document.title}
+			hidden={document.hidden}
+			{users}
+			editable={manageable}
+			onshown={onchanged}
+		/>
 	{/if}
 </div>
+
+{#if manageable}
+	<ResubmitDialog
+		bind:open={resubmitting}
+		title={m.document_resubmit()}
+		submitLabel={m.document_resubmit()}
+		note={document.resubmission?.note ?? ''}
+		rules={resubmissionRules}
+		ruleHref={resubmissionRuleHref(document.space_id)}
+		action={resubmit}
+	/>
+{/if}
 
 {#if manageable}
 	<PageEditor bind:open={editing} {document} onedited={edited} />

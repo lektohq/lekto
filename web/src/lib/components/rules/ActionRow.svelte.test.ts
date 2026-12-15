@@ -847,3 +847,49 @@ describe('a template of a rule by date', () => {
 		);
 	});
 });
+
+describe('the resubmission, hiding and the trash', () => {
+	it('sets the resubmission fourteen days after the run, with a note, the day changed in place', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/templates/preview': () => ({
+					used: [],
+					rendered: null,
+					missing: null,
+					error: null,
+					values: null
+				})
+			})
+		);
+		const held = row(newAction('set_resubmission'));
+		expect(held.type === 'set_resubmission' && held.date.base).toBe('run_day');
+		expect(await screen.findByLabelText(m.resubmit_note())).toBeTruthy();
+		expect(screen.getByText(m.rule_resubmission_hint())).toBeTruthy();
+		const count = screen.getByRole('spinbutton', { name: m.rule_date_count() });
+		await userEvent.clear(count);
+		await userEvent.type(count, '30');
+		await waitFor(() =>
+			expect(held.type === 'set_resubmission' && held.date.shift).toEqual({
+				count: 30,
+				unit: 'days'
+			})
+		);
+	});
+
+	it('says when a rule hides a document and when it lays one in the trash', () => {
+		row(newAction('hide'));
+		expect(screen.getByText(m.rule_hide_hint())).toBeTruthy();
+		row(newAction('trash'));
+		expect(screen.getByText(m.rule_trash_hint())).toBeTruthy();
+	});
+
+	it('takes no step after the trash', () => {
+		const model = newModel();
+		model.name = 'Alt';
+		model.actions = [newAction('trash'), newAction('hide')];
+		const problems = validate(model, []);
+		expect(problems[model.actions[1].key]).toEqual({ code: 'after_trash' });
+		expect(problems[model.actions[0].key]).toBeUndefined();
+	});
+});

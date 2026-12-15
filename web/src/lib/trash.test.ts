@@ -24,6 +24,12 @@ describe('why a document lies in the trash', () => {
 		);
 	});
 
+	it('says that a rule laid it there', () => {
+		expect(trashReason(trash({ reason: 'rule', trashed_by: null }), users)).toBe(
+			m.trash_reason_rule()
+		);
+	});
+
 	it('names what it was merged or split into', () => {
 		const merged = trash({ reason: 'merged', merged_into: { id: 'd2', title: 'Nebenkosten' } });
 		expect(trashReason(merged, users)).toBe(

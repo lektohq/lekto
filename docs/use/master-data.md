@@ -81,6 +81,30 @@ A document type says what a document is: an invoice, a pay slip, a policy.
   ([Relations](relations.md#how-lekto-finds-relations)).
 - **Fields**: the fields of the type, each **Required** or optional. Fields for all types stand
   below.
+- **Retention**: how long its documents are kept ([Retention](#retention)).
+
+## Retention
+
+**Retention** in the dialog of a document type, a type group and a document tag (admins) says how
+long their documents are kept: **No period**, a **Period** or **Never**.
+
+- A **Period** counts from the **Document date**, the day a document was **Added**, or a date field
+  (of a period field its start or end), on the day itself or shifted, then to the end of a month,
+  quarter or year, as the date of a rule ([Rules](rules.md#when-a-rule-runs)). Below it the
+  period stands in words. A document without the date it counts from gets no date from it.
+- **Never** keeps the documents for good, over every period.
+- A tag or a type group with **No period** takes the period of the tag above it.
+
+Of every period that reaches a document, through its type, its type groups and its tags, the
+latest day holds, **for good** above all; the document shows each and where its date comes from
+([Resubmission and retention](documents.md#resubmission-and-retention)). A date set by hand at a
+document holds over all of them. A document gets its date once it is done; a changed period counts
+the dates of its documents anew.
+
+A changed period of a type or tag that exists says before saving what it would mean today: for
+how many documents it holds, and how many of them would be expired at once. That sets off no
+rule: a rule with the trigger **Date reached** on **Retain until** decides what happens to expired
+documents, and its dry run lists them. Lists of types and tags show a period as **Kept: …**.
 
 ## Fields
 
@@ -158,6 +182,7 @@ kind.
   search and in rules, but Lekto no longer suggests it, nobody can choose it, and it shows only
   in the document view and the master data. The tags below it count as closed too.
 - **Icon** and **Colour** ([Icons and colours](#icons-and-colours)).
+- **Retention**, for a document tag and a type group ([Retention](#retention)).
 
 A tag can be deleted only without tags below it and while no document, contact, type or rule
 uses it.

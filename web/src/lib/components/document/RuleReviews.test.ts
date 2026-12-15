@@ -1,0 +1,130 @@
+import { render, screen } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { isoDayLocal } from '#lib/dates.ts';
+import { formatDate, formatMoment } from '#lib/i18n.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { presetDay } from '#lib/resubmission.ts';
+import { fakeApi, noContent, recording, type Sent } from '#lib/testing/api.ts';
+import RuleReviews from './RuleReviews.svelte';
+
+const since = '2026-01-15T05:00:00Z';
+const review = (ruleId: string, rule: string, text: string) => ({
+	reason: { code: 'text' as const, params: { text }, rule },
+	rule_id: ruleId,
+	version: 1,
+	since
+});
+const reviews = [
+	review('resubmit', 'Wiedervorlage', 'Zahlung prüfen'),
+	review('check', 'Prüfen', 'Betrag prüfen')
+];
+const due = {
+	day: isoDayLocal(new Date()),
+	note: 'Zahlung prüfen',
+	set_at: '2026-01-08T09:00:00Z',
+	set_by: 'erika',
+	rule_id: null
+};
+let sent: Sent[] = [];
+
+beforeEach(() => {
+	sent = [];
+	vi.stubGlobal(
+		'fetch',
+		fakeApi(
+			recording(
+				{
+					'GET /api/v1/documents/doc-1/resubmission': () => ({
+						resubmission: due,
+						rules: [{ id: 'resubmit', name: 'Wiedervorlage' }]
+					}),
+					'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+					'POST /api/v1/documents/doc-1/resubmission/later': () => noContent()
+				},
+				sent
+			)
+		)
+	);
+});
+
+describe('RuleReviews', () => {
+	it('marks the review a rule on the resubmission asked, and puts it off to a later day', async () => {
+		const onlater = vi.fn();
+		render(RuleReviews, {
+			documentId: 'doc-1',
+			reviews,
+			confirmable: true,
+			resubmission: due,
+			editable: true,
+			onconfirm: vi.fn(),
+			onlater
+		});
+		expect(
+			await screen.findByText(
+				m.review_resubmission_meta({
+					day: formatDate(due.set_at),
+					rule: 'Wiedervorlage',
+					version: '1',
+					since: formatMoment(since)
+				})
+			)
+		).toBeTruthy();
+		expect(
+			screen.getByText(
+				m.review_rule_meta({ rule: 'Prüfen', version: '1', since: formatMoment(since) })
+			)
+		).toBeTruthy();
+		expect(screen.getByText(m.review_rules_hint_due())).toBeTruthy();
+		await userEvent.click(screen.getByRole('button', { name: m.resubmission_later() }));
+		expect(screen.getByRole('textbox', { name: m.resubmit_note() })).toHaveProperty(
+			'value',
+			'Zahlung prüfen'
+		);
+		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
+		await vi.waitFor(() => expect(onlater).toHaveBeenCalled());
+		expect(sent.find((call) => call.method === 'POST')?.body).toEqual({
+			day: presetDay('week', new Date()),
+			note: 'Zahlung prüfen'
+		});
+	});
+
+	it('offers no "Später" without a due resubmission, nor to a reader', () => {
+		render(RuleReviews, {
+			documentId: 'doc-1',
+			reviews,
+			confirmable: true,
+			resubmission: { ...due, day: '2999-12-31' },
+			editable: true,
+			onconfirm: vi.fn()
+		});
+		expect(screen.queryByRole('button', { name: m.resubmission_later() })).toBeNull();
+		expect(screen.getByText(m.review_rules_hint())).toBeTruthy();
+		render(RuleReviews, {
+			documentId: 'doc-1',
+			reviews,
+			confirmable: false,
+			resubmission: due,
+			editable: false,
+			onconfirm: vi.fn()
+		});
+		expect(screen.queryByRole('button', { name: m.resubmission_later() })).toBeNull();
+	});
+
+	it('holds "Später" while the form holds changes', async () => {
+		render(RuleReviews, {
+			documentId: 'doc-1',
+			reviews,
+			confirmable: false,
+			resubmission: due,
+			editable: true,
+			held: true,
+			onconfirm: vi.fn()
+		});
+		expect(screen.getByText(m.review_rules_held())).toBeTruthy();
+		expect(screen.getByRole('button', { name: m.resubmission_later() })).toHaveProperty(
+			'disabled',
+			true
+		);
+	});
+});

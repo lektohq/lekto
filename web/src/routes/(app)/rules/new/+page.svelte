@@ -1,6 +1,10 @@
 <script lang="ts">
+	import Info from '@lucide/svelte/icons/info';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
+	import { resubmissionRuleModel } from '#lib/resubmission.ts';
 	import { BASE } from '#lib/base.ts';
 	import RuleBuilder from '#lib/components/rules/RuleBuilder.svelte';
 	import { describeError } from '#lib/errors.ts';
@@ -16,21 +20,29 @@
 	import Loading from '#lib/components/Loading.svelte';
 	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 
-	const model = $state(newModel());
+	// "Regel anlegen" at a resubmission (`?for=resubmission`, with the document's `space`) fills
+	// in the rule that puts it up for review on its day; nothing is saved until one saves it.
+	const prefilled = page.url.searchParams.get('for') === 'resubmission';
+	const wantedSpace = prefilled ? (page.url.searchParams.get('space') ?? '') : '';
+	const model = $state(prefilled ? resubmissionRuleModel() : newModel());
 	// Empty: the caller's personal space, once the spaces are known.
 	let chosen = $state('');
 	// What it was, to ask before changes are lost; cleared once saved or cancelled.
 	const initial = JSON.stringify(toApi(model));
 	let leaving = $state(false);
-	const changed = $derived(chosen !== '' || JSON.stringify(toApi(model)) !== initial);
+	// The space it was filled in for, which is no change of the person's.
+	let filledPlace = '';
+	const changed = $derived(
+		(chosen !== '' && chosen !== filledPlace) || JSON.stringify(toApi(model)) !== initial
+	);
 	let lookup = $state<Lookup | null>(null);
 	let problem = $state<string | null>(null);
 	const form = new RuleForm();
 
 	// A rule belongs to a space the caller edits; admins also make global ones.
-	const places = $derived(
-		rulePlaces(lookup?.spaces ?? [], lookup?.users ?? [], session.user?.id, session.isAdmin)
-	);
+	const placesOf = (found: Lookup | null) =>
+		rulePlaces(found?.spaces ?? [], found?.users ?? [], session.user?.id, session.isAdmin);
+	const places = $derived(placesOf(lookup));
 	const personal = $derived(
 		lookup?.spaces.find((space) => space.personal_of === session.user?.id)?.id ?? ''
 	);
@@ -40,7 +52,13 @@
 	function loadLookup() {
 		problem = null;
 		loadRuleLookup().then(
-			(value) => (lookup = value),
+			(value) => {
+				lookup = value;
+				// The document's space, where the caller may make a rule there.
+				if (wantedSpace && placesOf(value).some((entry) => entry.value === wantedSpace)) {
+					chosen = filledPlace = wantedSpace;
+				}
+			},
 			(error) => (problem = describeError(error))
 		);
 	}
@@ -62,6 +80,13 @@
 
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.rule_new_title()} back={{ href: `${BASE}/rules`, label: m.nav_rules() }} />
+
+	{#if prefilled}
+		<Alert.Root variant="note" role="status">
+			<Info />
+			<Alert.Description>{m.rule_prefilled_resubmission()}</Alert.Description>
+		</Alert.Root>
+	{/if}
 
 	{#if problem}
 		<LoadProblem {problem} onretry={loadLookup} />
