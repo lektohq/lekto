@@ -347,6 +347,40 @@ describe('a value chosen, left out or neither', () => {
 		expect(filters).toEqual(NO_FILTERS);
 	});
 
+	it('carries the states of the row "Status" through the address, the API and a lens', () => {
+		const filters = parseFilters(
+			new URLSearchParams('resubmission=true&expired=false&hidden=any&in_inbox=bogus')
+		);
+		expect(filters).toEqual({ ...NO_FILTERS, resubmission: true, expired: false, hidden: 'any' });
+		expect(isFiltered(filters)).toBe(true);
+		const out = writeFilters(new URLSearchParams(), filters);
+		expect(out.toString()).toBe('resubmission=true&expired=false&hidden=any');
+		expect(apiQuery(filters)).toMatchObject({ resubmission: true, expired: false, hidden: 'any' });
+		expect(lensFilter(filters)).toMatchObject({
+			resubmission: true,
+			expired: false,
+			hidden: 'any'
+		});
+		expect(filtersOf(lensFilter(filters), new Date())).toEqual(filters);
+		expect(cleared(filters, 'status')).toEqual(NO_FILTERS);
+		// The hidden ones are left out by default: no parameter, nothing sent, nothing narrowed.
+		expect(parseFilters(new URLSearchParams('hidden=bogus')).hidden).toBe('false');
+		expect(writeFilters(new URLSearchParams(), NO_FILTERS).has('hidden')).toBe(false);
+		expect(apiQuery(NO_FILTERS)).not.toHaveProperty('hidden', 'false');
+		expect(isFiltered(NO_FILTERS)).toBe(false);
+		expect(lensFilter(NO_FILTERS).hidden).toBe('false');
+	});
+
+	it('shows the hidden ones as a chip only when they are not left out', () => {
+		const chips = (hidden: Filters['hidden']) =>
+			filterChips({ ...NO_FILTERS, hidden }, NO_LOOKUP).map((chip) => [chip.state, chip.name]);
+		expect(chips('false')).toEqual([]);
+		expect(chips('true')).toEqual([['on', m.status_hidden()]]);
+		expect(chips('any')).toEqual([['on', m.filter_hidden_too()]]);
+		const [chip] = filterChips({ ...NO_FILTERS, hidden: 'any' }, NO_LOOKUP);
+		expect(chip.without).toEqual({ hidden: 'false' });
+	});
+
 	it('takes the documents without a kind too, and no longer, each kind once', () => {
 		const once = withWithout(withWithout(NO_FILTERS, 'topic', true), 'topic', true);
 		expect(once.without).toEqual(['topic']);
@@ -393,6 +427,11 @@ describe('a value chosen, left out or neither', () => {
 			],
 			['tags', 'not', 't1', m.filter_not_remove({ name: 't1' })],
 			['status', 'not', m.in_inbox(), m.filter_not_remove({ name: m.in_inbox() })]
+		]);
+		const states = filterChips({ ...NO_FILTERS, resubmission: true, expired: false }, NO_LOOKUP);
+		expect(states.map((chip) => [chip.kind, chip.state, chip.name])).toEqual([
+			['status', 'on', m.status_resubmission()],
+			['status', 'not', m.status_expired()]
 		]);
 	});
 });

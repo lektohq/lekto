@@ -283,6 +283,9 @@ const PATH_OPERATORS: Partial<Record<Operator, () => string>> = {
 	matches: m.rule_op_path_matches
 };
 
+/** The dates of a document a condition compares with a day. */
+const DATED_FIELDS: readonly ConditionField[] = ['document_date', 'resubmission', 'retention'];
+
 /** The operator in the words of the field: tags "has", dates "after", numbers "greater". */
 export function operatorLabel(
 	field: ConditionField,
@@ -294,7 +297,7 @@ export function operatorLabel(
 	let special: Partial<Record<Operator, () => string>> = {};
 	if (isTagField(field)) special = TAG_OPERATORS;
 	else if (field === 'relation') special = RELATION_OPERATORS;
-	else if (field === 'document_date' || type === 'date') special = DATE_OPERATORS;
+	else if (DATED_FIELDS.includes(field) || type === 'date') special = DATE_OPERATORS;
 	else if (type === 'number' || type === 'amount') special = NUMBER_OPERATORS;
 	else if (type === 'period') special = PERIOD_OPERATORS;
 	else if (PATH_FIELDS.includes(field)) special = PATH_OPERATORS;

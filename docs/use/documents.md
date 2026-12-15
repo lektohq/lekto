@@ -35,10 +35,16 @@ stays folded away. **Search filters** finds a value in all of them.
   documents that have none, alone or beside the chosen values.
 - **Contact** and **Document type** show their groups first, then their values: those chosen
   when the list opens first, then the rest, each the most frequent first.
-- **Status**: **In the inbox** keeps the documents that stand open in your inbox; left out, it
-  keeps the others.
-- **Conditions** are those of the [rules](rules.md#conditions) on what no row has: a field, a
-  fact, a relation, the channel, the mail or the folder a document came with, and a lens
+- **Status** has **In the inbox** (open in your inbox), **Resubmission set** (a resubmission,
+  which only editors see), **Expired** (kept until today or before) and **Hidden**; each is
+  chosen, left out or neither, as any value. **Hidden** stands left out by default, so the row
+  reads **All but the hidden ones**: hidden documents are missing from the list, the search,
+  the counts and the sums until you choose **Hidden** (only them) or let it go (**hidden ones
+  too**).
+- **Conditions** are those of the [rules](rules.md#conditions) on what no row has:
+  **Resubmission** and **Retain until** (kept for good **is set** and **is after** every date,
+  never **is before** one), a field, a fact, a relation, the channel, the mail or the folder a
+  document came with, and a lens
   (**is in**, **is not in**). Groups combine them as in a rule. A condition applies once it is
   complete. There is no condition on the text: the search finds it. Conditions too long for a
   link, with hundreds of documents to relate to, are refused.

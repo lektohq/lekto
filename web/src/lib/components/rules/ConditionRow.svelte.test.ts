@@ -62,6 +62,8 @@ describe('a condition on the intake folder', () => {
 describe('a condition on a date', () => {
 	it.each([
 		['the document date', { ...newCondition('document_date') }, '2026-11-01'],
+		['the resubmission', { ...newCondition('resubmission') }, '2026-11-02'],
+		['the retention date', { ...newCondition('retention') }, '2026-11-03'],
 		['a step after a date', { ...newCondition('step'), path: 'answer.due' }, '2026-12-24']
 	])('compares %s in the date field of the UI, not of the browser', async (_, base, typed) => {
 		const condition = $state({ ...base, op: 'gt' as const, value: '2026-10-26' });
@@ -91,6 +93,16 @@ describe('a condition on a date', () => {
 		expect(condition.value).toBe(-5);
 		await fireEvent.input(field, { target: { value: '0.5' } });
 		expect(condition.value).toBe(0.5);
+	});
+});
+
+describe('a condition on the state hidden', () => {
+	it('asks yes or no', async () => {
+		const condition = $state(newCondition('hidden'));
+		render(ConditionRow, { condition, lookup, onremove: vi.fn() });
+		expect(condition.value).toBe(true);
+		await choose(userEvent.setup(), screen.getByLabelText(m.rule_condition_value()), m.value_no());
+		expect(condition.value).toBe(false);
 	});
 });
 
@@ -143,8 +155,13 @@ describe('a condition of the filters', () => {
 		const subjects = await optionsOf(screen.getByLabelText(m.rule_condition_subject()));
 		const values = subjects.map((option) => option.value);
 		expect(values).toContain('lens');
+		expect(values).toContain('resubmission');
+		expect(values).toContain('retention');
 		expect(values).not.toContain('contact');
 		expect(values).not.toContain('text');
+		// The document date has the period, the state hidden the row "Status".
+		expect(values).not.toContain('document_date');
+		expect(values).not.toContain('hidden');
 		const operators = await optionsOf(screen.getByLabelText(m.rule_condition_operator()));
 		expect(operators.map((option) => option.value)).not.toContain('matches');
 	});

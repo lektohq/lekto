@@ -452,6 +452,20 @@ describe('FilterPanel', () => {
 		});
 	});
 
+	it('leaves the hidden ones out by default, and lets a tap take them too', async () => {
+		const user = userEvent.setup();
+		const onchange = panel(NO_FILTERS, true);
+		expect(within(row(m.facet_status())).getByText(m.facet_all_but_hidden())).toBeTruthy();
+		const status = await dialog(user, m.facet_status());
+		const hidden = within(status).getByRole('button', { name: new RegExp(m.status_hidden()) });
+		expect(hidden.getAttribute('aria-pressed')).toBe('mixed');
+		await user.click(hidden);
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, hidden: 'any' });
+		const expired = within(status).getByRole('button', { name: new RegExp(m.status_expired()) });
+		await user.click(expired);
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, expired: true });
+	});
+
 	it('applies a complete condition at once, by its reference, and waits for a half one', async () => {
 		const user = userEvent.setup();
 		const sealed: unknown[] = [];

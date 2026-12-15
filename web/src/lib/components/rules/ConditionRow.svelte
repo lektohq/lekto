@@ -275,6 +275,8 @@
 	/** `matches` on a path takes a pattern of paths (`**`/post), no regular expression. */
 	const pattern = $derived(condition.op === 'matches' && PATH_FIELDS.includes(condition.field));
 	const valueLabel = m.rule_condition_value();
+	/** The dates of a document a condition compares with a day. */
+	const DATED: readonly ConditionField[] = ['document_date', 'resubmission', 'retention'];
 	const invalid = $derived(Boolean(error));
 </script>
 
@@ -466,7 +468,17 @@
 						/>
 					{/if}
 				</div>
-			{:else if condition.field === 'document_date'}
+			{:else if condition.field === 'hidden'}
+				<Select
+					aria-label={valueLabel}
+					value={condition.value === false ? 'false' : 'true'}
+					options={[
+						{ value: 'true', label: m.value_yes() },
+						{ value: 'false', label: m.value_no() }
+					]}
+					onchange={(next) => (condition.value = next === 'true')}
+				/>
+			{:else if DATED.includes(condition.field)}
 				<DateInput
 					label={valueLabel}
 					{invalid}

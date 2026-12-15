@@ -54,10 +54,13 @@ export type FilterNode = Omit<ConditionNode, 'field' | 'op'> & {
 };
 export type FilterTree = TreeGroup<FilterNode>;
 
-/** What a condition of the filters may look at besides a lens: a field, a fact, the documents
- * it refers to, the channel, the mail and the folder it came with. */
+/** What a condition of the filters may look at besides a lens: the resubmission and the
+ * retention date, a field, a fact, the documents it refers to, the channel, the mail and the
+ * folder it came with. The document date has the period, the state hidden the row "Status". */
 export const FILTER_CONDITION_FIELDS: readonly ConditionField[] = CONDITION_FIELDS.filter(
 	(field) =>
+		field === 'resubmission' ||
+		field === 'retention' ||
 		field === 'field' ||
 		field === 'fact' ||
 		field === 'relation' ||
