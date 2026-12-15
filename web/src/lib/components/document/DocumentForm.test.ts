@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi, json, type Routes } from '#lib/testing/api.ts';
+import { calls, fakeApi, json, noContent, type Routes } from '#lib/testing/api.ts';
 import { documentOf as documentWith } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -13,6 +13,7 @@ import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { formatMoment } from '#lib/i18n.ts';
+import { serverDay } from '#lib/server-day.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { toast } from 'svelte-sonner';
@@ -671,6 +672,45 @@ describe('DocumentForm', () => {
 		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/confirm');
 		expect(await request.json()).toEqual({ accept_suggestions: false, resume_at: 'apply_rules' });
 		expect(onconfirmed).toHaveBeenCalledWith('doc-2');
+	});
+
+	it('puts off a due resubmission beside the review of its rule, and moves on', async () => {
+		const onconfirmed = vi.fn();
+		const due = {
+			day: serverDay.today(),
+			note: 'Zahlung prüfen',
+			set_at: '2027-03-10T09:00:00Z',
+			set_by: OWNER,
+			rule_id: null
+		};
+		serve({
+			'GET /api/v1/documents/doc-1/resubmission': () => ({
+				resubmission: due,
+				rules: [{ id: 'r1', name: 'Wiedervorlage' }]
+			}),
+			'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+			'POST /api/v1/documents/doc-1/resubmission/later': () => noContent()
+		});
+		const reviews = [
+			{
+				reason: {
+					code: 'text' as const,
+					params: { text: 'Zahlung prüfen' },
+					rule: 'Wiedervorlage'
+				},
+				rule_id: 'r1',
+				version: 1,
+				since: '2027-03-17T06:00:00Z'
+			}
+		];
+		const green = { ...documentOf('completed', 'green'), reviews, resubmission: due };
+		render(DocumentForm, props({ document: green, review: null, onconfirmed }));
+		const box = screen.getByRole('status', { name: m.inbox_group_review() });
+		await userEvent.click(await within(box).findByRole('button', { name: m.resubmission_later() }));
+		await userEvent.click(await screen.findByRole('button', { name: m.document_resubmit() }));
+		await waitFor(() => expect(onconfirmed).toHaveBeenCalledWith('doc-2'));
+		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/resubmission/later');
+		expect(calls(fetchMock)).not.toContain('POST /api/v1/documents/doc-1/confirm');
 	});
 
 	it('leaves the confirming of a yellow document under a rule review to its form', () => {

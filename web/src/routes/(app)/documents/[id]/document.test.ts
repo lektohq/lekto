@@ -255,6 +255,25 @@ describe('the frame of the page', () => {
 	});
 });
 
+describe('the properties tab', () => {
+	it('lets an editor change the resubmission and the retention date, a reader neither', async () => {
+		serve(() => documentOf());
+		const { unmount } = render(Page);
+		const card = await screen.findByRole('region', { name: m.keeping_title() });
+		expect(
+			await within(card).findByRole('button', { name: m.keeping_change_retention() })
+		).toBeTruthy();
+		expect(within(card).getByRole('button', { name: m.document_resubmit() })).toBeTruthy();
+		unmount();
+		const api = serve(() => documentOf({ access: 'read' }));
+		render(Page);
+		const read = await screen.findByRole('region', { name: m.keeping_title() });
+		expect(await within(read).findByText(m.retention_none())).toBeTruthy();
+		expect(within(read).queryByRole('button')).toBeNull();
+		expect(calls(api)).not.toContain('GET /api/v1/documents/doc-1/resubmission');
+	});
+});
+
 describe('the document view and seen', () => {
 	it('reports seen when it opens, and refreshes the counter', async () => {
 		const api = serve(() => documentOf({ lane: 'green' }));

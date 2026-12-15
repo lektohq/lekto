@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi, json, noContent } from '#lib/testing/api.ts';
+import { calls, fakeApi, json, noContent } from '#lib/testing/api.ts';
 import { documentOf } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { components } from '#lib/api/schema.ts';
+import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { GraphNode } from '#lib/pipeline.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -400,6 +401,71 @@ describe('the keys of the document (`lib/shortcuts.ts`)', () => {
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 		await user.keyboard('d');
 		await downloadOpen();
+	});
+});
+
+describe('resubmission and hidden', () => {
+	const hidden = { since: '2026-01-08T09:00:00Z', by: null, rule_id: null, rule_version: null };
+
+	beforeEach(() => {
+		fetchMock = fakeApi({
+			'GET /api/v1/documents/doc-1/resubmission': () => ({
+				resubmission: null,
+				rules: [{ id: 'resubmit', name: 'Wiedervorlage' }]
+			}),
+			'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+			'PUT /api/v1/documents/doc-1/hidden': () => noContent(),
+			'DELETE /api/v1/documents/doc-1/hidden': () => noContent()
+		});
+		vi.stubGlobal('fetch', fetchMock);
+	});
+
+	const sent = () => calls(fetchMock).filter((call) => !call.startsWith('GET '));
+
+	it('offers its editors "Wiedervorlegen" in the head, naming the rules that react to it', async () => {
+		render(DocumentHeader, props({ document: document('ok') }));
+		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
+		expect(
+			await screen.findByText(m.resubmit_rules({ rules: quoted('Wiedervorlage') }))
+		).toBeTruthy();
+		expect(screen.queryByText(m.resubmit_no_rule(), { exact: false })).toBeNull();
+	});
+
+	it('hides a shown document from its menu', async () => {
+		const onchanged = vi.fn();
+		render(DocumentHeader, props({ document: document('ok'), onchanged }));
+		const user = await openMenu();
+		await user.click(await screen.findByRole('menuitem', { name: m.document_hide() }));
+		await waitFor(() => expect(onchanged).toHaveBeenCalled());
+		expect(sent()).toEqual(['PUT /api/v1/documents/doc-1/hidden']);
+	});
+
+	it('says of a hidden document since when, and its editors show it again from the menu or the banner', async () => {
+		const onchanged = vi.fn();
+		render(DocumentHeader, props({ document: { ...document('ok'), hidden }, onchanged }));
+		const banner = screen.getByText(m.hidden_banner_title({ date: formatDate(hidden.since) }));
+		expect(banner).toBeTruthy();
+		await userEvent.click(screen.getByRole('button', { name: m.document_unhide() }));
+		await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(1));
+		const user = await openMenu();
+		await user.click(await screen.findByRole('menuitem', { name: m.document_unhide() }));
+		await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(2));
+		expect(sent()).toEqual([
+			'DELETE /api/v1/documents/doc-1/hidden',
+			'DELETE /api/v1/documents/doc-1/hidden'
+		]);
+	});
+
+	it('shows a reader the banner of a hidden document, and neither "Einblenden" nor "Wiedervorlegen"', () => {
+		render(
+			DocumentHeader,
+			props({ document: { ...document('ok'), access: 'read' as const, hidden } })
+		);
+		expect(
+			screen.getByText(m.hidden_banner_title({ date: formatDate(hidden.since) }))
+		).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.document_unhide() })).toBeNull();
+		expect(screen.queryByRole('button', { name: m.document_resubmit() })).toBeNull();
 	});
 });
 
