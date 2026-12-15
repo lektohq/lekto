@@ -57828,7 +57828,7 @@
           },
           "reason": {
             "$ref": "#/components/schemas/TrashReason",
-            "description": "`deleted`: a person deleted it; `merged`: it was merged into another document (`merged_into`), which took its versions; `split`: it was split into other documents (`split_into`)."
+            "description": "`deleted`: a person deleted it; `merged`: it was merged into another document (`merged_into`), which took its versions; `split`: it was split into other documents (`split_into`); `rule`: a rule's step `trash` laid it there (`trashed_by` null)."
           },
           "merged_into": {
             "anyOf": [

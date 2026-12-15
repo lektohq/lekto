@@ -15265,7 +15265,7 @@ export interface components {
 			 * @description Who put it there; null if the account is deleted since.
 			 */
 			trashed_by: string | null;
-			/** @description `deleted`: a person deleted it; `merged`: it was merged into another document (`merged_into`), which took its versions; `split`: it was split into other documents (`split_into`). */
+			/** @description `deleted`: a person deleted it; `merged`: it was merged into another document (`merged_into`), which took its versions; `split`: it was split into other documents (`split_into`); `rule`: a rule's step `trash` laid it there (`trashed_by` null). */
 			reason: components['schemas']['TrashReason'];
 			/** @description With `merged` only, if the caller may read that document. */
 			merged_into: components['schemas']['TrashedInto'] | null;

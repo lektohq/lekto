@@ -195,7 +195,8 @@ class TrashOut(BaseModel):
         description=(
             "`deleted`: a person deleted it; `merged`: it was merged into another document "
             "(`merged_into`), which took its versions; `split`: it was split into other "
-            "documents (`split_into`)."
+            "documents (`split_into`); `rule`: a rule's step `trash` laid it there "
+            "(`trashed_by` null)."
         )
     )
     merged_into: TrashedInto | None = Field(
