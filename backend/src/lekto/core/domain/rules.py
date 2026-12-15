@@ -675,7 +675,8 @@ class Hide:
 @dataclass(frozen=True)
 class MoveToTrash:
     """Lay the document in the trash (`TrashReason.RULE`), when `Hide` would hide it. The last
-    step of a rule; no rule acts on the document after it."""
+    step of a rule; the other rules of the same run still act, those of a space it was filed
+    into on the way do not."""
 
     type: Literal["trash"] = "trash"
 

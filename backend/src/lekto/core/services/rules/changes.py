@@ -152,9 +152,11 @@ class ChangeRules:
         a person chose the space, the rules leave it. `applier`: the person who set it off
         (through the API token `via`). `chain`: what the rules that moved it carry on
         (`running.Chain`). Returns what the rules of each space did, in order (spaces
-        where no rule holds are left out)."""
+        where no rule holds are left out). None run on a document in the trash."""
         steps: list[ArrivalStep] = []
         if document.processing.status is not ProcessingStatus.COMPLETED:
+            return steps
+        if document.trash is not None:  # a rule laid it in the trash on its way: no rule follows
             return steps
         visited = [source.id]
         chain = Chain() if chain is None else chain
@@ -340,7 +342,7 @@ class ChangeRules:
                     now=now,
                 )
             )
-        if run is not None and document.space_id != before.space_id and document.trash is None:
+        if run is not None and document.space_id != before.space_id:
             # The change rules filed it into another space: that space's rules run on it.
             chain = Chain()
             chain.record(run.plan, document)

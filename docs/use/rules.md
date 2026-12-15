@@ -111,7 +111,7 @@ Rules read the first `LEKTO_RULE_MAX_TEXT` characters of the text.
 | **Ask a webhook** | `ask_webhook` | gives a webhook a task and waits for its answer ([Tasks](../connect/tasks.md#rules-that-ask)) |
 | **Set resubmission** | `set_resubmission` | sets the day the document's editors look at it again, counted from a date of the document or from the day the rule runs, with a note from a template; a day before today (in the server's time zone (`TZ`)) becomes today, and a resubmission a person set stays |
 | **Hide** | `hide` | hides the document; on arrival once it is filed: a green one at once, a yellow one after it was confirmed, a red one never |
-| **Move to trash** | `trash` | lays the document in the [trash](trash.md) with the reason **Rule**, after the rule's other steps; no step comes after it, and on arrival it waits until the document is filed, as **Hide** |
+| **Move to trash** | `trash` | lays the document in the [trash](trash.md) with the reason **Rule**, after the rule's other steps; no step comes after it, and on arrival it waits until the document is filed, as **Hide**; the rules of a space it was filed into on the way no longer run on it |
 | **Condition** | `condition` | ends the rule here unless its conditions hold |
 
 **Set resubmission** asks for its day as the date of a rule does, with **Day of the run** as a

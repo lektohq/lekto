@@ -13,14 +13,14 @@ from lekto.core.domain.dates import Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DocumentHidden
-from lekto.core.domain.ids import new_id
+from lekto.core.domain.ids import RuleId, new_id
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.pipeline import RULES_CHANGE, Lane, Node
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rule_conditions import Facts, holds
-from lekto.core.domain.rule_planner import HIDDEN, TRASH, NoteKind
+from lekto.core.domain.rule_planner import HIDDEN, TRASH, NoteKind, RuleAct
 from lekto.core.domain.rules import (
     AddTags,
     Condition,
@@ -31,12 +31,15 @@ from lekto.core.domain.rules import (
     Operator,
     RuleDefinition,
     SetResubmission,
+    SetSpace,
+    SetTitle,
     Trigger,
 )
 from lekto.core.domain.rules_json import action_from_json, action_to_json
+from lekto.core.domain.spaces import Space
 from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
-from lekto.core.services.rules.running import HIDES, TRASHES
+from lekto.core.services.rules.running import HIDES, TRASHES, act
 from tests import builders
 from tests.unit.services.rules_support import (
     RuleWorld,
@@ -272,6 +275,144 @@ async def test_a_change_rule_lays_the_document_in_the_trash_after_its_other_acti
     entry = (await r.rule_entries(trashed, RULES_CHANGE))[-1]
     assert TRASHES in entry.result.output
     assert {effect["field"] for effect in _applied(entry.result.output)} == {"tags", TRASH}
+
+
+async def _office_with_a_rule(r: RuleWorld, owner: User) -> Space:
+    """A space whose rule would change a document that arrives and set a resubmission."""
+    office = await r.world.spaces.create(Actor(owner.id), "Office")
+    await r.space_rule(
+        owner,
+        office.id,
+        definition(
+            "Office",
+            channel_api(),
+            SetTitle("touched in the trash"),
+            SetResubmission(in_days(7)),
+            triggers=(Trigger.INGEST,),
+        ),
+    )
+    return office
+
+
+async def _assert_trashed_untouched(world: World, document: Document) -> None:
+    async with world.uow() as uow:
+        trashed = await uow.documents.find_with_trash(document.id)
+    assert trashed is not None and trashed.trash is not None
+    assert trashed.title != "touched in the trash"
+    assert trashed.resubmission is None
+
+
+async def test_a_change_rule_that_trashes_the_document_in_another_space_runs_no_rule_there(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    acme = await r.contact("ACME")
+    office = await _office_with_a_rule(r, owner)
+    await r.personal_rule(
+        owner,
+        definition("Weg", contact_is(acme.id), SetSpace(office.id), MoveToTrash(), triggers=CHANGE),
+    )
+    document = await r.arrive(owner)
+    await r.documents.change_metadata(
+        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
+    )
+    await _assert_trashed_untouched(world, document)
+
+
+async def test_rules_of_the_spaces_in_a_chain_stop_at_the_one_that_trashes(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    acme = await r.contact("ACME")
+    office = await _office_with_a_rule(r, owner)
+    archive = await world.spaces.create(Actor(owner.id), "Archive")
+    await r.space_rule(
+        owner,
+        archive.id,
+        definition(
+            "Weg",
+            channel_api(),
+            SetSpace(office.id),
+            MoveToTrash(),
+            triggers=(Trigger.INGEST,),
+        ),
+    )
+    await r.personal_rule(
+        owner,
+        definition("Ablage", contact_is(acme.id), SetSpace(archive.id), triggers=CHANGE),
+    )
+    document = await r.arrive(owner)
+    await r.documents.change_metadata(
+        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
+    )
+    await _assert_trashed_untouched(world, document)
+
+
+async def test_a_rule_by_date_that_trashes_the_document_in_another_space_runs_no_rule_there(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    office = await _office_with_a_rule(r, owner)
+    await r.global_rule(
+        by_date(
+            "Weg",
+            DateTrigger(base=DateBase.DOCUMENT_DATE),
+            SetSpace(office.id),
+            MoveToTrash(),
+        )
+    )
+    document = await r.arrive(owner)
+    await changed(r, owner, document, document_date=TODAY + timedelta(days=1))
+    await run_on(r, TODAY + timedelta(days=1))
+    await _assert_trashed_untouched(world, document)
+
+
+async def test_applying_a_rule_that_trashes_the_document_in_another_space_runs_no_rule_there(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    office = await _office_with_a_rule(r, owner)
+    document = await r.arrive(owner)
+    rule = await r.personal_rule(
+        owner,
+        definition("Weg", channel_api(), SetSpace(office.id), MoveToTrash(), triggers=CHANGE),
+    )
+    await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[document.id])
+    await builders.drain(r.applications)
+    await _assert_trashed_untouched(world, document)
+
+
+async def test_the_dry_run_of_a_rule_that_trashes_the_document_in_another_space_answers(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    office = await _office_with_a_rule(r, owner)
+    document = await r.arrive(owner)
+    rule = await r.personal_rule(
+        owner,
+        definition("Weg", channel_api(), SetSpace(office.id), MoveToTrash(), triggers=CHANGE),
+    )
+    preview = await r.applications.preview(Actor(owner.id), rule.id)
+    assert [item.document.id for item in preview.items] == [document.id]
+    assert (await r.stored(document)).title != "touched in the trash"
+
+
+async def test_a_document_in_the_trash_is_not_hidden_by_a_rule(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    document = await r.arrive(owner)
+    await r.documents.delete(Actor(owner.id), document.id)
+    async with world.uow() as uow:
+        trashed = await uow.documents.find_with_trash(document.id)
+        assert trashed is not None
+        output = await act(
+            uow, trashed, world.clock.now(), hides=RuleAct(RuleId(new_id()), 1, "Weg")
+        )
+    assert output == {}
+    assert trashed.hidden is None
 
 
 def _applied(output: dict[str, Any]) -> list[dict[str, Any]]:
