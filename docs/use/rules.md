@@ -57,8 +57,9 @@ rules. Deleting a space deletes its rules.
   its turn once it is done; one in the trash never. As after a change, values a person set stay
   and nothing turns yellow. A worker that was down catches the days up. Its templates see the day
   as `trigger` ([Templates](../reference/templates.md#values)). The editor shows when the daily
-  run comes and which of the documents you see (a space's rule: of its space) reaches the rule's
-  day next, counted as the daily run counts it; if none does, the one whose day passed last.
+  run comes and which of the documents you see (a space's rule: of its space; for the
+  resubmission, of those you edit) reaches the rule's day next, counted as the daily run counts
+  it; if none does, the one whose day passed last.
 - When a rule files a document into another space, that space's rules run next, and so on, each
   space once. Rules that would move it back stop the chain, and the
   document waits in the inbox. A document a person moves or hands over meets the rules of its

@@ -94,9 +94,16 @@ that sends or asks (`rule.id`, `rule.name`; only then), and for a task (`domain.
 brought (`steps.<name>`)."""
 
 
+EDITORS_ONLY = (RESUBMISSION, RESUBMISSION_NOTE)
+"""The values only the document's editors see (`template_values` without `editor`): a webhook
+of someone who only reads it lacks them, so does the template preview of a reader, and a
+template field, whose value every reader reads, never sees them."""
+
+
 def template_values(
     document: Document,
     *,
+    editor: bool,
     contact: str | None,
     document_type: str | None,
     space: str | None,
@@ -117,7 +124,8 @@ def template_values(
     The facts (`kept_facts`, `codes`) as `facts` and `fact_list` (`facts_values`). Its
     resubmission as `resubmission` (the day) and `resubmission_note`; its retention date as
     `retain_until` (left out when it is kept for good, as without one); `hidden` true while it
-    is hidden."""
+    is hidden. Without `editor`, as who only reads the document sees it: without what only its
+    editors see (`EDITORS_ONLY`)."""
 
     def ordered(items: Iterable[str]) -> list[TemplateValue]:
         return [*sorted(items, key=sort_key)]
@@ -153,12 +161,8 @@ def template_values(
         else document.retention.until,
         hidden=True if document.hidden is not None else None,
     )
-    return {name: value for name in NAMES if (value := getattr(given, name)) is not None}
-
-
-EDITORS_ONLY = (RESUBMISSION, RESUBMISSION_NOTE)
-"""The values only the document's editors see: a webhook of someone who only reads it lacks
-them."""
+    shown = NAMES if editor else [name for name in NAMES if name not in EDITORS_ONLY]
+    return {name: value for name in shown if (value := getattr(given, name)) is not None}
 
 
 _ORIGINS = (FactOrigin.PERSON, FactOrigin.MODEL, FactOrigin.PATTERN, FactOrigin.CODE)

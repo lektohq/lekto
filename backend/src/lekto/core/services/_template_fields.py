@@ -233,8 +233,8 @@ class _Seen:
         return there is not None and here is not None and not there.widens(here)
 
     async def values(self, document: Document) -> dict[str, TemplateValue]:
-        """`document` as a template field's template sees another document: its values, its
-        facts left out."""
+        """`document` as a template field's template sees another document: its values as its
+        readers see them, its facts left out."""
         contact = await self._contact(document.contact_id)
         kind = (
             None if document.document_type_id is None else self.types.get(document.document_type_id)
@@ -244,6 +244,7 @@ class _Seen:
         people = {id: user.label for id, user in self.users.items()}
         return template_values(
             document,
+            editor=False,
             contact=None if contact is None else contact.name,
             document_type=None if kind is None else kind.name,
             space=None if space is None else space_label(space, people),
@@ -379,7 +380,10 @@ async def computed_for(
     if not applying:
         return None
     read = reading(templates, applying)
-    values = await document_values(uow, document, document.document_type_id, definitions.values())
+    # Every reader reads what they compute: they see the document as its readers do.
+    values = await document_values(
+        uow, document, document.document_type_id, definitions.values(), editor=False
+    )
     values |= await other_documents(uow, document, read.values(), definitions)
     return compute(
         list(definitions.values()),

@@ -5,7 +5,9 @@ import pytest
 
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url, template_key
 from lekto.core.domain.ids import SpaceId, UserId, new_id
+from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.templates import (
+    EDITORS_ONLY,
     TemplateValue,
     template_values,
     unknown_values,
@@ -39,6 +41,7 @@ def test_the_values_of_a_document() -> None:
     empty = FieldDefinition.create(name="Netto", data_type=FieldType.AMOUNT, now=builders.NOW)
     values = template_values(
         document,
+        editor=True,
         contact="Stadtwerke",
         document_type=None,
         space="Privat",
@@ -69,6 +72,34 @@ def test_the_values_of_a_document() -> None:
     }
     # Not there, not None: a template tests it, writing it is a missing value.
     assert "document_type" not in values and "pages" not in values
+
+
+def test_who_only_reads_the_document_sees_no_resubmission() -> None:
+    document = builders.document(UserId(new_id()), SpaceId(new_id()))
+    day = date(2027, 1, 15)
+    document.resubmit(
+        Resubmission(day=day, note="Kündigung prüfen", at=builders.NOW, by=UserId(new_id())),
+        builders.NOW,
+    )
+
+    def values(*, editor: bool) -> dict[str, TemplateValue]:
+        return template_values(
+            document,
+            editor=editor,
+            contact=None,
+            document_type=None,
+            space=None,
+            uploaded_by=None,
+            tags=[],
+            document_date=None,
+            fields=[],
+        )
+
+    shown = values(editor=True)
+    assert (shown["resubmission"], shown["resubmission_note"]) == (day, "Kündigung prüfen")
+    read = values(editor=False)
+    assert not set(EDITORS_ONLY) & set(read)
+    assert read == {name: value for name, value in shown.items() if name not in EDITORS_ONLY}
 
 
 def test_the_template_that_writes_each_value() -> None:

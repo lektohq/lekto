@@ -7,7 +7,9 @@ A template field's template sees what a rule's template sees (`templates.NAMES`,
 series, and `related.<type>`, the newest related document of the type whose key is `<type>`
 (`template_key` of its name), `related_list.<type>` all of them, the newest first. Each of those
 as `template_values` show a document, without its facts. Which other documents count is the
-services' (who reads them).
+services' (who reads them). Every reader of the document reads its value, so it sees, of the
+document and of the others, only what they see: never what only editors see
+(`templates.EDITORS_ONLY`), and a template naming it is refused (`unknown_reads`).
 
 Template fields may read each other: those of one document are computed in the order of what
 they read (`computing_order`). A template field that reads itself, through other fields or
@@ -35,6 +37,7 @@ from lekto.core.domain.ids import DocumentTypeId, FieldId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.templates import (
+    EDITORS_ONLY,
     FIELD,
     NAMES,
     Render,
@@ -47,8 +50,15 @@ SERIES = "series"
 PREVIOUS = "previous"
 RELATED = "related"
 RELATED_LIST = "related_list"
-TEMPLATE_FIELD_NAMES = (*NAMES, SERIES, RELATED, RELATED_LIST)
+TEMPLATE_FIELD_NAMES = (
+    *(name for name in NAMES if name not in EDITORS_ONLY),
+    SERIES,
+    RELATED,
+    RELATED_LIST,
+)
 """What a template field's template sees."""
+_PICK = re.compile(r"\d+|first|last")
+"""One document of `related_list.<type>`: by its index or the first or last."""
 
 _KEY = re.compile(r"(?<!\w)(?<!previous\.)field(?:\.(?P<key>\w+)|\[(['\"])(?P<quoted>\w+)\2\])")
 """A field named in a template, on the document itself or another one (`related.x.field.y`,
@@ -123,21 +133,33 @@ def unknown_reads(
 ) -> list[str]:
     """The paths of a template field's template that name nothing it can read: what
     `templates.unknown_values` finds among `TEMPLATE_FIELD_NAMES`, a type that is not among
-    `type_keys` (`related.<type>`), and of the series anything but `series.previous`."""
+    `type_keys` (`related.<type>`), of the series anything but `series.previous`, and what
+    only editors see of another document (`related.<type>.resubmission`). Loops and
+    assignments hide what they read; there the value is missing."""
     unknown: list[str] = []
     plain: list[str] = []
     for path in sorted(paths):
         name, _, rest = path.partition(".")
         head = rest.partition(".")[0]
         if name in (RELATED, RELATED_LIST):
-            if head not in type_keys:
+            if head not in type_keys or _read_of_other(path) in EDITORS_ONLY:
                 unknown.append(path)
         elif name == SERIES:
-            if head != PREVIOUS:
+            if head != PREVIOUS or _read_of_other(path) in EDITORS_ONLY:
                 unknown.append(path)
         else:
             plain.append(path)
     return sorted([*unknown, *unknown_values(plain, field_keys, TEMPLATE_FIELD_NAMES)])
+
+
+def _read_of_other(path: str) -> str | None:
+    """The value `path` reads of another document: `<value>` of `related.<type>.<value>`,
+    `related_list.<type>[0].<value>` (or `.first`, `.last`) and `series.previous.<value>`;
+    None for the document as a whole."""
+    parts = re.findall(r"[^.\[\]]+", path)
+    if parts[0] == RELATED_LIST and len(parts) > 2 and _PICK.fullmatch(parts[2]):
+        del parts[2]
+    return parts[2] if len(parts) > 2 else None
 
 
 def type_keys(names: Mapping[DocumentTypeId, str]) -> dict[DocumentTypeId, str]:

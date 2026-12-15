@@ -1284,7 +1284,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * The document a trigger date reaches next
-		 * @description For the editor of a rule with the trigger `date`, saved or not: the document whose date reaches the trigger's day next, today included (in the time zone of `TZ`), as the daily run counts it; if no document's day comes, the one whose day passed last (`passed`); `null` if no document has the date. Only documents within the caller's reach (every one in the spaces they edit, the green ones in those they read): of `space_id`, a space the caller is a member of (404 otherwise), or of every space for a global rule. Looks up to 100 years ahead and back. A field that does not exist is 404, one that holds no date 422. Nothing is stored.
+		 * @description For the editor of a rule with the trigger `date`, saved or not: the document whose date reaches the trigger's day next, today included (in the time zone of `TZ`), as the daily run counts it; if no document's day comes, the one whose day passed last (`passed`); `null` if no document has the date. Only documents within the caller's reach (every one in the spaces they edit, the green ones in those they read; by the date `resubmission` only those in the spaces they edit, as readers see no resubmission): of `space_id`, a space the caller is a member of (404 otherwise), or of every space for a global rule. Looks up to 100 years ahead and back. A field that does not exist is 404, one that holds no date 422. Nothing is stored.
 		 */
 		post: operations['rule_date_sample_api_v1_rules_dates_sample_post'];
 		delete?: never;
@@ -1456,7 +1456,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Check a template and render it with a document
-		 * @description For the editors of rules, title patterns and template fields: whether a template is valid and which values it uses, and, with a document the caller may read, what it gives for it as the document is now (or which missing value stops it). Nothing is stored. A template the caller may not save is shown as such (`error`), not refused.
+		 * @description For the editors of rules, title patterns and template fields: whether a template is valid and which values it uses, and, with a document the caller may read, what it gives for it as the document is now (or which missing value stops it). Nothing is stored. A template the caller may not save is shown as such (`error`), not refused. What only the document's editors see, its resubmission (`resubmission`, `resubmission_note`, `trigger` of the date `resubmission`), is missing for a caller who only reads it; a template field never sees it.
 		 */
 		post: operations['preview_template_api_v1_templates_preview_post'];
 		delete?: never;
@@ -7415,7 +7415,7 @@ export interface components {
 		FieldSwitchIn: {
 			/**
 			 * Template
-			 * @description With `assignment` `template`: what Lekto computes the value from, a template as a rule's (`SetFieldAction.value`) that also sees `series.previous`, the document before in its series, and `related.<type>` (the newest related document of the type whose key is `<type>`) and `related_list.<type>` (all of them); each as a template sees the document itself, without facts. Checked when saved: unknown values (422) and template fields that read each other in a cycle (422).
+			 * @description With `assignment` `template`: what Lekto computes the value from, a template as a rule's (`SetFieldAction.value`) that also sees `series.previous`, the document before in its series, and `related.<type>` (the newest related document of the type whose key is `<type>`) and `related_list.<type>` (all of them); each as a template sees the document itself, without facts. Every reader of the document reads its value, so it sees no resubmission (`resubmission`, `resubmission_note`), of no document. Checked when saved: unknown values, a resubmission among them (422), and template fields that read each other in a cycle (422).
 			 * @example {{ document_date | shift: '14 days' }}
 			 */
 			template: string;
@@ -14918,7 +14918,7 @@ export interface components {
 			document_id?: string | null;
 			/**
 			 * Purpose
-			 * @description `webhook`: the template of a webhook's body. It sees `event` (here a `webhook.test`), `document_id`, `lane` and `link` too, is rendered as it is (whitespace kept) and must make JSON. `field`: the template of a template field (`FieldOut.template`): it sees `series.previous`, `related.<type>` and `related_list.<type>` too, as the field would (only documents every reader of the document may read), and no `steps`.
+			 * @description `webhook`: the template of a webhook's body. It sees `event` (here a `webhook.test`), `document_id`, `lane` and `link` too, is rendered as it is (whitespace kept) and must make JSON. `field`: the template of a template field (`FieldOut.template`): it sees `series.previous`, `related.<type>` and `related_list.<type>` too, as the field would (only documents every reader of the document may read), no `steps`, and what every reader sees only: no `resubmission` nor `resubmission_note`, of no document.
 			 * @default rule
 			 * @enum {string}
 			 */

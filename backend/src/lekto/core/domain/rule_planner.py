@@ -951,6 +951,7 @@ class _Planner:
 
         return template_values(
             document,
+            editor=True,  # a rule acts as the editors of the document's space do
             contact=None if contact_id is None else s.names.get(contact_id),
             document_type=None if type_after is None else s.names.get(type_after),
             space=s.names.get(space),

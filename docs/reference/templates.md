@@ -47,7 +47,7 @@ template field's, see [Template fields](#template-fields)), no attributes of obj
 | `uploaded_by` | who uploaded it, by display name (else user name; no rights come with it; until 0.5 `owner`) | `John Doe` |
 | `channel` | how the document came: `web` (uploaded in the web UI), `api` (with an API token), `migration` (taken over from another system with its metadata) | `web` |
 | `pages` | the number of pages | `2` |
-| `resubmission`, `resubmission_note` | the day of the document's resubmission and its note; missing without one, and in a webhook whose owner does not edit the document | `2027-01-15` |
+| `resubmission`, `resubmission_note` | the day of the document's resubmission and its note, for its editors only: missing without one, in a webhook whose owner does not edit the document and in the preview of who only reads it; a [template field](#template-fields) cannot use them | `2027-01-15` |
 | `retain_until` | the day the document is kept until; missing without one and when it is kept for good | `2036-12-31` |
 | `hidden` | `true` while the document is hidden; missing otherwise | `true` |
 | `field.<key>` | the value of a field, see below | |
@@ -211,7 +211,9 @@ A field whose value Lekto computes from its template (**From a template** in its
 `assignment` `template` over the API) gets what the template writes, read as in
 [Setting a field](#setting-a-field).
 Nothing else sets it: not a person, a rule, many documents at once, the API, MCP or the
-migration. Its template sees the values above, without `steps`, and of other documents:
+migration. Its template sees the values above, without `steps`, `resubmission` and
+`resubmission_note`: everyone who reads the document reads the field, and only its editors see a
+resubmission. Of other documents it sees:
 
 | Value | What it is |
 | --- | --- |
@@ -220,11 +222,11 @@ migration. Its template sees the values above, without `steps`, and of other doc
 | `related_list.<type>` | every related document of that type, the newest first, a list |
 
 Each of these other documents has the values of the table above (`series.previous.field.betrag`,
-`related.rechnung.document_date`), without its facts. `<type>` is the type's key, made from its
-name as a field's key is: `Rechnung` is `rechnung`. Relations count either way, only those set
-(not those Lekto suggests). Another document counts only where everyone who reads this one may
-read it as well; otherwise it is missing, as if it were not there. Renaming a type rewrites the
-templates; a type a template reads cannot be deleted.
+`related.rechnung.document_date`), without its facts and its resubmission. `<type>` is the
+type's key, made from its name as a field's key is: `Rechnung` is `rechnung`. Relations count
+either way, only those set (not those Lekto suggests). Another document counts only where
+everyone who reads this one may read it as well; otherwise it is missing, as if it were not
+there. Renaming a type rewrites the templates; a type a template reads cannot be deleted.
 
 | Field (type) | Template |
 | --- | --- |
@@ -329,3 +331,5 @@ what the field sees of other documents. With a rule's trigger `date` it gives `t
 rule would for the document, counted in the zone of `TZ`; `undated` says that the document lacks
 the date the trigger counts from. Without the trigger, or with a part of `trigger` other than
 `date`, `day` and `reached`, `trigger` is an unknown value (`error`), as when the rule is saved.
+For who only reads the document, its resubmission is missing, as it is for a document without
+one: `resubmission`, `resubmission_note` and the `trigger` of a rule by the resubmission.

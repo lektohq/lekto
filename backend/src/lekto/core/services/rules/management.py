@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain.codes import Code
-from lekto.core.domain.date_trigger import DateTrigger
+from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
     ConflictError,
@@ -48,7 +48,7 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.links import Links
-from lekto.core.domain.permissions import Reach, can_file_into, space_role
+from lekto.core.domain.permissions import Reach, can_edit_document, can_file_into, space_role
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import (
@@ -258,9 +258,10 @@ class RuleService:
         """For the editor of a rule with `trigger`, saved or not: the document whose day it
         reaches next, today in `TZ` included, or without one the one whose day passed last
         (`date_sample.date_sample`); among the documents of `space` (a space rule's; None: a
-        global rule's, of every space) within the caller's reach. NotFoundError for a space
-        the caller is no member of or a field that does not exist; ValidationError for a field
-        that holds no date (`check_date_field`)."""
+        global rule's, of every space) within the caller's reach, by the date `resubmission`
+        of the spaces they edit only (who only reads sees no resubmission). NotFoundError for
+        a space the caller is no member of or a field that does not exist; ValidationError for
+        a field that holds no date (`check_date_field`)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             if trigger.field_id is not None:
@@ -268,6 +269,8 @@ class RuleService:
             if space is not None:
                 await visible_space(uow, user, space)
             reach = Reach.of(user.id, await uow.spaces.list_accessible(user.id))
+            if trigger.base is DateBase.RESUBMISSION:
+                reach = Reach(edits=reach.edits, reads=frozenset())
             return await date_sample(
                 uow,
                 trigger,
@@ -292,7 +295,9 @@ class RuleService:
     ) -> TemplatePreview:
         """`template` checked (syntax, values; the fields of `document_type`, or of the
         document's type, else all) and rendered with a document the caller may read, as it
-        is, with the document's values whatever the template. Nothing is stored.
+        is, with the document's values whatever the template. Nothing is stored. What only the
+        document's editors see (`templates.EDITORS_ONLY`, `trigger` of the date
+        `resubmission`) is missing for a caller who only reads it.
 
         `field`: the template sets this field (a rule's action): what it renders is read as the
         field's type has it (`read`, `unreadable`), with a document or, using no value, without.
@@ -303,7 +308,7 @@ class RuleService:
 
         `template_field`: the template of a template field (`field`, or one not saved yet of
         `data_type`): it sees what a template field sees of other documents
-        (`_template_fields.other_documents`) and no `steps`.
+        (`_template_fields.other_documents`), no `steps`, and what every reader sees only.
 
         `date`: the trigger `date` of the rule whose template it is (saved or not): it sees
         `trigger` as when the document's date reaches its day; `undated` where the document has
@@ -317,7 +322,16 @@ class RuleService:
             codes = await load_codes(self._store, document) or ()
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            found = None if document is None else (await readable_document(uow, user, document))[0]
+            found, space = (
+                (None, None) if document is None else await readable_document(uow, user, document)
+            )
+            # Who only reads the document sees no resubmission, nor does a template field.
+            editor = (
+                found is not None
+                and space is not None
+                and can_edit_document(user, found, space)
+                and not template_field
+            )
             kind = document_type or (None if found is None else found.document_type_id)
             if kind is not None:
                 await uow.document_types.get(kind)
@@ -331,10 +345,12 @@ class RuleService:
             if found is None:
                 values = None
             elif webhook:
-                values = await webhook_values(uow, found, self._links, codes)
+                values = await webhook_values(uow, found, self._links, codes, editor=editor)
             else:
-                values = await document_values(uow, found, kind, applying, codes)
-                if date is not None and not template_field:
+                values = await document_values(uow, found, kind, applying, codes, editor=editor)
+                # Who only reads the document sees no resubmission, not as `trigger` either.
+                seen = editor or (date is not None and date.base is not DateBase.RESUBMISSION)
+                if date is not None and not template_field and seen:
                     values |= self._trigger(date, found, fields)
             written = None if values is None else self._written(values)
             type_names = {item.id: item.name for item in await uow.document_types.list_all()}

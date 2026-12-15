@@ -716,7 +716,8 @@ class TemplatePreviewIn(RequestBody):
             "(whitespace kept) and must make JSON. `field`: the template of a template field "
             "(`FieldOut.template`): it sees `series.previous`, `related.<type>` and "
             "`related_list.<type>` too, as the field would (only documents every reader of the "
-            "document may read), and no `steps`."
+            "document may read), no `steps`, and what every reader sees only: no "
+            "`resubmission` nor `resubmission_note`, of no document."
         ),
     )
     document_type_id: UUID | None = Field(

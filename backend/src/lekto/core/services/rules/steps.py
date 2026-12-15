@@ -36,6 +36,7 @@ from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.ids import FieldId, RuleId, UserId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.links import Links
+from lekto.core.domain.permissions import edits_in_reach
 from lekto.core.domain.pipeline import PERSON, Node, NodeRun
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.rule_conditions import (
@@ -274,9 +275,15 @@ class Walker:
             )
         webhook = await self.uow.webhooks.get(step.webhook_id)
         state = await self._after(match, actions, steps)
+        # As when the webhook hears of the document: its owner's rights say what it sees.
+        owner = await self.uow.users.find(webhook.owner_id)
+        space = await self.uow.spaces.get(state.space_id)
+        editor = owner is not None and edits_in_reach(owner, state, space)
         request = TaskRequest(
             document=await document_json(self.uow, state, self.links),
-            values=await webhook_values(self.uow, state, self.links, self.prepared.codes),
+            values=await webhook_values(
+                self.uow, state, self.links, self.prepared.codes, editor=editor
+            ),
             rule={"id": str(rule.id), "name": rule.definition.name},
             steps=dict(steps),
         )

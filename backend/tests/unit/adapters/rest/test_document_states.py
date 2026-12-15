@@ -1,13 +1,17 @@
 """A document's resubmission, retention date and state hidden over HTTP."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
+
+import httpx2
 
 from lekto.adapters.inbound.rest import PREFIX
 from tests import builders
 from tests.unit.adapters.rest.support import (
     DOCUMENTS,
     Api,
+    Scene,
     api_with,
     build_scene,
     indexed_scene,
@@ -18,6 +22,8 @@ from tests.unit.adapters.rest.support import (
 
 AFTER_MIDNIGHT = datetime(2026, 10, 6, 22, 30, tzinfo=UTC)
 """00:30 on 7 October in Berlin, still the 6th in UTC."""
+
+NOTE = "Call the landlord"
 
 
 async def test_editors_set_a_resubmission_readers_do_not_see_it(api: Api) -> None:
@@ -136,6 +142,109 @@ async def test_a_document_kept_until_today_is_expired_on_the_day_in_the_zone_of_
         stream = await api.client.get(f"{DOCUMENTS}/stream", params=expired, headers=owner)
         lanes = stream.json()["lanes"]
         assert [item["id"] for lane in lanes for item in lane["documents"]] == [scene.green]
+
+
+async def resubmitted(api: Api) -> tuple[Scene, str]:
+    """The scene, its green document resubmitted by its owner in 30 days with `NOTE`; the day."""
+    scene = await build_scene(api)
+    day = str(api.clock.now().date() + timedelta(days=30))
+    set_ = await api.client.put(
+        f"{DOCUMENTS}/{scene.green}/resubmission",
+        json={"day": day, "note": NOTE},
+        headers=scene.headers["owner"],
+    )
+    assert set_.status_code == 200, set_.text
+    return scene, day
+
+
+def says(response: httpx2.Response, *texts: str) -> bool:
+    """Whether the answer names any of `texts`."""
+    answer = json.dumps(response.json(), ensure_ascii=False)
+    return any(text in answer for text in texts)
+
+
+async def test_the_date_sample_shows_a_resubmission_to_its_editors_only(api: Api) -> None:
+    scene, day = await resubmitted(api)
+    url = f"{PREFIX}/rules/dates/sample"
+    for space in (None, str(scene.shared.id)):
+        body = {"date": {"base": "resubmission"}, "space_id": space}
+        shown = await api.client.post(url, json=body, headers=scene.headers["owner"])
+        assert (shown.json()["document_id"], shown.json()["day"]) == (scene.green, day)
+        sample = await api.client.post(url, json=body, headers=scene.headers["reader"])
+        assert (sample.status_code, sample.json()) == (200, None)
+
+
+async def test_the_template_preview_shows_a_resubmission_to_its_editors_only(api: Api) -> None:
+    scene, day = await resubmitted(api)
+    both = "{{ resubmission }} {{ resubmission_note }}"
+    asks: dict[str, dict[str, Any]] = {
+        "rule": {"template": both},
+        "webhook": {"template": f'{{"r": "{both}"}}', "purpose": "webhook"},
+        "trigger": {"template": "{{ trigger.day }}", "date": {"base": "resubmission"}},
+    }
+    for name, ask in asks.items():
+        body = {**ask, "document_id": scene.green}
+        url = f"{PREFIX}/templates/preview"
+        shown = await api.client.post(url, json=body, headers=scene.headers["owner"])
+        assert shown.status_code == 200 and says(shown, day), (name, shown.json())
+        preview = await api.client.post(url, json=body, headers=scene.headers["reader"])
+        assert preview.status_code == 200, preview.text
+        assert not says(preview, day, NOTE), (name, preview.json())
+        assert preview.json()["rendered"] is None, (name, preview.json())
+    # A template field never sees it, not even with an editor's document.
+    field = {"template": both, "purpose": "field", "data_type": "text"}
+    for user in ("owner", "reader"):
+        body = {**field, "document_id": scene.green}
+        preview = await api.client.post(
+            f"{PREFIX}/templates/preview", json=body, headers=scene.headers[user]
+        )
+        assert preview.json()["error_reason"]["code"] == "template_unknown_value"
+        assert not says(preview, day, NOTE), preview.json()
+
+
+async def test_a_reader_learns_neither_day_nor_note_of_a_resubmission_on_any_route(
+    api: Api,
+) -> None:
+    """Every route that renders a document's values or names the days of its dates, asked by a
+    reader of a document whose owner resubmitted it."""
+    scene, day = await resubmitted(api)
+    reader, green = scene.headers["reader"], scene.green
+    preview = f"{PREFIX}/templates/preview"
+    every = "{{ resubmission }} {{ resubmission_note }} {{ title }}"
+    sample = f"{PREFIX}/rules/dates/sample"
+    asks: list[tuple[str, str, dict[str, Any] | None]] = [
+        ("GET", f"{DOCUMENTS}/{green}", None),
+        ("GET", DOCUMENTS, None),
+        ("GET", f"{DOCUMENTS}/stream", None),
+        ("GET", f"{DOCUMENTS}/{green}/retention", None),
+        ("POST", preview, {"template": every, "document_id": green}),
+        ("POST", preview, {"template": every, "document_id": green, "purpose": "webhook"}),
+        (
+            "POST",
+            preview,
+            {"template": every, "document_id": green, "purpose": "field", "data_type": "text"},
+        ),
+        (
+            "POST",
+            preview,
+            {
+                "template": "{{ trigger.day }}",
+                "document_id": green,
+                "date": {"base": "resubmission"},
+            },
+        ),
+        ("POST", sample, {"date": {"base": "resubmission"}}),
+        ("POST", sample, {"date": {"base": "resubmission"}, "space_id": str(scene.shared.id)}),
+    ]
+    for method, url, body in asks:
+        answer = await api.client.request(method, url, json=body, headers=reader)
+        assert answer.status_code == 200, (url, answer.text)
+        assert not says(answer, day, NOTE), (url, answer.json())
+        if url in (f"{DOCUMENTS}/{green}", DOCUMENTS, f"{DOCUMENTS}/stream"):
+            assert says(answer, green), url  # the document is there, without its resubmission
+    hidden = await api.client.get(f"{DOCUMENTS}/{green}/resubmission", headers=reader)
+    assert hidden.status_code == 403
+    assert not says(hidden, day, NOTE)
 
 
 async def test_a_retention_date_by_hand_holds_until_it_is_reset(api: Api) -> None:
