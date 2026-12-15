@@ -818,6 +818,98 @@ async def test_documents_get_names_the_type_group_a_retention_date_comes_from(ap
     }
 
 
+async def test_resubmit_later_moves_a_due_resubmission_and_names_the_rules_that_wait(
+    api: Api, scene: Scene
+) -> None:
+    owner = scene.headers["owner"]
+    short = shorts(scene.green).pop()
+    await post(
+        api,
+        "/rules",
+        {
+            "name": "Look again",
+            "space_id": str(scene.shared.id),
+            "triggers": ["date"],
+            "date": {"base": "resubmission"},
+            "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+            "actions": [{"type": "hide"}],
+        },
+        owner,
+    )
+    today = api.clock.now().date()
+    due = data(
+        await call(api, owner, "documents_resubmit", id=scene.green, day=str(today), note="Before")
+    )
+    assert due == {
+        "id": short,
+        "resubmission": {"day": str(today), "note": "Before", "rules": ["Look again"]},
+    }
+    day = str(today + timedelta(days=8))
+    later = data(
+        await call(
+            api, owner, "documents_resubmit", id=scene.green, day=day, note="After", later=True
+        )
+    )
+    assert later["resubmission"] == {"day": day, "note": "After", "rules": ["Look again"]}
+    data(await call(api, owner, "documents_resubmit", id=scene.green, day=str(today), note="Kept"))
+    kept = data(await call(api, owner, "documents_resubmit", id=scene.green, day=day, later=True))
+    assert kept["resubmission"]["note"] == "Kept"
+    not_due = await call(
+        api,
+        owner,
+        "documents_resubmit",
+        id=scene.green,
+        day=str(today + timedelta(days=9)),
+        later=True,
+    )
+    assert not_due.is_error
+
+
+async def test_the_tools_keep_until_a_day_and_filter_by_the_states(api: Api, scene: Scene) -> None:
+    owner = scene.headers["owner"]
+    green, yellow = shorts(scene.green).pop(), shorts(scene.yellow).pop()
+    today = api.clock.now().date()
+
+    async def listed(**arguments: Any) -> set[str]:
+        page = data(await call(api, owner, "documents_list", **arguments))
+        return {item["id"] for item in page.get("items", [])}
+
+    kept = data(await call(api, owner, "documents_keep", id=scene.yellow, until=str(today)))
+    assert kept["retention"] == {"until": str(today), "origin": "manual"}
+    assert yellow in await listed(expired=True)
+    assert yellow not in await listed(expired=False)
+    assert green in await listed(expired=False)
+    data(
+        await call(
+            api,
+            owner,
+            "documents_resubmit",
+            id=scene.green,
+            day=str(today + timedelta(days=3)),
+        )
+    )
+    assert await listed(resubmission=True) == {green}
+    assert green not in await listed(resubmission=False)
+    assert yellow in await listed(resubmission=False)
+
+    data(await call(api, owner, "documents_hide", id=scene.green))
+    assert api.services.indexing is not None
+    await api.services.indexing.reconcile()
+    await builders.drain(api.services.indexing)
+    assert green not in await listed()
+    assert await listed(hidden="true") == {green}
+    assert green in await listed(hidden="any")
+    details = data(await call(api, owner, "documents_get", id=scene.green))
+    assert details["hidden_since"] is not None
+    assert yellow in await found(api, owner)
+    assert green not in await found(api, owner)
+    assert await found(api, owner, hidden="true") == {green}
+    page = data(await call(api, owner, "documents_search", query="pdf", hidden="true"))
+    assert [item["hidden"] for item in page["items"]] == [True]
+    shown = data(await call(api, owner, "documents_search", query="pdf", hidden="any"))
+    assert {item["id"]: item.get("hidden") for item in shown["items"]}[green] is True
+
+
 async def test_documents_delete_lays_it_in_the_trash_and_restore_takes_it_out(api: Api) -> None:
     owner, reader = await api.user(), await api.user()
     o = auth(owner)

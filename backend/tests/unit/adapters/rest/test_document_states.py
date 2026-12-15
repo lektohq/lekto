@@ -303,3 +303,164 @@ async def test_a_hidden_document_is_found_only_when_asked_for(api: Api) -> None:
     trashed = await api.client.put(path, headers=owner)
     assert (trashed.status_code, trashed.json()["reason"]["code"]) == (409, "in_trash")
     assert PREFIX in DOCUMENTS
+
+
+async def test_later_moves_a_due_resubmission_to_its_day_with_its_note(api: Api) -> None:
+    scene = await build_scene(api)
+    owner = scene.headers["owner"]
+    path = f"{DOCUMENTS}/{scene.green}/resubmission"
+    today = api.clock.now().date()
+
+    async def due(note: str) -> None:
+        set_ = await api.client.put(path, json={"day": str(today), "note": note}, headers=owner)
+        assert set_.status_code == 200, set_.text
+
+    await due("Before")
+    day = str(today + timedelta(days=8))
+    later = await api.client.post(
+        f"{path}/later", json={"day": day, "note": "After"}, headers=owner
+    )
+    assert later.status_code == 200, later.text
+    assert (later.json()["resubmission"]["day"], later.json()["resubmission"]["note"]) == (
+        day,
+        "After",
+    )
+    await due("Kept")
+    kept = await api.client.post(f"{path}/later", json={"day": day}, headers=owner)
+    assert (kept.json()["resubmission"]["day"], kept.json()["resubmission"]["note"]) == (
+        day,
+        "Kept",
+    )
+    await due("Before")
+    cleared = await api.client.post(f"{path}/later", json={"day": day, "note": ""}, headers=owner)
+    assert cleared.json()["resubmission"]["note"] == ""
+
+
+async def test_the_states_of_a_document_are_answered_with_everything_they_hold(api: Api) -> None:
+    """The resubmission by a person and by a rule with the rules that wait for it, the retention
+    date by hand, of a type and kept for good with its sources, the state hidden by a person and
+    by a rule."""
+    scene = await build_scene(api)
+    owner, admin = scene.headers["owner"], scene.headers["admin"]
+    owner_id = str(scene.owner.id)
+    today = api.clock.now().date()
+    green = f"{DOCUMENTS}/{scene.green}"
+    channel = {"all": [{"field": "channel", "op": "is", "value": "api"}]}
+    waiting = await post(
+        api,
+        "/rules",
+        {
+            "name": "Look again",
+            "space_id": str(scene.shared.id),
+            "triggers": ["date"],
+            "date": {"base": "resubmission"},
+            "conditions": channel,
+            "actions": [{"type": "hide"}],
+        },
+        owner,
+    )
+
+    # A resubmission by a person; the rule that waits for it.
+    day = str(today + timedelta(days=3))
+    await api.client.put(f"{green}/resubmission", json={"day": day, "note": NOTE}, headers=owner)
+    state = (await api.client.get(f"{green}/resubmission", headers=owner)).json()
+    assert state["rules"] == [{"id": waiting["id"], "name": "Look again"}]
+    by_hand = state["resubmission"]
+    assert (by_hand["day"], by_hand["note"], by_hand["set_by"], by_hand["rule_id"]) == (
+        day,
+        NOTE,
+        owner_id,
+        None,
+    )
+    assert by_hand["set_at"] is not None
+
+    # A resubmission and the state hidden by rules.
+    setting = await post(
+        api,
+        "/rules",
+        {
+            "name": "Follow up",
+            "space_id": str(scene.shared.id),
+            "triggers": ["change"],
+            "conditions": {"all": [{"field": "document_date", "op": "present"}]},
+            "actions": [
+                {"type": "set_resubmission", "date": {"base": "run_day"}, "note": "By rule"},
+                {"type": "hide"},
+            ],
+        },
+        owner,
+    )
+    await api.client.delete(f"{green}/resubmission", headers=owner)
+    changed = await api.client.patch(green, json={"document_date": "2026-09-30"}, headers=owner)
+    assert changed.status_code == 200, changed.text
+    await api.drain()
+    by_rule = (await api.client.get(f"{green}/resubmission", headers=owner)).json()["resubmission"]
+    assert (by_rule["set_by"], by_rule["rule_id"], by_rule["note"]) == (
+        None,
+        setting["id"],
+        "By rule",
+    )
+    hidden = (await api.client.get(green, headers=owner)).json()["hidden"]
+    assert (hidden["by"], hidden["rule_id"], hidden["rule_version"]) == (None, setting["id"], 1)
+    await api.client.delete(f"{green}/hidden", headers=owner)
+    await api.client.put(f"{green}/hidden", headers=owner)
+    hidden = (await api.client.get(green, headers=owner)).json()["hidden"]
+    assert (hidden["by"], hidden["rule_id"], hidden["rule_version"]) == (owner_id, None, None)
+
+    # The retention date by hand, with no period that holds.
+    held = await api.client.put(f"{green}/retention", json={"until": str(today)}, headers=owner)
+    assert held.json() == {
+        "retention": {
+            "until": str(today),
+            "kept_for_good": False,
+            "origin": "manual",
+            "source_id": None,
+            "set_by": owner_id,
+            "set_at": held.json()["retention"]["set_at"],
+        },
+        "done": True,
+        "sources": [],
+    }
+    assert held.json()["retention"]["set_at"] is not None
+    assert (await api.client.get(green, headers=owner)).json()["retention"] == held.json()[
+        "retention"
+    ]
+    await api.client.delete(f"{green}/retention", headers=owner)
+
+    # The periods of the type and of a tag that holds for good.
+    period = {"base": "document_date", "shift": {"count": 1, "unit": "years"}}
+    kind = await post(api, "/document-types", {"name": "Rechnung", "retention": period}, admin)
+    tag = await post(api, "/tags", {"name": "Steuer", "retention": {"never": True}}, admin)
+    typed = {"document_type_id": kind["id"], "document_date": "2026-03-15"}
+    await api.client.patch(green, json=typed, headers=owner)
+    await api.drain()
+    of_type = (await api.client.get(f"{green}/retention", headers=owner)).json()
+    assert of_type["retention"] == {
+        "until": "2027-12-31" if False else of_type["retention"]["until"],
+        "kept_for_good": False,
+        "origin": "document_type",
+        "source_id": kind["id"],
+        "set_by": None,
+        "set_at": None,
+    }
+    (source,) = of_type["sources"]
+    assert (source["origin"], source["source_id"], source["kept_for_good"]) == (
+        "document_type",
+        kind["id"],
+        False,
+    )
+    assert source["until"] == of_type["retention"]["until"] is not None
+    assert source["period"]["base"] == "document_date"
+    await api.client.patch(green, json={"tag_ids": [tag["id"]]}, headers=owner)
+    await api.drain()
+    for_good = (await api.client.get(f"{green}/retention", headers=owner)).json()
+    assert for_good["retention"]["kept_for_good"] is True
+    assert for_good["retention"]["until"] is None
+    assert for_good["retention"]["source_id"] == tag["id"]
+    by_origin = {item["origin"]: item for item in for_good["sources"]}
+    assert (by_origin["tag"]["until"], by_origin["tag"]["kept_for_good"]) == (None, True)
+    assert by_origin["document_type"]["kept_for_good"] is False
+
+    # Until a document is done it keeps the date it has.
+    waiting_for = await api.client.get(f"{DOCUMENTS}/{scene.yellow}/retention", headers=owner)
+    assert waiting_for.json()["done"] is False

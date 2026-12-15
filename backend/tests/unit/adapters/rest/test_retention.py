@@ -61,6 +61,45 @@ async def test_an_admin_keeps_documents_of_a_type_or_tag_for_a_period(api: Api) 
     assert tag_outlook.json() == {"documents": 0, "expired": 0}
 
 
+async def test_a_tag_keeps_its_period_when_another_field_changes(api: Api) -> None:
+    admin = auth(await api.admin())
+    tag = await post(api, "/tags", {"name": "Steuer", "retention": TEN_YEARS}, admin)
+    path = f"{PREFIX}/tags/{tag['id']}"
+    renamed = await api.client.patch(path, json={"name": "Tax"}, headers=admin)
+    assert (renamed.json()["name"], renamed.json()["retention"]) == ("Tax", TEN_YEARS)
+    assert (await api.client.get(path, headers=admin)).json()["retention"] == TEN_YEARS
+    removed = await api.client.patch(path, json={"retention": None}, headers=admin)
+    assert removed.json()["retention"] is None
+
+
+async def test_the_outlook_counts_the_documents_of_a_type_or_tag_and_those_it_expires(
+    api: Api,
+) -> None:
+    admin, owner = auth(await api.admin()), auth(await api.user())
+    kind = await post(api, "/document-types", {"name": "Rechnung"}, admin)
+    tag = await post(api, "/tags", {"name": "Steuer"}, admin)
+    today = api.clock.now().date()
+    for name, day in (("old", today - timedelta(days=400)), ("new", today)):
+        id = await upload(api, owner, content=unique_pdf(name))
+        changes = {
+            "document_type_id": kind["id"],
+            "tag_ids": [tag["id"]],
+            "document_date": str(day),
+        }
+        changed = await api.client.patch(f"{DOCUMENTS}/{id}", json=changes, headers=owner)
+        assert changed.status_code == 200, changed.text
+    a_day = {"base": "document_date", "shift": {"count": 1, "unit": "days"}}
+    for path in (f"document-types/{kind['id']}", f"tags/{tag['id']}"):
+        outlook = await api.client.post(
+            f"{PREFIX}/{path}/retention-outlook", json={"retention": a_day}, headers=admin
+        )
+        assert outlook.json() == {"documents": 2, "expired": 1}, path
+        never = await api.client.post(
+            f"{PREFIX}/{path}/retention-outlook", json={"retention": {"never": True}}, headers=admin
+        )
+        assert never.json() == {"documents": 2, "expired": 0}, path
+
+
 async def test_the_outlook_counts_the_day_in_the_zone_of_tz() -> None:
     """Just after midnight in Berlin, a document kept until that day is expired there, though
     UTC still has the day before."""
