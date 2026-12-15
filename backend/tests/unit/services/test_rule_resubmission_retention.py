@@ -10,13 +10,13 @@ import pytest
 
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.dates import Shift, Unit
-from lekto.core.domain.documents import Document, DocumentChanges
-from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.documents import Document, DocumentChanges, RuleReview
+from lekto.core.domain.errors import InvalidTransitionError, ValidationError
 from lekto.core.domain.events import DocumentHidden
 from lekto.core.domain.ids import RuleId, new_id
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.pipeline import RULES_CHANGE, Lane, Node
-from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rule_conditions import Facts, holds
@@ -29,7 +29,9 @@ from lekto.core.domain.rules import (
     Hide,
     MoveToTrash,
     Operator,
+    Rule,
     RuleDefinition,
+    SetContact,
     SetResubmission,
     SetSpace,
     SetTitle,
@@ -216,6 +218,145 @@ async def test_a_rule_without_its_base_sets_no_resubmission(world: World) -> Non
     assert document.resubmission is None
     entry = (await r.rule_entries(document, RULES_CHANGE))[-1]
     assert ReasonCode.RESUBMISSION_WITHOUT_BASE.value in str(entry.result.output)
+
+
+# --- later, confirming and the hint ---------------------------------------------------------------
+
+
+async def review_rule(r: RuleWorld, name: str, base: DateBase) -> Rule:
+    return await r.global_rule(by_date(name, DateTrigger(base=base), ForceReview(name)))
+
+
+async def test_later_ends_only_the_reviews_of_the_rules_by_the_resubmission(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    document = await r.arrive(owner)
+    await review_rule(r, "Wiedervorlage", DateBase.RESUBMISSION)
+    await review_rule(r, "Hinzugefügt", DateBase.ADDED)
+    acme = await r.contact("ACME")
+    other = await r.personal_rule(
+        owner,
+        definition("Andere", contact_is(acme.id), ForceReview("sonst"), triggers=CHANGE),
+    )
+    await r.documents.resubmit(Actor(owner.id), document.id, TODAY + timedelta(days=1), "n")
+    await run_on(r, TODAY + timedelta(days=1))
+    await changed(r, owner, document, contact_id=acme.id)
+    assert len((await r.stored(document)).reviews) == 3
+
+    world.clock.set(world.clock.now() + timedelta(days=1))
+    await r.documents.later(Actor(owner.id), document.id, TODAY + timedelta(days=9))
+
+    stored = await r.stored(document)
+    assert sorted(review.reason.text for review in stored.reviews) == [
+        "rule 'Andere': sonst",
+        "rule 'Hinzugefügt': Hinzugefügt",
+    ]
+    assert other.id in {review.rule_id for review in stored.reviews}
+    assert stored.resubmission is not None
+    assert (stored.resubmission.day, stored.resubmission.note) == (TODAY + timedelta(days=9), "n")
+
+
+async def test_later_takes_a_new_note_and_refuses_the_past_and_a_day_not_yet_due(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    document = await r.arrive(owner)
+    tomorrow = TODAY + timedelta(days=1)
+    await r.documents.resubmit(Actor(owner.id), document.id, tomorrow, "alt")
+    with pytest.raises(InvalidTransitionError) as early:
+        await r.documents.later(Actor(owner.id), document.id, TODAY + timedelta(days=5))
+    assert early.value.reason is not None
+    assert early.value.reason.code == ReasonCode.RESUBMISSION_NOT_DUE.value
+
+    world.clock.set(world.clock.now() + timedelta(days=1))
+    with pytest.raises(ValidationError) as past:
+        await r.documents.later(Actor(owner.id), document.id, TODAY)
+    assert past.value.reason is not None
+    assert past.value.reason.code == ReasonCode.RESUBMISSION_IN_PAST.value
+    assert (await r.stored(document)).resubmission is not None
+    assert (await r.stored(document)).resubmission.day == tomorrow  # type: ignore[union-attr]
+
+    await r.documents.later(Actor(owner.id), document.id, TODAY + timedelta(days=9), "neu")
+    renewed = (await r.stored(document)).resubmission
+    assert renewed is not None
+    assert (renewed.day, renewed.note, renewed.by) == (TODAY + timedelta(days=9), "neu", owner.id)
+
+
+async def test_confirming_a_review_clears_the_due_resubmission_and_keeps_a_later_one(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    document = await r.arrive(owner)
+    await review_rule(r, "Wiedervorlage", DateBase.RESUBMISSION)
+    await r.documents.resubmit(Actor(owner.id), document.id, TODAY + timedelta(days=1), "n")
+    await run_on(r, TODAY + timedelta(days=1))
+    assert (await r.stored(document)).under_review
+    await r.pipeline().confirm(
+        Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True
+    )
+    assert (await r.stored(document)).resubmission is None
+
+    later = await r.arrive(owner)
+    await r.documents.resubmit(Actor(owner.id), later.id, TODAY + timedelta(days=30), "n")
+    async with world.uow() as uow:
+        stored = await uow.documents.get(later.id)
+        stored.ask_review(
+            [RuleReview(written("prüfen"), RuleId(new_id()), 1, world.clock.now())],
+            world.clock.now(),
+        )
+        await uow.documents.update(stored)
+        await uow.commit()
+    await r.pipeline().confirm(Actor(owner.id), later.id, DocumentChanges())
+    assert (await r.stored(later)).resubmission is not None
+
+
+async def test_confirming_a_yellow_document_clears_the_due_resubmission(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    acme, beta = await r.contact("ACME"), await r.contact("Beta")
+    await r.personal_rule(owner, definition("A", channel_api(), SetContact(acme.id)))
+    await r.personal_rule(owner, definition("B", channel_api(), SetContact(beta.id)))
+    document = await r.arrive(owner)
+    assert document.lane is Lane.YELLOW
+    await r.documents.resubmit(Actor(owner.id), document.id, TODAY, "n")
+
+    await r.pipeline().confirm(
+        Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True
+    )
+    await world.drain(r.pipeline())
+
+    assert (await r.stored(document)).resubmission is None
+
+
+async def test_the_hint_names_the_enabled_rules_by_the_resubmission_that_reach_the_document(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner, other = await world.user(), await world.user()
+    document = await r.arrive(owner)
+    elsewhere = await r.arrive(other)
+    reaching = await review_rule(r, "Wiedervorlage", DateBase.RESUBMISSION)
+    await review_rule(r, "Hinzugefügt", DateBase.ADDED)
+    paused = await review_rule(r, "Pausiert", DateBase.RESUBMISSION)
+    await r.rules.set_enabled(Actor(r.admin.id), paused.id, False)
+    space = await r.world.spaces.create(Actor(owner.id), "Office")
+    await r.space_rule(
+        owner,
+        space.id,
+        by_date("Büro", DateTrigger(base=DateBase.RESUBMISSION), ForceReview("büro")),
+    )
+
+    resubmission, rules = await r.documents.resubmission_view(Actor(owner.id), document.id)
+    assert resubmission is None
+    assert [rule.id for rule in rules] == [reaching.id]
+    _, theirs = await r.documents.resubmission_view(Actor(other.id), elsewhere.id)
+    assert [rule.id for rule in theirs] == [reaching.id]
+
+    await r.documents.delete(Actor(owner.id), document.id)  # the hint is read in the trash too
+    _, trashed = await r.documents.resubmission_view(Actor(owner.id), document.id)
+    assert [rule.id for rule in trashed] == [reaching.id]
 
 
 # --- hiding and the trash -----------------------------------------------------------------------

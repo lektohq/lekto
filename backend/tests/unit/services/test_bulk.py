@@ -662,6 +662,17 @@ async def test_resubmit_hide_and_unhide_go_through_the_services(world: World) ->
     for document in (first, second):
         resubmission = (await r.stored(document)).resubmission
         assert resubmission is not None and (resubmission.day, resubmission.note) == (day, "neu")
+    again = await bulk_service.start(
+        Actor(owner.id), ids(first, second), BulkAction(BulkKind.RESUBMIT, day=day, note="neu")
+    )
+    await builders.drain(bulk_service)
+    done = await bulk_service.get(Actor(owner.id), again.id)
+    assert (done.changed, done.unchanged) == (0, 2)  # the same day and note stand already
+    other_note = await bulk_service.start(
+        Actor(owner.id), ids(first), BulkAction(BulkKind.RESUBMIT, day=day, note="anders")
+    )
+    await builders.drain(bulk_service)
+    assert (await bulk_service.get(Actor(owner.id), other_note.id)).changed == 1
 
     hiding = await bulk_service.start(Actor(owner.id), ids(first), BulkAction(BulkKind.HIDE))
     await builders.drain(bulk_service)

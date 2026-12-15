@@ -52,6 +52,7 @@ from lekto.core.domain.rules import (
     SetContact,
     SetDocumentType,
     SetField,
+    SetResubmission,
     SetSpace,
     SetTitle,
     SetTopic,
@@ -651,6 +652,46 @@ def test_a_base_field_without_a_date_is_refused(
         check_fields(rule, {attr.id: attr}, WRITING)
     with pytest.raises(ValidationError, match=r"date: field .* does not exist"):
         check_fields(rule, {}, WRITING)
+
+
+@pytest.mark.parametrize(
+    ("data_type", "bound"),
+    [(FieldType.DATE, None), (FieldType.PERIOD, Bound.START), (FieldType.PERIOD, Bound.END)],
+)
+def test_the_field_a_resubmission_counts_from_holds_a_date(
+    data_type: FieldType, bound: Bound | None
+) -> None:
+    attr = field(data_type)
+    trigger = DateTrigger(base=DateBase.FIELD, field_id=attr.id, bound=bound)
+    check_fields(definition(SetResubmission(trigger)), {attr.id: attr}, WRITING)
+
+
+@pytest.mark.parametrize(
+    ("data_type", "bound", "message"),
+    [
+        (FieldType.TEXT, None, "holds no date"),
+        (FieldType.DATE, Bound.END, "is a date: it takes no bound"),
+        (FieldType.PERIOD, None, "is a period: give bound start or end"),
+    ],
+)
+def test_a_field_without_a_date_is_refused_for_a_resubmission(
+    data_type: FieldType, bound: Bound | None, message: str
+) -> None:
+    attr = field(data_type)
+    trigger = DateTrigger(base=DateBase.FIELD, field_id=attr.id, bound=bound)
+    rule = definition(AddTags(frozenset({TAG})), SetResubmission(trigger))
+    with pytest.raises(ValidationError, match=rf"actions\[1\]\.date: field .* {message}"):
+        check_fields(rule, {attr.id: attr}, WRITING)
+    with pytest.raises(ValidationError, match=r"actions\[1\]\.date: field .* does not exist"):
+        check_fields(rule, {}, WRITING)
+
+
+def test_the_field_a_resubmission_counts_from_is_a_reference() -> None:
+    trigger = DateTrigger(base=DateBase.FIELD, field_id=FIELD, shift=Shift.parse("-14 days"))
+    assert definition(SetResubmission(trigger)).references().fields == {FIELD}
+    assert definition(SetResubmission(DateTrigger(base=DateBase.RUN_DAY))).references().fields == (
+        frozenset()
+    )
 
 
 def test_the_base_field_is_a_reference() -> None:
