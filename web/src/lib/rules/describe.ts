@@ -132,7 +132,7 @@ export const TRIGGER_LABELS: Record<Trigger, () => string> = {
 };
 
 /** A shift's size in words: "14 days", "1 month". */
-const SHIFTS: Record<Unit, (count: number) => string> = {
+export const SHIFTS: Record<Unit, (count: number) => string> = {
 	days: (count) =>
 		count === 1
 			? m.rule_date_days_one({ count: formatNumber(count) })
@@ -188,7 +188,10 @@ export function dateBaseLabel(
 }
 
 /** The trigger `date` in words: "14 days before “Cancellable by”, at the end of the month". */
-export function describeDate(date: DateNode, lookup: Lookup | null): string {
+export function describeDate(
+	date: DateNode,
+	lookup: { fields: readonly FieldDefinition[] } | null
+): string {
 	const base = dateBaseLabel(date, lookup);
 	const when =
 		date.direction === 'on'

@@ -341,7 +341,7 @@ the building blocks.
 | `rules/ConditionRow`       | One condition: field, comparison, value                              | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/ModeSelect`         | All of the conditions, or at least one                               | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/ActionRow`          | One step: an action, a webhook, or a condition                       | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/DateTrigger`        | The date a rule runs on: base, shift, end of a period, the next run  | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/DateTrigger`        | The date a rule runs on, or a retention period: base, shift, end     | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/AddActionMenu`      | "Aktion hinzufügen"                                                  | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleRow`            | A row of a rule's conditions or actions, with moving it              | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/ValueInput`         | One value of a field in its JSON form                                | [Fields](DESIGN.md#fields)                                   |

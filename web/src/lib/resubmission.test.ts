@@ -5,6 +5,11 @@ import { lookupOf } from '#lib/testing/master-data.ts';
 import {
 	isDue,
 	isExpired,
+	keepingOf,
+	newPeriod,
+	periodOf,
+	periodShort,
+	samePeriod,
 	presetDay,
 	resubmissionBy,
 	resubmissionRuleHref,
@@ -106,5 +111,40 @@ describe('resubmissionRuleHref', () => {
 	it('opens the rule editor filled in for a resubmission, in the document’s space', () => {
 		expect(resubmissionRuleHref('home')).toMatch(/\/rules\/new\?for=resubmission&space=home$/);
 		expect(resubmissionRuleHref(null)).toMatch(/\/rules\/new\?for=resubmission$/);
+	});
+});
+
+describe('a retention period', () => {
+	const tenYears = {
+		base: 'document_date' as const,
+		field_id: null,
+		bound: null,
+		shift: { count: 10, unit: 'years' as const },
+		end_of: 'year' as const
+	};
+
+	it('reads none, a period and never, and writes them as the API takes them', () => {
+		expect(keepingOf(null)).toEqual({ keeping: 'none', date: newPeriod() });
+		expect(keepingOf({ never: true }).keeping).toBe('never');
+		const { keeping, date } = keepingOf(tenYears);
+		expect(keeping).toBe('period');
+		expect(periodOf(keeping, date)).toEqual(tenYears);
+		expect(periodOf('never', date)).toEqual({ never: true });
+		expect(periodOf('none', date)).toBeNull();
+	});
+
+	it('is the same however the API ordered it', () => {
+		const { end_of, ...rest } = tenYears;
+		expect(samePeriod({ end_of, ...rest }, tenYears)).toBe(true);
+		expect(samePeriod(null, undefined)).toBe(true);
+		expect(samePeriod(tenYears, { ...tenYears, end_of: null })).toBe(false);
+		expect(samePeriod({ never: true }, null)).toBe(false);
+	});
+
+	it('says in short how long it keeps', () => {
+		expect(periodShort(tenYears, null)).toBe(m.rule_date_years({ count: '10' }));
+		expect(periodShort({ never: true }, null)).toBe(m.retention_for_good());
+		const onField = { ...tenYears, base: 'field' as const, field_id: 'due', shift: null };
+		expect(periodShort(onField, null)).toBe(m.retention_mode_period());
 	});
 });

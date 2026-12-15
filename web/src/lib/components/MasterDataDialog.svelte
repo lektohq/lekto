@@ -4,6 +4,12 @@
 	import { untrack } from 'svelte';
 	import Workflow from '@lucide/svelte/icons/workflow';
 	import { api } from '#lib/api/client.ts';
+	import { unwrap } from '#lib/api/call.ts';
+	import type { components } from '#lib/api/schema.ts';
+	import DateTrigger from '#lib/components/rules/DateTrigger.svelte';
+	import Segmented from '#lib/components/Segmented.svelte';
+	import { usageLabel } from '#lib/components/UsageCount.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import AssignmentList, { type Assignment } from '#lib/components/AssignmentList.svelte';
 	import ColorPicker from '#lib/components/ColorPicker.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
@@ -36,6 +42,11 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { below, ofScope } from '#lib/tags.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
+	import { problemText } from '#lib/rules/describe.ts';
+	import { checkDate } from '#lib/rules/model.ts';
+	import { keepingOf, newPeriod, periodOf, samePeriod, type Keeping } from '#lib/resubmission.ts';
+
+	type Outlook = components['schemas']['RetentionOutlookOut'];
 
 	/** The kinds of tag a new one can be, each with an example. */
 	const KIND_CARDS: { scope: TagScope; title: () => string; example: () => string }[] = [
@@ -48,7 +59,9 @@
 	// Create or change a contact (name, logo, aliases, groups, topics, identifiers with their
 	// topic), a document type (name, icon, description, title pattern, fields, groups) or a tag
 	// (name, parent of its scope, icon, colour, how it is set, whether documents show it; a new
-	// one without a scope asks for its kind first, `chooseScope`). The
+	// one without a scope asks for its kind first, `chooseScope`). A document type, a type group
+	// and a document tag keep their documents for a period ("Aufbewahren": none, a period from a
+	// date of the document, never); a changed one says what it would mean today. The
 	// API decides what is valid; its answer (e.g. 409 for a taken name) shows above the body. A
 	// contact's logo is saved apart, at once (`ContactLogoEditor`). An item that exists can be
 	// deleted from here (`ondelete`).
@@ -83,7 +96,8 @@
 		submitLabel?: string;
 		/** The rule of the type's title pattern, to go to from here. */
 		ruleHref?: string | null;
-		/** Every field, for a document type's: those of the type are assigned there. */
+		/** Every field: those of a document type are assigned there; a period counts from a date
+		 * field. */
 		fields?: readonly FieldDefinition[] | null;
 		/** Every tag: parents of a tag, groups of a contact or type, topics of a contact. */
 		tags?: readonly Tag[];
@@ -122,6 +136,8 @@
 	let closed = $state(false);
 	let icon = $state<string | null>(null);
 	let color = $state<string | null>(null);
+	let keeping = $state<Keeping>('none');
+	let period = $state(newPeriod());
 	// A tag's scope: as given, or as chosen for a new one.
 	let kind = $state<TagScope | null>(null);
 	const groupScope = $derived<TagScope | null>(
@@ -138,6 +154,43 @@
 	);
 	// Closed either way, the classification leaves it alone.
 	const resting = $derived(closable && (closed || closedWithParent));
+	// A document type, a type group and a document tag keep their documents for a period.
+	const keeps = $derived(
+		extra === 'description' ||
+			(extra === 'tag' && (kind === 'document' || kind === 'document_type'))
+	);
+	const retention = $derived(periodOf(keeping, period));
+	const retentionChanged = $derived(keeps && !samePeriod(retention, initial?.retention));
+	const periodProblem = $derived(
+		keeps && keeping === 'period' ? checkDate(period, fields ?? []) : null
+	);
+	// What a changed period would mean today, for a type or tag that exists; asked a moment
+	// after the last change.
+	let outlook = $state<Outlook | null>(null);
+	const beginOutlook = latest();
+	$effect(() => {
+		const id = initial?.id;
+		const body = { retention };
+		const current = beginOutlook();
+		outlook = null;
+		if (!open || !id || !retentionChanged || periodProblem) return;
+		const timer = setTimeout(() => {
+			const asked =
+				extra === 'description'
+					? api.POST('/api/v1/document-types/{id}/retention-outlook', {
+							params: { path: { id } },
+							body
+						})
+					: api.POST('/api/v1/tags/{id}/retention-outlook', { params: { path: { id } }, body });
+			unwrap(asked).then(
+				(found) => {
+					if (current()) outlook = found;
+				},
+				() => {}
+			);
+		}, 300);
+		return () => clearTimeout(timer);
+	});
 	// The topics a contact enables; its identifiers point to one of them.
 	const enabledTopics = $derived(
 		ofScope(tags, 'topic').filter((topic) => topicIds.includes(topic.id))
@@ -222,6 +275,7 @@
 		closed = (initial?.closed_at ?? null) !== null;
 		icon = initial?.icon ?? null;
 		color = initial?.color ?? null;
+		({ keeping, date: period } = keepingOf(initial?.retention));
 		const id = initial?.id;
 		assigned = id
 			? typed
@@ -261,7 +315,8 @@
 				closed: closable ? closed : null,
 				icon,
 				color,
-				scope: kind
+				scope: kind,
+				...(retentionChanged ? { retention } : {})
 			});
 		} catch (problem) {
 			const refused = refusedRow(problem, identifiers);
@@ -287,7 +342,7 @@
 	{title}
 	{shortTitle}
 	{submitLabel}
-	disabled={name.trim() === '' || (extra === 'tag' && kind === null)}
+	disabled={name.trim() === '' || (extra === 'tag' && kind === null) || periodProblem !== null}
 	action={submit}
 	ondelete={initial && ondelete ? ondelete : undefined}
 	deleteTitle={m.master_delete({ name: initial?.name ?? '' })}
@@ -438,6 +493,7 @@
 							: m.tag_preview_document()}
 				</span>
 			</div>
+			{#if keeps}{@render retentionSection()}{/if}
 		{/if}
 		{#if groupScope !== null}
 			<Field.Field>
@@ -552,6 +608,7 @@
 					id="{uid}-relation-target-hint"
 				/>
 			</div>
+			{@render retentionSection()}
 		{/if}
 	{/if}
 	{#if part === 'identifiers'}
@@ -595,4 +652,56 @@
 		<HintLabel id="{uid}-icon-label" label={m.master_icon()} hint={m.master_icon_hint()} />
 		<IconPicker id="{uid}-icon" bind:value={icon} />
 	</Field.Field>
+{/snippet}
+
+{#snippet retentionSection()}
+	<div class="flex flex-col gap-3">
+		<HintLabel
+			id="{uid}-retention-label"
+			label={m.retention_section()}
+			hint={m.retention_section_hint()}
+		/>
+		<Segmented
+			class="w-fit"
+			value={keeping}
+			options={[
+				{ value: 'none', label: m.retention_none() },
+				{ value: 'period', label: m.retention_mode_period() },
+				{ value: 'never', label: m.retention_mode_never() }
+			]}
+			labelledby="{uid}-retention-label"
+			onchange={(value) => (keeping = value as Keeping)}
+		/>
+		{#if keeping === 'period'}
+			<DateTrigger
+				date={period}
+				lookup={{ fields: fields ?? [] }}
+				purpose="retention"
+				error={periodProblem ? problemText(periodProblem) : undefined}
+				fault={periodProblem?.code === 'shift' ? 'shift' : 'field'}
+			/>
+		{:else if keeping === 'never'}
+			<p class="text-sm text-muted-foreground">{m.retention_never_line()}</p>
+		{:else if extra === 'tag'}
+			<p class="text-sm text-muted-foreground">{m.retention_inherit_line()}</p>
+		{/if}
+		<div aria-live="polite" class="contents">
+			{#if outlook}
+				{#if outlook.expired > 0}
+					<Alert.Root variant="warning" role="status">
+						<Alert.Description>
+							<span>{m.retention_outlook({ documents: usageLabel(outlook.documents) })}</span>
+							<span>
+								{m.retention_outlook_expired({ documents: usageLabel(outlook.expired) })}
+							</span>
+						</Alert.Description>
+					</Alert.Root>
+				{:else}
+					<p class="text-sm text-muted-foreground">
+						{m.retention_outlook({ documents: usageLabel(outlook.documents) })}
+					</p>
+				{/if}
+			{/if}
+		</div>
+	</div>
 {/snippet}

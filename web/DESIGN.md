@@ -1054,6 +1054,11 @@ A document's resubmission, its retention date and the state hidden (`lib/resubmi
   (`yellow`), "Ändern", "Entfernen", the note and who set it; the retention date with where it
   comes from, "abgelaufen" (`red`), "Ändern" and "Zurücksetzen" when set by hand, and each period
   that reaches it below, "gilt" at the one that holds.
+- **"Aufbewahren"** in the dialog of a type, a type group and a document tag: `Segmented` "Keine
+  Frist · Frist · Nie", below it `rules/DateTrigger` with `purpose` `retention` (the document
+  date, the day it came in, date fields; the period in words, no run, no sample); a changed one
+  of an item that exists says for how many documents it holds, a `warning` alert where some would
+  be expired at once. Lists show a period as a `muted` badge or a fact "Aufbewahren: 10 Jahre".
 - **The inbox**: a review a rule on the resubmission asked carries the clock and the day it was
   set; while the resubmission is due, "Später" (`outline`, `AlarmClock`) beside "Bestätigen" asks
   the day anew with the note kept, and moves on as confirming does.

@@ -219,6 +219,7 @@ describe('MasterDataList', () => {
 					icon: null,
 					title_pattern: 'Rechnung {{ contact.name }}',
 					relation_target: true,
+					retention: { never: true },
 					document_count: 3
 				}
 			],
@@ -241,6 +242,9 @@ describe('MasterDataList', () => {
 		const pattern = within(row).getByText(m.master_title_pattern());
 		expect(await tooltipOf(userEvent.setup(), pattern)).toBe('Rechnung {{ contact.name }}');
 		expect(within(row).getByText(m.master_relation_target())).toBeTruthy();
+		expect(
+			within(row).getByText(m.retention_badge({ period: m.retention_for_good() }))
+		).toBeTruthy();
 		// Round as a contact's avatar, the shapes of every type where it has no icon.
 		expect(row.querySelector('[data-type-avatar]')?.className).toContain('rounded-full');
 	});

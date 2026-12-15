@@ -38,7 +38,16 @@ const TAGS = [
 	tag('t2', ['Insurance', 'Health'], 't1', 'document', { document_count: 2 }),
 	tag('t3', ['Paid'], null, 'document', { assignment: 'manual', shown: false }),
 	tag('g1', ['Insurer'], null, 'contact', { contact_count: 2, document_count: 5, shown: true }),
-	tag('y1', ['Bills'], null, 'document_type', { document_type_count: 1 }),
+	tag('y1', ['Bills'], null, 'document_type', {
+		document_type_count: 1,
+		retention: {
+			base: 'document_date',
+			field_id: null,
+			bound: null,
+			shift: { count: 10, unit: 'years' },
+			end_of: 'year'
+		}
+	}),
 	tag('p1', ['Work'], null, 'topic', { contact_count: 1, document_count: 4 })
 ];
 
@@ -93,6 +102,12 @@ describe('TagsPanel', () => {
 		expect(documents.getByText(m.tag_assignment_manual())).toBeTruthy();
 		expect(documents.getByText(m.tag_hidden())).toBeTruthy();
 		expect(within(section(m.master_type_groups())).queryByText(m.tag_hidden())).toBeNull();
+		// A period its documents are kept for.
+		expect(
+			within(section(m.master_type_groups())).getByText(
+				m.retention_badge({ period: m.rule_date_years({ count: '10' }) })
+			)
+		).toBeTruthy();
 		const href = (scope: HTMLElement, name: string) =>
 			within(scope).getByRole('link', { name }).getAttribute('href');
 		expect(href(section(m.master_document_tags()), m.master_documents({ count: '3' }))).toBe(

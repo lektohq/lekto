@@ -58,9 +58,8 @@ afterEach(() => {
 });
 
 describe('the trigger date in the rule builder', () => {
-	it('offers the dates of a document, each date field and the start and end of a period', async () => {
-		serve();
-		render(DateTrigger, { date: newDate(), lookup });
+	/** The bases the open choice of the date offers. */
+	async function bases(): Promise<(string | null)[]> {
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 		await user.click(screen.getByRole('combobox', { name: m.rule_date_base() }));
 		const list = await waitFor(() => {
@@ -68,16 +67,48 @@ describe('the trigger date in the rule builder', () => {
 			expect(found).not.toBeNull();
 			return found!;
 		});
-		const options = [...list.querySelectorAll('[data-select-item]')].map((item) =>
+		return [...list.querySelectorAll('[data-select-item]')].map((item) =>
 			item.getAttribute('data-label')
 		);
-		expect(options).toEqual([
+	}
+
+	it('offers the dates of a document, each date field and the start and end of a period', async () => {
+		serve();
+		render(DateTrigger, { date: newDate(), lookup });
+		expect(await bases()).toEqual([
+			m.rule_date_base_document_date(),
+			m.rule_date_base_added(),
+			m.rule_date_base_resubmission(),
+			m.rule_date_base_retention(),
+			'Kündbar bis',
+			m.rule_date_base_start({ field: 'Laufzeit' }),
+			m.rule_date_base_end({ field: 'Laufzeit' })
+		]);
+	});
+
+	it('counts a retention period from the document date, the day it came in or a date field, said in words alone', async () => {
+		const asked = serve();
+		const date: DateNode = {
+			...newDate(),
+			direction: 'after',
+			count: 10,
+			unit: 'years',
+			endOf: 'year'
+		};
+		render(DateTrigger, { date, lookup, purpose: 'retention' });
+		expect(
+			screen.getByText(m.retention_period_line({ when: describeDate(date, lookup) }))
+		).toBeTruthy();
+		expect(await bases()).toEqual([
 			m.rule_date_base_document_date(),
 			m.rule_date_base_added(),
 			'Kündbar bis',
 			m.rule_date_base_start({ field: 'Laufzeit' }),
 			m.rule_date_base_end({ field: 'Laufzeit' })
 		]);
+		await settled();
+		expect(asked()).toEqual([]);
+		expect(screen.queryByText(m.rule_date_hint())).toBeNull();
 	});
 
 	it('says when it runs, and the document whose day comes next as the server counts it', async () => {

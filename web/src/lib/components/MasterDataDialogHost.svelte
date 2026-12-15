@@ -78,8 +78,11 @@
 							rules.find((found) => found.managed_by_document_type_id === entry.id)?.id ?? null
 					)
 				: null,
-			// A document type shows its fields.
-			wanted.kind === 'document-types' ? unwrap(api.GET('/api/v1/fields')) : null,
+			// A document type shows its fields; its period, a type group's and a document tag's
+			// counts from a date field.
+			wanted.kind === 'document-types' || wanted.kind === 'tags' || wanted.kind === 'type-groups'
+				? unwrap(api.GET('/api/v1/fields'))
+				: null,
 			// A tag goes under another; contacts and types are in groups.
 			unwrap(api.GET('/api/v1/tags')),
 			// A contact's logo may be fetched from its website, if the server does that.

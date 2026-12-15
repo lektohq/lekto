@@ -8,8 +8,10 @@ import type { components } from '#lib/api/schema.ts';
 import { BASE } from '#lib/base.ts';
 import { isoDayLocal, lastDayOfMonth } from '#lib/dates.ts';
 import { formatDate } from '#lib/i18n.ts';
-import { userName, type Lookup } from '#lib/masterdata.svelte.ts';
+import { userName, type FieldDefinition, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { SHIFTS, dateBaseLabel, describeDate } from '#lib/rules/describe.ts';
+import { dateFromApi, dateToApi, type DateNode } from '#lib/rules/model.ts';
 
 export type Resubmission = components['schemas']['ResubmissionOut'];
 export type ResubmissionState = components['schemas']['ResubmissionState'];
@@ -17,6 +19,12 @@ export type Retention = components['schemas']['RetentionOut'];
 export type RetentionState = components['schemas']['RetentionState'];
 export type RetentionOrigin = components['schemas']['RetentionOrigin'];
 export type Hidden = components['schemas']['HiddenOut'];
+/** A retention period at a type, a type group or a tag: from a date of the document, or never
+ * (kept for good). */
+export type Period =
+	components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood'];
+/** What a period at a type, a type group or a tag is: none, a period, kept for good. */
+export type Keeping = 'none' | 'period' | 'never';
 
 /** The longest note (mirrors `MAX_NOTE` in `backend/src/lekto/core/domain/resubmission.py`). */
 export const MAX_NOTE = 500;
@@ -111,4 +119,60 @@ export function retentionDay(retention: Pick<Retention, 'until' | 'kept_for_good
 	return retention.kept_for_good || !retention.until
 		? m.retention_for_good()
 		: formatDate(retention.until);
+}
+
+/** A new period: ten years after the document date, to the end of the year. */
+export function newPeriod(): DateNode {
+	return {
+		base: 'document_date',
+		fieldId: null,
+		bound: null,
+		direction: 'after',
+		count: 10,
+		unit: 'years',
+		endOf: 'year'
+	};
+}
+
+/** What a period is, and its date block (a new one where it has none). */
+export function keepingOf(period: Period | null | undefined): { keeping: Keeping; date: DateNode } {
+	if (!period) return { keeping: 'none', date: newPeriod() };
+	if ('never' in period) return { keeping: 'never', date: newPeriod() };
+	return { keeping: 'period', date: dateFromApi(period) };
+}
+
+/** The period as the API takes it; null: none. */
+export function periodOf(keeping: Keeping, date: DateNode): Period | null {
+	if (keeping === 'none') return null;
+	return keeping === 'never' ? { never: true } : dateToApi(date);
+}
+
+/** Whether two periods are the same, however the API wrote them. */
+export function samePeriod(a: Period | null | undefined, b: Period | null | undefined): boolean {
+	const { keeping, date } = keepingOf(a);
+	const other = keepingOf(b);
+	return (
+		JSON.stringify(periodOf(keeping, date)) === JSON.stringify(periodOf(other.keeping, other.date))
+	);
+}
+
+/** A period in short, as a list shows it: "10 Jahre", "unbefristet", "Kündbar bis" (without
+ * `lookup` a field's period is "Frist"). */
+export function periodShort(
+	period: Period,
+	lookup: { fields: readonly FieldDefinition[] } | null
+): string {
+	if ('never' in period) return m.retention_for_good();
+	const date = dateFromApi(period);
+	if (date.direction !== 'on') return SHIFTS[date.unit](date.count);
+	// A field by name where the fields are known.
+	return date.base === 'field' && !lookup ? m.retention_mode_period() : dateBaseLabel(date, lookup);
+}
+
+/** A period in full: "10 Jahre nach „Dokumentdatum“, zum Ende des Jahres", "unbefristet". */
+export function periodLong(
+	period: Period,
+	lookup: { fields: readonly FieldDefinition[] } | null
+): string {
+	return 'never' in period ? m.retention_for_good() : describeDate(dateFromApi(period), lookup);
 }

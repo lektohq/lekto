@@ -51,6 +51,7 @@
 	import Segmented, { type Segment } from '#lib/components/Segmented.svelte';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { periodShort } from '#lib/resubmission.ts';
 	import IconButton, { ICON_BUTTON_ROOM } from '#lib/components/IconButton.svelte';
 
 	// Every kind of tag in one place: a bar of the kinds with how many tags the search finds in
@@ -151,7 +152,7 @@
 
 	/** Whether a tag is closed (itself or below a closed one), how it is set and whether
 	 * documents show it, where it is not the default of its kind: a document tag or topic set by
-	 * hand only or hidden, a group shown. */
+	 * hand only or hidden, a group shown; its retention period. */
 	function hints(tag: Tag): string[] {
 		const short = phone.current;
 		const group = tag.scope === 'contact' || tag.scope === 'document_type';
@@ -163,7 +164,8 @@
 					: m.tag_assignment_manual()
 				: null,
 			!group && !tag.shown ? (short ? m.tag_hidden_short() : m.tag_hidden()) : null,
-			group && tag.shown ? (short ? m.tag_shown_short() : m.tag_shown_badge()) : null
+			group && tag.shown ? (short ? m.tag_shown_short() : m.tag_shown_badge()) : null,
+			tag.retention ? m.retention_badge({ period: periodShort(tag.retention, null) }) : null
 		];
 		return found.filter((hint) => hint !== null);
 	}
