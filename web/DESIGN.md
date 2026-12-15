@@ -662,8 +662,10 @@ mode, with no hit too: an X that ends it, "Auswählen" (`SelectionChooser`: "Die
 auswählen", "Alle N Treffer auswählen" where there are more than the page, "Keine auswählen",
 and after a separator "Auswahlmodus beenden"), how many are chosen, a hint while none is, and
 the actions, disabled while none is chosen: "Tags" (`Tag`), "Kontakt" (`Users`), "Typ"
-(`Shapes`) and "Mehr" (`Ellipsis`, a menu: Thema, Feld,
-Space, Bestätigen, Neu verarbeiten, and after a separator In den Papierkorb in `destructive`). "Feld
+(`Shapes`) and "Mehr" (`Ellipsis`, a menu: Thema, Feld, Wiedervorlegen, Ausblenden, Einblenden,
+Space, Zusammenführen, Bestätigen, Neu verarbeiten, and after a separator In den Papierkorb in
+`destructive`). In den Papierkorb, Ausblenden and Einblenden go at once for documents chosen one
+by one and ask first, with the count, for "Alle N Treffer". "Feld
 setzen" (`BulkFieldDialog`) takes a field (`SearchSelect`, its data type as the chosen one's
 `FieldTypeTile`) and its value in the input the document's form has for its data type; left
 empty, the button says "Wert entfernen". Where the page knows the types of the chosen
@@ -1048,12 +1050,12 @@ from the browser's clock (`tests/design-system.test.ts`).
 - **"Wiedervorlegen"** (`document/ResubmitDialog`, a `FormDialog`): `Segmented` "Morgen · In einer
   Woche · In einem Monat · Datum" (a week to start with), the day with its weekday and the time of
   the daily run below, live; the note with its count. Without a rule on the resubmission that
-  reaches the document a `muted` alert says that nothing happens on the day, with "Regel anlegen"
+  reaches the document a `note` alert says that nothing happens on the day, with "Regel anlegen"
   (the rule editor filled in, nothing saved). For many documents it names how many and that it
   replaces what each has.
 - **The document view**: "Wiedervorlegen" (`AlarmClock`, `outline`) in the head beside the menu,
   "Ausblenden" or "Einblenden" in the menu. `document/HiddenBanner` below the head of a hidden
-  document says since when and by whom or which rule, with "Einblenden" (`outline`, editors).
+  document says since when and by whom or which rule, with "Einblenden" (the one call to act, as "Wiederherstellen" at the trash banner; editors).
   `document/KeepingCard` in the properties tab: the resubmission (editors) with its day, "fällig"
   (`yellow`), "Ändern", "Entfernen", the note and who set it; the retention date with where it
   comes from, "abgelaufen" (`red`), "Ändern" and "Zurücksetzen" when set by hand, and each period

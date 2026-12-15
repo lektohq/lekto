@@ -45,7 +45,8 @@
 	// The bar of the selection mode of the documents list (web/DESIGN.md, "Choosing many"): an
 	// X that ends the mode, "Auswählen" (a menu: this page, all N hits, none, end the mode), how
 	// many are chosen, and the actions, pale while none is (Tags, Kontakt, Typ, and under "Mehr"
-	// Thema, Feld, Space, Zusammenführen, Bestätigen, Neu verarbeiten, In den Papierkorb).
+	// Thema, Feld, Wiedervorlegen, Ausblenden, Einblenden, Space, Zusammenführen, Bestätigen, Neu
+	// verarbeiten, In den Papierkorb).
 	// "Zusammenführen" opens "PDF bearbeiten" with the pages of every chosen document (`merge`);
 	// where it cannot be, it stands pale with why. Each action but confirming opens its dialog;
 	// reprocessing names the exact count. Into the trash goes without one for documents chosen
