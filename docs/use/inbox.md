@@ -50,6 +50,11 @@ rule**, with the reason of each rule that asked, and are notified as for a yello
 document names each reason with its rule and since when. Seeing it does not end the review:
 **Confirm** does, without anything to decide, for everyone, and processing does not run again. Confirming a yellow or red document ends a rule's review as well.
 
+A review a rule on the **Resubmission** asked shows the clock and the day the resubmission was
+set. While the resubmission is due, **Confirm** ends it with the review, and **Later** puts it off
+instead: a new day, the note kept and changeable; it ends only the reviews of the rules on the
+resubmission and confirms nothing ([Resubmission and retention](documents.md#resubmission-and-retention)).
+
 ## New and seen
 
 A document is new when its processing ended green without a person deciding in it: the first
