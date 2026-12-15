@@ -5150,9 +5150,10 @@ class MigrationSuite:
     ) -> None:
         """Revision 0105: the resubmission, retention date and state hidden of a document, the
         retention period of a type and a tag, all null. The downgrade refuses while a rule
-        counts from one of the dates or hides; then the documents a rule put into the trash are
-        deleted ones, the states leave the lenses and the two events the webhooks and the
-        outbox."""
+        counts from one of the dates or hides, has a version with one of the new conditions,
+        steps, bases or the trash; then the documents a rule put into the trash are deleted
+        ones, the marks of the two dates, the states of the lenses and the two events of the
+        webhooks and the outbox are gone."""
         await migrate(empty_database, "0104")
         async with empty_database.reading() as connection:
             before = await connection.run_sync(_schema)
@@ -5207,7 +5208,12 @@ class MigrationSuite:
                         "name": "L",
                         "name_key": "l",
                         "position": 0,
-                        "filter": {"in_inbox": None, "hidden": None, "expired": True},
+                        "filter": {
+                            "in_inbox": None,
+                            "hidden": None,
+                            "expired": True,
+                            "resubmitted": False,
+                        },
                         "grouping": "none",
                         "layout": "list",
                         "card_field_ids": [],
@@ -5226,6 +5232,21 @@ class MigrationSuite:
                         "failed_streak": 0,
                     },
                 ),
+                *(
+                    (
+                        t.date_event_marks,
+                        {"document_id": ids["document"], "source": source, "day": NOW.date()},
+                    )
+                    for source in ("document_date", "resubmission", "retention")
+                ),
+                *(
+                    (
+                        t.outbox,
+                        {"event_id": new_id(), "type": event, "payload": {}}
+                        | {"occurred_at": NOW, "recorded_at": NOW},
+                    )
+                    for event in ("document.created", "document.hidden", "document.unhidden")
+                ),
             ],
         )
         async with empty_database.writing() as connection:
@@ -5240,15 +5261,38 @@ class MigrationSuite:
             await connection.execute(
                 t.rules.update().where(t.rules.c.id == ids["rule"]).values(deleted_at=NOW)
             )
+        # Each of these has one new thing and nothing else: the downgrade refuses every one.
+        trash = {"type": "trash"}
+        hidden = {"field": "hidden", "op": "is", "value": True}
+        for name, version in (
+            ("conditions", {"conditions": {"all": [{"any": [hidden]}]}}),
+            ("step", {"actions": [{"type": "condition", "conditions": {"all": [hidden]}}]}),
+            ("trash", {"actions": [trash]}),
+            ("base", {"date": {"base": "resubmission"}}),
+            ("hidden-condition", {"conditions": {"all": [hidden]}}),
+        ):
+            rule = new_id()
+            old = {"name": name, "actions": [], "conditions": {"all": []}}
+            await _insert(empty_database, _rule_rows(rule, old | version))
+            with pytest.raises(RuntimeError, match=f"delete them first: {name}$"):
+                await downgrade(empty_database, "0104")
+            async with empty_database.writing() as connection:
+                await connection.execute(
+                    t.rules.update().where(t.rules.c.id == rule).values(deleted_at=NOW)
+                )
         await downgrade(empty_database, "0104")
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == before
             (lens,) = (await connection.execute(select(t.lenses.c.filter))).one()
             (kinds,) = (await connection.execute(select(t.webhooks.c.event_types))).one()
             (reason,) = (await connection.execute(select(documents.c.trash_reason))).one()
+            marks = await _read_all(connection, select(t.date_event_marks.c.source))
+            events = await _read_all(connection, select(t.outbox.c.type))
         assert lens == {"in_inbox": None}
         assert kinds == ["document.created"]
         assert reason == "deleted"
+        assert marks == [("document_date",)]
+        assert events == [("document.created",)]
 
     async def test_the_downgrade_of_revision_0105_takes_the_new_conditions_out_of_the_lenses(
         self, empty_database: Database
