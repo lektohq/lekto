@@ -129,8 +129,8 @@ def document_filter(
         bool | None,
         Query(
             description=(
-                "Only the documents whose retention date has come, today or before (true), or "
-                "those without one or with a later one (false)."
+                "Only the documents whose retention date has come, today (in the time zone of "
+                "`TZ`) or before (true), or those without one or with a later one (false)."
             )
         ),
     ] = None,

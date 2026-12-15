@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, noContent, recording, type Sent } from '#lib/testing/api.ts';
 import { presetDay } from '#lib/resubmission.ts';
+import { serverDay } from '#lib/server-day.svelte.ts';
 import DocumentRowMenu from './DocumentRowMenu.svelte';
 
 let sent: Sent[] = [];
@@ -82,7 +83,7 @@ describe('DocumentRowMenu', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
 		await vi.waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(sent.find((call) => call.method === 'PUT')?.body).toEqual({
-			day: presetDay('week', new Date()),
+			day: presetDay('week', serverDay.today()),
 			note: ''
 		});
 	});

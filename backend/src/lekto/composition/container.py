@@ -995,7 +995,13 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         None
         if index is None
         else SearchService(
-            uow, clock, index, search_policy_of(settings), embeddings=embeddings, store=store
+            uow,
+            clock,
+            index,
+            search_policy_of(settings),
+            embeddings=embeddings,
+            store=store,
+            zone=settings.zone,
         )
     )
     return Services(
@@ -1043,7 +1049,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         mailboxes=MailboxService(uow, clock, container.cipher, container.mail_server),
         relations=RelationService(uow, clock),
         expected=ExpectedService(uow, clock),
-        stream=StreamService(uow, clock),
+        stream=StreamService(uow, clock, zone=settings.zone),
         tasks=TaskService(uow, clock, container.cipher, store),
         jobs=JobsService(uow, clock, retention=settings.cleanup_retention),
         automation=AutomationService(uow, clock),

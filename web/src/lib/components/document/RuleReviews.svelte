@@ -12,6 +12,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
 	import { isDue, weekdayDate, type Resubmission } from '#lib/resubmission.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
 
 	type Review = components['schemas']['RuleReviewOut'];
 
@@ -49,7 +50,7 @@
 		onlater?: () => void;
 	} = $props();
 
-	const due = $derived(editable && isDue(resubmission, new Date()));
+	const due = $derived(editable && isDue(resubmission, serverDay.today()));
 	// The rules on the resubmission, to tell their reviews; asked while one is due.
 	let resubmissionRules = $state<ReadonlySet<string>>(new Set());
 	$effect(() => {

@@ -1,11 +1,12 @@
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { isoDayLocal } from '#lib/dates.ts';
 import { formatDate, formatMoment } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { presetDay } from '#lib/resubmission.ts';
+import { serverDay } from '#lib/server-day.svelte.ts';
 import { fakeApi, noContent, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeTime } from '#lib/testing/time.ts';
 import RuleReviews from './RuleReviews.svelte';
 
 const since = '2026-01-15T05:00:00Z';
@@ -20,7 +21,7 @@ const reviews = [
 	review('check', 'Prüfen', 'Betrag prüfen')
 ];
 const due = {
-	day: isoDayLocal(new Date()),
+	day: serverDay.today(),
 	note: 'Zahlung prüfen',
 	set_at: '2026-01-08T09:00:00Z',
 	set_by: 'erika',
@@ -84,7 +85,7 @@ describe('RuleReviews', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
 		await vi.waitFor(() => expect(onlater).toHaveBeenCalled());
 		expect(sent.find((call) => call.method === 'POST')?.body).toEqual({
-			day: presetDay('week', new Date()),
+			day: presetDay('week', serverDay.today()),
 			note: 'Zahlung prüfen'
 		});
 	});
@@ -109,6 +110,23 @@ describe('RuleReviews', () => {
 			onconfirm: vi.fn()
 		});
 		expect(screen.queryByRole('button', { name: m.resubmission_later() })).toBeNull();
+	});
+
+	it('offers "Später" by the server’s day, not by the browser’s', () => {
+		// 11:00 UTC on 15 December: the 16th on Kiritimati, still the 15th on the server (Berlin).
+		vi.stubEnv('TZ', 'Pacific/Kiritimati');
+		fakeTime();
+		vi.setSystemTime(new Date('2026-12-15T11:00:00Z'));
+		const props = { documentId: 'doc-1', reviews, confirmable: true, editable: true };
+		const tomorrow = { ...due, day: '2026-12-16' };
+		render(RuleReviews, { ...props, resubmission: tomorrow, onconfirm: vi.fn() });
+		expect(screen.queryByRole('button', { name: m.resubmission_later() })).toBeNull();
+		render(RuleReviews, {
+			...props,
+			resubmission: { ...due, day: '2026-12-15' },
+			onconfirm: vi.fn()
+		});
+		expect(screen.getByRole('button', { name: m.resubmission_later() })).toBeTruthy();
 	});
 
 	it('holds "Später" while the form holds changes', async () => {

@@ -10,6 +10,7 @@ from tests.unit.adapters.rest.support import (
     Api,
     api_with,
     build_scene,
+    indexed_scene,
     post,
     unique_pdf,
     upload,
@@ -103,6 +104,38 @@ async def test_the_day_of_a_resubmission_is_the_one_in_the_zone_of_tz() -> None:
         assert changed.status_code == 200, changed.text
         for id in (arrived, changing):
             assert (await resubmission(id))["day"] == "2026-10-07"
+
+
+async def test_a_document_kept_until_today_is_expired_on_the_day_in_the_zone_of_tz() -> None:
+    """Just after midnight in Berlin, a document kept until that day is expired in the list, its
+    count, the search and the stream, though UTC still has the day before."""
+    settings = builders.settings_of()
+    settings._time_zone = "Europe/Berlin"
+    async with api_with(settings=settings) as api:
+        scene = await indexed_scene(api)
+        owner = scene.headers["owner"]
+        kept = await api.client.put(
+            f"{DOCUMENTS}/{scene.green}/retention", json={"until": "2026-10-07"}, headers=owner
+        )
+        assert kept.status_code == 200, kept.text
+        indexing = api.services.indexing
+        assert indexing is not None
+        await indexing.reconcile()  # the index learns the date (the worker's part)
+        await builders.drain(indexing)
+        api.clock.set(AFTER_MIDNIGHT)
+
+        expired = {"expired": "true"}
+        listed = await api.client.get(DOCUMENTS, params=expired, headers=owner)
+        assert [item["id"] for item in listed.json()["items"]] == [scene.green]
+        counted = await api.client.get(f"{DOCUMENTS}/count", params=expired, headers=owner)
+        assert counted.json()["total"] == 1
+        searched = await api.client.post(
+            f"{DOCUMENTS}/search", json={"q": "pdf"}, params=expired, headers=owner
+        )
+        assert [item["document"]["id"] for item in searched.json()["items"]] == [scene.green]
+        stream = await api.client.get(f"{DOCUMENTS}/stream", params=expired, headers=owner)
+        lanes = stream.json()["lanes"]
+        assert [item["id"] for lane in lanes for item in lane["documents"]] == [scene.green]
 
 
 async def test_a_retention_date_by_hand_holds_until_it_is_reset(api: Api) -> None:

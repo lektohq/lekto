@@ -16,6 +16,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from datetime import date, datetime
 from enum import StrEnum
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document
@@ -75,9 +76,12 @@ class Stream:
 
 
 class StreamService:
-    def __init__(self, uow: UnitOfWorkFactory, clock: Clock) -> None:
+    def __init__(self, uow: UnitOfWorkFactory, clock: Clock, *, zone: ZoneInfo) -> None:
+        """`zone` (`TZ`): in which today is counted, the day as of which the filter finds the
+        expired documents."""
         self._uow = uow
         self._clock = clock
+        self._zone = zone
 
     async def stream(
         self,
@@ -93,7 +97,8 @@ class StreamService:
         does (`inbox_filter`)."""
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
-            filter = await check_filter(uow, user, filter, self._clock.now().date())
+            today = self._clock.now().astimezone(self._zone).date()
+            filter = await check_filter(uow, user, filter, today)
             filter = await expanded(
                 uow, inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
             )

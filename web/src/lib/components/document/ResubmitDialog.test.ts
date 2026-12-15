@@ -1,11 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { isoDayLocal } from '#lib/dates.ts';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { isoDayUtc, utcDay } from '#lib/dates.ts';
 import { quoted } from '#lib/i18n.ts';
 import { fakeApi } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { presetDay, weekdayDate } from '#lib/resubmission.ts';
+import { serverDay } from '#lib/server-day.svelte.ts';
 import ResubmitDialog from './ResubmitDialog.svelte';
 
 beforeEach(() => {
@@ -30,7 +31,7 @@ function open(props: Partial<Parameters<typeof ResubmitDialog>[1]> = {}) {
 describe('ResubmitDialog', () => {
 	it('starts in a week, says the day with the time of the run, and keeps the note it was given', async () => {
 		const action = open({ note: 'Zahlung prüfen', rules: [{ id: 'r', name: 'Wiedervorlage' }] });
-		const day = presetDay('week', new Date());
+		const day = presetDay('week', serverDay.today());
 		expect(
 			await screen.findByText(
 				m.resubmit_on_run({ day: weekdayDate(day), time: '06:00', zone: 'Europe/Berlin' })
@@ -46,15 +47,32 @@ describe('ResubmitDialog', () => {
 		const action = open();
 		await userEvent.click(screen.getByRole('button', { name: m.resubmit_date() }));
 		const input = screen.getByLabelText(m.resubmit_day());
-		const yesterday = new Date();
-		yesterday.setDate(yesterday.getDate() - 1);
-		await fireEvent.input(input, { target: { value: isoDayLocal(yesterday) } });
+		const yesterday = isoDayUtc(utcDay(serverDay.today()).getTime() - 86_400_000);
+		await fireEvent.input(input, { target: { value: yesterday } });
 		const submit = screen.getByRole('button', { name: m.document_resubmit() });
 		expect(input.getAttribute('aria-invalid')).toBe('true');
 		expect(input.getAttribute('aria-describedby')).toBeTruthy();
 		await fireEvent.input(input, { target: { value: '2999-12-31' } });
 		await userEvent.click(submit);
 		await vi.waitFor(() => expect(action).toHaveBeenCalledWith('2999-12-31', ''));
+	});
+
+	it('counts from the server’s day, not from the browser’s', async () => {
+		// 11:00 UTC on 15 December: the 16th on Kiritimati, still the 15th on the server (Berlin).
+		vi.stubEnv('TZ', 'Pacific/Kiritimati');
+		vi.useFakeTimers({ now: new Date('2026-12-15T11:00:00Z'), toFake: ['Date'] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		const action = open();
+		await userEvent.click(screen.getByRole('button', { name: m.resubmit_date() }));
+		const input = screen.getByLabelText(m.resubmit_day());
+		expect(input.getAttribute('min')).toBe('2026-12-15');
+		await fireEvent.input(input, { target: { value: '2026-12-15' } });
+		expect(input.getAttribute('aria-invalid')).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: m.resubmit_tomorrow() }));
+		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
+		await vi.waitFor(() => expect(action).toHaveBeenCalledWith('2026-12-16', ''));
 	});
 
 	it('says that nothing happens on the day without a rule, with the way to one', async () => {

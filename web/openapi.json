@@ -13093,10 +13093,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false).",
+              "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false).",
               "title": "Expired"
             },
-            "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false)."
+            "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false)."
           },
           {
             "name": "resubmission",
@@ -14315,10 +14315,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false).",
+              "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false).",
               "title": "Expired"
             },
-            "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false)."
+            "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false)."
           },
           {
             "name": "resubmission",
@@ -15120,10 +15120,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false).",
+              "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false).",
               "title": "Expired"
             },
-            "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false)."
+            "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false)."
           },
           {
             "name": "resubmission",
@@ -17601,10 +17601,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false).",
+              "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false).",
               "title": "Expired"
             },
-            "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false)."
+            "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false)."
           },
           {
             "name": "resubmission",
@@ -18955,10 +18955,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false).",
+              "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false).",
               "title": "Expired"
             },
-            "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false)."
+            "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false)."
           },
           {
             "name": "resubmission",
@@ -19634,10 +19634,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false).",
+              "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false).",
               "title": "Expired"
             },
-            "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false)."
+            "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false)."
           },
           {
             "name": "resubmission",
@@ -20296,10 +20296,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false).",
+              "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false).",
               "title": "Expired"
             },
-            "description": "Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false)."
+            "description": "Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false)."
           },
           {
             "name": "resubmission",

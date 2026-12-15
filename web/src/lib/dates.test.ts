@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	isIsoDay,
+	isoDayIn,
 	isoDayLocal,
 	isoDayUtc,
 	lastDayOfMonth,
@@ -31,6 +32,14 @@ describe('days', () => {
 	it('reads and writes a day in UTC', () => {
 		expect(utcDay('2026-10-01').toISOString()).toBe('2026-10-01T00:00:00.000Z');
 		expect(isoDayUtc(Date.UTC(2026, 9, 1, 23))).toBe('2026-10-01');
+	});
+
+	it('writes the day of a moment in a time zone, whatever the browser’s', () => {
+		vi.stubEnv('TZ', 'Pacific/Kiritimati');
+		const moment = new Date('2026-12-31T23:30:00Z');
+		expect(isoDayIn(moment, 'Europe/Berlin')).toBe('2027-01-01');
+		expect(isoDayIn(moment, 'UTC')).toBe('2026-12-31');
+		expect(isoDayIn(moment, 'America/New_York')).toBe('2026-12-31');
 	});
 
 	it('knows the last day of a month', () => {

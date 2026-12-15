@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
-import { isoDayLocal } from '#lib/dates.ts';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { serverDay } from '#lib/server-day.svelte.ts';
 import DocumentStateMarks from './DocumentStateMarks.svelte';
 
 const resubmission = (day: string) => ({
@@ -30,7 +30,7 @@ describe('DocumentStateMarks', () => {
 	});
 
 	it('marks the resubmission by its day, yellow once due', () => {
-		const today = isoDayLocal(new Date());
+		const today = serverDay.today();
 		render(DocumentStateMarks, {
 			document: { resubmission: resubmission(today), retention: null, hidden: null }
 		});
@@ -48,6 +48,25 @@ describe('DocumentStateMarks', () => {
 		});
 		expect(screen.getByText(m.state_expired())).toBeTruthy();
 		expect(screen.getByText(m.state_hidden())).toBeTruthy();
+	});
+
+	it('marks by the server’s day, not by the browser’s', () => {
+		// 11:00 UTC on 15 December: the 16th on Kiritimati, still the 15th on the server (Berlin).
+		vi.stubEnv('TZ', 'Pacific/Kiritimati');
+		vi.useFakeTimers({ now: new Date('2026-12-15T11:00:00Z'), toFake: ['Date'] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		render(DocumentStateMarks, {
+			document: {
+				resubmission: resubmission('2026-12-16'),
+				retention: retention('2026-12-16'),
+				hidden: null
+			}
+		});
+		const mark = screen.getByText(m.resubmission_on({ day: formatDate('2026-12-16') }));
+		expect(mark.parentElement?.className).not.toMatch(/yellow/);
+		expect(screen.queryByText(m.state_expired())).toBeNull();
 	});
 
 	it('does not mark a document kept for later', () => {

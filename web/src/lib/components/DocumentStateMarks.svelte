@@ -6,6 +6,7 @@
 	import { formatDate } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { isDue, isExpired } from '#lib/resubmission.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
 
 	type Document = Pick<
 		components['schemas']['DocumentDetails'],
@@ -14,10 +15,10 @@
 
 	// The states of a document in a list (docs/use/documents.md, "Resubmission and retention"):
 	// the clock with the day of its resubmission (only its editors get one), yellow once due;
-	// "abgelaufen" once it is kept until today or before; "ausgeblendet".
+	// "abgelaufen" once it is kept until today or before (the server's day); "ausgeblendet".
 	let { document, class: className = '' }: { document: Document; class?: string } = $props();
 
-	const today = new Date();
+	const today = $derived(serverDay.today());
 	const resubmission = $derived(document.resubmission ?? null);
 	const expired = $derived(isExpired(document.retention, today));
 	const hidden = $derived(Boolean(document.hidden));

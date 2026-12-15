@@ -13,6 +13,7 @@ import { MAX_CHOSEN } from '#lib/bulk.ts';
 import DocumentsBulkBar from './DocumentsBulkBar.svelte';
 import { left } from '#lib/testing/layers.ts';
 import { presetDay } from '#lib/resubmission.ts';
+import { serverDay } from '#lib/server-day.svelte.ts';
 
 const node = (name: string, requires: string[] = []) => ({ node: name, requires, waits_for: [] });
 const GRAPH = [
@@ -225,7 +226,7 @@ describe('the selection bar of the documents', () => {
 			expect(sent).toEqual([
 				{
 					document_ids: ['d1'],
-					action: { kind: 'resubmit', day: presetDay('week', new Date()), note: '' }
+					action: { kind: 'resubmit', day: presetDay('week', serverDay.today()), note: '' }
 				}
 			])
 		);

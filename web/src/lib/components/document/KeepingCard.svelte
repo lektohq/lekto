@@ -34,6 +34,7 @@
 		type ResubmissionState,
 		type RetentionState
 	} from '#lib/resubmission.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
 
 	type Document = components['schemas']['DocumentDetails'];
 	type Source = components['schemas']['RetentionSourceOut'];
@@ -67,7 +68,7 @@
 	let keptForGood = $state(false);
 	let until = $state('');
 	let busy = $state(false);
-	const today = new Date();
+	const today = $derived(serverDay.today());
 
 	async function load() {
 		const path = { params: { path: { id: document.id } } };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
@@ -43,7 +43,7 @@ const lookup = lookupOf({
 });
 
 describe('presetDay', () => {
-	const today = new Date(2026, 0, 31);
+	const today = '2026-01-31';
 
 	it('picks tomorrow and a week ahead', () => {
 		expect(presetDay('tomorrow', today)).toBe('2026-02-01');
@@ -52,12 +52,19 @@ describe('presetDay', () => {
 
 	it('picks the same day of the next month, its last day where that month is shorter', () => {
 		expect(presetDay('month', today)).toBe('2026-02-28');
-		expect(presetDay('month', new Date(2026, 11, 15))).toBe('2027-01-15');
+		expect(presetDay('month', '2026-12-15')).toBe('2027-01-15');
+	});
+
+	it('counts from the day it is given, whatever the zone of the browser', () => {
+		vi.stubEnv('TZ', 'Pacific/Kiritimati');
+		expect(presetDay('tomorrow', '2026-12-31')).toBe('2027-01-01');
+		vi.stubEnv('TZ', 'Pacific/Pago_Pago');
+		expect(presetDay('week', '2026-12-31')).toBe('2027-01-07');
 	});
 });
 
 describe('isDue and isExpired', () => {
-	const today = new Date(2026, 11, 15);
+	const today = '2026-12-15';
 
 	it('takes a resubmission as due from its day on', () => {
 		expect(isDue(resubmission, today)).toBe(true);

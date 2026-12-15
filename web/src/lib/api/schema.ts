@@ -27042,7 +27042,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -27685,7 +27685,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -27957,7 +27957,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -29461,7 +29461,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -30342,7 +30342,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -30473,7 +30473,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -30602,7 +30602,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;

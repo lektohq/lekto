@@ -6,7 +6,7 @@
  */
 import type { components } from '#lib/api/schema.ts';
 import { BASE } from '#lib/base.ts';
-import { isoDayLocal, lastDayOfMonth } from '#lib/dates.ts';
+import { isoDayUtc, lastDayOfMonth, utcDay } from '#lib/dates.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { userName, type FieldDefinition, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -47,17 +47,18 @@ export const PRESET_LABELS: Record<Preset, () => string> = {
 	date: m.resubmit_date
 };
 
-/** The day of a quick pick as of `today` (ISO, in the browser's time): tomorrow, in seven days,
- * on the same day of the next month (its last day where that month is shorter). */
-export function presetDay(preset: Exclude<Preset, 'date'>, today: Date): string {
-	const year = today.getFullYear();
-	const month = today.getMonth();
-	const day = today.getDate();
-	if (preset === 'tomorrow') return isoDayLocal(new Date(year, month, day + 1));
-	if (preset === 'week') return isoDayLocal(new Date(year, month, day + 7));
-	const next = new Date(year, month + 1, 1);
-	const last = lastDayOfMonth(next.getFullYear(), next.getMonth() + 1);
-	return isoDayLocal(new Date(next.getFullYear(), next.getMonth(), Math.min(day, last)));
+/** The day of a quick pick as of `today` (an ISO day, the server's: `serverDay`): tomorrow, in
+ * seven days, on the same day of the next month (its last day where that month is shorter). */
+export function presetDay(preset: Exclude<Preset, 'date'>, today: string): string {
+	const start = utcDay(today);
+	const year = start.getUTCFullYear();
+	const month = start.getUTCMonth();
+	const day = start.getUTCDate();
+	if (preset === 'tomorrow') return isoDayUtc(Date.UTC(year, month, day + 1));
+	if (preset === 'week') return isoDayUtc(Date.UTC(year, month, day + 7));
+	const next = new Date(Date.UTC(year, month + 1, 1));
+	const last = lastDayOfMonth(next.getUTCFullYear(), next.getUTCMonth() + 1);
+	return isoDayUtc(Date.UTC(next.getUTCFullYear(), next.getUTCMonth(), Math.min(day, last)));
 }
 
 /** A day with its weekday: "Mo., 21.12.2026". */
@@ -88,14 +89,16 @@ export function resubmissionRuleModel(): RuleModel {
 	return model;
 }
 
-/** Whether the resubmission's day has come (today or before). */
-export function isDue(resubmission: Resubmission | null | undefined, today: Date): boolean {
-	return Boolean(resubmission && resubmission.day <= isoDayLocal(today));
+/** Whether the resubmission's day has come: `today` (an ISO day, the server's: `serverDay`) or
+ * before. */
+export function isDue(resubmission: Resubmission | null | undefined, today: string): boolean {
+	return Boolean(resubmission && resubmission.day <= today);
 }
 
-/** Whether the document is kept until today or before: its time is up. */
-export function isExpired(retention: Retention | null | undefined, today: Date): boolean {
-	return Boolean(retention?.until && retention.until <= isoDayLocal(today));
+/** Whether the document is kept until `today` (an ISO day, the server's: `serverDay`) or before:
+ * its time is up. */
+export function isExpired(retention: Retention | null | undefined, today: string): boolean {
+	return Boolean(retention?.until && retention.until <= today);
 }
 
 /** Who set the resubmission and when: "gesetzt von Erika am 14.12.2026", "von einer Regel". */

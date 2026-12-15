@@ -743,7 +743,7 @@ class DocumentService:
         ValidationError for what does not fit."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            await check_conditions(uow, user, conditions, self._clock.now().date())
+            await check_conditions(uow, user, conditions, self.today())
 
     async def check_referable(self, actor: Actor, kind: IdentifierKind) -> None:
         """Whether the caller may turn a value of `kind` into its reference or a reference back
@@ -845,7 +845,7 @@ class DocumentService:
         limit = max(1, min(limit, PAGE_LIMIT))
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
-            filter = await check_filter(uow, user, filter, self._clock.now().date())
+            filter = await check_filter(uow, user, filter, self.today())
             await _check_sortable(uow, order)
             position = await _position(uow, user, order, after, everyone=all_users)
             filter = await expanded(
@@ -896,7 +896,7 @@ class DocumentService:
         amount nor a number."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            filter = await check_filter(uow, user, filter, self._clock.now().date())
+            filter = await check_filter(uow, user, filter, self.today())
             if field is not None:
                 definition = (await field_definitions(uow)).get(field)
                 if definition is None or definition.data_type not in SUMMED_TYPES:
@@ -1075,7 +1075,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            filter = await check_filter(uow, lister, filter, self._clock.now().date())
+            filter = await check_filter(uow, lister, filter, self.today())
             tree = await tag_tree(uow)
             filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
             return await uow.documents.count(expand(filter, tree), None if all_users else actor.id)
@@ -1101,7 +1101,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_DOCUMENTS_ALL
             )
-            filter = await check_filter(uow, lister, filter, self._clock.now().date())
+            filter = await check_filter(uow, lister, filter, self.today())
             for id in fields:
                 definition = await uow.fields.find(id)
                 if definition is None or definition.data_type not in SUMMED_TYPES:
@@ -1131,7 +1131,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            filter = await check_filter(uow, lister, filter, self._clock.now().date())
+            filter = await check_filter(uow, lister, filter, self.today())
             user = None if all_users else actor.id
             tree = await tag_tree(uow)
             documents = uow.documents
@@ -1620,7 +1620,8 @@ class DocumentService:
         return retainer.view(document)
 
     def today(self) -> date:
-        """Today in the time zone of `TZ`, as a person's resubmission is checked against it."""
+        """Today in the time zone of `TZ`: a person's resubmission is checked against it, and a
+        filter finds the expired documents as of it."""
         return self._today(self._clock.now())
 
     def _today(self, now: datetime) -> date:

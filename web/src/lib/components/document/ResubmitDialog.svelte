@@ -10,7 +10,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
-	import { isIsoDay, isoDayLocal } from '#lib/dates.ts';
+	import { isIsoDay } from '#lib/dates.ts';
 	import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -21,13 +21,14 @@
 		weekdayDate,
 		type Preset
 	} from '#lib/resubmission.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
 
 	type RuleRef = components['schemas']['RuleRef'];
 	type Schedule = components['schemas']['RuleDatesOut'];
 
 	// "Wiedervorlegen" (docs/use/documents.md, "Resubmission and retention"): when (tomorrow, in
-	// a week, in a month, a day of one's own) and a note; the day with its weekday and the time
-	// of the daily run. Without a rule that reaches the document (`rules` empty) it says that
+	// a week, in a month, a day of one's own, counted from the server's today) and a note; the day
+	// with its weekday and the time of the daily run. Without a rule that reaches the document (`rules` empty) it says that
 	// nothing happens on the day, with "Regel anlegen" (`ruleHref`), which saves nothing. For
 	// many documents (`many`) day and note replace each one's resubmission. "Später" asks the
 	// same, with the note the document has (`note`).
@@ -59,17 +60,16 @@
 	let preset = $state<Preset>('week');
 	let own = $state('');
 	let note = $state('');
-	let today = $state(isoDayLocal(new Date()));
+	let today = $state(serverDay.today());
 	let schedule = $state<Schedule | null>(null);
 
 	// It starts anew each time it opens: in a week, with the note given.
 	$effect(() => {
 		if (!open) return;
 		untrack(() => {
-			const now = new Date();
-			today = isoDayLocal(now);
+			today = serverDay.today();
 			preset = 'week';
-			own = presetDay('week', now);
+			own = presetDay('week', today);
 			note = initialNote;
 		});
 	});
@@ -82,7 +82,7 @@
 		);
 	});
 
-	const day = $derived(preset === 'date' ? own : presetDay(preset, new Date(`${today}T12:00`)));
+	const day = $derived(preset === 'date' ? own : presetDay(preset, today));
 	const valid = $derived(isIsoDay(day) && day >= today);
 	const options = PRESETS.map((value) => ({ value, label: PRESET_LABELS[value]() }));
 </script>

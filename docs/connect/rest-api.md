@@ -77,7 +77,7 @@ lack a kind too.
 - `hidden` leaves the hidden documents out (`false`, the default), keeps only them (`true`) or
   takes both (`any`); the list, its count, sums and facets, the search, the stream, a lens and an
   action on many take it, the IDs of an action on many ignore it. `expired` keeps the documents
-  whose retention date is today or earlier (`true`) or the others (`false`); `resubmission`
+  whose retention date is today (in the server's time zone (`TZ`)) or earlier (`true`) or the others (`false`); `resubmission`
   those with a resubmission in a space you edit (`true`) or the others (`false`).
 
 ## Uploads

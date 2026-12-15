@@ -2,6 +2,7 @@
 import { configure } from '@testing-library/svelte';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { factKinds } from '#lib/fact-kinds.svelte.ts';
+import { serverDay } from '#lib/server-day.svelte.ts';
 import { takeUnrouted } from '#lib/testing/api.ts';
 import { CATALOG } from '#lib/testing/fact-kinds.ts';
 
@@ -10,6 +11,9 @@ configure({ asyncUtilTimeout: 10_000 });
 
 // The kinds of facts, which the app loads with the user, are there from the start.
 factKinds.set(CATALOG);
+// So is the server's time zone, that of the tests' browser (`vite.config.ts`); a test of
+// another browser stubs `TZ`.
+serverDay.set('Europe/Berlin');
 
 // Gives the pointer back after each test: a dialog or menu of bits-ui sets `pointer-events: none`
 // on the body while it is open. No test switches the check of the pointer off

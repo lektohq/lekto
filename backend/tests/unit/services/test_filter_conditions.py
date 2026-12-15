@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.condition_tree import MAX_CONDITIONS, Group
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import NotFoundError, PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
@@ -57,7 +58,9 @@ class Scene:
         views = await world.documents.query(self.actor, filter)
         found = {view.document.id for view in views}
         assert await world.documents.count(self.actor, filter) == len(found)
-        search = SearchService(world.uow, world.clock, self.setup.index, builders.SEARCH)
+        search = SearchService(
+            world.uow, world.clock, self.setup.index, builders.SEARCH, zone=UTC_ZONE
+        )
         page = await search.search(self.actor, "Schreiben", filter)
         assert {item.document.id for item in page.items} == found
         return found

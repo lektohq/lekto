@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -100,6 +100,30 @@ describe('KeepingCard', () => {
 		expect(
 			sent.some((call) => call.method === 'DELETE' && call.path.endsWith('/resubmission'))
 		).toBe(true);
+	});
+
+	it('says due and expired by the server’s day, not by the browser’s', async () => {
+		// 11:00 UTC on 15 December: the 16th on Kiritimati, still the 15th on the server (Berlin).
+		vi.stubEnv('TZ', 'Pacific/Kiritimati');
+		vi.useFakeTimers({ now: new Date('2026-12-15T11:00:00Z'), toFake: ['Date'] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		serve({
+			'GET /api/v1/documents/doc-1/resubmission': () => ({
+				...resubmission,
+				resubmission: { ...resubmission.resubmission, day: '2026-12-16' }
+			}),
+			'GET /api/v1/documents/doc-1/retention': () => ({
+				...retention,
+				retention: { ...retention.retention, until: '2026-12-16' }
+			})
+		});
+		render(KeepingCard, { document, lookup, editable: true, onchanged: vi.fn() });
+		expect(await screen.findByText(weekdayDate('2026-12-16'))).toBeTruthy();
+		expect(screen.queryByText(m.resubmission_due())).toBeNull();
+		expect(screen.getByText(formatDate('2026-12-16'))).toBeTruthy();
+		expect(screen.queryByText(m.status_expired())).toBeNull();
 	});
 
 	it('shows a reader no resubmission and offers nothing to change', async () => {

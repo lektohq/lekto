@@ -1032,6 +1032,10 @@ picker (the dialog a field opens for a name not there yet) stands in it.
 ### Resubmission and retention
 
 A document's resubmission, its retention date and the state hidden (`lib/resubmission.ts`).
+Today is the server's day, in the time zone of `TZ` as the core counts it
+(`lib/server-day.svelte.ts`, loaded once with the user; the browser's until then): due, expired,
+the quick picks and the first day a resubmission may take. No component counts a today of its own
+from the browser's clock (`tests/design-system.test.ts`).
 
 - **In a list**, `DocumentStateMarks` after the tags of a row and a card: the clock (`AlarmClock`)
   with the day as dd.mm (`muted`, `yellow` once due; only its editors get one), "abgelaufen"
@@ -2293,6 +2297,7 @@ Allowed outside the token rules:
 | `.lc-tooltip-*` in `app.css`                                                                                                                                                                                                               | LayerChart override: the ground of the library's tooltip                                                                                                                              |
 | `ui/*`                                                                                                                                                                                                                                     | shadcn internals (`data-[…]` variants); their look follows this document                                                                                                              |
 | `SelectionBar`                                                                                                                                                                                                                             | `Card size="flush"` with side padding only; its rows or buttons pad themselves top and bottom                                                                                         |
+| The card of the API tokens (`components/TokensCard.svelte`)                                                                                                                                                                                | today from the browser's clock: a token's last day ends at midnight in the browser's time                                                                                             |
 
 A new exception needs a row here and, where a guard test would refuse it, its entry in
 `tests/design-system.test.ts` (`EXCEPTIONS`). The theme of CodeMirror and the override of
@@ -2321,7 +2326,8 @@ LayerChart stand here without one.
     `IconButton` ("Buttons"); a box of tone (`bg-lane-yellow`, `bg-lane-red`, `bg-note` with a
     radius and padding) only as `Alert` ("Alerts"); a button in an alert in its variant, never in the
     alert's tone ("Alerts"); formats only through `lib/i18n.ts` ("Formats"); no native `title`, every form `novalidate` ("Help and tooltips"); no own padding on a
-    `flush` card outside the exceptions ("Spacing and layout"); the owl (`Mascot`, `EmptyNote` with `mascot`) only at its
+    `flush` card outside the exceptions ("Spacing and layout"); today only from the server's day
+    ("Resubmission and retention"); the owl (`Mascot`, `EmptyNote` with `mascot`) only at its
     places ("Logo and owl"); a dashed box of muted words, and a paragraph of muted words for a card or list with nothing in it, only as `EmptyNote` ("States"); an inline
     style and a colour as a value only in the files of "Exceptions"; a lone
     radio only in `ChoiceCard` ("Checkboxes, radios, switches"); a contact chosen by searching,

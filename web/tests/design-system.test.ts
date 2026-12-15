@@ -83,7 +83,9 @@ const EXCEPTIONS = {
 		'/src/lib/components/ui/alert-dialog/alert-dialog-overlay.svelte',
 		'/src/lib/components/ui/dialog/dialog-overlay.svelte',
 		'/src/lib/components/ui/sheet/sheet-overlay.svelte'
-	])
+	]),
+	// Today from the browser's clock: a token's last day ends at midnight in the browser's time.
+	browserToday: new Set(['/src/lib/components/TokensCard.svelte'])
 } as const;
 
 /** Where the eye (`scan-eye`) stands, which only ever means "show in the Beam" (DESIGN.md, "Beam"):
@@ -1882,6 +1884,38 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(
 			[...Object.entries(sources), ...Object.entries(scripts)]
 				.filter(([path, source]) => !allowed.has(path) && own.test(source))
+				.map(([path]) => path)
+		).toEqual([]);
+	});
+
+	it('takes today from the server’s day, never from the browser’s clock', () => {
+		// "Resubmission and retention": due, expired and the first day a resubmission may take
+		// count today as the core does, in the time zone of `TZ` (`lib/server-day.svelte.ts`).
+		const own =
+			/\bisoDay(?:Local|Utc|In)\(\s*(?:new Date\(\)|Date\.now\(\))|new Date\(\)\.toISOString\(\)\.slice\(0,\s*10\)/;
+		expect(own.test('const today = isoDayLocal(new Date());')).toBe(true);
+		expect(own.test('const today = new Date().toISOString().slice(0, 10);')).toBe(true);
+		expect(own.test('const today = serverDay.today();')).toBe(false);
+		expect(
+			[...Object.entries(sources), ...Object.entries(scripts)]
+				.filter(
+					([path, source]) =>
+						path !== '/src/lib/server-day.svelte.ts' &&
+						!EXCEPTIONS.browserToday.has(path) &&
+						own.test(source)
+				)
+				.map(([path]) => path)
+		).toEqual([]);
+		// Where a resubmission or a retention date is shown or chosen, no clock of the browser.
+		const states =
+			/\/(?:resubmission\.ts|DocumentStateMarks\.svelte|KeepingCard\.svelte|RuleReviews\.svelte|ResubmitDialog\.svelte)$/;
+		const named = [...Object.entries(sources), ...Object.entries(scripts)].filter(([path]) =>
+			states.test(path)
+		);
+		expect(named).toHaveLength(5);
+		expect(
+			named
+				.filter(([, source]) => /new Date\(\)|isoDayLocal\(|getDate\(\)/.test(source))
 				.map(([path]) => path)
 		).toEqual([]);
 	});
