@@ -49,7 +49,8 @@
 		document,
 		lookup,
 		editable,
-		onchanged
+		onchanged,
+		states = null
 	}: {
 		document: Document;
 		lookup: Lookup | null;
@@ -57,6 +58,8 @@
 		editable: boolean;
 		/** After a change: the view reads the document anew. */
 		onchanged: () => void;
+		/** The two states as they stand, where the card is to read none (the style guide). */
+		states?: { resubmission: ResubmissionState | null; retention: RetentionState } | null;
 	} = $props();
 
 	const uid = $props.id();
@@ -71,6 +74,12 @@
 	const today = $derived(serverDay.today());
 
 	async function load() {
+		if (states) {
+			problem = null;
+			resubmission = states.resubmission;
+			retention = states.retention;
+			return;
+		}
 		const path = { params: { path: { id: document.id } } };
 		problem = null;
 		try {

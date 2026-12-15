@@ -1201,7 +1201,10 @@ describe('the design system (web/DESIGN.md)', () => {
 	it('shows in the living style guide every component DESIGN.md names', () => {
 		// "Living style guide": `/dev/components` shows every component; one DESIGN.md names in
 		// backticks and that has its file in `lib/components` is imported there, or listed.
-		const named = new Set([...design.matchAll(/`([A-Z][A-Za-z]+)`/g)].map(([, name]) => name));
+		// A name stands bare or with its folder (`document/HiddenBanner`).
+		const named = new Set(
+			[...design.matchAll(/`(?:[a-z]+\/)?([A-Z][A-Za-z]+)`/g)].map(([, name]) => name)
+		);
 		const files = new Set(
 			Object.keys(sources)
 				.filter(

@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/svelte';
+import type { ComponentProps } from 'svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
@@ -124,6 +125,22 @@ describe('KeepingCard', () => {
 		expect(screen.queryByText(m.resubmission_due())).toBeNull();
 		expect(screen.getByText(formatDate('2026-12-16'))).toBeTruthy();
 		expect(screen.queryByText(m.status_expired())).toBeNull();
+	});
+
+	it('shows the states it is given without asking the API', async () => {
+		serve();
+		render(KeepingCard, {
+			document,
+			lookup,
+			editable: true,
+			onchanged: vi.fn(),
+			states: { resubmission, retention } as ComponentProps<typeof KeepingCard>['states']
+		});
+		expect(await screen.findByText(weekdayDate('2026-01-15'))).toBeTruthy();
+		expect(screen.getAllByText(formatDate('2036-12-31'), { exact: false }).length).toBeGreaterThan(
+			0
+		);
+		expect(sent).toEqual([]);
 	});
 
 	it('shows a reader no resubmission and offers nothing to change', async () => {
