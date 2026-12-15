@@ -36,7 +36,10 @@ pull request. "The component was already like that" is not a reason to keep a de
 
 All tokens are defined in `src/app.css` (`:root` and `.dark`) and mapped to Tailwind in
 `@theme inline`. Every colour pair used for text meets WCAG AA (4.5:1) in light and dark mode.
-A new token needs a value for both modes and that contrast.
+A new token needs a value for both modes and that contrast. Text keeps it where its document is
+dimmed for a state: `opacity-60` over a row or card leaves 2.5:1 to 4.6:1 in light mode and 3.1:1
+to 5.9:1 in dark mode, so a hidden document, and a relation with one hidden or in the trash, dims
+only its preview or its icon; its text stays full, and its mark says the state.
 
 ### Colour roles
 
@@ -1045,7 +1048,8 @@ from the browser's clock (`tests/design-system.test.ts`).
 - **In a list**, `DocumentStateMarks` after the tags of a row and a card: the clock (`AlarmClock`)
   with the day as dd.mm (`muted`, `yellow` once due; only its editors get one), "abgelaufen"
   (`red`) once it is kept until today or before, "ausgeblendet" (`muted`, `EyeOff`). A hidden
-  document stands dimmed (`opacity-60`), its row and card as a relation with it.
+  document dims its preview (`opacity-60`) in a row and a card, its icon as a relation
+  ([Tokens](#tokens)).
 - **The row menu** (`DocumentRowMenu`, "…" at the end of a row of the documents list, editors, not
   in the selection mode): "Öffnen", "Wiedervorlegen …", "Ausblenden" or "Einblenden", then "In den
   Papierkorb" after a separator, with the toast of the [trash](#trash). The bar of the list carries
@@ -1344,8 +1348,8 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   Papierkorb" (`muted`, `Trash2`) in place of the lane. `document/TrashBanner` below the head
   says since when and why it lies there and when it goes, with "Endgültig löschen"
   (`destructive`, admins, asks) on the left and "Wiederherstellen" (`default`) on the right. A
-  relation with a document in the trash stands dimmed (`opacity-60`), "im Papierkorb" before
-  its type.
+  relation with a document in the trash dims its icon (`opacity-60`, [Tokens](#tokens)), "im
+  Papierkorb" before its type.
 - **A file that lies in the trash** and comes in again waits red: `document/TrashTwin` in the
   form, a `caution` alert in place of the failed step's, names the old one (or says that it lies
   in a space the person does not see) with "Trotzdem aufnehmen", "Altes wiederherstellen" (its

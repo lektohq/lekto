@@ -51,6 +51,13 @@ const accepted: Relations = {
 	refers_to: [{ ...suggested.suggested[0], state: 'set', decided_at: '2026-07-21T10:00:00Z' }]
 };
 
+/** A relation with a document hidden or in the trash dims its icon alone; its text stays full. */
+function expectIconDimmed(container: HTMLElement) {
+	const dimmed = [...container.querySelectorAll('.opacity-60')];
+	expect(dimmed.map((element) => element.tagName.toLowerCase())).toEqual(['svg']);
+	expect(screen.getByText('Rechnung 4711').closest('.opacity-60')).toBeNull();
+}
+
 describe('RelationsCard', () => {
 	let fetchMock: ReturnType<typeof fakeApi>;
 
@@ -102,9 +109,12 @@ describe('RelationsCard', () => {
 		};
 		let current = accepted;
 		serve(() => current);
-		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
+		const { container } = render(RelationsCard, {
+			props: { documentId: 'reminder', lookup: null }
+		});
 		expect(await screen.findByText('Rechnung 4711')).toBeTruthy();
 		expect(screen.queryByText(m.trash_related(), { exact: false })).toBeNull();
+		expect(container.querySelector('.opacity-60')).toBeNull();
 		current = inTrash;
 		// A document the card does not show: nothing to read.
 		emit('document.trashed', { document_id: 'other' });
@@ -112,6 +122,7 @@ describe('RelationsCard', () => {
 		expect(calls(fetchMock).filter((call) => call.endsWith('/relations'))).toHaveLength(1);
 		emit('document.trashed', { document_id: 'invoice' });
 		expect(await screen.findByText(m.trash_related(), { exact: false })).toBeTruthy();
+		expectIconDimmed(container);
 		expect(
 			screen.queryByRole('button', { name: m.relations_remove({ title: 'Rechnung 4711' }) })
 		).toBeNull();
@@ -127,12 +138,16 @@ describe('RelationsCard', () => {
 		};
 		let current = accepted;
 		serve(() => current);
-		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
+		const { container } = render(RelationsCard, {
+			props: { documentId: 'reminder', lookup: null }
+		});
 		expect(await screen.findByText('Rechnung 4711')).toBeTruthy();
 		expect(screen.queryByText(m.hidden_related(), { exact: false })).toBeNull();
+		expect(container.querySelector('.opacity-60')).toBeNull();
 		current = hidden;
 		emit('document.hidden', { document_id: 'invoice' });
 		expect(await screen.findByText(m.hidden_related(), { exact: false })).toBeTruthy();
+		expectIconDimmed(container);
 	});
 
 	it('says on the card that it could not load, and tries again', async () => {

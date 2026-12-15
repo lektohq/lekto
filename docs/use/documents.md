@@ -17,8 +17,8 @@ filters and searches.
   months, 50 to a page.
 - A card and a row mark the [resubmission and retention](#resubmission-and-retention): the clock
   with the day of the resubmission (yellow once it is due), **expired** and **hidden**; a hidden
-  document stands dimmed. In **List**, a row of a document you edit has a menu with **Open**,
-  **Resubmit …**, **Hide** or **Show again**, and **Move to trash**.
+  document's preview stands dimmed, its text as it is. In **List**, a row of a document you edit
+  has a menu with **Open**, **Resubmit …**, **Hide** or **Show again**, and **Move to trash**.
 - The keyboard moves through the list, opens and selects documents
   ([Keyboard shortcuts](keyboard.md#lists)).
 
@@ -210,9 +210,9 @@ type, a type group or a tag ([Master data](master-data.md)), or you set it by ha
 A **hidden** document is missing from the list, the search, the lenses, the counts, the sums, the
 overview, the stream and the inbox's **New** until you choose **Hidden** in the row **Status** of
 the [filters](#filters). Opened by its link, it says **Hidden since …**, by whom or by which rule,
-with **Show again** for its editors. A relation with a hidden document stands dimmed, marked
-**hidden**. Rules keep running on it. **Hide** and **Show again** stand in the document's menu, in
-the menu of a row and for many documents under **More**.
+with **Show again** for its editors. A relation with a hidden document shows its icon dimmed,
+marked **hidden**. Rules keep running on it. **Hide** and **Show again** stand in the document's
+menu, in the menu of a row and for many documents under **More**.
 
 ## Versions
 
