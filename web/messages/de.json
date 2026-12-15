@@ -3987,6 +3987,7 @@
 	"trash_purged_count": "{count} Dokumente sind endgültig gelöscht.",
 	"trash_reason_deleted": "Gelöscht von {name}",
 	"trash_reason_deleted_anonymous": "Gelöscht",
+	"trash_reason_rule": "Von einer Regel",
 	"trash_reason_merged": "Zusammengeführt in {title}",
 	"trash_reason_merged_unseen": "Zusammengeführt in ein Dokument, das Du nicht siehst",
 	"trash_reason_split": "Geteilt in {count} Dokumente: {titles}",

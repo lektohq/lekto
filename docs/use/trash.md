@@ -23,6 +23,10 @@ documents could not be put there, the message says how many were skipped, **Undo
 the others, and the bar keeps the **Details** of the skipped ones. All hits of a search or the
 filters go after asking with their number, without **Undo**.
 
+**Move to trash** is also in the menu of a row of the document list. A rule's step
+**Move to trash** puts a document there too, for example once its retention date is reached
+([Rules](rules.md), [Resubmission and retention](documents.md#resubmission-and-retention)).
+
 An AI assistant puts a document in the trash and restores it with the person's token as well
 ([MCP](../connect/mcp.md)); deleting for good stays in the web UI.
 
@@ -31,8 +35,8 @@ An AI assistant puts a document in the trash and restores it with the person's t
 **Trash** among the lenses of the document list, right after **All documents**, opens it, with
 the number of documents there.
 
-The trash lists each document with its space, why it lies there (deleted by someone, merged into
-another document, split into others), when it was put there and when it goes for good. It names
+The trash lists each document with its space, why it lies there (deleted by someone, **By a rule**,
+merged into another document, split into others), when it was put there and when it goes for good. It names
 the documents it went into that you may read. Its title shows it. **Restore** brings one back. **Select** selects several, with **Restore** and, for
 admins, **Delete for good**, which asks first; **Restore** works on the chosen documents you may
 edit and reports the others as skipped. Whoever may only read the documents there is not offered

@@ -3987,6 +3987,7 @@
 	"trash_purged_count": "{count} documents are deleted for good.",
 	"trash_reason_deleted": "Deleted by {name}",
 	"trash_reason_deleted_anonymous": "Deleted",
+	"trash_reason_rule": "By a rule",
 	"trash_reason_merged": "Merged into {title}",
 	"trash_reason_merged_unseen": "Merged into a document you cannot see",
 	"trash_reason_split": "Split into {count} documents: {titles}",

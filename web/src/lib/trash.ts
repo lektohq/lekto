@@ -36,8 +36,8 @@ export async function restoreDocument(id: string, replacing?: string): Promise<D
 }
 
 /** Why a document lies in the trash: "Gelöscht von Erika Mustermann", "Zusammengeführt in
- * „Nebenkosten 2025“", "Geteilt in 2 Dokumente „A“ und „B“"; the API names only the documents
- * the person may read. */
+ * „Nebenkosten 2025“", "Geteilt in 2 Dokumente „A“ und „B“", "Von einer Regel"; the API names
+ * only the documents the person may read. */
 export function trashReason(trash: Trash, users: readonly UserName[]): string {
 	if (trash.reason === 'merged')
 		return trash.merged_into
@@ -50,6 +50,7 @@ export function trashReason(trash: Trash, users: readonly UserName[]): string {
 			? m.trash_reason_split_one({ titles })
 			: m.trash_reason_split({ count: formatNumber(trash.split_into.length), titles });
 	}
+	if (trash.reason === 'rule') return m.trash_reason_rule();
 	return trash.trashed_by
 		? m.trash_reason_deleted({ name: userName(users, trash.trashed_by) })
 		: m.trash_reason_deleted_anonymous();
