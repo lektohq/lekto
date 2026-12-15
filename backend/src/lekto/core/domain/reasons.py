@@ -853,7 +853,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.TAG_USED_BY_RULES: "'{tag}' is used by the rules {rules:list}",
     ReasonCode.FIELD_USED_BY_PATTERNS: "field.{key} is used by the title patterns of {types:list}",
     ReasonCode.FIELD_USED_BY_RULES: (
-        "field.{key} is used by the rules {rules:list}, in a template or as their date"
+        "field.{key} is used by the rules {rules:list}, "
+        "in a template or as the date they count from"
     ),
     ReasonCode.FIELD_USED_BY_RETENTION: (
         "field.{key} is the base date of the retention periods of {sources:list}"

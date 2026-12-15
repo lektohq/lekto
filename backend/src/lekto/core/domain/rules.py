@@ -789,6 +789,16 @@ class RuleDefinition:
                             f"'{condition.path.split('.')[0]}'"
                         )
 
+    def counts_from(self, field: FieldId) -> bool:
+        """Whether the rule counts a day from the field: its trigger `date`, or the day of a
+        step `set_resubmission`."""
+        if self.date is not None and self.date.field_id == field:
+            return True
+        return any(
+            isinstance(action, SetResubmission) and action.date.field_id == field
+            for action in self.actions
+        )
+
     def references(self) -> References:
         contacts: set[ContactId] = set()
         types: set[DocumentTypeId] = set()

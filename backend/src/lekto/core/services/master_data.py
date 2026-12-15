@@ -1147,18 +1147,15 @@ class MasterDataService:
         self, uow: UnitOfWork, key: str, id: FieldId | None = None
     ) -> list[Rule]:
         """The rules whose templates use the field `key`, but those of title patterns; with
-        `id`, also those that count from the field (the trigger `date`)."""
+        `id`, also those that count from the field (the trigger `date`, the day of a step
+        `set_resubmission`)."""
         return [
             rule
             for rule in await uow.rules.list_for(spaces=None, include_global=True)
             if rule.managed_by is None
             and (
                 uses_field(self._templates, rule.definition, key)
-                or (
-                    id is not None
-                    and rule.definition.date is not None
-                    and rule.definition.date.field_id == id
-                )
+                or (id is not None and rule.definition.counts_from(id))
             )
         ]
 
