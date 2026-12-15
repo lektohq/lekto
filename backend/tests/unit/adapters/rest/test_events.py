@@ -22,6 +22,7 @@ from lekto.composition.openapi import openapi_document
 from lekto.core.domain.documents import RuleReview
 from lekto.core.domain.events import (
     ClassifierTrained,
+    DateReached,
     DocumentUpdated,
     DomainEvent,
     MailboxFetched,
@@ -457,3 +458,34 @@ async def test_a_changed_resubmission_reaches_its_editors_only(api: Api) -> None
         changed = [["resubmission"]] * 3 + [["title"]]
         assert heard(editing) == heard(administering) == changed
         assert heard(reading) == [["title"]]
+
+
+async def test_the_day_of_a_resubmission_reaches_its_editors_only(api: Api) -> None:
+    """`document.date_reached` of the resubmission reaches who may edit the document; of the
+    retention date, its reader too."""
+    owner, reader, admin = await api.user(), await api.user(), await api.admin()
+    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
+    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    green = builders.processed(owner, shared)
+    async with api.container.unit_of_work() as uow:
+        await uow.documents.add(green)
+        await uow.commit()
+    events = [
+        DateReached(document_id=green.id, occurred_at=NOW, date=name, day=NOW.date())
+        for name in ("resubmission", "retention")
+    ]
+    hub = EventHub(api.services.documents)
+    async with (
+        hub.listen(Actor(owner.id)) as editing,
+        hub.listen(Actor(reader.id)) as reading,
+        hub.listen(Actor(admin.id)) as administering,
+    ):
+        for event in events:
+            await hub.handle(event)
+
+        def heard(listener: Listener) -> list[object]:
+            items = [listener.queue.get_nowait() for _ in range(listener.queue.qsize())]
+            return [message(item)["date"] for item in items if isinstance(item, DomainEvent)]
+
+        assert heard(editing) == heard(administering) == ["resubmission", "retention"]
+        assert heard(reading) == ["retention"]

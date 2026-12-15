@@ -3,9 +3,11 @@ from decimal import Decimal
 
 import pytest
 
+from lekto.core.domain.documents import Document
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url, template_key
 from lekto.core.domain.ids import SpaceId, UserId, new_id
 from lekto.core.domain.resubmission import Resubmission
+from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
 from lekto.core.domain.templates import (
     EDITORS_ONLY,
     TemplateValue,
@@ -74,6 +76,21 @@ def test_the_values_of_a_document() -> None:
     assert "document_type" not in values and "pages" not in values
 
 
+def bare_values(document: Document, *, editor: bool = True) -> dict[str, TemplateValue]:
+    """The values of `document` without names, tags or fields."""
+    return template_values(
+        document,
+        editor=editor,
+        contact=None,
+        document_type=None,
+        space=None,
+        uploaded_by=None,
+        tags=[],
+        document_date=None,
+        fields=[],
+    )
+
+
 def test_who_only_reads_the_document_sees_no_resubmission() -> None:
     document = builders.document(UserId(new_id()), SpaceId(new_id()))
     day = date(2027, 1, 15)
@@ -81,25 +98,25 @@ def test_who_only_reads_the_document_sees_no_resubmission() -> None:
         Resubmission(day=day, note="Kündigung prüfen", at=builders.NOW, by=UserId(new_id())),
         builders.NOW,
     )
-
-    def values(*, editor: bool) -> dict[str, TemplateValue]:
-        return template_values(
-            document,
-            editor=editor,
-            contact=None,
-            document_type=None,
-            space=None,
-            uploaded_by=None,
-            tags=[],
-            document_date=None,
-            fields=[],
-        )
-
-    shown = values(editor=True)
+    shown = bare_values(document)
     assert (shown["resubmission"], shown["resubmission_note"]) == (day, "Kündigung prüfen")
-    read = values(editor=False)
+    read = bare_values(document, editor=False)
     assert not set(EDITORS_ONLY) & set(read)
     assert read == {name: value for name, value in shown.items() if name not in EDITORS_ONLY}
+
+
+def test_a_document_kept_for_good_has_no_retain_until() -> None:
+    document = builders.document(UserId(new_id()), SpaceId(new_id()))
+
+    def kept(until: date) -> TemplateValue | None:
+        by_hand = Retention(
+            until=until, origin=RetentionOrigin.MANUAL, by=UserId(new_id()), at=builders.NOW
+        )
+        document.set_retention(by_hand, builders.NOW)
+        return bare_values(document).get("retain_until")
+
+    assert kept(date(2036, 12, 31)) == date(2036, 12, 31)
+    assert kept(KEPT_FOR_GOOD) is None
 
 
 def test_the_template_that_writes_each_value() -> None:

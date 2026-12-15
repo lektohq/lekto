@@ -204,6 +204,73 @@ async def test_the_review_of_a_green_document_is_told_only_to_its_editors(
     )
 
 
+async def test_a_resubmission_is_told_only_to_its_editors(world: World) -> None:
+    """A friend who reads the shared space hears neither `document.updated` of a changed
+    resubmission nor `document.date_reached` of its day; the owner, who edits it, hears both.
+    Of the retention date's day and of another change both hear."""
+    owner, friend = await world.user(), await world.user()
+    shared = builders.space(owner, "shared")
+    shared.set_member(friend.id, SpaceRole.READ)
+    async with world.uow() as uow:
+        await uow.spaces.add(shared)
+        await uow.commit()
+    green = await seed(world, owner, shared)
+    green.resubmit(Resubmission(day=NOW.date(), note="Frist", at=NOW, by=owner.id), NOW)
+    (changed,) = green.pull_events()
+    day = NOW.date()
+    reached = DateReached(occurred_at=NOW, document_id=green.id, date="resubmission", day=day)
+    kept = DateReached(occurred_at=NOW, document_id=green.id, date="retention", day=day)
+    titled = DocumentUpdated(occurred_at=NOW, document_id=green.id, fields=("title",))
+    hooks = {user.id: (await hook(world, user))[0] for user in (owner, friend)}
+    service = world.webhook_delivery()
+
+    for event in (changed, reached, kept, titled):
+        await service.on_event(event)
+    told = sorted((job.payload["webhook_id"], job.payload["event_id"]) for job in deliveries(world))
+    assert told == sorted(
+        [
+            *((str(hooks[owner.id].id), str(event.id)) for event in (changed, reached)),
+            *(
+                (str(hooks[user.id].id), str(event.id))
+                for user in (owner, friend)
+                for event in (kept, titled)
+            ),
+        ]
+    )
+
+
+async def test_a_full_body_carries_no_resubmission(world: World) -> None:
+    """Neither for its editor nor for its reader: the full body shows no resubmission."""
+    owner, reader = await world.user(), await world.user()
+    shared = builders.space(owner, "shared")
+    shared.set_member(reader.id, SpaceRole.READ)
+    async with world.uow() as uow:
+        await uow.spaces.add(shared)
+        await uow.commit()
+    document = await seed(world, owner, shared)
+    day = NOW.date() + timedelta(days=7)
+    async with world.uow() as uow:
+        stored = await uow.documents.get(document.id)
+        stored.resubmit(Resubmission(day=day, note="Frist", at=NOW, by=owner.id), NOW)
+        await uow.documents.update(stored)
+        await uow.commit()
+    for user in (owner, reader):
+        await world.webhooks.create(
+            Actor(user.id),
+            name="HA",
+            url=URL,
+            event_types=["*"],
+            signed=False,
+            body=BodyFormat.FULL,
+        )
+    service = world.webhook_delivery()
+    await queue(world, document, service)
+    await run_all(service)
+    bodies = [request.body.decode() for request in world.sender.requests]
+    assert len(bodies) == 2
+    assert not [body for body in bodies if day.isoformat() in body or "Frist" in body]
+
+
 async def test_a_relation_is_told_only_to_who_reads_both_documents(world: World) -> None:
     """The friend reads the shared invoice, not the owner's private reminder that refers to it:
     neither end's `document.updated` with `relations` reaches the friend's webhook, at the
@@ -755,8 +822,11 @@ async def test_a_template_body_shows_the_resubmission_only_to_an_editor(world: W
     await queue(world, document, service)
     while await service.run_next_job():
         pass
-    bodies = sorted(json.loads(request.body)["note"] or "" for request in world.sender.requests)
-    assert bodies == ["", "Frist"]
+    bodies = sorted(
+        (json.loads(request.body) for request in world.sender.requests),
+        key=lambda body: body["day"] or "",
+    )
+    assert bodies == [{"day": None, "note": None}, {"day": NOW.date().isoformat(), "note": "Frist"}]
 
 
 async def test_a_template_body_writes_the_codes_on_the_pages(world: World) -> None:

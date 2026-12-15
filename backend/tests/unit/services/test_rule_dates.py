@@ -955,6 +955,24 @@ async def test_the_dates_of_today_send_date_reached(world: World) -> None:
     ]
 
 
+async def test_the_resubmission_and_the_retention_date_send_date_reached(world: World) -> None:
+    """Both by their name, each on its day."""
+    r = await rule_world(world)
+    owner = await world.user()
+    document = await r.arrive(owner)
+    actor = Actor(owner.id)
+    await r.documents.resubmit(actor, document.id, date(2026, 10, 7), "Call the landlord")
+    await r.documents.set_retention(actor, document.id, date(2026, 10, 8))
+
+    await run_on(r, date(2026, 10, 7))
+    assert reached(world, document) == [("resubmission", date(2026, 10, 7))]
+    await run_on(r, date(2026, 10, 8))
+    assert reached(world, document) == [
+        ("resubmission", date(2026, 10, 7)),
+        ("retention", date(2026, 10, 8)),
+    ]
+
+
 async def test_a_date_set_after_the_run_to_its_day_sends_date_reached_with_the_next_run(
     world: World,
 ) -> None:
