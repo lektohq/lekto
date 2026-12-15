@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
+	import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
 	import type { Snippet } from 'svelte';
 	import type { components } from '#lib/api/schema.ts';
 	import { BASE } from '#lib/base.ts';
@@ -80,7 +81,8 @@
 		size="flush"
 		class={cn(
 			'relative flex h-full min-w-0 flex-col overflow-hidden transition-colors has-[>a:hover]:border-primary has-[>label:hover]:border-primary',
-			chosen && 'border-primary bg-panel'
+			chosen && 'border-primary bg-panel',
+			document.hidden && 'opacity-60'
 		)}
 	>
 		<!-- Named by its title, then contact, type and date, not by what stands first. -->
@@ -163,6 +165,7 @@
 					</span>
 				{/if}
 				{#if foreign}<Badge variant="outline" class="w-fit">{foreign}</Badge>{/if}
+				<DocumentStateMarks {document} class="mt-1" />
 				{@render children?.()}
 			</div>
 			{#if fields.length > 0}

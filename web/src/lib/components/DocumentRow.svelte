@@ -5,6 +5,7 @@
 	import type { CardLine } from '#lib/card-fields.ts';
 	import CardFields from '#lib/components/CardFields.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
+	import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
 	import DocumentThumb from '#lib/components/DocumentThumb.svelte';
 	import NamesLine from '#lib/components/NamesLine.svelte';
 	import TagChips from '#lib/components/TagChips.svelte';
@@ -54,7 +55,8 @@
 	size="row"
 	class={cn(
 		'flex items-center gap-3 transition-colors has-[>a:hover]:border-primary has-[>label:hover]:border-primary',
-		chosen && 'border-primary bg-panel'
+		chosen && 'border-primary bg-panel',
+		document.hidden && 'opacity-60'
 	)}
 >
 	<DocumentLink
@@ -90,6 +92,7 @@
 				class="text-sm text-muted-foreground"
 			/>
 			<TagChips {document} {lookup} />
+			<DocumentStateMarks {document} />
 			{@render children?.()}
 			{#if fields.length > 0}<div class="max-w-sm"><CardFields lines={fields} /></div>{/if}
 		</div>

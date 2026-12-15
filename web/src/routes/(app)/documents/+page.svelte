@@ -120,6 +120,8 @@
 	import { scope } from '#lib/scope.svelte.ts';
 	import { TRASH_PATH } from '#lib/trash.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { canChange } from '#lib/permissions.ts';
+	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
 	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
@@ -601,6 +603,14 @@
 		} catch (error) {
 			toast.error(describeError(error));
 		}
+	}
+
+	// A row's menu changed its document: the list, its numbers and the lenses anew.
+	function rowChanged() {
+		void list.refresh();
+		void loadFacets();
+		void loadLensCounts();
+		void loadArchive();
 	}
 
 	function merged() {
@@ -1470,6 +1480,13 @@ is its own. -->
 												{@render snippetLine(item)}
 												{#snippet aside()}
 													{#if item.document.in_inbox}<InboxMark id={item.document.id} />{/if}
+													{#if !selecting && canChange(item.document, session.user)}
+														<DocumentRowMenu
+															document={item.document}
+															href={listDocument(item.document.id)}
+															onchanged={rowChanged}
+														/>
+													{/if}
 												{/snippet}
 											</DocumentRow>
 										</li>

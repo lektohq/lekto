@@ -56,6 +56,12 @@ function documentRoutes(id: string, current: () => Document): Parameters<typeof 
 		// The properties tab says so; the test looks at seen.
 		[`GET /api/v1/documents/${id}/files`]: () => notFound('document', id),
 		[`GET /api/v1/documents/${id}/archive`]: () => pdf(),
+		[`GET /api/v1/documents/${id}/resubmission`]: () => ({ resubmission: null, rules: [] }),
+		[`GET /api/v1/documents/${id}/retention`]: () => ({
+			retention: null,
+			done: true,
+			sources: []
+		}),
 		// Confirming answers 202 with the document as it is now.
 		[`POST /api/v1/documents/${id}/confirm`]: () => json(current(), 202),
 		[`PUT /api/v1/documents/${id}/seen`]: () => noContent(),

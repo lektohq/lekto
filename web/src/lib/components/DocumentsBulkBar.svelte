@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
+	import ResubmitDialog from '#lib/components/document/ResubmitDialog.svelte';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import Shapes from '@lucide/svelte/icons/shapes';
@@ -111,7 +112,16 @@
 	const held = $derived(count === 0 || tooMany);
 
 	let dialog = $state<
-		'tags' | 'contact' | 'type' | 'topic' | 'field' | 'move' | 'reprocess' | 'delete' | null
+		| 'tags'
+		| 'contact'
+		| 'type'
+		| 'topic'
+		| 'field'
+		| 'resubmit'
+		| 'move'
+		| 'reprocess'
+		| 'delete'
+		| null
 	>(null);
 	const open = (which: typeof dialog) => () => (dialog = which);
 	/** The `open` of the dialog `which`, to bind. */
@@ -180,9 +190,10 @@
 		}
 	}
 
-	async function confirmAll() {
+	/** An action without a dialog: confirm, hide, show again. */
+	async function at(kind: 'confirm' | 'hide' | 'unhide') {
 		try {
-			await start({ kind: 'confirm' });
+			await start({ kind });
 		} catch (error) {
 			reportError(error);
 		}
@@ -290,6 +301,11 @@
 			{#if lookup && lookup.fields.length > 0}
 				<DropdownMenu.Item onSelect={open('field')}>{m.bulk_set_field()}</DropdownMenu.Item>
 			{/if}
+			<DropdownMenu.Item onSelect={open('resubmit')}>
+				{m.document_resubmit_more()}
+			</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => at('hide')}>{m.document_hide()}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => at('unhide')}>{m.document_unhide()}</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={open('move')}>{m.bulk_move()}</DropdownMenu.Item>
 			{#if merge}
 				<DropdownMenu.Item
@@ -303,7 +319,7 @@
 					{/if}
 				</DropdownMenu.Item>
 			{/if}
-			<DropdownMenu.Item onSelect={confirmAll}>{m.bulk_confirm()}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={() => at('confirm')}>{m.bulk_confirm()}</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={startReprocess}>{m.bulk_reprocess()}</DropdownMenu.Item>
 			<DropdownMenu.Separator />
 			<DropdownMenu.Item variant="destructive" onSelect={trash}>
@@ -460,6 +476,14 @@
 		{types}
 		{documents}
 		{start}
+	/>
+
+	<ResubmitDialog
+		bind:open={() => shown('resubmit'), showing('resubmit')}
+		title={m.bulk_resubmit_title({ documents })}
+		submitLabel={m.document_resubmit()}
+		many={count}
+		action={(day, note) => start({ kind: 'resubmit', day, note })}
 	/>
 
 	<FormDialog

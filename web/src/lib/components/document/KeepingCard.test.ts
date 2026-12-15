@@ -1,0 +1,171 @@
+import { render, screen, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { components } from '#lib/api/schema.ts';
+import { formatDate } from '#lib/i18n.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { lookupOf } from '#lib/testing/master-data.ts';
+import { weekdayDate } from '#lib/resubmission.ts';
+import { fakeApi, noContent, recording, type Sent } from '#lib/testing/api.ts';
+import KeepingCard from './KeepingCard.svelte';
+
+type Document = components['schemas']['DocumentDetails'];
+
+const document = { id: 'doc-1', title: 'Strom', space_id: 'home' } as Document;
+const lookup = lookupOf({
+	documentTypes: [{ id: 'invoice', name: 'Rechnung' }],
+	tags: [{ id: 'tax', name: 'Steuer' }],
+	users: [{ id: 'erika', display_name: 'Erika' }]
+});
+
+const resubmission = {
+	resubmission: {
+		day: '2026-01-15',
+		note: 'Zahlung prüfen',
+		set_at: '2026-01-08T09:00:00Z',
+		set_by: 'erika',
+		rule_id: null
+	},
+	rules: []
+};
+
+const retention = {
+	retention: {
+		until: '2036-12-31',
+		kept_for_good: false,
+		origin: 'document_type',
+		source_id: 'invoice',
+		set_by: null,
+		set_at: null
+	},
+	done: true,
+	sources: [
+		{
+			origin: 'document_type',
+			source_id: 'invoice',
+			period: { base: 'document_date', shift: { count: 10, unit: 'years' }, end_of: 'year' },
+			until: '2036-12-31',
+			kept_for_good: false
+		},
+		{
+			origin: 'tag',
+			source_id: 'tax',
+			period: { base: 'document_date', shift: { count: 6, unit: 'years' }, end_of: 'year' },
+			until: '2032-12-31',
+			kept_for_good: false
+		}
+	]
+};
+
+let sent: Sent[] = [];
+
+function serve(routes: Parameters<typeof fakeApi>[0] = {}) {
+	sent = [];
+	vi.stubGlobal(
+		'fetch',
+		fakeApi(
+			recording(
+				{
+					'GET /api/v1/documents/doc-1/resubmission': () => resubmission,
+					'GET /api/v1/documents/doc-1/retention': () => retention,
+					'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+					'DELETE /api/v1/documents/doc-1/resubmission': () => noContent(),
+					'PUT /api/v1/documents/doc-1/retention': () => retention.retention,
+					'DELETE /api/v1/documents/doc-1/retention': () => noContent(),
+					...routes
+				},
+				sent
+			)
+		)
+	);
+}
+
+beforeEach(() => serve());
+
+describe('KeepingCard', () => {
+	it('shows its editors the resubmission, due, with its note, who set it, and that no rule reacts', async () => {
+		const onchanged = vi.fn();
+		render(KeepingCard, { document, lookup, editable: true, onchanged });
+		expect(await screen.findByText(weekdayDate('2026-01-15'))).toBeTruthy();
+		expect(screen.getByText(m.resubmission_due())).toBeTruthy();
+		expect(screen.getByText('Zahlung prüfen')).toBeTruthy();
+		expect(
+			screen.getByText(
+				m.resubmission_by({ name: 'Erika', date: formatDate('2026-01-08T09:00:00Z') })
+			)
+		).toBeTruthy();
+		expect(screen.getByText(m.resubmission_no_rule_short(), { exact: false })).toBeTruthy();
+		await userEvent.click(screen.getByRole('button', { name: m.keeping_remove() }));
+		await vi.waitFor(() => expect(onchanged).toHaveBeenCalled());
+		expect(
+			sent.some((call) => call.method === 'DELETE' && call.path.endsWith('/resubmission'))
+		).toBe(true);
+	});
+
+	it('shows a reader no resubmission and offers nothing to change', async () => {
+		render(KeepingCard, { document, lookup, editable: false, onchanged: vi.fn() });
+		expect(await screen.findByText(m.retention_sources())).toBeTruthy();
+		expect(screen.queryByText(m.rule_field_resubmission())).toBeNull();
+		expect(screen.queryByRole('button')).toBeNull();
+		expect(sent.some((call) => call.path.endsWith('/resubmission'))).toBe(false);
+	});
+
+	it('names where the retention date comes from and every period, the one that holds marked', async () => {
+		render(KeepingCard, { document, lookup, editable: false, onchanged: vi.fn() });
+		const sources = await screen.findByText(m.retention_sources());
+		const list = within(sources.parentElement as HTMLElement);
+		expect(
+			screen.getByText(m.retention_from({ source: m.retention_source_type({ name: 'Rechnung' }) }))
+		).toBeTruthy();
+		expect(list.getByText(m.retention_source_tag({ name: 'Steuer' }))).toBeTruthy();
+		expect(list.getAllByText(m.retention_holds())).toHaveLength(1);
+		expect(list.getByText(formatDate('2032-12-31'))).toBeTruthy();
+	});
+
+	it('keeps a document for good by hand', async () => {
+		const onchanged = vi.fn();
+		render(KeepingCard, { document, lookup, editable: true, onchanged });
+		await screen.findByText(m.retention_sources());
+		const changes = screen.getAllByRole('button', { name: m.keeping_change() });
+		await userEvent.click(changes[changes.length - 1]);
+		await userEvent.click(screen.getByRole('button', { name: m.retention_for_good_label() }));
+		await userEvent.click(screen.getByRole('button', { name: m.keeping_apply() }));
+		await vi.waitFor(() =>
+			expect(sent.find((call) => call.method === 'PUT')?.body).toEqual({ never: true })
+		);
+		await vi.waitFor(() => expect(onchanged).toHaveBeenCalled());
+		expect(screen.queryByRole('button', { name: m.retention_reset() })).toBeNull();
+	});
+
+	it('resets a date set by hand', async () => {
+		const onchanged = vi.fn();
+		serve({
+			'GET /api/v1/documents/doc-1/retention': () => ({
+				...retention,
+				retention: {
+					...retention.retention,
+					origin: 'manual',
+					source_id: null,
+					set_by: 'erika',
+					set_at: '2026-01-08T09:00:00Z'
+				}
+			})
+		});
+		render(KeepingCard, { document, lookup, editable: true, onchanged });
+		await userEvent.click(await screen.findByRole('button', { name: m.retention_reset() }));
+		await vi.waitFor(() =>
+			expect(
+				sent.some((call) => call.method === 'DELETE' && call.path.endsWith('/retention'))
+			).toBe(true)
+		);
+	});
+
+	it('says that the date waits until the document is done', async () => {
+		serve({
+			'GET /api/v1/documents/doc-1/retention': () => ({ retention: null, done: false, sources: [] })
+		});
+		render(KeepingCard, { document, lookup, editable: false, onchanged: vi.fn() });
+		expect(await screen.findByText(m.retention_pending())).toBeTruthy();
+		expect(screen.getByText(m.retention_pending_hint())).toBeTruthy();
+	});
+});

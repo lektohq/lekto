@@ -195,29 +195,31 @@ the building blocks.
 
 ### Documents list, filters and lenses
 
-| Component              | For                                                                   | DESIGN.md                                |
-| ---------------------- | --------------------------------------------------------------------- | ---------------------------------------- |
-| `DocumentCard`         | One document as a card of the grid                                    | [Document card](DESIGN.md#document-card) |
-| `DocumentRow`          | One document as a row (the documents list, the inbox)                 | [Document card](DESIGN.md#document-card) |
-| `CardFields`           | The fields a lens shows on a card                                     | [Document card](DESIGN.md#document-card) |
-| `documents/GroupTitle` | The title of a group of documents, with count and sum (list, inbox)   | [Sums](DESIGN.md#sums)                   |
-| `documents/StreamView` | The documents in lanes by series                                      | [Lists](DESIGN.md#lists)                 |
-| `DocumentsBulkBar`     | The selection bar of the documents list                               | [Lists](DESIGN.md#lists)                 |
-| `BulkFieldDialog`      | "Feld setzen" on many documents                                       | [Lists](DESIGN.md#lists)                 |
-| `ReprocessFields`      | The fields of "Neu verarbeiten", for one document and for many        | [Lists](DESIGN.md#lists)                 |
-| `FilterPanel`          | The filters beside the list, or in a sheet on a phone                 | [Filter bar](DESIGN.md#filter-bar)       |
-| `FilterSearch`         | One search over every value the filters know                          | [Filter bar](DESIGN.md#filter-bar)       |
-| `FilterDialog`         | Every value of one kind of the filters                                | [Filter bar](DESIGN.md#filter-bar)       |
-| `FilterValues`         | The values of a kind in that dialog, with counts                      | [Filter bar](DESIGN.md#filter-bar)       |
-| `FilterConditions`     | The conditions of the filters in their dialog, as the rules have them | [Filter bar](DESIGN.md#filter-bar)       |
-| `FacetChips`           | Values of the filters as chips                                        | [Filter bar](DESIGN.md#filter-bar)       |
-| `ChosenFilterChip`     | A chosen value of the filters as the chip that lets it go             | [Filter bar](DESIGN.md#filter-bar)       |
-| `ActiveFilters`        | What narrows the list, as chips, and a reset                          | [Filter bar](DESIGN.md#filter-bar)       |
-| `PeriodFacet`          | The period of the document date: quick picks and a period             | [Filter bar](DESIGN.md#filter-bar)       |
-| `Lenses`               | The user's lenses as links with their counts, and the trash           | [Lenses](DESIGN.md#lenses)               |
-| `LensEditor`           | Add or change a lens                                                  | [Lenses](DESIGN.md#lenses)               |
-| `LensOrder`            | Put the lenses in order                                               | [Lenses](DESIGN.md#lenses)               |
-| `LensChanges`          | Keep the page's other filters in the lens, make a new one, or go back | [Lenses](DESIGN.md#lenses)               |
+| Component              | For                                                                   | DESIGN.md                                                          |
+| ---------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `DocumentCard`         | One document as a card of the grid                                    | [Document card](DESIGN.md#document-card)                           |
+| `DocumentRow`          | One document as a row (the documents list, the inbox)                 | [Document card](DESIGN.md#document-card)                           |
+| `DocumentStateMarks`   | Its resubmission, expired, hidden as badges of a row or a card        | [Resubmission and retention](DESIGN.md#resubmission-and-retention) |
+| `DocumentRowMenu`      | "…" at a row of the documents list: open, resubmit, hide, trash       | [Resubmission and retention](DESIGN.md#resubmission-and-retention) |
+| `CardFields`           | The fields a lens shows on a card                                     | [Document card](DESIGN.md#document-card)                           |
+| `documents/GroupTitle` | The title of a group of documents, with count and sum (list, inbox)   | [Sums](DESIGN.md#sums)                                             |
+| `documents/StreamView` | The documents in lanes by series                                      | [Lists](DESIGN.md#lists)                                           |
+| `DocumentsBulkBar`     | The selection bar of the documents list                               | [Lists](DESIGN.md#lists)                                           |
+| `BulkFieldDialog`      | "Feld setzen" on many documents                                       | [Lists](DESIGN.md#lists)                                           |
+| `ReprocessFields`      | The fields of "Neu verarbeiten", for one document and for many        | [Lists](DESIGN.md#lists)                                           |
+| `FilterPanel`          | The filters beside the list, or in a sheet on a phone                 | [Filter bar](DESIGN.md#filter-bar)                                 |
+| `FilterSearch`         | One search over every value the filters know                          | [Filter bar](DESIGN.md#filter-bar)                                 |
+| `FilterDialog`         | Every value of one kind of the filters                                | [Filter bar](DESIGN.md#filter-bar)                                 |
+| `FilterValues`         | The values of a kind in that dialog, with counts                      | [Filter bar](DESIGN.md#filter-bar)                                 |
+| `FilterConditions`     | The conditions of the filters in their dialog, as the rules have them | [Filter bar](DESIGN.md#filter-bar)                                 |
+| `FacetChips`           | Values of the filters as chips                                        | [Filter bar](DESIGN.md#filter-bar)                                 |
+| `ChosenFilterChip`     | A chosen value of the filters as the chip that lets it go             | [Filter bar](DESIGN.md#filter-bar)                                 |
+| `ActiveFilters`        | What narrows the list, as chips, and a reset                          | [Filter bar](DESIGN.md#filter-bar)                                 |
+| `PeriodFacet`          | The period of the document date: quick picks and a period             | [Filter bar](DESIGN.md#filter-bar)                                 |
+| `Lenses`               | The user's lenses as links with their counts, and the trash           | [Lenses](DESIGN.md#lenses)                                         |
+| `LensEditor`           | Add or change a lens                                                  | [Lenses](DESIGN.md#lenses)                                         |
+| `LensOrder`            | Put the lenses in order                                               | [Lenses](DESIGN.md#lenses)                                         |
+| `LensChanges`          | Keep the page's other filters in the lens, make a new one, or go back | [Lenses](DESIGN.md#lenses)                                         |
 
 ### Inbox and overview
 
@@ -268,6 +270,9 @@ the building blocks.
 | `document/SeriesBar`          | The document before and after it in its series, or the next due      | [Stepper](DESIGN.md#stepper)                                                       |
 | `document/OriginCard`         | Where the document came from (mail, rule, sender)                    | [Lists](DESIGN.md#lists)                                                           |
 | `document/TrashBanner`        | A document in the trash: why, until when; restore, delete for good   | [Trash](DESIGN.md#trash)                                                           |
+| `document/HiddenBanner`       | A hidden document: since when, by whom; show it again                | [Resubmission and retention](DESIGN.md#resubmission-and-retention)                 |
+| `document/KeepingCard`        | Its resubmission and retention date, with where they come from       | [Resubmission and retention](DESIGN.md#resubmission-and-retention)                 |
+| `document/ResubmitDialog`     | "Wiedervorlegen" and "Später": the day and a note                    | [Resubmission and retention](DESIGN.md#resubmission-and-retention)                 |
 | `document/TrashTwin`          | Its file lies in the trash: take it in, restore the old one, discard | [Trash](DESIGN.md#trash)                                                           |
 | `document/DocumentText`       | What was read, as set, in a fixed-pitch font                         | [Typography](DESIGN.md#typography)                                                 |
 | `document/DocumentFiles`      | The document's files as a passport                                   | [Lists](DESIGN.md#lists)                                                           |

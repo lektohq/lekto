@@ -20,6 +20,7 @@
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import DocumentFacts from '#lib/components/document/DocumentFacts.svelte';
 	import DocumentFiles from '#lib/components/document/DocumentFiles.svelte';
+	import KeepingCard from '#lib/components/document/KeepingCard.svelte';
 	import DocumentForm from '#lib/components/document/DocumentForm.svelte';
 	import DocumentHeader from '#lib/components/document/DocumentHeader.svelte';
 	import DocumentProcessing from '#lib/components/document/DocumentProcessing.svelte';
@@ -782,6 +783,7 @@
 				</div>
 			</div>
 		{:else if tab === 'properties'}
+			<KeepingCard {document} {lookup} {editable} onchanged={load} />
 			<DocumentFiles
 				documentId={id}
 				document={document ?? undefined}
