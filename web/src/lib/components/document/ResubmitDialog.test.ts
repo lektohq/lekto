@@ -17,6 +17,12 @@ beforeEach(() => {
 	);
 });
 
+/** What the field's description says. */
+function said(input: HTMLElement): string {
+	const id = input.getAttribute('aria-describedby') ?? '';
+	return document.getElementById(id)?.textContent?.trim() ?? '';
+}
+
 function open(props: Partial<Parameters<typeof ResubmitDialog>[1]> = {}) {
 	const action = vi.fn(async () => {});
 	render(ResubmitDialog, {
@@ -55,10 +61,24 @@ describe('ResubmitDialog', () => {
 		expect((submit as HTMLButtonElement).disabled).toBe(true);
 		expect(input.getAttribute('min')).toBe(serverDay.today());
 		expect(input.getAttribute('aria-describedby')).toBeTruthy();
+		expect(said(input)).toBe(m.reason_resubmission_in_past({ day: weekdayDate(yesterday) }));
 		await fireEvent.input(input, { target: { value: '2999-12-31' } });
 		expect((submit as HTMLButtonElement).disabled).toBe(false);
 		await userEvent.click(submit);
 		await vi.waitFor(() => expect(action).toHaveBeenCalledWith('2999-12-31', ''));
+	});
+
+	it('calls no day cleared one before today, and holds the button', async () => {
+		open();
+		await userEvent.click(screen.getByRole('button', { name: m.resubmit_date() }));
+		const input = screen.getByLabelText(m.resubmit_day());
+		await fireEvent.input(input, { target: { value: '' } });
+		expect(input.getAttribute('aria-invalid')).toBe('true');
+		expect(screen.getByRole('button', { name: m.document_resubmit() })).toHaveProperty(
+			'disabled',
+			true
+		);
+		expect(said(input)).toBe('');
 	});
 
 	it('counts from the server’s day, not from the browser’s', async () => {

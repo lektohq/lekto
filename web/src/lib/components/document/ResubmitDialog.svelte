@@ -83,7 +83,8 @@
 	});
 
 	const day = $derived(preset === 'date' ? own : presetDay(preset, today));
-	const valid = $derived(isIsoDay(day) && day >= today);
+	const past = $derived(isIsoDay(day) && day < today);
+	const valid = $derived(isIsoDay(day) && !past);
 	const options = PRESETS.map((value) => ({ value, label: PRESET_LABELS[value]() }));
 </script>
 
@@ -114,15 +115,15 @@
 			/>
 		{/if}
 		<p id="{uid}-day" class="text-sm text-muted-foreground" aria-live="polite">
-			{#if !valid}
-				{m.reason_resubmission_in_past({ day: isIsoDay(day) ? weekdayDate(day) : day })}
-			{:else if schedule}
+			{#if past}
+				{m.reason_resubmission_in_past({ day: weekdayDate(day) })}
+			{:else if valid && schedule}
 				{m.resubmit_on_run({
 					day: weekdayDate(day),
 					time: schedule.time,
 					zone: schedule.time_zone
 				})}
-			{:else}
+			{:else if valid}
 				{weekdayDate(day)}
 			{/if}
 		</p>
