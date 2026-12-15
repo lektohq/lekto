@@ -8,6 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { weekdayDate } from '#lib/resubmission.ts';
 import { fakeApi, noContent, recording, type Sent } from '#lib/testing/api.ts';
+import { settled } from '#lib/testing/time.ts';
 import KeepingCard from './KeepingCard.svelte';
 
 type Document = components['schemas']['DocumentDetails'];
@@ -199,6 +200,41 @@ describe('KeepingCard', () => {
 				sent.some((call) => call.method === 'DELETE' && call.path.endsWith('/retention'))
 			).toBe(true)
 		);
+	});
+
+	it('keeps what it shows while the view reads the document anew', async () => {
+		const given = { document, lookup, editable: true, onchanged: vi.fn() };
+		const { rerender } = render(KeepingCard, given);
+		expect(await screen.findByText(weekdayDate('2026-01-15'))).toBeTruthy();
+		// The same state, a new object.
+		await rerender({ ...given, document: { ...document } });
+		expect(screen.getByText(weekdayDate('2026-01-15'))).toBeTruthy();
+		expect(screen.getByText(formatDate('2036-12-31'), { selector: '.font-medium' })).toBeTruthy();
+		await settled();
+		expect(screen.getByText(weekdayDate('2026-01-15'))).toBeTruthy();
+	});
+
+	it('drops the late answer of an earlier read', async () => {
+		let release = () => {};
+		let asked = 0;
+		serve({
+			'GET /api/v1/documents/doc-1/retention': () => {
+				asked += 1;
+				if (asked > 1) return retention;
+				return new Promise((resolve) => {
+					release = () =>
+						resolve({ ...retention, retention: { ...retention.retention, until: '2030-12-31' } });
+				});
+			}
+		});
+		const given = { document, lookup, editable: false, onchanged: vi.fn() };
+		const { rerender } = render(KeepingCard, given);
+		await vi.waitFor(() => expect(asked).toBe(1));
+		await rerender({ ...given, document: { ...document } });
+		expect(await screen.findByText(m.retention_sources())).toBeTruthy();
+		release();
+		await settled();
+		expect(screen.queryByText(formatDate('2030-12-31'))).toBeNull();
 	});
 
 	it('says that the date waits until the document is done', async () => {

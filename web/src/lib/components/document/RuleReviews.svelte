@@ -9,6 +9,7 @@
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { formatDate, formatMoment } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
 	import { isDue, weekdayDate, type Resubmission } from '#lib/resubmission.ts';
@@ -51,18 +52,23 @@
 	} = $props();
 
 	const due = $derived(editable && isDue(resubmission, serverDay.today()));
-	// The rules on the resubmission, to tell their reviews; asked while one is due.
+	// The rules on the resubmission, to tell their reviews: asked per document while one is due,
+	// not each time the view reads it anew; the answer for a document since left is dropped.
 	let resubmissionRules = $state<ReadonlySet<string>>(new Set());
+	const asking = $derived(due ? documentId : null);
+	const begin = latest();
 	$effect(() => {
-		if (!due) {
-			resubmissionRules = new Set();
-			return;
-		}
-		unwrap(
-			api.GET('/api/v1/documents/{id}/resubmission', { params: { path: { id: documentId } } })
-		).then(
-			(found) => (resubmissionRules = new Set(found.rules.map((rule) => rule.id))),
-			() => (resubmissionRules = new Set())
+		const id = asking;
+		const current = begin();
+		resubmissionRules = new Set();
+		if (!id) return;
+		unwrap(api.GET('/api/v1/documents/{id}/resubmission', { params: { path: { id } } })).then(
+			(found) => {
+				if (current()) resubmissionRules = new Set(found.rules.map((rule) => rule.id));
+			},
+			() => {
+				if (current()) resubmissionRules = new Set();
+			}
 		);
 	});
 	let later = $state(false);

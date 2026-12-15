@@ -6,7 +6,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import { fakeApi, noContent, recording, type Sent } from '#lib/testing/api.ts';
-import { fakeTime } from '#lib/testing/time.ts';
+import { fakeTime, settled } from '#lib/testing/time.ts';
 import RuleReviews from './RuleReviews.svelte';
 
 const since = '2026-01-15T05:00:00Z';
@@ -127,6 +127,69 @@ describe('RuleReviews', () => {
 			onconfirm: vi.fn()
 		});
 		expect(screen.getByRole('button', { name: m.resubmission_later() })).toBeTruthy();
+	});
+
+	it('asks for the rules on the resubmission once while the view reads the document anew', async () => {
+		const given = {
+			documentId: 'doc-1',
+			reviews,
+			confirmable: true,
+			resubmission: due,
+			editable: true,
+			onconfirm: vi.fn()
+		};
+		const { rerender } = render(RuleReviews, given);
+		const meta = m.review_resubmission_meta({
+			day: formatDate(due.set_at),
+			rule: 'Wiedervorlage',
+			version: '1',
+			since: formatMoment(since)
+		});
+		expect(await screen.findByText(meta)).toBeTruthy();
+		// The same state, new objects.
+		await rerender({
+			...given,
+			reviews: reviews.map((one) => ({ ...one })),
+			resubmission: { ...due }
+		});
+		expect(screen.getByText(meta)).toBeTruthy();
+		await settled();
+		expect(
+			sent.filter((call) => call.path === '/api/v1/documents/doc-1/resubmission')
+		).toHaveLength(1);
+	});
+
+	it('drops the late answer for a document left since', async () => {
+		let release = () => {};
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents/doc-1/resubmission': () =>
+					new Promise((resolve) => {
+						release = () =>
+							resolve({ resubmission: due, rules: [{ id: 'resubmit', name: 'Wiedervorlage' }] });
+					}),
+				'GET /api/v1/documents/doc-2/resubmission': () => ({ resubmission: due, rules: [] })
+			})
+		);
+		const given = {
+			documentId: 'doc-1',
+			reviews,
+			confirmable: true,
+			resubmission: due,
+			editable: true,
+			onconfirm: vi.fn()
+		};
+		const { rerender } = render(RuleReviews, given);
+		await rerender({ ...given, documentId: 'doc-2' });
+		await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
+		release();
+		await settled();
+		expect(
+			screen.getByText(
+				m.review_rule_meta({ rule: 'Wiedervorlage', version: '1', since: formatMoment(since) })
+			)
+		).toBeTruthy();
 	});
 
 	it('holds "Später" while the form holds changes', async () => {

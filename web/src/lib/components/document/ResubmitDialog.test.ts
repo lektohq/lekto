@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { isoDayUtc, utcDay } from '#lib/dates.ts';
 import { quoted } from '#lib/i18n.ts';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { presetDay, weekdayDate } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
+import { settled } from '#lib/testing/time.ts';
 import ResubmitDialog from './ResubmitDialog.svelte';
 
 beforeEach(() => {
@@ -76,6 +77,37 @@ describe('ResubmitDialog', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.resubmit_tomorrow() }));
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
 		await vi.waitFor(() => expect(action).toHaveBeenCalledWith('2026-12-16', ''));
+	});
+
+	it('keeps the day chosen and asks for the run once while its caller reads anew', async () => {
+		const sent: Sent[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi(
+				recording(
+					{ 'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }) },
+					sent
+				)
+			)
+		);
+		const given = {
+			open: true,
+			title: m.document_resubmit(),
+			submitLabel: m.document_resubmit(),
+			note: 'Zahlung prüfen',
+			rules: [{ id: 'r', name: 'Wiedervorlage' }],
+			action: vi.fn(async () => {})
+		};
+		const { rerender } = render(ResubmitDialog, given);
+		await userEvent.click(screen.getByRole('button', { name: m.resubmit_date() }));
+		await fireEvent.input(screen.getByLabelText(m.resubmit_day()), {
+			target: { value: '2999-12-31' }
+		});
+		// The same state, new objects.
+		await rerender({ ...given, rules: [{ id: 'r', name: 'Wiedervorlage' }] });
+		expect(screen.getByLabelText(m.resubmit_day())).toHaveProperty('value', '2999-12-31');
+		await settled();
+		expect(sent.filter((call) => call.path === '/api/v1/rules/dates')).toHaveLength(1);
 	});
 
 	it('says that nothing happens on the day without a rule, with the way to one', async () => {

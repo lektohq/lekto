@@ -18,6 +18,7 @@
 	import { isIsoDay } from '#lib/dates.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { quoted } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { describeDate } from '#lib/rules/describe.ts';
@@ -73,7 +74,9 @@
 	let busy = $state(false);
 	const today = $derived(serverDay.today());
 
+	const begin = latest();
 	async function load() {
+		const current = begin();
 		if (states) {
 			problem = null;
 			resubmission = states.resubmission;
@@ -89,14 +92,16 @@
 					: Promise.resolve(null),
 				unwrap(api.GET('/api/v1/documents/{id}/retention', path))
 			]);
+			if (!current()) return;
 			resubmission = states;
 			retention = kept;
 		} catch (error) {
-			problem = describeError(error);
+			if (current()) problem = describeError(error);
 		}
 	}
 
-	// Read anew whenever the view reads the document.
+	// Read anew whenever the view reads the document, showing what it has meanwhile; the answer
+	// of an earlier read that comes late is dropped.
 	$effect(() => {
 		void document;
 		untrack(() => void load());
