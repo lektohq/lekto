@@ -3935,6 +3935,7 @@
 	"trash_banner_merged_unseen": "Restored, it takes its versions back; the other document stays as it is.",
 	"trash_banner_split": "Restored, it stands beside its parts; they stay as they are.",
 	"trash_related": "in the trash",
+	"hidden_related": "hidden",
 	"trash_held_title": "This file lies in the trash:",
 	"trash_held_by": "{title}, deleted on {date} by {name}.",
 	"trash_held_anonymous": "{title}, deleted on {date}.",

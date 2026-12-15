@@ -3935,6 +3935,7 @@
 	"trash_banner_merged_unseen": "Wiederhergestellt bekommt es seine Versionen zurück; das andere Dokument bleibt, wie es ist.",
 	"trash_banner_split": "Wiederhergestellt steht es neben seinen Teilen; die bleiben, wie sie sind.",
 	"trash_related": "im Papierkorb",
+	"hidden_related": "ausgeblendet",
 	"trash_held_title": "Diese Datei liegt im Papierkorb:",
 	"trash_held_by": "{title}, gelöscht am {date} von {name}.",
 	"trash_held_anonymous": "{title}, gelöscht am {date}.",
