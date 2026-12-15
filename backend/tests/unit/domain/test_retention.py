@@ -154,6 +154,13 @@ def test_a_group_or_tag_without_a_period_takes_the_one_above_it() -> None:
     tree = TagTree.of([papers, car, group, below])
     assert held_by(tree, car.id) == papers
     assert held_by(tree, papers.id) == papers
+    # Of two above with a period, the nearest.
+    archive = tag("Archiv")
+    archive.set_retention(years(30))
+    files = tag("Akten", parent=archive)
+    files.set_retention(years(5))
+    loose = tag("Lose", parent=files)
+    assert held_by(TagTree.of([archive, files, loose]), loose.id) == files
     found = sources(receipt, {car.id}, tree)
     assert {(source.origin, source.id) for source in found} == {
         (RetentionOrigin.DOCUMENT_TYPE_GROUP, group.id),

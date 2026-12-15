@@ -156,7 +156,7 @@ def held_by(tree: TagTree, id: TagId) -> Tag | None:
     has one (or `id` does not exist)."""
     if id not in tree:
         return None
-    for tag in [tree.get(id), *reversed(tree.ancestors(id))]:
+    for tag in [tree.get(id), *tree.ancestors(id)]:  # its parent first
         if tag.retention is not None:
             return tag
     return None
