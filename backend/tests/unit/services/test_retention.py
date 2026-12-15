@@ -4,25 +4,37 @@ changes; a date by hand stays."""
 
 from dataclasses import dataclass
 from datetime import date
+from typing import Any
 
 import pytest
 
+from lekto.adapters.outbound.memory.unit_of_work import MemoryDocumentRepository
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
-from lekto.core.domain.dates import End, Shift, Unit
+from lekto.core.domain.dates import UTC_ZONE, End, Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
 from lekto.core.domain.events import DocumentUpdated, LaneChanged
-from lekto.core.domain.fields import FieldDefinition, FieldType
-from lekto.core.domain.ids import DocumentTypeId, TagId
+from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue
+from lekto.core.domain.hiding import Hidden
+from lekto.core.domain.ids import DocumentTypeId, FieldId, TagId
 from lekto.core.domain.master_data import DocumentType, Tag, TagScope
-from lekto.core.domain.pipeline import Lane
+from lekto.core.domain.pipeline import Lane, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.retention_periods import RetentionPeriod
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.tag_tree import TagTree
+from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.domain.users import Role, User
+from lekto.core.ports.repository import DocumentFilter
 from lekto.core.services import retention
-from lekto.core.services.retention import COMPUTE_JOB, SOURCE_JOB, Outlook, queue_source
+from lekto.core.services.retention import (
+    COMPUTE_JOB,
+    SOURCE_JOB,
+    Outlook,
+    Retainer,
+    queue_source,
+)
 from tests import builders
 from tests.unit.services.support import World
 
@@ -73,13 +85,17 @@ class Setup:
         kind: DocumentTypeId | None = None,
         tags: frozenset[TagId] = frozenset(),
         lane: Lane = Lane.GREEN,
+        *,
+        day: date | None = DAY,
+        fields: dict[FieldId, FieldValue] | None = None,
     ) -> Document:
-        """A processed document of `kind` with `tags` dated `DAY`, stored as it is."""
+        """A processed document of `kind` with `tags` dated `day`, stored as it is."""
         document = builders.processed(self.owner, builders.personal_space(self.owner))
         document.space_id = (await self.world.personal_space(self.owner)).id
         document.document_type_id = kind
         document.tag_ids = set(tags)
-        document.document_date = DAY
+        document.document_date = day
+        document.fields = dict(fields or {})
         document.lane = lane
         async with self.world.uow() as uow:
             await uow.documents.add(document)
@@ -270,6 +286,129 @@ async def test_the_outlook_counts_the_documents_a_period_leaves_expired(setup: S
     assert await service.outlook(admin, at_once, tag=tax.id) == Outlook(0, 0)
     with pytest.raises(PermissionDeniedError):
         await service.outlook(Actor(setup.owner.id), at_once, document_type=invoice.id)
+
+
+async def outlook_of_the_documents(
+    setup: Setup,
+    period: RetentionPeriod | None,
+    *,
+    document_type: DocumentTypeId | None = None,
+    tag: TagId | None = None,
+) -> Outlook:
+    """The outlook as the documents themselves, loaded whole, give it: those the period holds
+    for, and of those done without a date by hand, those its date leaves expired today."""
+    async with setup.world.uow() as uow:
+        retainer = (await Retainer.load(uow, UTC_ZONE)).with_period(
+            period, document_type=document_type, tag=tag
+        )
+        if tag is None:
+            filter = DocumentFilter(document_types=frozenset({_given(document_type)}))
+        else:
+            tree = TagTree.of(await uow.tags.list_all())
+            below = (tree.with_descendants([tag]),)
+            if tree.get(tag).scope is TagScope.DOCUMENT_TYPE:
+                filter = DocumentFilter(document_type_groups=below)
+            else:
+                filter = DocumentFilter(tags=below)
+        documents = await uow.documents.query(filter, limit=1000)
+    today = setup.world.clock.now().date()
+    expired = 0
+    for document in documents:
+        own = document.retention
+        if not document.done or (own is not None and own.manual):
+            continue
+        kept = retainer.retention(document)
+        expired += kept is not None and kept.expired(today)
+    return Outlook(len(documents), expired)
+
+
+def _given[T](value: T | None) -> T:
+    assert value is not None
+    return value
+
+
+async def test_the_outlook_reads_only_what_it_computes_and_counts_as_the_documents_do(
+    setup: Setup, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The outlook reads the documents' values its computation needs (`retention_bases`), a
+    page at a time, never a whole document; for every period and source it counts what the
+    documents themselves give."""
+    admin = Actor(setup.admin.id)
+    master = setup.world.master_data
+    ends = await master.create_field(admin, "Vertragsende", FieldType.DATE)
+    group = await setup.tag("Belege", years(2), TagScope.DOCUMENT_TYPE)
+    invoice = await master.create_document_type(admin, "Rechnung", group_ids=[group.id])
+    tax = await setup.tag("Steuer", years(1))
+    wages = await master.create_tag(admin, "Lohnsteuer", parent_id=tax.id)
+    old = date(2015, 3, 15)
+    await setup.document(invoice.id, day=old)
+    await setup.document(invoice.id, frozenset({tax.id}), fields={ends.id: date(2026, 1, 31)})
+    await setup.document(invoice.id, frozenset({wages.id}), day=None, fields={ends.id: DAY})
+    await setup.document(invoice.id, fields={ends.id: date(2030, 1, 1)})
+    await setup.document(invoice.id, lane=Lane.YELLOW, day=old)
+    processing = await setup.document(invoice.id, frozenset({wages.id}), day=old)
+    by_hand = await setup.document(invoice.id, frozenset({tax.id}), day=old)
+    trashed = await setup.document(invoice.id, frozenset({tax.id}), day=old)
+    hidden = await setup.document(invoice.id, frozenset({wages.id}), day=old)
+    await setup.document(tags=frozenset({wages.id}), day=date(2024, 5, 1))
+    async with setup.world.uow() as uow:
+        for document in (processing, by_hand, trashed, hidden):
+            stored = await uow.documents.get(document.id)
+            if document is processing:
+                stored.processing.status = ProcessingStatus.PROCESSING
+            elif document is by_hand:
+                stored.set_retention(
+                    Retention(
+                        until=date(2020, 1, 1),
+                        origin=RetentionOrigin.MANUAL,
+                        by=setup.owner.id,
+                        at=builders.NOW,
+                    ),
+                    builders.NOW,
+                )
+            elif document is trashed:
+                stored.put_in_trash(
+                    Trash(at=builders.NOW, by=setup.owner.id, reason=TrashReason.DELETED)
+                )
+            else:
+                stored.hide(Hidden(at=builders.NOW, by=setup.owner.id))
+            await uow.documents.update(stored)
+        await uow.commit()
+    at_once = RetentionPeriod(DateTrigger(base=DateBase.DOCUMENT_DATE))
+    periods = [
+        None,
+        RetentionPeriod.never(),
+        years(0),
+        years(10),
+        at_once,
+        RetentionPeriod(DateTrigger(base=DateBase.ADDED)),
+        RetentionPeriod(DateTrigger(base=DateBase.FIELD, field_id=ends.id)),
+    ]
+    sources: list[dict[str, Any]] = [
+        {"document_type": invoice.id},
+        {"tag": tax.id},
+        {"tag": wages.id},
+        {"tag": group.id},
+    ]
+    expected = [
+        await outlook_of_the_documents(setup, period, **source)
+        for source in sources
+        for period in periods
+    ]
+    # The trash aside, the hidden too; of them only the done ones without a date by hand
+    # expire: by the group's two years the two of 2015.
+    assert expected[periods.index(at_once)] == Outlook(8, 2)
+
+    def whole(*args: object, **kwargs: object) -> None:
+        raise AssertionError("the outlook loads no whole document")
+
+    for name in ("find", "find_many", "query", "query_visible", "list_all"):
+        monkeypatch.setattr(MemoryDocumentRepository, name, whole)
+    monkeypatch.setattr(retention, "PAGE", 2)
+    service = setup.world.retention
+    assert [
+        await service.outlook(admin, period, **source) for source in sources for period in periods
+    ] == expected
 
 
 async def test_a_tag_nested_under_a_period_takes_it(setup: Setup) -> None:

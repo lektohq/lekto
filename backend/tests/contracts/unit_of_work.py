@@ -79,7 +79,7 @@ from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.releases import Release, UpdateCheck
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
-from lekto.core.domain.retention_periods import RetentionPeriod
+from lekto.core.domain.retention_periods import RetentionBasis, RetentionPeriod
 from lekto.core.domain.rules import (
     AddTags,
     Condition,
@@ -2094,6 +2094,96 @@ class UnitOfWorkContract:
         assert await found(dated(resubmission, Operator.MISSING, spaces=frozenset())) == everyone
         async with uow_factory() as uow:
             assert await uow.documents.count(DocumentFilter(hidden=False), None) == 4
+
+    async def test_the_retention_bases_of_documents(self, uow_factory: UnitOfWorkFactory) -> None:
+        """What the retention dates are computed from, read without the documents: type, tags,
+        document date, the values of the fields asked for alone, when it came in; whether it is
+        done (green and out of processing) and whether a person set its date; by id, in pages,
+        none in the trash."""
+        owner, home = await owner_with_space(uow_factory)
+        kind, other = (DocumentType.create(name=name, now=NOW) for name in ("Rechnung", "Brief"))
+        tax, receipts = (Tag.create(name=name, now=NOW) for name in ("Steuer", "Belege"))
+        due = FieldDefinition.create(name="Due", data_type=FieldType.DATE, now=NOW)
+        term = FieldDefinition.create(name="Term", data_type=FieldType.PERIOD, now=NOW)
+        note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+        done, yellow, processing, by_hand, trashed, elsewhere = (
+            builders.processed(owner, home) for _ in range(6)
+        )
+        for document in (done, yellow, processing, by_hand, trashed):
+            document.document_type_id = kind.id
+        elsewhere.document_type_id = other.id
+        done.tag_ids = {tax.id, receipts.id}
+        done.document_date = date(2026, 3, 1)
+        done.fields = {
+            due.id: date(2027, 1, 31),
+            term.id: Period(date(2026, 1, 1), date(2026, 12, 31)),
+            note.id: "Kündigung",
+        }
+        done.keep(
+            Retention(until=date(2036, 12, 31), origin=RetentionOrigin.TAG, source_id=tax.id), NOW
+        )
+        yellow.lane = Lane.YELLOW
+        processing.processing.status = ProcessingStatus.PROCESSING
+        by_hand.set_retention(
+            Retention(until=date(2030, 6, 30), origin=RetentionOrigin.MANUAL, by=owner.id, at=NOW),
+            NOW,
+        )
+        trashed.put_in_trash(Trash(at=NOW, by=owner.id, reason=TrashReason.DELETED))
+        async with uow_factory() as uow:
+            for item in (kind, other):
+                await uow.document_types.add(item)
+            for tag in (tax, receipts):
+                await uow.tags.add(tag)
+            for definition in (due, term, note):
+                await uow.fields.add(definition)
+            for document in (done, yellow, processing, by_hand, trashed, elsewhere):
+                await uow.documents.add(document)
+            await uow.commit()
+
+        def basis(
+            document: Document, *, fields: dict[FieldId, Any], is_done: bool, manual: bool
+        ) -> RetentionBasis:
+            return RetentionBasis(
+                id=document.id,
+                document_type_id=document.document_type_id,
+                tag_ids=frozenset(document.tag_ids),
+                document_date=document.document_date,
+                fields=fields,
+                created_at=document.created_at,
+                done=is_done,
+                by_hand=manual,
+            )
+
+        dates = {due.id: date(2027, 1, 31), term.id: Period(date(2026, 1, 1), date(2026, 12, 31))}
+        expected = sorted(
+            [
+                basis(done, fields=dates, is_done=True, manual=False),
+                basis(yellow, fields={}, is_done=False, manual=False),
+                basis(processing, fields={}, is_done=False, manual=False),
+                basis(by_hand, fields={}, is_done=True, manual=True),
+            ],
+            key=lambda item: item.id,
+        )
+        of_kind = DocumentFilter(document_types=frozenset({kind.id}))
+        async with uow_factory() as uow:
+            bases = uow.documents.retention_bases
+            assert await bases(of_kind, [due.id, term.id], limit=9) == expected
+            # The fields asked for alone; none asked, none read.
+            (only,) = await bases(
+                DocumentFilter(tags=(frozenset({receipts.id}),)), [due.id], limit=9
+            )
+            assert only.fields == {due.id: date(2027, 1, 31)}
+            (bare,) = await bases(DocumentFilter(tags=(frozenset({tax.id}),)), [], limit=9)
+            assert bare.fields == {} and bare.tag_ids == {tax.id, receipts.id}
+            # In pages by id.
+            first = await bases(of_kind, [due.id, term.id], limit=2)
+            rest = await bases(of_kind, [due.id, term.id], after=first[-1].id, limit=9)
+            assert first + rest == expected
+            assert await bases(of_kind, [], after=expected[-1].id, limit=9) == []
+            every = await bases(DocumentFilter(), [], limit=9)
+            assert [item.id for item in every] == sorted(
+                document.id for document in (done, yellow, processing, by_hand, elsewhere)
+            )
 
     async def test_decided_spaces(self, uow_factory: UnitOfWorkFactory) -> None:
         """When a person decided a document's space is kept; such documents are labelled (the

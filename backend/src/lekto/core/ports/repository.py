@@ -85,6 +85,7 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane, Node, NodeRun
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.relations import Relation
+from lekto.core.domain.retention_periods import RetentionBasis
 from lekto.core.domain.rule_conditions import Facts, holds
 from lekto.core.domain.rules import (
     Condition,
@@ -922,6 +923,19 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
         """Where the documents `filter` matches stand in time (`relations.age`): each one's id,
         document date and when it came in, at most `limit`, over every document (as `query`),
         in no order; read without the documents (a series a template field reads)."""
+        ...
+
+    async def retention_bases(
+        self,
+        filter: DocumentFilter,
+        fields: Collection[FieldId],
+        *,
+        after: DocumentId | None = None,
+        limit: int,
+    ) -> list[RetentionBasis]:
+        """What the retention dates of the documents `filter` matches are computed from, over
+        every document (as `query`), with the values of `fields` alone: by id, only those after
+        `after`, at most `limit`; read without the documents (the outlook of a period)."""
         ...
 
     async def count(self, filter: DocumentFilter, user: UserId | None) -> int:

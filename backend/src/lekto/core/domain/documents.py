@@ -231,6 +231,12 @@ RECEIPT = "created_at"
 `Document.apply_changes` names it among the changed fields."""
 
 
+def is_done(lane: Lane | None, status: ProcessingStatus) -> bool:
+    """Whether a document in `lane` whose processing stands at `status` is done
+    (`Document.done`): green and out of processing."""
+    return lane is Lane.GREEN and status is ProcessingStatus.COMPLETED
+
+
 def received_at(value: datetime, now: datetime) -> datetime:
     """When a document came in, as given (by a person, or a migration from the source
     system): in UTC and not in the future."""
@@ -752,7 +758,7 @@ class Document:
     def done(self) -> bool:
         """Done with processing and green: filed by itself or confirmed out of the inbox. Only
         a done document gets a retention date from the periods (`keep`)."""
-        return self.lane is Lane.GREEN and self.processing.status is ProcessingStatus.COMPLETED
+        return is_done(self.lane, self.processing.status)
 
     def resubmit(self, resubmission: Resubmission, now: datetime) -> None:
         """Set the day its editors want to look at it again, replacing one it had. Permissions,
