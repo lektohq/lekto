@@ -34,8 +34,8 @@ class TrashReason(StrEnum):
 
 @dataclass(frozen=True, kw_only=True)
 class Trash:
-    """Since when and why a document lies in the trash. `by`: who put it there (None once their
-    account is deleted); `detail`: what became of it (`TrashReason`)."""
+    """Since when and why a document lies in the trash. `by`: who put it there (kept when their
+    account is deleted; None if a rule did); `detail`: what became of it (`TrashReason`)."""
 
     at: datetime
     by: UserId | None

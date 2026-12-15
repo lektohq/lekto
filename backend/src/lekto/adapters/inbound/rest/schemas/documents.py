@@ -189,7 +189,7 @@ class TrashOut(BaseModel):
 
     trashed_at: datetime
     trashed_by: UUID | None = Field(
-        description="Who put it there; null if the account is deleted since."
+        description="The person (kept when their account is deleted); null if a rule put it there."
     )
     reason: TrashReason = Field(
         description=(
@@ -263,8 +263,8 @@ class DocumentDetails(BaseModel):
     )
     uploaded_by: UUID | None = Field(
         description=(
-            "Who put the document into Lekto; information only, no rights come with it. Null "
-            "once their account is deleted."
+            "Who put the document into Lekto (kept when their account is deleted); information "
+            "only, no rights come with it."
         )
     )
     space_id: UUID = Field(description="The space it lies in: its members have the rights.")

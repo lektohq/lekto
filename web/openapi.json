@@ -38601,7 +38601,7 @@
               }
             ],
             "title": "Uploaded By",
-            "description": "Who put the document into Lekto; information only, no rights come with it. Null once their account is deleted."
+            "description": "Who put the document into Lekto (kept when their account is deleted); information only, no rights come with it."
           },
           "space_id": {
             "type": "string",
@@ -38972,7 +38972,7 @@
               }
             ],
             "title": "Uploaded By",
-            "description": "Who put the document into Lekto; information only, no rights come with it. Null once their account is deleted."
+            "description": "Who put the document into Lekto (kept when their account is deleted); information only, no rights come with it."
           },
           "space_id": {
             "type": "string",
@@ -44019,7 +44019,7 @@
               }
             ],
             "title": "By",
-            "description": "The person who hid it; null if a rule did or their account is deleted."
+            "description": "The person who hid it (kept when their account is deleted); null for a rule."
           },
           "rule_id": {
             "anyOf": [
@@ -46927,7 +46927,7 @@
               }
             ],
             "title": "Uploaded By",
-            "description": "Who put the document into Lekto; information only, no rights come with it. Null once their account is deleted."
+            "description": "Who put the document into Lekto (kept when their account is deleted); information only, no rights come with it."
           },
           "space_id": {
             "type": "string",
@@ -53040,7 +53040,7 @@
               }
             ],
             "title": "Set By",
-            "description": "The person who set it; null if a rule did or their account is deleted."
+            "description": "The person who set it (kept when their account is deleted); null for a rule."
           },
           "rule_id": {
             "anyOf": [
@@ -53202,7 +53202,7 @@
               }
             ],
             "title": "Set By",
-            "description": "For `manual`: who; null once the account is gone."
+            "description": "For `manual`: the person (kept when their account is deleted)."
           },
           "set_at": {
             "anyOf": [
@@ -57824,7 +57824,7 @@
               }
             ],
             "title": "Trashed By",
-            "description": "Who put it there; null if the account is deleted since."
+            "description": "The person (kept when their account is deleted); null if a rule put it there."
           },
           "reason": {
             "$ref": "#/components/schemas/TrashReason",

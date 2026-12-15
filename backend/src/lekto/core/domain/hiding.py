@@ -15,8 +15,8 @@ from lekto.core.domain.validation import require_utc
 
 @dataclass(frozen=True, kw_only=True)
 class Hidden:
-    """Hidden since `at`, by the person `by` (None once their account is deleted, or by a rule)
-    or by the rule `rule_id` in its version `rule_version`."""
+    """Hidden since `at`, by the person `by` (kept when their account is deleted; None for a
+    rule) or by the rule `rule_id` in its version `rule_version`."""
 
     at: datetime
     by: UserId | None = None

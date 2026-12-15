@@ -296,8 +296,8 @@ class Document:
     """
 
     id: DocumentId
-    # Who put it into Lekto: information only, no rights come with it (`permissions`); None
-    # once their account is deleted.
+    # Who put it into Lekto: information only, no rights come with it (`permissions`); kept
+    # when their account is deleted.
     uploaded_by: UserId | None
     space_id: SpaceId
     sha256: Sha256

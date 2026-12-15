@@ -30,8 +30,8 @@ RESUBMISSION_NOTE = "resubmission_note"
 
 @dataclass(frozen=True, kw_only=True)
 class Resubmission:
-    """The day `day` with the note `note` (empty: none), set at `at` by the person `by` (None
-    once their account is deleted, or set by a rule) or by the rule `rule_id`."""
+    """The day `day` with the note `note` (empty: none), set at `at` by the person `by` (kept
+    when their account is deleted; None if a rule did) or by the rule `rule_id`."""
 
     day: date
     note: str = ""

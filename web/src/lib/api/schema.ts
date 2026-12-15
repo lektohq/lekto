@@ -5835,7 +5835,7 @@ export interface components {
 			sha256: string;
 			/**
 			 * Uploaded By
-			 * @description Who put the document into Lekto; information only, no rights come with it. Null once their account is deleted.
+			 * @description Who put the document into Lekto (kept when their account is deleted); information only, no rights come with it.
 			 */
 			uploaded_by: string | null;
 			/**
@@ -6004,7 +6004,7 @@ export interface components {
 			sha256: string;
 			/**
 			 * Uploaded By
-			 * @description Who put the document into Lekto; information only, no rights come with it. Null once their account is deleted.
+			 * @description Who put the document into Lekto (kept when their account is deleted); information only, no rights come with it.
 			 */
 			uploaded_by: string | null;
 			/**
@@ -8410,7 +8410,7 @@ export interface components {
 			since: string;
 			/**
 			 * By
-			 * @description The person who hid it; null if a rule did or their account is deleted.
+			 * @description The person who hid it (kept when their account is deleted); null for a rule.
 			 */
 			by: string | null;
 			/**
@@ -9763,7 +9763,7 @@ export interface components {
 			sha256: string;
 			/**
 			 * Uploaded By
-			 * @description Who put the document into Lekto; information only, no rights come with it. Null once their account is deleted.
+			 * @description Who put the document into Lekto (kept when their account is deleted); information only, no rights come with it.
 			 */
 			uploaded_by: string | null;
 			/**
@@ -13019,7 +13019,7 @@ export interface components {
 			set_at: string;
 			/**
 			 * Set By
-			 * @description The person who set it; null if a rule did or their account is deleted.
+			 * @description The person who set it (kept when their account is deleted); null for a rule.
 			 */
 			set_by: string | null;
 			/**
@@ -13088,7 +13088,7 @@ export interface components {
 			source_id: string | null;
 			/**
 			 * Set By
-			 * @description For `manual`: who; null once the account is gone.
+			 * @description For `manual`: the person (kept when their account is deleted).
 			 */
 			set_by: string | null;
 			/**
@@ -15262,7 +15262,7 @@ export interface components {
 			trashed_at: string;
 			/**
 			 * Trashed By
-			 * @description Who put it there; null if the account is deleted since.
+			 * @description The person (kept when their account is deleted); null if a rule put it there.
 			 */
 			trashed_by: string | null;
 			/** @description `deleted`: a person deleted it; `merged`: it was merged into another document (`merged_into`), which took its versions; `split`: it was split into other documents (`split_into`); `rule`: a rule's step `trash` laid it there (`trashed_by` null). */
