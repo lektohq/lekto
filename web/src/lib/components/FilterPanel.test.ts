@@ -466,6 +466,18 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, expired: true });
 	});
 
+	it.each([
+		['false', 'any'],
+		['any', 'true'],
+		['true', 'false']
+	] as const)('takes the hidden ones from %s to %s with a tap', async (from, to) => {
+		const user = userEvent.setup();
+		const onchange = panel({ ...NO_FILTERS, hidden: from }, true);
+		const status = await dialog(user, m.facet_status());
+		await user.click(within(status).getByRole('button', { name: new RegExp(m.status_hidden()) }));
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, hidden: to });
+	});
+
 	it('applies a complete condition at once, by its reference, and waits for a half one', async () => {
 		const user = userEvent.setup();
 		const sealed: unknown[] = [];
