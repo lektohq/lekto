@@ -734,8 +734,15 @@ export function referencedIds(node: ConditionNode | ActionNode): string[] {
 			return action.recipients === 'users' ? [...action.user_ids] : [];
 		case 'condition':
 			return conditionsOf(action.conditions).flatMap(referencedIds);
-		default:
+		case 'set_resubmission':
+			return action.date.field_id ? [action.date.field_id] : [];
+		case 'set_title':
+		case 'force_review':
+		case 'hide':
+		case 'trash':
 			return [];
+		default:
+			return action satisfies never;
 	}
 }
 

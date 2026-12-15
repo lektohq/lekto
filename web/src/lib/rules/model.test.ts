@@ -859,6 +859,27 @@ describe('steps of a rule', () => {
 		expect(validate(model, FIELDS)[two.key]).toEqual({ code: 'twice' });
 	});
 
+	it('names the field a step counts a resubmission from, and puts its 404 at the step', () => {
+		const step = newAction('set_resubmission');
+		if (step.type !== 'set_resubmission') throw new Error('a resubmission step');
+		expect(referencedIds(step)).toEqual([]);
+		step.date = { ...step.date, base: 'field', field_id: ID(105) };
+		expect(referencedIds(step)).toEqual([ID(105)]);
+		const model = newModel();
+		model.actions = [step];
+		const gone = failed(404, `field ${ID(105)} not found`, {
+			code: 'not_found',
+			params: { kind: 'field', id: ID(105) }
+		});
+		expect(saveErrors(gone, model).byKey).toEqual({ [step.key]: m.rule_error_missing() });
+	});
+
+	it('names no id for the steps that refer to none', () => {
+		for (const type of ['set_title', 'force_review', 'hide', 'trash'] as const) {
+			expect(referencedIds(newAction(type))).toEqual([]);
+		}
+	});
+
 	it('names the webhook a step asks and the ids its conditions name', () => {
 		const model = fromApi(stepsDefinition);
 		expect(referencedIds(model.actions[0])).toEqual([HOOK]);
