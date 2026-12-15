@@ -23,11 +23,12 @@ class DateEventMarkRow:
 
 
 def _row_id(mark: DateEventMark) -> UUID:
-    """The key of the row of `mark`: its document, date and day, as the SQL table's."""
+    """The key of the row of `mark`: its document, date (the column of its own, or the field) and
+    day, as the SQL table's."""
     source = mark.source
     return uuid5(
         NAMESPACE_URL,
-        f"lekto:date-event:{mark.document_id}:{source.field_id}:{source.end}:{mark.day}",
+        f"lekto:date-event:{mark.document_id}:{source.column}:{source.field_id}:{source.end}:{mark.day}",
     )
 
 

@@ -9,7 +9,7 @@ import pytest
 
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.ids import DocumentId, FieldId, new_id
-from lekto.core.ports.repository import DateEventMark, DateSource
+from lekto.core.ports.repository import DateColumn, DateEventMark, DateSource
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.contracts.unit_of_work import owner_with_space
@@ -57,6 +57,20 @@ class DateEventMarkRepositoryContract:
             assert await uow.date_event_marks.within(NEXT, NEXT) == {marks[3]}
             assert await uow.date_event_marks.within(date.min, date.max) == set(marks)
             assert await uow.date_event_marks.within(NEXT + timedelta(days=1), date.max) == set()
+
+    async def test_the_marks_keep_the_own_date_they_were_made_for(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """The resubmission and the retention date are sources of their own, apart from the
+        document date."""
+        one, _ = await two_documents(uow_factory)
+        marks = [DateEventMark(one, DateSource(column=column), DAY) for column in DateColumn]
+        async with uow_factory() as uow:
+            await uow.date_event_marks.add(marks)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.date_event_marks.within(DAY, DAY) == set(marks)
+            assert {mark.source.column for mark in marks} == set(DateColumn)
 
     async def test_the_marks_before_a_day_go(self, uow_factory: UnitOfWorkFactory) -> None:
         one, two = await two_documents(uow_factory)

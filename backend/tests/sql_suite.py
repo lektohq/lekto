@@ -377,6 +377,24 @@ class SqlAdapterSuite(ServicesOverPersistence):
             )
         assert found == [(rule.id,), (mailbox.id,)]
 
+    async def test_a_lens_stored_before_the_states_leaves_out_hidden_documents(
+        self, database: Database, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """A lens whose filter has none of the states `hidden`, `expired`, `resubmitted` is
+        read with hidden documents left out, and the others as none."""
+        owner = await builders.seed_user(uow_factory)
+        lens = a_lens(owner)
+        async with uow_factory() as uow:
+            await uow.lenses.add(lens)
+            await uow.commit()
+        async with database.writing() as connection:
+            await connection.execute(
+                sa.update(t.lenses).where(t.lenses.c.id == lens.id).values(filter={})
+            )
+        async with uow_factory() as uow:
+            stored = (await uow.lenses.get(lens.id)).filter
+        assert (stored.hidden, stored.expired, stored.resubmitted) == (False, None, None)
+
     # --- instance -------------------------------------------------------------------------------
 
     async def test_a_worker_view_of_another_shape_counts_as_none(
