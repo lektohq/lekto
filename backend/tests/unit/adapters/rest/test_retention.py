@@ -1,11 +1,12 @@
 """The retention periods of types and tags over HTTP."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from lekto.adapters.inbound.rest import PREFIX
+from tests import builders
 from tests.api import auth
-from tests.unit.adapters.rest.support import Api, upload
+from tests.unit.adapters.rest.support import DOCUMENTS, Api, api_with, post, upload
 
 TEN_YEARS: dict[str, Any] = {
     "base": "document_date",
@@ -51,6 +52,28 @@ async def test_an_admin_keeps_documents_of_a_type_or_tag_for_a_period(api: Api) 
         f"{tag_path}/retention-outlook", json={"retention": None}, headers=admin
     )
     assert tag_outlook.json() == {"documents": 0, "expired": 0}
+
+
+async def test_the_outlook_counts_the_day_in_the_zone_of_tz() -> None:
+    """Just after midnight in Berlin, a document kept until that day is expired there, though
+    UTC still has the day before."""
+    settings = builders.settings_of()
+    settings._time_zone = "Europe/Berlin"
+    async with api_with(settings=settings) as api:
+        admin, owner = auth(await api.admin()), auth(await api.user())
+        kind = await post(api, "/document-types", {"name": "Rechnung"}, admin)
+        id = await upload(api, owner)
+        changes = {"document_type_id": kind["id"], "document_date": "2026-10-06"}
+        changed = await api.client.patch(f"{DOCUMENTS}/{id}", json=changes, headers=owner)
+        assert changed.status_code == 200, changed.text
+        api.clock.set(datetime(2026, 10, 6, 22, 30, tzinfo=UTC))  # 00:30 on 7 October there
+        a_day = {"base": "document_date", "shift": {"count": 1, "unit": "days"}}
+        outlook = await api.client.post(
+            f"{PREFIX}/document-types/{kind['id']}/retention-outlook",
+            json={"retention": a_day},
+            headers=admin,
+        )
+        assert outlook.json() == {"documents": 1, "expired": 1}
 
 
 async def test_a_period_that_counts_from_no_date_of_the_document_is_refused(api: Api) -> None:

@@ -36,6 +36,7 @@ from tests import builders
 from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import (
     MAX_TEXT,
+    ZONE,
     RuleWorld,
     add_tags,
     channel_api,
@@ -250,7 +251,12 @@ async def test_rules_that_move_it_back_send_nothing(world: World) -> None:
     )
     document = await r.arrive(owner)
     change = ChangeRules(
-        world.object_store, r.matcher, TEMPLATES, max_text=MAX_TEXT, pipeline_version="test"
+        world.object_store,
+        r.matcher,
+        TEMPLATES,
+        max_text=MAX_TEXT,
+        pipeline_version="test",
+        zone=ZONE,
     )
     async with world.uow() as uow:
         stored = await uow.documents.get(document.id)

@@ -11,6 +11,7 @@ import pytest
 
 from lekto.adapters.outbound.memory import fake_pdf
 from lekto.core.domain.condition_tree import Group
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import IntakeFolderScanned
@@ -503,7 +504,13 @@ async def test_a_document_rule_looks_at_the_folder_a_document_came_from(world: W
             ),
         )
     step = ApplyRulesNode(
-        world.uow, world.object_store, matcher, TEMPLATES, max_text=200_000, pipeline_version="test"
+        world.uow,
+        world.object_store,
+        matcher,
+        TEMPLATES,
+        max_text=200_000,
+        pipeline_version="test",
+        zone=UTC_ZONE,
     )
     pipeline = world.pipeline({Node.APPLY_RULES: step})
     _drop(world, "kunden/a/post/brief.pdf")

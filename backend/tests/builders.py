@@ -28,6 +28,7 @@ from lekto.composition.container import (
     webhook_policy_of,
 )
 from lekto.composition.settings import Settings
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.identity import Credential, ViaToken, check_new_password
 from lekto.core.domain.ids import ApiTokenId, DocumentId, SpaceId, UserId, new_id
@@ -126,6 +127,7 @@ def pipeline_service(
         vision_read=vision_read,
         vision_lease=vision_lease,
         facts=facts,
+        zone=UTC_ZONE,
     )
 
 

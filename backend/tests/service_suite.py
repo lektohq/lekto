@@ -8,6 +8,7 @@ import asyncio
 from datetime import date
 
 from lekto.adapters.outbound.memory import ManualClock, MemoryObjectStore
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import DuplicateDocumentError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
@@ -184,7 +185,9 @@ class ServicesOverPersistence:
         owner, space = await owner_with_space(uow_factory)
         admin = await _admin(uow_factory)
         master = MasterDataService(uow_factory, ManualClock(NOW), builders.TEMPLATES)
-        documents = DocumentService(uow_factory, ManualClock(NOW), MemoryObjectStore())
+        documents = DocumentService(
+            uow_factory, ManualClock(NOW), MemoryObjectStore(), zone=UTC_ZONE
+        )
         work = await master.create_tag(Actor(admin.id), "Work", scope=TagScope.TOPIC)
         nord = await master.create_contact(Actor(admin.id), "Nord", topic_ids=[work.id])
         document = builders.document(owner, space)

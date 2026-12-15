@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.codes import Code, codes_to_json
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import OpenFieldsError, PermissionDeniedError
 from lekto.core.domain.events import DocumentFiled
@@ -531,6 +532,7 @@ async def test_a_rule_run_loads_contacts_types_and_tags_once(
             prepared=Prepared(),
             origin=provenance(await uow.processing_log.list_for(stored.id), stored),
             definitions={},
+            zone=UTC_ZONE,
         )
 
     changes = run.plan.changes

@@ -25,7 +25,6 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import SPACE, TAGS, TITLE
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.fields import FieldDefinition
@@ -101,7 +100,7 @@ class ChangeRules:
         *,
         max_text: int,
         pipeline_version: str,
-        zone: ZoneInfo = UTC_ZONE,
+        zone: ZoneInfo,
     ) -> None:
         """`zone` (`TZ`): in which today is counted (`run_rules`)."""
         self._store = store

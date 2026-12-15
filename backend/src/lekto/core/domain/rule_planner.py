@@ -54,7 +54,6 @@ from lekto.core.domain.classification import (
     field_key,
 )
 from lekto.core.domain.codes import Code
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import (
     RESUBMISSION,
@@ -215,7 +214,7 @@ class Situation:
     mail: MailOf | None = None
     folder: FolderOf | None = None
     today: date | None = None
-    zone: ZoneInfo = UTC_ZONE
+    zone: ZoneInfo
 
 
 @dataclass(frozen=True)

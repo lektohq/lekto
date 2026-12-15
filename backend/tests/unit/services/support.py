@@ -209,6 +209,7 @@ class World:
             self.object_store,
             templates=builders.TEMPLATES,
             pipeline_version="test",
+            zone=UTC_ZONE,
         )
 
     @property
@@ -502,6 +503,7 @@ async def confirmed(world: World) -> Confirmed:
         TEMPLATES,
         max_text=200_000,
         pipeline_version="test",
+        zone=UTC_ZONE,
     )
     return Confirmed(owner, document, contact.id, world.pipeline({Node.APPLY_RULES: rules}))
 

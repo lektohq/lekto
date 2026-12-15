@@ -29,7 +29,6 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
@@ -412,7 +411,7 @@ async def run_rules(
     links: Links | None = None,
     now: datetime | None = None,
     triggers: Mapping[RuleId, Mapping[str, TemplateValue]] | None = None,
-    zone: ZoneInfo = UTC_ZONE,
+    zone: ZoneInfo,
 ) -> RuleRun:
     """Evaluate `rules` on the document, walk the steps of those that match and plan their
     change (nothing is applied). `before`: for a change, the state before it and its field
@@ -469,6 +468,7 @@ async def run_rules(
         referred_types=referred,
         mail=mail,
         folder=folder,
+        zone=zone,
     )
     walker = Walker(
         uow,
@@ -490,7 +490,6 @@ async def run_rules(
         steps=template_steps(acting),
         triggers=dict(triggers or {}),
         today=(now or document.updated_at).astimezone(zone).date(),
-        zone=zone,
     )
     sends = tuple(
         Send(

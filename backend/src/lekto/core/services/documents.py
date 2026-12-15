@@ -25,7 +25,6 @@ from lekto.core.domain.classification import CONFIRMING, SPACE
 from lekto.core.domain.codes import Code, GiroCode, code_identifiers, giro_code
 from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.date_trigger import DateBase
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import (
     NUMBER_KINDS,
     DocumentFact,
@@ -503,7 +502,7 @@ class DocumentService:
         templates: TemplateRenderer | None = None,
         pipeline_version: str = "",
         text_max: int = TEXT_MAX,
-        zone: ZoneInfo = UTC_ZONE,
+        zone: ZoneInfo,
     ) -> None:
         """`rules`: run the change rules when a person changes a document's metadata;
         `metadata` reads what its files say about themselves; `templates`: compute the

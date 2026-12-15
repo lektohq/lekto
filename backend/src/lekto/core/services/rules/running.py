@@ -15,6 +15,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import (
     CHANGE_FIELDS,
@@ -615,10 +616,11 @@ async def situation(
     referred_types: Mapping[UserId | None, tuple[DocumentTypeId | None, ...]] | None = None,
     mail: MailOf | None = None,
     folder: FolderOf | None = None,
+    zone: ZoneInfo,
 ) -> Situation:
     """Everything `plan` needs to know besides the matching rules. `loaded`: the master data
     of the run (`taxonomy`, for the document and at least `rules`); beyond it, only the
-    spaces and the users are read."""
+    spaces and the users are read. `zone` (`TZ`): in which days are counted."""
     rules = list(rules)
     references = [rule.definition.references() for rule in rules]
     existing: set[object] = set(definitions)
@@ -689,6 +691,7 @@ async def situation(
         referred_types=dict(referred_types or {}),
         mail=mail,
         folder=folder,
+        zone=zone,
     )
 
 

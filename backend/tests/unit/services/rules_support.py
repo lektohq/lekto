@@ -249,6 +249,7 @@ class RuleWorld:
             TEMPLATES,
             max_text=MAX_TEXT,
             pipeline_version="test",
+            zone=ZONE,
         )
 
     @property
@@ -260,6 +261,7 @@ class RuleWorld:
             rules=self.change_rules,
             templates=builders.TEMPLATES,
             pipeline_version="test",
+            zone=ZONE,
         )
 
     @property
@@ -286,6 +288,7 @@ class RuleWorld:
                 pipeline_version="test",
                 desk=self.world.desk(),
                 links=builders.LINKS,
+                zone=ZONE,
             ),
             Node.FILE: FileNode(),
         }

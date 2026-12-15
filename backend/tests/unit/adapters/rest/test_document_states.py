@@ -1,10 +1,22 @@
 """A document's resubmission, retention date and state hidden over HTTP."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from lekto.adapters.inbound.rest import PREFIX
-from tests.unit.adapters.rest.support import DOCUMENTS, Api, build_scene
+from tests import builders
+from tests.unit.adapters.rest.support import (
+    DOCUMENTS,
+    Api,
+    api_with,
+    build_scene,
+    post,
+    unique_pdf,
+    upload,
+)
+
+AFTER_MIDNIGHT = datetime(2026, 10, 6, 22, 30, tzinfo=UTC)
+"""00:30 on 7 October in Berlin, still the 6th in UTC."""
 
 
 async def test_editors_set_a_resubmission_readers_do_not_see_it(api: Api) -> None:
@@ -43,6 +55,54 @@ async def test_editors_set_a_resubmission_readers_do_not_see_it(api: Api) -> Non
     removed = await api.client.delete(path, headers=owner)
     assert removed.status_code == 204
     assert (await api.client.get(path, headers=owner)).json()["resubmission"] is None
+
+
+async def test_the_day_of_a_resubmission_is_the_one_in_the_zone_of_tz() -> None:
+    """Just after midnight in Berlin: setting and putting off a resubmission, confirming and the
+    rules that set one count the day there, not in UTC."""
+    settings = builders.settings_of()
+    settings._time_zone = "Europe/Berlin"
+    async with api_with(settings=settings) as api:
+        scene = await build_scene(api)
+        owner = scene.headers["owner"]
+
+        async def resubmission(id: str) -> Any:
+            answer = await api.client.get(f"{DOCUMENTS}/{id}/resubmission", headers=owner)
+            return answer.json()["resubmission"]
+
+        for id in (scene.green, scene.yellow):
+            set_ = await api.client.put(
+                f"{DOCUMENTS}/{id}/resubmission", json={"day": "2026-10-07"}, headers=owner
+            )
+            assert set_.status_code == 200, set_.text
+        changing = await upload(api, owner, content=unique_pdf("changing"), filename="c.pdf")
+        on_the_day = [{"type": "set_resubmission", "date": {"base": "run_day"}}]
+        for name, trigger, condition in (
+            ("On arrival", "ingest", {"field": "channel", "op": "is", "value": "api"}),
+            ("On a change", "change", {"field": "document_date", "op": "present"}),
+        ):
+            rule = {"name": name, "triggers": [trigger], "actions": on_the_day}
+            await post(api, "/rules", {**rule, "conditions": {"all": [condition]}}, owner)
+        api.clock.set(AFTER_MIDNIGHT)
+
+        path = f"{DOCUMENTS}/{scene.green}/resubmission"
+        past = await api.client.put(path, json={"day": "2026-10-06"}, headers=owner)
+        assert (past.status_code, past.json()["reason"]["code"]) == (422, "resubmission_in_past")
+        later = await api.client.post(f"{path}/later", json={"day": "2026-10-14"}, headers=owner)
+        assert later.status_code == 200, later.text  # due today
+        confirmed = await api.client.post(
+            f"{DOCUMENTS}/{scene.yellow}/confirm", json={"accept_suggestions": True}, headers=owner
+        )
+        assert confirmed.status_code == 202, confirmed.text
+        await api.drain()
+        assert await resubmission(scene.yellow) is None  # it was due
+        arrived = await upload(api, owner, content=unique_pdf("arrived"), filename="a.pdf")
+        changed = await api.client.patch(
+            f"{DOCUMENTS}/{changing}", json={"document_date": "2026-09-30"}, headers=owner
+        )
+        assert changed.status_code == 200, changed.text
+        for id in (arrived, changing):
+            assert (await resubmission(id))["day"] == "2026-10-07"
 
 
 async def test_a_retention_date_by_hand_holds_until_it_is_reset(api: Api) -> None:

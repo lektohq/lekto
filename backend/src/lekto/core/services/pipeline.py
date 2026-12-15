@@ -22,7 +22,6 @@ from lekto.core.domain.classification import (
     FieldCheck,
     nothing_recognised,
 )
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import (
     MAX_TITLE,
     Channel,
@@ -315,7 +314,7 @@ class PipelineService:
         vision_read: VisionRead = VisionRead.REQUEST,
         vision_lease: timedelta | None = None,
         facts: NodeExecutor | None = None,
-        zone: ZoneInfo = UTC_ZONE,
+        zone: ZoneInfo,
     ) -> None:
         """`suggest_contact`: the similarity from which a name suggests a contact; an alias
         learned on confirmation must be at least that related to the contact's names;

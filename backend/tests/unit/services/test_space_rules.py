@@ -24,6 +24,7 @@ from tests import builders
 from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import (
     MAX_TEXT,
+    ZONE,
     Classifies,
     RuleWorld,
     add_tags,
@@ -125,7 +126,12 @@ async def test_a_move_by_rules_outside_processing_chains_and_stops_going_back(
     await rules.space_rule(erika, erikas.id, files_into(shared, "Back"))
     document = await rules.arrive(john)
     change = ChangeRules(
-        world.object_store, rules.matcher, TEMPLATES, max_text=MAX_TEXT, pipeline_version="test"
+        world.object_store,
+        rules.matcher,
+        TEMPLATES,
+        max_text=MAX_TEXT,
+        pipeline_version="test",
+        zone=ZONE,
     )
     async with world.uow() as uow:
         stored = await uow.documents.get(document.id)

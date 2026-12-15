@@ -9,6 +9,7 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, UserId
@@ -126,6 +127,7 @@ def situation(document: Document, mode: Mode = Mode.INGEST, **fields: Any) -> Si
         "names": NAMES,
         "render": builders.TEMPLATES.render,
         "writing": builders.TEMPLATES.writing,
+        "zone": UTC_ZONE,
     }
     if mode is Mode.RETROACTIVE:
         values["applier"] = OWNER  # who applies the rules to existing documents
