@@ -4036,6 +4036,10 @@
 	"event_unhidden": "Shown again",
 	"bulk_trash_title": "Move {documents} to the trash?",
 	"bulk_trash_hint": "The documents you may edit go to the trash; they can be restored there until Lekto deletes them for good.",
+	"bulk_hide_title": "Hide {documents}?",
+	"bulk_hide_hint": "The documents you may edit are hidden: they are missing from lists, the search, the sums and the overview until you show them again.",
+	"bulk_unhide_title": "Show {documents} again?",
+	"bulk_unhide_hint": "The documents you may edit are shown again in lists, the search, the sums and the overview.",
 	"trash_restore_named": "Restore “{title}”",
 	"trash_reason_split_one": "Split into 1 document: {titles}"
 }

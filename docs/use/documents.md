@@ -112,7 +112,7 @@ The bar above the list names how many are selected, with **Select this page**,
 | **More** › **Merge …** | merges the documents into one ([Merging](#merging)) |
 | **More** › **Confirm** | confirms what Lekto decided |
 | **More** › **Resubmit …** | sets the day and note of a [resubmission](#resubmission-and-retention), replacing the one a document has |
-| **More** › **Hide**, **Show again** | hides the documents or shows them again ([Resubmission and retention](#resubmission-and-retention)) |
+| **More** › **Hide**, **Show again** | hides the documents or shows them again ([Resubmission and retention](#resubmission-and-retention)). All hits of a search or the filters go after asking with their number |
 | **More** › **Process again …** | processes them again from the step chosen; from a step that asks the language model on, with more than 15 documents, it names the number of calls |
 | **More** › **Move to trash** | puts them in the [trash](trash.md); **Undo** in the message brings them back. All hits of a search or the filters go after asking with their number, without **Undo** |
 

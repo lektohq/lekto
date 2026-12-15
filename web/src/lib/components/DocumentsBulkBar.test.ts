@@ -192,7 +192,7 @@ describe('the selection bar of the documents', () => {
 	});
 
 	/** The bar with `count` chosen documents, the actions it starts in `sent`. */
-	function serveBulk(count: number): unknown[] {
+	function serveBulk(count: number, all = false): unknown[] {
 		const sent: unknown[] = [];
 		const op = { id: 'op', total: count, done: count, skipped: [] };
 		vi.stubGlobal(
@@ -206,7 +206,7 @@ describe('the selection bar of the documents', () => {
 				'GET /api/v1/documents/bulk/op': () => ({ ...op, status: 'done' })
 			})
 		);
-		renderBar(count);
+		renderBar(count, null, all);
 		return sent;
 	}
 
@@ -240,6 +240,40 @@ describe('the selection bar of the documents', () => {
 		await vi.waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d1'], action: { kind: 'hide' } }])
 		);
+	});
+
+	it('shows the chosen documents again', async () => {
+		const sent = serveBulk(2);
+		const more = screen.getByRole('button', { name: m.bulk_more() });
+		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
+		await userEvent.click(await screen.findByRole('menuitem', { name: m.document_unhide() }));
+		await vi.waitFor(() =>
+			expect(sent).toEqual([{ document_ids: ['d1'], action: { kind: 'unhide' } }])
+		);
+	});
+
+	it.each([
+		['hide', () => m.document_hide(), (documents: string) => m.bulk_hide_title({ documents })],
+		['unhide', () => m.document_unhide(), (documents: string) => m.bulk_unhide_title({ documents })]
+	])('asks, with the count, before it does %s to every hit', async (kind, label, title) => {
+		const sent = serveBulk(5, true);
+		const more = screen.getByRole('button', { name: m.bulk_more() });
+		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
+		await userEvent.click(await screen.findByRole('menuitem', { name: label() }));
+		const dialog = await screen.findByRole('alertdialog', { name: title(usageLabel(5)) });
+		expect(sent).toEqual([]);
+		await userEvent.click(within(dialog).getByRole('button', { name: m.cancel() }));
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		expect(sent).toEqual([]);
+		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
+		await userEvent.click(await screen.findByRole('menuitem', { name: label() }));
+		await userEvent.click(
+			within(await screen.findByRole('alertdialog', { name: title(usageLabel(5)) })).getByRole(
+				'button',
+				{ name: label() }
+			)
+		);
+		await vi.waitFor(() => expect(sent).toEqual([{ document_ids: ['d1'], action: { kind } }]));
 	});
 
 	it('says what the chosen documents of a lens add up to', () => {

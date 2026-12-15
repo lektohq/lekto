@@ -4036,6 +4036,10 @@
 	"event_unhidden": "Wieder eingeblendet",
 	"bulk_trash_title": "{documents} in den Papierkorb legen?",
 	"bulk_trash_hint": "Die Dokumente, die Du bearbeiten darfst, kommen in den Papierkorb; dort lassen sie sich wiederherstellen, bis Lekto sie endgültig löscht.",
+	"bulk_hide_title": "{documents} ausblenden?",
+	"bulk_hide_hint": "Die Dokumente, die Du bearbeiten darfst, werden ausgeblendet: In Listen, Suche, Summen und Übersicht fehlen sie, bis Du sie wieder einblendest.",
+	"bulk_unhide_title": "{documents} wieder einblenden?",
+	"bulk_unhide_hint": "Die Dokumente, die Du bearbeiten darfst, erscheinen wieder in Listen, Suche, Summen und Übersicht.",
 	"trash_restore_named": "„{title}“ wiederherstellen",
 	"trash_reason_split_one": "Geteilt in 1 Dokument: {titles}"
 }
