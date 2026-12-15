@@ -22,9 +22,10 @@
 	// them for every editor, clears a resubmission that is due, and the document stays where it
 	// is; a yellow or red one is confirmed with its form. `held`: the form holds changes, which
 	// are saved first. A review a rule on the resubmission asked shows the clock and the day it
-	// was set; with a resubmission due its editors look again later ("Später": a new day, the
-	// note kept and changeable), which ends only the reviews of those rules, confirms nothing and
-	// moves on as confirming does.
+	// was set; beside such a review, with the resubmission due, its editors look again later
+	// ("Später": a new day, the note kept and changeable), which ends only the reviews of those
+	// rules, confirms nothing and moves on as confirming does. Without such a review there is no
+	// "Später".
 	let {
 		documentId,
 		reviews,
@@ -71,6 +72,8 @@
 			}
 		);
 	});
+	// "Später" stands beside a review a rule on the resubmission asked, while it is due.
+	const puttable = $derived(due && reviews.some((review) => resubmissionRules.has(review.rule_id)));
 	let later = $state(false);
 
 	async function putOff(day: string, note: string) {
@@ -118,12 +121,18 @@
 				</li>
 			{/each}
 		</ul>
-		{#if held && (confirmable || due)}
+		{#if held && (confirmable || puttable)}
 			<p>{m.review_rules_held()}</p>
 		{:else if confirmable}
-			<p>{due ? m.review_rules_hint_due() : m.review_rules_hint()}</p>
+			<p>
+				{puttable
+					? m.review_rules_hint_due()
+					: due
+						? m.review_rules_hint_due_confirm()
+						: m.review_rules_hint()}
+			</p>
 		{/if}
-		{#if confirmable || due}
+		{#if confirmable || puttable}
 			<div class="flex flex-wrap gap-2">
 				{#if confirmable}
 					<Button type="button" {busy} disabled={held} onclick={onconfirm}>
@@ -131,7 +140,7 @@
 						{m.review_confirm()}
 					</Button>
 				{/if}
-				{#if due}
+				{#if puttable}
 					<Button
 						type="button"
 						variant="outline"
@@ -148,7 +157,7 @@
 	</Alert.Description>
 </Alert.Root>
 
-{#if due}
+{#if puttable}
 	<ResubmitDialog
 		bind:open={later}
 		title={m.resubmission_later_title()}

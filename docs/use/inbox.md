@@ -54,6 +54,8 @@ A review a rule on the **Resubmission** asked shows the clock and the day the re
 set. While the resubmission is due (from its day in the server's time zone (`TZ`)), **Confirm** ends it with the review, and **Later** puts it off
 instead: a new day, the note kept and changeable; it ends only the reviews of the rules on the
 resubmission and confirms nothing ([Resubmission and retention](documents.md#resubmission-and-retention)).
+**Later** stands only beside such a review; without one, **Confirm** still ends a due
+resubmission.
 
 ## New and seen
 

@@ -1149,6 +1149,7 @@
 	"review_resubmission_meta": "Resubmission of {day} · rule “{rule}” v{version} · since {since}",
 	"review_rules_hint": "No open fields. Confirming ends the review for every editor; the document stays where it is.",
 	"review_rules_hint_due": "No open fields. Confirming ends the review for every editor and the resubmission that is due; “Later” puts it off to another day.",
+	"review_rules_hint_due_confirm": "No open fields. Confirming ends the review for every editor and the resubmission that is due; the document stays where it is.",
 	"review_rules_held": "Save your changes first: the document is confirmed as it is.",
 	"review_failed": "A step failed.",
 	"review_nothing_open": "Nothing is open on this document.",
