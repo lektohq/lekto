@@ -42,7 +42,7 @@ class DocumentEvent(DomainEvent):
     def for_editors(self) -> bool:
         """Whether only who may edit the document hears of it, not who only reads it (event
         streams, webhooks): the review a rule asked of a green document, which its readers
-        keep."""
+        keep, and its resubmission."""
         return False
 
 
@@ -182,11 +182,16 @@ class DocumentMoved(DocumentEvent):
 class DocumentUpdated(DocumentEvent):
     """What of the document changed (`fields`). `related`: for a changed relation (`relations`),
     the other document; only who may read both hears of it. Internal: pushed events and webhook
-    requests do not carry it."""
+    requests do not carry it. Of a changed resubmission, which changes alone
+    (`Document.resubmit`), only its editors hear (`for_editors`)."""
 
     type: ClassVar[str] = "document.updated"
     fields: tuple[str, ...]
     related: DocumentId | None = None
+
+    @property
+    def for_editors(self) -> bool:
+        return self.fields == (RESUBMISSION,)
 
 
 @dataclass(frozen=True, kw_only=True)
