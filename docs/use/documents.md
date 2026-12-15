@@ -202,8 +202,8 @@ type, a type group or a tag ([Master data](master-data.md)), or you set it by ha
   above all.
 - **Change** sets a **Date** or **For good** by hand; it holds over every period, a shorter one
   too. **Reset** counts it from the periods again.
-- A document that waits in the inbox shows **Once decided**: once it is done, its date comes from
-  what holds then. Until then it keeps the date it has.
+- A document still being processed or waiting in the inbox shows **Once decided**: once it is
+  done, its date comes from what holds then. Until then it keeps the date it has.
 - Expiring does nothing by itself either: a rule with the trigger **Date reached** on **Retain
   until** hides the document or moves it to the [trash](trash.md) ([Rules](rules.md)).
 
