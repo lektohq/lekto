@@ -25,6 +25,7 @@ from lekto.core.domain.fields import FieldDefinition, FieldValue, Money, Url
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.periods import Period
+from lekto.core.domain.resubmission import RESUBMISSION, RESUBMISSION_NOTE
 from lekto.core.domain.sorting import sort_key
 
 type TemplateValue = (
@@ -155,7 +156,7 @@ def template_values(
     return {name: value for name in NAMES if (value := getattr(given, name)) is not None}
 
 
-EDITORS_ONLY = ("resubmission", "resubmission_note")
+EDITORS_ONLY = (RESUBMISSION, RESUBMISSION_NOTE)
 """The values only the document's editors see: a webhook of someone who only reads it lacks
 them."""
 

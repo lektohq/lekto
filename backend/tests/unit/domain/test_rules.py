@@ -57,6 +57,7 @@ from lekto.core.domain.rules import (
     SetTopic,
     Trigger,
     check_fields,
+    resubmission_rules,
 )
 from lekto.core.domain.rules_json import (
     action_from_json,
@@ -655,6 +656,24 @@ def test_a_base_field_without_a_date_is_refused(
 def test_the_base_field_is_a_reference() -> None:
     rule = dated(DateTrigger(base=DateBase.FIELD, field_id=FIELD, shift=Shift.parse("-14 days")))
     assert rule.references().fields == {FIELD}
+
+
+def test_the_rules_by_the_resubmission_and_those_that_reach_a_space() -> None:
+    by_resubmission = dated(DateTrigger(base=DateBase.RESUBMISSION))
+
+    def made(scope: RuleScope, space: SpaceId | None, rule: RuleDefinition) -> Rule:
+        return Rule.create(scope=scope, space_id=space, definition=rule, by=OWNER, now=NOW)
+
+    global_ = made(RuleScope.GLOBAL, None, by_resubmission)
+    own = made(RuleScope.SPACE, SPACE, by_resubmission)
+    other = made(RuleScope.SPACE, SpaceId(new_id()), by_resubmission)
+    off = made(RuleScope.SPACE, SPACE, by_resubmission)
+    off.disable(NOW)
+    by_date = made(RuleScope.SPACE, SPACE, dated(DateTrigger(base=DateBase.DOCUMENT_DATE)))
+    undated = made(RuleScope.SPACE, SPACE, definition())
+    rules = [global_, own, other, off, by_date, undated]
+    assert resubmission_rules(rules) == [global_, own, other, off]
+    assert resubmission_rules(rules, SPACE) == [global_, own]
 
 
 # --- references -------------------------------------------------------------------------------

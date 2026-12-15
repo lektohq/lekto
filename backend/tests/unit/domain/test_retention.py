@@ -6,17 +6,27 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
+from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger, base_name
 from lekto.core.domain.dates import End, Shift, Unit
-from lekto.core.domain.documents import RESUBMISSION, RETENTION, Document, RuleReview
+from lekto.core.domain.documents import RETENTION, Document, RuleReview
 from lekto.core.domain.errors import InvalidTransitionError, ValidationError
-from lekto.core.domain.events import DocumentHidden, DocumentUnhidden, DocumentUpdated
+from lekto.core.domain.events import (
+    DateReached,
+    DocumentHidden,
+    DocumentUnhidden,
+    DocumentUpdated,
+)
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import FieldId, RuleId, new_id
 from lekto.core.domain.master_data import DocumentType, Tag, TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.reasons import written
-from lekto.core.domain.resubmission import Resubmission, on_or_after
+from lekto.core.domain.resubmission import (
+    RESUBMISSION,
+    RESUBMISSION_NOTE,
+    Resubmission,
+    on_or_after,
+)
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
 from lekto.core.domain.retention_periods import (
     RetentionPeriod,
@@ -27,6 +37,7 @@ from lekto.core.domain.retention_periods import (
     sources,
 )
 from lekto.core.domain.tag_tree import TagTree
+from lekto.core.domain.templates import EDITORS_ONLY, NAMES
 from lekto.core.domain.trash import Trash, TrashReason
 from tests import builders
 
@@ -225,6 +236,17 @@ def test_a_person_resubmits_for_today_or_later() -> None:
         resubmission(TODAY, "x" * 501)
     with pytest.raises(ValidationError, match="a person or by a rule"):
         Resubmission(day=TODAY, at=builders.NOW, by=builders.user().id, rule_id=RuleId(new_id()))
+
+
+def test_the_resubmission_goes_by_one_name_where_only_editors_see_it() -> None:
+    assert base_name(DateBase.RESUBMISSION) == RESUBMISSION
+    assert EDITORS_ONLY == (RESUBMISSION, RESUBMISSION_NOTE)
+    assert set(EDITORS_ONLY) <= set(NAMES)
+    document = done()
+    reached = DateReached(
+        document_id=document.id, occurred_at=builders.NOW, date=RESUBMISSION, day=TODAY
+    )
+    assert reached.for_editors
 
 
 def test_confirming_clears_a_due_resubmission_only() -> None:

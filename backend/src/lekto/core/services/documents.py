@@ -24,7 +24,6 @@ from lekto.core.domain.aggregates import Aggregate, FieldSum, GroupBy, aggregate
 from lekto.core.domain.classification import CONFIRMING, SPACE
 from lekto.core.domain.codes import Code, GiroCode, code_identifiers, giro_code
 from lekto.core.domain.condition_tree import Group
-from lekto.core.domain.date_trigger import DateBase
 from lekto.core.domain.document_facts import (
     NUMBER_KINDS,
     DocumentFact,
@@ -94,7 +93,7 @@ from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rule_planner import given_fields
-from lekto.core.domain.rules import Rule
+from lekto.core.domain.rules import Rule, resubmission_rules
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.template_fields import Cause, Computed
@@ -1522,12 +1521,8 @@ class DocumentService:
                 day=day, note=kept if note is None else note, at=now, by=user.id
             )
             resubmission.require_ahead(today)
-            rules = {
-                rule.id
-                for rule in await uow.rules.list_for(spaces=None, include_global=True)
-                if rule.definition.date is not None
-                and rule.definition.date.base is DateBase.RESUBMISSION
-            }
+            every = await uow.rules.list_for(spaces=None, include_global=True)
+            rules = {rule.id for rule in resubmission_rules(every)}
             document.later(resubmission, rules, today, now)
             await _save(uow, document)
             await uow.commit()
@@ -1601,14 +1596,7 @@ class DocumentService:
                 uow, user, id, Action.RESUBMIT_DOCUMENT, with_trash=True
             )
             rules = await uow.rules.list_for(spaces=[document.space_id], include_global=True)
-        reaching = [
-            rule
-            for rule in rules
-            if rule.enabled
-            and rule.definition.date is not None
-            and rule.definition.date.base is DateBase.RESUBMISSION
-        ]
-        return document.resubmission, reaching
+        return document.resubmission, resubmission_rules(rules, document.space_id)
 
     async def retention_view(self, actor: Actor, id: DocumentId) -> RetentionView:
         """Whoever reads the document: its retention date and where it comes from, each period

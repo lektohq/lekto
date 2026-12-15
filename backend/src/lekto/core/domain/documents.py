@@ -82,7 +82,7 @@ from lekto.core.domain.pipeline import (
     ProcessingStatus,
 )
 from lekto.core.domain.reasons import Reason, ReasonCode, because
-from lekto.core.domain.resubmission import Resubmission
+from lekto.core.domain.resubmission import RESUBMISSION, Resubmission
 from lekto.core.domain.retention import Retention
 from lekto.core.domain.trash import Trash, TrashReason, holds, merged_detail
 from lekto.core.domain.validation import require_name, require_utc
@@ -223,8 +223,6 @@ def reviews_from_json(data: JsonValue) -> tuple[RuleReview, ...]:
     return tuple(RuleReview.from_json(item) for item in as_list(data))
 
 
-RESUBMISSION = "resubmission"
-"""The name `DocumentUpdated` gives a changed resubmission (`Document.resubmit`)."""
 RETENTION = "retention"
 """The name `DocumentUpdated` gives a changed retention date (`Document.keep`)."""
 

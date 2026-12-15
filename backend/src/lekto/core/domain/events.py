@@ -20,6 +20,7 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.pipeline import Lane, Node, Outcome
+from lekto.core.domain.resubmission import RESUBMISSION
 from lekto.core.domain.validation import require_utc
 
 
@@ -143,7 +144,7 @@ class DateReached(DocumentEvent):
 
     @property
     def for_editors(self) -> bool:
-        return self.date == "resubmission"
+        return self.date == RESUBMISSION
 
     def details(self) -> dict[str, str]:
         """What it says beyond its document, as JSON: the date and the day."""

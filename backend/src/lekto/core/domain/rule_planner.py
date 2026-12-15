@@ -56,7 +56,6 @@ from lekto.core.domain.classification import (
 from lekto.core.domain.codes import Code
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import (
-    RESUBMISSION,
     Document,
     DocumentChanges,
     RuleReview,
@@ -88,7 +87,7 @@ from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, typed_value, written
-from lekto.core.domain.resubmission import MAX_NOTE, Resubmission, on_or_after
+from lekto.core.domain.resubmission import MAX_NOTE, RESUBMISSION, Resubmission, on_or_after
 from lekto.core.domain.rule_conditions import FolderOf, MailOf, Match, Taxonomy
 from lekto.core.domain.rules import (
     NOTICE_TEXT,

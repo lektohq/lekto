@@ -35,7 +35,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 
 import math
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -1269,6 +1269,19 @@ class Rule:
             self.created_at,
             self.id,
         )
+
+
+def resubmission_rules(rules: Iterable[Rule], space: SpaceId | None = None) -> list[Rule]:
+    """The rules of `rules` by the date `resubmission` (`domain.resubmission`), whose reviews
+    "later" ends; with `space`, only those that reach a document of it: switched on, global or
+    of the space, whatever their conditions say."""
+    return [
+        rule
+        for rule in rules
+        if rule.definition.date is not None
+        and rule.definition.date.base is DateBase.RESUBMISSION
+        and (space is None or (rule.enabled and rule.reaches(space)))
+    ]
 
 
 # --- applying a rule to existing documents ----------------------------------------------------
