@@ -632,6 +632,8 @@ def retention_out(retention: Retention | None, names: Names) -> RetentionMcp | N
     match retention.origin:
         case RetentionOrigin.DOCUMENT_TYPE:
             source = names.document_type(DocumentTypeId(_given(retention.source_id)))
+        case RetentionOrigin.DOCUMENT_TYPE_GROUP:
+            source = names.groups.get(_given(retention.source_id))
         case RetentionOrigin.MANUAL:
             source = None
         case _:

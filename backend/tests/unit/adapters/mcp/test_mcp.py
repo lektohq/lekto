@@ -787,6 +787,37 @@ async def test_a_document_is_resubmitted_hidden_and_kept_through_the_tools(api: 
     assert refused.is_error
 
 
+async def test_documents_get_names_the_type_group_a_retention_date_comes_from(api: Api) -> None:
+    admin, owner = await api.admin(), await api.user()
+    period = {"base": "document_date", "shift": {"count": 10, "unit": "years"}, "end_of": "year"}
+    group = await post(
+        api,
+        "/tags",
+        {"name": "Tax records", "scope": "document_type", "retention": period},
+        auth(admin),
+    )
+    kind = await post(
+        api, "/document-types", {"name": "Invoice", "group_ids": [group["id"]]}, auth(admin)
+    )
+    id = await upload(api, auth(owner), content=unique_pdf("group"))
+    typed = await api.client.patch(
+        f"{PREFIX}/documents/{id}",
+        json={"document_type_id": kind["id"], "document_date": "2026-03-15"},
+        headers=auth(owner),
+    )
+    assert typed.status_code == 200, typed.text
+    await api.drain()
+    rest = await api.client.get(f"{PREFIX}/documents/{id}/retention", headers=auth(owner))
+    assert rest.json()["retention"]["origin"] == "document_type_group", rest.text
+
+    got = data(await call(api, auth(owner), "documents_get", id=id))
+    assert got["retention"] == {
+        "until": "2036-12-31",
+        "origin": "document_type_group",
+        "source": "Tax records",
+    }
+
+
 async def test_documents_delete_lays_it_in_the_trash_and_restore_takes_it_out(api: Api) -> None:
     owner, reader = await api.user(), await api.user()
     o = auth(owner)
