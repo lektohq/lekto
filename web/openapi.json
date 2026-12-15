@@ -52737,6 +52737,12 @@
             "title": "In Trash",
             "description": "It lies in the trash: read only, and the relation with it.",
             "default": false
+          },
+          "hidden": {
+            "type": "boolean",
+            "title": "Hidden",
+            "description": "It is hidden (`PUT /documents/{id}/hidden`): shown dimmed.",
+            "default": false
           }
         },
         "type": "object",

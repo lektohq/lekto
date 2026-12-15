@@ -12838,6 +12838,12 @@ export interface components {
 			 * @default false
 			 */
 			in_trash: boolean;
+			/**
+			 * Hidden
+			 * @description It is hidden (`PUT /documents/{id}/hidden`): shown dimmed.
+			 * @default false
+			 */
+			hidden: boolean;
 		};
 		/** RelatedOut */
 		RelatedOut: {
