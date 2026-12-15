@@ -33,7 +33,9 @@ from lekto.core.domain.rules import (
     ConditionField,
     ForceReview,
     Group,
+    Hide,
     Missing,
+    MoveToTrash,
     Notify,
     Operator,
     Recipients,
@@ -43,6 +45,7 @@ from lekto.core.domain.rules import (
     SetContact,
     SetDocumentType,
     SetField,
+    SetResubmission,
     SetSpace,
     SetTitle,
     SetTopic,
@@ -159,6 +162,10 @@ def action_to_json(action: Action) -> JsonObject:
                 "title": action.title,
                 "text": action.text,
             }
+        case SetResubmission(date=block, note=note):
+            return {"type": action.type, "date": date_trigger_to_json(block), "note": note}
+        case Hide() | MoveToTrash():
+            return {"type": action.type}
         case AskWebhook():
             return {
                 "type": action.type,
@@ -303,6 +310,18 @@ def action_from_json(data: JsonValue, where: str = "action") -> Action:
                     recipients=Recipients(str(recipients)),
                     user_ids=frozenset(UserId(require_uuid(item, "user_ids")) for item in users),
                 )
+            case "set_resubmission":
+                _only(object_, {"type", "date", "note"}, where)
+                note = object_.get("note", "")
+                if not isinstance(note, str):
+                    raise ValidationError("note: expected text")
+                return SetResubmission(date_trigger_from_json(object_.get("date"), "date"), note)
+            case "hide":
+                _only(object_, {"type"}, where)
+                return Hide()
+            case "trash":
+                _only(object_, {"type"}, where)
+                return MoveToTrash()
             case "ask_webhook":
                 _only(object_, {"type", "name", "webhook_id", "timeout_seconds", "missing"}, where)
                 name = object_.get("name")

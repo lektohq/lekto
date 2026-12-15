@@ -25,6 +25,7 @@ from lekto.adapters.inbound.rest import (
     bulk,
     classifier,
     configuration,
+    document_states,
     documents,
     expected,
     external,
@@ -241,6 +242,7 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         bulk.router,  # likewise `/documents/bulk`
         stream.router,  # likewise `/documents/stream`
         classifier.router,
+        document_states.router,
         documents.router,
         documents.inbox,
         pipeline.router,

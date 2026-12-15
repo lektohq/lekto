@@ -17,6 +17,7 @@ from lekto.adapters.inbound.rest.schemas.conditions import (
 )
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, fact_criterion, seal
 from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
@@ -132,6 +133,16 @@ class LensFilterBody(BaseModel):
             "not (false), as `in_inbox` of `GET /documents`."
         ),
     )
+    hidden: HiddenFilter = Field(
+        default=HiddenFilter.FALSE,
+        description="The hidden documents, as `hidden` of `GET /documents`: left out by default.",
+    )
+    expired: bool | None = Field(
+        default=None, description="As `expired` of `GET /documents`, as of the day it is opened."
+    )
+    resubmission: bool | None = Field(
+        default=None, description="As `resubmission` of `GET /documents`."
+    )
     conditions: FilterAllGroup | FilterAnyGroup | None = Field(
         default=None,
         description=(
@@ -173,6 +184,9 @@ class LensFilterBody(BaseModel):
             not_space_ids=tuple(SpaceId(id) for id in self.not_space_ids),
             without=tuple(self.without),
             in_inbox=self.in_inbox,
+            hidden=self.hidden.hidden,
+            expired=self.expired,
+            resubmitted=self.resubmission,
             conditions=conditions,
         )
 
@@ -204,6 +218,9 @@ class LensFilterOut(BaseModel):
     not_space_ids: list[UUID]
     without: list[Without]
     in_inbox: bool | None
+    hidden: HiddenFilter
+    expired: bool | None
+    resubmission: bool | None
     conditions: FilterAllGroup | FilterAnyGroup | None
     conditions_ref: str | None = Field(
         description="The conditions' reference, for `conditions` of `GET /documents`."
@@ -235,6 +252,9 @@ class LensFilterOut(BaseModel):
             not_space_ids=list(filter.not_space_ids),
             without=list(filter.without),
             in_inbox=filter.in_inbox,
+            hidden=HiddenFilter.of(filter.hidden),
+            expired=filter.expired,
+            resubmission=filter.resubmitted,
             conditions=None if filter.conditions is None else conditions_out(filter.conditions),
             conditions_ref=None
             if filter.conditions is None

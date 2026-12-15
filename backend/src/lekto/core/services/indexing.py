@@ -547,6 +547,8 @@ class IndexingService:
             document_date=document.document_date,
             created_at=document.created_at,
             confirmed=document.confirmed_at is not None,
+            hidden=document.hidden is not None,
+            retain_until=None if document.retention is None else document.retention.until,
             vectors=vectors,
             embedding=stamp,
         )

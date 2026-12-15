@@ -184,6 +184,8 @@ document_types = _master_data(
     Column("icon", Text, nullable=True),
     # Documents refer to those of the type by a contract or customer number.
     Column("relation_target", Boolean, nullable=False, server_default=false()),
+    # How long its documents are kept (`retention_periods.period_to_json`); NULL: no period.
+    Column("retention", json_type(), nullable=True),
 )
 # Names are unique per scope (a contact group may be named like a document tag).
 tags = Table(
@@ -206,6 +208,9 @@ tags = Table(
     Column("color", Text, nullable=True),
     # When a person closed it (a document tag of a season or a project that is over).
     Column("closed_at", UtcDateTime, nullable=True),
+    # How long documents with it, or of the types in it, are kept (`period_to_json`); NULL: the
+    # period of the tag above it, if any. Document tags and type groups only.
+    Column("retention", json_type(), nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("version", Integer, nullable=False),
     UniqueConstraint("scope", "name_key"),
@@ -392,6 +397,27 @@ documents = Table(
     Column("trash_detail", json_type(), nullable=True),
     # The reviews rules ask for outside processing (`Document.reviews`); NULL: none.
     Column("reviews", json_type(), nullable=True),
+    # Its resubmission (`Document.resubmission`): the day, the note (NULL: none), when, by whom
+    # (a person, without a key) or by which rule; all NULL without one.
+    Column("resubmission_on", Date, nullable=True),
+    Column("resubmission_note", Text, nullable=True),
+    Column("resubmission_at", UtcDateTime, nullable=True),
+    Column("resubmission_by", Uuid, nullable=True),
+    Column("resubmission_rule_id", Uuid, nullable=True),
+    # Its retention date (`Document.retention`; for good 9999-12-31), where it comes from
+    # (`RetentionOrigin`), the type, group or tag (no key: a job follows their deletion), and by
+    # hand who and when; all NULL without one.
+    Column("retain_until", Date, nullable=True),
+    Column("retention_origin", Text, nullable=True),
+    Column("retention_source_id", Uuid, nullable=True),
+    Column("retention_by", Uuid, nullable=True),
+    Column("retention_at", UtcDateTime, nullable=True),
+    # Since when it is hidden (`Document.hidden`), by whom or by which rule in which version;
+    # all NULL while it is shown.
+    Column("hidden_at", UtcDateTime, nullable=True),
+    Column("hidden_by", Uuid, nullable=True),
+    Column("hidden_rule_id", Uuid, nullable=True),
+    Column("hidden_rule_version", Integer, nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("updated_at", UtcDateTime, nullable=False),
     Column("version", Integer, nullable=False),
@@ -522,6 +548,15 @@ Index(
     sqlite_where=documents.c.trashed_at.is_not(None),
     postgresql_where=documents.c.trashed_at.is_not(None),
 )
+# The daily run of the dates finds documents by their resubmission and retention date, which
+# few have; the hidden documents alone, as the trash (the others are found as those in use).
+for _column in (documents.c.resubmission_on, documents.c.retain_until, documents.c.hidden_at):
+    Index(
+        f"ix_documents_{_column.name}",
+        _column,
+        sqlite_where=_column.is_not(None),
+        postgresql_where=_column.is_not(None),
+    )
 # Every file exists once per installation, also against concurrent uploads, the earlier
 # versions' too; a document in the trash may share its file with one that came in again.
 Index(

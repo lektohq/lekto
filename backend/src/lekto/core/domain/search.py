@@ -108,6 +108,10 @@ class IndexDocument:
     # A person set or confirmed its metadata (`Document.confirmed_at`): it may vote as a
     # neighbour of a new document.
     confirmed: bool = False
+    # Hidden (`DocumentFilter.hidden`), and its retention date (`DocumentFilter.expiry`; kept for
+    # good: `date.max`). A document indexed before they existed is neither.
+    hidden: bool = False
+    retain_until: date | None = None
     vectors: tuple[tuple[float, ...], ...] | None = field(default=(), repr=False)
     embedding: EmbeddingStamp | None = None
 

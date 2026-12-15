@@ -130,14 +130,20 @@ class ReviewRequired(DocumentEvent):
 @dataclass(frozen=True, kw_only=True)
 class DateReached(DocumentEvent):
     """A date of the document reached its day `day` (in the time zone of `TZ`): its document
-    date (`date` `document_date`), a date field (`field.<key>`) or the start or end of a period
-    field (`field.<key>.start`, `.end`). Once per document, date and day, from the daily run of
-    the dates (`rules.dates`): today; the day of the run before, for a date set to it after that
-    run; or a past day the run makes up for after it did not run."""
+    date (`date` `document_date`), its resubmission (`resubmission`, which only its editors
+    hear of: `for_editors`), its retention date (`retention`), a date field (`field.<key>`) or
+    the start or end of a period field (`field.<key>.start`, `.end`). Once per document, date
+    and day, from the daily run of the dates (`rules.dates`): today; the day of the run before,
+    for a date set to it after that run; or a past day the run makes up for after it did not
+    run."""
 
     type: ClassVar[str] = "document.date_reached"
     date: str
     day: dt.date  # the module: `date` is the field above
+
+    @property
+    def for_editors(self) -> bool:
+        return self.date == "resubmission"
 
     def details(self) -> dict[str, str]:
         """What it says beyond its document, as JSON: the date and the day."""
@@ -210,6 +216,22 @@ class DocumentRestored(DocumentEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class DocumentHidden(DocumentEvent):
+    """A person or a rule (`by_rule`) hid the document (`domain.hiding`): it is missing wherever
+    people browse or count from now on."""
+
+    type: ClassVar[str] = "document.hidden"
+    by_rule: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
+class DocumentUnhidden(DocumentEvent):
+    """A person showed the hidden document again."""
+
+    type: ClassVar[str] = "document.unhidden"
+
+
+@dataclass(frozen=True, kw_only=True)
 class ClassifierTrained(DomainEvent):
     """A new model of the classifier was stored. For the admins (event stream), not for
     webhooks."""
@@ -271,6 +293,8 @@ DOCUMENT_EVENT_TYPES: dict[str, type[DocumentEvent]] = {
         DocumentDeleted,
         DocumentTrashed,
         DocumentRestored,
+        DocumentHidden,
+        DocumentUnhidden,
     )
 }
 """The events about a document: those webhooks subscribe to."""

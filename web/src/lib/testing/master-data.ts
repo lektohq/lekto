@@ -43,6 +43,7 @@ export function documentTypeOf(given: Given<DocumentType>): DocumentType {
 		group_ids: [],
 		icon: null,
 		relation_target: false,
+		retention: null,
 		...given
 	};
 }
@@ -62,6 +63,7 @@ export function tagOf(given: Given<Tag>): Tag {
 		color: null,
 		closed_at: null,
 		closed: false,
+		retention: null,
 		...given
 	};
 }

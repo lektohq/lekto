@@ -166,7 +166,8 @@
 		icon: null,
 		color: null,
 		closed_at: null,
-		closed: false
+		closed: false,
+		retention: null
 	}));
 	let tagIds = $state<string[]>(['tag-0']);
 	let color = $state<string | null>(null);

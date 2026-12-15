@@ -105,6 +105,7 @@ class ExpectedService:
             wanted = DocumentFilter(
                 lanes=frozenset(Lane),
                 dated=True,
+                hidden=False,
                 contacts=frozenset({document.contact_id}),
                 document_types=frozenset({document.document_type_id}),
             )
@@ -208,9 +209,9 @@ def number(facts: Sequence[DocumentFact]) -> tuple[IdentifierKind, str] | None:
 
 async def _dated(uow: UnitOfWork, user: UserId | None) -> list[Document]:
     """The documents with contact, type and date, of `user`'s reach (None: all), through
-    processing."""
+    processing and not hidden."""
     # Filtered by the repository: with a lane (through processing), contact, type and date.
-    wanted = DocumentFilter(lanes=frozenset(Lane), dated=True)
+    wanted = DocumentFilter(lanes=frozenset(Lane), dated=True, hidden=False)
     return await documents_in(uow, wanted, visible_to=user)
 
 

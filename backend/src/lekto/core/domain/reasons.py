@@ -240,6 +240,7 @@ class ReasonCode(StrEnum):
     TAG_USED_BY_RULES = "tag_used_by_rules"
     FIELD_USED_BY_PATTERNS = "field_used_by_patterns"
     FIELD_USED_BY_RULES = "field_used_by_rules"
+    FIELD_USED_BY_RETENTION = "field_used_by_retention"
     FIELD_USED_BY_WEBHOOKS = "field_used_by_webhooks"
     FIELD_USED_BY_TEMPLATE_FIELDS = "field_used_by_template_fields"
     TYPE_USED_BY_TEMPLATE_FIELDS = "type_used_by_template_fields"
@@ -290,6 +291,10 @@ class ReasonCode(StrEnum):
     FILE_IN_TRASH = "file_in_trash"
     FILE_IN_TRASH_UNSEEN = "file_in_trash_unseen"
     IN_TRASH = "in_trash"
+    RESUBMISSION_IN_PAST = "resubmission_in_past"
+    RESUBMISSION_NOT_DUE = "resubmission_not_due"
+    RESUBMISSION_BY_PERSON = "resubmission_by_person"
+    RESUBMISSION_WITHOUT_BASE = "resubmission_without_base"
     NOT_IN_TRASH = "not_in_trash"
     MERGED_INTO_TRASHED = "merged_into_trashed"
     MERGED_INTO_TRASHED_UNSEEN = "merged_into_trashed_unseen"
@@ -850,6 +855,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.FIELD_USED_BY_RULES: (
         "field.{key} is used by the rules {rules:list}, in a template or as their date"
     ),
+    ReasonCode.FIELD_USED_BY_RETENTION: (
+        "field.{key} is the base date of the retention periods of {sources:list}"
+    ),
     ReasonCode.FIELD_USED_BY_WEBHOOKS: (
         "field.{key} is used by the templates of the webhooks {webhooks:list}"
     ),
@@ -932,6 +940,10 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.FILE_IN_TRASH: "the file lies in the trash, as document {id}",
     ReasonCode.FILE_IN_TRASH_UNSEEN: "the file lies in the trash, in a space you cannot see",
     ReasonCode.IN_TRASH: "document {id} lies in the trash",
+    ReasonCode.RESUBMISSION_IN_PAST: "the resubmission day {day:date} lies before today",
+    ReasonCode.RESUBMISSION_NOT_DUE: "document {id} has no resubmission due",
+    ReasonCode.RESUBMISSION_BY_PERSON: "a person set the resubmission",
+    ReasonCode.RESUBMISSION_WITHOUT_BASE: "the date the resubmission counts from is missing",
     ReasonCode.NOT_IN_TRASH: "document {id} does not lie in the trash",
     ReasonCode.MERGED_INTO_TRASHED: (
         "it was merged into '{title}', which lies in the trash: restore that one first"
@@ -1488,6 +1500,8 @@ class Action(StrEnum):
     READ_EXCHANGES = "read_exchanges"
     REVIEW_DOCUMENT = "review_document"
     MOVE_DOCUMENT = "move_document"
+    RESUBMIT_DOCUMENT = "resubmit_document"
+    HIDE_DOCUMENT = "hide_document"
     CHANGE_DOCUMENT = "change_document"
     DECIDE_FACTS = "decide_facts"
     RELATE_DOCUMENTS = "relate_documents"
@@ -1536,6 +1550,8 @@ ACTIONS: Mapping[Action, str] = {
     Action.DECIDE_FACTS: "decide the facts of this document",
     Action.RELATE_DOCUMENTS: "relate this document to another",
     Action.DELETE_DOCUMENT: "delete this document",
+    Action.RESUBMIT_DOCUMENT: "set the resubmission of this document",
+    Action.HIDE_DOCUMENT: "hide or show this document",
     Action.RESTORE_DOCUMENT: "restore this document",
     Action.PURGE_DOCUMENT: "delete a document in the trash for good",
     Action.EDIT_PAGES: "edit the pages of this document",

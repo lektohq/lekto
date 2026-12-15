@@ -52,6 +52,7 @@ _FIELDS: dict[str, tuple[Callable[[Any], JsonValue], Callable[[Any], object]]] =
     "space_id": (str, lambda value: SpaceId(UUID(value))),
     "lane": (lambda lane: lane.value, Lane),
     "by_person": (bool, bool),
+    "by_rule": (bool, bool),
     "review": (bool, bool),
     "handed_over": (bool, bool),
     "fields": (list, tuple),

@@ -38,6 +38,7 @@ from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import (
     MAX_ALIASES,
+    RETENTION_SCOPES,
     Assignment,
     Contact,
     DocumentType,
@@ -47,10 +48,12 @@ from lekto.core.domain.master_data import (
 )
 from lekto.core.domain.names import match_key, related
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
+from lekto.core.domain.retention_periods import RetentionPeriod, held_by
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import References, Rule, RuleScope, SetField, title_rule
 from lekto.core.domain.rules_json import definition_to_json
 from lekto.core.domain.sorting import sort_key
+from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.templates import rename_field_key, unknown_values
 from lekto.core.domain.templates import uses_field as field_used
 from lekto.core.domain.validation import name_key, one_line
@@ -82,6 +85,7 @@ from lekto.core.services._template_fields import (
 # A rename queues the indexing service's refresh job; the worker runs it through that service.
 from lekto.core.services.indexing import REFRESH_JOB, RefreshKind, refresh_payload
 from lekto.core.services.logos import drop_logo, queue_logo_fetch
+from lekto.core.services.retention import check_period_field, queue_source
 from lekto.core.services.rules.management import renamed_field, uses_field
 from lekto.core.services.rules.references import (
     disable_rules,
@@ -402,6 +406,7 @@ class MasterDataService:
         fields: Mapping[FieldId, bool] | None = None,
         relation_target: bool = False,
         *,
+        retention: RetentionPeriod | None = None,
         spared: DocumentId | None = None,
     ) -> DocumentType:
         """`fields`: the fields that belong to it besides the global ones, each required (True)
@@ -410,8 +415,9 @@ class MasterDataService:
         fields; it is carried out by a rule of the type (`rules.title_rule`). `group_ids`: type
         groups (tags of scope `document_type`). `icon`: the name of a Lucide icon.
         `relation_target`: documents refer to those of the type by a contract or customer
-        number (`DocumentType.relation_target`). The documents waiting for a person that
-        proposed its name are judged again (`_rejudge`), except `spared` (as
+        number (`DocumentType.relation_target`). `retention`: how long its documents are kept
+        (`retention_periods`; its base field must hold a date). The documents waiting for a
+        person that proposed its name are judged again (`_rejudge`), except `spared` (as
         `create_contact`)."""
         item = DocumentType.create(
             name=name,
@@ -422,8 +428,11 @@ class MasterDataService:
             relation_target=relation_target,
         )
 
+        item.set_retention(retention)
+
         async def check(uow: UnitOfWork) -> None:
             item.set_groups(await _groups(uow, group_ids, TagScope.DOCUMENT_TYPE))
+            await check_period_field(uow, retention)
 
         async def after(uow: UnitOfWork) -> None:
             if fields:
@@ -447,18 +456,24 @@ class MasterDataService:
         group_ids: Collection[TagId] | None = None,
         icon: str | Unset | None = UNSET,
         relation_target: bool | None = None,
+        retention: RetentionPeriod | Unset | None = UNSET,
     ) -> DocumentType:
-        """`None` (name, groups, relation target) or UNSET (description, title pattern, icon)
-        leaves it as it is; None removes a description, pattern or icon. A pattern's fields
-        must apply to the type. `group_ids` replaces the type groups (tags of scope
-        `document_type`). A new name makes the documents waiting for a person that proposed it
-        be judged again (`_rejudge`)."""
+        """`None` (name, groups, relation target) or UNSET (description, title pattern, icon,
+        retention) leaves it as it is; None removes a description, pattern, icon or period. A
+        pattern's fields must apply to the type. `group_ids` replaces the type groups (tags of
+        scope `document_type`). A new name makes the documents waiting for a person that
+        proposed it be judged again (`_rejudge`). Another period or other groups compute the
+        retention dates of its documents anew (`retention.queue_source`)."""
         renamed = False
         old_key: list[str] = []
+        held: list[tuple[RetentionPeriod | None, frozenset[TagId]]] = []
 
         def change(item: DocumentType) -> None:
             nonlocal renamed
             old_key.append(template_key(item.name))
+            held.append((item.retention, frozenset(item.group_ids)))
+            if not isinstance(retention, Unset):
+                item.set_retention(retention)
             if name is not None:
                 renamed = name_key(name) != name_key(item.name)
                 item.rename(name)
@@ -476,6 +491,8 @@ class MasterDataService:
                 item.set_groups(await _groups(uow, group_ids, TagScope.DOCUMENT_TYPE))
             if not isinstance(title_pattern, Unset):
                 await self._check_title_pattern(uow, item)
+            if not isinstance(retention, Unset):
+                await check_period_field(uow, retention)
             if template_key(item.name) != old_key[0]:
                 for field in type_readers(await uow.fields.list_all(), old_key[0]):
                     assert field.template is not None
@@ -489,6 +506,8 @@ class MasterDataService:
             await self._keep_title_rule(uow, actor, item)
             if renamed:
                 await queue_rejudge(uow, DOCUMENT_TYPE, item.id, [item.name], self._now())
+            if held[0] != (item.retention, frozenset(item.group_ids)):
+                await queue_source(uow, self._now(), document_type=item.id)
 
         return await self._change(
             actor,
@@ -512,11 +531,14 @@ class MasterDataService:
         shown: bool | None = None,
         icon: str | None = None,
         color: str | None = None,
+        retention: RetentionPeriod | None = None,
     ) -> Tag:
         """A tag of `scope` (fixed from now on), under `parent_id` (a tag of the same scope;
         at most five levels). `assignment` and `shown` follow the scope unless given: a group
         is set by hand only (ValidationError for `auto`) and hidden at documents. `icon`: the
-        name of a Lucide icon; `color`: one of the palette or `#rrggbb`."""
+        name of a Lucide icon; `color`: one of the palette or `#rrggbb`. `retention`: how long
+        the documents with it (a document tag) or of the types in it (a type group) are kept;
+        None: as the tag above it."""
         tag = Tag.create(
             name=name,
             now=self._now(),
@@ -528,8 +550,11 @@ class MasterDataService:
             color=color,
         )
 
+        tag.set_retention(retention)
+
         async def check(uow: UnitOfWork) -> None:
             (await tag_tree(uow)).check_parent(tag, parent_id)
+            await check_period_field(uow, retention)
 
         return await self._create(
             actor, _tags, tag, check, lock=TAG_TREE_LOCK, name_free=_check_tag_name_free
@@ -547,6 +572,7 @@ class MasterDataService:
         icon: str | Unset | None = UNSET,
         color: str | Unset | None = UNSET,
         closed: bool | None = None,
+        retention: RetentionPeriod | Unset | None = UNSET,
     ) -> Tag:
         """Admins only. `None` (name, assignment, shown, closed) or UNSET (parent, icon, colour)
         leaves it as it is; a `parent_id` of None makes it a top-level tag, an `icon` or
@@ -555,17 +581,27 @@ class MasterDataService:
         or parent queues the refresh of the search index of the documents concerned. A new
         parent of a document tag or a group queues
         normalising what carries the tag and one now above it (`NORMALISE_JOB`,
-        `normalise_tagged`)."""
+        `normalise_tagged`). `retention` (UNSET: as it is) sets or removes the period of a
+        document tag or a type group; another period or parent computes the retention dates
+        of its documents anew (`retention.queue_source`)."""
         parents: list[TagId | None] = []
+        held: list[RetentionPeriod | None] = []
 
         def change(tag: Tag) -> None:
             parents.append(tag.parent_id)
+            held.append(tag.retention)
             if name is not None:
                 tag.rename(name)
+            if not isinstance(retention, Unset):
+                tag.set_retention(retention)
+
+        inherits: list[bool] = []  # whether the tag takes another period from above
 
         async def check(uow: UnitOfWork, tag: Tag) -> None:
             if not isinstance(parent_id, Unset):
-                (await tag_tree(uow)).check_parent(tag, parent_id)
+                tree = await tag_tree(uow)
+                tree.check_parent(tag, parent_id)
+                inherits.append(_held_above(tree, parents[0]) != _held_above(tree, parent_id))
                 tag.move(parent_id)
             if assignment is not None:
                 tag.assign(assignment)
@@ -579,6 +615,8 @@ class MasterDataService:
                 tag.close(self._clock.now())
             elif closed is False:
                 tag.reopen()
+            if not isinstance(retention, Unset):
+                await check_period_field(uow, retention)
 
         async def normalise(uow: UnitOfWork, tag: Tag) -> None:
             moved = tag.parent_id != parents[0] and tag.parent_id is not None
@@ -586,6 +624,9 @@ class MasterDataService:
                 await uow.jobs.enqueue(
                     NORMALISE_JOB, _normalise_payload(id, None), run_at=self._clock.now()
                 )
+            inherited = tag.retention is None and any(inherits)
+            if tag.scope in RETENTION_SCOPES and (inherited or tag.retention != held[0]):
+                await queue_source(uow, self._now(), tag=tag.id)
 
         return await self._change(
             actor,
@@ -1028,8 +1069,8 @@ class MasterDataService:
 
     async def delete_field(self, actor: Actor, id: FieldId) -> None:
         """Not while a document has a value or a template uses it (a title pattern's, a
-        rule's, a webhook's body, a template field's). A field computed from a template goes
-        with its values."""
+        rule's, a webhook's body, a template field's), nor while a retention period counts from
+        it. A field computed from a template goes with its values."""
 
         async def used(uow: UnitOfWork) -> bool:
             definition = await uow.fields.get(id)
@@ -1054,6 +1095,11 @@ class MasterDataService:
                 names = sorted((rule.definition.name for rule in rules), key=sort_key)
                 raise ConflictError(
                     because(ReasonCode.FIELD_USED_BY_RULES, key=definition.key, rules=names)
+                )
+            holding = await _retaining(uow, definition.id)
+            if holding:
+                raise ConflictError(
+                    because(ReasonCode.FIELD_USED_BY_RETENTION, key=definition.key, sources=holding)
                 )
             webhooks = await self._webhooks_using(uow, definition.key)
             if webhooks:
@@ -1332,6 +1378,24 @@ class MasterDataService:
         (`IndexingService`), with a search index."""
         if self._index_renames:
             await uow.jobs.enqueue(REFRESH_JOB, refresh_payload(kind, id), run_at=self._clock.now())
+
+
+def _held_above(tree: TagTree, parent: TagId | None) -> TagId | None:
+    """The tag whose period a tag under `parent` (None: at the top) takes from above."""
+    holder = None if parent is None else held_by(tree, parent)
+    return None if holder is None else holder.id
+
+
+async def _retaining(uow: UnitOfWork, field: FieldId) -> list[str]:
+    """The names of the types and tags whose retention period counts from `field`."""
+    holders: list[DocumentType | Tag] = [
+        *await uow.document_types.list_all(),
+        *await uow.tags.list_all(),
+    ]
+    return sorted(
+        (item.name for item in holders if item.retention and item.retention.field_id == field),
+        key=sort_key,
+    )
 
 
 def _normalise_payload(tag: TagId, after: DocumentId | None) -> JsonObject:

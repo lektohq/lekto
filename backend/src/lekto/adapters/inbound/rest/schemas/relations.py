@@ -22,6 +22,9 @@ class RelatedDocumentOut(BaseModel):
     in_trash: bool = Field(
         default=False, description="It lies in the trash: read only, and the relation with it."
     )
+    hidden: bool = Field(
+        default=False, description="It is hidden (`PUT /documents/{id}/hidden`): shown dimmed."
+    )
 
 
 class RelatedOut(BaseModel):
@@ -52,6 +55,7 @@ class RelatedOut(BaseModel):
                 contact_id=other.contact_id,
                 document_date=other.document_date,
                 in_trash=other.trash is not None,
+                hidden=other.hidden is not None,
             ),
             origin=relation.origin,
             state=relation.state,

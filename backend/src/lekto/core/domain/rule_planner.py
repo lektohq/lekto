@@ -36,6 +36,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import (
     CHANGE_FIELDS,
@@ -53,8 +54,15 @@ from lekto.core.domain.classification import (
     field_key,
 )
 from lekto.core.domain.codes import Code
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import DocumentFact
-from lekto.core.domain.documents import Document, DocumentChanges, RuleReview, Unset
+from lekto.core.domain.documents import (
+    RESUBMISSION,
+    Document,
+    DocumentChanges,
+    RuleReview,
+    Unset,
+)
 from lekto.core.domain.errors import MissingValueError, ValidationError
 from lekto.core.domain.fields import (
     FieldDefinition,
@@ -81,6 +89,7 @@ from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, typed_value, written
+from lekto.core.domain.resubmission import MAX_NOTE, Resubmission, on_or_after
 from lekto.core.domain.rule_conditions import FolderOf, MailOf, Match, Taxonomy
 from lekto.core.domain.rules import (
     NOTICE_TEXT,
@@ -88,6 +97,8 @@ from lekto.core.domain.rules import (
     AddTags,
     AskWebhook,
     ForceReview,
+    Hide,
+    MoveToTrash,
     Notify,
     Recipients,
     RemoveTags,
@@ -96,6 +107,7 @@ from lekto.core.domain.rules import (
     SetContact,
     SetDocumentType,
     SetField,
+    SetResubmission,
     SetSpace,
     SetTitle,
     SetTopic,
@@ -167,6 +179,9 @@ class Situation:
       them as `facts` and `fact_list` (`templates.template_values`).
     - `referred_types`: the types of the documents it refers to, by the author of a rule as
       they may read them (the condition `relation` of condition steps).
+    - `today`, `zone`: the day of the run in the time zone of `TZ`, for the resubmission a rule
+      sets (`rules.SetResubmission`: the base `run_day`, no day before today; without `today`
+      a day before stays); `zone` also counts the day the document was added.
     """
 
     mode: Mode
@@ -199,6 +214,8 @@ class Situation:
     codes: tuple[Code, ...] = ()
     mail: MailOf | None = None
     folder: FolderOf | None = None
+    today: date | None = None
+    zone: ZoneInfo = UTC_ZONE
 
 
 @dataclass(frozen=True)
@@ -275,6 +292,51 @@ class AskedReview:
 
 NOTIFY = "notify"
 """What a note names for a notification a rule could not write (`Notice`)."""
+HIDDEN = "hidden"
+"""What an effect names for a rule that hides the document (`rules.Hide`)."""
+TRASH = "trash"
+"""What an effect names for a rule that lays the document in the trash (`rules.MoveToTrash`)."""
+
+
+@dataclass(frozen=True)
+class RuleAct:
+    """A rule that hides the document or lays it in the trash (`rules.Hide`,
+    `rules.MoveToTrash`): which rule in which version, by its name. On arrival when the
+    document is filed, otherwise once the run is stored."""
+
+    rule_id: RuleId
+    version: int
+    name: str
+
+    @classmethod
+    def of(cls, report: RuleReport) -> RuleAct:
+        return cls(report.rule_id, report.version, report.name)
+
+    def to_json(self) -> JsonObject:
+        return {"rule_id": str(self.rule_id), "version": self.version, "name": self.name}
+
+    @classmethod
+    def from_json(cls, data: JsonValue) -> RuleAct | None:
+        """The act of a log entry's output; None if it is not one."""
+        item = as_object(data) or {}
+        rule, version, name = as_uuid(item.get("rule_id")), item.get("version"), item.get("name")
+        if rule is None or not isinstance(version, int):
+            return None
+        return cls(RuleId(rule), version, name if isinstance(name, str) else "")
+
+
+@dataclass(frozen=True)
+class PlannedResubmission:
+    """The resubmission the rules set (`rules.SetResubmission`): the day, the note written,
+    and the first rule that set it."""
+
+    rule_id: RuleId
+    day: date
+    note: str
+
+    def at(self, now: datetime) -> Resubmission:
+        """The resubmission as the document keeps it, set at `now`."""
+        return Resubmission(day=self.day, note=self.note, at=now, rule_id=self.rule_id)
 
 
 @dataclass(frozen=True)
@@ -340,7 +402,8 @@ class RulePlan:
     `labels`: how `reasons` names a field (`field:<id>`) of a check, by its name. `distrusted`
     and `distrusted_tags`: the single fields and tags set by rules that hold only through
     unconfirmed model values; a chain of rule runs keeps them unconfirmed for the rules of the
-    next space (`running.Chain`)."""
+    next space (`running.Chain`). `resubmission`: the one the rules set (`apply_plan`);
+    `hides`, `trashes`: the first rule that hides the document or lays it in the trash."""
 
     changes: DocumentChanges
     space: SpaceId | None
@@ -352,6 +415,9 @@ class RulePlan:
     notices: list[Notice] = field(default_factory=list)
     distrusted: frozenset[str] = frozenset()
     distrusted_tags: frozenset[TagId] = frozenset()
+    resubmission: PlannedResubmission | None = None
+    hides: RuleAct | None = None
+    trashes: RuleAct | None = None
 
     @property
     def reasons(self) -> list[Reason]:
@@ -427,6 +493,9 @@ class _Planner:
         self._review_reasons: list[tuple[RuleReport, str]] = []
         self._notifying: list[tuple[RuleReport, Notify]] = []
         self._notices: list[Notice] = []
+        self._resubmitting: list[tuple[RuleReport, SetResubmission]] = []
+        self._hiding: list[RuleReport] = []
+        self._trashing: list[RuleReport] = []
 
     def run(self) -> RulePlan:
         for match, report in zip(self._matched, self._reports, strict=True):
@@ -461,6 +530,7 @@ class _Planner:
             self._review(report, self._reason(report, reason, values))
         for report, notify in self._notifying:
             self._notice(report, notify, values)
+        resubmission = self._resubmission(fields, values)
         changes = DocumentChanges(fields=fields)
         if CONTACT in result:
             changes = replace(changes, contact_id=ContactId(UUID(str(result[CONTACT]))))
@@ -504,6 +574,9 @@ class _Planner:
                 for effect in untrusted
                 if effect.field == TAGS and effect.new is not None
             ),
+            resubmission=resubmission,
+            hides=RuleAct.of(self._hiding[0]) if self._hiding else None,
+            trashes=RuleAct.of(self._trashing[0]) if self._trashing else None,
         )
 
     # --- collecting ---------------------------------------------------------------------------
@@ -558,6 +631,15 @@ class _Planner:
                 self._review_reasons.append((report, reason))
             case Notify():
                 self._notifying.append((report, action))
+            case SetResubmission():
+                self._resubmitting.append((report, action))
+            case Hide():
+                if self._document.hidden is None:
+                    report.applied.append(Effect(HIDDEN, False, True))
+                    self._hiding.append(report)
+            case MoveToTrash():
+                report.applied.append(Effect(TRASH, False, True))
+                self._trashing.append(report)
             case SendWebhook() | AskWebhook() | StepCondition():
                 pass  # no change of the document: the run sends, asks and checks apart
 
@@ -923,6 +1005,66 @@ class _Planner:
                 text=_shortened(text, NOTICE_TEXT),
             )
         )
+
+    def _resubmission(
+        self, fields: Mapping[FieldId, object], values: Mapping[str, TemplateValue]
+    ) -> PlannedResubmission | None:
+        """The resubmission the rules set: the day of each one's block, on the document as the
+        rules leave it, not before today, and its note written. One a person set stays; rules
+        that set another day or note disagree, and none is set."""
+        if not self._resubmitting:
+            return None
+        s, document = self._s, self._document
+        current = document.resubmission
+        if current is not None and current.by_person:
+            kept = because(ReasonCode.RESUBMISSION_BY_PERSON)
+            for report, _ in self._resubmitting:
+                report.notes.append(Note(RESUBMISSION, NoteKind.OVERRULED, kept))
+            return None
+        found: list[tuple[RuleReport, date, str]] = []
+        for report, action in self._resubmitting:
+            base = action.date.base_of(
+                document.document_date,
+                {**document.fields, **fields},
+                document.created_at,
+                s.zone,
+                resubmission=None if current is None else current.day,
+                retention=None if document.retention is None else document.retention.until,
+                today=s.today,
+            )
+            day = None if base is None else action.date.reached(base)
+            if day is None:
+                missing = because(ReasonCode.RESUBMISSION_WITHOUT_BASE)
+                report.notes.append(Note(RESUBMISSION, NoteKind.SKIPPED, missing))
+                continue
+            note = self._render(report, RESUBMISSION, action.note, values) if action.note else ""
+            if note is None:
+                continue
+            found.append(
+                (
+                    report,
+                    day if s.today is None else on_or_after(day, s.today),
+                    _shortened(note, MAX_NOTE),
+                )
+            )
+        if not found:
+            return None
+        if len({(day, note) for _, day, note in found}) > 1:
+            listed: list[JsonValue] = [
+                {"rule": report.name, "value": f"{day.isoformat()} {note}".strip()}
+                for report, day, note in found
+            ]
+            disagree = because(ReasonCode.RULES_DISAGREE, values=listed)
+            for report, _, _ in found:
+                report.notes.append(Note(RESUBMISSION, NoteKind.CONFLICT, disagree))
+            return None
+        first, day, note = found[0]
+        if current is not None and (current.day, current.note) == (day, note):
+            return None
+        old = None if current is None else current.day.isoformat()
+        for report, _, _ in found:
+            report.applied.append(Effect(RESUBMISSION, old, day.isoformat()))
+        return PlannedResubmission(first.rule_id, day, note)
 
     def _render(
         self,

@@ -57,6 +57,7 @@ from lekto.core.services.maintenance import MaintenanceService
 from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.push import PushService
+from lekto.core.services.retention import RetentionService
 from lekto.core.services.rules.dates import DateRules
 from lekto.core.services.rules.retroactive import RuleApplicationService
 from lekto.core.services.tasks.service import TaskService
@@ -129,9 +130,11 @@ class Worker:
         push: PushService | None = None,
         updates: UpdateService | None = None,
         template_fields: TemplateFieldsService | None = None,
+        retention: RetentionService | None = None,
     ) -> None:
         self._pipeline = pipeline
         self._template_fields = template_fields
+        self._retention = retention
         self._master_data = master_data
         self._mail = mail
         self._folders = folders
@@ -298,9 +301,9 @@ class Worker:
     def _job_services(self) -> tuple[_JobRunner, ...]:
         """The services that run jobs, in the order a free worker loop asks them (one list for
         `_job_kinds` and `_run_job`): the cleanup first, a mailbox's fetch and a folder's run
-        before the pipeline, the pipeline, the template fields, rule applications and changes of
-        many documents before the index (the daily run of the dates with the rule
-        applications), training late, the look for a newer Lekto last."""
+        before the pipeline, the pipeline, the template fields and the retention dates, rule
+        applications and changes of many documents before the index (the daily run of the
+        dates with the rule applications), training late, the look for a newer Lekto last."""
         services: tuple[_JobRunner | None, ...] = (
             self._maintenance,
             self._tasks,
@@ -309,6 +312,7 @@ class Worker:
             self._push,
             self._pipeline,
             self._template_fields,
+            self._retention,
             self._dates,
             self._rules,
             self._bulk,

@@ -22,8 +22,10 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import SPACE, TAGS, TITLE
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.fields import FieldDefinition
@@ -53,6 +55,7 @@ from lekto.core.services.rules.running import (
     Chain,
     Prepared,
     RuleRun,
+    act,
     active_rules,
     apply_plan,
     checked_rules,
@@ -98,12 +101,15 @@ class ChangeRules:
         *,
         max_text: int,
         pipeline_version: str,
+        zone: ZoneInfo = UTC_ZONE,
     ) -> None:
+        """`zone` (`TZ`): in which today is counted (`run_rules`)."""
         self._store = store
         self._matcher = matcher
         self._templates = templates
         self._max_text = max_text
         self._version = pipeline_version
+        self._zone = zone
 
     async def rules(self, uow: UnitOfWork, document: Document) -> list[Rule]:
         """The rules a change of `document` may set off."""
@@ -175,6 +181,8 @@ class ChangeRules:
                 definitions=definitions,
                 locked=locked,
                 applier=None if applier is None else applier.id,
+                now=now,
+                zone=self._zone,
             )
             output: dict[str, JsonValue] = run.output()
             target = run.plan.space
@@ -184,6 +192,7 @@ class ChangeRules:
             # Neither a change that does not fit nor rules that move it back send.
             if problem is None and not looping:
                 output |= await send_now(uow, run.sends, document, now, plan.notices)
+                output |= await act(uow, document, now, hides=plan.hides, trashes=plan.trashes)
             chain.record(plan, document)
             if looping:
                 assert target is not None
@@ -217,7 +226,7 @@ class ChangeRules:
                         problem=problem,
                     )
                 )
-            if looping or moved_to is None:
+            if looping or moved_to is None or document.trash is not None:
                 return steps
 
     def space_chosen(
@@ -307,6 +316,8 @@ class ChangeRules:
                 before=(before, before_patterns),
                 kept_before=kept_before,
                 locked=origin.person,
+                now=now,
+                zone=self._zone,
             )
             input["rules"] = checked_rules(rules)
             output = run.output()
@@ -315,6 +326,9 @@ class ChangeRules:
                 output |= problem_output(unfit)
             else:
                 output |= await send_now(uow, run.sends, document, now, run.plan.notices)
+                output |= await act(
+                    uow, document, now, hides=run.plan.hides, trashes=run.plan.trashes
+                )
         if log:
             await uow.processing_log.append(
                 entry_beside(
@@ -327,7 +341,7 @@ class ChangeRules:
                     now=now,
                 )
             )
-        if run is not None and document.space_id != before.space_id:
+        if run is not None and document.space_id != before.space_id and document.trash is None:
             # The change rules filed it into another space: that space's rules run on it.
             chain = Chain()
             chain.record(run.plan, document)

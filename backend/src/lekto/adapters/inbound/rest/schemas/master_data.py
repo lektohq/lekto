@@ -10,6 +10,13 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 from lekto.adapters.inbound.rest.paths import logo_url
 from lekto.adapters.inbound.rest.schemas.common import Name, NameIn, each_once
+from lekto.adapters.inbound.rest.schemas.date_trigger import DateTriggerSchema
+from lekto.adapters.inbound.rest.schemas.retention import (
+    RETENTION_HELP,
+    KeptForGood,
+    RetentionBody,
+    period_out,
+)
 from lekto.adapters.inbound.schemas import (
     FieldJson,
     MoneyValue,
@@ -447,6 +454,9 @@ class DocumentTypeCreate(NameIn):
         description="Documents refer to those of the type (a contract, a policy) by a contract "
         "or customer number they share; without it such a number connects no documents.",
     )
+    retention: RetentionBody | None = Field(
+        default=None, description=RETENTION_HELP + " Admins only, as every change of a type."
+    )
     fields: list[FieldAssignmentIn] = Field(
         default_factory=list,
         max_length=MAX_TYPE_FIELDS,
@@ -462,8 +472,9 @@ class DocumentTypeCreate(NameIn):
 
 
 class DocumentTypePatch(RequestBody):
-    """Fields left out stay; a `description` or `title_pattern` of null or empty removes
-    it."""
+    """Fields left out stay; a `description`, `title_pattern` or `retention` of null (the first
+    two: or empty) removes it. Another `retention` or other `group_ids` compute the retention
+    dates of its documents anew, in the background."""
 
     model_config = ConfigDict(
         extra="forbid", json_schema_extra={"examples": [{"description": "Entgeltbescheinigung"}]}
@@ -475,6 +486,7 @@ class DocumentTypePatch(RequestBody):
     group_ids: TypeGroups | None = None
     icon: Icon | None = None
     relation_target: bool | None = None
+    retention: RetentionBody | None = Field(default=None, description=RETENTION_HELP)
 
 
 class DocumentTypeOut(MasterDataOut):
@@ -491,6 +503,7 @@ class DocumentTypeOut(MasterDataOut):
         description="Documents refer to those of the type (a contract, a policy) by a contract "
         "or customer number they share; without it such a number connects no documents."
     )
+    retention: DateTriggerSchema | KeptForGood | None = Field(description=RETENTION_HELP)
 
     @classmethod
     def of(cls, item: DocumentType) -> DocumentTypeOut:
@@ -503,6 +516,7 @@ class DocumentTypeOut(MasterDataOut):
             group_ids=sorted(item.group_ids),
             icon=item.icon,
             relation_target=item.relation_target,
+            retention=period_out(item.retention),
             created_at=item.created_at,
         )
 
@@ -549,10 +563,17 @@ class TagCreate(NameIn):
     shown: Shown | None = None
     icon: Icon | None = None
     color: Color | None = None
+    retention: RetentionBody | None = Field(
+        default=None,
+        description=RETENTION_HELP + " Only a document tag or a type group (`document_type`).",
+    )
 
 
 class TagPatch(RequestBody):
-    """Fields left out stay; a `parent_id` of null makes it a top-level tag. The scope stays."""
+    """Fields left out stay; a `parent_id` of null makes it a top-level tag, a `retention` of
+    null removes the period. The scope stays. Another `retention` or `parent_id` of a document
+    tag or a type group computes the retention dates of its documents anew, in the
+    background."""
 
     model_config = ConfigDict(
         extra="forbid", json_schema_extra={"examples": [{"parent_id": None, "shown": False}]}
@@ -570,6 +591,10 @@ class TagPatch(RequestBody):
             "`true` closes a document tag (a season or a project that is over), `false` opens it "
             "again; see `closed_at`."
         ),
+    )
+    retention: RetentionBody | None = Field(
+        default=None,
+        description=RETENTION_HELP + " Only a document tag or a type group (`document_type`).",
     )
 
 
@@ -589,6 +614,7 @@ class TagOut(MasterDataOut):
                     "color": "pink",
                     "closed_at": None,
                     "closed": False,
+                    "retention": None,
                     "created_at": "2026-01-10T09:00:00Z",
                 }
             ]
@@ -615,6 +641,9 @@ class TagOut(MasterDataOut):
     )
     closed: bool = Field(
         description="Whether it counts as closed: closed itself, or below a closed tag."
+    )
+    retention: DateTriggerSchema | KeptForGood | None = Field(
+        description=RETENTION_HELP + " Only a document tag or a type group."
     )
     document_count: int | None = Field(
         default=None,
@@ -655,6 +684,7 @@ class TagOut(MasterDataOut):
             color=item.color,
             closed_at=item.closed_at,
             closed=item.id in tree.closed,
+            retention=period_out(item.retention),
             created_at=item.created_at,
         )
 

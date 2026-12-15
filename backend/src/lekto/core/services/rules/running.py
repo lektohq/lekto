@@ -33,6 +33,7 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import NotFoundError, PatternTimeoutError, ValidationError
 from lekto.core.domain.evidence import DocumentText
 from lekto.core.domain.fields import FieldDefinition, field_to_json
+from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import (
     ContactId,
@@ -87,12 +88,14 @@ from lekto.core.domain.rule_conditions import (
 from lekto.core.domain.rule_planner import (
     Mode,
     Notice,
+    RuleAct,
     RulePlan,
     Situation,
     SpaceTarget,
     reviewing_rules,
 )
 from lekto.core.domain.rules import TEXT_TARGET, Recipients, Rule, SetSpace, Trigger
+from lekto.core.domain.trash import TrashReason
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.templates import TemplateRenderer
@@ -100,6 +103,7 @@ from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import may_reach, space_label
 from lekto.core.services._push_queue import RULE_PARAM, queue_push
 from lekto.core.services._tags import tag_tree
+from lekto.core.services._trash import put_in_trash
 from lekto.core.services.inbox import MODEL_NODES, arrived, field_checks, latest_entries
 from lekto.core.services.objects import load_codes, load_text
 from lekto.core.services.tasks.desk import Ask
@@ -789,6 +793,11 @@ NOTICE_TO = "to"
 """Key of the persons a notification went to, in `NOTICES`."""
 NOTICE_SKIPPED = "skipped"
 """Key of the persons a notification could not go to, in `NOTICES`."""
+HIDES = "hides"
+"""Key of the rule that hides the document (`RuleAct`), in a rule run's log entry's output; on
+arrival in that of the node `apply_rules`, and once it went, in that of `file`."""
+TRASHES = "trashes"
+"""Key of the rule that lays the document in the trash (`RuleAct`), as `HIDES`."""
 SENDS_REFUSED = "sends_refused"
 """Key of the requests it could not send, with why, in its log entry's output."""
 CHANGES_UNFIT = "changes_unfit"
@@ -858,6 +867,29 @@ async def send_now(
     if refused:
         output[SENDS_REFUSED] = reasons_to_json(refused)
     return output | await notify(uow, notices, document, now)
+
+
+async def act(
+    uow: UnitOfWork,
+    document: Document,
+    now: datetime,
+    *,
+    hides: RuleAct | None = None,
+    trashes: RuleAct | None = None,
+) -> JsonObject:
+    """Hide the document, or lay it in the trash (`TrashReason.RULE`, stored there), as a rule
+    says (`rules.Hide`, `rules.MoveToTrash`): outside processing once the run is stored, on
+    arrival when the document is filed. The part of the log entry's output that says so."""
+    output: JsonObject = {}
+    if hides is not None and document.hidden is None and document.trash is None:
+        document.hide(Hidden(at=now, rule_id=hides.rule_id, rule_version=hides.version))
+        output[HIDES] = hides.to_json()
+    if trashes is not None and document.trash is None:
+        await put_in_trash(
+            uow, document, now, by=None, reason=TrashReason.RULE, detail=trashes.to_json()
+        )
+        output[TRASHES] = trashes.to_json()
+    return output
 
 
 async def notify(
@@ -946,13 +978,16 @@ async def apply_plan(
     *,
     arrive: bool = True,
 ) -> Reason | None:
-    """Apply the planned change and space, and ask the reviews the rules ask outside
-    processing (`RulePlan.asked`); the reason if the change no longer fits (nothing is applied
-    then). `arrive` false: on a copy that is not stored (the inbox learns nothing of a move)."""
+    """Apply the planned change, resubmission and space, and ask the reviews the rules ask
+    outside processing (`RulePlan.asked`); the reason if the change no longer fits (nothing is
+    applied then). `arrive` false: on a copy that is not stored (the inbox learns nothing of a
+    move). Hiding and the trash come after (`act`)."""
     try:
         document.apply_changes(rule_plan.changes, definitions, now)
     except ValidationError as error:
         return because(ReasonCode.RULES_CHANGE_UNFIT, detail=str(error))
+    if rule_plan.resubmission is not None:
+        document.resubmit(rule_plan.resubmission.at(now), now)
     document.ask_review([asked.at(now) for asked in rule_plan.asked], now)
     if rule_plan.space is not None and rule_plan.space != document.space_id:
         source = await uow.spaces.get(document.space_id)

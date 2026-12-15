@@ -1,6 +1,6 @@
 """Changing many documents at once: `POST /documents/bulk`, `GET /documents/bulk/{id}`."""
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,6 +14,7 @@ from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, T
 from lekto.core.domain.lenses import MAX_QUERY_LENGTH
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.progress import ProgressStatus
+from lekto.core.domain.resubmission import MAX_NOTE
 
 
 class BulkActionIn(BaseModel):
@@ -56,6 +57,16 @@ class BulkActionIn(BaseModel):
             "value. Documents whose type the field does not apply to are skipped."
         ),
     )
+    day: date | None = Field(
+        default=None,
+        description=(
+            "`resubmit`: the day, today or later (422 `resubmission_in_past`); it replaces the "
+            "resubmission a document has. `hide` and `unhide` take nothing."
+        ),
+    )
+    note: str | None = Field(
+        default=None, max_length=MAX_NOTE, description="`resubmit`: the note; none: no note."
+    )
 
     def action(self) -> BulkAction:
         return BulkAction(
@@ -75,6 +86,8 @@ class BulkActionIn(BaseModel):
                 if isinstance(self.value, BaseModel)
                 else self.value
             ),
+            day=self.day,
+            note=self.note or "",
         )
 
 

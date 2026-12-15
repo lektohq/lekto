@@ -104,6 +104,8 @@ FILTERABLE = [
     "field_dates",  # filterable down to `field_dates.<key>.start` and `.end` (`_date_key`)
     "facts",
     "document_date",
+    "hidden",
+    "retain_until",
     "id",  # the matches of a single document
 ]
 SORTABLE = ["document_date", "created_at", "title_key"]
@@ -599,6 +601,8 @@ class MeilisearchIndex(SearchIndex):
             else _day(document.document_date),
             "created_at": int(document.created_at.timestamp()),
             "confirmed": document.confirmed,
+            "hidden": document.hidden,
+            "retain_until": None if document.retain_until is None else _day(document.retain_until),
             "layout": LAYOUT,
         }
         if document.vectors is not None:
@@ -693,8 +697,8 @@ def _date_key(field: FieldId) -> str:
 def filter_expression(visibility: Visibility, criteria: DocumentFilter) -> str | None:
     """The Meilisearch filter for the rights of the user and the criteria of a query; None if
     nothing is filtered (an admin's search over everything without criteria). Only ids and lane
-    names go in, both quoted. A document indexed before `confirmed` existed counts as not
-    confirmed."""
+    names go in, both quoted. A document indexed before `confirmed`, `hidden` and `retain_until`
+    existed counts as not confirmed, not hidden and without a retention date."""
     parts = [] if visibility.everything else [_visibility_filter(visibility)]
     for attribute, chosen in (
         ("contact_id", criteria.contacts),
@@ -723,6 +727,11 @@ def filter_expression(visibility: Visibility, criteria: DocumentFilter) -> str |
         parts.append(f"lane IN [{', '.join(_quote(lane) for lane in lanes)}]")
     if criteria.confirmed is not None:
         parts.append("confirmed = true" if criteria.confirmed else "NOT confirmed = true")
+    if criteria.hidden is not None:
+        parts.append("hidden = true" if criteria.hidden else "NOT hidden = true")
+    if criteria.expiry is not None:
+        expired = f"retain_until <= {_day(criteria.expiry.day)}"
+        parts.append(expired if criteria.expiry.expired else f"NOT {expired}")
     if criteria.field is not None:
         parts.append(f"field_ids = {_quote(criteria.field)}")
         if criteria.field_values is not None:

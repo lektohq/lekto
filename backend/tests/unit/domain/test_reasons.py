@@ -12,8 +12,10 @@ from lekto.core.domain.identity import PASSWORD_MIN_LENGTH, check_new_password
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reasons import (
+    ACTIONS,
     KINDS,
     TEMPLATES,
+    Action,
     Reason,
     ReasonCode,
     because,
@@ -34,6 +36,10 @@ def test_every_code_has_a_template_and_the_catalog_lists_it() -> None:
     assert listed["signals_disagree"] == {"names": "names"}
     assert listed["page_poorly_read"] == {"page": "number", "share": "percent"}
     assert {kind for params in listed.values() for kind in params.values()} <= set(KINDS.values())
+
+
+def test_every_action_has_its_words() -> None:
+    assert set(ACTIONS) == set(Action)
 
 
 def test_the_parameters_must_fit_the_template() -> None:

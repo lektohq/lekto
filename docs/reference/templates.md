@@ -47,8 +47,11 @@ template field's, see [Template fields](#template-fields)), no attributes of obj
 | `uploaded_by` | who uploaded it, by display name (else user name; no rights come with it; until 0.5 `owner`) | `John Doe` |
 | `channel` | how the document came: `web` (uploaded in the web UI), `api` (with an API token), `migration` (taken over from another system with its metadata) | `web` |
 | `pages` | the number of pages | `2` |
+| `resubmission`, `resubmission_note` | the day of the document's resubmission and its note; missing without one, and in a webhook whose owner does not edit the document | `2027-01-15` |
+| `retain_until` | the day the document is kept until; missing without one and when it is kept for good | `2036-12-31` |
+| `hidden` | `true` while the document is hidden; missing otherwise | `true` |
 | `field.<key>` | the value of a field, see below | |
-| `trigger.date`, `trigger.day`, `trigger.reached` | in a rule by date ([Rules](../use/rules.md#when-a-rule-runs)): the date it counts from by name (a field's name, of a period field with `(start)` or `(end)`; `Document date`, `Added`, in German with `LEKTO_LOCALE_CODE` `de`), that date, and the day reached; missing in other runs, and unknown in a rule without the trigger `date`. The template editor offers them once the rule has the trigger, with what the document you chose reaches, or says that it lacks the date | <code>{{ trigger.date }}: {{ trigger.day &#124; date: '%d.%m.%Y' }}</code> → `Cancellable by: 21.10.2026` |
+| `trigger.date`, `trigger.day`, `trigger.reached` | in a rule by date ([Rules](../use/rules.md#when-a-rule-runs)): the date it counts from by name (a field's name, of a period field with `(start)` or `(end)`; `Document date`, `Added`, `Resubmission`, `Retain until`, in German with `LEKTO_LOCALE_CODE` `de`), that date, and the day reached; missing in other runs, and unknown in a rule without the trigger `date`. The template editor offers them once the rule has the trigger, with what the document you chose reaches, or says that it lacks the date | <code>{{ trigger.date }}: {{ trigger.day &#124; date: '%d.%m.%Y' }}</code> → `Cancellable by: 21.10.2026` |
 | `steps.<name>` | in a rule's step: what a step before it that asks a webhook brought (its answer, JSON: objects with `.key`, lists with `.0`, …); missing without an answer | `{{ steps.accounting.beleg }}` → `B-4711` |
 
 A list written without a filter runs its items together (`SteuerWichtig`); join it with

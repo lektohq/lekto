@@ -99,6 +99,7 @@ from lekto.core.services.rules.running import (
     Prepared,
     RuleRun,
     Send,
+    act,
     apply_plan,
     checked_rules,
     deliverable,
@@ -241,7 +242,12 @@ class RuleApplicationService:
         self._jobs = JobRunner(uow, clock)
         # A document a rule files into another space runs that space's rules (as on arrival).
         self._arrival = ChangeRules(
-            store, matcher, templates, max_text=max_text, pipeline_version=pipeline_version
+            store,
+            matcher,
+            templates,
+            max_text=max_text,
+            pipeline_version=pipeline_version,
+            zone=zone,
         )
 
     @property
@@ -657,6 +663,7 @@ class RuleApplicationService:
         sends, refused = await deliverable(uow, run.sends, document)
         await queue_sends(uow, sends, document, now)
         output = run.output() | await notify(uow, run.plan.notices, document, now)
+        output |= await act(uow, document, now, hides=run.plan.hides, trashes=run.plan.trashes)
         if sends:
             output[SENDS] = [send.to_json() for send in sends]
         if refused:
@@ -730,7 +737,9 @@ class RuleApplicationService:
             definitions=definitions,
             accept_conflicts=accept,
             applier=user.id,
+            now=self._clock.now(),
             triggers=triggers,
+            zone=self._zone,
         )
         return run if run.plan.reports else None
 

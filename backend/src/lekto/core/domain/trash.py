@@ -28,6 +28,8 @@ class TrashReason(StrEnum):
     # Split into other documents, none of which became it (`detail`: `documents`, each with
     # `id` and `title`).
     SPLIT = "split"
+    # A rule's action `trash` put it there (`detail`: `rule_id`, `version`, `name`).
+    RULE = "rule"
 
 
 @dataclass(frozen=True, kw_only=True)

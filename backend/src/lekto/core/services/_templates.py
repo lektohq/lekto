@@ -10,7 +10,7 @@ from lekto.core.domain.fields import FieldDefinition, field_to_json
 from lekto.core.domain.ids import DocumentTypeId, EventId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.links import DOCUMENT, Links
-from lekto.core.domain.templates import EVENT, TemplateValue, template_values
+from lekto.core.domain.templates import EDITORS_ONLY, EVENT, TemplateValue, template_values
 from lekto.core.domain.webhooks import webhook_timestamp
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import space_label
@@ -71,14 +71,23 @@ def event_values(
 
 
 async def webhook_values(
-    uow: UnitOfWork, document: Document, links: Links | None, codes: Iterable[Code] = ()
+    uow: UnitOfWork,
+    document: Document,
+    links: Links | None,
+    codes: Iterable[Code] = (),
+    *,
+    editor: bool = True,
 ) -> dict[str, TemplateValue]:
     """The values a webhook's template sees of `document`: those of a rule's template (the fields
-    of its type, `codes` for `facts.girocode`), its id, lane and link."""
+    of its type, `codes` for `facts.girocode`), its id, lane and link. Without `editor` (its
+    owner only reads the document) no resubmission, which only editors see."""
     fields = [
         item for item in await uow.fields.list_all() if item.applies_to(document.document_type_id)
     ]
     values = await document_values(uow, document, document.document_type_id, fields, codes)
+    if not editor:
+        for name in EDITORS_ONLY:
+            values.pop(name, None)
     values["document_id"] = str(document.id)
     if document.lane is not None:
         values["lane"] = document.lane.value

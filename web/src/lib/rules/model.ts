@@ -268,6 +268,9 @@ export const CONDITION_FIELD_OPERATORS: Record<
 	channel: ['is', 'in'],
 	text: ['contains', 'matches'],
 	document_date: ORDERED,
+	resubmission: ORDERED,
+	retention: ORDERED,
+	hidden: ['is'],
 	step: ['is', 'in', 'contains', 'gt', 'lt', 'present', 'missing'],
 	fact: ['present', 'missing', 'is', 'in', 'matches'],
 	relation: ['present', 'missing', 'is', 'in'],
@@ -530,6 +533,11 @@ export function newAction(type: ActionType): ActionNode {
 			};
 		case 'notify':
 			return { key, type, recipients: 'editors', user_ids: [], title: '', text: '' };
+		case 'set_resubmission':
+			return { key, type, date: dateToApi(newDate()), note: '' };
+		case 'hide':
+		case 'trash':
+			return { key, type };
 		case 'condition':
 			return { key, type, conditions: newGroup('all', [newCondition('step')]) };
 	}
@@ -560,6 +568,7 @@ export function defaultValue(
 ): Value {
 	if (takesNoValue(op)) return null;
 	if (op === 'in') return [];
+	if (conditionField === 'hidden') return true;
 	if (conditionField === 'field' && field && op !== 'contains' && op !== 'matches') {
 		if (field.data_type === 'boolean') return true;
 		if (field.data_type === 'amount') return { amount: '', currency: 'EUR' };
@@ -913,7 +922,11 @@ function checkValue(
 		case 'mail_keyword':
 			return typeof value === 'string' && isKeyword(value) ? null : { code: 'value' };
 		case 'document_date':
+		case 'resubmission':
+		case 'retention':
 			return isDate(value) ? null : { code: 'date' };
+		case 'hidden':
+			return typeof value === 'boolean' ? null : { code: 'value' };
 		case 'field':
 			if (field?.data_type === 'period' && (condition.op === 'gt' || condition.op === 'lt')) {
 				return isDate(value) ? null : { code: 'date' };
@@ -1090,6 +1103,12 @@ function checkAction(action: ActionNode, fields: readonly FieldInfo[]): Problem 
 					return { code: 'list_long', params: { max: LIMITS.notifyUsers } };
 			}
 			return checkText(action.title, LIMITS.text);
+		case 'set_resubmission':
+			return action.note.length > LIMITS.text
+				? { code: 'text_long', params: { max: LIMITS.text } }
+				: null;
+		case 'hide':
+		case 'trash':
 		case 'condition':
 			return null;
 	}

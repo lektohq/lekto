@@ -5145,6 +5145,111 @@ class MigrationSuite:
             assert await connection.run_sync(_schema) == before
             assert "NOT NULL" not in await _index_definition(connection, empty_database)
 
+    async def test_resubmission_retention_and_hidden_from_revision_0105(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0105: the resubmission, retention date and state hidden of a document, the
+        retention period of a type and a tag, all null. The downgrade refuses while a rule
+        counts from one of the dates or hides; then the documents a rule put into the trash are
+        deleted ones, the states leave the lenses and the two events the webhooks and the
+        outbox."""
+        await migrate(empty_database, "0104")
+        async with empty_database.reading() as connection:
+            before = await connection.run_sync(_schema)
+        names = ("user", "space", "document", "rule", "lens", "hook")
+        ids = {name: new_id() for name in names}
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(ids["user"])),
+                (t.spaces, {"id": ids["space"], "name": "A", "name_key": "a"}),
+                (_before_0105(t.documents), {"id": ids["document"], "space_id": ids["space"]}),
+            ],
+        )
+        await migrate(empty_database, "0105")
+        documents = t.documents
+        async with empty_database.reading() as connection:
+            (row,) = await _read_all(
+                connection,
+                select(
+                    documents.c.resubmission_on, documents.c.retain_until, documents.c.hidden_at
+                ),
+            )
+            indexes = await connection.run_sync(
+                lambda sync: {item["name"] for item in sa.inspect(sync).get_indexes("documents")}
+            )
+        assert row == (None, None, None)
+        assert {
+            "ix_documents_resubmission_on",
+            "ix_documents_retain_until",
+            "ix_documents_hidden_at",
+        } <= indexes
+        await _insert(
+            empty_database,
+            [
+                (t.rules, {"id": ids["rule"], "scope": "global", "current_version": 1}),
+                (
+                    t.rule_versions,
+                    {
+                        "rule_id": ids["rule"],
+                        "number": 1,
+                        "name": "Abgelaufen",
+                        "conditions": {"all": []},
+                        "actions": [{"type": "hide"}],
+                        "date": {"base": "retention"},
+                    },
+                ),
+                (
+                    t.lenses,
+                    {
+                        "id": ids["lens"],
+                        "owner_id": ids["user"],
+                        "name": "L",
+                        "name_key": "l",
+                        "position": 0,
+                        "filter": {"in_inbox": None, "hidden": None, "expired": True},
+                        "grouping": "none",
+                        "layout": "list",
+                        "card_field_ids": [],
+                    },
+                ),
+                (
+                    t.webhooks,
+                    {
+                        "id": ids["hook"],
+                        "owner_id": ids["user"],
+                        "name": "W",
+                        "url": "https://hooks.example.org/x",
+                        "event_types": ["document.created", "document.hidden"],
+                        "body": "event",
+                        "active": True,
+                        "failed_streak": 0,
+                    },
+                ),
+            ],
+        )
+        async with empty_database.writing() as connection:
+            await connection.execute(
+                documents.update()
+                .where(documents.c.id == ids["document"])
+                .values(trashed_at=NOW, trash_reason="rule", hidden_at=NOW)
+            )
+        with pytest.raises(RuntimeError, match="delete them first: Abgelaufen"):
+            await downgrade(empty_database, "0104")
+        async with empty_database.writing() as connection:
+            await connection.execute(
+                t.rules.update().where(t.rules.c.id == ids["rule"]).values(deleted_at=NOW)
+            )
+        await downgrade(empty_database, "0104")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == before
+            (lens,) = (await connection.execute(select(t.lenses.c.filter))).one()
+            (kinds,) = (await connection.execute(select(t.webhooks.c.event_types))).one()
+            (reason,) = (await connection.execute(select(documents.c.trash_reason))).one()
+        assert lens == {"in_inbox": None}
+        assert kinds == ["document.created"]
+        assert reason == "deleted"
+
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
     ) -> None:
@@ -6317,6 +6422,24 @@ def _drawer(table: sa.TableClause) -> sa.TableClause:
 _INBOX_COLUMNS = frozenset({"new_at", "processing_baseline", "processing_decided"})
 
 
+def _before_0105(table: sa.Table) -> sa.TableClause:
+    """`table` as the revisions before 0105 had it: no resubmission, retention date or state
+    hidden of a document, no retention period of a type or tag."""
+    added = {
+        "documents": {
+            column.name
+            for column in t.documents.c
+            if column.name.startswith(("resubmission_", "retain", "retention_", "hidden_"))
+        },
+        "document_types": {"retention"},
+        "tags": {"retention"},
+    }
+    return sa.table(
+        table.name,
+        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+    )
+
+
 def _before_0102(table: sa.Table) -> sa.TableClause:
     """`table` as the revisions before 0102 had it: no trigger by a date, no review without
     questions, no bundled notices."""
@@ -6329,7 +6452,11 @@ def _before_0102(table: sa.Table) -> sa.TableClause:
     }
     return sa.table(
         table.name,
-        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+        *(
+            sa.column(c.name, c.type)
+            for c in _before_0105(table).c
+            if c.name not in added.get(table.name, ())
+        ),
     )
 
 

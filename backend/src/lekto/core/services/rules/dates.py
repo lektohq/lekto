@@ -69,7 +69,7 @@ from lekto.core.domain.templates import TemplateValue
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.patterns import PatternMatcher
-from lekto.core.ports.repository import DateEventMark, DateSource
+from lekto.core.ports.repository import DateColumn, DateEventMark, DateSource
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import field_definitions
@@ -80,6 +80,7 @@ from lekto.core.services.rules.date_sample import dated_documents
 from lekto.core.services.rules.running import (
     Chain,
     Prepared,
+    act,
     apply_plan,
     checked_rules,
     entry_beside,
@@ -156,7 +157,12 @@ class DateRules:
         self._jobs = JobRunner(uow, clock)
         # A document a rule files into another space runs that space's rules (as on arrival).
         self._arrival = ChangeRules(
-            store, matcher, templates, max_text=max_text, pipeline_version=pipeline_version
+            store,
+            matcher,
+            templates,
+            max_text=max_text,
+            pipeline_version=pipeline_version,
+            zone=zone,
         )
 
     def time_of_day(self) -> tuple[time, str]:
@@ -368,6 +374,7 @@ class DateRules:
             locked=origin.person,
             now=now,
             triggers={item.rule.id: self._values(item, definitions) for item in items},
+            zone=self._zone,
         )
         await uow.rules.mark_dates([DateMark(item.rule.id, id, item.reached) for item in items])
         if not run.plan.reports:
@@ -378,6 +385,7 @@ class DateRules:
             output |= problem_output(problem)
         else:
             output |= await send_now(uow, run.sends, document, now, run.plan.notices)
+            output |= await act(uow, document, now, hides=run.plan.hides, trashes=run.plan.trashes)
         await uow.processing_log.append(
             entry_beside(
                 document,
@@ -393,7 +401,7 @@ class DateRules:
                 now=now,
             )
         )
-        if document.space_id != before.space_id:
+        if document.space_id != before.space_id and document.trash is None:
             # The rules filed it into another space: that space's rules run on it.
             chain = Chain()
             chain.record(run.plan, document)
@@ -424,9 +432,7 @@ class DateRules:
         for item in items:
             trigger = item.rule.definition.date
             assert trigger is not None
-            base = trigger.base_of(
-                document.document_date, document.fields, document.created_at, self._zone
-            )
+            base = trigger.base_of_document(document, self._zone)
             reached = (
                 None
                 if base is None or not item.rule.reaches(document.space_id)
@@ -461,7 +467,11 @@ class DateRules:
         first = today if previous is None else previous.day
         if first > today:
             return []
-        sources: list[tuple[str, DateSource]] = [(base_name(DateBase.DOCUMENT_DATE), DateSource())]
+        sources: list[tuple[str, DateSource]] = [
+            (base_name(DateBase.DOCUMENT_DATE), DateSource()),
+            (base_name(DateBase.RESUBMISSION), DateSource(column=DateColumn.RESUBMISSION)),
+            (base_name(DateBase.RETENTION), DateSource(column=DateColumn.RETENTION)),
+        ]
         for field in sorted(definitions.values(), key=lambda item: item.key):
             if field.data_type is FieldType.DATE:
                 sources.append((base_name(DateBase.FIELD, field.key), DateSource(field.id)))
@@ -490,7 +500,7 @@ def date_reached(rule: Rule, document: Document, zone: ZoneInfo) -> tuple[date, 
     trigger = rule.definition.date
     if trigger is None or Trigger.DATE not in rule.definition.triggers:
         return None
-    base = trigger.base_of(document.document_date, document.fields, document.created_at, zone)
+    base = trigger.base_of_document(document, zone)
     reached = None if base is None else trigger.reached(base)
     return None if base is None or reached is None else (base, reached)
 

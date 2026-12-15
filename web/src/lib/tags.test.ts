@@ -25,6 +25,7 @@ function tag(id: string, path: string[], parent: string | null, scope = 'documen
 		color: null,
 		closed_at: null,
 		closed: false,
+		retention: null,
 		created_at: '2026-10-16T12:00:00Z'
 	};
 }

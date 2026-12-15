@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Protocol, runtime_checkable
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain import media_types
 from lekto.core.domain.classification import (
@@ -21,6 +22,7 @@ from lekto.core.domain.classification import (
     FieldCheck,
     nothing_recognised,
 )
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import (
     MAX_TITLE,
     Channel,
@@ -313,6 +315,7 @@ class PipelineService:
         vision_read: VisionRead = VisionRead.REQUEST,
         vision_lease: timedelta | None = None,
         facts: NodeExecutor | None = None,
+        zone: ZoneInfo = UTC_ZONE,
     ) -> None:
         """`suggest_contact`: the similarity from which a name suggests a contact; an alias
         learned on confirmation must be at least that related to the contact's names;
@@ -325,7 +328,9 @@ class PipelineService:
         `lease`, not after this;
         `poor_reading`: the share of unsure (content) words from which a page counts as
         poorly read;
-        `facts`: the facts signal for reading facts outside processing (`request_facts`)."""
+        `facts`: the facts signal for reading facts outside processing (`request_facts`);
+        `zone`: the time zone of `TZ`, whose today a confirmation clears a due resubmission of
+        (`Document.clear_due_resubmission`)."""
         missing = set(NODES) - {Node.RECEIVE} - set(executors)
         if missing:
             raise ValueError(f"no executor for nodes: {', '.join(sorted(missing))}")
@@ -343,6 +348,7 @@ class PipelineService:
         self._vision_read = vision_read
         self._poor_reading = poor_reading
         self._facts = facts
+        self._zone = zone
 
     @property
     def vision(self) -> VisionModel | None:
@@ -798,6 +804,7 @@ class PipelineService:
             tags_before = frozenset(document.tag_ids)
             space_decided = document.space_confirmed_at is not None
             overruled = document.confirm(resume_at, now)
+            document.clear_due_resubmission(now.astimezone(self._zone).date(), now)
             await uow.inbox.record_confirmation(id, Confirmation(user.id, now, via))
             definitions = await field_definitions(uow)
             # A suggested space the person may not move the document into is kept with the
@@ -899,6 +906,7 @@ class PipelineService:
         before = copy.deepcopy(document)
         result = review_confirmation(document, user.id, via)
         document.confirm_review(now)
+        document.clear_due_resubmission(now.astimezone(self._zone).date(), now)
         await uow.inbox.record_confirmation(document.id, Confirmation(user.id, now, via))
         await keep_verdicts(
             uow,

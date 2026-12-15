@@ -27,6 +27,7 @@ from lekto.adapters.outbound.memory import (
     fake_pdf,
 )
 from lekto.adapters.outbound.regex import RegexPatternMatcher
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.editing import EditPart, PagePick
 from lekto.core.domain.events import DomainEvent
@@ -60,6 +61,7 @@ from lekto.core.services.master_data import NORMALISE_BATCH, MasterDataService
 from lekto.core.services.oidc import OidcService
 from lekto.core.services.open_identifiers import OpenIdentifierService
 from lekto.core.services.pipeline import NodeExecutor, PipelineService
+from lekto.core.services.retention import RetentionService
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from lekto.core.services.spaces import SpaceService
 from lekto.core.services.tasks.desk import TaskDesk
@@ -214,6 +216,10 @@ class World:
         return TemplateFieldsService(
             self.uow, self.clock, builders.TEMPLATES, pipeline_version="test"
         )
+
+    @property
+    def retention(self) -> RetentionService:
+        return RetentionService(self.uow, self.clock, zone=UTC_ZONE)
 
     @property
     def editing(self) -> EditingService:

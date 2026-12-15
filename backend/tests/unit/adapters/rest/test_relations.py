@@ -51,3 +51,21 @@ async def test_a_related_document_in_the_trash_is_marked(api: Api) -> None:
     back = (await api.client.get(f"{DOCUMENTS}/{first}/relations", headers=auth(owner))).json()
     assert back["editable"] is False
     assert [item["document"]["in_trash"] for item in back["referred_by"]] == [False]
+
+
+async def test_a_related_document_that_is_hidden_is_marked(api: Api) -> None:
+    owner = await api.user()
+    first = await upload(api, auth(owner))
+    second = await upload(api, auth(owner), content=b"%PDF-1.7 other")
+    await api.client.post(
+        f"{DOCUMENTS}/{second}/relations", json={"document_id": first}, headers=auth(owner)
+    )
+    await api.drain()
+    hidden = await api.client.put(f"{DOCUMENTS}/{first}/hidden", headers=auth(owner))
+    assert hidden.status_code == 204, hidden.text
+
+    seen = (await api.client.get(f"{DOCUMENTS}/{second}/relations", headers=auth(owner))).json()
+    (item,) = seen["refers_to"]
+    assert (item["document"]["id"], item["document"]["hidden"]) == (first, True)
+    back = (await api.client.get(f"{DOCUMENTS}/{first}/relations", headers=auth(owner))).json()
+    assert [item["document"]["hidden"] for item in back["referred_by"]] == [False]

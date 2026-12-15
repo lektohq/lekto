@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.cursors import MAX_CURSOR
 from lekto.adapters.inbound.rest.schemas import groups
+from lekto.adapters.inbound.rest.schemas.date_trigger import DateTriggerSchema
 from lekto.adapters.inbound.rest.schemas.open_identifiers import OccurrenceOut
 from lekto.adapters.inbound.schemas import (
     MAX_POSITION,
@@ -24,13 +25,12 @@ from lekto.adapters.inbound.schemas import (
     RuleNoteOut,
     RuleReportOut,
 )
-from lekto.core.domain.date_trigger import Bound, DateBase
-from lekto.core.domain.dates import MAX_SHIFT, End, Unit
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.progress import ProgressStatus
 from lekto.core.domain.reasons import Reason
+from lekto.core.domain.resubmission import MAX_NOTE
 from lekto.core.domain.rules import (
     DEFAULT_PRIORITY,
     DEFAULT_TRIGGERS,
@@ -76,8 +76,10 @@ class ConditionSchema(BaseModel):
     the document's contact),
     document_type_group (those of its type): `contains` (this one), `in` (one of), `present`
     (any), `missing` (none), where a tag or group matches the ones below it too; channel:
-    `is`, `in`; text: `contains`, `matches` (regular expression); document_date and
-    number, amount, date fields: `is`, `gt`, `lt`, `present`, `missing`; text and link
+    `is`, `in`; text: `contains`, `matches` (regular expression); document_date,
+    resubmission, retention (kept for good is `present` and after every date, never before
+    one) and number, amount, date fields: `is`, `gt`, `lt`, `present`, `missing`; hidden:
+    `is` true or false; text and link
     fields: `is`, `in`, `contains`, `matches`, `present`, `missing`; choice: `is`, `in`,
     `present`, `missing`; boolean: `is`, `present`, `missing`; period fields: `is`,
     `overlaps` (shares a day with the given period), `gt` (starts after the date), `lt` (ends
@@ -370,6 +372,43 @@ class AskWebhookAction(BaseModel):
     )
 
 
+class SetResubmissionAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["set_resubmission"]
+    date: DateTriggerSchema = Field(
+        description=(
+            "The day: from a date of the document, or from the day the rule runs (`run_day`), "
+            "shifted and to the end of a month, quarter or year; a day before today becomes "
+            "today. Without its base date the step is skipped. A resubmission a person set "
+            "stays; rules that set different ones on one run hold the document for a person."
+        )
+    )
+    note: str = Field(
+        default="",
+        max_length=MAX_TEXT,
+        examples=["Kündigung prüfen bis {{ field.vertragsende | date: '%d.%m.%Y' }}"],
+        description=f"A template, as a title's; written at most {MAX_NOTE} characters long.",
+    )
+
+
+class HideAction(BaseModel):
+    """Hides the document: on arrival once it is filed (a yellow one after it was confirmed, a
+    red one never), after a change once it is stored. No rule shows it again."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["hide"]
+
+
+class TrashAction(BaseModel):
+    """Lays the document in the trash with the reason `rule`, where it can be restored: on
+    arrival once it is filed (a yellow one after it was confirmed, a red one never), after a
+    change once it is stored, after the rule's other steps. No step comes after it, and no other
+    rule runs on the document then."""
+
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["trash"]
+
+
 STEP_CONDITIONS = (
     "On the document as the rule's steps before left it, and on `step` (what a step that asks "
     "brought). If they do not hold, the rule ends here; its steps before count."
@@ -405,6 +444,9 @@ ActionSchema = Annotated[
     | SendWebhookAction
     | NotifyAction
     | AskWebhookAction
+    | SetResubmissionAction
+    | HideAction
+    | TrashAction
     | ConditionStepAction,
     Field(discriminator="type"),
 ]
@@ -421,60 +463,13 @@ ActionOutSchema = Annotated[
     | SendWebhookAction
     | NotifyAction
     | AskWebhookAction
+    | SetResubmissionAction
+    | HideAction
+    | TrashAction
     | ConditionStepOut,
     Field(discriminator="type"),
 ]
 """An action as Lekto answers with it: a condition step may have no conditions left."""
-
-
-class DateShiftSchema(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    count: int = Field(
-        ge=-MAX_SHIFT,
-        le=MAX_SHIFT,
-        description="Negative: before the base date, positive: after it; 0: on the day itself.",
-    )
-    unit: Unit
-
-
-class DateTriggerSchema(BaseModel):
-    """When a rule with the trigger `date` runs on a document: on the day its base date
-    reaches, shifted by `shift`, then, with `end_of`, at the end of the month, quarter or year
-    of that day. It runs once a day at `LEKTO_RULE_DATE_TIME` in the time zone of `TZ`, for
-    the days since the run before; days before the rule's date was set or it was switched on
-    (`dates_since`) do not set it off."""
-
-    model_config = ConfigDict(
-        extra="forbid",
-        json_schema_extra={
-            "examples": [
-                {
-                    "base": "field",
-                    "field_id": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b",
-                    "shift": {"count": -14, "unit": "days"},
-                }
-            ]
-        },
-    )
-
-    base: DateBase = Field(
-        description=(
-            "`document_date`; `added`: the day it came in, in the time zone of `TZ`; `field`: "
-            "a date field (`field_id`), or the start or end of a period field (`bound`)."
-        )
-    )
-    field_id: UUID | None = Field(default=None, description="The field of the base `field`.")
-    bound: Bound | None = Field(
-        default=None, description="Of a period field: its `start` or `end`; none for a date."
-    )
-    shift: DateShiftSchema | None = Field(
-        default=None, description="None: on the base date itself."
-    )
-    end_of: End | None = Field(
-        default=None,
-        description="After the shift: the last day of the month, quarter or year of that day.",
-    )
 
 
 _RULE_EXAMPLE: dict[str, Any] = {

@@ -44,7 +44,8 @@ from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldValue, Money
-from lekto.core.domain.ids import DocumentId, UserId
+from lekto.core.domain.ids import DocumentId, SpaceId, UserId
+from lekto.core.domain.json_value import require_date
 from lekto.core.domain.periods import Period
 from lekto.core.domain.relations import RelationState
 from lekto.core.domain.rules import Condition, ConditionField, Operator, condition_value
@@ -101,6 +102,10 @@ def _check(check: Check, user: UserId | None) -> ColumnElement[bool]:
             return _relation(condition, user)
         case ConditionField.CHANNEL:
             return t.documents.c.channel.in_([str(value) for value in condition.values])
+        case ConditionField.RESUBMISSION:
+            return _dated(t.documents.c.resubmission_on, condition, check.spaces)
+        case ConditionField.RETENTION:
+            return _dated(t.documents.c.retain_until, condition, None)
         case ConditionField.MAIL_MAILBOX:
             return _origin(t.mail_origins.c.mailbox_id, condition)
         case ConditionField.FOLDER:
@@ -121,6 +126,32 @@ def _check(check: Check, user: UserId | None) -> ColumnElement[bool]:
             # Marks not known (keywords NULL): no condition on them holds.
             return _of_mail(mails.c.keywords.is_not(None), wanted)
     raise ValueError(f"the core compares {condition.field} itself (`compares_text`)")
+
+
+def _dated(
+    column: Any, condition: Condition, spaces: frozenset[SpaceId] | None
+) -> ColumnElement[bool]:
+    """A condition on a day of the document, as the rules compare it (`_ordered`): set or not,
+    on one of the days, after or before the day; a day in a space outside `spaces` (None: any)
+    counts as none. Kept for good is the latest day."""
+    seen = [column.is_not(None)]
+    if spaces is not None:
+        seen.append(t.documents.c.space_id.in_(sorted(spaces)))
+    there = and_(*seen)
+    match condition.op:
+        case Operator.PRESENT:
+            return there
+        case Operator.MISSING:
+            return not_(there)
+    days = [require_date(value, condition.field) for value in condition.values]
+    if not days:
+        return false()
+    match condition.op:
+        case Operator.GT:
+            return and_(there, column > days[0])
+        case Operator.LT:
+            return and_(there, column < days[0])
+    return and_(there, column.in_(days))
 
 
 def _of_mail(*wanted: ColumnElement[bool]) -> ColumnElement[bool]:

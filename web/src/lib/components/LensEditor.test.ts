@@ -25,7 +25,7 @@ const lookup = lookupOf({
 });
 
 const draft: LensDraft = {
-	filter: { tag_ids: ['t1'], document_period: 'last_12_months' },
+	filter: { tag_ids: ['t1'], document_period: 'last_12_months', hidden: 'false' },
 	conditionsRef: null,
 	ready: true,
 	unreadable: false,

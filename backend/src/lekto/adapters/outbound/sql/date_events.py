@@ -11,9 +11,13 @@ from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import KEYS_PER_QUERY
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.ids import DocumentId, FieldId
-from lekto.core.ports.repository import DateEventMark, DateEventMarkRepository, DateSource
+from lekto.core.ports.repository import (
+    DateColumn,
+    DateEventMark,
+    DateEventMarkRepository,
+    DateSource,
+)
 
-_DOCUMENT_DATE = "document_date"
 _END = ".end"
 
 
@@ -45,8 +49,9 @@ class SqlDateEventMarkRepository(DateEventMarkRepository):
 
 
 def _source(source: DateSource) -> str:
-    """The column `source`: `document_date` or the field's id, with `.end` for an end."""
-    named = _DOCUMENT_DATE if source.field_id is None else str(source.field_id)
+    """The column `source`: a date of the document's own (`DateColumn`: `document_date`,
+    `resubmission`, `retention`), or the field's id, with `.end` for an end."""
+    named = source.column.value if source.field_id is None else str(source.field_id)
     return named + _END if source.end else named
 
 
@@ -54,7 +59,8 @@ def _mark(row: Row[Any]) -> DateEventMark:
     source: str = row.source
     end = source.endswith(_END)
     named = source.removesuffix(_END)
-    field = None if named == _DOCUMENT_DATE else FieldId(UUID(named))
-    return DateEventMark(
-        document_id=DocumentId(row.document_id), source=DateSource(field, end=end), day=row.day
-    )
+    if named in DateColumn:
+        kept = DateSource(column=DateColumn(named))
+    else:
+        kept = DateSource(FieldId(UUID(named)), end=end)
+    return DateEventMark(document_id=DocumentId(row.document_id), source=kept, day=row.day)

@@ -12,6 +12,7 @@ from lekto.core.domain.appearance import ContactLogo, FailedLogoFetch, LogoSourc
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, UserId
+from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import (
     Assignment,
     Contact,
@@ -20,6 +21,7 @@ from lekto.core.domain.master_data import (
     Tag,
     TagScope,
 )
+from lekto.core.domain.retention_periods import RetentionPeriod, period_from_json, period_to_json
 from lekto.core.domain.validation import name_key
 from lekto.core.ports.repository import (
     ContactRepository,
@@ -174,6 +176,7 @@ class SqlDocumentTypeRepository(
             "title_pattern": entity.title_pattern,
             "icon": entity.icon,
             "relation_target": entity.relation_target,
+            "retention": _period_json(entity.retention),
         }
 
     async def _entities(self, rows: Sequence[Row[Any]]) -> list[DocumentType]:
@@ -189,6 +192,7 @@ class SqlDocumentTypeRepository(
                 group_ids=frozenset(TagId(group.tag_id) for group in groups[row.id]),
                 icon=row.icon,
                 relation_target=row.relation_target,
+                retention=_period(row.retention),
                 created_at=row.created_at,
                 version=row.version,
             )
@@ -226,6 +230,7 @@ class SqlTagRepository(SqlNamedRepository[TagId, Tag], TagRepository):
             "icon": entity.icon,
             "color": entity.color,
             "closed_at": entity.closed_at,
+            "retention": _period_json(entity.retention),
         }
 
     def _entity(self, row: Row[Any]) -> Tag:
@@ -239,9 +244,18 @@ class SqlTagRepository(SqlNamedRepository[TagId, Tag], TagRepository):
             icon=row.icon,
             color=row.color,
             closed_at=row.closed_at,
+            retention=_period(row.retention),
             created_at=row.created_at,
             version=row.version,
         )
+
+
+def _period(data: JsonValue) -> RetentionPeriod | None:
+    return None if data is None else period_from_json(data)
+
+
+def _period_json(period: RetentionPeriod | None) -> JsonObject | None:
+    return None if period is None else period_to_json(period)
 
 
 def _logo(row: Row[Any]) -> ContactLogo | None:

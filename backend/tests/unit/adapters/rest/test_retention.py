@@ -1,0 +1,137 @@
+"""The retention periods of types and tags over HTTP."""
+
+from datetime import timedelta
+from typing import Any
+
+from lekto.adapters.inbound.rest import PREFIX
+from tests.api import auth
+from tests.unit.adapters.rest.support import Api, upload
+
+TEN_YEARS: dict[str, Any] = {
+    "base": "document_date",
+    "field_id": None,
+    "bound": None,
+    "shift": {"count": 10, "unit": "years"},
+    "end_of": "year",
+}
+
+
+async def test_an_admin_keeps_documents_of_a_type_or_tag_for_a_period(api: Api) -> None:
+    admin, user = auth(await api.admin()), auth(await api.user())
+    created = await api.client.post(
+        f"{PREFIX}/document-types",
+        json={"name": "Rechnung", "retention": TEN_YEARS},
+        headers=admin,
+    )
+    assert created.status_code == 201, created.text
+    kind = created.json()
+    assert kind["retention"] == TEN_YEARS
+    path = f"{PREFIX}/document-types/{kind['id']}"
+    never = await api.client.patch(path, json={"retention": {"never": True}}, headers=admin)
+    assert never.json()["retention"] == {"never": True}
+    kept = await api.client.patch(path, json={"name": "Invoice"}, headers=admin)
+    assert kept.json()["retention"] == {"never": True}
+    removed = await api.client.patch(path, json={"retention": None}, headers=admin)
+    assert removed.json()["retention"] is None
+    refused = await api.client.patch(path, json={"retention": TEN_YEARS}, headers=user)
+    assert refused.status_code == 403
+    outlook = await api.client.post(
+        f"{path}/retention-outlook", json={"retention": TEN_YEARS}, headers=admin
+    )
+    assert outlook.json() == {"documents": 0, "expired": 0}
+
+    tag = await api.client.post(
+        f"{PREFIX}/tags", json={"name": "Steuer", "retention": TEN_YEARS}, headers=admin
+    )
+    assert tag.json()["retention"] == TEN_YEARS
+    tag_path = f"{PREFIX}/tags/{tag.json()['id']}"
+    changed = await api.client.patch(tag_path, json={"retention": None}, headers=admin)
+    assert changed.json()["retention"] is None
+    tag_outlook = await api.client.post(
+        f"{tag_path}/retention-outlook", json={"retention": None}, headers=admin
+    )
+    assert tag_outlook.json() == {"documents": 0, "expired": 0}
+
+
+async def test_a_period_that_counts_from_no_date_of_the_document_is_refused(api: Api) -> None:
+    admin = auth(await api.admin())
+    for retention in (
+        {"base": "run_day"},
+        {"base": "retention"},
+        {"never": False},
+        {"never": True, "base": "document_date"},
+    ):
+        response = await api.client.post(
+            f"{PREFIX}/document-types",
+            json={"name": "Rechnung", "retention": retention},
+            headers=admin,
+        )
+        assert response.status_code == 422, (retention, response.text)
+    topic = await api.client.post(
+        f"{PREFIX}/tags",
+        json={"name": "Gesundheit", "scope": "topic", "retention": TEN_YEARS},
+        headers=admin,
+    )
+    assert topic.status_code == 422
+
+
+async def test_rules_count_from_both_dates_and_hide_resubmit_or_trash(api: Api) -> None:
+    owner = await api.user()
+    o = auth(owner)
+    id = await upload(api, o)
+    yesterday = api.clock.now().date() - timedelta(days=1)
+    kept = await api.client.put(
+        f"{PREFIX}/documents/{id}/retention", json={"until": str(yesterday)}, headers=o
+    )
+    assert kept.status_code == 200, kept.text
+    channel = {"all": [{"field": "channel", "op": "is", "value": "api"}]}
+    expired = await api.client.post(
+        f"{PREFIX}/rules",
+        json={
+            "name": "Expired",
+            "triggers": ["date"],
+            "date": {"base": "retention"},
+            "conditions": channel,
+            "actions": [{"type": "hide"}],
+        },
+        headers=o,
+    )
+    assert expired.status_code == 201, expired.text
+    assert expired.json()["actions"] == [{"type": "hide"}]
+    preview = await api.client.post(
+        f"{PREFIX}/rules/{expired.json()['id']}/apply/preview", json={}, headers=o
+    )
+    assert [item["reached"] for item in preview.json()["items"]] == [str(yesterday)]
+
+    later = {
+        "type": "set_resubmission",
+        "date": {"base": "run_day", "shift": {"count": 14, "unit": "days"}},
+        "note": "Nachfassen bei {{ contact }}",
+    }
+    resubmitting = await api.client.post(
+        f"{PREFIX}/rules",
+        json={
+            "name": "Follow up",
+            "triggers": ["change"],
+            "conditions": channel,
+            "actions": [later],
+        },
+        headers=o,
+    )
+    assert resubmitting.status_code == 201, resubmitting.text
+    (action,) = resubmitting.json()["actions"]
+    assert (action["type"], action["date"]["base"], action["note"]) == (
+        "set_resubmission",
+        "run_day",
+        later["note"],
+    )
+    for refused in (
+        {"triggers": ["change"], "actions": [{"type": "trash"}, {"type": "hide"}]},
+        {"triggers": ["date"], "date": {"base": "run_day"}, "actions": [{"type": "hide"}]},
+    ):
+        answer = await api.client.post(
+            f"{PREFIX}/rules",
+            json={"name": "Refused", "conditions": channel, **refused},
+            headers=o,
+        )
+        assert answer.status_code == 422, (refused, answer.text)

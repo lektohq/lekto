@@ -14,6 +14,7 @@ from lekto.adapters.inbound.mcp.names import Names, find
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.schemas import MAX_POSITION, FieldJson, field_json
+from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.aggregates import Aggregate, FieldSum, GroupBy, GroupKey
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import SUMMED_TYPES, decimal_text
@@ -48,6 +49,7 @@ class ListItem(BaseModel):
     topic: str | None
     tags: list[str]
     document_date: date | None
+    hidden: bool | None  # only true
     fields: dict[str, FieldJson]
 
 
@@ -79,8 +81,10 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         "Documents by filters, newest first; or, with group_by or sum, counted: count and the "
         "sum of an amount field per currency or of a number field, per group too. Filters by "
         "name as in documents_search, lane, document_date_from/_to (YYYY-MM-DD); query: with "
-        "these words; lens: the filters of a lens (others given replace its own). fields: names"
-        " of fields to show.",
+        "these words; lens: the filters of a lens (others given replace its own). hidden: leaves "
+        "the hidden documents out (false, the default), only they (true), or both (any); "
+        "expired: whose retention date has come; resubmission: with one set. fields: names of "
+        "fields to show.",
         needs=TokenRight.DOCUMENTS_READ,
     )
     async def documents_list(
@@ -94,6 +98,9 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         document_date_to: date | None = None,
         query: Annotated[str | None, Field(min_length=1, max_length=MAX_QUERY_LENGTH)] = None,
         lens: str | None = None,
+        hidden: HiddenFilter | None = None,
+        expired: bool | None = None,
+        resubmission: bool | None = None,
         group_by: GroupName | None = None,
         sum: str | None = None,
         fields: Annotated[list[str] | None, Field(max_length=MAX_SHOWN_FIELDS)] = None,
@@ -117,6 +124,12 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         if document_date_from is not None or document_date_to is not None:
             period = Period.between(document_date_from, document_date_to)
             filter = replace(filter, document_dates=period)
+        if hidden is not None:
+            filter = replace(filter, hidden=hidden.hidden)
+        if expired is not None:
+            filter = replace(filter, expired=expired)
+        if resubmission is not None:
+            filter = replace(filter, resubmitted=resubmission)
         words = query or words
         if group_by is not None or sum is not None:
             summed = None if sum is None else _summed(names, sum)
@@ -157,6 +170,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
                         topic=names.topic(document.topic_id),
                         tags=names.tag_names(document.tag_ids),
                         document_date=document.document_date,
+                        hidden=document.hidden is not None or None,
                         fields={
                             names.field_name(id): field_json(document.fields[id])
                             for id in shown
@@ -173,9 +187,10 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
 async def _lens(
     context: ApiContext, user: Actor, name: str | None
 ) -> tuple[DocumentFilter, str | None]:
-    """The filter and the words of the caller's lens named `name`; none without a name."""
+    """The filter and the words of the caller's lens named `name`; without a name, none but
+    the hidden documents left out."""
     if name is None:
-        return DocumentFilter(), None
+        return DocumentFilter(hidden=False), None
     lenses = {lens.id: lens for lens in await context.lenses.list_lenses(user)}
     lens = lenses[LensId(find("lens", name, {id: lens.name for id, lens in lenses.items()}))]
     return context.lenses.documents_of(lens), lens.query

@@ -27,7 +27,9 @@ import json
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
@@ -410,6 +412,7 @@ async def run_rules(
     links: Links | None = None,
     now: datetime | None = None,
     triggers: Mapping[RuleId, Mapping[str, TemplateValue]] | None = None,
+    zone: ZoneInfo = UTC_ZONE,
 ) -> RuleRun:
     """Evaluate `rules` on the document, walk the steps of those that match and plan their
     change (nothing is applied). `before`: for a change, the state before it and its field
@@ -417,7 +420,9 @@ async def run_rules(
     facts are as now); only rules that become true with the change act. `applier`: who applies
     the rules to existing documents. `book`: what the tasks of the node's run brought, on
     arrival; without it, no step asks (`links`: where consumers answer). `triggers`: what the
-    templates of each rule with the trigger `date` see as `trigger` (`Situation.triggers`)."""
+    templates of each rule with the trigger `date` see as `trigger` (`Situation.triggers`).
+    `zone` (`TZ`): in which today, the day of `now` (or of the document's last change), is
+    counted for the resubmission the rules set (`Situation.today`)."""
     kept = tuple(await uow.document_facts.of_document(document.id))
     patterns, problems = await field_patterns(matcher, rules, document, kept)
     loaded = await taxonomy(uow, [document, *([] if before is None else [before[0]])], rules)
@@ -484,6 +489,8 @@ async def run_rules(
         actions={walk.rule.id: walk.actions for walk in acting if walk.ended_early},
         steps=template_steps(acting),
         triggers=dict(triggers or {}),
+        today=(now or document.updated_at).astimezone(zone).date(),
+        zone=zone,
     )
     sends = tuple(
         Send(

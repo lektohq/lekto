@@ -69,6 +69,9 @@ VERBS = (
     "status",
     "delete",
     "restore",
+    "resubmit",
+    "hide",
+    "keep",
 )
 MAX_NAME = 40
 """Characters of a name at most."""

@@ -10,7 +10,7 @@ with its reason, and the others go on.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Self
 from uuid import UUID
@@ -33,6 +33,7 @@ from lekto.core.domain.json_value import JsonObject, JsonValue, as_list, as_text
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.progress import Progress
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.resubmission import MAX_NOTE
 from lekto.core.domain.rights import TokenRight
 
 MAX_DOCUMENTS = 10_000
@@ -41,7 +42,18 @@ MAX_DOCUMENTS = 10_000
 MAX_IDS = 500
 """Documents a selection names one by one at most (a page or a few pages)."""
 
-_FIELDS = ("add", "remove", "contact", "document_type", "topic", "space", "node", "field")
+_FIELDS = (
+    "add",
+    "remove",
+    "contact",
+    "document_type",
+    "topic",
+    "space",
+    "node",
+    "field",
+    "day",
+    "note",
+)
 
 
 class BulkKind(StrEnum):
@@ -56,6 +68,9 @@ class BulkKind(StrEnum):
     DELETE = "delete"  # into the trash
     RESTORE = "restore"  # out of the trash
     PURGE = "purge"  # from the trash for good (admins)
+    RESUBMIT = "resubmit"  # replaces the resubmission a document has
+    HIDE = "hide"
+    UNHIDE = "unhide"
 
 
 TAKES: Mapping[BulkKind, frozenset[str]] = {
@@ -70,6 +85,9 @@ TAKES: Mapping[BulkKind, frozenset[str]] = {
     BulkKind.DELETE: frozenset(),
     BulkKind.RESTORE: frozenset(),
     BulkKind.PURGE: frozenset(),
+    BulkKind.RESUBMIT: frozenset({"day", "note"}),
+    BulkKind.HIDE: frozenset(),
+    BulkKind.UNHIDE: frozenset(),
 }
 """The fields of `BulkAction` each kind of action takes; any other given is a mistake."""
 
@@ -79,7 +97,7 @@ class BulkAction:
     """What to do to each document: the tags to `add` and to `remove`; a contact, type or topic
     to set (None: to clear); the space to move into; the node to process again from; the
     `field` to set to `value`, in the JSON form of a field value (`field_to_json`; None: to
-    remove it)."""
+    remove it); the `day` and `note` of a resubmission."""
 
     kind: BulkKind
     add: frozenset[TagId] = frozenset()
@@ -91,6 +109,8 @@ class BulkAction:
     node: Node | None = None
     field: FieldId | None = None
     value: JsonValue = None
+    day: date | None = None
+    note: str = ""
 
     def __post_init__(self) -> None:
         given = {name for name in _FIELDS if getattr(self, name)}
@@ -108,6 +128,10 @@ class BulkAction:
             raise ValidationError("name the step to process again from")
         if self.kind is BulkKind.SET_FIELD and self.field is None:
             raise ValidationError("name the field to set")
+        if self.kind is BulkKind.RESUBMIT and self.day is None:
+            raise ValidationError("name the day of the resubmission")
+        if len(self.note) > MAX_NOTE:
+            raise ValidationError(f"note: at most {MAX_NOTE} characters")
         if self.kind is not BulkKind.SET_FIELD and self.value is not None:
             raise ValidationError(f"{self.kind.value} takes no value")
 
@@ -125,6 +149,8 @@ class BulkAction:
             "node": None if self.node is None else self.node.value,
             "field": None if self.field is None else str(self.field),
             "value": self.value,
+            "day": None if self.day is None else self.day.isoformat(),
+            "note": self.note,
         }
 
     @classmethod
@@ -140,6 +166,7 @@ class BulkAction:
             uuid(name) for name in ("contact", "document_type", "topic", "space", "field")
         )
         node = as_text(data.get("node"))
+        day = as_text(data.get("day"))
         return cls(
             kind=BulkKind(str(data.get("kind"))),
             add=frozenset(TagId(UUID(str(tag))) for tag in as_list(data.get("add"))),
@@ -151,6 +178,8 @@ class BulkAction:
             node=None if node is None else Node(node),
             field=None if field is None else FieldId(field),
             value=data.get("value"),
+            day=None if day is None else date.fromisoformat(day),
+            note=as_text(data.get("note")) or "",
         )
 
 

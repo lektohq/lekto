@@ -37,6 +37,8 @@ const KINDS: Record<string, () => string> = {
 	'tags.normalise': m.job_kind_tags_normalise,
 	'rules.apply': m.job_kind_rules_apply,
 	'rules.dates': m.job_kind_rules_dates,
+	'retention.compute': m.job_kind_retention_compute,
+	'retention.source': m.job_kind_retention_source,
 	'maintenance.cleanup': m.job_kind_maintenance_cleanup,
 	'updates.check': m.job_kind_updates_check,
 	'documents.remove_files': m.job_kind_documents_remove_files,

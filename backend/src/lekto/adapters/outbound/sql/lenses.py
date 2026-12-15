@@ -103,6 +103,9 @@ def _filter_json(filter: LensFilter) -> dict[str, Any]:
         "facts": [{"kind": item.kind.value, "value": item.value} for item in filter.facts],
         "without": [item.value for item in filter.without],
         "in_inbox": filter.in_inbox,
+        "hidden": filter.hidden,
+        "expired": filter.expired,
+        "resubmitted": filter.resubmitted,
         "conditions": None if filter.conditions is None else conditions_to_json(filter.conditions),
     }
 
@@ -135,6 +138,9 @@ def _filter(data: dict[str, Any]) -> LensFilter:
         not_space_ids=tuple(SpaceId(id) for id in ids("not_space_ids")),
         without=tuple(Without(item) for item in data.get("without", ())),
         in_inbox=data.get("in_inbox"),
+        hidden=data.get("hidden", False),  # a lens from before the state leaves them out
+        expired=data.get("expired"),
+        resubmitted=data.get("resubmitted"),
         conditions=None if conditions is None else conditions_from_json(conditions),
         field_id=None if field is None else FieldId(UUID(field)),
         field_from=day("field_from"),

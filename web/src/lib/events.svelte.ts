@@ -19,6 +19,8 @@ export const DOCUMENT_EVENT_TYPES = [
 	'document.updated',
 	'document.trashed',
 	'document.restored',
+	'document.hidden',
+	'document.unhidden',
 	'document.deleted'
 ] as const;
 export type DocumentEventType = (typeof DOCUMENT_EVENT_TYPES)[number];

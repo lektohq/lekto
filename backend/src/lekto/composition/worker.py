@@ -12,6 +12,7 @@ from lekto.composition.container import Container, Services, build_container, bu
 from lekto.composition.settings import Settings
 from lekto.core.services.indexing import SUBSCRIBER
 from lekto.core.services.push import SUBSCRIBER as PUSH_SUBSCRIBER
+from lekto.core.services.retention import SUBSCRIBER as RETENTION_SUBSCRIBER
 from lekto.core.services.template_fields import SUBSCRIBER as TEMPLATE_FIELDS_SUBSCRIBER
 from lekto.core.services.webhooks import SUBSCRIBER as WEBHOOK_SUBSCRIBER
 
@@ -49,8 +50,8 @@ async def record_configuration(services: Services) -> None:
 
 
 def build_worker(container: Container, settings: Settings, services: Services) -> Worker:
-    """The worker over `services`, with the indexing, the webhooks, the push messages and the
-    template fields subscribed to the events."""
+    """The worker over `services`, with the indexing, the webhooks, the push messages, the
+    template fields and the retention dates subscribed to the events."""
     if services.indexing is not None:
         container.event_bus.subscribe(SUBSCRIBER, services.indexing.on_event)
     container.event_bus.subscribe(WEBHOOK_SUBSCRIBER, services.webhook_delivery.on_event)
@@ -58,6 +59,7 @@ def build_worker(container: Container, settings: Settings, services: Services) -
     container.event_bus.subscribe(PUSH_SUBSCRIBER, services.push.on_event)
     # Always: whether a field is computed is asked per event.
     container.event_bus.subscribe(TEMPLATE_FIELDS_SUBSCRIBER, services.template_fields.on_event)
+    container.event_bus.subscribe(RETENTION_SUBSCRIBER, services.retention.on_event)
     return Worker(
         pipeline=services.pipeline,
         maintenance=services.maintenance,
@@ -84,4 +86,5 @@ def build_worker(container: Container, settings: Settings, services: Services) -
         updates=services.updates,
         push=services.push,
         template_fields=services.template_fields,
+        retention=services.retention,
     )

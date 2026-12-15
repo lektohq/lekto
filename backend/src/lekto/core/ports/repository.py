@@ -228,6 +228,31 @@ class InboxCriterion:
         return (self.viewer, self.everyone)
 
 
+@dataclass(frozen=True)
+class Expiry:
+    """Whether the retention date lies on `day` or before (`expired`, the status „expired“ on
+    the day of the query), or the document has none or a later one."""
+
+    day: date
+    expired: bool
+
+    def holds(self, retain_until: date | None) -> bool:
+        return (retain_until is not None and retain_until <= self.day) is self.expired
+
+
+@dataclass(frozen=True)
+class Resubmitted:
+    """Whether a resubmission is set (`set`), as its editors see it: in a space outside
+    `spaces` (those the caller edits; None: every space) a document counts as without one."""
+
+    set: bool
+    spaces: frozenset[SpaceId] | None = None
+
+    def holds(self, resubmission: bool, space: SpaceId) -> bool:
+        seen = resubmission and (self.spaces is None or space in self.spaces)
+        return seen is self.set
+
+
 @dataclass(frozen=True, kw_only=True)
 class DocumentFilter:
     """Criteria for listing documents; all given ones must match.
@@ -257,7 +282,12 @@ class DocumentFilter:
     only those that have none (tags: all chosen tags, or no tag at all).
     `conditions`: a tree of conditions as a person writes it (`filters`), lenses by their id;
     the core prepares it into `checks` before it asks an adapter, which never sees it (not in
-    the search index). `checks`: the tree ready to ask (`Check`, `Within`)."""
+    the search index). `checks`: the tree ready to ask (`Check`, `Within`).
+    `hidden`: whether it is hidden (None: either; every place where a person browses or counts
+    asks false, `.knowledge/plans/retention.md`). `expired`: whether its retention date has
+    come, today; `resubmitted`: whether a resubmission is set, as the caller sees them. The core
+    prepares both, as `conditions`, into `expiry` (`Expiry`) and `resubmission` (`Resubmitted`;
+    not in the search index) before it asks an adapter, which never sees them."""
 
     contacts: frozenset[ContactId] | None = None
     document_types: frozenset[DocumentTypeId] | None = None
@@ -286,6 +316,11 @@ class DocumentFilter:
     without: frozenset[Without] = frozenset()
     conditions: Group[FilterCondition] | None = None
     checks: Group[Check | Within] | None = None
+    hidden: bool | None = None
+    expired: bool | None = None
+    resubmitted: bool | None = None
+    expiry: Expiry | None = None
+    resubmission: Resubmitted | None = None
 
     @classmethod
     def chosen(
@@ -341,8 +376,8 @@ class DocumentFilter:
     def matches(self, view: FilterView) -> bool:
         """Whether a document (as `view` shows it) matches; for the core and the in-memory
         adapters, where SQL and the search index have their query languages. ValueError for
-        `conditions` not prepared."""
-        if self.conditions is not None:
+        `conditions`, `expired` or `resubmitted` not prepared."""
+        if self.conditions is not None or self.expired is not None or self.resubmitted is not None:
             raise ValueError("the core prepares a filter's conditions before it asks")
         without = self.without
         return (
@@ -395,6 +430,15 @@ class DocumentFilter:
                 )
             )
             and (self.checks is None or self.checks.holds(lambda item: item.holds(view)))
+            and (self.hidden is None or view.hidden is self.hidden)
+            and (self.expiry is None or self.expiry.holds(view.retain_until))
+            and (
+                self.resubmission is None
+                or (
+                    view.resubmission is not None
+                    and self.resubmission.holds(view.resubmission, view.space)
+                )
+            )
         )
 
     @property
@@ -415,12 +459,14 @@ class DocumentFilter:
     @property
     def beyond_index(self) -> bool:
         """Whether it asks what the search index does not hold: values left out, kinds lacked
-        (`excludes`), the inbox, conditions. The search checks those against the database."""
+        (`excludes`), the inbox, conditions, the resubmission. The search checks those against
+        the database."""
         return (
             self.excludes
             or self.inbox is not None
             or self.conditions is not None
             or self.checks is not None
+            or self.resubmission is not None
         )
 
     def in_index(self) -> DocumentFilter:
@@ -444,6 +490,7 @@ class DocumentFilter:
             inbox=None,
             conditions=None,
             checks=None,
+            resubmission=None,
         )
 
     def _value_matches(self, view: FilterView) -> bool:
@@ -460,19 +507,25 @@ class Check:
     """A condition of a filter (`filters`), ready to ask. `field`: the definition of the field a
     field condition looks at (None: it is gone; the condition holds for no document).
     `holders`: the documents it holds for, where the core compares texts as the rules do
-    (`compares_text`); an adapter takes the set as it is."""
+    (`compares_text`); an adapter takes the set as it is. `spaces`: for a condition on the
+    resubmission, the spaces the caller edits (None: every space); in another space a document
+    counts as without one, as `Resubmitted` counts it."""
 
     condition: Condition
     field: FieldDefinition | None = None
     holders: frozenset[DocumentId] | None = None
+    spaces: frozenset[SpaceId] | None = None
 
     def holds(self, view: FilterView) -> bool:
         if self.holders is not None:
             return view.id is not None and view.id in self.holders
         if view.conditions is None:
             raise ValueError("a view without what conditions look at")
+        facts = view.conditions
+        if self.spaces is not None and view.space not in self.spaces:
+            facts = replace(facts, resubmission=None)
         definitions = {} if self.field is None else {self.field.id: self.field}
-        return holds(self.condition, view.conditions, definitions)
+        return holds(self.condition, facts, definitions)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -558,6 +611,11 @@ class FilterView:
     open_in: frozenset[tuple[UserId, bool]] | None = None
     # What a filter's conditions look at (`Check`); the in-memory adapter's, not the index's.
     conditions: Facts | None = None
+    hidden: bool = False
+    retain_until: date | None = None
+    # Whether a resubmission is set; None: unknown, as to the search index, which matches
+    # neither way.
+    resubmission: bool | None = None
 
     @classmethod
     def of(
@@ -588,6 +646,9 @@ class FilterView:
             id=document.id,
             open_in=open_in,
             conditions=conditions,
+            hidden=document.hidden is not None,
+            retain_until=None if document.retention is None else document.retention.until,
+            resubmission=document.resubmission is not None,
         )
 
 
@@ -694,14 +755,23 @@ class DocumentPosition:
                 return cls(document.id, sort_value(value))
 
 
+class DateColumn(StrEnum):
+    """A date of the document's own (`DateSource`)."""
+
+    DOCUMENT_DATE = "document_date"
+    RESUBMISSION = "resubmission"  # the day of its resubmission
+    RETENTION = "retention"  # its retention date; never `date.max`, kept for good
+
+
 @dataclass(frozen=True)
 class DateSource:
-    """Where a document holds a date (`DocumentRepository.dated`): its document date
-    (`field_id` None), or the value of a date field, of a period field its start or (`end`) its
+    """Where a document holds a date (`DocumentRepository.dated`): one of its own (`column`,
+    `field_id` None), or the value of a date field, of a period field its start or (`end`) its
     end."""
 
     field_id: FieldId | None = None
     end: bool = False
+    column: DateColumn = DateColumn.DOCUMENT_DATE
 
 
 @dataclass(frozen=True)
@@ -739,6 +809,11 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
 
     async def find_with_trash(self, id: DocumentId) -> Document | None:
         """The document, in use or in the trash."""
+        ...
+
+    async def retained_by(self, source: UUID) -> list[DocumentId]:
+        """The documents in use whose retention date came from the type, type group or tag
+        `source` (`Retention.source_id`)."""
         ...
 
     async def find_in_trash(self, id: DocumentId) -> Document | None:

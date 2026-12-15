@@ -129,6 +129,7 @@ export function lensFilter(filters: Filters): LensFilter {
 		}),
 		without: [...filters.without],
 		in_inbox: filters.inbox,
+		hidden: 'false',
 		conditions
 	};
 }

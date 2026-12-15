@@ -17,6 +17,7 @@ from lekto.adapters.inbound.rest.auth import CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.schemas.conditions import MAX_CONDITIONS_REF, open_conditions
 from lekto.adapters.inbound.rest.schemas.refs import fact_criterion
+from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.filters import Without
@@ -115,6 +116,34 @@ def document_filter(
             ),
         ),
     ] = None,
+    hidden: Annotated[
+        HiddenFilter,
+        Query(
+            description=(
+                "The hidden documents: left out (`false`, the default), only they (`true`), or "
+                "both (`any`)."
+            )
+        ),
+    ] = HiddenFilter.FALSE,
+    expired: Annotated[
+        bool | None,
+        Query(
+            description=(
+                "Only the documents whose retention date has come, today or before (true), or "
+                "those without one or with a later one (false)."
+            )
+        ),
+    ] = None,
+    resubmission: Annotated[
+        bool | None,
+        Query(
+            description=(
+                "Only the documents with a resubmission set (true) or without one (false), as "
+                "their editors see it: in a space the caller only reads, a document counts as "
+                "without one."
+            )
+        ),
+    ] = None,
     *,
     context: Context,
     user: CurrentUser,
@@ -126,7 +155,7 @@ def document_filter(
     days included (either end may stay open). `field_from`, `field_to` likewise for the value of
     the field `field_id`: a date lies between them, a period shares a day with them. `not_…`:
     none of them (a document without one of the kind stays; a tag, group or topic with those
-    below it)."""
+    below it). The hidden documents are left out unless `hidden` says otherwise."""
 
     chosen = DocumentFilter.chosen(
         contacts=(ContactId(id) for id in contact_id or ()),
@@ -155,6 +184,9 @@ def document_filter(
         conditions=None
         if conditions is None
         else open_conditions(context.refs, user.id, conditions),
+        hidden=hidden.hidden,
+        expired=expired,
+        resubmitted=resubmission,
     )
 
 

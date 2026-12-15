@@ -3,6 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 from dataclasses import dataclass, field
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -630,3 +631,46 @@ async def test_an_operation_works_with_the_rights_it_was_started_with(world: Wor
     assert await builders.drain(bulk_service) == 1
     assert (await bulk_service.get(Actor(admin.id), operation.id)).changed == 1
     assert (await r.stored(document)).tag_ids == {tax.id}
+
+
+async def test_resubmit_hide_and_unhide_go_through_the_services(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    first, second = await r.arrive(owner), await r.arrive(owner)
+    bulk_service = service(r)
+    today = r.documents.today()
+    with pytest.raises(ValidationError) as refused:
+        await bulk_service.start(
+            Actor(owner.id),
+            ids(first),
+            BulkAction(BulkKind.RESUBMIT, day=today - timedelta(days=1)),
+        )
+    assert refused.value.reason is not None
+    assert refused.value.reason.code is ReasonCode.RESUBMISSION_IN_PAST
+    with pytest.raises(ValidationError, match="name the day"):
+        BulkAction(BulkKind.RESUBMIT)
+    with pytest.raises(ValidationError, match="hide takes no day"):
+        BulkAction(BulkKind.HIDE, day=today)
+
+    await r.documents.resubmit(Actor(owner.id), first.id, today, "alt")
+    day = today + timedelta(days=7)
+    resubmitting = await bulk_service.start(
+        Actor(owner.id), ids(first, second), BulkAction(BulkKind.RESUBMIT, day=day, note="neu")
+    )
+    await builders.drain(bulk_service)
+    assert (await bulk_service.get(Actor(owner.id), resubmitting.id)).changed == 2
+    for document in (first, second):
+        resubmission = (await r.stored(document)).resubmission
+        assert resubmission is not None and (resubmission.day, resubmission.note) == (day, "neu")
+
+    hiding = await bulk_service.start(Actor(owner.id), ids(first), BulkAction(BulkKind.HIDE))
+    await builders.drain(bulk_service)
+    assert (await bulk_service.get(Actor(owner.id), hiding.id)).changed == 1
+    assert (await r.stored(first)).hidden is not None
+    showing = await bulk_service.start(
+        Actor(owner.id), ids(first, second), BulkAction(BulkKind.UNHIDE)
+    )
+    await builders.drain(bulk_service)
+    done = await bulk_service.get(Actor(owner.id), showing.id)
+    assert (done.changed, done.unchanged) == (1, 1)
+    assert (await r.stored(first)).hidden is None

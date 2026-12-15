@@ -12,7 +12,8 @@ A rule has a scope, triggers, a tree of conditions and actions:
 - Conditions: groups of `all` (and) or `any` (or), each may be negated; a condition is field,
   operator and value.
 - Actions: set space, contact, type, topic, title or a field, add or remove tags, force a
-  review, send a webhook (a notification through a webhook of whoever saved the rule).
+  review, send a webhook (a notification through a webhook of whoever saved the rule), notify,
+  set the resubmission, hide the document or lay it in the trash.
 - Steps (`.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`): the actions are
   an ordered, linear sequence that may hold two more kinds: asking a webhook (`AskWebhook`, a task
   whose answer the steps after it see as `steps.<name>`) and a condition (`StepCondition`: if it
@@ -159,6 +160,9 @@ class ConditionField(StrEnum):
     FOLDER = "folder"
     FOLDER_SUBFOLDER = "folder_subfolder"
     FOLDER_FILENAME = "folder_filename"
+    RESUBMISSION = "resubmission"  # the day of the document's resubmission
+    RETENTION = "retention"  # its retention date; kept for good is set and after every day
+    HIDDEN = "hidden"  # whether it is hidden: `is` true or false
 
 
 class Operator(StrEnum):
@@ -177,6 +181,13 @@ class Operator(StrEnum):
 
 _REFERENCE_OPERATORS = frozenset({Operator.IS, Operator.IN, Operator.PRESENT, Operator.MISSING})
 _TAG_OPERATORS = frozenset({Operator.CONTAINS, Operator.IN, Operator.PRESENT, Operator.MISSING})
+_DATE_OPERATORS = frozenset(
+    {Operator.IS, Operator.GT, Operator.LT, Operator.PRESENT, Operator.MISSING}
+)
+DATE_FIELDS = frozenset(
+    {ConditionField.DOCUMENT_DATE, ConditionField.RESUBMISSION, ConditionField.RETENTION}
+)
+"""The conditions on a date of the document, compared alike."""
 MAIL_FIELDS = frozenset(
     {
         ConditionField.MAIL_MAILBOX,
@@ -217,13 +228,14 @@ _FIELD_OPERATORS: dict[ConditionField, frozenset[Operator]] = (
         ConditionField.TAGS: _TAG_OPERATORS,
         ConditionField.CHANNEL: frozenset({Operator.IS, Operator.IN}),
         ConditionField.TEXT: frozenset({Operator.CONTAINS, Operator.MATCHES}),
-        ConditionField.DOCUMENT_DATE: frozenset(
-            {Operator.IS, Operator.GT, Operator.LT, Operator.PRESENT, Operator.MISSING}
-        ),
+        ConditionField.DOCUMENT_DATE: _DATE_OPERATORS,
         ConditionField.FACT: frozenset(
             {Operator.IS, Operator.IN, Operator.MATCHES, Operator.PRESENT, Operator.MISSING}
         ),
         ConditionField.RELATION: _REFERENCE_OPERATORS,
+        ConditionField.RESUBMISSION: _DATE_OPERATORS,
+        ConditionField.RETENTION: _DATE_OPERATORS,
+        ConditionField.HIDDEN: frozenset({Operator.IS}),
         ConditionField.MAIL_MAILBOX: _REFERENCE_OPERATORS,
         ConditionField.FOLDER: _REFERENCE_OPERATORS,
     }
@@ -365,8 +377,11 @@ class Condition:
             case ConditionField.TEXT:
                 # A pattern is checked by the pattern matcher that runs it (`check_patterns`).
                 _text(value, MAX_PATTERN if self.op is Operator.MATCHES else MAX_TEXT)
-            case ConditionField.DOCUMENT_DATE:
+            case date_field if date_field in DATE_FIELDS:
                 require_date(value, self.field.value)
+            case ConditionField.HIDDEN:
+                if not isinstance(value, bool):
+                    raise ValidationError("hidden: true or false")
             case ConditionField.FIELD:
                 # Checked against the definition by `check_fields`; here only patterns.
                 if self.op is Operator.MATCHES:
@@ -633,6 +648,38 @@ class Notify:
             raise ValidationError(f"a rule notifies at most {MAX_RECIPIENTS} persons by name")
 
 
+@dataclass(frozen=True)
+class SetResubmission:
+    """Set the document's resubmission (`domain.resubmission`): the day of `date`, a block of
+    the trigger `date` whose base may also be the day of the run (`DateBase.RUN_DAY`), and the
+    note, a template as the title's. A day before today becomes today; a resubmission a person
+    set stays."""
+
+    date: DateTrigger
+    note: str = ""
+    type: Literal["set_resubmission"] = "set_resubmission"
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.note, str) or len(self.note) > MAX_TEXT:
+            raise ValidationError(f"note: at most {MAX_TEXT} characters")
+
+
+@dataclass(frozen=True)
+class Hide:
+    """Hide the document (`domain.hiding`): on arrival when it is filed, as a webhook's request
+    goes (`SendWebhook`), otherwise once the run is stored."""
+
+    type: Literal["hide"] = "hide"
+
+
+@dataclass(frozen=True)
+class MoveToTrash:
+    """Lay the document in the trash (`TrashReason.RULE`), when `Hide` would hide it. The last
+    step of a rule; no rule acts on the document after it."""
+
+    type: Literal["trash"] = "trash"
+
+
 type Action = (
     SetSpace
     | SetContact
@@ -645,6 +692,9 @@ type Action = (
     | ForceReview
     | SendWebhook
     | Notify
+    | SetResubmission
+    | Hide
+    | MoveToTrash
     | AskWebhook
     | StepCondition
 )
@@ -695,6 +745,8 @@ class RuleDefinition:
             raise ValidationError("a rule needs at least one trigger")
         if (Trigger.DATE in self.triggers) != (self.date is not None):
             raise ValidationError("date is given exactly with the trigger 'date'")
+        if self.date is not None and self.date.base is DateBase.RUN_DAY:
+            raise ValidationError("date: the trigger counts from a date of the document")
         head = [] if self.conditions is None else [self.conditions]
         check_limits([*head, *self._step_groups()])
         if any(
@@ -711,6 +763,11 @@ class RuleDefinition:
             raise ValidationError(f"a rule has at most {MAX_ACTIONS} actions")
         if self.asks and self.triggers != {Trigger.INGEST}:
             raise ValidationError("a rule that asks a webhook runs on arrival only (ingest)")
+        trashing = [
+            index for index, action in enumerate(self.actions) if isinstance(action, MoveToTrash)
+        ]
+        if trashing and trashing[0] != len(self.actions) - 1:
+            raise ValidationError(f"actions[{trashing[0] + 1}]: no step comes after 'trash'")
         seen: set[str] = set()
         asked: set[str] = set()
         for index, action in enumerate(self.actions):
@@ -773,6 +830,8 @@ class RuleDefinition:
                     webhooks.add(webhook)
                 case Notify(user_ids=persons):
                     users.update(persons)
+                case SetResubmission(date=DateTrigger(field_id=field)) if field is not None:
+                    fields.add(field)
         if self.date is not None and self.date.field_id is not None:
             fields.add(self.date.field_id)
         return References(
@@ -832,6 +891,8 @@ class RuleDefinition:
                 ) if "fact" in text:
                     return True
                 case Notify(title=title, text=text) if "fact" in title + text:
+                    return True
+                case SetResubmission(note=note) if "fact" in note:
                     return True
                 case AskWebhook():
                     return True
@@ -939,6 +1000,9 @@ def check_fields(
         with _at("date"):
             check_date_field(definition.date, _field(definitions, definition.date.field_id))
     for index, action in enumerate(definition.actions):
+        if isinstance(action, SetResubmission) and action.date.field_id is not None:
+            with _at(f"actions[{index}].date"):
+                check_date_field(action.date, _field(definitions, action.date.field_id))
         if isinstance(action, SetField):
             computed = definitions.get(action.field_id)
             if computed is not None and computed.is_computed:
