@@ -297,7 +297,8 @@ def test_a_filter_takes_no_pattern_and_no_text() -> None:
 
 def test_a_filter_names_every_field_of_the_mail_and_the_folder() -> None:
     rows = {ConditionField.FIELD, ConditionField.FACT, ConditionField.RELATION}
-    assert {ConditionField.CHANNEL, *rows, *MAIL_FIELDS, *FOLDER_FIELDS} == FILTER_FIELDS
+    days = {ConditionField.RESUBMISSION, ConditionField.RETENTION}
+    assert {ConditionField.CHANNEL, *rows, *days, *MAIL_FIELDS, *FOLDER_FIELDS} == FILTER_FIELDS
     operators = {op.value for op in Operator} - {Operator.MATCHES.value}
     assert {op.value for op in FilterOp} == operators | {"is_not"}
 

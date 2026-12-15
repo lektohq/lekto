@@ -2,10 +2,13 @@
 
 from datetime import timedelta
 
+from lekto.core.domain.condition_tree import Group
+from lekto.core.domain.filters import FilterCondition
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.rules import Condition, ConditionField, Operator
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from lekto.core.ports.repository import DocumentFilter
@@ -55,6 +58,14 @@ async def test_the_list_finds_the_expired_and_resubmitted_documents_as_the_calle
     assert resubmitted.id in await found(theirs, DocumentFilter(resubmitted=False))
     # An admin edits every space.
     assert await found(Actor(admin.id), DocumentFilter(resubmitted=True), True) == {resubmitted.id}
+    # A condition on the resubmission sees it as the row "Status" does.
+    present: Group[FilterCondition] = Group(
+        mode="all", items=(Condition(field=ConditionField.RESUBMISSION, op=Operator.PRESENT),)
+    )
+    assert await found(mine, DocumentFilter(conditions=present)) == {resubmitted.id}
+    assert await found(theirs, DocumentFilter(conditions=present)) == set()
+    everyone = DocumentFilter(conditions=present)
+    assert await found(Actor(admin.id), everyone, True) == {resubmitted.id}
     assert await found(mine, DocumentFilter(hidden=True)) == {hidden.id}
     # Hidden, it is new for no one.
     assert hidden.new_at is None

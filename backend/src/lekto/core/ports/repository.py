@@ -507,19 +507,25 @@ class Check:
     """A condition of a filter (`filters`), ready to ask. `field`: the definition of the field a
     field condition looks at (None: it is gone; the condition holds for no document).
     `holders`: the documents it holds for, where the core compares texts as the rules do
-    (`compares_text`); an adapter takes the set as it is."""
+    (`compares_text`); an adapter takes the set as it is. `spaces`: for a condition on the
+    resubmission, the spaces the caller edits (None: every space); in another space a document
+    counts as without one, as `Resubmitted` counts it."""
 
     condition: Condition
     field: FieldDefinition | None = None
     holders: frozenset[DocumentId] | None = None
+    spaces: frozenset[SpaceId] | None = None
 
     def holds(self, view: FilterView) -> bool:
         if self.holders is not None:
             return view.id is not None and view.id in self.holders
         if view.conditions is None:
             raise ValueError("a view without what conditions look at")
+        facts = view.conditions
+        if self.spaces is not None and view.space not in self.spaces:
+            facts = replace(facts, resubmission=None)
         definitions = {} if self.field is None else {self.field.id: self.field}
-        return holds(self.condition, view.conditions, definitions)
+        return holds(self.condition, facts, definitions)
 
 
 @dataclass(frozen=True, kw_only=True)

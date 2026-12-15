@@ -24,7 +24,7 @@ from lekto.core.domain.filters import (
     count_conditions,
     lens_ids,
 )
-from lekto.core.domain.ids import DocumentId, FieldId, LensId
+from lekto.core.domain.ids import DocumentId, FieldId, LensId, SpaceId
 from lekto.core.domain.lenses import Lens
 from lekto.core.domain.mail_traits import MailMarks, keyword_holds, texts_hold
 from lekto.core.domain.periods import Period
@@ -201,15 +201,19 @@ async def states(
     if filter.expired is not None:
         filter = replace(filter, expired=None, expiry=Expiry(today, filter.expired))
     if filter.resubmitted is not None:
-        spaces = (
-            None
-            if user.may(TokenRight.ADMIN_DOCUMENTS_ALL)
-            else frozenset(await edited_spaces(uow, user.id))
-        )
+        spaces = await resubmission_spaces(uow, user)
         filter = replace(
             filter, resubmitted=None, resubmission=Resubmitted(filter.resubmitted, spaces)
         )
     return filter
+
+
+async def resubmission_spaces(uow: UnitOfWork, user: User) -> frozenset[SpaceId] | None:
+    """The spaces whose resubmissions `user` sees: those they edit, every one for an admin
+    (None)."""
+    if user.may(TokenRight.ADMIN_DOCUMENTS_ALL):
+        return None
+    return frozenset(await edited_spaces(uow, user.id))
 
 
 @dataclass(kw_only=True)
@@ -275,6 +279,8 @@ class _Preparing:
         definition = (
             None if condition.field_id is None else self.definitions.get(condition.field_id)
         )
+        if condition.field is ConditionField.RESUBMISSION:
+            return Check(condition=condition, spaces=await resubmission_spaces(self.uow, self.user))
         if not (self.compare and compares_text(condition, definition)):
             return Check(condition=condition, field=definition)
         return Check(

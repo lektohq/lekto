@@ -57,8 +57,9 @@ values out (a document without one of the kind stays), and `without` takes the d
 lack a kind too.
 
 - **Conditions** are those of the [rules](../use/rules.md#conditions) on what the filters have no
-  parameter for: a field, a fact, the documents it refers to, the channel, the mail and the
-  folder it came with; no pattern and not the text, which the search finds. A condition may be
+  parameter for: the resubmission (only where you edit, as `resubmission`) and the retention
+  date, a field, a fact, the documents it refers to, the channel, the mail and the folder it
+  came with; no pattern and not the text, which the search finds. A condition may be
   a lens of your own: its documents (`is`) or the others (`is_not`), lenses within lenses at
   most 3 deep. Groups combine them with `all`, `any` and `not`, up to 50 conditions together.
   Saving a lens checks the lenses that contain it too: a change that would make one fail is

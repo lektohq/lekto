@@ -2069,6 +2069,29 @@ class UnitOfWorkContract:
             due.id
         }
         assert await found(DocumentFilter(resubmission=Resubmitted(False, frozenset()))) == everyone
+
+        def dated(
+            field: ConditionField,
+            op: Operator,
+            value: str | None = None,
+            spaces: frozenset[SpaceId] | None = None,
+        ) -> DocumentFilter:
+            check = Check(condition=Condition(field=field, op=op, value=value), spaces=spaces)
+            return DocumentFilter(checks=Group(mode="all", items=(check,)))
+
+        resubmission, retention = ConditionField.RESUBMISSION, ConditionField.RETENTION
+        # As the rules compare the days: kept for good is set and after every day, before none.
+        assert await found(dated(retention, Operator.PRESENT)) == {due.id, ahead.id, kept.id}
+        assert await found(dated(retention, Operator.MISSING)) == {hidden.id, bare.id}
+        assert await found(dated(retention, Operator.GT, "2030-01-01")) == {ahead.id, kept.id}
+        assert await found(dated(retention, Operator.LT, "2030-01-01")) == {due.id}
+        assert await found(dated(retention, Operator.IS, "2026-03-15")) == {due.id}
+        assert await found(dated(resubmission, Operator.IS, "2026-03-01")) == {due.id}
+        assert await found(dated(resubmission, Operator.LT, "2026-03-01")) == set()
+        # Outside the spaces the caller edits a document has none.
+        assert await found(dated(resubmission, Operator.PRESENT, spaces=mine)) == {due.id}
+        assert await found(dated(resubmission, Operator.PRESENT, spaces=frozenset())) == set()
+        assert await found(dated(resubmission, Operator.MISSING, spaces=frozenset())) == everyone
         async with uow_factory() as uow:
             assert await uow.documents.count(DocumentFilter(hidden=False), None) == 4
 

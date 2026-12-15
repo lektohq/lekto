@@ -42474,6 +42474,8 @@
       "FilterField": {
         "type": "string",
         "enum": [
+          "resubmission",
+          "retention",
           "field",
           "fact",
           "relation",

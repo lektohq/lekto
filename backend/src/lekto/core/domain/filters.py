@@ -48,6 +48,8 @@ class FilterField(StrEnum):
     """What a filter's condition looks at: a rule's condition field (`FILTER_FIELDS`) or a lens
     (`LensCondition`)."""
 
+    RESUBMISSION = "resubmission"
+    RETENTION = "retention"
     FIELD = "field"
     FACT = "fact"
     RELATION = "relation"

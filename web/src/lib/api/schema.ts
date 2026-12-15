@@ -7671,6 +7671,8 @@ export interface components {
 		 * @enum {string}
 		 */
 		FilterField:
+			| 'resubmission'
+			| 'retention'
 			| 'field'
 			| 'fact'
 			| 'relation'
