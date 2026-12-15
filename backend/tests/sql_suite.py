@@ -5250,6 +5250,283 @@ class MigrationSuite:
         assert kinds == ["document.created"]
         assert reason == "deleted"
 
+    async def test_the_downgrade_of_revision_0105_takes_the_new_conditions_out_of_the_lenses(
+        self, empty_database: Database
+    ) -> None:
+        """A lens' conditions on the resubmission, the retention date and the state hidden go,
+        in groups too, a group left empty with them, and none left is none; the others stay."""
+        await migrate(empty_database, "0105")
+        user, mixed, only_new, old = new_id(), new_id(), new_id(), new_id()
+        kept = {"field": "document_date", "op": "present"}
+        tags = {"field": "tags", "op": "is", "value": ["invoice"]}
+
+        def lens(id: UUID, name: str, conditions: Any) -> tuple[sa.TableClause, dict[str, Any]]:
+            filter = {"in_inbox": None, "conditions": conditions}
+            return t.lenses, {
+                "id": id,
+                "owner_id": user,
+                "name": name,
+                "name_key": name,
+                "position": 0,
+                "filter": filter,
+                "grouping": "none",
+                "layout": "list",
+                "card_field_ids": [],
+            }
+
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(user)),
+                lens(
+                    mixed,
+                    "mixed",
+                    {
+                        "all": [
+                            {"field": "retention", "op": "present"},
+                            kept,
+                            {"any": [tags, {"field": "hidden", "op": "is", "value": True}]},
+                            {"all": [{"field": "resubmission", "op": "missing"}], "not": True},
+                        ]
+                    },
+                ),
+                lens(
+                    only_new,
+                    "only-new",
+                    {"all": [{"any": [{"field": "hidden", "op": "is", "value": False}]}]},
+                ),
+                lens(old, "old", {"all": [kept]}),
+            ],
+        )
+        await downgrade(empty_database, "0104")
+        async with empty_database.reading() as connection:
+            filters = dict(await _read_all(connection, select(t.lenses.c.id, t.lenses.c.filter)))
+        assert filters[mixed]["conditions"] == {"all": [kept, {"any": [tags]}]}
+        assert filters[only_new]["conditions"] is None
+        assert filters[old]["conditions"] == {"all": [kept]}
+
+    async def test_the_downgrade_of_revision_0105_deletes_the_deleted_rules_it_cannot_leave(
+        self, empty_database: Database
+    ) -> None:
+        """A rule deleted with a version of a new base, action or condition goes with its
+        versions, date marks, applications and the link of a title pattern, as the version
+        before reads none of them; a deleted rule with old versions only stays."""
+        await migrate(empty_database, "0105")
+        names = ("user", "space", "document", "type", "new", "old", "kept")
+        ids = {name: new_id() for name in names}
+        older = {"name": "Older", "actions": [], "conditions": {"all": []}}
+        newer = older | {"name": "Newer", "actions": [{"type": "hide"}]}
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(ids["user"])),
+                (t.spaces, {"id": ids["space"], "name": "A", "name_key": "a"}),
+                (t.documents, {"id": ids["document"], "space_id": ids["space"]}),
+                (t.document_types, {"id": ids["type"], "name": "T", "name_key": "t"}),
+                *_rule_rows(ids["new"], older, newer, deleted=True),
+                *_rule_rows(ids["old"], older, deleted=True),
+                *_rule_rows(ids["kept"], older),
+                *(
+                    (
+                        t.rule_date_marks,
+                        {"rule_id": ids[rule], "document_id": ids["document"]}
+                        | {"day": date(2026, 12, 15), "pending": False},
+                    )
+                    for rule in ("new", "old")
+                ),
+                *(
+                    (
+                        t.rule_applications,
+                        {"id": new_id(), "rule_id": ids[rule], "rule_version": 1}
+                        | {"user_id": ids["user"], "documents": [], "accept_conflicts": []}
+                        | {"position": 0, "applied": 0, "unchanged": 0, "skipped": []},
+                    )
+                    for rule in ("new", "old")
+                ),
+                (t.title_pattern_rules, {"document_type_id": ids["type"], "rule_id": ids["new"]}),
+            ],
+        )
+        await downgrade(empty_database, "0104")
+        async with empty_database.reading() as connection:
+            remaining = {
+                table.name: {row[0] for row in await _read_all(connection, select(column))}
+                for table, column in (
+                    (t.rules, t.rules.c.id),
+                    (t.rule_versions, t.rule_versions.c.rule_id),
+                    (t.rule_date_marks, t.rule_date_marks.c.rule_id),
+                    (t.rule_applications, t.rule_applications.c.rule_id),
+                    (t.title_pattern_rules, t.title_pattern_rules.c.rule_id),
+                )
+            }
+        assert remaining == {
+            "rules": {ids["old"], ids["kept"]},
+            "rule_versions": {ids["old"], ids["kept"]},
+            "rule_date_marks": {ids["old"]},
+            "rule_applications": {ids["old"]},
+            "title_pattern_rules": set(),
+        }
+
+    async def test_the_downgrade_of_revision_0105_deletes_the_finished_bulk_actions_it_cannot_leave(
+        self, empty_database: Database
+    ) -> None:
+        """A bulk action to resubmit, hide or show documents stops the downgrade while it is
+        queued or running, and goes once it is done or failed; the others stay."""
+        await migrate(empty_database, "0105")
+        user = new_id()
+        await _insert(empty_database, [(t.users, _user(user))])
+
+        async def add(kind: str, status: str) -> UUID:
+            id = new_id()
+            await _insert(
+                empty_database,
+                [
+                    (
+                        t.bulk_operations,
+                        {"id": id, "user_id": user, "action": {"kind": kind}, "status": status}
+                        | {"documents": [], "position": 0, "changed": 0, "unchanged": 0}
+                        | {"skipped": []},
+                    )
+                ],
+            )
+            return id
+
+        kept = [await add("confirm", "queued"), await add("hide", "done")]
+        gone = [await add("resubmit", "failed"), await add("unhide", "done")]
+        for status in ("queued", "running"):
+            running = await add("hide", status)
+            with pytest.raises(RuntimeError, match=r"1 bulk actions .* wait for them to finish"):
+                await downgrade(empty_database, "0104")
+            async with empty_database.writing() as connection:
+                await connection.execute(
+                    t.bulk_operations.delete().where(t.bulk_operations.c.id == running)
+                )
+        async with empty_database.writing() as connection:
+            await connection.execute(
+                t.bulk_operations.update()
+                .where(t.bulk_operations.c.id == kept[1])
+                .values(status="done")
+            )
+        await downgrade(empty_database, "0104")
+        bulk = sa.table(
+            "bulk_operations", sa.column("id", sa.Uuid()), sa.column("action", json_type())
+        )
+        async with empty_database.reading() as connection:
+            left = dict(await _read_all(connection, select(bulk.c.id, bulk.c.action)))
+        assert left == {kept[0]: {"kind": "confirm"}}
+        assert gone[0] not in left
+
+    async def test_the_downgrade_of_revision_0105_leaves_no_name_the_version_before_does_not_know(
+        self, empty_database: Database
+    ) -> None:
+        """Filled with every new name that stands in a JSON column or a text, on head, no table
+        holds one of them after the downgrade."""
+        await migrate(empty_database, "0105")
+        names = ("user", "space", "document", "rule", "lens", "hook", "bulk")
+        ids = {name: new_id() for name in names}
+        new_conditions = [
+            {"field": field, "op": "present"} for field in ("resubmission", "retention", "hidden")
+        ]
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(ids["user"])),
+                (t.spaces, {"id": ids["space"], "name": "A", "name_key": "a"}),
+                (t.documents, {"id": ids["document"], "space_id": ids["space"]}),
+                *_rule_rows(
+                    ids["rule"],
+                    {
+                        "name": "Gone",
+                        "actions": [
+                            {"type": "set_resubmission"},
+                            {"type": "hide"},
+                            {"type": "trash"},
+                            {"type": "condition", "conditions": {"all": new_conditions}},
+                        ],
+                        "conditions": {"all": [{"any": new_conditions}]},
+                        "date": {"base": "resubmission"},
+                    },
+                    deleted=True,
+                ),
+                (
+                    t.lenses,
+                    {
+                        "id": ids["lens"],
+                        "owner_id": ids["user"],
+                        "name": "L",
+                        "name_key": "l",
+                        "position": 0,
+                        "filter": {
+                            "in_inbox": None,
+                            "hidden": False,
+                            "expired": True,
+                            "resubmitted": False,
+                            "conditions": {"all": [{"any": new_conditions}]},
+                        },
+                        "grouping": "none",
+                        "layout": "list",
+                        "card_field_ids": [],
+                    },
+                ),
+                (
+                    t.webhooks,
+                    {
+                        "id": ids["hook"],
+                        "owner_id": ids["user"],
+                        "name": "W",
+                        "url": "https://hooks.example.org/x",
+                        "event_types": ["document.hidden", "document.unhidden"],
+                        "body": "event",
+                        "active": True,
+                        "failed_streak": 0,
+                    },
+                ),
+                *(
+                    (
+                        t.bulk_operations,
+                        {"id": new_id(), "user_id": ids["user"], "action": {"kind": kind}}
+                        | {"status": "done", "documents": [], "position": 0, "changed": 0}
+                        | {"unchanged": 0, "skipped": []},
+                    )
+                    for kind in ("resubmit", "hide", "unhide")
+                ),
+                *(
+                    (
+                        t.date_event_marks,
+                        {"document_id": ids["document"], "source": source}
+                        | {"day": date(2026, 12, 15)},
+                    )
+                    for source in ("resubmission", "retention")
+                ),
+                *(
+                    (
+                        t.outbox,
+                        {"event_id": new_id(), "type": event, "payload": {"state": "hidden"}}
+                        | {"occurred_at": NOW, "recorded_at": NOW},
+                    )
+                    for event in ("document.hidden", "document.unhidden")
+                ),
+            ],
+        )
+        new = {
+            "resubmission",
+            "retention",
+            "hidden",
+            "expired",
+            "resubmitted",
+            "set_resubmission",
+            "hide",
+            "unhide",
+            "resubmit",
+            "trash",
+            "document.hidden",
+            "document.unhidden",
+        }
+        async with empty_database.reading() as connection:
+            assert new <= await connection.run_sync(_strings)
+        await downgrade(empty_database, "0104")
+        async with empty_database.reading() as connection:
+            assert new & await connection.run_sync(_strings) == set()
+
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
     ) -> None:
@@ -6309,6 +6586,44 @@ def _json_null_before_0067(table: sa.Table) -> sa.TableClause:
 def _user(id: UUID) -> dict[str, Any]:
     """The row of a user `a`."""
     return {"id": id, "username": "a", "username_key": "a", "role": "user"}
+
+
+def _rule_rows(
+    id: UUID, *versions: Mapping[str, Any], deleted: bool = False
+) -> list[tuple[sa.TableClause, Mapping[str, Any]]]:
+    """The rows of a rule, deleted or not, with `versions` numbered from 1 (each with at least a
+    name and its actions)."""
+    rule = {"id": id, "scope": "global", "current_version": len(versions)}
+    return [
+        (t.rules, rule | ({"enabled": False, "deleted_at": NOW} if deleted else {})),
+        *(
+            (t.rule_versions, {"rule_id": id, "number": number} | dict(version))
+            for number, version in enumerate(versions, 1)
+        ),
+    ]
+
+
+def _strings(connection: Connection) -> set[str]:
+    """Every string in the tables, the keys and strings of the JSON ones too."""
+    found: set[str] = set()
+
+    def collect(value: Any) -> None:
+        if isinstance(value, str):
+            found.add(value)
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                collect(key)
+                collect(item)
+        elif isinstance(value, list | tuple):
+            for item in value:
+                collect(item)
+
+    metadata = sa.MetaData()
+    metadata.reflect(connection)
+    for table in metadata.tables.values():
+        for row in connection.execute(select(table)):
+            collect(list(row))
+    return found
 
 
 async def _insert(
