@@ -18,9 +18,17 @@ export const TEMPLATE_NAMES = [
 	'filename',
 	'original_filename',
 	'channel',
-	'pages'
+	'pages',
+	'resubmission',
+	'resubmission_note',
+	'retain_until',
+	'hidden'
 ] as const;
 export type TemplateName = (typeof TEMPLATE_NAMES)[number];
+
+/** The values only a document's editors see: a template field, whose value every reader reads,
+ * never sees them (`templates.EDITORS_ONLY`). */
+export const EDITORS_ONLY_NAMES: readonly TemplateName[] = ['resubmission', 'resubmission_note'];
 
 export const TEMPLATE_NAME_LABELS: Record<TemplateName, () => string> = {
 	title: m.field_title,
@@ -37,12 +45,24 @@ export const TEMPLATE_NAME_LABELS: Record<TemplateName, () => string> = {
 	filename: m.template_value_filename,
 	original_filename: m.template_value_original_filename,
 	channel: m.template_value_channel,
-	pages: m.template_value_pages
+	pages: m.template_value_pages,
+	resubmission: m.rule_field_resubmission,
+	resubmission_note: m.template_value_resubmission_note,
+	retain_until: m.rule_field_retention,
+	hidden: m.rule_field_hidden
 };
 
 /** Who a template is for: a rule or title pattern, a webhook's body (JSON, more values), or a
  * template field (what it sees of other documents too, no steps). */
 export type TemplatePurpose = 'rule' | 'webhook' | 'field';
+
+/** The values of the document itself a template of `purpose` sees: a template field's not those
+ * only editors see. */
+export function ownNames(purpose: TemplatePurpose): readonly TemplateName[] {
+	return purpose === 'field'
+		? TEMPLATE_NAMES.filter((name) => !EDITORS_ONLY_NAMES.includes(name))
+		: TEMPLATE_NAMES;
+}
 
 /** A document type as a template field's template names it (`related.<key>`). */
 export interface TypeKey {
@@ -182,7 +202,7 @@ export function templateNames(
 	dated = false
 ): { name: string; label: string }[] {
 	const own = [
-		...TEMPLATE_NAMES.map((name) => ({ name, label: TEMPLATE_NAME_LABELS[name]() })),
+		...ownNames(purpose).map((name) => ({ name, label: TEMPLATE_NAME_LABELS[name]() })),
 		...(dated && purpose === 'rule'
 			? TRIGGER_TEMPLATE_NAMES.map((name) => ({
 					name,

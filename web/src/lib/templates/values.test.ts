@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { fieldOf } from '#lib/testing/master-data.ts';
-import { isList, otherNames, templateNames } from './values.ts';
+import { isList, otherNames, ownNames, templateNames } from './values.ts';
 
 describe('the values of a template', () => {
 	it('names the answers of the steps before that ask in a rule', () => {
@@ -37,6 +37,25 @@ describe('the values of a template', () => {
 		]) {
 			expect(names.some((entry) => entry.name.startsWith('trigger.'))).toBe(false);
 		}
+	});
+
+	it('offers the resubmission, its note, the retention date and the state hidden', () => {
+		const names = templateNames('rule').map((entry) => entry.name);
+		expect(names).toEqual(
+			expect.arrayContaining(['resubmission', 'resubmission_note', 'retain_until', 'hidden'])
+		);
+		expect(templateNames('rule').find((entry) => entry.name === 'retain_until')?.label).toBe(
+			m.rule_field_retention()
+		);
+	});
+
+	it("leaves out of a template field's what only editors see", () => {
+		const names = templateNames('field').map((entry) => entry.name);
+		expect(names).toEqual(expect.arrayContaining(['retain_until', 'hidden']));
+		expect(names).not.toContain('resubmission');
+		expect(names).not.toContain('resubmission_note');
+		expect(ownNames('field')).not.toContain('resubmission');
+		expect(ownNames('webhook')).toContain('resubmission_note');
 	});
 
 	it('gives a webhook the task besides', () => {

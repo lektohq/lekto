@@ -1978,6 +1978,7 @@
 	"template_value_original_filename": "Original file name",
 	"template_value_channel": "Channel",
 	"template_value_pages": "Pages",
+	"template_value_resubmission_note": "Resubmission note",
 	"template_value_contact_groups": "Contact groups",
 	"template_value_document_type_groups": "Type groups",
 	"template_value_previous": "Previous: {value}",

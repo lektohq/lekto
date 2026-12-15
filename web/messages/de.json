@@ -1978,6 +1978,7 @@
 	"template_value_original_filename": "Originaldateiname",
 	"template_value_channel": "Eingangsweg",
 	"template_value_pages": "Seiten",
+	"template_value_resubmission_note": "Notiz der Wiedervorlage",
 	"template_value_contact_groups": "Kontaktgruppen",
 	"template_value_document_type_groups": "Typgruppen",
 	"template_value_previous": "Vorgänger: {value}",
