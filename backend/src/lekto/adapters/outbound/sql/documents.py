@@ -1015,9 +1015,13 @@ def _criteria(
 
 def _matching(filter: DocumentFilter, user: UserId | None) -> list[ColumnElement[bool]]:
     """The criteria of `filter` on the documents table; `user`: whose documents a relation of a
-    condition may refer to (None: anyone's). ValueError for conditions the core did not
-    prepare: never asked without them."""
-    if filter.conditions is not None:
+    condition may refer to (None: anyone's). ValueError for conditions, `expired` or `resubmitted`
+    the core did not prepare: never asked without them."""
+    if (
+        filter.conditions is not None
+        or filter.expired is not None
+        or filter.resubmitted is not None
+    ):
         raise ValueError("the core prepares a filter's conditions before it asks")
     documents = t.documents
     criteria: list[ColumnElement[bool]] = []

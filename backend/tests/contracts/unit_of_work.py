@@ -2903,6 +2903,22 @@ class UnitOfWorkContract:
             with pytest.raises(ValueError, match="prepares"):
                 await uow.documents.count(unprepared, owner.id)
 
+    @pytest.mark.parametrize(
+        "unprepared", [DocumentFilter(expired=True), DocumentFilter(resubmitted=True)]
+    )
+    async def test_a_state_the_core_did_not_prepare_is_refused(
+        self, uow_factory: UnitOfWorkFactory, unprepared: DocumentFilter
+    ) -> None:
+        owner, space = await owner_with_space(uow_factory)
+        async with uow_factory() as uow:
+            await uow.documents.add(builders.processed(owner, space))
+            await uow.commit()
+        async with uow_factory() as uow:
+            with pytest.raises(ValueError, match="prepares"):
+                await uow.documents.query(unprepared, limit=9)
+            with pytest.raises(ValueError, match="prepares"):
+                await uow.documents.count(unprepared, owner.id)
+
     async def test_query_sorts_by_date_and_title_and_filters_by_field(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
