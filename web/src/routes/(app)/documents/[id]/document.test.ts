@@ -323,6 +323,62 @@ describe('the frame of the page', () => {
 			expect(goto).toHaveBeenCalledWith('/ui/inbox', { state: {}, persistState: true })
 		);
 	});
+
+	it('leaves a document deleted elsewhere that took the place of the one before', async () => {
+		goTo('/ui/documents/doc-2', { id: 'doc-2' });
+		// doc-2 held red for its file, which lies in the trash as doc-1; doc-1 restored for it.
+		const held = documentOf({
+			id: 'doc-2',
+			title: 'Scan Dezember',
+			lane: 'red',
+			processing: { ...documentOf().processing, status: 'failed' }
+		});
+		const trash = {
+			trashed_at: '2026-12-09T10:00:00Z',
+			trashed_by: null,
+			reason: 'deleted' as const,
+			merged_into: null,
+			split_into: [],
+			purge_at: '2027-01-08T10:00:00Z'
+		};
+		let restored = false;
+		serve(() => documentOf({ lane: 'green', trash: restored ? null : trash }), {
+			...documentRoutes('doc-2', () => held),
+			'GET /api/v1/documents/doc-2/review': () => ({
+				document: held,
+				open: [
+					{
+						node: 'receive',
+						outcome: 'failed',
+						reason: 'file in trash',
+						reasons: [{ code: 'file_in_trash', params: { id: 'doc-1' } }],
+						fields: []
+					}
+				],
+				nodes: []
+			}),
+			'GET /api/v1/documents/doc-2/original': () => new Response('', { status: 404 }),
+			'POST /api/v1/documents/doc-1/restore': () => {
+				restored = true;
+				return documentOf({ lane: 'green' });
+			}
+		});
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.trash_restore_old() }));
+		await waitFor(() =>
+			expect(goto).toHaveBeenCalledWith('/ui/documents/doc-1', { replace: true })
+		);
+		goTo('/ui/documents/doc-1', { id: 'doc-1' });
+		await screen.findByRole('heading', { level: 1, name: documentOf().title });
+		vi.mocked(goto).mockClear();
+		emit?.('document.deleted', { document_id: 'doc-1' });
+		await waitFor(() =>
+			expect(goto).toHaveBeenCalledWith('/ui/documents', {
+				state: { words: '', by: OWNER },
+				persistState: true
+			})
+		);
+	});
 });
 
 describe('the properties tab', () => {

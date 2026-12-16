@@ -103,7 +103,8 @@
 	const fromInbox = $derived(page.url.searchParams.get('from') === 'inbox');
 	// Opened from the document list: previous/next among its documents (`lib/list-places.ts`).
 	const fromList = $derived(page.url.searchParams.get('from') === 'list');
-	/** Leaving the document (deleted, handed over): the event of its deletion changes nothing. */
+	/** Leaving the document (deleted, handed over): the event of its deletion changes nothing.
+	 * Another document opened is not left. */
 	let leaving = false;
 	// The document read last, with its review, reading and facts; shown while it is the one of
 	// the address (`document?.id === id`).
@@ -347,6 +348,7 @@
 			// Another document: what was said of the one before goes, found or not, and what its
 			// panes marked. The one before stays, unshown, until the next one is read (`load`).
 			problem = null;
+			leaving = false;
 			if (document && document.id !== id) {
 				marks = [];
 				codeMarks = [];
