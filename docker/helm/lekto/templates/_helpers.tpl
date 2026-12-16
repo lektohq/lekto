@@ -24,6 +24,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- default (include "lekto.authSecret" .) .Values.meilisearch.existingSecret -}}
 {{- end -}}
 
+{{- /* A whole number from a values file is a float64: written plainly, not as 1e+06. */ -}}
+{{- define "lekto.envValue" -}}
+{{- if and (kindIs "float64" .) (eq . (float64 (int64 .))) -}}
+{{- int64 . -}}
+{{- else -}}
+{{- toString . -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "lekto.image" -}}
 {{- $repository := .repository -}}
 {{- with .registry -}}
