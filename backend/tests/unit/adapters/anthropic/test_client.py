@@ -246,6 +246,21 @@ async def test_the_answer_is_its_text_past_thinking(endpoint: SimulatedEndpoint)
     assert answer.content == "Here it is: not json at all"
 
 
+async def test_the_model_is_the_one_the_answer_names_else_the_one_set() -> None:
+    """The model the answer names, as a gateway may route the name set to another; without
+    one, the model set."""
+    named: dict[str, Any] = {"model": "claude-sonnet-5-5-20261201"}
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        content = [{"type": "text", "text": "{}"}]
+        return httpx2.Response(200, json={"content": content, "stop_reason": "end_turn"} | named)
+
+    model = language_model(httpx2.MockTransport(handle))
+    assert (await model.complete(REQUEST)).model == "claude-sonnet-5-5-20261201"
+    named = {}
+    assert (await model.complete(REQUEST)).model == "claude-sonnet-5-5"
+
+
 async def test_an_answer_cut_off_is_returned_as_it_is() -> None:
     """The core finds it does not fit and asks once more."""
     endpoint = SimulatedEndpoint('{"answer": "o', stop="max_tokens")
