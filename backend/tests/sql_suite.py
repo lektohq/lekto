@@ -5676,9 +5676,13 @@ class MigrationSuite:
                 (line, False),
                 (f"{nord} (also written as: Nord Krankenversicherung AG; {line})", False),
                 ("Nord KV", True),
+                # The name without the marker, and the line after another name.
+                (f"{nord} (Nord KV)", True),
+                (f"Muster Sparkasse (also written as: {line})", True),
             ],
             "stadtwerke": [
                 ("Stadtwerke Musterstadt", True),
+                ("Stadtwerke Musterstadt GmbH Netz", True),
                 (f"{nord} (also written as: Stadtwerke Musterstadt)", True),
             ],
             "energie": [
@@ -5744,7 +5748,8 @@ class MigrationSuite:
         assert await stored() == (kept, versions, ["Rechnung (also written as: Invoice)"])
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             contact = await uow.contacts.get(ContactId(ids["nord"]))
-        assert (contact.aliases, contact.version) == (["Nord Krankenversicherung AG", "Nord KV"], 5)
+        assert contact.version == 5
+        assert contact.aliases == [alias for alias, stays in aliases["nord"] if stays]
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
