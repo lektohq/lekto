@@ -37,6 +37,7 @@ from lekto.core.services.classification.prompts import (
     document_message,
     extract_task,
     facts_task,
+    listed_name,
     propose_rules,
     propose_task,
     retry_note,
@@ -305,6 +306,57 @@ def test_a_run_of_spaces_counts_once_against_the_budget() -> None:
     assert short.omitted > 0
     assert short.text.startswith(line) and short.text.endswith(line)
     assert weight(short.text) < 520
+
+
+NORD = Listed(
+    "Nord Versicherungsgruppe", aliases=("Nord Krankenversicherung AG",), topics=("Krankenkasse",)
+)
+LISTED = [
+    NORD,
+    Listed("Nord"),
+    Listed("Süd Bank", topics=("Konto",)),
+    Listed("Rechnung", description="Rechnungen, Quittungen"),
+    Listed("Brief"),
+    Listed("Brief: Behörde"),
+]
+
+
+@pytest.mark.parametrize(
+    ("answer", "name"),
+    [
+        # The whole line, and its beginning.
+        (
+            "Nord Versicherungsgruppe (also written as: Nord Krankenversicherung AG)"
+            " — topics: Krankenkasse",
+            "Nord Versicherungsgruppe",
+        ),
+        (
+            "Nord Versicherungsgruppe (also written as: Nord Krankenversicherung AG)",
+            "Nord Versicherungsgruppe",
+        ),
+        # A line that holds a copied line as another name.
+        (
+            "Nord Versicherungsgruppe (also written as: Nord Krankenversicherung AG; "
+            "Nord Versicherungsgruppe (also written as: Nord Krankenversicherung AG))",
+            "Nord Versicherungsgruppe",
+        ),
+        ("Süd Bank — topics: Konto", "Süd Bank"),
+        ("Rechnung: Rechnungen, Quittungen — fields: a1, a3", "Rechnung"),
+        ("Brief — fields: a2", "Brief"),
+        ("Nord\n(also written as: x)", "Nord"),
+        # A listed name, another name of a contact, a name as written: as answered.
+        ("Nord Versicherungsgruppe", "Nord Versicherungsgruppe"),
+        ("Brief: Behörde", "Brief: Behörde"),
+        ("Nord Krankenversicherung AG", "Nord Krankenversicherung AG"),
+        ("Elektro Huber", "Elektro Huber"),
+        # Only a name with a description is followed by a colon.
+        ("Brief: vom Amt", "Brief: vom Amt"),
+        ("Rechnung (Strom)", "Rechnung (Strom)"),
+    ],
+)
+def test_an_answer_that_copies_a_listed_line_is_the_name(answer: str, name: str) -> None:
+    assert listed_name(answer, LISTED) == name
+    assert listed_name(answer, []) == answer
 
 
 def test_propose_message_lists_contacts_types_with_fields_and_tags() -> None:

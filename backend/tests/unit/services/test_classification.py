@@ -365,6 +365,35 @@ async def test_contacts_the_text_names_most_are_listed(world: World) -> None:
     assert result.input["contacts_listed"] == 3
 
 
+async def test_a_copied_line_of_the_lists_is_kept_as_the_name(world: World) -> None:
+    await seed(world)
+    contact = await add_contact(world, "Nord Versicherungsgruppe", "Nord Krankenversicherung AG")
+    document = await document_with(world, EXAMPLE_LETTER)
+    lines = model(proposal())
+    await signal_step(world, lines).run(document)
+    listed = [line[2:] for line in lines.requests[0].task.splitlines() if line.startswith("- ")]
+    sender = "Nord Versicherungsgruppe (also written as: Nord Krankenversicherung AG)"
+    (kind,) = (line for line in listed if line.startswith("Rechnung — fields: "))
+    assert sender in listed
+    answer = proposal(
+        sender={"value": sender, "evidence": "Nord Krankenversicherung AG"}, document_type=kind
+    )
+
+    signal = await signal_step(world, model(answer)).run(document)
+
+    assert output(signal)["answer"] == answer  # what the model said
+    kept = output(signal)["proposal"]
+    assert kept["sender"]["value"] == "Nord Versicherungsgruppe"
+    assert kept["document_type"] == "Rechnung"
+
+    result = await classify(world, answer, EXAMPLE_LETTER)
+    found = checks(result.result)
+    assert found["contact"].ok and found["contact"].proposed == "Nord Versicherungsgruppe"
+    assert found["contact"].new_name is None
+    assert result.changes.contact_id == contact.id
+    assert found["document_type"].new_name is None
+
+
 async def test_type_descriptions_are_listed(world: World) -> None:
     await seed(world)
     async with world.uow() as uow:

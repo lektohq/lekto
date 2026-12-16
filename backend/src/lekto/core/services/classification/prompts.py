@@ -12,7 +12,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-classification.m
 """
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from typing import Final
 
@@ -191,6 +191,10 @@ class Listed:
 
 FIELDS_OF_TYPE = " — fields: "
 """Between a document type (with its description) and the keys of its fields."""
+_ALIASES = " (also written as: "
+_DESCRIPTION = ": "
+_TOPICS = " — topics: "
+"""What opens the other names, the description and the topics after a listed name (`_listed`)."""
 SPACES_HEADING = "Spaces (where the document is filed; who may see it follows from that):"
 """Opens the list of spaces (since `propose-5`), each `- <key>: <label>`."""
 
@@ -324,13 +328,32 @@ def _listed(items: Sequence[Listed]) -> str:
     for item in items:
         line = f"- {one_line(item.name)}"
         if item.aliases:
-            line += " (also written as: " + "; ".join(map(one_line, item.aliases)) + ")"
+            line += _ALIASES + "; ".join(map(one_line, item.aliases)) + ")"
         if item.description:
-            line += ": " + one_line(item.description)
+            line += _DESCRIPTION + one_line(item.description)
         if item.topics:
-            line += " — topics: " + "; ".join(map(one_line, item.topics))
+            line += _TOPICS + "; ".join(map(one_line, item.topics))
         lines.append(line)
     return "\n".join(lines) if lines else "(none)"
+
+
+def listed_name(answer: str, items: Iterable[Listed]) -> str:
+    """The name the model means by `answer`, where it copied more of a listed item's line than
+    the name: the name with what follows it there (the other names, the description, the
+    topics, a type's field keys), or the beginning of that. The longest such name counts. An
+    answer that is a listed name, or copies no line, stays as it is."""
+    text = one_line(answer)
+    found: str | None = None
+    for item in items:
+        name = one_line(item.name)
+        if text == name:
+            return answer
+        openings = (_ALIASES, _TOPICS, FIELDS_OF_TYPE, *([_DESCRIPTION] * bool(item.description)))
+        if text.startswith(tuple(name + opening for opening in openings)) and (
+            found is None or len(name) > len(found)
+        ):
+            found = name
+    return answer if found is None else found
 
 
 def _items(names: Sequence[str]) -> str:
