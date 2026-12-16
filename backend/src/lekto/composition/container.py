@@ -1044,7 +1044,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             retention=settings.cleanup_retention,
             links=links,
         ),
-        lenses=LensService(uow, clock),
+        lenses=LensService(uow, clock, zone=settings.zone),
         push=PushService(uow, clock, container.push_sender, inbox, links=links),
         mailboxes=MailboxService(uow, clock, container.cipher, container.mail_server),
         relations=RelationService(uow, clock),

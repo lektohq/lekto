@@ -2,7 +2,8 @@
 target at the start and the expected document, branches, chains and the rest."""
 
 import time
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -94,6 +95,35 @@ async def test_a_contact_s_stream(world: World) -> None:
     assert (branch.parent, branch.joins) == (0, bills[1].id)
     assert [item.id for item in single.documents] == [loose.id]
     assert not any(lane.folded for lane in stream.lanes) and not stream.truncated
+
+
+async def test_a_series_is_overdue_by_the_day_in_the_zone_of_tz(world: World) -> None:
+    """Just after midnight in Berlin it is the next day there, not yet in UTC."""
+    s = await Scene.of(world)
+    insurer = await s.contact("Nord Versicherung")
+    bill = await s.document_type("Beitragsrechnung")
+    for month in (7, 8, 9):
+        await s.document(insurer, bill, date(2026, month, 1))
+    ask = DocumentFilter(contacts=frozenset({insurer}))
+
+    async def state(zone: ZoneInfo) -> SeriesState | None:
+        stream = await StreamService(world.uow, world.clock, zone=zone).stream(
+            Actor(s.owner.id), ask
+        )
+        (series, *_) = stream.lanes
+        assert series.kind is LaneKind.SERIES
+        return series.state
+
+    series = (
+        (await StreamService(world.uow, world.clock, zone=UTC_ZONE).stream(Actor(s.owner.id), ask))
+        .lanes[0]
+        .series
+    )
+    assert series is not None
+    last_day = series.next_date + timedelta(days=series.spread)
+    world.clock.set(datetime(last_day.year, last_day.month, last_day.day, 22, 30, tzinfo=UTC))
+    assert await state(UTC_ZONE) is SeriesState.SOON
+    assert await state(ZoneInfo("Europe/Berlin")) is SeriesState.OVERDUE
 
 
 async def test_documents_related_among_themselves_make_a_chain(world: World) -> None:

@@ -1,20 +1,28 @@
 """A user's lenses: their own alone, checked fields, an order, and what is gone left out."""
 
-from datetime import date
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.errors import ConflictError, NotFoundError, ValidationError
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.filters import Without
 from lekto.core.domain.ids import FieldId, new_id
-from lekto.core.domain.lenses import Grouping, LensChanges, LensFilter, LensSort
+from lekto.core.domain.lenses import (
+    Grouping,
+    LensChanges,
+    LensFilter,
+    LensSort,
+    RelativePeriod,
+)
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
-from lekto.core.services.lenses import MAX_LENSES
+from lekto.core.services.lenses import MAX_LENSES, LensService
 from tests.unit.services.support import World
 
 
@@ -75,6 +83,17 @@ async def test_the_fields_of_a_lens_are_checked(world: World) -> None:
     assert world.lenses.documents_of(changed).field_values == Period(
         date(2026, 7, 1), date(2026, 9, 30)
     )
+
+
+async def test_a_relative_period_starts_from_the_day_in_the_zone_of_tz(world: World) -> None:
+    """Just after midnight on New Year in Berlin it is the new year there, not yet in UTC."""
+    user = await world.user()
+    changes = LensChanges(filter=LensFilter(relative_period=RelativePeriod.THIS_YEAR))
+    lens = await world.lenses.create(Actor(user.id), "This year", changes)
+    world.clock.set(datetime(2026, 12, 31, 23, 30, tzinfo=UTC))
+    for zone, year in ((UTC_ZONE, 2026), (ZoneInfo("Europe/Berlin"), 2027)):
+        service = LensService(world.uow, world.clock, zone=zone)
+        assert service.documents_of(lens).document_dates == Period.year(year)
 
 
 async def test_what_is_gone_is_left_out(world: World) -> None:

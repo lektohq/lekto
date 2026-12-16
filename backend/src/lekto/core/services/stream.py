@@ -78,7 +78,7 @@ class Stream:
 class StreamService:
     def __init__(self, uow: UnitOfWorkFactory, clock: Clock, *, zone: ZoneInfo) -> None:
         """`zone` (`TZ`): in which today is counted, the day as of which the filter finds the
-        expired documents."""
+        expired documents and the series stand overdue or soon."""
         self._uow = uow
         self._clock = clock
         self._zone = zone
@@ -131,7 +131,6 @@ class StreamService:
             targets = frozenset(
                 item.id for item in await uow.document_types.list_all() if item.relation_target
             )
-        today = self._clock.now().date()
         return Stream(
             tuple(_lanes(documents, facts, relations, targets, today)), len(found) > LIMIT
         )

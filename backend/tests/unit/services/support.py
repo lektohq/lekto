@@ -251,7 +251,7 @@ class World:
 
     @property
     def lenses(self) -> LensService:
-        return LensService(self.uow, self.clock)
+        return LensService(self.uow, self.clock, zone=UTC_ZONE)
 
     @property
     def mailboxes(self) -> MailboxService:
