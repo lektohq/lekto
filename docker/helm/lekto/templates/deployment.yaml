@@ -58,7 +58,7 @@
 {{- if .Values.meilisearch.enabled -}}
 {{- $meiliURL = printf "http://%s-meili:7700" (include "lekto.fullname" .) -}}
 {{- end -}}
-{{- $image := include "lekto.image" (dict "registry" .Values.image.registry "repository" .Values.image.repository "tag" (default .Chart.AppVersion .Values.image.tag)) -}}
+{{- $image := include "lekto.image" (dict "registry" .Values.image.registry "repository" .Values.image.repository "tag" (default "latest" .Values.image.tag)) -}}
 {{- $trustedCA := .Values.trustedCA.existingConfigMap -}}
 {{- $env := dict -}}
 {{- $_ := include "lekto.settingsEnv" (dict "values" .Values "env" $env) -}}

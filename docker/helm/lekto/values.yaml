@@ -7,10 +7,12 @@ image:
   registry: ghcr.io
   # Image path inside that registry, such as an organization and image name.
   repository: lektohq/lekto
-  # Leave empty to use the Lekto release in Chart.yaml. Pin a tag for upgrades.
-  tag: ""
-  # Pull policy used by the Lekto image and its CA init container.
-  pullPolicy: IfNotPresent
+  # `latest` follows each release: a restarted pod pulls it again. Pin a version, such as 0.22.0,
+  # to stay on it.
+  tag: latest
+  # Pull policy used by the Lekto image and its CA init container. `Always` lets a restart fetch a
+  # newer `latest`.
+  pullPolicy: Always
 # Image pull Secrets in the release namespace. Set for private registries.
 # Example: [{name: registry-credentials}]
 imagePullSecrets: []
