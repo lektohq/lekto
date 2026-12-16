@@ -83,6 +83,7 @@ from lekto.core.services._template_fields import (
 )
 
 # A rename queues the indexing service's refresh job; the worker runs it through that service.
+from lekto.core.services.classification.prompts import Listed, listed_name
 from lekto.core.services.indexing import REFRESH_JOB, RefreshKind, refresh_payload
 from lekto.core.services.logos import drop_logo, queue_logo_fetch
 from lekto.core.services.retention import check_period_field, queue_source
@@ -1642,6 +1643,7 @@ async def learn_alias(
     keeps it (on one line), or None if nothing is learned:
 
     - it is a name or an alias of the contact already, or the contact has all aliases it may;
+    - it copies a contact's line of the prompt (`listed_name`): that is the contact's name;
     - it is not related to the contact's names (`names.related` with `threshold`, the one
       from which a name suggests a contact);
     - it matches another contact's name (see `names.match_key`).
@@ -1667,7 +1669,7 @@ def _learned(
 ) -> tuple[Contact, str, list[tuple[Contact, list[str]]]] | None:
     """The contact that learns the alias, as written once, and the others that give it up with
     the aliases they keep; None if nothing is learned (`learn_alias`)."""
-    alias = one_line(alias)
+    alias = listed_name(one_line(alias), (Listed(item.name) for item in contacts))
     key = match_key(alias)
     target = next((item for item in contacts if item.id == contact_id), None)
     if not key or target is None or target.is_named(alias):
