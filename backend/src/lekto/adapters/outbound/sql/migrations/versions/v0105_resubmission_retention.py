@@ -21,11 +21,12 @@ deleted) counts from the resubmission or the retention date, sets a resubmission
 the trash or has a condition on them: delete such rules first; and while a bulk action to resubmit,
 hide or show documents is queued or running: wait for it. It deletes the rules deleted before with
 such a version, with their versions, date marks and applications, and the finished bulk actions of
-those kinds. It puts the documents a rule put into the trash there as deleted, forgets which events
-of the two dates went out, takes `document.hidden` and `document.unhidden` out of the webhooks and
-the outbox, the states and the conditions on the new fields out of the lenses' filters (a lens
-finds more after, never less: an `any` group or a negated group with such a condition goes whole),
-and drops the columns with what they hold.
+those kinds, and the jobs of the retention dates with the subscription that follows the documents
+to them. It puts the documents a rule put into the trash there as deleted, forgets which events of
+the two dates went out, takes `document.hidden` and `document.unhidden` out of the webhooks and the
+outbox, the states and the conditions on the new fields out of the lenses' filters (a lens finds
+more after, never less: an `any` group or a negated group with such a condition goes whole), and
+drops the columns with what they hold.
 """
 
 from collections.abc import Sequence
@@ -63,6 +64,8 @@ _NEW_BASES = {"resubmission", "retention"}
 _NEW_ACTIONS = {"set_resubmission", "hide", "trash"}
 _NEW_CONDITIONS = {"resubmission", "retention", "hidden"}
 _NEW_EVENTS = ("document.hidden", "document.unhidden")
+_NEW_JOBS = ("retention.compute", "retention.source")
+_NEW_SUBSCRIBER = "retention"
 _LENS_KEYS = ("hidden", "expired", "resubmitted")
 _NEW_BULK_KINDS = {"resubmit", "hide", "unhide"}
 _RULE_PARTS = ("rule_date_marks", "rule_applications", "title_pattern_rules", "rule_versions")
@@ -120,6 +123,15 @@ def downgrade() -> None:
     connection.execute(
         sa.text("DELETE FROM outbox WHERE type IN ('document.hidden', 'document.unhidden')")
     )
+    connection.execute(
+        sa.text("DELETE FROM jobs WHERE kind IN :kinds").bindparams(
+            sa.bindparam("kinds", _NEW_JOBS, expanding=True)
+        )
+    )
+    for table, column in (("event_retries", "subscriber"), ("event_subscriptions", "name")):
+        connection.execute(
+            sa.text(f"DELETE FROM {table} WHERE {column} = :name"), {"name": _NEW_SUBSCRIBER}
+        )
     for id, kinds in connection.execute(sa.select(_webhooks.c.id, _webhooks.c.event_types)):
         kept = [kind for kind in kinds or [] if kind not in _NEW_EVENTS]
         if kept != list(kinds or []):

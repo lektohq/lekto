@@ -5171,7 +5171,8 @@ class MigrationSuite:
         counts from one of the dates or hides, has a version with one of the new conditions,
         steps, bases or the trash; then the documents a rule put into the trash are deleted
         ones, the marks of the two dates, the states of the lenses and the two events of the
-        webhooks and the outbox are gone."""
+        webhooks and the outbox, the jobs of the retention dates and the subscription that
+        follows the documents to them are gone."""
         await migrate(empty_database, "0104")
         async with empty_database.reading() as connection:
             before = await connection.run_sync(_schema)
@@ -5265,6 +5266,39 @@ class MigrationSuite:
                     )
                     for event in ("document.created", "document.hidden", "document.unhidden")
                 ),
+                *(
+                    (
+                        t.jobs,
+                        {"id": new_id(), "kind": kind, "payload": {}, "status": status}
+                        | {"attempts": 0, "run_at": NOW},
+                    )
+                    for kind, status in (
+                        ("retention.compute", "queued"),
+                        ("retention.compute", "done"),
+                        ("retention.source", "failed"),
+                        ("pipeline.node", "queued"),
+                    )
+                ),
+                *(
+                    (t.event_subscriptions, {"name": name, "position": 0, "created_at": NOW})
+                    for name in ("retention", "index")
+                ),
+            ],
+        )
+        async with empty_database.reading() as connection:
+            (seq,) = (
+                await connection.execute(
+                    select(t.outbox.c.seq).where(t.outbox.c.type == "document.created")
+                )
+            ).one()
+        await _insert(
+            empty_database,
+            [
+                (
+                    t.event_retries,
+                    {"subscriber": name, "seq": seq, "attempts": 1, "last_error": "failed"},
+                )
+                for name in ("retention", "index")
             ],
         )
         async with empty_database.writing() as connection:
@@ -5306,11 +5340,17 @@ class MigrationSuite:
             (reason,) = (await connection.execute(select(documents.c.trash_reason))).one()
             marks = await _read_all(connection, select(t.date_event_marks.c.source))
             events = await _read_all(connection, select(t.outbox.c.type))
+            jobs = await _read_all(connection, select(t.jobs.c.kind))
+            subscribed = await _read_all(connection, select(t.event_subscriptions.c.name))
+            retries = await _read_all(connection, select(t.event_retries.c.subscriber))
         assert lens == {"in_inbox": None}
         assert kinds == ["document.created"]
         assert reason == "deleted"
         assert marks == [("document_date",)]
         assert events == [("document.created",)]
+        assert jobs == [("pipeline.node",)]
+        assert subscribed == [("index",)]
+        assert retries == [("index",)]
 
     async def test_the_downgrade_of_revision_0105_takes_the_new_conditions_out_of_the_lenses(
         self, empty_database: Database
