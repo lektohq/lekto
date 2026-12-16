@@ -292,6 +292,8 @@ class RulesResult:
             if document.space_id == visited[-1]:
                 break
             visited.append(document.space_id)
+            if trashes is not None:  # it is laid in the trash once filed: no rule follows
+                break
         input: dict[str, JsonValue] = {
             TRIGGER: Trigger.INGEST.value,
             "rules": checked_rules(looked),

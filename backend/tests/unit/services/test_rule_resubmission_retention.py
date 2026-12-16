@@ -31,6 +31,7 @@ from lekto.core.domain.rules import (
     Operator,
     Rule,
     RuleDefinition,
+    SendWebhook,
     SetContact,
     SetResubmission,
     SetSpace,
@@ -49,10 +50,12 @@ from tests.unit.services.rules_support import (
     channel_api,
     contact_is,
     definition,
+    incoming_pdf,
     rule_world,
 )
 from tests.unit.services.support import World
 from tests.unit.services.test_rule_dates import by_date, run_on
+from tests.unit.services.test_rule_webhooks import hook, sent
 
 CHANGE = (Trigger.CHANGE,)
 TODAY = builders.NOW.date()
@@ -539,6 +542,42 @@ async def test_the_dry_run_of_a_rule_that_trashes_the_document_in_another_space_
     preview = await r.applications.preview(Actor(owner.id), rule.id)
     assert [item.document.id for item in preview.items] == [document.id]
     assert (await r.stored(document)).title != "touched in the trash"
+
+
+async def test_on_arrival_a_rule_that_trashes_the_document_in_another_space_runs_no_rule_there(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    office = await _office_with_a_rule(r, owner)
+    webhook = await hook(world, owner)
+    await r.space_rule(
+        owner,
+        office.id,
+        definition(
+            "Office tells", channel_api(), SendWebhook(webhook.id), triggers=(Trigger.INGEST,)
+        ),
+    )
+    await r.personal_rule(
+        owner,
+        definition(
+            "Weg",
+            channel_api(),
+            SetSpace(office.id),
+            SendWebhook(webhook.id),
+            MoveToTrash(),
+            triggers=(Trigger.INGEST,),
+        ),
+    )
+    pipeline = r.pipeline()
+    document = await pipeline.receive(Actor(owner.id), incoming_pdf(), filename="scan.pdf")
+    await world.drain(pipeline)
+    await _assert_trashed_untouched(world, document)
+    # What the rules of the same run send still goes, the rule of the space it was filed into
+    # on the way sends nothing.
+    (payload,) = sent(world)
+    rule = payload["rule"]
+    assert isinstance(rule, dict) and rule["name"] == "Weg"
 
 
 async def test_a_document_in_the_trash_is_not_hidden_by_a_rule(world: World) -> None:
