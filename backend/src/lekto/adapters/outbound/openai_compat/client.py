@@ -11,17 +11,9 @@ base URL includes the version path; `/chat/completions` and `/embeddings` are ap
   the note to answer again last. Page images go in the document's message after its text, as
   parts of it (`image_url` with a data URL); without them the message is its text alone.
 - An endpoint whose model takes no images answers a request with them with an error that names
-  them, each provider in its own words (`_REFUSES_IMAGES`): OpenAI "image_url is only supported
-  by certain models", Groq "messages.1.content … must be a string", vLLM "is not a multimodal
-  model", llama.cpp "image input is not supported" (load an `mmproj`), Ollama "does not support
-  images", "missing data required for image input" or "model does not support multimodal
-  requests" (seen through LiteLLM, which passes the provider's words on in a 400). It raises
-  ImagesRefusedError; the core asks again without them. Only these words count: any
-  other error stays the endpoint's, also one that names a model with "vision" in its name (a
-  provider with words of its own gets them here).
-- A request with images that the endpoint, or a proxy before it, finds too large (HTTP 413)
-  counts as refused in the same way. Without images a 413 is the endpoint's error like any
-  other.
+  them, each provider in its own words (`http_client.model_api`). It raises
+  ImagesRefusedError; the core asks again without them. So does a request with images that the
+  endpoint, or a proxy before it, finds too large (HTTP 413).
 - No cache marks.
 - Structured output: `response_format` `json_schema` (strict) by default; `json_object` for
   providers that only promise JSON, with the schema as a message after the task (the answer
@@ -38,50 +30,31 @@ import asyncio
 import base64
 import json
 import logging
-import re
 from collections.abc import Sequence
 from typing import Any, Literal
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import endpoint_of
+from lekto.adapters.outbound.http_client import ProtocolError, endpoint_of
+from lekto.adapters.outbound.http_client.model_api import JsonClient, json_body, refuses_images
 from lekto.adapters.outbound.http_client.openai import (
-    ProtocolError,
     answer_content,
     auth_headers,
     chat_url,
     embeddings_url,
-    response_object,
 )
 from lekto.core.domain.errors import EmbeddingsError, ImagesRefusedError, LanguageModelError
 from lekto.core.ports.embeddings import EmbeddingResult, Embeddings
+from lekto.core.ports.llm import SCHEMA_MESSAGE as SCHEMA_MESSAGE
 from lekto.core.ports.llm import LanguageModel, PageImage, StructuredAnswer, StructuredRequest
 
 log = logging.getLogger(__name__)
 
 type ResponseFormat = Literal["json_schema", "json_object"]
 
-SCHEMA_MESSAGE = "The answer is one JSON object with this JSON Schema:\n"
-"""Before the schema, in a message of its own, where the endpoint only promises JSON."""
-
-_REFUSES_IMAGES = re.compile(
-    r"^HTTP [45]\d\d: .*(?:"
-    r"image_url is only supported"  # OpenAI
-    r"|messages\.1\.content\W+value must be a string"  # Groq
-    r"|is not a multimodal model"  # vLLM
-    r"|image input is not supported"  # llama.cpp
-    r"|does not support images"  # Ollama
-    r"|required for image input"  # Ollama
-    r"|does not support multimodal"  # Ollama through LiteLLM
-    r")",
-    re.IGNORECASE | re.DOTALL,
-)
-"""An error answer to a request with images that refuses them, in the words of the module
-docstring; a word like "image" or "vision" alone does not count."""
-
-_TOO_LARGE = re.compile(r"^HTTP 413\b")
-"""An error answer to a request the endpoint, or a proxy before it, finds too large: to one
-with images a refusal of them too (module docstring)."""
+_json = json_body
+"""The bytes of a request's body, a name of this module so that a test can watch where it
+runs."""
 
 
 class OpenAiCompatLanguageModel(LanguageModel):
@@ -104,7 +77,9 @@ class OpenAiCompatLanguageModel(LanguageModel):
         self._seed = seed
         self._format = response_format
         self._endpoint = endpoint_of(base_url)
-        self._client = _Client(chat_url(base_url), api_key, timeout, transport, LanguageModelError)
+        self._client = JsonClient(
+            chat_url(base_url), auth_headers(api_key), timeout, transport, LanguageModelError
+        )
 
     @property
     def model(self) -> str:
@@ -122,7 +97,7 @@ class OpenAiCompatLanguageModel(LanguageModel):
         try:
             data = await self._client.post(body)
         except LanguageModelError as error:
-            if request.images and _refuses_images(str(error)):
+            if request.images and refuses_images(str(error)):
                 raise ImagesRefusedError(str(error)) from None
             raise
         try:
@@ -196,8 +171,8 @@ class OpenAiCompatEmbeddings(Embeddings):
         """`timeout` in seconds, from the settings. `transport` replaces the network in
         tests."""
         self._model = model
-        self._client = _Client(
-            embeddings_url(base_url), api_key, timeout, transport, EmbeddingsError
+        self._client = JsonClient(
+            embeddings_url(base_url), auth_headers(api_key), timeout, transport, EmbeddingsError
         )
 
     @property
@@ -221,56 +196,6 @@ class OpenAiCompatEmbeddings(Embeddings):
         if len({len(vector) for vector in vectors}) != 1 or not vectors[0]:
             raise EmbeddingsError("the embedding model sent vectors of different length")
         return EmbeddingResult(vectors=vectors, model=str(data.get("model") or self._model))
-
-
-class _Client:
-    """POSTs JSON (`_json`) to one URL of an endpoint and returns the JSON object of the answer;
-    `error` for anything else."""
-
-    def __init__(
-        self,
-        url: str,
-        api_key: str | None,
-        timeout: float,
-        transport: httpx2.AsyncBaseTransport | None,
-        error: type[LanguageModelError] | type[EmbeddingsError],
-    ) -> None:
-        self._url = url
-        self._timeout = timeout
-        self._error = error
-        self._client = httpx2.AsyncClient(
-            transport=transport,
-            timeout=timeout,
-            headers={"Content-Type": "application/json"} | auth_headers(api_key),
-        )
-
-    async def aclose(self) -> None:
-        await self._client.aclose()
-
-    async def post(self, body: bytes) -> dict[str, Any]:
-        try:
-            async with asyncio.timeout(self._timeout):
-                response = await self._client.post(self._url, content=body)
-        except TimeoutError, httpx2.TimeoutException:
-            raise self._error(f"no answer within {self._timeout:g} seconds") from None
-        except httpx2.HTTPError as failure:
-            endpoint = endpoint_of(self._url)
-            raise self._error(f"cannot reach {endpoint}: {type(failure).__name__}") from None
-        try:
-            return response_object(response)
-        except ProtocolError as problem:
-            raise self._error(str(problem)) from None
-
-
-def _refuses_images(error: str) -> bool:
-    """Whether an error answer to a request with images refuses them: in the endpoint's own
-    words, or as too large."""
-    return bool(_REFUSES_IMAGES.match(error) or _TOO_LARGE.match(error))
-
-
-def _json(body: dict[str, Any]) -> bytes:
-    """`body` as the JSON of a request, in the bytes the HTTP client makes of it."""
-    return json.dumps(body, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
 
 
 def _data_url(image: PageImage) -> str:

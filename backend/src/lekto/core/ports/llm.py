@@ -17,6 +17,10 @@ from typing import Protocol
 
 from lekto.core.domain.json_value import JsonObject
 
+SCHEMA_MESSAGE = "The answer is one JSON object with this JSON Schema:\n"
+"""Before the schema, in a message of its own after the task, where an adapter does not hand the
+schema to the endpoint as the form of the answer (`json_object`)."""
+
 MODEL_IMAGE_PIXELS = 1_150_000
 MODEL_IMAGE_EDGE = 1568
 """Pixels, and pixels of its long edge, of a page image that goes to a model at most. The one

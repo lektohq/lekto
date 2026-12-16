@@ -36,13 +36,8 @@ from typing import Any
 import httpx2
 from PIL import Image
 
-from lekto.adapters.outbound.http_client.openai import (
-    ProtocolError,
-    answer_content,
-    auth_headers,
-    chat_url,
-    response_object,
-)
+from lekto.adapters.outbound.http_client import ProtocolError, response_object
+from lekto.adapters.outbound.http_client.openai import answer_content, auth_headers, chat_url
 from lekto.adapters.outbound.imaging import at_model_size
 from lekto.core.domain.exchanges import ModelCall
 from lekto.core.domain.json_value import loads
