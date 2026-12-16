@@ -73,6 +73,33 @@ def test_external_language_models_are_reported(
     assert "outside the local network" in warnings[0]["event"]
 
 
+def test_settings_anthropic_s_api_does_not_take_are_warned_of_and_the_start_goes_on(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LEKTO_LLM_TYPE", "anthropic")
+    monkeypatch.setenv("LEKTO_LLM_BASE_URL", "http://gateway:4000/v1")
+    monkeypatch.setenv("LEKTO_LLM_MODEL", "claude-sonnet-5-5")
+
+    assert main() == 0
+    assert '"warning"' not in capsys.readouterr().err  # the defaults are not warned of
+
+    monkeypatch.setenv("LEKTO_LLM_TEMPERATURE", "0.2")
+    monkeypatch.setenv("LEKTO_LLM_SEED", "7")
+    monkeypatch.setenv("LEKTO_LLM_RESPONSE_FORMAT", "json_object")
+    assert main() == 0
+
+    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    warnings = [e for e in events if e["level"] == "warning"]
+    assert [e["variable"] for e in warnings] == [
+        "LEKTO_LLM_TEMPERATURE",
+        "LEKTO_LLM_SEED",
+        "LEKTO_LLM_RESPONSE_FORMAT",
+    ]
+    assert warnings[0]["event"] == (
+        "LEKTO_LLM_TEMPERATURE does not apply to LEKTO_LLM_TYPE=anthropic and is ignored"
+    )
+
+
 def test_a_search_index_without_a_key_is_reported(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

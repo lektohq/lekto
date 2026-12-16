@@ -14,6 +14,7 @@ import httpx2
 import pytest
 
 from lekto.adapters.inbound.rest.paths import MCP_PATH
+from lekto.adapters.outbound.anthropic import AnthropicLanguageModel
 from lekto.adapters.outbound.crypto import Argon2PasswordHasher, PyotpTotp
 from lekto.adapters.outbound.filesystem import FilesystemObjectStore
 from lekto.adapters.outbound.http_client.resolver import system_resolver
@@ -169,6 +170,9 @@ class Network:
             return httpx2.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
         if request.url.path.endswith("/embeddings"):
             return httpx2.Response(200, json={"data": [{"index": 0, "embedding": [1.0]}]})
+        if request.url.path.endswith("/messages"):
+            content = [{"type": "text", "text": "{}"}]
+            return httpx2.Response(200, json={"content": content, "stop_reason": "end_turn"})
         return httpx2.Response(200, json={"taskUid": 1, "status": "succeeded"})
 
 
@@ -464,6 +468,38 @@ async def test_language_model_and_embeddings_from_settings(network: Network) -> 
     await keyed.embeddings.embed(["Rechnung"])
     assert network.requests[-1].headers["Authorization"] == "Bearer sk-2"
     await keyed.aclose()
+
+
+@pytest.mark.usefixtures("offline_adapters")
+async def test_anthropic_s_language_model_from_settings(network: Network) -> None:
+    """Temperature, seed and format given go nowhere: the adapter takes none."""
+    built = build_container(
+        settings(
+            llm_type="anthropic",
+            llm_base_url="https://api.anthropic.com/v1",
+            llm_model="claude-sonnet-5-5",
+            llm_api_key="sk-ant-1",
+            llm_anthropic_effort="medium",
+            llm_temperature=0.1,
+            llm_seed=3,
+            llm_response_format="json_object",
+            llm_timeout=timedelta(minutes=2),
+        )
+    )
+    model = built.language_model
+    assert isinstance(model, AnthropicLanguageModel)
+    assert (model.model, model.endpoint) == ("claude-sonnet-5-5", "api.anthropic.com")
+    await model.complete(REQUEST)
+    (asked,) = network.requests
+    assert asked.url == "https://api.anthropic.com/v1/messages"
+    assert asked.headers["Authorization"] == "Bearer sk-ant-1"
+    body = body_of(asked)
+    assert body["output_config"] == {"effort": "medium"}
+    assert not {"temperature", "seed", "response_format"} & set(body)
+    assert "format" not in body["output_config"]
+    assert timeout_of(asked) == 120
+    assert model.aclose in built.closers
+    await built.aclose()
 
 
 @pytest.mark.usefixtures("offline_adapters")

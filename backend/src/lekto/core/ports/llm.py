@@ -1,8 +1,8 @@
 """Language model: one structured request, one answer.
 
 Adapters: an OpenAI-compatible API (`openai_compat`: Ollama locally, or a cloud provider) and
-Anthropic's Messages API (`anthropic`). The answer is returned as text; the core checks it
-against the schema.
+Anthropic's Messages API (`anthropic`), chosen by `LEKTO_LLM_TYPE`. The answer is returned as
+text; the core checks it against the schema.
 
 A request has a fixed form (`.knowledge/architecture/llm-request-shape.md`): the system prompt,
 the same for every call; the document, its text and the images of its first pages if any

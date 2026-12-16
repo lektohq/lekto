@@ -377,7 +377,7 @@ async def test_the_model_s_client_is_closed_however_the_run_ends(
 ) -> None:
     """Its connections are released, also after a failed run."""
     client = Closing()
-    monkeypatch.setattr(evaluation_module, "openai_language_model", lambda settings: client)
+    monkeypatch.setattr(evaluation_module, "language_model_of", lambda settings: client)
     monkeypatch.setattr(evaluation_module, "evaluate", broken)
     settings = settings_of(llm_base_url="http://ollama:11434/v1")
     with pytest.raises(RuntimeError):
