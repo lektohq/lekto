@@ -51,6 +51,26 @@ from lekto.core.services.relating import RelateNode
 FAKE_MODEL = "fixed answers"
 PIPELINE_VERSION = "evaluation"
 
+# The settings the report names; those the chosen API does not use (`Settings.applies`) not.
+REPORTED = (
+    "llm_type",
+    "llm_anthropic_effort",
+    "llm_max_text",
+    "llm_max_tags",
+    "llm_temperature",
+    "llm_response_format",
+    "master_data_contact_match_threshold",
+    "master_data_contact_suggest_threshold",
+    "locale_currency",
+    "classifier_contact_threshold",
+    "classifier_document_type_threshold",
+    "classifier_topic_threshold",
+    "classifier_space_threshold",
+    "classifier_tag_threshold",
+    "neighbours_count",
+    "neighbours_min_similarity",
+)
+
 
 @dataclass(frozen=True)
 class Evaluation:
@@ -221,25 +241,7 @@ async def _run(
         endpoint="memory" if model is None else model.endpoint,
         started=started,
         prompts=f"{PROPOSE_PROMPT}, {EXTRACT_PROMPT}",
-        settings=reported(
-            settings,
-            "llm_type",
-            "llm_anthropic_effort",
-            "llm_max_text",
-            "llm_max_tags",
-            "llm_temperature",
-            "llm_response_format",
-            "master_data_contact_match_threshold",
-            "master_data_contact_suggest_threshold",
-            "locale_currency",
-            "classifier_contact_threshold",
-            "classifier_document_type_threshold",
-            "classifier_topic_threshold",
-            "classifier_space_threshold",
-            "classifier_tag_threshold",
-            "neighbours_count",
-            "neighbours_min_similarity",
-        ),
+        settings=reported(settings, *(name for name in REPORTED if settings.applies(name))),
         fake=fake,
         training=len(evaluation.training),
     )

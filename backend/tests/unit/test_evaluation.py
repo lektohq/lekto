@@ -437,6 +437,29 @@ async def test_anthropic_s_api_is_evaluated_with_its_adapter(
     assert (model.model, model.endpoint) == ("claude-sonnet-5-5", "api.anthropic.com")
 
 
+def test_the_report_names_the_settings_of_the_openai_compatible_api(
+    fake_run: tuple[Evaluation, str],
+) -> None:
+    _, text = fake_run
+    assert "- LEKTO_LLM_TYPE: `openai-compatible`" in text
+    assert "- LEKTO_LLM_TEMPERATURE: `0.0`" in text
+    assert "- LEKTO_LLM_RESPONSE_FORMAT: `json_schema`" in text
+    assert "LEKTO_LLM_ANTHROPIC_EFFORT" not in text  # it does not apply
+
+
+async def test_the_report_names_anthropic_s_effort_not_the_settings_it_ignores(
+    tmp_path: Path,
+) -> None:
+    settings = settings_of(llm_type="anthropic", llm_anthropic_effort="medium")
+    report = tmp_path / "r.md"
+    await run_evaluation(settings, cases=SET, fake=True, output=report, runs=[Run.COLD])
+    text = report.read_text(encoding="utf-8")
+    assert "- LEKTO_LLM_TYPE: `anthropic`" in text
+    assert "- LEKTO_LLM_ANTHROPIC_EFFORT: `medium`" in text
+    assert "LEKTO_LLM_TEMPERATURE" not in text
+    assert "LEKTO_LLM_RESPONSE_FORMAT" not in text
+
+
 async def test_each_document_of_the_corpus_is_named_in_the_relations() -> None:
     """Two documents of the corpus a case is related with stay two: `corpus:<name>` each."""
     owner = builders.user()
