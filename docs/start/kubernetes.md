@@ -79,12 +79,15 @@ ingress:
   host: lekto.example.org
   annotations:
     cert-manager.io/cluster-issuer: example-issuer
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m   # api.maxUploadSize
   tls:
     enabled: true
     secretName: lekto-tls
 ```
 
-Without cert-manager, leave out the annotation and name an existing TLS Secret.
+ingress-nginx takes 1 MiB per request unless told otherwise; another controller needs the same
+room for uploads ([Reverse proxy](reverse-proxy.md)). Without cert-manager, leave out its annotation
+and name an existing TLS Secret.
 
 ```yaml
 forwardedAllowIPs: "192.0.2.0/24"
