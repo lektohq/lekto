@@ -10,14 +10,16 @@ import { fakeTime, settled } from '#lib/testing/time.ts';
 import RuleReviews from './RuleReviews.svelte';
 
 const since = '2026-01-15T05:00:00Z';
-const review = (ruleId: string, rule: string, text: string) => ({
+/** A review a rule asked; `byResubmission`: its rule counts from the resubmission. */
+const review = (ruleId: string, rule: string, text: string, byResubmission = false) => ({
 	reason: { code: 'text' as const, params: { text }, rule },
 	rule_id: ruleId,
 	version: 1,
-	since
+	since,
+	by_resubmission: byResubmission
 });
 const reviews = [
-	review('resubmit', 'Wiedervorlage', 'Zahlung prüfen'),
+	review('resubmit', 'Wiedervorlage', 'Zahlung prüfen', true),
 	review('check', 'Prüfen', 'Betrag prüfen')
 ];
 const due = {
@@ -36,10 +38,6 @@ beforeEach(() => {
 		fakeApi(
 			recording(
 				{
-					'GET /api/v1/documents/doc-1/resubmission': () => ({
-						resubmission: due,
-						rules: [{ id: 'resubmit', name: 'Wiedervorlage' }]
-					}),
 					'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
 					'POST /api/v1/documents/doc-1/resubmission/later': () => noContent()
 				},
@@ -62,7 +60,7 @@ describe('RuleReviews', () => {
 			onlater
 		});
 		expect(
-			await screen.findByText(
+			screen.getByText(
 				m.review_resubmission_meta({
 					day: formatDate(due.set_at),
 					rule: 'Wiedervorlage',
@@ -101,6 +99,12 @@ describe('RuleReviews', () => {
 		});
 		expect(screen.queryByRole('button', { name: m.resubmission_later() })).toBeNull();
 		expect(screen.getByText(m.review_rules_hint())).toBeTruthy();
+		// Without the clock until it is due.
+		expect(
+			screen.getByText(
+				m.review_rule_meta({ rule: 'Wiedervorlage', version: '1', since: formatMoment(since) })
+			)
+		).toBeTruthy();
 		render(RuleReviews, {
 			documentId: 'doc-1',
 			reviews,
@@ -126,9 +130,7 @@ describe('RuleReviews', () => {
 			resubmission: { ...due, day: '2026-12-15' },
 			onconfirm: vi.fn()
 		});
-		await vi.waitFor(() =>
-			expect(screen.getByRole('button', { name: m.resubmission_later() })).toBeTruthy()
-		);
+		expect(screen.getByRole('button', { name: m.resubmission_later() })).toBeTruthy();
 	});
 
 	it('offers "Später" only beside a review a rule on the resubmission asked', async () => {
@@ -142,7 +144,6 @@ describe('RuleReviews', () => {
 			onconfirm: vi.fn()
 		});
 		await settled();
-		expect(sent.map((call) => call.path)).toContain('/api/v1/documents/doc-1/resubmission');
 		expect(screen.queryByRole('button', { name: m.resubmission_later() })).toBeNull();
 		expect(screen.getByRole('button', { name: m.review_confirm() })).toBeTruthy();
 		expect(screen.getByText(m.review_rules_hint_due_confirm())).toBeTruthy();
@@ -160,65 +161,58 @@ describe('RuleReviews', () => {
 		expect(within(container).queryByText(m.review_rules_held())).toBeNull();
 	});
 
-	it('asks for the rules on the resubmission once while the view reads the document anew', async () => {
-		const given = {
+	it('says its hint and offers its buttons at once, as they stay', async () => {
+		render(RuleReviews, {
 			documentId: 'doc-1',
 			reviews,
 			confirmable: true,
 			resubmission: due,
 			editable: true,
 			onconfirm: vi.fn()
-		};
-		const { rerender } = render(RuleReviews, given);
-		const meta = m.review_resubmission_meta({
-			day: formatDate(due.set_at),
-			rule: 'Wiedervorlage',
-			version: '1',
-			since: formatMoment(since)
 		});
-		expect(await screen.findByText(meta)).toBeTruthy();
-		// The same state, new objects.
-		await rerender({
-			...given,
-			reviews: reviews.map((one) => ({ ...one })),
-			resubmission: { ...due }
+		const region = screen.getByRole('status');
+		const shown = () => ({
+			hint: region.querySelector('p')?.textContent?.trim(),
+			buttons: [...region.querySelectorAll('button')].map((button) => button.textContent?.trim())
 		});
-		expect(screen.getByText(meta)).toBeTruthy();
+		const first = shown();
+		expect(first).toEqual({
+			hint: m.review_rules_hint_due(),
+			buttons: [m.review_confirm(), m.resubmission_later()]
+		});
 		await settled();
-		expect(
-			sent.filter((call) => call.path === '/api/v1/documents/doc-1/resubmission')
-		).toHaveLength(1);
+		expect(shown()).toEqual(first);
+		expect(sent).toEqual([]);
 	});
 
-	it('drops the late answer for a document left since', async () => {
-		let release = () => {};
+	it('offers "Später" beside the review of a rule on the resubmission switched off since', async () => {
+		// The rules the resubmission sets off leave a rule switched off out; "later" ends its
+		// review all the same.
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/documents/doc-1/resubmission': () =>
-					new Promise((resolve) => {
-						release = () =>
-							resolve({ resubmission: due, rules: [{ id: 'resubmit', name: 'Wiedervorlage' }] });
-					}),
-				'GET /api/v1/documents/doc-2/resubmission': () => ({ resubmission: due, rules: [] })
+				'GET /api/v1/documents/doc-1/resubmission': () => ({ resubmission: due, rules: [] })
 			})
 		);
-		const given = {
+		render(RuleReviews, {
 			documentId: 'doc-1',
-			reviews,
+			reviews: [review('switched-off', 'Wiedervorlage', 'Zahlung prüfen', true)],
 			confirmable: true,
 			resubmission: due,
 			editable: true,
 			onconfirm: vi.fn()
-		};
-		const { rerender } = render(RuleReviews, given);
-		await rerender({ ...given, documentId: 'doc-2' });
-		await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
-		release();
+		});
 		await settled();
+		expect(screen.getByRole('button', { name: m.resubmission_later() })).toBeTruthy();
+		expect(screen.getByText(m.review_rules_hint_due())).toBeTruthy();
 		expect(
 			screen.getByText(
-				m.review_rule_meta({ rule: 'Wiedervorlage', version: '1', since: formatMoment(since) })
+				m.review_resubmission_meta({
+					day: formatDate(due.set_at),
+					rule: 'Wiedervorlage',
+					version: '1',
+					since: formatMoment(since)
+				})
 			)
 		).toBeTruthy();
 	});
@@ -233,7 +227,7 @@ describe('RuleReviews', () => {
 			held: true,
 			onconfirm: vi.fn()
 		});
-		expect(await screen.findByText(m.review_rules_held())).toBeTruthy();
+		expect(screen.getByText(m.review_rules_held())).toBeTruthy();
 		expect(screen.getByRole('button', { name: m.resubmission_later() })).toHaveProperty(
 			'disabled',
 			true

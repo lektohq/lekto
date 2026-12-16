@@ -75,6 +75,7 @@ from lekto.core.domain.ids import (
     DocumentId,
     DocumentTypeId,
     FieldId,
+    RuleId,
     SpaceId,
     TagId,
     UserId,
@@ -1521,12 +1522,19 @@ class DocumentService:
                 day=day, note=kept if note is None else note, at=now, by=user.id
             )
             resubmission.require_ahead(today)
-            every = await uow.rules.list_for(spaces=None, include_global=True)
-            rules = {rule.id for rule in resubmission_rules(every)}
-            document.later(resubmission, rules, today, now)
+            document.later(resubmission, await _by_resubmission(uow), today, now)
             await _save(uow, document)
             await uow.commit()
         return document
+
+    async def rules_by_resubmission(self, documents: Iterable[Document]) -> frozenset[RuleId]:
+        """Of the rules that asked the reviews of `documents`, those whose reviews "later" ends
+        (`later`); the rules are read only where one of them has a review."""
+        asked = {review.rule_id for document in documents for review in document.reviews}
+        if not asked:
+            return frozenset()
+        async with self._uow() as uow:
+            return await _by_resubmission(uow) & asked
 
     async def set_retention(self, actor: Actor, id: DocumentId, until: date | None) -> Document:
         """Editors and admins: keep the document until `until` (None: for good), over every
@@ -1636,6 +1644,13 @@ async def _manual(uow: UnitOfWork, before: Document, after: Document) -> frozens
         if tag is not None and tag.assignment is Assignment.MANUAL:
             manual.add(id)
     return frozenset(manual)
+
+
+async def _by_resubmission(uow: UnitOfWork) -> frozenset[RuleId]:
+    """The rules whose reviews "later" ends: by the date `resubmission`, of every space,
+    switched off too (`resubmission_rules`)."""
+    every = await uow.rules.list_for(spaces=None, include_global=True)
+    return frozenset(rule.id for rule in resubmission_rules(every))
 
 
 async def _save(uow: UnitOfWork, document: Document) -> None:

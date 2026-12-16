@@ -655,7 +655,8 @@ describe('DocumentForm', () => {
 				reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
 				rule_id: 'r1',
 				version: 3,
-				since: '2027-03-17T06:00:00Z'
+				since: '2027-03-17T06:00:00Z',
+				by_resubmission: false
 			}
 		];
 		const green = { ...documentOf('completed', 'green'), reviews };
@@ -684,10 +685,6 @@ describe('DocumentForm', () => {
 			rule_id: null
 		};
 		serve({
-			'GET /api/v1/documents/doc-1/resubmission': () => ({
-				resubmission: due,
-				rules: [{ id: 'r1', name: 'Wiedervorlage' }]
-			}),
 			'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
 			'POST /api/v1/documents/doc-1/resubmission/later': () => noContent()
 		});
@@ -700,13 +697,14 @@ describe('DocumentForm', () => {
 				},
 				rule_id: 'r1',
 				version: 1,
-				since: '2027-03-17T06:00:00Z'
+				since: '2027-03-17T06:00:00Z',
+				by_resubmission: true
 			}
 		];
 		const green = { ...documentOf('completed', 'green'), reviews, resubmission: due };
 		render(DocumentForm, props({ document: green, review: null, onconfirmed }));
 		const box = screen.getByRole('status', { name: m.inbox_group_review() });
-		await userEvent.click(await within(box).findByRole('button', { name: m.resubmission_later() }));
+		await userEvent.click(within(box).getByRole('button', { name: m.resubmission_later() }));
 		await userEvent.click(await screen.findByRole('button', { name: m.document_resubmit() }));
 		await waitFor(() => expect(onconfirmed).toHaveBeenCalledWith('doc-2'));
 		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/resubmission/later');
@@ -719,7 +717,8 @@ describe('DocumentForm', () => {
 				reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
 				rule_id: 'r1',
 				version: 3,
-				since: '2027-03-17T06:00:00Z'
+				since: '2027-03-17T06:00:00Z',
+				by_resubmission: false
 			}
 		];
 		render(DocumentForm, props({ document: { ...documentOf('review'), reviews } }));
@@ -735,7 +734,8 @@ describe('DocumentForm', () => {
 				reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
 				rule_id: 'r1',
 				version: 3,
-				since: '2027-03-17T06:00:00Z'
+				since: '2027-03-17T06:00:00Z',
+				by_resubmission: false
 			}
 		];
 		const green = { ...documentOf('completed', 'green'), reviews };

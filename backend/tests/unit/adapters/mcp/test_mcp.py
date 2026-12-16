@@ -672,16 +672,36 @@ async def test_the_inbox_lists_a_review_of_rules_and_confirming_ends_it(
     api: Api, scene: Scene
 ) -> None:
     owner = scene.headers["owner"]
+    switched_off = await post(
+        api,
+        "/rules",
+        {
+            "name": "Look again",
+            "space_id": str(scene.shared.id),
+            "enabled": False,
+            "triggers": ["date"],
+            "date": {"base": "resubmission"},
+            "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+            "actions": [{"type": "hide"}],
+        },
+        owner,
+    )
     async with api.container.unit_of_work() as uow:
         document = await uow.documents.get(DocumentId(UUID(scene.green)))
-        review = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, builders.NOW)
-        document.ask_review([review], builders.NOW)
+        audit = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, builders.NOW)
+        again = RuleReview(
+            written("pay").by_rule("Look again"), RuleId(UUID(switched_off["id"])), 1, builders.NOW
+        )
+        document.ask_review([audit, again], builders.NOW)
         await uow.documents.update(document)
         await uow.commit()
 
     listed = data(await call(api, owner, "inbox_list", tab="review"))
     (item,) = [item for item in listed["items"] if {item["id"]} == shorts(scene.green)]
-    assert item["reviews"] == ["rule 'Audit': check"]
+    assert item["reviews"] == [
+        {"reason": "rule 'Audit': check"},
+        {"reason": "rule 'Look again': pay", "by_resubmission": True},
+    ]
     changed = await call(api, owner, "inbox_confirm", id=scene.green, changes={"title": "x"})
     assert "as the document is" in error(changed)
     data(await call(api, owner, "inbox_confirm", id=scene.green))

@@ -3,10 +3,14 @@
 import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 import httpx2
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.core.domain.documents import RuleReview
+from lekto.core.domain.ids import DocumentId, RuleId
+from lekto.core.domain.reasons import written
 from tests import builders
 from tests.unit.adapters.rest.support import (
     DOCUMENTS,
@@ -367,6 +371,66 @@ async def test_later_moves_a_due_resubmission_to_its_day_with_its_note(api: Api)
     await due("Before")
     cleared = await api.client.post(f"{path}/later", json={"day": day, "note": ""}, headers=owner)
     assert cleared.json()["resubmission"]["note"] == ""
+
+
+async def test_a_review_says_whether_later_ends_it_on_every_route(api: Api) -> None:
+    """A review of a rule by the date `resubmission`, switched on, switched off, global or of
+    another space, says so (`by_resubmission`), one of another rule does not; the document, the
+    list, the inbox, a change and the review route say it alike, and "later" ends exactly
+    those."""
+    scene = await build_scene(api)
+    owner, reader = scene.headers["owner"], scene.headers["reader"]
+    url = f"{DOCUMENTS}/{scene.green}"
+    never = {"all": [{"field": "channel", "op": "is", "value": "mail"}]}
+
+    async def rule(name: str, space: str | None, **given: Any) -> str:
+        body = {"name": name, "conditions": never, "actions": [{"type": "hide"}]}
+        if space is None:
+            made = await post(api, "/rules", {**body, **given}, scene.headers["admin"])
+        else:
+            made = await post(api, "/rules", {**body, "space_id": space, **given}, owner)
+        return str(made["id"])
+
+    on_resubmission = {"triggers": ["date"], "date": {"base": "resubmission"}}
+    shared, other = str(scene.shared.id), str(scene.own_space.id)
+    expected = {
+        await rule("Look again", shared, **on_resubmission): True,
+        await rule("Switched off", shared, **on_resubmission, enabled=False): True,
+        await rule("Everywhere", None, **on_resubmission, scope="global"): True,
+        await rule("Elsewhere", other, **on_resubmission): True,
+        await rule("On a change", shared, triggers=["change"]): False,
+    }
+    async with api.container.unit_of_work() as uow:
+        document = await uow.documents.get(DocumentId(UUID(scene.green)))
+        now = api.clock.now()
+        reason = written("check").by_rule("Rule")
+        document.ask_review([RuleReview(reason, RuleId(UUID(id)), 1, now) for id in expected], now)
+        await uow.documents.update(document)
+        await uow.commit()
+
+    def told(document: dict[str, Any]) -> dict[str, bool]:
+        return {review["rule_id"]: review["by_resubmission"] for review in document["reviews"]}
+
+    listed = (await api.client.get(DOCUMENTS, headers=owner)).json()["items"]
+    inbox = (await api.client.get(f"{PREFIX}/inbox", headers=owner)).json()["items"]
+    changed = await api.client.patch(url, json={"title": "Checked"}, headers=owner)
+    assert changed.status_code == 200, changed.text
+    for document in (
+        (await api.client.get(url, headers=owner)).json(),
+        next(item for item in listed if item["id"] == scene.green),
+        next(item["document"] for item in inbox if item["document"]["id"] == scene.green),
+        changed.json(),
+        (await api.client.get(f"{url}/review", headers=owner)).json()["document"],
+    ):
+        assert told(document) == expected
+    assert (await api.client.get(url, headers=reader)).json()["reviews"] == []
+
+    today = str(api.clock.now().date())
+    await api.client.put(f"{url}/resubmission", json={"day": today}, headers=owner)
+    later = await api.client.post(f"{url}/resubmission/later", json={"day": today}, headers=owner)
+    assert later.status_code == 200, later.text
+    left = told((await api.client.get(url, headers=owner)).json())
+    assert left == {id: False for id, ends in expected.items() if not ends}
 
 
 async def test_the_states_of_a_document_are_answered_with_everything_they_hold(api: Api) -> None:

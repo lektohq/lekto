@@ -1744,7 +1744,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Look at a document again later
-		 * @description Editors of the document's space and admins. "Later" in the inbox: the due resubmission (today or before) moves to `day`; the reviews the rules by the date `resubmission` asked for end, those of other rules stay; nothing is confirmed. Without a due resubmission: 409 `resubmission_not_due`; a day before today: 422 `resubmission_in_past`. A document in the trash: 409 `in_trash`.
+		 * @description Editors of the document's space and admins. "Later" in the inbox: the due resubmission (today or before) moves to `day`; the reviews the rules by the date `resubmission` asked for end (switched on or off, of any space: `by_resubmission` of `reviews`), those of other rules stay; nothing is confirmed. Without a due resubmission: 409 `resubmission_not_due`; a day before today: 422 `resubmission_in_past`. A document in the trash: 409 `in_trash`.
 		 */
 		post: operations['later_api_v1_documents__id__resubmission_later_post'];
 		delete?: never;
@@ -13722,6 +13722,11 @@ export interface components {
 			 * @description When the rule first asked, while the review is open.
 			 */
 			since: string;
+			/**
+			 * By Resubmission
+			 * @description The rule has the trigger `date` on `resubmission` (switched on or off, of any space): while the resubmission is due, `POST /documents/{id}/resubmission/later` ends this review instead of confirming it.
+			 */
+			by_resubmission: boolean;
 		};
 		/**
 		 * RuleScope

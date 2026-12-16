@@ -188,11 +188,11 @@ from it a resubmission is due and a retention date expired, and the quick picks 
   that, and saves nothing until you do.
 - Under **Properties**, **Resubmission** shows the day, **due** from that day on, the note and who
   set it, with **Change** and **Remove**.
-- In the inbox, the review such a rule asked shows the clock and the day the resubmission was
-  set. **Confirm** ends it and the resubmission that is due; a later one stays. **Later**, only
-  beside such a review, asks the day anew, with the note kept and changeable, ends only the
-  reviews of the rules on the resubmission, and confirms nothing
-  ([Inbox](inbox.md#a-review-by-a-rule)).
+- In the inbox, while the resubmission is due, the review such a rule asked shows the clock and
+  the day the resubmission was set, also once the rule is switched off. **Confirm** ends it and
+  the resubmission that is due; a later one stays. **Later**, only beside such a review, asks the
+  day anew, with the note kept and changeable, ends only the reviews of the rules on the
+  resubmission, and confirms nothing ([Inbox](inbox.md#a-review-by-a-rule)).
 
 **Retain until** is the day a document is kept until. It comes from a period at its document
 type, a type group or a tag ([Master data](master-data.md)), or you set it by hand.

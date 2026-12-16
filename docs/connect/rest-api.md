@@ -73,7 +73,8 @@ lack a kind too.
   list, its count, sums and facets, the search, the stream and an action on many take it. A
   lens keeps it too, as a condition of another lens as well. A green document a rule asked a
   review of counts as open until a person confirms it; its `reviews` name each rule and since
-  when, for the editors of its space.
+  when, for the editors of its space, and whether **Later**
+  (`POST /documents/{id}/resubmission/later`) ends it (`by_resubmission`).
 - `hidden` leaves the hidden documents out (`false`, the default), keeps only them (`true`) or
   takes both (`any`); the list, its count, sums and facets, the search, the stream, a lens and an
   action on many take it, the IDs of an action on many ignore it. `expired` keeps the documents

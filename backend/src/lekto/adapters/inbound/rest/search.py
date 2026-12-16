@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, area, right
-from lekto.adapters.inbound.rest.context import Indexing, Search
+from lekto.adapters.inbound.rest.context import Context, Indexing, Search
 from lekto.adapters.inbound.rest.documents import DocumentSort, order_of
 from lekto.adapters.inbound.rest.params import ADMINS_ONLY, AllDocuments, Filter, InInbox
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -52,6 +52,7 @@ async def search_documents(
     body: SearchIn,
     user: CurrentUser,
     search: Search,
+    context: Context,
     filter: Filter,
     sort: Annotated[
         DocumentSort | Literal["relevance"],
@@ -82,10 +83,15 @@ async def search_documents(
         all_users=all_users,
         in_inbox=in_inbox,
     )
+    by_resubmission = await context.documents.rules_by_resubmission(
+        item.document for item in page.items
+    )
     return SearchResultPage(
         items=[
             SearchResultItem(
-                document=ListedDocument.listed(item.document, item.access, item.in_inbox),
+                document=ListedDocument.listed(
+                    item.document, item.access, item.in_inbox, by_resubmission=by_resubmission
+                ),
                 score=item.score,
                 snippet=[SnippetSegment(text=s.text, match=s.match) for s in item.snippet],
             )
