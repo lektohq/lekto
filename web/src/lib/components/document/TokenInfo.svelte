@@ -68,10 +68,15 @@
 	<p class="mb-1.5 font-semibold">
 		{heading}
 	</p>
-	<dl class="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 tabular-nums">
+	<!-- The figures keep their width; a name breaks where it must, a key of the endpoint's
+	     report (`cache_creation_ephemeral_5m_input_tokens`) after an underscore, else anywhere. -->
+	<dl class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-0.5 tabular-nums">
 		{#each rows as [name, value], index (index)}
-			<dt class="whitespace-nowrap opacity-75">{name}</dt>
-			<dd class="text-right">{value}</dd>
+			{@const parts = name.split('_')}
+			<dt class="wrap-anywhere opacity-75">
+				{#each parts as part, at (at)}{part}{#if at < parts.length - 1}_<wbr />{/if}{/each}
+			</dt>
+			<dd class="text-right wrap-anywhere">{value}</dd>
 		{/each}
 	</dl>
 </InfoTip>
