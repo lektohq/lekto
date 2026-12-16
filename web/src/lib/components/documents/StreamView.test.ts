@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { apiQuery, NO_FILTERS } from '#lib/filters.ts';
 import { formatNumber } from '#lib/i18n.ts';
@@ -67,6 +67,47 @@ describe('StreamView', () => {
 		expect(within(table).getByText(/V-1/)).toBeTruthy();
 		expect(screen.getByText(m.stream_truncated())).toBeTruthy();
 		expect(calls(api)).toContain('GET /api/v1/documents/stream?contact_id=c1');
+	});
+
+	it('opens at the month of the server’s day, not of the browser’s', async () => {
+		// 11:00 UTC on 31 December: already January on Kiritimati, still December on the server
+		// (Berlin).
+		vi.stubEnv('TZ', 'Pacific/Kiritimati');
+		vi.useFakeTimers({ now: new Date('2026-12-31T11:00:00Z'), toFake: ['Date'] });
+		onTestFinished(() => {
+			vi.useRealTimers();
+		});
+		// The right edge of a month column, as a layout would give it.
+		const rights: Record<string, number> = { '2026-11': 100, '2026-12': 200, '2027-01': 300 };
+		const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+		onTestFinished(() => rect.mockRestore());
+		rect.mockImplementation(function (this: Element) {
+			const month = (this as HTMLElement).dataset?.month;
+			return new DOMRect(0, 0, month ? rights[month] : 0, 0);
+		});
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents/stream': () => ({
+					lanes: [
+						series([doc('a', '2026-11-15')], {
+							expected: {
+								next_date: '2027-01-15',
+								next_period: null,
+								state: 'soon',
+								cadence: 'monthly',
+								spread_days: 2
+							}
+						})
+					],
+					truncated: false
+				})
+			})
+		);
+		render(StreamView, { props: { query: apiQuery(NO_FILTERS), lookup: null } });
+		const table = await screen.findByRole('table', { name: m.stream_lanes() });
+		const scroller = table.closest('.overflow-x-auto')!;
+		await vi.waitFor(() => expect(scroller.scrollLeft).toBe(200));
 	});
 
 	it('folds a stretch without documents and marks a document in processing', async () => {

@@ -94,6 +94,29 @@ describe('HiddenBanner', () => {
 		expect(screen.getByText(named, { exact: false })).toBeTruthy();
 	});
 
+	it('does not name the rule it knew while it asks for the one that replaced it', async () => {
+		let asked = false;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/rules/old': () => ({ id: 'old', name: 'Alte Belege' }),
+				'GET /api/v1/rules/new': () => {
+					asked = true;
+					return new Promise(() => {});
+				}
+			})
+		);
+		const given = props({ rule_id: 'old', rule_version: 2 });
+		const { rerender } = render(HiddenBanner, given);
+		expect(
+			await screen.findByText(m.hidden_by_rule({ rule: quoted('Alte Belege') }), { exact: false })
+		).toBeTruthy();
+		await rerender({ ...given, hidden: { ...given.hidden, rule_id: 'new', rule_version: 1 } });
+		await vi.waitFor(() => expect(asked).toBe(true));
+		expect(screen.queryByText(quoted('Alte Belege'), { exact: false })).toBeNull();
+		expect(screen.getByText(m.hidden_by_some_rule(), { exact: false })).toBeTruthy();
+	});
+
 	it('offers a reader nothing to do', () => {
 		render(HiddenBanner, props({ by: 'erika' }, false));
 		expect(screen.queryByRole('button')).toBeNull();

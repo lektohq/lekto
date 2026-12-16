@@ -1893,17 +1893,20 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('takes today from the server’s day, never from the browser’s clock', () => {
 		// "Resubmission and retention": due, expired and the first day a resubmission may take
-		// count today as the core does, in the time zone of `TZ` (`lib/server-day.svelte.ts`).
+		// count today as the core does, in the time zone of `TZ` (`lib/server-day.svelte.ts`); a
+		// day taken from a time by its first ten characters (`isoDayUtc`) is the one in `lib/dates.ts`.
 		const own =
-			/\bisoDay(?:Local|Utc|In)\(\s*(?:new Date\(\)|Date\.now\(\))|new Date\(\)\.toISOString\(\)\.slice\(0,\s*10\)/;
+			/\bisoDay(?:Local|Utc|In)\(\s*(?:new Date\(\)|Date\.now\(\))|\.toISOString\(\)\.slice\(0,\s*10\)/;
 		expect(own.test('const today = isoDayLocal(new Date());')).toBe(true);
 		expect(own.test('const today = new Date().toISOString().slice(0, 10);')).toBe(true);
+		expect(own.test('const today = new Date(Date.now()).toISOString().slice(0, 10);')).toBe(true);
 		expect(own.test('const today = serverDay.today();')).toBe(false);
 		expect(
 			[...Object.entries(sources), ...Object.entries(scripts)]
 				.filter(
 					([path, source]) =>
 						path !== '/src/lib/server-day.svelte.ts' &&
+						path !== '/src/lib/dates.ts' &&
 						!EXCEPTIONS.browserToday.has(path) &&
 						own.test(source)
 				)

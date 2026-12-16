@@ -7,7 +7,7 @@ import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { weekdayDate } from '#lib/resubmission.ts';
-import { fakeApi, noContent, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, noContent, problem, recording, type Sent } from '#lib/testing/api.ts';
 import { settled } from '#lib/testing/time.ts';
 import KeepingCard from './KeepingCard.svelte';
 
@@ -318,6 +318,29 @@ describe('KeepingCard', () => {
 		release();
 		await settled();
 		expect(screen.queryByText(formatDate('2030-12-31'))).toBeNull();
+	});
+
+	it('drops the late failure of an earlier read', async () => {
+		let fail = () => {};
+		let asked = 0;
+		serve({
+			'GET /api/v1/documents/doc-1/retention': () => {
+				asked += 1;
+				if (asked > 1) return retention;
+				return new Promise((resolve) => {
+					fail = () => resolve(problem(500));
+				});
+			}
+		});
+		const given = { document, lookup, editable: false, onchanged: vi.fn() };
+		const { rerender } = render(KeepingCard, given);
+		await vi.waitFor(() => expect(asked).toBe(1));
+		await rerender({ ...given, document: { ...document } });
+		expect(await screen.findByText(m.retention_sources())).toBeTruthy();
+		fail();
+		await settled();
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.getByText(m.retention_sources())).toBeTruthy();
 	});
 
 	it('says that the date waits until the document is done', async () => {
