@@ -385,6 +385,24 @@ async def test_the_hint_names_the_enabled_rules_by_the_resubmission_that_reach_t
     assert [rule.id for rule in trashed] == [reaching.id]
 
 
+async def test_a_rule_by_the_resubmission_writes_its_note_into_the_review(world: World) -> None:
+    """As the web's **Create rule** fills the check in: a rule acts for the editors of the
+    document's space, so its templates see the note."""
+    r = await rule_world(world)
+    owner = await world.user()
+    document = await r.arrive(owner)
+    reason = "{{ resubmission_note | default: 'Wiedervorlage' }}"
+    await r.global_rule(
+        by_date("Wiedervorlage", DateTrigger(base=DateBase.RESUBMISSION), ForceReview(reason))
+    )
+    await r.documents.resubmit(
+        Actor(owner.id), document.id, TODAY + timedelta(days=1), "Angebot nachfassen"
+    )
+    await run_on(r, TODAY + timedelta(days=1))
+    (review,) = (await r.stored(document)).reviews
+    assert review.reason.text == "rule 'Wiedervorlage': Angebot nachfassen"
+
+
 # --- hiding and the trash -----------------------------------------------------------------------
 
 
