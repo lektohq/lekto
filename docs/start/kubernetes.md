@@ -189,5 +189,6 @@ kubectl -n lekto rollout restart deployment/lekto
 The pod pulls `latest` again at its start. With a worker release, restart the API first. To stay on
 a version, set `image.tag`. What else an update can need: [Updating](../run/updating.md).
 
-`helm uninstall` deletes the claims the chart created, and the data with them. Claims you create
-yourself (`existingClaim`) stay.
+`helm uninstall` leaves the claim with Lekto's data; delete it with `kubectl` once you no longer
+need it. Meilisearch's claim goes with the release: `lekto reindex` builds the index again
+([Commands](../run/commands.md)).

@@ -4,6 +4,9 @@ apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
   name: {{ include "lekto.fullname" . }}
+  annotations:
+    # The database and the documents: helm uninstall and a switch to existingClaim leave it.
+    helm.sh/resource-policy: keep
   labels:
     {{- include "lekto.labels" . | nindent 4 }}
 spec:
