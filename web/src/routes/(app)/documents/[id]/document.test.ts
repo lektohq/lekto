@@ -32,6 +32,18 @@ type Document = components['schemas']['DocumentDetails'];
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
+// pdf.js stands in: an archive opens as two A4 pages that are never drawn.
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
+	getDocument: () => ({
+		promise: Promise.resolve({
+			numPages: 2,
+			getPage: async () => ({ getViewport: () => ({ width: 595, height: 842 }) })
+		}),
+		destroy: async () => {}
+	}),
+	GlobalWorkerOptions: { workerSrc: '' }
+}));
+vi.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url', () => ({ default: 'worker.js' }));
 
 let emit: ((type: string, data?: object) => void) | null = null;
 
@@ -107,6 +119,15 @@ const seen = (api: ReturnType<typeof fakeApi>) =>
 	calls(api).filter((call) => call === 'PUT /api/v1/documents/doc-1/seen');
 
 beforeEach(() => {
+	// jsdom has none; the viewer watches its pages with one.
+	vi.stubGlobal(
+		'IntersectionObserver',
+		class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		}
+	);
 	goTo('/ui/documents/doc-1?tab=properties', { id: 'doc-1' });
 	vi.mocked(goto).mockClear();
 	signIn('user', { id: OWNER });
@@ -174,6 +195,55 @@ describe('the frame of the page', () => {
 		goTo('/ui/documents/doc-2', { id: 'doc-2' });
 		await waitFor(() => expect(answer).not.toBeNull());
 		expect(screen.queryByText(m.document_not_found())).toBeNull(); // while doc-2 still loads
+	});
+
+	it('steps on to another document while the pages of the one before stand', async () => {
+		goTo('/ui/documents/doc-1', { id: 'doc-1' });
+		let answer: (() => void) | null = null;
+		serve(() => documentOf(), {
+			...documentRoutes('doc-2', () => documentOf({ id: 'doc-2', title: 'Zweites' })),
+			'GET /api/v1/documents/doc-2': async () => {
+				await new Promise<void>((resolve) => (answer = resolve));
+				return documentOf({ id: 'doc-2', title: 'Zweites' });
+			}
+		});
+		render(Page);
+		const firstPage = () =>
+			screen.queryAllByRole('img', { name: m.pdf_page({ current: '1', total: '2' }) });
+		await waitFor(() => expect(firstPage()).toHaveLength(1));
+		goTo('/ui/documents/doc-2', { id: 'doc-2' });
+		await waitFor(() => expect(answer).not.toBeNull());
+		// While it loads: the frame of the page, not the document before.
+		expect(screen.getByRole('heading', { level: 1, name: m.document_generic() })).toBeTruthy();
+		expect(screen.queryByRole('heading', { name: 'Stromrechnung' })).toBeNull();
+		expect(globalThis.document.title).toBe(`${m.nav_documents()} · ${m.app_name()}`);
+		answer!();
+		expect(await screen.findByRole('heading', { level: 1, name: 'Zweites' })).toBeTruthy();
+		await waitFor(() => expect(firstPage()).toHaveLength(1));
+	});
+
+	it('steps back from a document not found to the one before', async () => {
+		goTo('/ui/documents/doc-1', { id: 'doc-1' });
+		let again: (() => void) | null = null;
+		let reads = 0;
+		serve(() => documentOf(), {
+			'GET /api/v1/documents/doc-1': async () => {
+				reads += 1;
+				if (reads > 1) await new Promise<void>((resolve) => (again = resolve));
+				return documentOf();
+			},
+			'GET /api/v1/documents/doc-2': () => notFound('document', 'doc-2')
+		});
+		render(Page);
+		expect(await screen.findByRole('heading', { level: 1, name: 'Stromrechnung' })).toBeTruthy();
+		goTo('/ui/documents/doc-2', { id: 'doc-2' });
+		expect(await screen.findByText(m.document_not_found())).toBeTruthy();
+		goTo('/ui/documents/doc-1', { id: 'doc-1' });
+		await waitFor(() => expect(again).not.toBeNull());
+		// While it is read anew: not what was said of the other one.
+		expect(screen.queryByText(m.document_not_found())).toBeNull();
+		again!();
+		expect(await screen.findByRole('heading', { level: 1, name: 'Stromrechnung' })).toBeTruthy();
 	});
 
 	it('asks the facts beside the review and the reading, not after them', async () => {
@@ -251,6 +321,62 @@ describe('the frame of the page', () => {
 		// With the place one stood at in the inbox, where it is known (none here).
 		await waitFor(() =>
 			expect(goto).toHaveBeenCalledWith('/ui/inbox', { state: {}, persistState: true })
+		);
+	});
+
+	it('leaves a document deleted elsewhere that took the place of the one before', async () => {
+		goTo('/ui/documents/doc-2', { id: 'doc-2' });
+		// doc-2 held red for its file, which lies in the trash as doc-1; doc-1 restored for it.
+		const held = documentOf({
+			id: 'doc-2',
+			title: 'Scan Dezember',
+			lane: 'red',
+			processing: { ...documentOf().processing, status: 'failed' }
+		});
+		const trash = {
+			trashed_at: '2026-12-09T10:00:00Z',
+			trashed_by: null,
+			reason: 'deleted' as const,
+			merged_into: null,
+			split_into: [],
+			purge_at: '2027-01-08T10:00:00Z'
+		};
+		let restored = false;
+		serve(() => documentOf({ lane: 'green', trash: restored ? null : trash }), {
+			...documentRoutes('doc-2', () => held),
+			'GET /api/v1/documents/doc-2/review': () => ({
+				document: held,
+				open: [
+					{
+						node: 'receive',
+						outcome: 'failed',
+						reason: 'file in trash',
+						reasons: [{ code: 'file_in_trash', params: { id: 'doc-1' } }],
+						fields: []
+					}
+				],
+				nodes: []
+			}),
+			'GET /api/v1/documents/doc-2/original': () => new Response('', { status: 404 }),
+			'POST /api/v1/documents/doc-1/restore': () => {
+				restored = true;
+				return documentOf({ lane: 'green' });
+			}
+		});
+		render(Page);
+		await userEvent.click(await screen.findByRole('button', { name: m.trash_restore_old() }));
+		await waitFor(() =>
+			expect(goto).toHaveBeenCalledWith('/ui/documents/doc-1', { replace: true })
+		);
+		goTo('/ui/documents/doc-1', { id: 'doc-1' });
+		await screen.findByRole('heading', { level: 1, name: documentOf().title });
+		vi.mocked(goto).mockClear();
+		emit?.('document.deleted', { document_id: 'doc-1' });
+		await waitFor(() =>
+			expect(goto).toHaveBeenCalledWith('/ui/documents', {
+				state: { words: '', by: OWNER },
+				persistState: true
+			})
 		);
 	});
 });

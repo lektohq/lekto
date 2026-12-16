@@ -327,6 +327,110 @@ describe('Beam', () => {
 		expect(sheet.querySelectorAll('[data-mark="found"]')).toHaveLength(0);
 	});
 
+	describe('paging from one document to another', () => {
+		const FACT = { kind: 'fact', identifier: 'invoice_number', ref: 'NDcxMQ' } as const;
+		const marked = (index: number) => ({ beam: { ...beam(index), source: FACT } });
+		const place = (id: string) => () => ({
+			document_id: id,
+			title: id,
+			date: '2026-03-31',
+			role: 'refers',
+			excerpt: null,
+			occurrences: [{ own: true, locations: [{ page: 1, boxes: [BOX] }] }]
+		});
+		/** Documents a and b with their archives; each read of a document waits for `hold`. */
+		function serveTwo(
+			hold: (id: string, read: number) => Promise<void> | undefined = () => undefined
+		) {
+			const reads = new Map<string, number>();
+			const read = (id: string, title: string) => async () => {
+				const count = (reads.get(id) ?? 0) + 1;
+				reads.set(id, count);
+				await hold(id, count);
+				return documentOf({ id, title, page_count: 2 });
+			};
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'GET /api/v1/documents/a': read('a', 'Erstes'),
+					'GET /api/v1/documents/b': read('b', 'Zweites'),
+					'GET /api/v1/documents/a/archive': () => pdf(),
+					'GET /api/v1/documents/b/archive': () => pdf(),
+					'GET /api/v1/documents/a/places/invoice_number/NDcxMQ': place('a'),
+					'GET /api/v1/documents/b/places/invoice_number/NDcxMQ': place('b')
+				})
+			);
+		}
+		const pinned = (sheet: HTMLElement) => sheet.querySelectorAll('[data-pinned]');
+
+		it('pages on while the pages of the one before stand, and marks the next one', async () => {
+			let answer: (() => void) | null = null;
+			serveTwo((id) =>
+				id === 'b' ? new Promise<void>((resolve) => (answer = resolve)) : undefined
+			);
+			goTo(LIST, {}, marked(0));
+			render(Beam);
+			const sheet = await screen.findByRole('dialog', { name: 'Erstes' });
+			await waitFor(() => expect(pinned(sheet)).toHaveLength(1));
+			goTo(LIST, {}, marked(1));
+			await waitFor(() => expect(answer).not.toBeNull());
+			// While it is read: loading, no title, nothing to open.
+			expect(screen.getByRole('dialog', { name: '…' })).toBeTruthy();
+			expect(within(sheet).getByRole('status').textContent).toBe(m.loading());
+			expect(screen.getByRole('button', { name: m.beam_open_document() })).toHaveProperty(
+				'disabled',
+				true
+			);
+			answer!();
+			expect(await screen.findByRole('dialog', { name: 'Zweites' })).toBeTruthy();
+			await waitFor(() => expect(pinned(sheet)).toHaveLength(1));
+		});
+
+		it('shows the document it still holds at once on the way back', async () => {
+			let again: (() => void) | null = null;
+			serveTwo((id, read) =>
+				id === 'b'
+					? new Promise<void>(() => {})
+					: read > 1
+						? new Promise<void>((resolve) => (again = resolve))
+						: undefined
+			);
+			goTo(LIST, {}, marked(0));
+			render(Beam);
+			const sheet = await screen.findByRole('dialog', { name: 'Erstes' });
+			await waitFor(() => expect(pinned(sheet)).toHaveLength(1));
+			goTo(LIST, {}, marked(1));
+			expect(await screen.findByRole('dialog', { name: '…' })).toBeTruthy();
+			goTo(LIST, {}, marked(0));
+			await waitFor(() => expect(again).not.toBeNull());
+			// Read anew, and shown meanwhile.
+			expect(screen.getByRole('dialog', { name: 'Erstes' })).toBeTruthy();
+			expect(screen.getByRole('button', { name: m.beam_open_document() })).toHaveProperty(
+				'disabled',
+				false
+			);
+			await waitFor(() => expect(pinned(sheet)).toHaveLength(1));
+			again!();
+		});
+
+		it('asks the document anew when opened again, and shows it once it is read', async () => {
+			let again: (() => void) | null = null;
+			serveTwo((_, read) =>
+				read > 1 ? new Promise<void>((resolve) => (again = resolve)) : undefined
+			);
+			goTo(LIST, {}, marked(0));
+			render(Beam);
+			await screen.findByRole('dialog', { name: 'Erstes' });
+			goTo(LIST);
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			goTo(LIST, {}, marked(0));
+			await waitFor(() => expect(again).not.toBeNull());
+			expect(await screen.findByRole('dialog', { name: '…' })).toBeTruthy();
+			again!();
+			expect(await screen.findByRole('dialog', { name: 'Erstes' })).toBeTruthy();
+		});
+	});
+
 	it('marks a value in each document it pages through', async () => {
 		goTo(
 			LIST,

@@ -103,8 +103,11 @@
 	const fromInbox = $derived(page.url.searchParams.get('from') === 'inbox');
 	// Opened from the document list: previous/next among its documents (`lib/list-places.ts`).
 	const fromList = $derived(page.url.searchParams.get('from') === 'list');
-	/** Leaving the document (deleted, handed over): the event of its deletion changes nothing. */
+	/** Leaving the document (deleted, handed over): the event of its deletion changes nothing.
+	 * Another document opened is not left. */
 	let leaving = false;
+	// The document read last, with its review, reading and facts; shown while it is the one of
+	// the address (`document?.id === id`).
 	let document = $state<Document | null>(null);
 	let review = $state<Review | null>(null);
 	// The names the view shows; a load that fails says so in a toast.
@@ -342,13 +345,11 @@
 	$effect(() => {
 		void id;
 		untrack(() => {
-			// Another document: what was said of the one before goes too, found or not.
-			if (document?.id !== id) problem = null;
+			// Another document: what was said of the one before goes, found or not, and what its
+			// panes marked. The one before stays, unshown, until the next one is read (`load`).
+			problem = null;
+			leaving = false;
 			if (document && document.id !== id) {
-				document = null;
-				review = null;
-				reading = null;
-				facts = null;
 				marks = [];
 				codeMarks = [];
 				side = 'left';
@@ -503,7 +504,7 @@
 	// once they are laid out, then the link forgets it.
 	$effect(() => {
 		const wanted = pageOf(page.url);
-		if (tab !== 'document' || document === null || wanted === null) return;
+		if (tab !== 'document' || document?.id !== id || wanted === null) return;
 		untrack(() => {
 			const place: Place = { page: wanted, boxes: [] };
 			reveals.soon(() => viewer?.reveal(place));
@@ -544,7 +545,7 @@
 	];
 	// 1 to 3 to the tabs; E into the form, in the document tab (`lib/shortcuts.ts`).
 	async function keydown(event: KeyboardEvent) {
-		if (!document) return;
+		if (document?.id !== id) return;
 		const at = shortcutWay(event, SHORTCUTS.documentTabs);
 		if (at >= 0) {
 			event.preventDefault();
@@ -579,13 +580,15 @@
 	);
 </script>
 
-<svelte:head><title>{document?.title ?? m.nav_documents()} · {m.app_name()}</title></svelte:head>
+<svelte:head>
+	<title>{document?.id === id ? document.title : m.nav_documents()} · {m.app_name()}</title>
+</svelte:head>
 
 <svelte:window onkeydown={keydown} />
 
 <!-- From the desktop width on the view fills the window; only its cards scroll. -->
 <div class="flex flex-col gap-4 lg:h-full lg:min-h-0" data-wide>
-	{#if problem || !document}
+	{#if problem || document?.id !== id}
 		<!-- While it loads or when it cannot, the way back and a title stay (one page title on every
 		page, web/DESIGN.md "Headings"). -->
 		<div class="flex min-h-9 items-center gap-3">
@@ -599,7 +602,7 @@
 			problem={notFound ? m.document_not_found() : describeError(problem)}
 			onretry={notFound ? undefined : load}
 		/>
-	{:else if !document}
+	{:else if document?.id !== id}
 		<Loading />
 	{:else}
 		<DocumentHeader
@@ -758,7 +761,9 @@
 										{review}
 										{editable}
 										next={nextUp}
-										onsaved={(updated) => (document = updated)}
+										onsaved={(updated) => {
+											if (updated.id === id) document = updated;
+										}}
 										onenabled={() => void pageLookup.load()}
 										onconfirmed={confirmed}
 										onmarks={(next) => (marks = next)}
