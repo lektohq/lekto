@@ -53,7 +53,7 @@ the other.
 ## Get started
 
 Lekto runs as one container image with Docker Compose, beside its database, Meilisearch and an
-OpenAI-compatible model endpoint, local with Ollama or in the cloud:
+OpenAI-compatible model endpoint, local with Ollama or in the cloud, or Anthropic's API:
 [Install](https://docs.lekto.dev/start/install/). On Kubernetes with its Helm chart:
 [Kubernetes](https://docs.lekto.dev/start/kubernetes/). Coming from Paperless-ngx: [the migration](https://docs.lekto.dev/migration/).
 
