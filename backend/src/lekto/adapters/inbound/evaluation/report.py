@@ -74,6 +74,8 @@ class Summary:
     lane_mismatches: list[str]
     violations: list[str]
     seconds: list[float]
+    # Per document the tokens of its model calls summed by kind (`document_tokens`).
+    tokens: list[dict[str, int]] = field(default_factory=list)
     tags_set: int = 0  # documents tags were set on without a person
     tags_corrected: int = 0  # of those, the person changed the tags afterwards
     facts_expected: int = 0  # facts the cases that score them expect
@@ -125,6 +127,7 @@ def summarise(results: Sequence[CaseResult], *, fake: bool) -> Summary:
         lane_mismatches=[],
         violations=[],
         seconds=[result.seconds for result in results],
+        tokens=[document_tokens(result.tokens) for result in results],
     )
     for result in results:
         case, expected = result.case, result.case.expected
@@ -262,6 +265,7 @@ def render(runs: Mapping[Run, Sequence[CaseResult]], info: RunInfo) -> str:
             lambda run, item: f"{len(runs[run]) - len(item.lane_mismatches)} of {len(runs[run])}",
         ),
         row("Run time per document (median)", lambda _, item: _median(item.seconds)),
+        row("Tokens per document (median)", lambda _, item: token_median(item.tokens)),
         "",
     ]
     for run, item in summaries.items():
@@ -463,6 +467,41 @@ def _score(summary: Summary, name: str) -> FieldScore:
 
 def _median(seconds: list[float]) -> str:
     return f"{statistics.median(seconds):.1f} s" if seconds else "-"
+
+
+TOKEN_KINDS = ("prompt", "cached", "written", "completion", "thinking")
+"""The tokens of a model call the log counts: the input, of it those read from the cache and
+those written to it; the output, of it those of thinking."""
+
+
+def document_tokens(calls: Sequence[JsonValue]) -> dict[str, int]:
+    """The tokens of a document's model calls (`CaseResult.tokens`), summed by kind; a kind no
+    call reports is missing."""
+    found: dict[str, int] = {}
+    for call in calls:
+        for kind in TOKEN_KINDS:
+            count = call.get(kind) if isinstance(call, dict) else None
+            if isinstance(count, int) and not isinstance(count, bool):
+                found[kind] = found.get(kind, 0) + count
+    return found
+
+
+def token_median(documents: Sequence[Mapping[str, int]]) -> str:
+    """Per kind the median over the documents that report it: `2,400 in (2,000 read, 300
+    written), 400 out (250 thinking)`; `-` without any input or output."""
+
+    def median(kind: str) -> str | None:
+        counts = [document[kind] for document in documents if kind in document]
+        return f"{round(statistics.median(counts)):,}" if counts else None
+
+    prompt, cached, written, completion, thinking = (median(kind) for kind in TOKEN_KINDS)
+    if prompt is None and completion is None:
+        return "-"
+    of_input = [
+        f"{count} {name}" for count, name in ((cached, "read"), (written, "written")) if count
+    ]
+    text = f"{prompt or '-'} in" + (f" ({', '.join(of_input)})" if of_input else "")
+    return f"{text}, {completion or '-'} out" + (f" ({thinking} thinking)" if thinking else "")
 
 
 def _same(got: JsonValue, expected: JsonValue) -> bool:

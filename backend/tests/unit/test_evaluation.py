@@ -15,7 +15,7 @@ import pytest_asyncio
 
 from lekto.adapters.inbound.evaluation import EvaluationSetError, Run, evaluate, load_set, runner
 from lekto.adapters.inbound.evaluation.cases import Case, FakeAnswer, _proposal_keys
-from lekto.adapters.inbound.evaluation.report import label_outcomes
+from lekto.adapters.inbound.evaluation.report import document_tokens, label_outcomes, token_median
 from lekto.adapters.outbound.memory import FakeLanguageModel
 from lekto.composition import evaluation as evaluation_module
 from lekto.composition.__main__ import main
@@ -78,6 +78,8 @@ def test_the_fixed_answers_give_the_expected_lanes(fake_run: tuple[Evaluation, s
     assert evaluation.violations == 0
 
     assert "| False green | **0** | **0** |" in text
+    # The fixed answers report no tokens.
+    assert "| Tokens per document (median) | - | - |" in text
     assert "the trained one took over 57 documents of the training corpus first" in text
     assert "## Lanes (trained)" in text
     assert "## Instructions in the document text (cold)" in text
@@ -85,6 +87,27 @@ def test_the_fixed_answers_give_the_expected_lanes(fake_run: tuple[Evaluation, s
     # e-mail domains and customer numbers of the rule alone (VAT IDs have none).
     assert "Holders (cold): 10 of 10 numbers with the holder expected." in text
     assert "Holders (trained): 11 of 11 numbers with the holder expected." in text
+
+
+def test_the_tokens_per_document_are_summed_over_its_calls_and_their_median_shown() -> None:
+    proposal: JsonObject = {"prompt": 3000, "cached": 0, "written": 2600, "completion": 300}
+    facts: JsonObject = {"prompt": 3100, "cached": 2600, "completion": 500, "thinking": 0}
+    first = document_tokens([proposal, facts, "no entry"])
+    assert first == {
+        "prompt": 6100,
+        "cached": 2600,
+        "written": 2600,
+        "completion": 800,
+        "thinking": 0,
+    }
+    second = document_tokens([{"prompt": 2000, "completion": 200, "thinking": 150}])
+    third = document_tokens([{"prompt": 1000, "completion": None}])
+    assert token_median([first, second, third]) == (
+        "2,000 in (2,600 read, 2,600 written), 500 out (75 thinking)"
+    )
+    # Without the cache's counts and the thinking's, input and output alone.
+    assert token_median([third]) == "1,000 in, - out"
+    assert token_median([{}, {}]) == "-"
 
 
 def test_the_labels_are_recorded_counted_and_enforced(
