@@ -144,6 +144,21 @@ def test_written_and_thinking_in_openai_s_report_where_it_says() -> None:
     }
 
 
+def test_a_report_in_both_forms_counts_openai_s_totals() -> None:
+    """With `prompt_tokens` beside Anthropic's counts, the prompt is `prompt_tokens`, not the
+    sum of `input_tokens` and the cache's; the completion likewise `completion_tokens`."""
+    usage: JsonObject = {
+        "prompt_tokens": 2400,
+        "input_tokens": 100,
+        "cache_read_input_tokens": 1800,
+        "completion_tokens": 300,
+        "output_tokens": 280,
+    }
+    assert tokens_of([usage]) == [
+        {"prompt": 2400, "completion": 300, "cached": 1800, "usage": usage}
+    ]
+
+
 def test_the_json_of_an_answer_is_the_whole_or_its_last_object() -> None:
     whole = '{"a": 1}'
     assert answer_json(whole) == AnswerJson(0, 8)
