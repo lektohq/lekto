@@ -263,6 +263,22 @@ async def test_processing_adapters_follow_the_settings(tmp_path: Path, ocr_runs:
     assert isinstance(container.PARSERS["layout"](configured), LayoutParser)
 
 
+async def test_the_vision_model_s_api_and_effort_go_to_ocrmypdf_s_plugin(
+    tmp_path: Path, ocr_runs: OcrRuns
+) -> None:
+    configured = settings(
+        vision_type="anthropic",
+        vision_base_url="https://api.anthropic.com/v1",
+        vision_model="claude-sonnet-5-5",
+        vision_anthropic_effort="low",
+    )
+    ocr = container.OCR_ENGINES["ocrmypdf"](configured)
+    assert isinstance(ocr, OcrmypdfEngine)
+    _, _, environment = await first_run(ocr, ocr_runs, tmp_path, vision=VisionPages.EVERY)
+    config = json.loads(environment[CONFIG_ENV])
+    assert (config["type"], config["effort"]) == ("anthropic", "low")
+
+
 async def test_a_vision_model_reads_pages_when_configured(
     tmp_path: Path, ocr_runs: OcrRuns, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -278,7 +294,9 @@ async def test_a_vision_model_reads_pages_when_configured(
     _, timeout, environment = await first_run(ocr, ocr_runs, tmp_path, vision=VisionPages.EVERY)
     assert all("vlm-key" not in value for value in environment.values())
     assert ocr_runs.keys == ["vlm-key"]  # the plugin reads it from the file the config names
-    assert json.loads(environment[CONFIG_ENV])["timeout"] == 300  # seconds for one page
+    config = json.loads(environment[CONFIG_ENV])
+    assert config["timeout"] == 300  # seconds for one page
+    assert (config["type"], config["effort"]) == ("openai-compatible", None)
     assert timeout == timedelta(minutes=10)  # for the whole document
     # Reading a document with the model may take longer than OCR: that OCR holds its job
     # longer, every other node as before.

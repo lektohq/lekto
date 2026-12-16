@@ -7,6 +7,7 @@ import base64
 import io
 import json
 import stat
+from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ from lekto.adapters.outbound.ocrmypdf.plugin import VisionOcrEngine, page_elemen
 from lekto.adapters.outbound.ocrmypdf.vision import (
     CONFIG_ENV,
     KEY_FILE,
+    SCHEMA,
     SYSTEM,
     Line,
     PageRecord,
@@ -169,6 +171,112 @@ def test_a_page_is_read_and_its_boxes_scaled_back(page: Path) -> None:
     assert call.usage == {"prompt_tokens": 2000, "completion_tokens": 300}
 
 
+ANTHROPIC = VisionSettings(
+    type="anthropic",
+    base_url="https://api.anthropic.com/v1",
+    model="claude-sonnet-5-5",
+    api_key="sk-ant-secret",
+    timeout=VISION_REQUEST_TIMEOUT,
+)
+
+
+def messages_answer(
+    lines: list[dict[str, Any]] | str, stop: str = "end_turn", **extra: Any
+) -> httpx2.Response:
+    content = lines if isinstance(lines, str) else json.dumps({"lines": lines})
+    blocks = [{"type": "thinking", "thinking": ""}, {"type": "text", "text": content}]
+    usage = {"input_tokens": 1900, "cache_read_input_tokens": 587, "output_tokens": 300}
+    data = {"model": "claude-sonnet-5-5", "content": blocks, "stop_reason": stop, "usage": usage}
+    return httpx2.Response(200, json=data | extra)
+
+
+def test_anthropic_s_api_gets_the_page_as_an_image_block_and_the_form_of_the_answer(
+    page: Path,
+) -> None:
+    requests: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return messages_answer([{"text": "Rechnung", "box": [90, 451, 450, 477]}])
+
+    record = read_page(page, ANTHROPIC, 2, transport=httpx2.MockTransport(handle))
+    (request,) = requests
+    assert str(request.url) == "https://api.anthropic.com/v1/messages"
+    assert request.headers["Authorization"] == "Bearer sk-ant-secret"
+    assert request.headers["anthropic-version"] == "2026-10-21"
+    body = json.loads(request.content)
+    assert body["model"] == "claude-sonnet-5-5"
+    assert body["max_tokens"] == 16_000
+    # The system prompt with the one mark: every further page reads it from the cache.
+    assert body["system"] == [
+        {"type": "text", "text": SYSTEM, "cache_control": {"type": "ephemeral"}}
+    ]
+    assert json.dumps(body).count("cache_control") == 1
+    assert body["output_config"] == {"format": {"type": "json_schema", "schema": SCHEMA}}
+    assert not {"temperature", "response_format", "stream"} & set(body)
+    (message,) = body["messages"]
+    text, image = message["content"]
+    assert message["role"] == "user"
+    assert text["text"].startswith("Page 2. The image is ")
+    assert (image["type"], image["source"]["media_type"]) == ("image", "image/png")
+    sent = Image.open(io.BytesIO(base64.b64decode(image["source"]["data"])))
+    assert sent.width * sent.height <= MODEL_IMAGE_PIXELS
+    # The answer is read as the other API's.
+    (line,) = record.lines
+    assert line.text == "Rechnung"
+    assert line.box[0] == pytest.approx(90 * 2480 / sent.width, rel=0.01)
+    (call,) = record.calls
+    assert (call.system, call.model) == (SYSTEM, "claude-sonnet-5-5")
+    assert call.usage == {
+        "input_tokens": 1900,
+        "cache_read_input_tokens": 587,
+        "output_tokens": 300,
+    }
+
+
+def test_anthropic_s_effort_goes_where_it_is_set(page: Path) -> None:
+    requests: list[httpx2.Request] = []
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        requests.append(request)
+        return messages_answer([])
+
+    settings = replace(ANTHROPIC, effort="low", api_key=None)
+    read_page(page, settings, 1, transport=httpx2.MockTransport(handle))
+    (request,) = requests
+    assert "authorization" not in request.headers
+    assert json.loads(request.content)["output_config"]["effort"] == "low"
+
+
+def test_an_answer_of_anthropic_s_api_cut_off_is_asked_for_once_more(page: Path) -> None:
+    answers = iter(
+        [messages_answer('{"lines": [{"text": "Rech', stop="max_tokens"), messages_answer([])]
+    )
+    record = read_page(page, ANTHROPIC, 1, transport=httpx2.MockTransport(lambda _: next(answers)))
+    assert record.lines == ()
+    _, second = record.calls
+    assert "could not be used (the answer is not JSON)" in second.user
+
+
+@pytest.mark.parametrize(
+    ("response", "message"),
+    [
+        (
+            messages_answer("", stop="refusal", stop_details={"category": "cyber"}),
+            r"the vision language model: the model refused to answer \(cyber\)",
+        ),
+        (
+            httpx2.Response(529, json={"type": "error", "error": {"message": "Overloaded"}}),
+            "HTTP 529: Overloaded",
+        ),
+        (httpx2.Response(200, json={"type": "message"}), "unusable response"),
+    ],
+)
+def test_anthropic_s_api_that_fails(page: Path, response: httpx2.Response, message: str) -> None:
+    with pytest.raises(VisionError, match=message):
+        read_page(page, ANTHROPIC, 1, transport=httpx2.MockTransport(lambda _: response))
+
+
 def test_an_answer_that_does_not_fit_is_asked_for_once_more(page: Path) -> None:
     answers = iter([answer("Sure! The page says: Rechnung"), answer([])])
     record = read_page(page, SETTINGS, 1, transport=httpx2.MockTransport(lambda _: next(answers)))
@@ -216,6 +324,11 @@ def test_the_configuration_goes_through_the_environment(
     for name, value in env.items():
         monkeypatch.setenv(name, value)
     assert configuration() == (settings, tmp_path)
+    # Anthropic's API and its effort, as well.
+    messages = replace(ANTHROPIC, api_key=None, effort="medium")
+    (records := tmp_path / "anthropic").mkdir()
+    monkeypatch.setenv(CONFIG_ENV, environment(messages, records)[CONFIG_ENV])
+    assert configuration() == (messages, records)
     monkeypatch.delenv(CONFIG_ENV)
     with pytest.raises(VisionError, match="no usable configuration"):
         configuration()

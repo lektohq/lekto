@@ -349,9 +349,11 @@ def ocrmypdf_engine(settings: Settings) -> OcrmypdfEngine:
     vision = None
     if settings.vision_base_url is not None and settings.vision_model is not None:
         vision = VisionSettings(
+            type=settings.vision_type,
             base_url=str(settings.vision_base_url),
             model=settings.vision_model,
             api_key=_secret(settings.vision_api_key),
+            effort=settings.vision_anthropic_effort,
             timeout=min(VISION_REQUEST_TIMEOUT, settings.vision_timeout),
         )
     return OcrmypdfEngine(
