@@ -138,6 +138,7 @@ type = "independence"
 # Shared infrastructure, not adapters: `http_client`, `imaging`, `languages` and `system`. OCRmyPDF checks
 # the PDFs it makes with PDFium, and ZXing renders pages with PDFium, under its lock and in its child.
 modules = [
+    "lekto.adapters.outbound.anthropic",
     "lekto.adapters.outbound.crypto",
     "lekto.adapters.outbound.filesystem",
     "lekto.adapters.outbound.imap",
