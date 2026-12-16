@@ -5653,20 +5653,22 @@ class MigrationSuite:
     async def test_no_alias_is_its_contact_s_line_of_the_prompt_from_revision_0106(
         self, empty_database: Database
     ) -> None:
-        """Revision 0106: an alias that begins with the name of its own contact and
-        ` (also written as: ` goes, nested or not; the beginning is compared exactly (`%` and `_`
-        match only themselves, case counts). A contact that lost one gets a new version, the
-        aliases it keeps keep their positions. An alias with the marker after another contact's
-        name stays, as do contacts and types named so. The downgrade changes nothing, and
-        upgrading again neither."""
+        """Revision 0106: an alias that begins with the name of its own contact, on one line as
+        the prompt writes it, and ` (also written as: ` goes, nested or not; the beginning is
+        compared exactly (`%` and `_` match only themselves, case counts). A contact that lost
+        one gets a new version, the aliases it keeps keep their positions. An alias with the
+        marker after another contact's name stays, as do contacts and types named so. The
+        downgrade changes nothing, and upgrading again neither."""
         await migrate(empty_database, "0105")
-        ids = {name: new_id() for name in ("nord", "stadtwerke", "energie", "named", "type")}
+        keys = ("nord", "stadtwerke", "energie", "spaced", "named", "type")
+        ids = {name: new_id() for name in keys}
         nord, energie = "Nord Versicherungsgruppe", "Muster_Energie 100%"
         line = f"{nord} (also written as: Nord Krankenversicherung AG)"
         names = {
             "nord": (nord, 4),
             "stadtwerke": ("Stadtwerke Musterstadt GmbH", 3),
             "energie": (energie, 1),
+            "spaced": ("Muster  Versicherung\tSüd", 2),
             "named": (f"{nord} (also written as: Nord KV)", 1),
         }
         # Per contact its aliases in their order, and whether each stays.
@@ -5690,6 +5692,11 @@ class MigrationSuite:
                 ("Muster_Energie 1000% (also written as: Muster Energie)", True),
                 ("muster_energie 100% (also written as: ME)", True),
                 (f"{energie} (also written as: Muster Energie)", False),
+            ],
+            # The name as the prompt writes it, on one line.
+            "spaced": [
+                ("Muster Versicherung Süd (also written as: MVS)", False),
+                ("MVS", True),
             ],
         }
         await _insert(
@@ -5725,7 +5732,7 @@ class MigrationSuite:
             for position, (alias, stays) in enumerate(listed)
             if stays
         )
-        versions = {"nord": 5, "stadtwerke": 3, "energie": 2, "named": 1}
+        versions = {"nord": 5, "stadtwerke": 3, "energie": 2, "spaced": 3, "named": 1}
 
         async def stored() -> tuple[list[tuple[Any, ...]], dict[str, int], list[str]]:
             rows = t.contact_aliases
