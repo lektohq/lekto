@@ -1,0 +1,3 @@
+# Files yamllint leaves out besides what git ignores: the Helm templates, Go templates that render
+# YAML.
+docker/helm/*/templates/

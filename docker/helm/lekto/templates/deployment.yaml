@@ -1,0 +1,272 @@
+{{- if and .Values.ingress.enabled .Values.gateway.enabled -}}
+{{- fail "Enable either ingress or gateway for this release" -}}
+{{- end -}}
+{{- if not (has .Values.role (list "all" "api" "worker")) -}}
+{{- fail "Set role to all, api or worker" -}}
+{{- end -}}
+{{- $hasAPI := ne .Values.role "worker" -}}
+{{- $replicaCount := 1 -}}
+{{- $ephemeralData := and (not $hasAPI) .Values.worker.ephemeralData -}}
+{{- if not $hasAPI -}}
+{{- if not (regexMatch "^(0|[1-9][0-9]*)$" (toString .Values.worker.replicaCount)) -}}
+{{- fail "Set worker.replicaCount to a non-negative integer" -}}
+{{- end -}}
+{{- $replicaCount = .Values.worker.replicaCount -}}
+{{- end -}}
+{{- if and (not $hasAPI) (or .Values.ingress.enabled .Values.gateway.enabled) -}}
+{{- fail "A worker-only release has no HTTP endpoint; disable ingress and gateway" -}}
+{{- end -}}
+{{- if and (ne .Values.role "all") (ne (toString .Values.database.type) "postgres") -}}
+{{- fail "Separate api and worker releases share one database: set database.type to postgres" -}}
+{{- end -}}
+{{- if and (not $hasAPI) .Values.meilisearch.enabled -}}
+{{- fail "A worker release uses the API release's Meilisearch: set meilisearch.enabled to false and meilisearch.url" -}}
+{{- end -}}
+{{- if and $ephemeralData (ne (toString .Values.objectStorage.type) "s3") -}}
+{{- fail "worker.ephemeralData keeps no files: set objectStorage.type to s3" -}}
+{{- end -}}
+{{- if and (not $hasAPI) (not $ephemeralData) (ne (toString .Values.objectStorage.type) "s3") (not .Values.persistence.existingClaim) -}}
+{{- fail "A worker release shares the API release's files: set persistence.existingClaim to its claim, or use S3" -}}
+{{- end -}}
+{{- if and $hasAPI (or (lt (int .Values.api.port) 1) (gt (int .Values.api.port) 65535)) -}}
+{{- fail "Set api.port to a fixed TCP port between 1 and 65535" -}}
+{{- end -}}
+{{- $routeHost := .Values.ingress.host -}}
+{{- if .Values.gateway.enabled -}}
+{{- $routeHost = .Values.gateway.hostname -}}
+{{- end -}}
+{{- $tls := or (and .Values.ingress.enabled .Values.ingress.tls.enabled) (and .Values.gateway.enabled .Values.gateway.tls.enabled) -}}
+{{- $secure := $tls -}}
+{{- if and (ne .Values.secureCookies nil) (ne (toString .Values.secureCookies) "auto") -}}
+{{- if not (kindIs "bool" .Values.secureCookies) -}}
+{{- fail "Set secureCookies to auto, true or false" -}}
+{{- end -}}
+{{- $secure = .Values.secureCookies -}}
+{{- end -}}
+{{- if and $tls (not $secure) -}}
+{{- fail "HTTPS routing requires secure cookies" -}}
+{{- end -}}
+{{- $forwardedAllowIPs := default .Values.ingress.forwardedAllowIPs .Values.forwardedAllowIPs -}}
+{{- if and $secure (not $forwardedAllowIPs) -}}
+{{- fail "Set forwardedAllowIPs to the trusted reverse proxy addresses when secure cookies are enabled" -}}
+{{- end -}}
+{{- $publicURL := .Values.publicURL -}}
+{{- if and (or .Values.ingress.enabled .Values.gateway.enabled) (not $publicURL) -}}
+{{- $publicURL = printf "%s://%s" (ternary "https" "http" $tls) $routeHost -}}
+{{- end -}}
+{{- $oidc := .Values.oidc -}}
+{{- if $oidc.enabled -}}
+{{- if not $publicURL -}}
+{{- fail "OIDC requires publicURL or a configured ingress or Gateway hostname" -}}
+{{- end -}}
+{{- if not (hasPrefix "https://" $oidc.issuer) -}}
+{{- fail "Set oidc.issuer to the provider's HTTPS issuer URL" -}}
+{{- end -}}
+{{- end -}}
+{{- if and .Values.meilisearch.enabled .Values.meilisearch.url -}}
+{{- fail "Disable bundled Meilisearch when using meilisearch.url" -}}
+{{- end -}}
+{{- $meiliURL := .Values.meilisearch.url -}}
+{{- if .Values.meilisearch.enabled -}}
+{{- $meiliURL = printf "http://%s-meili:7700" (include "lekto.fullname" .) -}}
+{{- end -}}
+{{- $image := include "lekto.image" (dict "registry" .Values.image.registry "repository" .Values.image.repository "tag" (default "latest" .Values.image.tag)) -}}
+{{- $trustedCA := .Values.trustedCA.existingConfigMap -}}
+{{- $env := dict -}}
+{{- $_ := include "lekto.settingsEnv" (dict "values" .Values "env" $env) -}}
+{{- $_ := include "lekto.modelEnv" (dict "ai" .Values.ai "env" $env) -}}
+{{- $reserved := list "LEKTO_ROLE" "LEKTO_API_HOST" "LEKTO_API_PORT" "LEKTO_ADMIN_USERNAME" "LEKTO_ADMIN_PASSWORD" "LEKTO_SECRET_KEY" "LEKTO_SESSION_COOKIE_SECURE" "LEKTO_PUBLIC_URL" "LEKTO_API_FORWARDED_ALLOW_IPS" "LEKTO_MEILISEARCH_URL" "LEKTO_MEILISEARCH_API_KEY" -}}
+{{- range $name, $value := .Values.env -}}
+  {{- if ne $value nil -}}
+    {{- if or (has $name $reserved) (hasKey $env $name) (and $oidc.enabled (hasPrefix "LEKTO_OIDC_" $name)) (and $trustedCA (eq $name "SSL_CERT_FILE")) -}}
+      {{- fail (printf "Configure %s through its chart value instead of env" $name) -}}
+    {{- end -}}
+    {{- $_ := set $env $name $value -}}
+  {{- end -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "lekto.fullname" . }}
+  labels:
+    {{- include "lekto.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+spec:
+  replicas: {{ $replicaCount }}
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "lekto.labels" . | nindent 6 }}
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      labels:
+        {{- include "lekto.labels" . | nindent 8 }}
+        app.kubernetes.io/component: app
+    spec:
+      automountServiceAccountToken: false
+      # No variables per Service: those of Services named lekto-… would read as Lekto's settings.
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if $trustedCA }}
+      initContainers:
+        - name: build-ca-bundle
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              cat /etc/ssl/certs/ca-certificates.crt > /bundle/ca-certificates.crt
+              printf '\n' >> /bundle/ca-certificates.crt
+              cat /private-ca/ca.crt >> /bundle/ca-certificates.crt
+          volumeMounts:
+            - name: private-ca
+              mountPath: /private-ca
+              readOnly: true
+            - name: ca-bundle
+              mountPath: /bundle
+      {{- end }}
+      containers:
+        - name: lekto
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if $hasAPI }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.api.port }}
+          {{- end }}
+          env:
+            - name: LEKTO_ROLE
+              value: {{ .Values.role | quote }}
+            - name: LEKTO_API_HOST
+              value: {{ .Values.api.host | quote }}
+            - name: LEKTO_API_PORT
+              value: {{ .Values.api.port | quote }}
+            {{- if and $hasAPI .Values.auth.bootstrapAdmin }}
+            - name: LEKTO_ADMIN_USERNAME
+              value: {{ .Values.auth.adminUsername | quote }}
+            - name: LEKTO_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lekto.authSecret" . }}
+                  key: {{ .Values.auth.adminPasswordKey }}
+            {{- end }}
+            - name: LEKTO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lekto.authSecret" . }}
+                  key: {{ .Values.auth.secretKey }}
+            - name: LEKTO_SESSION_COOKIE_SECURE
+              value: {{ $secure | quote }}
+            {{- if $trustedCA }}
+            - name: SSL_CERT_FILE
+              value: /etc/lekto-ca/ca-certificates.crt
+            {{- end }}
+            {{- with $publicURL }}
+            - name: LEKTO_PUBLIC_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $forwardedAllowIPs }}
+            - name: LEKTO_API_FORWARDED_ALLOW_IPS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $oidc.enabled }}
+            - name: LEKTO_OIDC_ISSUER
+              value: {{ $oidc.issuer | quote }}
+            - name: LEKTO_OIDC_CLIENT_ID
+              value: {{ required "Set oidc.clientId when enabling OIDC" $oidc.clientId | quote }}
+            - name: LEKTO_OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "Set oidc.clientSecret.name to an existing Secret" $oidc.clientSecret.name | quote }}
+                  key: {{ required "Set oidc.clientSecret.key to the Secret key" $oidc.clientSecret.key | quote }}
+            - name: LEKTO_OIDC_SCOPES
+              value: {{ $oidc.scopes | quote }}
+            - name: LEKTO_OIDC_DISPLAY_NAME
+              value: {{ $oidc.displayName | quote }}
+            - name: LEKTO_OIDC_AUTO_CREATE
+              value: {{ $oidc.autoCreate | quote }}
+            - name: LEKTO_OIDC_USERNAME_CLAIM
+              value: {{ $oidc.usernameClaim | quote }}
+            {{- end }}
+            {{- if $meiliURL }}
+            - name: LEKTO_MEILISEARCH_URL
+              value: {{ $meiliURL | quote }}
+            {{- if .Values.meilisearch.apiKey }}
+            - name: LEKTO_MEILISEARCH_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "lekto.meiliSecret" . }}
+                  key: {{ .Values.meilisearch.apiKey }}
+            {{- end }}
+            {{- end }}
+            {{- range $name, $value := $env }}
+            - name: {{ $name }}
+              {{- if kindIs "map" $value }}
+              valueFrom: {{- toYaml $value | nindent 16 }}
+              {{- else }}
+              value: {{ include "lekto.envValue" $value | quote }}
+              {{- end }}
+            {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom: {{- toYaml . | nindent 12 }}
+          {{- end }}
+          startupProbe:
+            exec:
+              command: [/usr/local/bin/lekto-healthcheck]
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command: [/usr/local/bin/lekto-healthcheck]
+            periodSeconds: 10
+            timeoutSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            {{- if $trustedCA }}
+            - name: ca-bundle
+              mountPath: /etc/lekto-ca
+              readOnly: true
+            {{- end }}
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.resources }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: data
+          {{- if $ephemeralData }}
+          emptyDir: {}
+          {{- else }}
+          persistentVolumeClaim:
+            claimName: {{ default (include "lekto.fullname" .) .Values.persistence.existingClaim }}
+          {{- end }}
+        {{- if $trustedCA }}
+        - name: private-ca
+          configMap:
+            name: {{ $trustedCA | quote }}
+            items:
+              - key: {{ .Values.trustedCA.key | quote }}
+                path: ca.crt
+        - name: ca-bundle
+          emptyDir: {}
+        {{- end }}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}

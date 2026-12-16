@@ -77,6 +77,7 @@ variable: its key is always an environment variable of its container.
 ## Next
 
 - [Choose a setup](setups.md): Postgres, S3, more workers.
+- [Kubernetes](kubernetes.md): the Helm chart in place of Compose.
 - [Language model](language-model.md): the models and what they are sent.
 - [Reverse proxy](reverse-proxy.md): HTTPS in front of Lekto.
 - [Users and sign-in](sign-in.md): accounts, the second factor, single sign-on.

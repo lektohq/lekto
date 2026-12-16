@@ -1,0 +1,25 @@
+{{- $ephemeralData := and (eq .Values.role "worker") .Values.worker.ephemeralData }}
+{{- if and (not $ephemeralData) (not .Values.persistence.existingClaim) }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "lekto.fullname" . }}
+  annotations:
+    # The database and the documents: helm uninstall and a switch to existingClaim leave it.
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "lekto.labels" . | nindent 4 }}
+spec:
+  {{- include "lekto.claimSpec" .Values.persistence | nindent 2 }}
+{{- end }}
+{{- if and .Values.meilisearch.enabled (not .Values.meilisearch.persistence.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "lekto.fullname" . }}-meili
+  labels:
+    {{- include "lekto.labels" . | nindent 4 }}
+spec:
+  {{- include "lekto.claimSpec" .Values.meilisearch.persistence | nindent 2 }}
+{{- end }}

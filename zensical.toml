@@ -23,6 +23,7 @@ nav = [
   { "Get started" = [
     { "Install" = "start/install.md" },
     { "Choose a setup" = "start/setups.md" },
+    { "Kubernetes" = "start/kubernetes.md" },
     { "Language model" = "start/language-model.md" },
     { "Reverse proxy" = "start/reverse-proxy.md" },
     { "Users and sign-in" = "start/sign-in.md" },

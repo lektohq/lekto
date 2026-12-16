@@ -20,6 +20,8 @@ docker compose -f compose.postgres.yml -f compose.workers.yml up -d
 ```
 
 Use the same `-f` files for every later command of that stack (`ps`, `logs`, `exec`, `pull`).
+On Kubernetes the Helm chart in `docker/helm/lekto` takes the place of the Compose files
+([Kubernetes](kubernetes.md)).
 
 ## Database
 

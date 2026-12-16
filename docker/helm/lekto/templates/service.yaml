@@ -1,0 +1,17 @@
+{{- if ne .Values.role "worker" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "lekto.fullname" . }}
+  labels:
+    {{- include "lekto.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+spec:
+  selector:
+    {{- include "lekto.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http
+{{- end }}
