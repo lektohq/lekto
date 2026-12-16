@@ -574,7 +574,7 @@
 								<Button
 									variant="link"
 									size="inline"
-									class="relative min-h-11 self-start pl-[22px] text-meta font-normal after:absolute after:inset-x-0 after:-inset-y-0.5 sm:min-h-0"
+									class="relative self-start pl-[22px] text-meta font-normal after:absolute after:inset-x-0 after:-inset-y-0.5"
 									onclick={() => (allCustom = !allCustom)}
 								>
 									{allCustom

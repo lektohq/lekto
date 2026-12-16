@@ -273,13 +273,15 @@ Chips and badges are pills; a pill is never a button that starts an action.
 | `sm-phone-icon` | 32 px  | `sm` whose word is for a screen reader on a phone (`max-sm:sr-only`): there its icon alone, 44 px wide |
 | `lg`            | 48 px  | The sign-in page only                                                                                  |
 | `stack`         | 56 px  | Its icon over its word: the actions of a phone's selection bar of four (the pages of "PDF bearbeiten") |
-| `inline`        | text   | A button that reads as a word in a line                                                                |
+| `inline`        | text   | A button beside a value, outside running text; at least 24 px high, 44 px each way on a phone          |
+| `text`          | text   | A button that reads as a word in a line of running text (`p`)                                          |
 
 On the phone every button is at least 44 px tall (see [Touch targets](#touch-targets)). The
-component handles this, but for `inline`, which has no height: a word in running text (`p`) stays
-a word; an action beside a value, outside running text ("Ändern" in `document/KeepingCard`), takes
-`min-h-6 max-sm:min-h-11 max-sm:min-w-11` (24 px, 44 px on a phone), and the layout spec measures
-it there. Pages and components do not give a `Button` or `IconButton` a height of their own
+component handles this by its size: `text` has no height, a word in running text (`p`) stays a
+word; `inline`, an action beside a value, outside running text ("Ändern" in `document/KeepingCard`),
+carries `min-h-6 max-sm:min-h-11 max-sm:min-w-11` (24 px, 44 px on a phone) itself, wherever it
+stands, and the layout spec measures it there. A page does not take that back (`min-h-0`,
+`min-w-0`, `h-*`), nor put `inline` in a `p`; `design-system.test.ts` refuses both. Pages and components do not give a `Button` or `IconButton` a height of their own
 (`h-*`, `size-*`, also through a class constant); a size from the table does it, and
 `design-system.test.ts` refuses one. A button in a row of small things (the inbox's "Als gesehen
 markieren") is `sm`; one that shows only its icon on a phone ("Als gesehen markieren",

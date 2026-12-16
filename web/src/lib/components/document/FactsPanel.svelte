@@ -373,7 +373,7 @@
 		<Button
 			variant="link"
 			size="inline"
-			class="min-h-11 px-2.5 text-meta font-normal sm:min-h-0"
+			class="px-2.5 text-meta font-normal"
 			onclick={() => toggleAll(group)}
 		>
 			{showsAll(group) ? m.facts_fewer() : m.facts_more({ count: formatNumber(total - SHOWN) })}

@@ -193,8 +193,6 @@
 			: describeDate(dateFromApi(source.period), lookup);
 	}
 	const ruleHref = $derived(resubmissionRuleHref(document.space_id));
-	/** An action beside a value, outside running text: a finger's 44 px on a phone, 24 px wider. */
-	const INLINE = 'min-h-6 max-sm:min-h-11 max-sm:min-w-11';
 </script>
 
 <Card.Root
@@ -224,19 +222,12 @@
 							<Button
 								variant="link"
 								size="inline"
-								class={INLINE}
 								aria-label={m.keeping_change_resubmission()}
 								onclick={() => (resubmitting = true)}
 							>
 								{m.keeping_change()}
 							</Button>
-							<Button
-								variant="link"
-								size="inline"
-								class={INLINE}
-								{busy}
-								onclick={removeResubmission}
-							>
+							<Button variant="link" size="inline" {busy} onclick={removeResubmission}>
 								{m.keeping_remove()}
 							</Button>
 						</div>
@@ -245,12 +236,7 @@
 					{:else}
 						<div class="flex flex-wrap items-center gap-x-2">
 							<span class="text-muted-foreground">–</span>
-							<Button
-								variant="link"
-								size="inline"
-								class={INLINE}
-								onclick={() => (resubmitting = true)}
-							>
+							<Button variant="link" size="inline" onclick={() => (resubmitting = true)}>
 								{m.document_resubmit()}
 							</Button>
 						</div>
@@ -283,14 +269,13 @@
 						<Button
 							variant="link"
 							size="inline"
-							class={INLINE}
 							aria-label={m.keeping_change_retention()}
 							onclick={startKeeping}
 						>
 							{m.keeping_change()}
 						</Button>
 						{#if manual}
-							<Button variant="link" size="inline" class={INLINE} {busy} onclick={resetRetention}>
+							<Button variant="link" size="inline" {busy} onclick={resetRetention}>
 								{m.retention_reset()}
 							</Button>
 						{/if}

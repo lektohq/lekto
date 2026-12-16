@@ -1574,6 +1574,41 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('keeps the reach of an inline button, and keeps it out of running text', () => {
+		// DESIGN.md, "Buttons": `inline` carries its 24 px, and 44 px on a phone, itself; a page
+		// neither takes it back (`min-h-0`, `min-w-0`, `sm:min-h-0`, `h-*`, `size-*`, also through
+		// a class constant) nor sets it by hand (`min-h-11`). A word in running text (`p`) is a
+		// `text` button.
+		const reach = /(?<![\w-])(?:min-h|min-w|h|size)-(?!auto\b)/;
+		const handled = (tag: string, source: string) => {
+			const named = /\sclass=\{(?:cn\()?(\w+)/.exec(tag)?.[1];
+			const constant = named && new RegExp(`(?:const|@const) ${named} =([^;}]*)`).exec(source)?.[1];
+			const own_class = /\sclass=(?:"[^"]*"|\{[^}]*\})/.exec(tag)?.[0] ?? '';
+			return reach.test(own_class) || reach.test(constant ?? '');
+		};
+		const inText = (source: string, at: number) =>
+			source.slice(0, at).search(/<p[\s>](?![\s\S]*<p[\s>])/) >
+			source.slice(0, at).lastIndexOf('</p>');
+		const inline = (tag: string) => /\ssize="inline"/.test(tag);
+		expect(handled('<Button size="inline" class="sm:min-h-0 text-meta">', '')).toBe(true);
+		expect(handled('<Button size="inline" class={cn(INLINE)}>', "const INLINE = 'min-h-11';")).toBe(
+			true
+		);
+		expect(handled('<Button size="inline" class="block h-auto p-0">', '')).toBe(false);
+		expect(inText('<p>a <Button size="inline">b</Button></p>', 5)).toBe(true);
+		expect(inText('<p>a</p><div><Button size="inline">b</Button></div>', 15)).toBe(false);
+		expect(
+			offenders((source, path) => {
+				if (path.includes('/components/ui/')) return null;
+				for (const match of source.matchAll(/<Button\b/g)) {
+					const tag = tags(source.slice(match.index), 'Button')[0];
+					if (inline(tag) && (handled(tag, source) || inText(source, match.index))) return tag;
+				}
+				return null;
+			})
+		).toEqual([]);
+	});
+
 	it('shows only the icon of an sm button on a phone through its size, never by hand', () => {
 		// DESIGN.md, "Buttons": an `sm` button whose word is for a screen reader on a phone
 		// (`max-sm:sr-only`) is `sm-phone-icon`, which makes it 44 px wide there; an `sm` button

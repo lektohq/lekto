@@ -534,6 +534,7 @@
 				{m.dev_sample_button()}
 			</Button>
 			<Button size="inline" variant="link">{m.dev_sample_button()}</Button>
+			<Button size="text" variant="link">{m.dev_sample_button()}</Button>
 			<IconButton label={m.dev_sample_button()}><Pencil aria-hidden="true" /></IconButton>
 			<IconButton label={m.dev_sample_button()} variant="outline">
 				<Pencil aria-hidden="true" />

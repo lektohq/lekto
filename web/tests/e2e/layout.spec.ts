@@ -89,7 +89,7 @@ const made = {
 	trashed: ''
 };
 
-async function call(method: 'post' | 'patch' | 'delete', path: string, data?: object) {
+async function call(method: 'post' | 'put' | 'patch' | 'delete', path: string, data?: object) {
 	const response = await api[method](`/api/v1${path}`, {
 		headers: { 'X-CSRF-Token': csrf },
 		data
@@ -353,6 +353,10 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 		tag_ids: [made.tag],
 		document_date: '2026-03-12'
 	});
+	// A resubmission and a retention date of hand: the card of the document draws "Remove" and
+	// "Reset" only for these, and measures them with the others.
+	await call('put', `/documents/${made.document}/resubmission`, { day: '2030-06-01', note: '' });
+	await call('put', `/documents/${made.document}/retention`, { until: '2035-01-01' });
 });
 
 test.afterAll(async () => {

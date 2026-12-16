@@ -57,7 +57,7 @@
 					<Button
 						variant="link"
 						size="inline"
-						class="min-w-0 shrink text-left whitespace-normal"
+						class="shrink text-left whitespace-normal"
 						onclick={() => oncreate(candidate.label)}
 					>
 						<Plus aria-hidden="true" />
