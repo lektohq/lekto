@@ -1124,6 +1124,7 @@
 	"retention_source_type": "Type {name}",
 	"retention_source_group": "Type group {name}",
 	"retention_source_tag": "Tag {name}",
+	"retention_source_deleted": "(deleted)",
 	"retention_kind": "Keep",
 	"retention_kind_date": "Date",
 	"retention_for_good_label": "For good",

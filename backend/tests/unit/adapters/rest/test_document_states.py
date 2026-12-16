@@ -1,7 +1,7 @@
 """A document's resubmission, retention date and state hidden over HTTP."""
 
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -11,6 +11,7 @@ from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.documents import RuleReview
 from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.reasons import written
+from lekto.core.domain.retention import Retention, RetentionOrigin
 from tests import builders
 from tests.unit.adapters.rest.support import (
     DOCUMENTS,
@@ -312,6 +313,35 @@ async def test_a_retention_date_by_hand_holds_until_it_is_reset(api: Api) -> Non
     assert refused.status_code == 403
     reset = await api.client.delete(path, headers=owner)
     assert reset.json()["retention"] is None
+
+
+async def test_a_waiting_date_keeps_the_id_of_its_source_deleted_since(api: Api) -> None:
+    """A document not done keeps the date it had from a type, a type group or a tag deleted
+    since: the document and its retention name that source by its ID still."""
+    scene = await build_scene(api)
+    owner, admin = scene.headers["owner"], scene.headers["admin"]
+    url = f"{DOCUMENTS}/{scene.yellow}"
+    for origin, path, body in (
+        (RetentionOrigin.DOCUMENT_TYPE, "/document-types", {"name": "Rechnung"}),
+        (RetentionOrigin.DOCUMENT_TYPE_GROUP, "/tags", {"name": "Akten", "scope": "document_type"}),
+        (RetentionOrigin.TAG, "/tags", {"name": "Steuer"}),
+    ):
+        source = (await post(api, path, body, admin))["id"]
+        deleted = await api.client.delete(f"{PREFIX}{path}/{source}", headers=admin)
+        assert deleted.status_code == 204, deleted.text
+        async with api.container.unit_of_work() as uow:
+            document = await uow.documents.get(DocumentId(UUID(scene.yellow)))
+            kept = Retention(until=date(2036, 12, 31), origin=origin, source_id=UUID(source))
+            document.keep(kept, api.clock.now())
+            await uow.documents.update(document)
+            await uow.commit()
+        state = (await api.client.get(f"{url}/retention", headers=owner)).json()
+        assert state["done"] is False
+        for retention in (
+            state["retention"],
+            (await api.client.get(url, headers=owner)).json()["retention"],
+        ):
+            assert (retention["origin"], retention["source_id"]) == (origin.value, source)
 
 
 async def test_a_hidden_document_is_found_only_when_asked_for(api: Api) -> None:

@@ -5,7 +5,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`.""
 
 import base64
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -32,6 +32,7 @@ from lekto.core.domain.ids import DocumentId, RuleId, SpaceId, new_id, short_id
 from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
+from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.objects import page_key, text_key
@@ -840,6 +841,30 @@ async def test_documents_get_names_the_type_group_a_retention_date_comes_from(ap
         "origin": "document_type_group",
         "source": "Tax records",
     }
+
+
+async def test_documents_get_names_no_source_of_a_waiting_date_deleted_since(
+    api: Api, scene: Scene
+) -> None:
+    """A document not done keeps the date it had from a type, a type group or a tag deleted
+    since: that source has no name, neither its ID."""
+    admin = auth(await api.admin())
+    for origin, path, body in (
+        (RetentionOrigin.DOCUMENT_TYPE, "/document-types", {"name": "Rechnung"}),
+        (RetentionOrigin.DOCUMENT_TYPE_GROUP, "/tags", {"name": "Akten", "scope": "document_type"}),
+        (RetentionOrigin.TAG, "/tags", {"name": "Steuer"}),
+    ):
+        source = (await post(api, path, body, admin))["id"]
+        deleted = await api.client.delete(f"{PREFIX}{path}/{source}", headers=admin)
+        assert deleted.status_code == 204, deleted.text
+        async with api.container.unit_of_work() as uow:
+            document = await uow.documents.get(DocumentId(UUID(scene.yellow)))
+            kept = Retention(until=date(2036, 12, 31), origin=origin, source_id=UUID(source))
+            document.keep(kept, api.clock.now())
+            await uow.documents.update(document)
+            await uow.commit()
+        got = data(await call(api, scene.headers["owner"], "documents_get", id=scene.yellow))
+        assert got["retention"] == {"until": "2036-12-31", "origin": origin.value}
 
 
 async def test_resubmit_later_moves_a_due_resubmission_and_names_the_rules_that_wait(

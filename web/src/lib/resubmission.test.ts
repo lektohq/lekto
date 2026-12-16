@@ -124,6 +124,20 @@ describe('who set it and where it comes from', () => {
 		expect(sourceName('tag', 'tax', groups)).toBe(m.retention_source_tag({ name: 'Steuer' }));
 	});
 
+	it('names a type, type group or tag deleted since as such, an unknown one while nothing loaded', () => {
+		const deleted = m.retention_source_deleted();
+		expect(retentionOrigin({ ...retention, source_id: 'gone' }, lookup)).toBe(
+			m.retention_from({ source: m.retention_source_type({ name: deleted }) })
+		);
+		expect(sourceName('document_type_group', 'gone', lookup)).toBe(
+			m.retention_source_group({ name: deleted })
+		);
+		expect(sourceName('tag', 'gone', lookup)).toBe(m.retention_source_tag({ name: deleted }));
+		expect(sourceName('document_type', 'invoice', null)).toBe(
+			m.retention_source_type({ name: m.rule_unknown() })
+		);
+	});
+
 	it('names one who set a date by hand and is gone as such', () => {
 		const gone: Retention = {
 			...retention,

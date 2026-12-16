@@ -109,21 +109,25 @@ export function resubmissionBy(resubmission: Resubmission, lookup: Lookup | null
 	return m.resubmission_by({ name: userName(lookup?.users ?? [], resubmission.set_by), date });
 }
 
-/** A period's source by its kind and name: "Typ Rechnung", "Tag Steuer". */
+/** A period's source by its kind and name: "Typ Rechnung", "Tag Steuer"; one the master data
+ * no longer holds is deleted (a document not done keeps the date it had from it): "Typ
+ * (gelöscht)". Unknown while the master data has not loaded. */
 export function sourceName(
 	origin: RetentionOrigin,
 	id: string | null,
 	lookup: Lookup | null
 ): string {
-	const named = (list: readonly { id: string; name: string }[]) =>
-		list.find((entry) => entry.id === id)?.name ?? m.rule_unknown();
+	const named = (list: readonly { id: string; name: string }[] | undefined) =>
+		list === undefined
+			? m.rule_unknown()
+			: (list.find((entry) => entry.id === id)?.name ?? m.retention_source_deleted());
 	switch (origin) {
 		case 'document_type':
-			return m.retention_source_type({ name: named(lookup?.documentTypes ?? []) });
+			return m.retention_source_type({ name: named(lookup?.documentTypes) });
 		case 'document_type_group':
-			return m.retention_source_group({ name: named(lookup?.tags ?? []) });
+			return m.retention_source_group({ name: named(lookup?.tags) });
 		case 'tag':
-			return m.retention_source_tag({ name: named(lookup?.tags ?? []) });
+			return m.retention_source_tag({ name: named(lookup?.tags) });
 		case 'manual':
 			return m.retention_manual();
 	}

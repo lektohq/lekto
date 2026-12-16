@@ -13083,7 +13083,7 @@ export interface components {
 			origin: components['schemas']['RetentionOrigin'];
 			/**
 			 * Source Id
-			 * @description The type or tag; null for `manual`.
+			 * @description The type, type group or tag; null for `manual`. A document not done keeps the date it had, also from one deleted since: then the ID stays and names none that exists.
 			 */
 			source_id: string | null;
 			/**

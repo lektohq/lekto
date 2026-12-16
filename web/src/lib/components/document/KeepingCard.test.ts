@@ -351,4 +351,16 @@ describe('KeepingCard', () => {
 		expect(await screen.findByText(m.retention_pending())).toBeTruthy();
 		expect(screen.getByText(m.retention_pending_hint())).toBeTruthy();
 	});
+
+	it('says that the type a waiting date comes from is deleted', async () => {
+		// The type it had then is deleted since; the date stays until the document is done.
+		const kept = { ...retention.retention, source_id: 'deleted-type' };
+		serve({
+			'GET /api/v1/documents/doc-1/retention': () => ({ retention: kept, done: false, sources: [] })
+		});
+		render(KeepingCard, { document, lookup, editable: false, onchanged: vi.fn() });
+		const name = m.retention_source_type({ name: m.retention_source_deleted() });
+		expect(await screen.findByText(m.retention_from({ source: name }))).toBeTruthy();
+		expect(screen.getByText(m.retention_pending_hint())).toBeTruthy();
+	});
 });

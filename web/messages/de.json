@@ -1124,6 +1124,7 @@
 	"retention_source_type": "Typ {name}",
 	"retention_source_group": "Typgruppe {name}",
 	"retention_source_tag": "Tag {name}",
+	"retention_source_deleted": "(gelöscht)",
 	"retention_kind": "Aufbewahren",
 	"retention_kind_date": "Datum",
 	"retention_for_good_label": "Unbefristet",

@@ -53,7 +53,12 @@ class RetentionOut(BaseModel):
             "group or a document tag whose period it comes from (`source_id`)."
         )
     )
-    source_id: UUID | None = Field(description="The type or tag; null for `manual`.")
+    source_id: UUID | None = Field(
+        description=(
+            "The type, type group or tag; null for `manual`. A document not done keeps the date "
+            "it had, also from one deleted since: then the ID stays and names none that exists."
+        )
+    )
     set_by: UUID | None = Field(
         description="For `manual`: the person (kept when their account is deleted)."
     )
