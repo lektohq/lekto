@@ -339,6 +339,9 @@ async def test_learn_alias(world: World) -> None:
         assert await learn("Muster SE") is None  # the same, compared
         assert await learn("Max Mustermann") is None  # unrelated
         assert await learn("GmbH") is None  # nothing to compare
+        # A contact's line of the prompt is its name: the contact's own, and another's.
+        assert await learn("Nord Versicherungsgruppe (also written as: Nord KV)") is None
+        assert await learn("Muster (also written as: Nord Kranken)") is None
         assert await learn("Nord\nKranken") == "Nord Kranken"  # moves, on one line
         await uow.commit()
     async with world.uow() as uow:

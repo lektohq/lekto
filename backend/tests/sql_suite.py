@@ -48,7 +48,7 @@ from lekto.core.domain.identity import (
     Session,
     TokenScope,
 )
-from lekto.core.domain.ids import DocumentTypeId, RuleId, UserId, WebhookId, new_id
+from lekto.core.domain.ids import ContactId, DocumentTypeId, RuleId, UserId, WebhookId, new_id
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.mail import MailAction, MailStep
@@ -5649,6 +5649,114 @@ class MigrationSuite:
         await downgrade(empty_database, "0104")
         async with empty_database.reading() as connection:
             assert new & await connection.run_sync(_strings) == set()
+
+    async def test_no_alias_is_its_contact_s_line_of_the_prompt_from_revision_0106(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0106: an alias that begins with the name of its own contact, on one line as
+        the prompt writes it, and ` (also written as: ` goes, nested or not; the beginning is
+        compared exactly (`%` and `_` match only themselves, case counts). A contact that lost
+        one gets a new version, the aliases it keeps keep their positions. An alias with the
+        marker after another contact's name stays, as do contacts and types named so. The
+        downgrade changes nothing, and upgrading again neither."""
+        await migrate(empty_database, "0105")
+        keys = ("nord", "stadtwerke", "energie", "spaced", "named", "type")
+        ids = {name: new_id() for name in keys}
+        nord, energie = "Nord Versicherungsgruppe", "Muster_Energie 100%"
+        line = f"{nord} (also written as: Nord Krankenversicherung AG)"
+        names = {
+            "nord": (nord, 4),
+            "stadtwerke": ("Stadtwerke Musterstadt GmbH", 3),
+            "energie": (energie, 1),
+            "spaced": ("Muster  Versicherung\tSüd", 2),
+            "named": (f"{nord} (also written as: Nord KV)", 1),
+        }
+        # Per contact its aliases in their order, and whether each stays.
+        aliases = {
+            "nord": [
+                ("Nord Krankenversicherung AG", True),
+                (line, False),
+                (f"{nord} (also written as: Nord Krankenversicherung AG; {line})", False),
+                ("Nord KV", True),
+                # The name without the marker, and the line after another name.
+                (f"{nord} (Nord KV)", True),
+                (f"Muster Sparkasse (also written as: {line})", True),
+            ],
+            "stadtwerke": [
+                ("Stadtwerke Musterstadt", True),
+                ("Stadtwerke Musterstadt GmbH Netz", True),
+                (f"{nord} (also written as: Stadtwerke Musterstadt)", True),
+            ],
+            "energie": [
+                ("Muster-Energie 100% (also written as: Muster Energie)", True),
+                ("Muster_Energie 1000% (also written as: Muster Energie)", True),
+                ("muster_energie 100% (also written as: ME)", True),
+                (f"{energie} (also written as: Muster Energie)", False),
+            ],
+            # The name as the prompt writes it, on one line.
+            "spaced": [
+                ("Muster Versicherung Süd (also written as: MVS)", False),
+                ("MVS", True),
+            ],
+        }
+        await _insert(
+            empty_database,
+            [
+                *(
+                    (
+                        t.contacts,
+                        {"id": ids[key], "name": name, "name_key": name.casefold()}
+                        | {"version": version},
+                    )
+                    for key, (name, version) in names.items()
+                ),
+                *(
+                    (
+                        t.contact_aliases,
+                        {"contact_id": ids[key], "name": alias, "name_key": alias.casefold()}
+                        | {"position": position},
+                    )
+                    for key, listed in aliases.items()
+                    for position, (alias, _) in enumerate(listed)
+                ),
+                (
+                    t.document_types,
+                    {"id": ids["type"], "name": "Rechnung (also written as: Invoice)"}
+                    | {"name_key": "rechnung (also written as: invoice)"},
+                ),
+            ],
+        )
+        kept = sorted(
+            (ids[key], alias, position)
+            for key, listed in aliases.items()
+            for position, (alias, stays) in enumerate(listed)
+            if stays
+        )
+        versions = {"nord": 5, "stadtwerke": 3, "energie": 2, "spaced": 3, "named": 1}
+
+        async def stored() -> tuple[list[tuple[Any, ...]], dict[str, int], list[str]]:
+            rows = t.contact_aliases
+            async with empty_database.reading() as connection:
+                left = await _read_all(
+                    connection, select(rows.c.contact_id, rows.c.name, rows.c.position)
+                )
+                contacts = dict(
+                    await _read_all(connection, select(t.contacts.c.id, t.contacts.c.version))
+                )
+                types = await _read_all(connection, select(t.document_types.c.name))
+            by_key = {key: contacts[ids[key]] for key in names}
+            return sorted(left), by_key, [name for (name,) in types]
+
+        await migrate(empty_database, "0106")
+        assert await stored() == (kept, versions, ["Rechnung (also written as: Invoice)"])
+        await downgrade(empty_database, "0105")
+        assert await stored() == (kept, versions, ["Rechnung (also written as: Invoice)"])
+        await migrate(empty_database)
+        assert await stored() == (kept, versions, ["Rechnung (also written as: Invoice)"])
+        async with SqlUnitOfWorkFactory(empty_database)() as uow:
+            contact = await uow.contacts.get(ContactId(ids["nord"]))
+        assert contact.version == 5
+        assert contact.aliases == [alias for alias, stays in aliases["nord"] if stays]
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database

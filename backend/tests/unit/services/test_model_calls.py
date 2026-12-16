@@ -24,6 +24,7 @@ from lekto.core.domain.fields import Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, TaskId
 from lekto.core.domain.json_value import JsonObject, JsonValue
+from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import (
     Lane,
     Node,
@@ -52,7 +53,7 @@ from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.tasks.files import file_link
 from lekto.core.services.tasks.settling import Delegation
 from tests import builders
-from tests.builders import OK
+from tests.builders import NOW, OK
 from tests.unit.services.classification_support import (
     FIELDS,
     IBAN,
@@ -230,7 +231,7 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
         in (schema["properties"]["fields"]["items"]["properties"]["evidence"]["description"])
     )
     # The rules of the prompt, word for word, with the instance's language for a new name (the
-    # setting's default, `de`): the prompt's form (`propose-7`) is not the contract.
+    # setting's default, `de`): the prompt's form (`propose-8`) is not the contract.
     named = ("sender", "recipient", "document_type", "topic", "tags", "title", "language", "fields")
     for name in named:
         assert schema["properties"][name]["description"] == propose_rules("German")[name], name
@@ -275,6 +276,31 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
     kept_document = json.loads(call.user)["document"]
     assert kept_document["page_images"] == 2 and "structure" not in kept_document
     assert json.loads(call.answer) == answer
+
+
+async def test_a_webhook_that_answers_a_contact_with_its_other_names_means_the_contact(
+    world: World,
+) -> None:
+    letter = INVOICE.replace("Stadtwerke Musterstadt GmbH", "Nord Krankenversicherung AG")
+    f = await calls(world, ModelCallKind.PROPOSE, text=letter)
+    async with world.uow() as uow:
+        await uow.contacts.add(
+            Contact.create(
+                name="Nord Versicherungsgruppe", now=NOW, aliases=["Nord Krankenversicherung AG"]
+            )
+        )
+        await uow.commit()
+    document = await f.arrive()
+    (request,) = f.sent()
+    (listed,) = (item for item in body(request)["contacts"] if item["aliases"])
+    line = listed["name"] + " (also written as: " + "; ".join(listed["aliases"]) + ")"
+
+    answer = proposal(sender={"value": line, "evidence": None})
+    assert await f.answer(request, ok(answer)) is None
+
+    output: Any = (await f.node(document, Node.SIGNAL_LLM)).output
+    assert output["answer"] == answer
+    assert output["proposal"]["sender"]["value"] == "Nord Versicherungsgruppe"
 
 
 async def test_a_webhook_reads_the_facts_as_the_model_does(world: World) -> None:

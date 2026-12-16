@@ -133,6 +133,7 @@ from lekto.core.services._spaces import SpaceCandidates, space_candidates
 from lekto.core.services.classification.answers import (
     AnswerError,
     Proposal,
+    ProposeAnswer,
     StoredProposal,
     extract_schema,
     facts_schema,
@@ -173,6 +174,7 @@ from lekto.core.services.classification.prompts import (
     document_message,
     extract_task,
     facts_task,
+    listed_name,
     propose_task,
     retry_note,
     system_prompt,
@@ -559,12 +561,11 @@ class LlmSignal(_ModelStep):
             if not isinstance(called, Answered):
                 return called
             proposed = called.read
+            named = _named(proposed.answer, await self._offer(document, text))
             output: JsonObject = {
                 "attempts": 1,
                 "answer": proposed.answer.raw,
-                PROPOSAL: StoredProposal.of(
-                    proposed.answer, proposed.fields, proposed.spaces
-                ).to_json(),
+                PROPOSAL: StoredProposal.of(named, proposed.fields, proposed.spaces).to_json(),
             }
             if proposed.facts is not None:  # a consumer may leave the facts out
                 output[MODEL_FACTS] = [read_fact_to_json(fact) for fact in proposed.facts]
@@ -634,7 +635,11 @@ class LlmSignal(_ModelStep):
                 model_version=_model_version(answers[-1]),
                 input=input | {FACTS_INPUT: FACTS_PROMPT},
                 output=output
-                | {PROPOSAL: StoredProposal.of(answer, key_ids(offer.keys), chosen).to_json()},
+                | {
+                    PROPOSAL: StoredProposal.of(
+                        _named(answer, offer), key_ids(offer.keys), chosen
+                    ).to_json()
+                },
             )
         )
         made = ModelFactsResult(result, await TextFacts.read(text), facts.read, facts.told)
@@ -767,6 +772,18 @@ class _Facts:
     read: list[ReadFact] | None = None
     told: list[ReadHolder] | None = None
     outage: bool = False
+
+
+def _named(answer: ProposeAnswer, offer: _Offer) -> ProposeAnswer:
+    """The answer with its sender and its document type by their listed names, where it copied
+    more of a line of the lists than the name (`listed_name`); `raw` stays what was answered."""
+    sender = answer.sender
+    if isinstance(sender.value, str):
+        sender = replace(sender, value=listed_name(sender.value, offer.listed_contacts))
+    kind = answer.document_type
+    if kind is not None:
+        kind = listed_name(kind, (listed for listed, _ in offer.typed))
+    return replace(answer, sender=sender, document_type=kind)
 
 
 def _holder_numbers(found: Iterable[Key]) -> list[Key]:
