@@ -359,6 +359,13 @@ def test_an_answer_that_copies_a_listed_line_is_the_name(answer: str, name: str)
     assert listed_name(answer, []) == answer
 
 
+def test_the_sender_rule_asks_for_the_name_alone() -> None:
+    assert (
+        "give only that contact's name, exactly as listed and without the names it is also "
+        "written as or its topics;" in propose_rules("German")["sender"]
+    )
+
+
 def test_propose_message_lists_contacts_types_with_fields_and_tags() -> None:
     amount, paid, kind, number = definitions()
     message = propose_task(

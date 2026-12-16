@@ -27,7 +27,7 @@ from lekto.core.domain.text import Shortened
 from lekto.core.domain.validation import one_line
 
 EXTRACT_PROMPT = "extract-6"
-PROPOSE_PROMPT = "propose-7"
+PROPOSE_PROMPT = "propose-8"
 FACTS_PROMPT = "facts-4"
 IMAGES_PROMPT = "images-1"
 """The version of the rule on page images (`IMAGES_RULE`), apart from the prompts it goes
@@ -69,8 +69,9 @@ _PROPOSE_RULES: dict[str, str] = {
     "sender": """\
 the party the document comes from: its sender, issuer or counterparty (a company, \
 an authority or a person), such as the employer on a pay slip or the bank on a statement. \
-If it is one of the listed contacts (by its name or a name it is also written as), give that \
-contact's name exactly as listed; otherwise give the name as written in the document.""",
+If it is one of the listed contacts (by its name or a name it is also written as), give only \
+that contact's name, exactly as listed and without the names it is also written as or its \
+topics; otherwise give the name as written in the document.""",
     "recipient": """\
 the party the document is addressed to, as written; null if none is named. The \
 recipient is never the sender.""",

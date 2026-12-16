@@ -231,7 +231,7 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
         in (schema["properties"]["fields"]["items"]["properties"]["evidence"]["description"])
     )
     # The rules of the prompt, word for word, with the instance's language for a new name (the
-    # setting's default, `de`): the prompt's form (`propose-7`) is not the contract.
+    # setting's default, `de`): the prompt's form (`propose-8`) is not the contract.
     named = ("sender", "recipient", "document_type", "topic", "tags", "title", "language", "fields")
     for name in named:
         assert schema["properties"][name]["description"] == propose_rules("German")[name], name
