@@ -4,8 +4,8 @@
 extends: default
 
 # Whatever git ignores stays out (installed packages, builds, `.knowledge`, a local
-# migration-plan.yaml).
-ignore-from-file: [.gitignore, web/.gitignore]
+# migration-plan.yaml), and what `.yamllintignore` names.
+ignore-from-file: [.gitignore, web/.gitignore, .yamllintignore]
 
 rules:
   # Compose files and workflows start without `---`.
