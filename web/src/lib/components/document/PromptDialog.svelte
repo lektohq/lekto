@@ -16,7 +16,7 @@
 	import { formatList, formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
-	import { splitInput } from '#lib/usage.ts';
+	import { callTokens, splitInput } from '#lib/usage.ts';
 
 	type Part = 'system' | 'document' | 'task' | 'retry' | 'user' | 'answer';
 	// In the order they were sent; the answer last. On a phone the icons only (up to five parts).
@@ -102,12 +102,10 @@
 				})
 			: null
 	);
-	const counted = (value: unknown) => (typeof value === 'number' ? value : null);
 	const size = $derived.by(() => {
 		if (!call) return '';
 		const characters = formatNumber(body.length);
-		const input = counted(call.usage.prompt_tokens);
-		const output = counted(call.usage.completion_tokens);
+		const { input, output } = callTokens(call.usage);
 		if (part === 'answer') {
 			return output === null
 				? m.prompt_characters({ characters })

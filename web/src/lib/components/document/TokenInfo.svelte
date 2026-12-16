@@ -49,7 +49,9 @@
 		[
 			[m.tokens_input(), count(usage.input)],
 			usage.cached === null ? null : [m.tokens_cached(), count(usage.cached)],
+			usage.written === null ? null : [m.tokens_written(), count(usage.written)],
 			[m.tokens_output(), count(usage.output)],
+			usage.thinking === null ? null : [m.tokens_thinking(), count(usage.thinking)],
 			[m.tokens_total(), count(usage.total)],
 			usage.load === null ? null : [m.tokens_load(), seconds(usage.load)],
 			usage.promptEval === null

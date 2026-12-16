@@ -1,14 +1,19 @@
 /**
  * What a language model reported about a call (`output.tokens` of a log entry: per attempt
- * the token counts and the endpoint's whole usage report). Ollama, also through OpenWebUI,
- * reports durations in nanoseconds; other endpoints only the counts.
+ * the token counts and the endpoint's whole usage report, in OpenAI's form or Anthropic's).
+ * Ollama, also through OpenWebUI, reports durations in nanoseconds; other endpoints only the
+ * counts.
  */
 
 export interface Usage {
 	input: number | null;
 	/** Of the input, the tokens the endpoint took from its cache, where it said. */
 	cached: number | null;
+	/** Of the input, the tokens the endpoint wrote to its cache, where it said. */
+	written: number | null;
 	output: number | null;
+	/** Of the output, the tokens the model thought in, where the endpoint said. */
+	thinking: number | null;
 	total: number | null;
 	/** Seconds, summed over the attempts; null if the endpoint did not say. */
 	load: number | null;
@@ -25,8 +30,12 @@ export interface Usage {
 
 const KNOWN = new Set([
 	'prompt_tokens',
-	// Shown as `cached` (the log reads them from either report).
+	// Anthropic's: shown as input (with those of the cache), output, `cached` and `written`.
+	'input_tokens',
+	'output_tokens',
+	// Shown as `cached` and `written` (the log reads them from either report).
 	'cache_read_input_tokens',
+	'cache_creation_input_tokens',
 	'completion_tokens',
 	'total_tokens',
 	'prompt_eval_count',
@@ -44,6 +53,8 @@ type Attempt = {
 	prompt?: unknown;
 	completion?: unknown;
 	cached?: unknown;
+	written?: unknown;
+	thinking?: unknown;
 	usage?: unknown;
 	request?: unknown;
 };
@@ -73,6 +84,14 @@ export function usageOf(output: Record<string, unknown>): Usage | null {
 		);
 	const input = sum(attempts.map((attempt) => number(attempt.prompt)));
 	const cached = sum(attempts.map((attempt) => number(attempt.cached)));
+	// An entry logged before Lekto counted them has the written tokens in its report alone.
+	const written = sum(
+		attempts.map(
+			(attempt, index) =>
+				number(attempt.written) ?? number(reports[index].cache_creation_input_tokens)
+		)
+	);
+	const thinking = sum(attempts.map((attempt) => number(attempt.thinking)));
 	const output_ = sum(attempts.map((attempt) => number(attempt.completion)));
 	const reported = sum(reports.map((report) => number(report.total_tokens)));
 	// Other figures, one per name: numbers summed over the attempts, texts the last one.
@@ -91,7 +110,9 @@ export function usageOf(output: Record<string, unknown>): Usage | null {
 	const usage: Usage = {
 		input,
 		cached,
+		written,
 		output: output_,
+		thinking,
 		total: reported ?? (input !== null || output_ !== null ? (input ?? 0) + (output_ ?? 0) : null),
 		load: seconds('load_duration'),
 		promptEval: seconds('prompt_eval_duration'),
@@ -105,6 +126,28 @@ export function usageOf(output: Record<string, unknown>): Usage | null {
 		(value) => value === null
 	);
 	return empty && extra.length === 0 ? null : usage;
+}
+
+/**
+ * The input and output tokens of one call from its usage report: OpenAI's `prompt_tokens` and
+ * `completion_tokens`, or Anthropic's, whose input is the sum of the tokens neither read from
+ * the cache nor written to it and of those read and written (as the log counts them).
+ */
+export function callTokens(report: Record<string, unknown>): {
+	input: number | null;
+	output: number | null;
+} {
+	const rest = number(report.input_tokens);
+	const anthropic = number(report.prompt_tokens) === null && rest !== null;
+	const input = anthropic
+		? rest +
+			(number(report.cache_creation_input_tokens) ?? 0) +
+			(number(report.cache_read_input_tokens) ?? 0)
+		: number(report.prompt_tokens);
+	return {
+		input,
+		output: number(report.completion_tokens) ?? number(report.output_tokens)
+	};
 }
 
 /** Tokens per second, or null if either is unknown or the time is zero. */
