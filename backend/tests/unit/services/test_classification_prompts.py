@@ -359,6 +359,24 @@ def test_an_answer_that_copies_a_listed_line_is_the_name(answer: str, name: str)
     assert listed_name(answer, []) == answer
 
 
+# A type with a description, and one whose name begins as that type's line does.
+DESCRIBED = [Listed("Brief", description="Post aller Art"), Listed("Brief: Behörde")]
+
+
+@pytest.mark.parametrize("items", [DESCRIBED, DESCRIBED[::-1]])
+def test_a_listed_name_stays_and_the_longest_name_counts(items: list[Listed]) -> None:
+    assert listed_name("Brief: Behörde", items) == "Brief: Behörde"
+    assert listed_name("Brief: Behörde — fields: a2", items) == "Brief: Behörde"
+    assert listed_name("Brief: Post aller Art — fields: a1", items) == "Brief"
+
+
+def test_a_copied_line_is_found_by_the_name_as_the_prompt_writes_it() -> None:
+    items = [Listed("Muster  Versicherung", aliases=("MV",))]
+    assert listed_name("Muster Versicherung (also written as: MV)", items) == (
+        "Muster Versicherung"
+    )
+
+
 def test_the_sender_rule_asks_for_the_name_alone() -> None:
     assert (
         "give only that contact's name, exactly as listed and without the names it is also "
