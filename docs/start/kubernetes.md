@@ -146,16 +146,35 @@ ai:
 
 Install two releases from the same chart: one with `role: api`, which migrates the database and
 serves the web UI, and one with `role: worker`, three pods by default (`worker.replicaCount`). Run
-one API only. Both releases need the same Postgres, the same Secret with the secret key and the
-same files:
+one API only. Both need Postgres; the chart refuses separate releases on SQLite. The worker
+release takes the API release's database, Secret, Meilisearch and files, here of a release
+`lekto`:
 
-- on the file system, one claim in both (`persistence.existingClaim`), `ReadWriteMany` for pods on
-  different nodes;
-- in S3, each worker can have a `/data` of its own that is gone with the pod
-  (`worker.ephemeralData: true`).
+```yaml
+role: worker
+publicURL: https://lekto.example.org
+auth:
+  existingSecret: lekto
+database:
+  type: postgres
+  host: postgres.database.svc
+  name: lekto
+  user: lekto
+  passwordSecretRef:
+    name: lekto-database
+    key: password
+meilisearch:
+  enabled: false
+  url: http://lekto-meili:7700
+persistence:
+  existingClaim: lekto
+```
 
-The worker release uses the API release's Meilisearch: `meilisearch.enabled: false` and
-`meilisearch.url`. Roles and what they run: [Choose a setup](setups.md#roles).
+The files on the file system need one claim for both releases: `persistence.accessMode:
+ReadWriteMany` in the API release for pods on different nodes. With the files in S3
+(`objectStorage.type: s3`) a worker needs no claim: `worker.ephemeralData: true` gives each pod a
+`/data` of its own that is gone with it. Roles and what they run:
+[Choose a setup](setups.md#roles).
 
 ## Updating
 

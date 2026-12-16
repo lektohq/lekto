@@ -16,6 +16,18 @@
 {{- if and (not $hasAPI) (or .Values.ingress.enabled .Values.gateway.enabled) -}}
 {{- fail "A worker-only release has no HTTP endpoint; disable ingress and gateway" -}}
 {{- end -}}
+{{- if and (ne .Values.role "all") (ne (toString .Values.database.type) "postgres") -}}
+{{- fail "Separate api and worker releases share one database: set database.type to postgres" -}}
+{{- end -}}
+{{- if and (not $hasAPI) .Values.meilisearch.enabled -}}
+{{- fail "A worker release uses the API release's Meilisearch: set meilisearch.enabled to false and meilisearch.url" -}}
+{{- end -}}
+{{- if and $ephemeralData (ne (toString .Values.objectStorage.type) "s3") -}}
+{{- fail "worker.ephemeralData keeps no files: set objectStorage.type to s3" -}}
+{{- end -}}
+{{- if and (not $hasAPI) (not $ephemeralData) (ne (toString .Values.objectStorage.type) "s3") (not .Values.persistence.existingClaim) -}}
+{{- fail "A worker release shares the API release's files: set persistence.existingClaim to its claim, or use S3" -}}
+{{- end -}}
 {{- if and $hasAPI (or (lt (int .Values.api.port) 1) (gt (int .Values.api.port) 65535)) -}}
 {{- fail "Set api.port to a fixed TCP port between 1 and 65535" -}}
 {{- end -}}
