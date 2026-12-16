@@ -171,16 +171,18 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "lekto.modelEnv" -}}
 {{- $common := dict "baseURL" "BASE_URL" "model" "MODEL" "timeout" "TIMEOUT" "apiKeyFile" "API_KEY_FILE" -}}
 {{- $defaults := dict
-    "LLM" (dict "timeout" 300 "temperature" 0 "responseFormat" "json_schema" "maxText" 12000 "maxTags" 200 "pageImages" 0)
+    "LLM" (dict "type" "openai-compatible" "timeout" 300 "temperature" 0 "responseFormat" "json_schema" "maxText" 12000 "maxTags" 200 "pageImages" 0)
     "EMBEDDING" (dict "timeout" 60)
-    "VISION" (dict "timeout" 1800 "read" "request") -}}
+    "VISION" (dict "type" "openai-compatible" "timeout" 1800 "read" "request") -}}
 {{- $models := dict
     "LLM" (dict "path" "ai.llm" "config" .ai.llm "fields" (dict
-      "temperature" "TEMPERATURE" "seed" "SEED" "responseFormat" "RESPONSE_FORMAT"
+      "type" "TYPE" "temperature" "TEMPERATURE" "seed" "SEED" "responseFormat" "RESPONSE_FORMAT"
+      "anthropicEffort" "ANTHROPIC_EFFORT"
       "maxText" "MAX_TEXT" "maxTags" "MAX_TAGS" "pageImages" "PAGE_IMAGES"))
     "EMBEDDING" (dict "path" "ai.embeddings" "config" .ai.embeddings "fields" (dict
       "dimensions" "DIMENSIONS" "queryPrefix" "QUERY_PREFIX" "documentPrefix" "DOCUMENT_PREFIX"))
-    "VISION" (dict "path" "ai.vision" "config" .ai.vision "fields" (dict "read" "READ")) -}}
+    "VISION" (dict "path" "ai.vision" "config" .ai.vision "fields" (dict
+      "type" "TYPE" "read" "READ" "anthropicEffort" "ANTHROPIC_EFFORT")) -}}
 {{- $env := .env -}}
 {{- range $prefix, $model := $models -}}
   {{- if not (kindIs "bool" $model.config.enable) -}}
