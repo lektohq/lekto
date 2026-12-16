@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
-	import { setContext } from 'svelte';
+	import { setContext, untrack } from 'svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import X from '@lucide/svelte/icons/x';
 	import { toast } from 'svelte-sonner';
@@ -71,11 +71,14 @@
 	// The Beam only shows (web/DESIGN.md, "Beam"): for the text of a document's pages it points
 	// a screen reader to the document view. The pages of a stack being cut have no such view.
 	setContext<TextHint>(TEXT_HINT, () => (part ? null : m.pages_text_hint_beam()));
+	// The document read last; the sheet shows it while it is the one asked for (`asked`).
 	let document = $state<Document | null>(null);
-	let names = $state<{ contact: string | null; type: string | null }>({
-		contact: null,
-		type: null
-	});
+	// The id of the document asked for: the one stepped to (one held from before shows at once);
+	// none from the opening until the first one is read; kept while the sheet closes.
+	let asked = $state<string | null>(null);
+	let wasOpen = false;
+	// The names of its contact and type, for the document they belong to.
+	let names = $state<{ id: string; contact: string | null; type: string | null } | null>(null);
 	let problem = $state<string | null>(null);
 	let sheet = $state<HTMLElement | null>(null);
 	// What had the focus when it opened, for when it closes.
@@ -109,15 +112,14 @@
 
 	async function load(wanted: string) {
 		const current = begin();
-		document = null;
 		problem = null;
-		names = { contact: null, type: null };
 		try {
 			const found = await unwrap(
 				api.GET('/api/v1/documents/{id}', { params: { path: { id: wanted } } })
 			);
 			if (!current()) return;
 			document = found;
+			asked = found.id;
 			void loadNames(found, current);
 		} catch (error) {
 			if (!current()) return;
@@ -146,13 +148,22 @@
 		]);
 		if (!current()) return;
 		names = {
+			id: shown.id,
 			contact: contact.status === 'fulfilled' ? (contact.value?.name ?? null) : null,
 			type: type.status === 'fulfilled' ? (type.value?.name ?? null) : null
 		};
 	}
 
 	$effect(() => {
-		if (id) void load(id);
+		const wanted = id;
+		untrack(() => {
+			if (wanted !== null) {
+				if (!wasOpen) names = null;
+				asked = wasOpen ? wanted : null;
+			}
+			wasOpen = wanted !== null;
+		});
+		if (wanted) void load(wanted);
 	});
 
 	/** The places of the Beam's source; without them it shows the pages unmarked. */
@@ -334,7 +345,7 @@
 		const first = marks.find((mark) => mark.pinned) ?? marks[0];
 		const target =
 			occurrence?.locations[0] ?? (first ? { page: first.page, boxes: first.boxes } : undefined);
-		if (!target || !images || !document) return;
+		if (!target || !images || document?.id !== asked) return;
 		const shown = images;
 		const timer = setTimeout(() => shown.reveal(target), 120);
 		return () => clearTimeout(timer);
@@ -355,10 +366,10 @@
 	});
 
 	const meta = $derived(
-		document
+		document?.id === asked
 			? [
-					names.contact,
-					names.type,
+					names?.id === document.id ? names.contact : null,
+					names?.id === document.id ? names.type : null,
 					document.document_date ? formatDate(document.document_date) : null
 				]
 					.filter(Boolean)
@@ -419,7 +430,7 @@
 			<div class="min-w-0 flex-1">
 				<Eyebrow>{m.beam_name()}</Eyebrow>
 				<Sheet.Title class="truncate text-base font-semibold">
-					{part ? part.title : (document?.title ?? '…')}
+					{part ? part.title : document?.id === asked ? document.title : '…'}
 				</Sheet.Title>
 				<Sheet.Description class="truncate text-sm text-muted-foreground">
 					{part ? part.meta : meta}
@@ -472,7 +483,7 @@
 				{/key}
 			{:else if problem}
 				<LoadProblem {problem} onretry={() => id && load(id)} />
-			{:else if !document}
+			{:else if document?.id !== asked}
 				<Loading class="py-16 text-center" />
 			{:else}
 				{#if own?.search?.matched === 0}
@@ -491,7 +502,12 @@
 			<div
 				class="flex shrink-0 justify-end border-t px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5"
 			>
-				<Button variant="outline" class="max-sm:w-full" disabled={!document} onclick={open}>
+				<Button
+					variant="outline"
+					class="max-sm:w-full"
+					disabled={document?.id !== asked}
+					onclick={open}
+				>
 					{m.beam_open_document()}
 					<ArrowRight aria-hidden="true" />
 				</Button>
