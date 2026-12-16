@@ -47,7 +47,7 @@ template field's, see [Template fields](#template-fields)), no attributes of obj
 | `uploaded_by` | who uploaded it, by display name (else user name; no rights come with it; until 0.5 `owner`) | `John Doe` |
 | `channel` | how the document came: `web` (uploaded in the web UI), `api` (with an API token), `migration` (taken over from another system with its metadata) | `web` |
 | `pages` | the number of pages | `2` |
-| `resubmission`, `resubmission_note` | the day of the document's resubmission and its note, for its editors only: missing without one, in a webhook whose owner does not edit the document and in the preview of who only reads it; a [template field](#template-fields) cannot use them | `2027-01-15` |
+| `resubmission`, `resubmission_note` | the day of the document's resubmission and its note, for its editors only: missing without one, in a webhook whose owner does not edit the document and in the preview of who only reads it; a [template field](#template-fields) cannot use them. A rule reads them as an editor does: if it writes them into a title, a field or a note, everyone who reads the document sees them there, as its author chose | `2027-01-15` |
 | `retain_until` | the day the document is kept until; missing without one and when it is kept for good | `2036-12-31` |
 | `hidden` | `true` while the document is hidden; missing otherwise | `true` |
 | `field.<key>` | the value of a field, see below | |
