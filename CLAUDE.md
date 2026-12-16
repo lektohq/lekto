@@ -71,6 +71,6 @@ A failing test names what to do (`web/openapi.json` out of date, `API_VERSION`, 
 | `migration/` | the migration client from Paperless-ngx, a uv project of its own |
 | `docs/`, `docs-site/`, `zensical.toml` | the documentation and its site docs.lekto.dev |
 | `deploy/`, `Dockerfile` | the image ([deploy/README.md](deploy/README.md)) |
-| `docker/` | Compose examples with the published images |
+| `docker/` | Compose examples and the Helm chart with the published images |
 | `examples/` | example documents and evaluations, each with its README |
 | `.devcontainer/` | the devcontainer and the development instance; pylekto and lekto-homeassistant beside it in `/workspaces/` |
