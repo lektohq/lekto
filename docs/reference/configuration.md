@@ -312,7 +312,7 @@ without them documents wait yellow for a person.
 | `LEKTO_LLM_SEED` | Worker | – | integer | Passed to the endpoint, if set. OpenAI-compatible only; ignored with a warning for `anthropic` |
 | `LEKTO_LLM_TIMEOUT` | Worker | `300` | duration | Time per request (`600` on a CPU) |
 | `LEKTO_LLM_RESPONSE_FORMAT` | Worker | `json_schema` | `json_schema`, `json_object` | `json_object` for providers without JSON Schema support; the schema then goes as a message after the task. The answer is checked either way. OpenAI-compatible only; ignored with a warning for `anthropic`, which always gets the schema as a message |
-| `LEKTO_LLM_ANTHROPIC_EFFORT` | Worker | – | `low`, `medium`, `high`, `xhigh`, `max` | With `anthropic`: how much the model thinks and writes (`output_config.effort`); unset sends none and leaves it to the model. Not every model takes every level, and older ones take none: the endpoint then answers each request with an error |
+| `LEKTO_LLM_ANTHROPIC_EFFORT` | Worker | – | `low`, `medium`, `high`, `xhigh`, `max` | With `anthropic`: how much the model thinks and writes (`output_config.effort`); unset sends none and leaves it to the model. Not every model takes every level, and older ones take none: the endpoint then answers each request with an error. Ignored with a warning for `openai-compatible` |
 | `LEKTO_LLM_MAX_TEXT` | Worker | `12000` | 1,000–1,000,000 | Characters of document text per request (a run of spaces counts once); longer documents are shortened |
 | `LEKTO_LLM_MAX_TAGS` | Worker | `200` | 1–10,000 | Tags listed per request; with more, those named in the text come first |
 | `LEKTO_LLM_PAGE_IMAGES` | Worker | `0` | 0–10 | Images of the document's first pages that go with its text to the model (the proposal, the facts, the fields), each at most 1.15 megapixels and 1568 pixels on its long side; `0` sends none. The model has to take images; should the endpoint refuse them, or find the request with them too large (HTTP 413), Lekto asks again without them and the log says so. What only an image shows (a sender's logo, a checked box) helps, but makes nothing green alone |
@@ -346,7 +346,7 @@ without them.
 | `LEKTO_VISION_MODEL` | both | – | text | A model that gives each line's box in pixels (measured with Claude Sonnet 5.5) |
 | `LEKTO_VISION_API_KEY` | Worker | – | text, *secret* | Sent as bearer token, if set |
 | `LEKTO_VISION_TIMEOUT` | Worker | `1800` | duration | Time for reading a whole document (one page at most 300 s); that job's lease grows with it |
-| `LEKTO_VISION_ANTHROPIC_EFFORT` | Worker | – | `low`, `medium`, `high`, `xhigh`, `max` | With `anthropic`: as `LEKTO_LLM_ANTHROPIC_EFFORT`, for reading pages |
+| `LEKTO_VISION_ANTHROPIC_EFFORT` | Worker | – | `low`, `medium`, `high`, `xhigh`, `max` | With `anthropic`: as `LEKTO_LLM_ANTHROPIC_EFFORT`, for reading pages. Ignored with a warning for `openai-compatible` |
 | `LEKTO_VISION_READ` | both | `request` | `request`, `fallback`, `primary` | When the model reads without being asked: `request` never; `fallback` where Tesseract read a page poorly (`LEKTO_OCR_POOR_READING_THRESHOLD`) or found no text; `primary` wherever OCR reads (a scan, a photo, the pages of a PDF without text of their own), Tesseract only to check it. Never a digital PDF's text or a mail, never in a migration (a later reprocessing follows the setting, of many documents too). Tesseract reads first: where the two read a number differently, it counts as unsure; if the model fails, Tesseract's text stays. `fallback` and `primary` need the model |
 
 ## Classification

@@ -102,6 +102,7 @@ from lekto.composition.settings import (
     API_ROLES,
     CONFIG_FILE_VARIABLE,
     ENV_PREFIX,
+    ONE_API_ONLY,
     WORKER_ROLES,
     Settings,
     find_unknown_variables,
@@ -157,10 +158,9 @@ def main(argv: Sequence[str] = ()) -> int:
     )
     for name in settings.ignored:
         variable = ENV_PREFIX + name.upper()
-        log.warning(
-            f"{variable} does not apply to LEKTO_LLM_TYPE=anthropic and is ignored",
-            variable=variable,
-        )
+        selector = ONE_API_ONLY[name][0]
+        chosen = f"{ENV_PREFIX}{selector.upper()}={getattr(settings, selector)}"
+        log.warning(f"{variable} does not apply to {chosen} and is ignored", variable=variable)
     for variable, host in external_endpoints(settings).items():
         log.warning(
             f"document content is sent to {host}, outside the local network",

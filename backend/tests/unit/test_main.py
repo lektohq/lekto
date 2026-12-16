@@ -100,6 +100,33 @@ def test_settings_anthropic_s_api_does_not_take_are_warned_of_and_the_start_goes
     )
 
 
+def test_anthropic_s_effort_is_warned_of_with_an_openai_compatible_endpoint(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LEKTO_LLM_BASE_URL", "http://ollama:11434/v1")
+    monkeypatch.setenv("LEKTO_LLM_MODEL", "qwen")
+    monkeypatch.setenv("LEKTO_LLM_ANTHROPIC_EFFORT", "medium")
+    monkeypatch.setenv("LEKTO_VISION_ANTHROPIC_EFFORT", "low")
+
+    assert main() == 0
+
+    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    warnings = [e for e in events if e["level"] == "warning"]
+    assert [e["event"] for e in warnings] == [
+        "LEKTO_LLM_ANTHROPIC_EFFORT does not apply to LEKTO_LLM_TYPE=openai-compatible and is "
+        "ignored",
+        "LEKTO_VISION_ANTHROPIC_EFFORT does not apply to LEKTO_VISION_TYPE=openai-compatible and "
+        "is ignored",
+    ]
+
+    monkeypatch.setenv("LEKTO_VISION_TYPE", "anthropic")
+    assert main() == 0
+    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert [e["variable"] for e in events if e["level"] == "warning"] == [
+        "LEKTO_LLM_ANTHROPIC_EFFORT"
+    ]
+
+
 def test_a_search_index_without_a_key_is_reported(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

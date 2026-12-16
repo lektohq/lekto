@@ -102,9 +102,16 @@ SUBSECTIONS = {
     "master_data": ("contact",),
 }
 
-# The settings of the language model that only the OpenAI-compatible adapter uses: with
-# `llm_type` `anthropic` they are ignored, with a warning where they are given (`ignored`).
-OPENAI_ONLY = ("llm_temperature", "llm_seed", "llm_response_format")
+# The settings of a model that only one API uses: the setting that chooses the API and the API
+# that uses them. With another API chosen they are ignored, with a warning where they are given
+# (`ignored`).
+ONE_API_ONLY: dict[str, tuple[str, str]] = {
+    "llm_temperature": ("llm_type", "openai-compatible"),
+    "llm_seed": ("llm_type", "openai-compatible"),
+    "llm_response_format": ("llm_type", "openai-compatible"),
+    "llm_anthropic_effort": ("llm_type", "anthropic"),
+    "vision_anthropic_effort": ("vision_type", "anthropic"),
+}
 
 
 def role_of(name: str) -> Literal["api", "worker", "both"]:
@@ -397,7 +404,7 @@ class Settings(BaseSettings):
     llm_base_url: AnyHttpUrl | None = None
     llm_model: str | None = None
     llm_api_key: SecretStr | None = None
-    # Temperature, seed and response format: OpenAI-compatible only (`OPENAI_ONLY`).
+    # Temperature, seed and response format: OpenAI-compatible only (`ONE_API_ONLY`).
     llm_temperature: Temperature = 0.0
     llm_seed: int | None = None
     llm_timeout: Seconds = timedelta(minutes=5)
@@ -690,14 +697,25 @@ class Settings(BaseSettings):
         """What is wrong with the configuration file without stopping Lekto."""
         return self._config_warnings
 
+    def applies(self, name: str) -> bool:
+        """Whether the API chosen for its model uses the setting `name` (`ONE_API_ONLY`); every
+        other setting applies."""
+        if name not in ONE_API_ONLY:
+            return True
+        selector, api = ONE_API_ONLY[name]
+        return bool(getattr(self, selector) == api)
+
     @property
     def ignored(self) -> tuple[str, ...]:
-        """The settings given, not left at their default, that the chosen adapter does not
-        use: with `llm_type` `anthropic` those of `OPENAI_ONLY`. Lekto warns of them at start
-        and sends none of them."""
-        if self.llm_type != "anthropic":
-            return ()
-        return tuple(name for name in OPENAI_ONLY if self.sources.get(name, "default") != "default")
+        """The settings given, not left at their default, that the API chosen for their model
+        does not use: with `llm_type` `anthropic` temperature, seed and response format, with
+        `openai-compatible` the effort of the language or the vision language model. Lekto warns
+        of them at start and sends none of them."""
+        return tuple(
+            name
+            for name in ONE_API_ONLY
+            if not self.applies(name) and self.sources.get(name, "default") != "default"
+        )
 
     @property
     def time_zone(self) -> str | None:
