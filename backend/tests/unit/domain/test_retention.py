@@ -315,6 +315,22 @@ def test_later_moves_a_due_resubmission_and_ends_only_its_reviews() -> None:
     assert document.confirmed_at is None
 
 
+def test_a_change_of_the_resubmission_leaves_the_time_the_document_changed() -> None:
+    """A reader sees `updated_at`; it must not tell them when editors changed a resubmission."""
+    document = done()
+    updated = document.updated_at
+    later = builders.NOW + timedelta(hours=1)
+    document.resubmit(resubmission(TODAY), later)
+    document.resubmit(resubmission(TODAY, "other"), later)
+    document.later(resubmission(TODAY + timedelta(days=7)), set(), TODAY, later)
+    document.clear_due_resubmission(TODAY + timedelta(days=7), later)
+    document.resubmit(resubmission(TODAY), later)
+    document.clear_resubmission(later)
+    assert document.resubmission is None
+    assert len(document.pull_events()) == 6
+    assert document.updated_at == updated
+
+
 # --- hidden -----------------------------------------------------------------------------------
 
 

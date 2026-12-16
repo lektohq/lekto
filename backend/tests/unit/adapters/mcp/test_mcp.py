@@ -764,12 +764,15 @@ async def test_a_document_is_resubmitted_hidden_and_kept_through_the_tools(api: 
     past = await call(api, o, "documents_resubmit", id=id, day=str(today - timedelta(days=1)))
     assert "resubmission_in_past" in error(past) or "before today" in error(past)
     day = str(today + timedelta(days=7))
+    seen = data(await call(api, r, "documents_get", id=id))  # what a reader is told of it
+    api.clock.advance(timedelta(hours=1))
     set_ = data(await call(api, o, "documents_resubmit", id=id, day=day, note="Frist"))
     assert set_ == {"id": short, "resubmission": {"day": day, "note": "Frist"}}
     assert data(await call(api, o, "documents_get", id=id))["resubmission"]["day"] == day
-    assert "resubmission" not in data(await call(api, r, "documents_get", id=id))
+    assert data(await call(api, r, "documents_get", id=id)) == seen
     cleared = data(await call(api, o, "documents_resubmit", id=id, day=None))
     assert cleared == {"id": short}
+    assert data(await call(api, r, "documents_get", id=id)) == seen
 
     kept = data(await call(api, o, "documents_keep", id=id, until="never"))
     assert kept["retention"] == {"until": "never", "origin": "manual"}

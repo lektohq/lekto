@@ -171,7 +171,8 @@ Every run and each step in it: [The processing log](processing.md#the-processing
 ## Resubmission and retention
 
 A resubmission is the day the editors of a document want to look at it again, with a note.
-Only who edits the document sees it; a reader never does. Today is the day in the server's time
+Only who edits the document sees it; a reader never does, and a change of it leaves the time
+the document was last changed as it was. Today is the day in the server's time
 zone (`TZ`, [Configuration](../reference/configuration.md#the-image)), whatever your browser's:
 from it a resubmission is due and a retention date expired, and the quick picks and the first day
 **Date …** may take count from it.

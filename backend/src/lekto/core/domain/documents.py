@@ -794,9 +794,10 @@ class Document:
         self._set_resubmission(resubmission, now)
 
     def _set_resubmission(self, resubmission: Resubmission | None, now: datetime) -> None:
+        """Not a touch: a reader of the document must not learn from `updated_at` when its
+        editors changed a resubmission, which carries its own `at`."""
         self.resubmission = resubmission
         self._record(DocumentUpdated(document_id=self.id, occurred_at=now, fields=(RESUBMISSION,)))
-        self._touch(now)
 
     def keep(self, retention: Retention | None, now: datetime) -> None:
         """The retention date the periods give it now (`retention_periods.retained`; None: none),

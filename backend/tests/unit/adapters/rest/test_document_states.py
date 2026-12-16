@@ -160,9 +160,8 @@ async def test_a_document_kept_until_today_is_expired_on_the_day_in_the_zone_of_
         assert [item["id"] for lane in lanes for item in lane["documents"]] == [scene.green]
 
 
-async def resubmitted(api: Api) -> tuple[Scene, str]:
-    """The scene, its green document resubmitted by its owner in 30 days with `NOTE`; the day."""
-    scene = await build_scene(api)
+async def resubmit(api: Api, scene: Scene) -> str:
+    """The green document of the scene resubmitted by its owner in 30 days with `NOTE`; the day."""
     day = str(api.clock.now().date() + timedelta(days=30))
     set_ = await api.client.put(
         f"{DOCUMENTS}/{scene.green}/resubmission",
@@ -170,7 +169,13 @@ async def resubmitted(api: Api) -> tuple[Scene, str]:
         headers=scene.headers["owner"],
     )
     assert set_.status_code == 200, set_.text
-    return scene, day
+    return day
+
+
+async def resubmitted(api: Api) -> tuple[Scene, str]:
+    """The scene, its green document resubmitted by its owner in 30 days with `NOTE`; the day."""
+    scene = await build_scene(api)
+    return scene, await resubmit(api, scene)
 
 
 def says(response: httpx2.Response, *texts: str) -> bool:
@@ -222,9 +227,15 @@ async def test_a_reader_learns_neither_day_nor_note_of_a_resubmission_on_any_rou
     api: Api,
 ) -> None:
     """Every route that renders a document's values or names the days of its dates, asked by a
-    reader of a document whose owner resubmitted it."""
-    scene, day = await resubmitted(api)
+    reader of a document whose owner resubmitted it; what the reader is told of the document is
+    the same before and after, `updated_at` too."""
+    scene = await build_scene(api)
     reader, green = scene.headers["reader"], scene.green
+    read = [f"{DOCUMENTS}/{green}", DOCUMENTS, f"{DOCUMENTS}/{green}/files"]
+    before = [(await api.client.get(url, headers=reader)).json() for url in read]
+    api.clock.advance(timedelta(hours=1))
+    day = await resubmit(api, scene)
+    assert [(await api.client.get(url, headers=reader)).json() for url in read] == before
     preview = f"{PREFIX}/templates/preview"
     every = "{{ resubmission }} {{ resubmission_note }} {{ title }}"
     sample = f"{PREFIX}/rules/dates/sample"
@@ -261,6 +272,12 @@ async def test_a_reader_learns_neither_day_nor_note_of_a_resubmission_on_any_rou
     hidden = await api.client.get(f"{DOCUMENTS}/{green}/resubmission", headers=reader)
     assert hidden.status_code == 403
     assert not says(hidden, day, NOTE)
+    api.clock.advance(timedelta(hours=1))
+    removed = await api.client.delete(
+        f"{DOCUMENTS}/{green}/resubmission", headers=scene.headers["owner"]
+    )
+    assert removed.status_code == 204
+    assert [(await api.client.get(url, headers=reader)).json() for url in read] == before
 
 
 async def test_a_retention_date_by_hand_holds_until_it_is_reset(api: Api) -> None:
