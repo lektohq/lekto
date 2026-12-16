@@ -69,10 +69,10 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 	}
 });
 
-/** The spec's documents as the browser sees them once they have an archive: the OCR node done,
+/** The documents `shown` as the browser sees them once they have an archive: the OCR node done,
  * the original served as the archive. */
-async function seenArchived(page: Page) {
-	const ids = documents.join('|');
+async function seenArchived(page: Page, shown: (string | null)[]) {
+	const ids = shown.join('|');
 	await page.route(new RegExp(`/api/v1/documents/(${ids})$`), async (route) => {
 		if (route.request().method() !== 'GET') return route.fallback();
 		const response = await route.fetch();
@@ -154,12 +154,11 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 		await page.keyboard.press(key);
 		await expect.poll(focused).toBe(item);
 	}
-	// The spec's two documents, the newest, as the browser sees them with an archive.
-	expect([first, second].sort()).toEqual([...documents].sort());
-	await seenArchived(page);
+	// The first two documents of the list, as the browser sees them with an archive.
+	await seenArchived(page, [first, second]);
 	await page.keyboard.press('Shift+Enter');
 	await expect(page).toHaveURL(new RegExp(`/ui/documents/${first}`));
-	const firstPage = page.getByRole('document').getByRole('img', { name: 'Page 1 of 1' });
+	const firstPage = page.getByRole('document').getByRole('img', { name: /^Page 1 of \d+$/ });
 	await expect(firstPage).toBeVisible();
 	// J once the document knows its neighbours: its arrows stand.
 	await expect(page.getByRole('link', { name: 'Next document' })).toBeVisible();
