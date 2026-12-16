@@ -33,6 +33,7 @@ from lekto.core.domain.rules import (
     SetContact,
     SetDocumentType,
     SetField,
+    SetResubmission,
     SetSpace,
     SetTitle,
     StepCondition,
@@ -602,6 +603,28 @@ async def test_a_field_a_template_uses_is_not_deleted(world: World) -> None:
         await service.delete_field(Actor(r.admin.id), gross.id)
     await r.rules.delete(Actor(owner.id), amount.id)
     await service.delete_field(Actor(r.admin.id), gross.id)
+
+
+async def test_a_field_a_resubmission_counts_from_is_not_deleted(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    service = world.master_data
+    notice = await service.create_field(Actor(r.admin.id), "Cancellable by", FieldType.DATE)
+    rule = await r.personal_rule(
+        owner,
+        definition(
+            "Nachfassen",
+            channel_api(),
+            SetResubmission(
+                DateTrigger(base=DateBase.FIELD, field_id=notice.id, shift=Shift(-14, Unit.DAYS))
+            ),
+        ),
+    )
+    with pytest.raises(ConflictError, match=r"field\.cancellable_by is used by .*'Nachfassen'"):
+        await service.delete_field(Actor(r.admin.id), notice.id)
+    assert (await r.rules.get(Actor(owner.id), rule.id)).enabled
+    await r.rules.delete(Actor(owner.id), rule.id)
+    await service.delete_field(Actor(r.admin.id), notice.id)
 
 
 async def test_fixed_values_with_braces_block_nothing(world: World) -> None:

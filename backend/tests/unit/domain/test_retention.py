@@ -6,17 +6,28 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
+from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger, base_name
 from lekto.core.domain.dates import End, Shift, Unit
-from lekto.core.domain.documents import RESUBMISSION, RETENTION, Document, RuleReview
+from lekto.core.domain.documents import RETENTION, Document, RuleReview
 from lekto.core.domain.errors import InvalidTransitionError, ValidationError
-from lekto.core.domain.events import DocumentHidden, DocumentUnhidden, DocumentUpdated
+from lekto.core.domain.events import (
+    DateReached,
+    DocumentHidden,
+    DocumentUnhidden,
+    DocumentUpdated,
+)
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import FieldId, RuleId, new_id
 from lekto.core.domain.master_data import DocumentType, Tag, TagScope
 from lekto.core.domain.periods import Period
+from lekto.core.domain.pipeline import Lane, ProcessingStatus
 from lekto.core.domain.reasons import written
-from lekto.core.domain.resubmission import Resubmission, on_or_after
+from lekto.core.domain.resubmission import (
+    RESUBMISSION,
+    RESUBMISSION_NOTE,
+    Resubmission,
+    on_or_after,
+)
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
 from lekto.core.domain.retention_periods import (
     RetentionPeriod,
@@ -27,6 +38,7 @@ from lekto.core.domain.retention_periods import (
     sources,
 )
 from lekto.core.domain.tag_tree import TagTree
+from lekto.core.domain.templates import EDITORS_ONLY, NAMES
 from lekto.core.domain.trash import Trash, TrashReason
 from tests import builders
 
@@ -112,7 +124,29 @@ def test_the_latest_period_of_type_groups_and_tags_holds() -> None:
         until=date(2025, 12, 31), origin=RetentionOrigin.DOCUMENT_TYPE, source_id=invoice.id
     )
     assert best.expired(TODAY)
+    assert best.expired(date(2025, 12, 31))  # on the day itself
     assert not best.expired(date(2025, 12, 30))
+
+
+def test_of_equal_dates_the_first_source_holds() -> None:
+    """Type, group and tag give the same day: the type's holds, then the group's."""
+    group = tag("Belege", TagScope.DOCUMENT_TYPE)
+    group.set_retention(years(10))
+    tax = tag("Steuer")
+    tax.set_retention(years(10))
+    invoice = DocumentType.create(name="Rechnung", now=builders.NOW)
+    invoice.set_groups([group.id])
+    tree = TagTree.of([group, tax])
+    day = date(2026, 3, 15)
+    with_type = DocumentType.create(name="Vertrag", now=builders.NOW)
+    with_type.set_retention(years(10))
+    with_type.set_groups([group.id])
+    assert retained(sources(with_type, {tax.id}, tree), day, {}, ADDED, UTC) == Retention(
+        until=date(2036, 12, 31), origin=RetentionOrigin.DOCUMENT_TYPE, source_id=with_type.id
+    )
+    assert retained(sources(invoice, {tax.id}, tree), day, {}, ADDED, UTC) == Retention(
+        until=date(2036, 12, 31), origin=RetentionOrigin.DOCUMENT_TYPE_GROUP, source_id=group.id
+    )
 
 
 def test_never_beats_every_period_and_a_shorter_tag_shortens_nothing() -> None:
@@ -143,6 +177,13 @@ def test_a_group_or_tag_without_a_period_takes_the_one_above_it() -> None:
     tree = TagTree.of([papers, car, group, below])
     assert held_by(tree, car.id) == papers
     assert held_by(tree, papers.id) == papers
+    # Of two above with a period, the nearest.
+    archive = tag("Archiv")
+    archive.set_retention(years(30))
+    files = tag("Akten", parent=archive)
+    files.set_retention(years(5))
+    loose = tag("Lose", parent=files)
+    assert held_by(TagTree.of([archive, files, loose]), loose.id) == files
     found = sources(receipt, {car.id}, tree)
     assert {(source.origin, source.id) for source in found} == {
         (RetentionOrigin.DOCUMENT_TYPE_GROUP, group.id),
@@ -205,6 +246,11 @@ def test_a_document_in_processing_is_not_done() -> None:
     owner = builders.user()
     received = builders.document(owner, builders.personal_space(owner))
     assert not received.done
+    # Green, but processed again: not done until it is out of processing.
+    again = done()
+    assert again.done
+    again.processing.status = ProcessingStatus.PROCESSING
+    assert again.lane is Lane.GREEN and not again.done
 
 
 # --- resubmission -----------------------------------------------------------------------------
@@ -225,6 +271,17 @@ def test_a_person_resubmits_for_today_or_later() -> None:
         resubmission(TODAY, "x" * 501)
     with pytest.raises(ValidationError, match="a person or by a rule"):
         Resubmission(day=TODAY, at=builders.NOW, by=builders.user().id, rule_id=RuleId(new_id()))
+
+
+def test_the_resubmission_goes_by_one_name_where_only_editors_see_it() -> None:
+    assert base_name(DateBase.RESUBMISSION) == RESUBMISSION
+    assert EDITORS_ONLY == (RESUBMISSION, RESUBMISSION_NOTE)
+    assert set(EDITORS_ONLY) <= set(NAMES)
+    document = done()
+    reached = DateReached(
+        document_id=document.id, occurred_at=builders.NOW, date=RESUBMISSION, day=TODAY
+    )
+    assert reached.for_editors
 
 
 def test_confirming_clears_a_due_resubmission_only() -> None:
@@ -258,6 +315,22 @@ def test_later_moves_a_due_resubmission_and_ends_only_its_reviews() -> None:
     assert document.confirmed_at is None
 
 
+def test_a_change_of_the_resubmission_leaves_the_time_the_document_changed() -> None:
+    """A reader sees `updated_at`; it must not tell them when editors changed a resubmission."""
+    document = done()
+    updated = document.updated_at
+    later = builders.NOW + timedelta(hours=1)
+    document.resubmit(resubmission(TODAY), later)
+    document.resubmit(resubmission(TODAY, "other"), later)
+    document.later(resubmission(TODAY + timedelta(days=7)), set(), TODAY, later)
+    document.clear_due_resubmission(TODAY + timedelta(days=7), later)
+    document.resubmit(resubmission(TODAY), later)
+    document.clear_resubmission(later)
+    assert document.resubmission is None
+    assert len(document.pull_events()) == 6
+    assert document.updated_at == updated
+
+
 # --- hidden -----------------------------------------------------------------------------------
 
 
@@ -283,3 +356,21 @@ def test_nothing_changes_on_a_document_in_the_trash() -> None:
         document.hide(Hidden(at=builders.NOW))
     with pytest.raises(InvalidTransitionError):
         document.resubmit(resubmission(TODAY), builders.NOW)
+    with pytest.raises(InvalidTransitionError):
+        document.unhide(builders.NOW)
+    by_hand = Retention(
+        until=date(2027, 1, 31),
+        origin=RetentionOrigin.MANUAL,
+        by=builders.user().id,
+        at=builders.NOW,
+    )
+    with pytest.raises(InvalidTransitionError):
+        document.set_retention(by_hand, builders.NOW)
+    with pytest.raises(InvalidTransitionError):
+        document.reset_retention(computed(date(2030, 12, 31)), builders.NOW)
+    assert document.retention is None
+
+
+def test_a_document_is_hidden_by_a_person_or_by_a_rule() -> None:
+    with pytest.raises(ValidationError, match="by a person or by a rule"):
+        Hidden(at=builders.NOW, by=builders.user().id, rule_id=RuleId(new_id()), rule_version=1)

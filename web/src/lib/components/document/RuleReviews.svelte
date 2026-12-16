@@ -12,6 +12,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
 	import { isDue, weekdayDate, type Resubmission } from '#lib/resubmission.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
 
 	type Review = components['schemas']['RuleReviewOut'];
 
@@ -19,10 +20,12 @@
 	// its reason, rule and since when. A green one is confirmed here as it is: confirming ends
 	// them for every editor, clears a resubmission that is due, and the document stays where it
 	// is; a yellow or red one is confirmed with its form. `held`: the form holds changes, which
-	// are saved first. A review a rule on the resubmission asked shows the clock and the day it
-	// was set; with a resubmission due its editors look again later ("Später": a new day, the
-	// note kept and changeable), which ends only the reviews of those rules, confirms nothing and
-	// moves on as confirming does.
+	// are saved first. While the resubmission is due, a review a rule on the resubmission asked
+	// (`by_resubmission`: the rules "later" ends, switched off since or of another space too)
+	// shows the clock and the day it was set; beside it its editors look again later ("Später":
+	// a new day, the note kept and changeable), which ends only the reviews of those rules,
+	// confirms nothing and moves on as confirming does. Without such a review there is no
+	// "Später". All of it stands from the first drawing: the status region does not change.
 	let {
 		documentId,
 		reviews,
@@ -49,21 +52,9 @@
 		onlater?: () => void;
 	} = $props();
 
-	const due = $derived(editable && isDue(resubmission, new Date()));
-	// The rules on the resubmission, to tell their reviews; asked while one is due.
-	let resubmissionRules = $state<ReadonlySet<string>>(new Set());
-	$effect(() => {
-		if (!due) {
-			resubmissionRules = new Set();
-			return;
-		}
-		unwrap(
-			api.GET('/api/v1/documents/{id}/resubmission', { params: { path: { id: documentId } } })
-		).then(
-			(found) => (resubmissionRules = new Set(found.rules.map((rule) => rule.id))),
-			() => (resubmissionRules = new Set())
-		);
-	});
+	const due = $derived(editable && isDue(resubmission, serverDay.today()));
+	// "Später" stands beside a review a rule on the resubmission asked, while it is due.
+	const puttable = $derived(due && reviews.some((review) => review.by_resubmission));
 	let later = $state(false);
 
 	async function putOff(day: string, note: string) {
@@ -83,7 +74,7 @@
 	<Alert.Description class="flex flex-col gap-3">
 		<ul class="flex flex-col gap-2">
 			{#each reviews as review (review.rule_id)}
-				{@const resubmitted = resubmission && resubmissionRules.has(review.rule_id)}
+				{@const resubmitted = due && review.by_resubmission}
 				<li class="flex flex-col gap-0.5 border-t pt-2 first:border-t-0 first:pt-0">
 					<!-- The rule is named in the line below. -->
 					<span class="flex items-start gap-1.5 text-foreground">
@@ -111,12 +102,18 @@
 				</li>
 			{/each}
 		</ul>
-		{#if held && (confirmable || due)}
+		{#if held && (confirmable || puttable)}
 			<p>{m.review_rules_held()}</p>
 		{:else if confirmable}
-			<p>{due ? m.review_rules_hint_due() : m.review_rules_hint()}</p>
+			<p>
+				{puttable
+					? m.review_rules_hint_due()
+					: due
+						? m.review_rules_hint_due_confirm()
+						: m.review_rules_hint()}
+			</p>
 		{/if}
-		{#if confirmable || due}
+		{#if confirmable || puttable}
 			<div class="flex flex-wrap gap-2">
 				{#if confirmable}
 					<Button type="button" {busy} disabled={held} onclick={onconfirm}>
@@ -124,7 +121,7 @@
 						{m.review_confirm()}
 					</Button>
 				{/if}
-				{#if due}
+				{#if puttable}
 					<Button
 						type="button"
 						variant="outline"
@@ -141,7 +138,7 @@
 	</Alert.Description>
 </Alert.Root>
 
-{#if due}
+{#if puttable}
 	<ResubmitDialog
 		bind:open={later}
 		title={m.resubmission_later_title()}

@@ -1,12 +1,13 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { events } from '#lib/events.svelte.ts';
-import { formatDate } from '#lib/i18n.ts';
+import { formatDate, quoted } from '#lib/i18n.ts';
 import { forgetMeaningSearch } from '#lib/meaning-search.ts';
 import {
 	filtersCollapsed,
@@ -23,7 +24,7 @@ import { returnTo } from '#lib/return-to.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
-import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
+import { calls, fakeApi, json, masterData, noContent } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { FakeEventSource } from '#lib/testing/events.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
@@ -1346,6 +1347,71 @@ describe('the archive page', () => {
 		const listed = calls(api).filter((call) => call.startsWith('GET /api/v1/documents'));
 		expect(listed.length).toBeGreaterThan(0);
 		expect(listed.every((call) => !call.includes('lane'))).toBe(true);
+	});
+});
+
+describe('the menu of a row', () => {
+	/** Strom, which the caller edits, and Gas, which it only reads. */
+	function rows() {
+		const api = archiveApi({
+			'GET /api/v1/documents': () => ({
+				items: [
+					listedOf({ id: 'd1', title: 'Strom' }),
+					listedOf({ id: 'd2', title: 'Gas', access: 'read' })
+				],
+				next_cursor: null
+			}),
+			'GET /api/v1/documents/count': () => ({ total: 2 }),
+			'DELETE /api/v1/documents/d1': () => noContent()
+		});
+		vi.stubGlobal('fetch', api);
+		return api;
+	}
+
+	async function openRowMenu(title: string) {
+		await fireEvent.pointerDown(
+			await screen.findByRole('button', { name: m.document_row_menu({ title }) }),
+			{ button: 0, pointerType: 'mouse' }
+		);
+	}
+
+	it('stands at a document its caller edits, not at one it only reads', async () => {
+		rows();
+		render(Page);
+		await screen.findByText('Gas');
+		expect(
+			screen.getByRole('button', { name: m.document_row_menu({ title: 'Strom' }) })
+		).toBeTruthy();
+		expect(
+			screen.queryByRole('button', { name: m.document_row_menu({ title: 'Gas' }) })
+		).toBeNull();
+	});
+
+	it('opens the document', async () => {
+		rows();
+		render(Page);
+		await openRowMenu('Strom');
+		await userEvent.click(await screen.findByRole('menuitem', { name: m.document_open() }));
+		expect(vi.mocked(goto)).toHaveBeenCalledWith(expect.stringMatching(/\/ui\/documents\/d1\b/));
+	});
+
+	it('puts the document in the trash, says so with the way back, and counts the lenses anew', async () => {
+		const success = vi.spyOn(toast, 'success');
+		const api = rows();
+		render(Page);
+		await openRowMenu('Strom');
+		const counted = () =>
+			calls(api).filter((call) => call.startsWith('GET /api/v1/documents/trash/count')).length;
+		await vi.waitFor(() => expect(counted()).toBeGreaterThan(0));
+		const before = counted();
+		await userEvent.click(await screen.findByRole('menuitem', { name: m.trash_move() }));
+		await vi.waitFor(() => expect(calls(api)).toContain('DELETE /api/v1/documents/d1'));
+		expect(success).toHaveBeenCalledWith(
+			m.trash_toast_one({ title: quoted('Strom') }),
+			expect.objectContaining({ action: expect.objectContaining({ label: m.trash_undo() }) })
+		);
+		await vi.waitFor(() => expect(counted()).toBeGreaterThan(before));
+		success.mockRestore();
 	});
 });
 

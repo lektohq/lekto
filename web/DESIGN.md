@@ -36,7 +36,10 @@ pull request. "The component was already like that" is not a reason to keep a de
 
 All tokens are defined in `src/app.css` (`:root` and `.dark`) and mapped to Tailwind in
 `@theme inline`. Every colour pair used for text meets WCAG AA (4.5:1) in light and dark mode.
-A new token needs a value for both modes and that contrast.
+A new token needs a value for both modes and that contrast. Text keeps it where its document is
+dimmed for a state: `opacity-60` over a row or card leaves 2.5:1 to 4.6:1 in light mode and 3.1:1
+to 5.9:1 in dark mode, so a hidden document, and a relation with one hidden or in the trash, dims
+only its preview or its icon; its text stays full, and its mark says the state.
 
 ### Colour roles
 
@@ -270,11 +273,16 @@ Chips and badges are pills; a pill is never a button that starts an action.
 | `sm-phone-icon` | 32 px  | `sm` whose word is for a screen reader on a phone (`max-sm:sr-only`): there its icon alone, 44 px wide |
 | `lg`            | 48 px  | The sign-in page only                                                                                  |
 | `stack`         | 56 px  | Its icon over its word: the actions of a phone's selection bar of four (the pages of "PDF bearbeiten") |
-| `inline`        | text   | A button that reads as a word in a line                                                                |
+| `inline`        | text   | A button beside a value, outside running text; at least 24 px high, 44 px each way on a phone          |
+| `text`          | text   | A button that reads as a word in a line of running text (`p`)                                          |
 
 On the phone every button is at least 44 px tall (see [Touch targets](#touch-targets)). The
-component handles this. Pages and components do not give a `Button` or `IconButton` a height of
-their own (`h-*`, `size-*`, also through a class constant); a size from the table does it, and
+component handles this by its size: `text` has no height, a word in running text (`p`) stays a
+word; `inline`, an action beside a value, outside running text ("Ändern" in `document/KeepingCard`),
+carries `min-h-6 max-sm:min-h-11 max-sm:min-w-11` (24 px, 44 px on a phone) itself, wherever it
+stands, and the layout spec measures it there. A page does not take that back (`min-h-0`,
+`min-w-0`, `h-*`), nor put `inline` in a `p`; `design-system.test.ts` refuses both. Pages and components do not give a `Button` or `IconButton` a height of their own
+(`h-*`, `size-*`, also through a class constant); a size from the table does it, and
 `design-system.test.ts` refuses one. A button in a row of small things (the inbox's "Als gesehen
 markieren") is `sm`; one that shows only its icon on a phone ("Als gesehen markieren",
 "Wiederherstellen" in the trash and of a deleted user) is `sm-phone-icon`, never `sm` narrowed by
@@ -662,8 +670,10 @@ mode, with no hit too: an X that ends it, "Auswählen" (`SelectionChooser`: "Die
 auswählen", "Alle N Treffer auswählen" where there are more than the page, "Keine auswählen",
 and after a separator "Auswahlmodus beenden"), how many are chosen, a hint while none is, and
 the actions, disabled while none is chosen: "Tags" (`Tag`), "Kontakt" (`Users`), "Typ"
-(`Shapes`) and "Mehr" (`Ellipsis`, a menu: Thema, Feld,
-Space, Bestätigen, Neu verarbeiten, and after a separator In den Papierkorb in `destructive`). "Feld
+(`Shapes`) and "Mehr" (`Ellipsis`, a menu: Thema, Feld, Wiedervorlegen, Ausblenden, Einblenden,
+Space, Zusammenführen, Bestätigen, Neu verarbeiten, and after a separator In den Papierkorb in
+`destructive`). In den Papierkorb, Ausblenden and Einblenden go at once for documents chosen one
+by one and ask first, with the count, for "Alle N Treffer". "Feld
 setzen" (`BulkFieldDialog`) takes a field (`SearchSelect`, its data type as the chosen one's
 `FieldTypeTile`) and its value in the input the document's form has for its data type; left
 empty, the button says "Wert entfernen". Where the page knows the types of the chosen
@@ -1032,11 +1042,16 @@ picker (the dialog a field opens for a name not there yet) stands in it.
 ### Resubmission and retention
 
 A document's resubmission, its retention date and the state hidden (`lib/resubmission.ts`).
+Today is the server's day, in the time zone of `TZ` as the core counts it
+(`lib/server-day.svelte.ts`, loaded once with the user; the browser's until then): due, expired,
+the quick picks and the first day a resubmission may take. No component counts a today of its own
+from the browser's clock (`tests/design-system.test.ts`).
 
 - **In a list**, `DocumentStateMarks` after the tags of a row and a card: the clock (`AlarmClock`)
   with the day as dd.mm (`muted`, `yellow` once due; only its editors get one), "abgelaufen"
   (`red`) once it is kept until today or before, "ausgeblendet" (`muted`, `EyeOff`). A hidden
-  document stands dimmed (`opacity-60`), its row and card as a relation with it.
+  document dims its preview (`opacity-60`) in a row and a card, its icon as a relation
+  ([Tokens](#tokens)).
 - **The row menu** (`DocumentRowMenu`, "…" at the end of a row of the documents list, editors, not
   in the selection mode): "Öffnen", "Wiedervorlegen …", "Ausblenden" or "Einblenden", then "In den
   Papierkorb" after a separator, with the toast of the [trash](#trash). The bar of the list carries
@@ -1044,12 +1059,12 @@ A document's resubmission, its retention date and the state hidden (`lib/resubmi
 - **"Wiedervorlegen"** (`document/ResubmitDialog`, a `FormDialog`): `Segmented` "Morgen · In einer
   Woche · In einem Monat · Datum" (a week to start with), the day with its weekday and the time of
   the daily run below, live; the note with its count. Without a rule on the resubmission that
-  reaches the document a `muted` alert says that nothing happens on the day, with "Regel anlegen"
+  reaches the document a `note` alert says that nothing happens on the day, with "Regel anlegen"
   (the rule editor filled in, nothing saved). For many documents it names how many and that it
   replaces what each has.
 - **The document view**: "Wiedervorlegen" (`AlarmClock`, `outline`) in the head beside the menu,
   "Ausblenden" or "Einblenden" in the menu. `document/HiddenBanner` below the head of a hidden
-  document says since when and by whom or which rule, with "Einblenden" (`outline`, editors).
+  document says since when and by whom or which rule, with "Einblenden" (the one call to act, as "Wiederherstellen" at the trash banner; editors).
   `document/KeepingCard` in the properties tab: the resubmission (editors) with its day, "fällig"
   (`yellow`), "Ändern", "Entfernen", the note and who set it; the retention date with where it
   comes from, "abgelaufen" (`red`), "Ändern" and "Zurücksetzen" when set by hand, and each period
@@ -1059,9 +1074,10 @@ A document's resubmission, its retention date and the state hidden (`lib/resubmi
   date, the day it came in, date fields; the period in words, no run, no sample); a changed one
   of an item that exists says for how many documents it holds, a `warning` alert where some would
   be expired at once. Lists show a period as a `muted` badge or a fact "Aufbewahren: 10 Jahre".
-- **The inbox**: a review a rule on the resubmission asked carries the clock and the day it was
-  set; while the resubmission is due, "Später" (`outline`, `AlarmClock`) beside "Bestätigen" asks
-  the day anew with the note kept, and moves on as confirming does.
+- **The inbox**: while the resubmission is due, a review a rule on the resubmission asked
+  (`by_resubmission`, a rule switched off since too) carries the clock and the day it was set,
+  and "Später" (`outline`, `AlarmClock`) beside "Bestätigen" asks the day anew with the note kept,
+  and moves on as confirming does. Both stand from the first drawing, without another request.
 
 ### Document card
 
@@ -1335,8 +1351,8 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   Papierkorb" (`muted`, `Trash2`) in place of the lane. `document/TrashBanner` below the head
   says since when and why it lies there and when it goes, with "Endgültig löschen"
   (`destructive`, admins, asks) on the left and "Wiederherstellen" (`default`) on the right. A
-  relation with a document in the trash stands dimmed (`opacity-60`), "im Papierkorb" before
-  its type.
+  relation with a document in the trash dims its icon (`opacity-60`, [Tokens](#tokens)), "im
+  Papierkorb" before its type.
 - **A file that lies in the trash** and comes in again waits red: `document/TrashTwin` in the
   form, a `caution` alert in place of the failed step's, names the old one (or says that it lies
   in a space the person does not see) with "Trotzdem aufnehmen", "Altes wiederherstellen" (its
@@ -2293,6 +2309,7 @@ Allowed outside the token rules:
 | `.lc-tooltip-*` in `app.css`                                                                                                                                                                                                               | LayerChart override: the ground of the library's tooltip                                                                                                                              |
 | `ui/*`                                                                                                                                                                                                                                     | shadcn internals (`data-[…]` variants); their look follows this document                                                                                                              |
 | `SelectionBar`                                                                                                                                                                                                                             | `Card size="flush"` with side padding only; its rows or buttons pad themselves top and bottom                                                                                         |
+| The card of the API tokens (`components/TokensCard.svelte`)                                                                                                                                                                                | today from the browser's clock: a token's last day ends at midnight in the browser's time                                                                                             |
 
 A new exception needs a row here and, where a guard test would refuse it, its entry in
 `tests/design-system.test.ts` (`EXCEPTIONS`). The theme of CodeMirror and the override of
@@ -2321,7 +2338,8 @@ LayerChart stand here without one.
     `IconButton` ("Buttons"); a box of tone (`bg-lane-yellow`, `bg-lane-red`, `bg-note` with a
     radius and padding) only as `Alert` ("Alerts"); a button in an alert in its variant, never in the
     alert's tone ("Alerts"); formats only through `lib/i18n.ts` ("Formats"); no native `title`, every form `novalidate` ("Help and tooltips"); no own padding on a
-    `flush` card outside the exceptions ("Spacing and layout"); the owl (`Mascot`, `EmptyNote` with `mascot`) only at its
+    `flush` card outside the exceptions ("Spacing and layout"); today only from the server's day
+    ("Resubmission and retention"); the owl (`Mascot`, `EmptyNote` with `mascot`) only at its
     places ("Logo and owl"); a dashed box of muted words, and a paragraph of muted words for a card or list with nothing in it, only as `EmptyNote` ("States"); an inline
     style and a colour as a value only in the files of "Exceptions"; a lone
     radio only in `ChoiceCard` ("Checkboxes, radios, switches"); a contact chosen by searching,

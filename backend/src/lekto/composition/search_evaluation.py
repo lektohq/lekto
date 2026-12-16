@@ -127,7 +127,7 @@ async def run_search_evaluation(
             uow, clock, store, index, indexing_policy, embeddings=embeddings
         ),
         search=lambda index, embeddings: SearchService(
-            uow, clock, index, search_policy, embeddings=embeddings
+            uow, clock, index, search_policy, embeddings=embeddings, zone=settings.zone
         ),
     )
     started = datetime.now(UTC)

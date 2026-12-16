@@ -12,12 +12,13 @@
   documents of the source anew, a page at a time, and those whose date came from it. A type or
   tag is deleted only once no document has it.
 - Before a period is saved, `outlook` tells how many documents it holds for and how many of
-  them it would leave expired: a period sets no rule off by itself.
+  them it would leave expired: a period sets no rule off by itself. It reads, a page at a time,
+  only what the computation needs (`DocumentRepository.retention_bases`), not the documents.
 - Only a changed date is written (`document.updated` with `retention`).
 """
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from copy import copy
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
@@ -35,7 +36,7 @@ from lekto.core.domain.events import (
     DomainEvent,
     LaneChanged,
 )
-from lekto.core.domain.ids import DocumentId, DocumentTypeId, TagId
+from lekto.core.domain.ids import DocumentId, DocumentTypeId, FieldId, TagId
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import DocumentType, TagScope
@@ -43,18 +44,20 @@ from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import Action
 from lekto.core.domain.retention import Retention
 from lekto.core.domain.retention_periods import (
+    Retainable,
+    RetentionBasis,
     RetentionPeriod,
     RetentionSource,
     retained,
     sources,
 )
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import check_date_field
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import DocumentFilter, DocumentPosition
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import require_admin
+from lekto.core.services._access import admin_only, require_admin
 from lekto.core.services._jobs import LEASE, JobRunner, document_payload, payload_document
 
 log = logging.getLogger(__name__)
@@ -66,7 +69,7 @@ SOURCE_JOB = "retention.source"
 SUBSCRIBER = "retention"
 """The event bus subscriber that follows a changed document to its retention date."""
 PAGE = 500
-"""Documents computed in one transaction by `SOURCE_JOB`."""
+"""Documents computed in one transaction by `SOURCE_JOB`, and read at once by `outlook`."""
 _RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
 
 _MOVING = frozenset(
@@ -124,7 +127,18 @@ class Retainer:
         types = {item.id: item for item in await uow.document_types.list_all()}
         return cls(types, TagTree.of(await uow.tags.list_all()), zone)
 
-    def retention(self, document: Document) -> Retention | None:
+    @property
+    def fields(self) -> frozenset[FieldId]:
+        """The fields a period of a type or a tag counts from: the values `retention` reads."""
+        periods = [item.retention for item in self.types.values()]
+        periods += [item.retention for item in self.tags.tags.values()]
+        return frozenset(
+            period.field_id
+            for period in periods
+            if period is not None and period.field_id is not None
+        )
+
+    def retention(self, document: Retainable) -> Retention | None:
         """The date the periods give `document` as it is now."""
         type_ = (
             None if document.document_type_id is None else self.types.get(document.document_type_id)
@@ -161,6 +175,18 @@ class Retainer:
         before = document.retention
         document.keep(self.retention(document), now)
         return document.retention != before
+
+    def expired(self, bases: Iterable[RetentionBasis], today: date) -> int:
+        """How many of `bases` the periods leave expired on `today`: of those done, without a
+        date by hand (it stays), those whose date of the periods is `today` or before."""
+        count = 0
+        for basis in bases:
+            if not basis.done or basis.by_hand:
+                continue
+            retention = self.retention(basis)
+            if retention is not None and retention.expired(today):
+                count += 1
+        return count
 
     def with_period(
         self,
@@ -277,32 +303,29 @@ class RetentionService:
         tag: TagId | None = None,
     ) -> Outlook:
         """What `period` at the type or the tag would mean for its documents today (`Outlook`).
-        Admins only; NotFoundError for a type or tag that does not exist, ValidationError for a
-        tag that takes no period or a base field that holds no date."""
+        Admins only; it counts every user's documents, so a token needs `admin:count_all`
+        besides `admin:manage`. NotFoundError for a type or tag that does not exist,
+        ValidationError for a tag that takes no period or a base field that holds no date."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            user = await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            admin_only(user, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL)
             await check_period_field(uow, period)
             retainer = (await Retainer.load(uow, self._zone)).with_period(
                 period, document_type=document_type, tag=tag
             )
             filter = await _documents_of(uow, document_type, tag)
         today = self._clock.now().astimezone(self._zone).date()
+        fields = retainer.fields
         documents = expired = 0
-        after: DocumentPosition | None = None
+        after: DocumentId | None = None
         while filter is not None:
             async with self._uow() as uow:
-                page = await uow.documents.query(filter, after=after, limit=PAGE)
+                page = await uow.documents.retention_bases(filter, fields, after=after, limit=PAGE)
             documents += len(page)
-            for document in page:
-                own = document.retention
-                if not document.done or (own is not None and own.manual):
-                    continue
-                retention = retainer.retention(document)
-                if retention is not None and retention.expired(today):
-                    expired += 1
+            expired += retainer.expired(page, today)
             if len(page) < PAGE:
                 break
-            after = DocumentPosition.after(page[-1].id)
+            after = page[-1].id
         return Outlook(documents, expired)
 
     # --- the jobs ------------------------------------------------------------------------------

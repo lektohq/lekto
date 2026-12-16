@@ -43,9 +43,9 @@ edit and reports the others as skipped. Whoever may only read the documents ther
 **Select**. With **Include all users** admins see the trash of every user.
 
 A document opened from the trash is read only. The banner above it says when it goes for good,
-with **Restore** and, for admins, **Delete for good**. Its relations show it dimmed in other
-documents, marked as in the trash. They stay as they are while it lies there, also when Lekto
-looks for the relations of the other documents again, and come back with it.
+with **Restore** and, for admins, **Delete for good**. Its relations show it in other documents
+with the icon dimmed, marked as in the trash. They stay as they are while it lies there, also
+when Lekto looks for the relations of the other documents again, and come back with it.
 
 ## Merging and splitting
 

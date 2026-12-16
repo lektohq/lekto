@@ -148,6 +148,7 @@ from lekto.core.domain.pipeline import NodeRun
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.relations import Relation, RelationState, ordered
+from lekto.core.domain.retention_periods import RetentionBasis
 from lekto.core.domain.rule_conditions import Facts, FolderOf, MailOf
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.trash import TrashReason
@@ -828,6 +829,31 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
     ) -> list[tuple[DocumentId, date | None, datetime]]:
         found = await self._matching(filter, None)
         return [(item.id, item.document_date, item.created_at) for item in found[:limit]]
+
+    async def retention_bases(
+        self,
+        filter: DocumentFilter,
+        fields: Collection[FieldId],
+        *,
+        after: DocumentId | None = None,
+        limit: int,
+    ) -> list[RetentionBasis]:
+        wanted = set(fields)
+        found = sorted(await self._matching(filter, None), key=lambda item: item.id)
+        return [
+            RetentionBasis(
+                id=item.id,
+                document_type_id=item.document_type_id,
+                tag_ids=frozenset(item.tag_ids),
+                document_date=item.document_date,
+                fields={id: value for id, value in item.fields.items() if id in wanted},
+                created_at=item.created_at,
+                done=item.done,
+                by_hand=item.retention is not None and item.retention.manual,
+            )
+            for item in found
+            if after is None or item.id > after
+        ][:limit]
 
     async def _matching(self, filter: DocumentFilter, user: UserId | None) -> list[Document]:
         documents = (

@@ -729,7 +729,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * What a retention period of a document type would mean
-		 * @description Admins only. What a retention period, not yet saved, would mean today: how many documents in use it holds for, and how many of those done it would leave expired at once. A period sets off no rule by itself; a rule by the date `retention` finds those on its dry run. A base field that holds no date is 422.
+		 * @description Admins only. What a retention period, not yet saved, would mean today: how many documents in use it holds for, and how many of those done it would leave expired at once. A period sets off no rule by itself; a rule by the date `retention` finds those on its dry run. A base field that holds no date is 422. It counts every user's documents: an admin's token needs `admin:count_all` besides `admin:manage` (403 without).
 		 */
 		post: operations['document_type_retention_outlook_api_v1_document_types__id__retention_outlook_post'];
 		delete?: never;
@@ -818,7 +818,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * What a retention period of a tag would mean
-		 * @description Admins only. What a retention period, not yet saved, would mean today: how many documents in use it holds for, and how many of those done it would leave expired at once. A period sets off no rule by itself; a rule by the date `retention` finds those on its dry run. A base field that holds no date is 422. Only a document tag or a type group (422 otherwise).
+		 * @description Admins only. What a retention period, not yet saved, would mean today: how many documents in use it holds for, and how many of those done it would leave expired at once. A period sets off no rule by itself; a rule by the date `retention` finds those on its dry run. A base field that holds no date is 422. It counts every user's documents: an admin's token needs `admin:count_all` besides `admin:manage` (403 without). Only a document tag or a type group (422 otherwise).
 		 */
 		post: operations['tag_retention_outlook_api_v1_tags__id__retention_outlook_post'];
 		delete?: never;
@@ -1284,7 +1284,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * The document a trigger date reaches next
-		 * @description For the editor of a rule with the trigger `date`, saved or not: the document whose date reaches the trigger's day next, today included (in the time zone of `TZ`), as the daily run counts it; if no document's day comes, the one whose day passed last (`passed`); `null` if no document has the date. Only documents within the caller's reach (every one in the spaces they edit, the green ones in those they read): of `space_id`, a space the caller is a member of (404 otherwise), or of every space for a global rule. Looks up to 100 years ahead and back. A field that does not exist is 404, one that holds no date 422. Nothing is stored.
+		 * @description For the editor of a rule with the trigger `date`, saved or not: the document whose date reaches the trigger's day next, today included (in the time zone of `TZ`), as the daily run counts it; if no document's day comes, the one whose day passed last (`passed`); `null` if no document has the date. Only documents within the caller's reach (every one in the spaces they edit, the green ones in those they read; by the date `resubmission` only those in the spaces they edit, as readers see no resubmission): of `space_id`, a space the caller is a member of (404 otherwise), or of every space for a global rule. Looks up to 100 years ahead and back. A field that does not exist is 404, one that holds no date 422. Nothing is stored.
 		 */
 		post: operations['rule_date_sample_api_v1_rules_dates_sample_post'];
 		delete?: never;
@@ -1456,7 +1456,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Check a template and render it with a document
-		 * @description For the editors of rules, title patterns and template fields: whether a template is valid and which values it uses, and, with a document the caller may read, what it gives for it as the document is now (or which missing value stops it). Nothing is stored. A template the caller may not save is shown as such (`error`), not refused.
+		 * @description For the editors of rules, title patterns and template fields: whether a template is valid and which values it uses, and, with a document the caller may read, what it gives for it as the document is now (or which missing value stops it). Nothing is stored. A template the caller may not save is shown as such (`error`), not refused. What only the document's editors see, its resubmission (`resubmission`, `resubmission_note`, `trigger` of the date `resubmission`), is missing for a caller who only reads it; a template field never sees it.
 		 */
 		post: operations['preview_template_api_v1_templates_preview_post'];
 		delete?: never;
@@ -1744,7 +1744,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Look at a document again later
-		 * @description Editors of the document's space and admins. "Later" in the inbox: the due resubmission (today or before) moves to `day`; the reviews the rules by the date `resubmission` asked for end, those of other rules stay; nothing is confirmed. Without a due resubmission: 409 `resubmission_not_due`; a day before today: 422 `resubmission_in_past`. A document in the trash: 409 `in_trash`.
+		 * @description Editors of the document's space and admins. "Later" in the inbox: the due resubmission (today or before) moves to `day`; the reviews the rules by the date `resubmission` asked for end (switched on or off, of any space: `by_resubmission` of `reviews`), those of other rules stay; nothing is confirmed. Without a due resubmission: 409 `resubmission_not_due`; a day before today: 422 `resubmission_in_past`. A document in the trash: 409 `in_trash`.
 		 */
 		post: operations['later_api_v1_documents__id__resubmission_later_post'];
 		delete?: never;
@@ -2750,7 +2750,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.hidden`, `document.unhidden`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review, and `document.date_reached` of the date `resubmission`, reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.hidden`, `document.unhidden`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review, `document.date_reached` of the date `resubmission` and `document.updated` of a changed resubmission reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -5835,7 +5835,7 @@ export interface components {
 			sha256: string;
 			/**
 			 * Uploaded By
-			 * @description Who put the document into Lekto; information only, no rights come with it. Null once their account is deleted.
+			 * @description Who put the document into Lekto (kept when their account is deleted); information only, no rights come with it.
 			 */
 			uploaded_by: string | null;
 			/**
@@ -6004,7 +6004,7 @@ export interface components {
 			sha256: string;
 			/**
 			 * Uploaded By
-			 * @description Who put the document into Lekto; information only, no rights come with it. Null once their account is deleted.
+			 * @description Who put the document into Lekto (kept when their account is deleted); information only, no rights come with it.
 			 */
 			uploaded_by: string | null;
 			/**
@@ -7415,7 +7415,7 @@ export interface components {
 		FieldSwitchIn: {
 			/**
 			 * Template
-			 * @description With `assignment` `template`: what Lekto computes the value from, a template as a rule's (`SetFieldAction.value`) that also sees `series.previous`, the document before in its series, and `related.<type>` (the newest related document of the type whose key is `<type>`) and `related_list.<type>` (all of them); each as a template sees the document itself, without facts. Checked when saved: unknown values (422) and template fields that read each other in a cycle (422).
+			 * @description With `assignment` `template`: what Lekto computes the value from, a template as a rule's (`SetFieldAction.value`) that also sees `series.previous`, the document before in its series, and `related.<type>` (the newest related document of the type whose key is `<type>`) and `related_list.<type>` (all of them); each as a template sees the document itself, without facts. Every reader of the document reads its value, so it sees no resubmission (`resubmission`, `resubmission_note`), of no document. Checked when saved: unknown values, a resubmission among them (422), and template fields that read each other in a cycle (422).
 			 * @example {{ document_date | shift: '14 days' }}
 			 */
 			template: string;
@@ -8410,7 +8410,7 @@ export interface components {
 			since: string;
 			/**
 			 * By
-			 * @description The person who hid it; null if a rule did or their account is deleted.
+			 * @description The person who hid it (kept when their account is deleted); null for a rule.
 			 */
 			by: string | null;
 			/**
@@ -9763,7 +9763,7 @@ export interface components {
 			sha256: string;
 			/**
 			 * Uploaded By
-			 * @description Who put the document into Lekto; information only, no rights come with it. Null once their account is deleted.
+			 * @description Who put the document into Lekto (kept when their account is deleted); information only, no rights come with it.
 			 */
 			uploaded_by: string | null;
 			/**
@@ -13019,7 +13019,7 @@ export interface components {
 			set_at: string;
 			/**
 			 * Set By
-			 * @description The person who set it; null if a rule did or their account is deleted.
+			 * @description The person who set it (kept when their account is deleted); null for a rule.
 			 */
 			set_by: string | null;
 			/**
@@ -13083,12 +13083,12 @@ export interface components {
 			origin: components['schemas']['RetentionOrigin'];
 			/**
 			 * Source Id
-			 * @description The type or tag; null for `manual`.
+			 * @description The type, type group or tag; null for `manual`. A document not done keeps the date it had, also from one deleted since: then the ID stays and names none that exists.
 			 */
 			source_id: string | null;
 			/**
 			 * Set By
-			 * @description For `manual`: who; null once the account is gone.
+			 * @description For `manual`: the person (kept when their account is deleted).
 			 */
 			set_by: string | null;
 			/**
@@ -13722,6 +13722,11 @@ export interface components {
 			 * @description When the rule first asked, while the review is open.
 			 */
 			since: string;
+			/**
+			 * By Resubmission
+			 * @description The rule has the trigger `date` on `resubmission` (switched on or off, of any space): while the resubmission is due, `POST /documents/{id}/resubmission/later` ends this review instead of confirming it.
+			 */
+			by_resubmission: boolean;
 		};
 		/**
 		 * RuleScope
@@ -14918,7 +14923,7 @@ export interface components {
 			document_id?: string | null;
 			/**
 			 * Purpose
-			 * @description `webhook`: the template of a webhook's body. It sees `event` (here a `webhook.test`), `document_id`, `lane` and `link` too, is rendered as it is (whitespace kept) and must make JSON. `field`: the template of a template field (`FieldOut.template`): it sees `series.previous`, `related.<type>` and `related_list.<type>` too, as the field would (only documents every reader of the document may read), and no `steps`.
+			 * @description `webhook`: the template of a webhook's body. It sees `event` (here a `webhook.test`), `document_id`, `lane` and `link` too, is rendered as it is (whitespace kept) and must make JSON. `field`: the template of a template field (`FieldOut.template`): it sees `series.previous`, `related.<type>` and `related_list.<type>` too, as the field would (only documents every reader of the document may read), no `steps`, and what every reader sees only: no `resubmission` nor `resubmission_note`, of no document.
 			 * @default rule
 			 * @enum {string}
 			 */
@@ -15262,7 +15267,7 @@ export interface components {
 			trashed_at: string;
 			/**
 			 * Trashed By
-			 * @description Who put it there; null if the account is deleted since.
+			 * @description The person (kept when their account is deleted); null if a rule put it there.
 			 */
 			trashed_by: string | null;
 			/** @description `deleted`: a person deleted it; `merged`: it was merged into another document (`merged_into`), which took its versions; `split`: it was split into other documents (`split_into`); `rule`: a rule's step `trash` laid it there (`trashed_by` null). */
@@ -27042,7 +27047,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -27685,7 +27690,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -27957,7 +27962,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -29461,7 +29466,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -30342,7 +30347,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -30473,7 +30478,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;
@@ -30602,7 +30607,7 @@ export interface operations {
 				conditions?: string | null;
 				/** @description The hidden documents: left out (`false`, the default), only they (`true`), or both (`any`). */
 				hidden?: components['schemas']['HiddenFilter'];
-				/** @description Only the documents whose retention date has come, today or before (true), or those without one or with a later one (false). */
+				/** @description Only the documents whose retention date has come, today (in the time zone of `TZ`) or before (true), or those without one or with a later one (false). */
 				expired?: boolean | null;
 				/** @description Only the documents with a resubmission set (true) or without one (false), as their editors see it: in a space the caller only reads, a document counts as without one. */
 				resubmission?: boolean | null;

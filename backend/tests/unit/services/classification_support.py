@@ -11,6 +11,7 @@ from typing import Any
 from lekto.adapters.outbound.memory import FakeLanguageModel, FakeTextLocator
 from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain.classification import FieldCheck, checks_from_json
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.json_value import JsonObject, JsonValue
@@ -187,6 +188,7 @@ def rules_step(world: World) -> ApplyRulesNode:
         builders.TEMPLATES,
         max_text=200_000,
         pipeline_version="test",
+        zone=UTC_ZONE,
     )
 
 

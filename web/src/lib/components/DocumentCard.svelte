@@ -81,8 +81,7 @@
 		size="flush"
 		class={cn(
 			'relative flex h-full min-w-0 flex-col overflow-hidden transition-colors has-[>a:hover]:border-primary has-[>label:hover]:border-primary',
-			chosen && 'border-primary bg-panel',
-			document.hidden && 'opacity-60'
+			chosen && 'border-primary bg-panel'
 		)}
 	>
 		<!-- Named by its title, then contact, type and date, not by what stands first. -->
@@ -114,7 +113,12 @@
 				{/if}
 			</div>
 			<div class="relative border-b">
-				<DocumentThumb id={document.id} pages={document.page_count} class="aspect-[4/3] w-full" />
+				<!-- A hidden one dims its preview; its text stays full, its mark says it. -->
+				<DocumentThumb
+					id={document.id}
+					pages={document.page_count}
+					class={cn('aspect-[4/3] w-full', document.hidden && 'opacity-60')}
+				/>
 				{#if document.page_count}
 					<span
 						class="mark-glass absolute right-2 bottom-2 rounded-full bg-card/80 px-1.5 text-micro leading-[1.125rem] font-medium tabular-nums"

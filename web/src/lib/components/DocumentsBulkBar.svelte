@@ -45,13 +45,14 @@
 	// The bar of the selection mode of the documents list (web/DESIGN.md, "Choosing many"): an
 	// X that ends the mode, "Auswählen" (a menu: this page, all N hits, none, end the mode), how
 	// many are chosen, and the actions, pale while none is (Tags, Kontakt, Typ, and under "Mehr"
-	// Thema, Feld, Space, Zusammenführen, Bestätigen, Neu verarbeiten, In den Papierkorb).
+	// Thema, Feld, Wiedervorlegen, Ausblenden, Einblenden, Space, Zusammenführen, Bestätigen, Neu
+	// verarbeiten, In den Papierkorb).
 	// "Zusammenführen" opens "PDF bearbeiten" with the pages of every chosen document (`merge`);
 	// where it cannot be, it stands pale with why. Each action but confirming opens its dialog;
 	// reprocessing names the exact count. Into the trash goes without one for documents chosen
-	// one by one (the toast takes them back), with one naming the count for every hit. The
-	// action runs in the background (`run`, owned by the page): the bar shows how far it has
-	// come in place of its actions.
+	// one by one (the toast takes them back), with one naming the count for every hit; hiding and
+	// showing again go the same way. The action runs in the background (`run`, owned by the
+	// page): the bar shows how far it has come in place of its actions.
 	let {
 		count,
 		all,
@@ -121,6 +122,8 @@
 		| 'move'
 		| 'reprocess'
 		| 'delete'
+		| 'hide'
+		| 'unhide'
 		| null
 	>(null);
 	const open = (which: typeof dialog) => () => (dialog = which);
@@ -190,8 +193,13 @@
 		}
 	}
 
-	/** An action without a dialog: confirm, hide, show again. */
+	/** An action without a dialog: confirm; hide and show again for documents chosen one by one,
+	 * after asking for every hit of the search and filters. */
 	async function at(kind: 'confirm' | 'hide' | 'unhide') {
+		if (all && kind !== 'confirm') {
+			dialog = kind;
+			return;
+		}
 		try {
 			await start({ kind });
 		} catch (error) {
@@ -536,4 +544,22 @@
 	description={m.bulk_trash_hint()}
 	confirmLabel={m.trash_move()}
 	onconfirm={() => start({ kind: 'delete' })}
+/>
+
+<ConfirmDialog
+	bind:open={() => shown('hide'), showing('hide')}
+	title={m.bulk_hide_title({ documents })}
+	description={m.bulk_hide_hint()}
+	confirmLabel={m.document_hide()}
+	destructive={false}
+	onconfirm={() => start({ kind: 'hide' })}
+/>
+
+<ConfirmDialog
+	bind:open={() => shown('unhide'), showing('unhide')}
+	title={m.bulk_unhide_title({ documents })}
+	description={m.bulk_unhide_hint()}
+	confirmLabel={m.document_unhide()}
+	destructive={false}
+	onconfirm={() => start({ kind: 'unhide' })}
 />

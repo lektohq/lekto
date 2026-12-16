@@ -7,6 +7,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { reportError } from '#lib/errors.ts';
 	import { formatDate, quoted } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
 	import { userName, type UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Hidden } from '#lib/resubmission.ts';
@@ -34,20 +35,28 @@
 	} = $props();
 
 	let busy = $state(false);
-	// The rule that hid it, by its name where the caller may read it.
+	// The rule that hid it, by its name where the caller may read it: asked once per rule, not
+	// each time the view reads the document anew; the answer for a rule since replaced is dropped.
+	const ruleId = $derived(hidden.rule_id);
 	let rule = $state<string | null>(null);
+	const begin = latest();
 	$effect(() => {
-		const ruleId = hidden.rule_id;
+		const asked = ruleId;
+		const current = begin();
 		rule = null;
-		if (!ruleId) return;
-		unwrap(api.GET('/api/v1/rules/{id}', { params: { path: { id: ruleId } } })).then(
-			(found) => (rule = found.name),
-			() => (rule = null)
+		if (!asked) return;
+		unwrap(api.GET('/api/v1/rules/{id}', { params: { path: { id: asked } } })).then(
+			(found) => {
+				if (current()) rule = found.name;
+			},
+			() => {
+				if (current()) rule = null;
+			}
 		);
 	});
 
 	const by = $derived(
-		hidden.rule_id
+		ruleId
 			? rule
 				? m.hidden_by_rule({ rule: quoted(rule) })
 				: m.hidden_by_some_rule()

@@ -1,6 +1,7 @@
 """The inbox: its tabs and summary, open fields, review and confirmation. Why it is built so:
 `.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
+from collections.abc import Collection
 from datetime import datetime
 from enum import StrEnum
 from typing import Any
@@ -12,6 +13,7 @@ from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails, Docum
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.classification import Candidate, CandidateSource, FieldCheck
 from lekto.core.domain.documents import RESUMABLE_NODES
+from lekto.core.domain.ids import RuleId
 from lekto.core.domain.inbox import (
     DONE_PERIOD,
     QUESTIONS,
@@ -418,10 +420,13 @@ class InboxItemOut(BaseModel):
     done: InboxDoneOut | None = Field(description="How it left the inbox; `done` only.")
 
     @classmethod
-    def of(cls, item: InboxItem) -> InboxItemOut:
+    def of(cls, item: InboxItem, by_resubmission: Collection[RuleId]) -> InboxItemOut:
+        """`by_resubmission`: as for `DocumentDetails.of`."""
         done = item.state.done
         return cls(
-            document=DocumentDetails.of(item.document, item.access),
+            document=DocumentDetails.of(
+                item.document, item.access, by_resubmission=by_resubmission
+            ),
             tab=item.state.tab,
             group=item.group,
             open=[OpenNodeOut.of(node) for node in item.open],
@@ -524,9 +529,12 @@ class ReviewOut(BaseModel):
     nodes: list[NodeReviewOut]
 
     @classmethod
-    def of(cls, review: Review) -> ReviewOut:
+    def of(cls, review: Review, by_resubmission: Collection[RuleId]) -> ReviewOut:
+        """`by_resubmission`: as for `DocumentDetails.of`."""
         return cls(
-            document=DocumentDetails.of(review.document, review.access),
+            document=DocumentDetails.of(
+                review.document, review.access, by_resubmission=by_resubmission
+            ),
             open=[OpenNodeOut.of(node) for node in review.open],
             nodes=[NodeReviewOut.of(node) for node in review.nodes],
         )

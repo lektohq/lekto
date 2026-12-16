@@ -111,6 +111,24 @@ def test_unknown_reads() -> None:
     ]
 
 
+def test_a_template_field_reads_nothing_only_editors_see() -> None:
+    paths = RENDERER.check(
+        "{{ resubmission }}{{ resubmission_note }}{{ related.rechnung.resubmission }}"
+        "{{ related_list.rechnung[0].resubmission_note }}"
+        "{{ related_list.rechnung.first.resubmission }}"
+        "{{ series.previous['resubmission_note'] }}{{ related.rechnung.field.resubmission }}"
+        "{{ series.previous.title }}"
+    )
+    assert unknown_reads(paths, {"resubmission"}, {"rechnung"}) == [
+        "related.rechnung.resubmission",
+        "related_list.rechnung.first.resubmission",
+        "related_list.rechnung[0].resubmission_note",
+        "resubmission",
+        "resubmission_note",
+        "series.previous.resubmission_note",
+    ]
+
+
 def test_cycles() -> None:
     gross = field("Brutto", "{{ field.netto | times: 1.19 }}")
     net = field("Netto", "{{ field.brutto | divided_by: 1.19 }}")

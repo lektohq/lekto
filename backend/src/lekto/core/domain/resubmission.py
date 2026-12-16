@@ -20,11 +20,18 @@ from lekto.core.domain.validation import require_utc
 MAX_NOTE = 500
 """The most characters a note holds."""
 
+RESUBMISSION = "resubmission"
+"""The resubmission by name, wherever only the document's editors see it: the template value of
+its day, the date `document.date_reached` names (`date_trigger.DateBase.RESUBMISSION`), and
+what of the document changed in `document.updated` (`Document.resubmit`)."""
+RESUBMISSION_NOTE = "resubmission_note"
+"""The template value of its note."""
+
 
 @dataclass(frozen=True, kw_only=True)
 class Resubmission:
-    """The day `day` with the note `note` (empty: none), set at `at` by the person `by` (None
-    once their account is deleted, or set by a rule) or by the rule `rule_id`."""
+    """The day `day` with the note `note` (empty: none), set at `at` by the person `by` (kept
+    when their account is deleted; None if a rule did) or by the rule `rule_id`."""
 
     day: date
     note: str = ""

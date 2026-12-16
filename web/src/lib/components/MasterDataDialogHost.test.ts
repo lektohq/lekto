@@ -11,7 +11,7 @@ import { session } from '#lib/session.svelte.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import { fakeApi, json, masterData, noContent, problem, type Routes } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
-import { settled } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { newPeriod } from '#lib/resubmission.ts';
 import { describeDate } from '#lib/rules/describe.ts';
@@ -592,6 +592,102 @@ describe('looks', () => {
 		await waitFor(async () =>
 			expect((await sentBody('PATCH', '/api/v1/tags/t2')).retention).toEqual({ never: true })
 		);
+	});
+
+	it('keeps the documents of a type group for a period, asked of the tags and sent to them', async () => {
+		const group = tag('g2', ['Lohnarten'], null, 'document_type');
+		const outlook = vi.fn(() => ({ documents: 7, expired: 0 }));
+		serve({
+			'POST /api/v1/tags/g2/retention-outlook': outlook,
+			'PATCH /api/v1/tags/g2': () => group
+		});
+		const user = userEvent.setup();
+		render(WithDialogs);
+		masterDataDialogs.open('type-groups', group as Item);
+		expect(await screen.findByDisplayValue('Lohnarten')).toBeTruthy();
+		const modes = screen.getByRole('group', { name: m.retention_section() });
+		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
+		expect(await screen.findByText(m.retention_outlook({ documents: usageLabel(7) }))).toBeTruthy();
+		expect(outlook).toHaveBeenCalledTimes(1);
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await waitFor(async () =>
+			expect((await sentBody('PATCH', '/api/v1/tags/g2')).retention).toEqual(dateToApi(newPeriod()))
+		);
+	});
+
+	it('asks what a period of a document tag would mean of the tags, not of the types', async () => {
+		const outlook = vi.fn(() => ({ documents: 3, expired: 0 }));
+		serve({ 'POST /api/v1/tags/t2/retention-outlook': outlook });
+		const user = userEvent.setup();
+		render(WithDialogs);
+		masterDataDialogs.open('tags', TAGS[1] as Item);
+		await user.click(await screen.findByRole('button', { name: m.retention_mode_period() }));
+		expect(await screen.findByText(m.retention_outlook({ documents: usageLabel(3) }))).toBeTruthy();
+		expect(outlook).toHaveBeenCalledTimes(1);
+		const asked = fetchMock.mock.calls.map((call) => new URL(call[0].url).pathname);
+		expect(asked.some((path) => path.startsWith('/api/v1/document-types/'))).toBe(false);
+	});
+
+	it('offers no period to a group of contacts or a topic', async () => {
+		render(WithDialogs);
+		masterDataDialogs.open('contact-groups', TAGS[3] as Item);
+		expect(await screen.findByDisplayValue('Insurer')).toBeTruthy();
+		expect(screen.queryByRole('group', { name: m.retention_section() })).toBeNull();
+	});
+
+	it('neither asks about a faulty period nor lets it be saved', async () => {
+		fakeTime();
+		const outlook = vi.fn(() => ({ documents: 120, expired: 4 }));
+		serve({
+			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: outlook,
+			[`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({}),
+			[`PUT /api/v1/document-types/${PAYSLIP}/fields`]: () => []
+		});
+		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+		render(WithDialogs);
+		masterDataDialogs.open('document-types', PAYSLIP);
+		await vi.waitFor(() => expect(screen.getByDisplayValue('Lohnabrechnung')).toBeTruthy());
+		const modes = screen.getByRole('group', { name: m.retention_section() });
+		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
+		await elapse(300);
+		await vi.waitFor(() =>
+			expect(screen.getByText(m.retention_outlook({ documents: usageLabel(120) }))).toBeTruthy()
+		);
+		expect(outlook).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole('button', { name: m.save() }).hasAttribute('disabled')).toBe(false);
+		await user.clear(screen.getByLabelText(m.rule_date_count()));
+		await vi.waitFor(() =>
+			expect(screen.getByRole('button', { name: m.save() }).hasAttribute('disabled')).toBe(true)
+		);
+		// Past the moment the outlook waits for a change to settle.
+		await elapse(1000);
+		expect(outlook).toHaveBeenCalledTimes(1);
+		expect(screen.queryByText(m.retention_outlook({ documents: usageLabel(120) }))).toBeNull();
+	});
+
+	it('drops the late outlook of a period changed since', async () => {
+		let release: (answer: { documents: number; expired: number }) => void = () => {};
+		let asks = 0;
+		serve({
+			[`POST /api/v1/document-types/${PAYSLIP}/retention-outlook`]: () => {
+				asks++;
+				if (asks > 1) return { documents: 2, expired: 0 };
+				return new Promise((resolve) => (release = resolve));
+			}
+		});
+		const user = userEvent.setup();
+		render(WithDialogs);
+		masterDataDialogs.open('document-types', PAYSLIP);
+		expect(await screen.findByDisplayValue('Lohnabrechnung')).toBeTruthy();
+		const modes = screen.getByRole('group', { name: m.retention_section() });
+		await user.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
+		await waitFor(() => expect(asks).toBe(1));
+		await user.type(screen.getByLabelText(m.rule_date_count()), '5');
+		expect(await screen.findByText(m.retention_outlook({ documents: usageLabel(2) }))).toBeTruthy();
+		release({ documents: 1, expired: 0 });
+		await settled();
+		expect(screen.getByText(m.retention_outlook({ documents: usageLabel(2) }))).toBeTruthy();
+		expect(screen.queryByText(m.retention_outlook({ documents: usageLabel(1) }))).toBeNull();
 	});
 
 	it('closes a document tag, which lets its assignment rest; a group has no such switch', async () => {

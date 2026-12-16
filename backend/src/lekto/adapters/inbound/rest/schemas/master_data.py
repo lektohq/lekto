@@ -231,8 +231,10 @@ FieldTemplate = Annotated[
             "rule's (`SetFieldAction.value`) that also sees `series.previous`, the document "
             "before in its series, and `related.<type>` (the newest related document of the "
             "type whose key is `<type>`) and `related_list.<type>` (all of them); each as a "
-            "template sees the document itself, without facts. Checked when saved: unknown "
-            "values (422) and template fields that read each other in a cycle (422)."
+            "template sees the document itself, without facts. Every reader of the document "
+            "reads its value, so it sees no resubmission (`resubmission`, `resubmission_note`), "
+            "of no document. Checked when saved: unknown values, a resubmission among them "
+            "(422), and template fields that read each other in a cycle (422)."
         ),
         examples=["{{ document_date | shift: '14 days' }}"],
     ),

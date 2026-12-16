@@ -43,6 +43,11 @@ class DoneOut(BaseModel):
     via_token: str | None
 
 
+class ReviewOut(BaseModel):
+    reason: str  # with the rule that asked
+    by_resubmission: bool | None = None  # its rule counts from the resubmission: later ends it
+
+
 class InboxItemOut(BaseModel):
     id: str
     title: str
@@ -51,7 +56,7 @@ class InboxItemOut(BaseModel):
     document_type: str | None
     document_date: date | None
     open: list[OpenOut]
-    reviews: list[str]
+    reviews: list[ReviewOut]
     done: DoneOut | None
 
 
@@ -67,7 +72,8 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
         "What waits for you, newest first: review (yellow: a person should check; or green, "
         "where rules ask to look at it: reviews), intervene (red: processing failed), new "
         f"(green, not seen yet), processing; done: what left it in {DONE_PERIOD.days} days. "
-        "Each with what is open and why. counts: per tab.",
+        "Each with what is open and why; a review by_resubmission also ends with "
+        "documents_resubmit later while the resubmission is due. counts: per tab.",
         needs=TokenRight.DOCUMENTS_READ,
     )
     async def inbox_list(
@@ -86,6 +92,9 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
             limit=limit,
         )
         summary = await context.inbox.summary(user)
+        by_resubmission = await context.documents.rules_by_resubmission(
+            item.document for item in items
+        )
         if any(suggests_space(item.open) for item in items):
             names = await names.with_spaces(context, user)
         people = await names_of_people(context, user)
@@ -101,7 +110,13 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
                         document_type=names.document_type(item.document.document_type_id),
                         document_date=item.document.document_date,
                         open=[open_out(node, names) for node in item.open],
-                        reviews=[review.reason.text for review in item.document.reviews],
+                        reviews=[
+                            ReviewOut(
+                                reason=review.reason.text,
+                                by_resubmission=review.rule_id in by_resubmission or None,
+                            )
+                            for review in item.document.reviews
+                        ],
                         done=(
                             None
                             if item.state.done is None

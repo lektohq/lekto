@@ -82,7 +82,7 @@ from lekto.core.domain.pipeline import (
     ProcessingStatus,
 )
 from lekto.core.domain.reasons import Reason, ReasonCode, because
-from lekto.core.domain.resubmission import Resubmission
+from lekto.core.domain.resubmission import RESUBMISSION, Resubmission
 from lekto.core.domain.retention import Retention
 from lekto.core.domain.trash import Trash, TrashReason, holds, merged_detail
 from lekto.core.domain.validation import require_name, require_utc
@@ -223,14 +223,18 @@ def reviews_from_json(data: JsonValue) -> tuple[RuleReview, ...]:
     return tuple(RuleReview.from_json(item) for item in as_list(data))
 
 
-RESUBMISSION = "resubmission"
-"""The name `DocumentUpdated` gives a changed resubmission (`Document.resubmit`)."""
 RETENTION = "retention"
 """The name `DocumentUpdated` gives a changed retention date (`Document.keep`)."""
 
 RECEIPT = "created_at"
 """The attribute of `Document` and `DocumentChanges` that holds when the document came in, as
 `Document.apply_changes` names it among the changed fields."""
+
+
+def is_done(lane: Lane | None, status: ProcessingStatus) -> bool:
+    """Whether a document in `lane` whose processing stands at `status` is done
+    (`Document.done`): green and out of processing."""
+    return lane is Lane.GREEN and status is ProcessingStatus.COMPLETED
 
 
 def received_at(value: datetime, now: datetime) -> datetime:
@@ -292,8 +296,8 @@ class Document:
     """
 
     id: DocumentId
-    # Who put it into Lekto: information only, no rights come with it (`permissions`); None
-    # once their account is deleted.
+    # Who put it into Lekto: information only, no rights come with it (`permissions`); kept
+    # when their account is deleted.
     uploaded_by: UserId | None
     space_id: SpaceId
     sha256: Sha256
@@ -754,7 +758,7 @@ class Document:
     def done(self) -> bool:
         """Done with processing and green: filed by itself or confirmed out of the inbox. Only
         a done document gets a retention date from the periods (`keep`)."""
-        return self.lane is Lane.GREEN and self.processing.status is ProcessingStatus.COMPLETED
+        return is_done(self.lane, self.processing.status)
 
     def resubmit(self, resubmission: Resubmission, now: datetime) -> None:
         """Set the day its editors want to look at it again, replacing one it had. Permissions,
@@ -790,9 +794,10 @@ class Document:
         self._set_resubmission(resubmission, now)
 
     def _set_resubmission(self, resubmission: Resubmission | None, now: datetime) -> None:
+        """Not a touch: a reader of the document must not learn from `updated_at` when its
+        editors changed a resubmission, which carries its own `at`."""
         self.resubmission = resubmission
         self._record(DocumentUpdated(document_id=self.id, occurred_at=now, fields=(RESUBMISSION,)))
-        self._touch(now)
 
     def keep(self, retention: Retention | None, now: datetime) -> None:
         """The retention date the periods give it now (`retention_periods.retained`; None: none),

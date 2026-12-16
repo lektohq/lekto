@@ -151,10 +151,11 @@ async def rule_dates(user: CurrentUser, context: Context) -> RuleDatesOut:
         "date reaches the trigger's day next, today included (in the time zone of `TZ`), as "
         "the daily run counts it; if no document's day comes, the one whose day passed last "
         "(`passed`); `null` if no document has the date. Only documents within the caller's "
-        "reach (every one in the spaces they edit, the green ones in those they read): of "
-        "`space_id`, a space the caller is a member of (404 otherwise), or of every space for "
-        f"a global rule. Looks up to {HORIZON_YEARS} years ahead and back. A field that does "
-        "not exist is 404, one that holds no date 422. Nothing is stored."
+        "reach (every one in the spaces they edit, the green ones in those they read; by the "
+        "date `resubmission` only those in the spaces they edit, as readers see no "
+        "resubmission): of `space_id`, a space the caller is a member of (404 otherwise), or "
+        f"of every space for a global rule. Looks up to {HORIZON_YEARS} years ahead and back. "
+        "A field that does not exist is 404, one that holds no date 422. Nothing is stored."
     ),
     response_model=RuleDateSampleOut | None,
     responses=problem_responses(401, 403, 404, 422),
@@ -408,7 +409,10 @@ async def get_application(id: UUID, user: CurrentUser, context: Context) -> Rule
         "valid and which "
         "values it uses, and, with a document the caller may read, what it gives for it as "
         "the document is now (or which missing value stops it). Nothing is stored. A "
-        "template the caller may not save is shown as such (`error`), not refused."
+        "template the caller may not save is shown as such (`error`), not refused. What only "
+        "the document's editors see, its resubmission (`resubmission`, `resubmission_note`, "
+        "`trigger` of the date `resubmission`), is missing for a caller who only reads it; a "
+        "template field never sees it."
     ),
     response_model=TemplatePreviewOut,
     responses=problem_responses(401, 404, 422),

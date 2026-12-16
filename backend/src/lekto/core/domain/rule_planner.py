@@ -54,10 +54,8 @@ from lekto.core.domain.classification import (
     field_key,
 )
 from lekto.core.domain.codes import Code
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import (
-    RESUBMISSION,
     Document,
     DocumentChanges,
     RuleReview,
@@ -89,7 +87,7 @@ from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, typed_value, written
-from lekto.core.domain.resubmission import MAX_NOTE, Resubmission, on_or_after
+from lekto.core.domain.resubmission import MAX_NOTE, RESUBMISSION, Resubmission, on_or_after
 from lekto.core.domain.rule_conditions import FolderOf, MailOf, Match, Taxonomy
 from lekto.core.domain.rules import (
     NOTICE_TEXT,
@@ -215,7 +213,7 @@ class Situation:
     mail: MailOf | None = None
     folder: FolderOf | None = None
     today: date | None = None
-    zone: ZoneInfo = UTC_ZONE
+    zone: ZoneInfo
 
 
 @dataclass(frozen=True)
@@ -953,6 +951,7 @@ class _Planner:
 
         return template_values(
             document,
+            editor=True,  # a rule acts as the editors of the document's space do
             contact=None if contact_id is None else s.names.get(contact_id),
             document_type=None if type_after is None else s.names.get(type_after),
             space=s.names.get(space),

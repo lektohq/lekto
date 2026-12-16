@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.condition_tree import MAX_CONDITIONS, Group
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import NotFoundError, PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
@@ -57,7 +58,9 @@ class Scene:
         views = await world.documents.query(self.actor, filter)
         found = {view.document.id for view in views}
         assert await world.documents.count(self.actor, filter) == len(found)
-        search = SearchService(world.uow, world.clock, self.setup.index, builders.SEARCH)
+        search = SearchService(
+            world.uow, world.clock, self.setup.index, builders.SEARCH, zone=UTC_ZONE
+        )
         page = await search.search(self.actor, "Schreiben", filter)
         assert {item.document.id for item in page.items} == found
         return found
@@ -312,3 +315,16 @@ def test_a_lens_asks_its_owners_inbox() -> None:
         assert lens_filter(lens, builders.NOW.date()).inbox == InboxCriterion(
             owner, everyone=False, open=open
         )
+
+
+def test_a_lens_asks_the_states_it_names_and_leaves_the_hidden_out_unless_told_otherwise() -> None:
+    lens = Lens.create(owner_id=UserId(new_id()), name="States", position=0, now=builders.NOW)
+    asked = lens_filter(lens, builders.NOW.date())
+    assert (asked.hidden, asked.expired, asked.resubmitted) == (False, None, None)
+    for state in (True, False, None):
+        lens.filter = LensFilter(hidden=state, expired=state, resubmitted=state)
+        asked = lens_filter(lens, builders.NOW.date())
+        assert (asked.hidden, asked.expired, asked.resubmitted) == (state, state, state)
+    lens.filter = LensFilter(hidden=True, expired=False, resubmitted=None)
+    asked = lens_filter(lens, builders.NOW.date())
+    assert (asked.hidden, asked.expired, asked.resubmitted) == (True, False, None)

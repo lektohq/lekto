@@ -24,6 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.document_facts import fact_tokens
 from lekto.core.domain.documents import Document
@@ -174,9 +175,13 @@ class SearchService:
         policy: SearchPolicy,
         embeddings: Embeddings | None = None,
         store: ObjectStore | None = None,
+        *,
+        zone: ZoneInfo,
     ) -> None:
         """`store`: where the texts and the words of the pages are, for `places`; without it
-        they name no places on the pages."""
+        they name no places on the pages. `zone` (`TZ`): in which today is counted, the day
+        as of which the filter finds the expired documents."""
+        self._zone = zone
         self._uow = uow
         self._store = store
         self._index = index
@@ -278,7 +283,8 @@ class SearchService:
             raise ValidationError("sort: the search cannot sort by a field")
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.SEARCH_ALL_DOCUMENTS)
-            filter = await check_filter(uow, user, filter, self._clock.now().date())
+            today = self._clock.now().astimezone(self._zone).date()
+            filter = await check_filter(uow, user, filter, today)
             spaces = await uow.spaces.list_accessible(actor.id)
             filter = await expanded(
                 uow, inbox_filter(filter, actor.id, in_inbox, all_users=all_users)

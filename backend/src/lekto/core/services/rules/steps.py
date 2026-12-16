@@ -29,7 +29,6 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
@@ -37,6 +36,7 @@ from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.ids import FieldId, RuleId, UserId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.links import Links
+from lekto.core.domain.permissions import edits_in_reach
 from lekto.core.domain.pipeline import PERSON, Node, NodeRun
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.rule_conditions import (
@@ -275,9 +275,15 @@ class Walker:
             )
         webhook = await self.uow.webhooks.get(step.webhook_id)
         state = await self._after(match, actions, steps)
+        # As when the webhook hears of the document: its owner's rights say what it sees.
+        owner = await self.uow.users.find(webhook.owner_id)
+        space = await self.uow.spaces.get(state.space_id)
+        editor = owner is not None and edits_in_reach(owner, state, space)
         request = TaskRequest(
             document=await document_json(self.uow, state, self.links),
-            values=await webhook_values(self.uow, state, self.links, self.prepared.codes),
+            values=await webhook_values(
+                self.uow, state, self.links, self.prepared.codes, editor=editor
+            ),
             rule={"id": str(rule.id), "name": rule.definition.name},
             steps=dict(steps),
         )
@@ -412,7 +418,7 @@ async def run_rules(
     links: Links | None = None,
     now: datetime | None = None,
     triggers: Mapping[RuleId, Mapping[str, TemplateValue]] | None = None,
-    zone: ZoneInfo = UTC_ZONE,
+    zone: ZoneInfo,
 ) -> RuleRun:
     """Evaluate `rules` on the document, walk the steps of those that match and plan their
     change (nothing is applied). `before`: for a change, the state before it and its field
@@ -469,6 +475,7 @@ async def run_rules(
         referred_types=referred,
         mail=mail,
         folder=folder,
+        zone=zone,
     )
     walker = Walker(
         uow,
@@ -490,7 +497,6 @@ async def run_rules(
         steps=template_steps(acting),
         triggers=dict(triggers or {}),
         today=(now or document.updated_at).astimezone(zone).date(),
-        zone=zone,
     )
     sends = tuple(
         Send(

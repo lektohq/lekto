@@ -401,7 +401,7 @@ class DateRules:
                 now=now,
             )
         )
-        if document.space_id != before.space_id and document.trash is None:
+        if document.space_id != before.space_id:
             # The rules filed it into another space: that space's rules run on it.
             chain = Chain()
             chain.record(run.plan, document)

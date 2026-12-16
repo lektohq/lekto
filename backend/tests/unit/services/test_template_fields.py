@@ -5,7 +5,7 @@ may not write them, the master data around them, the jobs and the switch's numbe
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -333,6 +333,65 @@ async def test_the_members_of_a_space_change_and_what_reads_across_follows(
     await setup.world.spaces.set_member(owner, papers.id, other.id, SpaceRole.EDIT)
     await setup.settle()
     assert await setup.value(found.reminder, found.open) == Decimal(100)
+
+
+async def test_a_template_field_naming_the_resubmission_is_refused(setup: Setup) -> None:
+    """Every reader reads a template field; only editors see a resubmission."""
+    await setup.rules.document_type(INVOICE)
+    for template in (
+        "{{ resubmission }}",
+        "{{ resubmission_note }}",
+        "{{ related.rechnung.resubmission }}",
+        "{{ series.previous.resubmission_note }}",
+    ):
+        with pytest.raises(ValidationError) as refused:
+            await setup.field("Erinnerung", template, data_type=FieldType.TEXT)
+        assert refused.value.reason is not None
+        assert refused.value.reason.code is ReasonCode.TEMPLATE_UNKNOWN_VALUE
+    reminder = await setup.field("Erinnerung", "{{ title }}", data_type=FieldType.TEXT)
+    with pytest.raises(ValidationError) as changed:
+        await setup.world.master_data.change_field(
+            setup.admin, reminder.id, template="{{ resubmission_note }}"
+        )
+    assert changed.value.reason is not None
+    assert changed.value.reason.code is ReasonCode.TEMPLATE_UNKNOWN_VALUE
+
+
+async def test_a_template_field_keeps_the_resubmission_from_readers(setup: Setup) -> None:
+    """A template field saved before it was refused, or one that reads it in a loop the check
+    cannot see into, computes without the resubmission: the reader of the document never reads
+    its note."""
+    owner, reader = setup.owner, await setup.world.user()
+    shared = await setup.world.spaces.create(Actor(owner.id), "Shared")
+    await setup.world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    invoice = await setup.rules.document_type(INVOICE)
+    reminder_type = await setup.rules.document_type(REMINDER)
+    async with setup.world.uow() as uow:
+        saved = FieldDefinition.create(
+            name="Erinnerung",
+            data_type=FieldType.TEXT,
+            now=builders.NOW,
+            assignment=Assignment.TEMPLATE,
+            template="{{ resubmission_note | default: 'none' }}",
+        )
+        await uow.fields.add(saved)
+        await uow.commit()
+    looped = await setup.field(
+        "Erinnerungen",
+        "{% for item in related_list.rechnung %}{{ item.resubmission_note }}{% endfor %}",
+        types=[reminder_type.id],
+        data_type=FieldType.TEXT,
+    )
+    document = await setup.document(kind=invoice.id, space=shared.id)
+    other = await setup.document(kind=reminder_type.id, space=shared.id)
+    await setup.relate(other, document)
+    day = builders.NOW.date() + timedelta(days=7)
+    await setup.world.documents.resubmit(Actor(owner.id), document.id, day, "Kündigung prüfen")
+    await setup.settle()
+    read = await setup.world.documents.get(Actor(reader.id), document.id)
+    assert read.resubmission is not None  # the service hands it out; the REST layer drops it
+    assert read.fields.get(saved.id) == "none"
+    assert await setup.value(other, looped) is None
 
 
 # --- the admins' actions ------------------------------------------------------------------------

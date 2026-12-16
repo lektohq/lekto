@@ -34,6 +34,19 @@ export function isoDayLocal(at: Date): string {
 	return `${at.getFullYear()}-${pad2(at.getMonth() + 1)}-${pad2(at.getDate())}`;
 }
 
+/** The ISO day of `at` in the time zone `zone` (an IANA name such as `Europe/Berlin`). */
+export function isoDayIn(at: Date | number, zone: string): string {
+	const parts = new Intl.DateTimeFormat('en-US', {
+		timeZone: zone,
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit'
+	}).formatToParts(at);
+	const part = (type: Intl.DateTimeFormatPartTypes) =>
+		parts.find((each) => each.type === type)?.value ?? '';
+	return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 /** The ISO day of a UTC time. */
 export function isoDayUtc(at: Date | number): string {
 	return new Date(at).toISOString().slice(0, 10);

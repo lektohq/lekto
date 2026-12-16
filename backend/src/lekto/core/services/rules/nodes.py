@@ -19,7 +19,6 @@ from lekto.core.domain.classification import (
     node_reasons,
     open_checks,
 )
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.ids import DocumentTypeId, FieldId, SpaceId
@@ -106,7 +105,7 @@ class ApplyRulesNode:
         pipeline_version: str,
         desk: TaskDesk | None = None,
         links: Links | None = None,
-        zone: ZoneInfo = UTC_ZONE,
+        zone: ZoneInfo,
     ) -> None:
         """`desk`: places the tasks of steps that ask (without, no rule asks); `links`
         (`LEKTO_PUBLIC_URL`): the document's link in what a step asks with;
@@ -163,9 +162,9 @@ class RulesResult:
     matcher: PatternMatcher
     templates: TemplateRenderer
     version: str
+    zone: ZoneInfo
     desk: TaskDesk | None = None
     links: Links | None = None
-    zone: ZoneInfo = UTC_ZONE
 
     async def apply(
         self, uow: UnitOfWork, document: Document, now: datetime
@@ -293,6 +292,8 @@ class RulesResult:
             if document.space_id == visited[-1]:
                 break
             visited.append(document.space_id)
+            if trashes is not None:  # it is laid in the trash once filed: no rule follows
+                break
         input: dict[str, JsonValue] = {
             TRIGGER: Trigger.INGEST.value,
             "rules": checked_rules(looked),

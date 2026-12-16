@@ -24,8 +24,6 @@ from lekto.core.domain.aggregates import Aggregate, FieldSum, GroupBy, aggregate
 from lekto.core.domain.classification import CONFIRMING, SPACE
 from lekto.core.domain.codes import Code, GiroCode, code_identifiers, giro_code
 from lekto.core.domain.condition_tree import Group
-from lekto.core.domain.date_trigger import DateBase
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import (
     NUMBER_KINDS,
     DocumentFact,
@@ -77,6 +75,7 @@ from lekto.core.domain.ids import (
     DocumentId,
     DocumentTypeId,
     FieldId,
+    RuleId,
     SpaceId,
     TagId,
     UserId,
@@ -95,7 +94,7 @@ from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rule_planner import given_fields
-from lekto.core.domain.rules import Rule
+from lekto.core.domain.rules import Rule, resubmission_rules
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.template_fields import Cause, Computed
@@ -503,7 +502,7 @@ class DocumentService:
         templates: TemplateRenderer | None = None,
         pipeline_version: str = "",
         text_max: int = TEXT_MAX,
-        zone: ZoneInfo = UTC_ZONE,
+        zone: ZoneInfo,
     ) -> None:
         """`rules`: run the change rules when a person changes a document's metadata;
         `metadata` reads what its files say about themselves; `templates`: compute the
@@ -744,7 +743,7 @@ class DocumentService:
         ValidationError for what does not fit."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            await check_conditions(uow, user, conditions, self._clock.now().date())
+            await check_conditions(uow, user, conditions, self.today())
 
     async def check_referable(self, actor: Actor, kind: IdentifierKind) -> None:
         """Whether the caller may turn a value of `kind` into its reference or a reference back
@@ -846,7 +845,7 @@ class DocumentService:
         limit = max(1, min(limit, PAGE_LIMIT))
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
-            filter = await check_filter(uow, user, filter, self._clock.now().date())
+            filter = await check_filter(uow, user, filter, self.today())
             await _check_sortable(uow, order)
             position = await _position(uow, user, order, after, everyone=all_users)
             filter = await expanded(
@@ -897,7 +896,7 @@ class DocumentService:
         amount nor a number."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            filter = await check_filter(uow, user, filter, self._clock.now().date())
+            filter = await check_filter(uow, user, filter, self.today())
             if field is not None:
                 definition = (await field_definitions(uow)).get(field)
                 if definition is None or definition.data_type not in SUMMED_TYPES:
@@ -1076,7 +1075,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            filter = await check_filter(uow, lister, filter, self._clock.now().date())
+            filter = await check_filter(uow, lister, filter, self.today())
             tree = await tag_tree(uow)
             filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
             return await uow.documents.count(expand(filter, tree), None if all_users else actor.id)
@@ -1102,7 +1101,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_DOCUMENTS_ALL
             )
-            filter = await check_filter(uow, lister, filter, self._clock.now().date())
+            filter = await check_filter(uow, lister, filter, self.today())
             for id in fields:
                 definition = await uow.fields.find(id)
                 if definition is None or definition.data_type not in SUMMED_TYPES:
@@ -1132,7 +1131,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            filter = await check_filter(uow, lister, filter, self._clock.now().date())
+            filter = await check_filter(uow, lister, filter, self.today())
             user = None if all_users else actor.id
             tree = await tag_tree(uow)
             documents = uow.documents
@@ -1523,16 +1522,19 @@ class DocumentService:
                 day=day, note=kept if note is None else note, at=now, by=user.id
             )
             resubmission.require_ahead(today)
-            rules = {
-                rule.id
-                for rule in await uow.rules.list_for(spaces=None, include_global=True)
-                if rule.definition.date is not None
-                and rule.definition.date.base is DateBase.RESUBMISSION
-            }
-            document.later(resubmission, rules, today, now)
+            document.later(resubmission, await _by_resubmission(uow), today, now)
             await _save(uow, document)
             await uow.commit()
         return document
+
+    async def rules_by_resubmission(self, documents: Iterable[Document]) -> frozenset[RuleId]:
+        """Of the rules that asked the reviews of `documents`, those whose reviews "later" ends
+        (`later`); the rules are read only where one of them has a review."""
+        asked = {review.rule_id for document in documents for review in document.reviews}
+        if not asked:
+            return frozenset()
+        async with self._uow() as uow:
+            return await _by_resubmission(uow) & asked
 
     async def set_retention(self, actor: Actor, id: DocumentId, until: date | None) -> Document:
         """Editors and admins: keep the document until `until` (None: for good), over every
@@ -1602,14 +1604,7 @@ class DocumentService:
                 uow, user, id, Action.RESUBMIT_DOCUMENT, with_trash=True
             )
             rules = await uow.rules.list_for(spaces=[document.space_id], include_global=True)
-        reaching = [
-            rule
-            for rule in rules
-            if rule.enabled
-            and rule.definition.date is not None
-            and rule.definition.date.base is DateBase.RESUBMISSION
-        ]
-        return document.resubmission, reaching
+        return document.resubmission, resubmission_rules(rules, document.space_id)
 
     async def retention_view(self, actor: Actor, id: DocumentId) -> RetentionView:
         """Whoever reads the document: its retention date and where it comes from, each period
@@ -1621,7 +1616,8 @@ class DocumentService:
         return retainer.view(document)
 
     def today(self) -> date:
-        """Today in the time zone of `TZ`, as a person's resubmission is checked against it."""
+        """Today in the time zone of `TZ`: a person's resubmission is checked against it, and a
+        filter finds the expired documents as of it."""
         return self._today(self._clock.now())
 
     def _today(self, now: datetime) -> date:
@@ -1648,6 +1644,13 @@ async def _manual(uow: UnitOfWork, before: Document, after: Document) -> frozens
         if tag is not None and tag.assignment is Assignment.MANUAL:
             manual.add(id)
     return frozenset(manual)
+
+
+async def _by_resubmission(uow: UnitOfWork) -> frozenset[RuleId]:
+    """The rules whose reviews "later" ends: by the date `resubmission`, of every space,
+    switched off too (`resubmission_rules`)."""
+    every = await uow.rules.list_for(spaces=None, include_global=True)
+    return frozenset(rule.id for rule in resubmission_rules(every))
 
 
 async def _save(uow: UnitOfWork, document: Document) -> None:

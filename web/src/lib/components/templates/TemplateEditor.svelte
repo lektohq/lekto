@@ -29,7 +29,7 @@
 	import {
 		factNames,
 		isList,
-		TEMPLATE_NAMES,
+		ownNames,
 		TEMPLATE_NAME_LABELS,
 		TRIGGER_TEMPLATE_NAMES,
 		TRIGGER_TEMPLATE_NAME_LABELS,
@@ -278,7 +278,7 @@
 			<section class="flex flex-col gap-1.5" aria-labelledby="{id}-values">
 				<SectionTitle size="card" level={3} id="{id}-values">{m.template_values()}</SectionTitle>
 				<Card as="ul" size="flush" class="divide-y overflow-hidden">
-					{#each TEMPLATE_NAMES as name (name)}
+					{#each ownNames(purpose) as name (name)}
 						{@render row(name, TEMPLATE_NAME_LABELS[name]())}
 					{/each}
 					{#if date}

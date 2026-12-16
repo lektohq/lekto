@@ -477,7 +477,7 @@
 										<Button
 											variant="link"
 											size="inline"
-											class="block h-auto max-w-full justify-start truncate p-0 text-left font-mono text-meta"
+											class="block max-w-full justify-start truncate text-left font-mono text-meta"
 											aria-label={m.open_open({ value })}
 											onclick={() => openItem(item)}
 										>

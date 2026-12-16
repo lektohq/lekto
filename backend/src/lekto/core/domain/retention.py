@@ -29,8 +29,8 @@ class RetentionOrigin(StrEnum):
 @dataclass(frozen=True, kw_only=True)
 class Retention:
     """A document's retention date: kept until `until` (`KEPT_FOR_GOOD`: for good), from
-    `origin`, the type, group or tag `source_id` (None by hand). By hand also who (`by`, None
-    once their account is deleted) and when (`at`)."""
+    `origin`, the type, group or tag `source_id` (None by hand). By hand also who (`by`, kept
+    when their account is deleted) and when (`at`)."""
 
     until: date
     origin: RetentionOrigin

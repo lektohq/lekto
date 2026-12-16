@@ -405,8 +405,10 @@ documents = Table(
     Column("resubmission_by", Uuid, nullable=True),
     Column("resubmission_rule_id", Uuid, nullable=True),
     # Its retention date (`Document.retention`; for good 9999-12-31), where it comes from
-    # (`RetentionOrigin`), the type, group or tag (no key: a job follows their deletion), and by
-    # hand who and when; all NULL without one.
+    # (`RetentionOrigin`), the type, group or tag, and by hand who and when; all NULL without
+    # one. The source has no key, and no job follows its deletion: a type or tag is deleted only
+    # once no document has it; a document not done keeps the date it had, its source deleted or
+    # not.
     Column("retain_until", Date, nullable=True),
     Column("retention_origin", Text, nullable=True),
     Column("retention_source_id", Uuid, nullable=True),

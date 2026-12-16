@@ -22,7 +22,8 @@ import {
 	withField,
 	writeFilters,
 	yearPeriod,
-	type Filters
+	type Filters,
+	type IdList
 } from './filters.ts';
 import openapi from '../../openapi.json';
 
@@ -302,6 +303,73 @@ describe('filters in the URL', () => {
 			dateFrom: null,
 			period: null
 		});
+	});
+});
+
+describe('each value of the filters, through the address, the API and a lens', () => {
+	const today = new Date(2026, 10, 21);
+	/** What a value set alone is, and the address it stands in. A value of `Filters` without its
+	 * row here does not compile. */
+	type Case = { set: Partial<Filters>; address: string; inLens?: false };
+	const lists = Object.fromEntries(
+		ID_LISTS.map((list): [IdList, Case] => [
+			list,
+			{ set: { [list]: ['x1'] } as Partial<Filters>, address: `${FILTER_KINDS[list].param}=x1` }
+		])
+	) as Record<IdList, Case>;
+	const CASES = {
+		...lists,
+		without: { set: { without: ['contact'] }, address: 'without=contact' },
+		inbox: { set: { inbox: false }, address: 'in_inbox=false' },
+		resubmission: { set: { resubmission: true }, address: 'resubmission=true' },
+		expired: { set: { expired: false }, address: 'expired=false' },
+		hidden: { set: { hidden: 'true' }, address: 'hidden=true' },
+		// A lens keeps the conditions as written, once read (`filter-conditions`, tested there).
+		conditions: { set: { conditions: 'r1' }, address: 'conditions=r1', inLens: false },
+		field: { set: { field: 'f1' }, address: 'field=f1' },
+		fieldFrom: {
+			set: { field: 'f1', fieldFrom: '2026-01-01' },
+			address: 'field=f1&field_from=2026-01-01'
+		},
+		fieldTo: {
+			set: { field: 'f1', fieldTo: '2026-12-31' },
+			address: 'field=f1&field_to=2026-12-31'
+		},
+		dateFrom: { set: { dateFrom: '2026-01-01' }, address: 'date_from=2026-01-01' },
+		dateTo: { set: { dateTo: '2026-12-31' }, address: 'date_to=2026-12-31' },
+		period: { set: quickPick('last_year', today), address: 'period=last_year' },
+		facts: {
+			set: { facts: ['invoice_number:4711'] },
+			address: 'fact=invoice_number:4711'
+		}
+	} satisfies Record<keyof Filters, Case>;
+
+	it.each(Object.entries(CASES) as [keyof Filters, Case][])(
+		'carries %s: read, written, narrowing, sent and kept in a lens',
+		(_, { set, address, inLens }) => {
+			const filters: Filters = { ...NO_FILTERS, ...set };
+			expect(parseFilters(new URLSearchParams(address), today)).toEqual(filters);
+			expect(writeFilters(new URLSearchParams(), filters).toString()).toBe(
+				new URLSearchParams(address).toString()
+			);
+			expect(isFiltered(filters)).toBe(true);
+			expect(apiQuery(filters)).not.toEqual(apiQuery(NO_FILTERS));
+			if (inLens !== false) expect(filtersOf(lensFilter(filters), today)).toEqual(filters);
+		}
+	);
+
+	it('lists no value of the filters twice and none that is gone', () => {
+		expect(Object.keys(CASES).toSorted()).toEqual(Object.keys(NO_FILTERS).toSorted());
+	});
+
+	it('takes the hidden ones as left out, chosen or either, each through the address', () => {
+		for (const hidden of ['true', 'any'] as const) {
+			const filters = parseFilters(new URLSearchParams(`hidden=${hidden}`));
+			expect(filters.hidden).toBe(hidden);
+			expect(writeFilters(new URLSearchParams(), filters).get('hidden')).toBe(hidden);
+			expect(apiQuery(filters).hidden).toBe(hidden);
+		}
+		expect(parseFilters(new URLSearchParams('hidden=false')).hidden).toBe('false');
 	});
 });
 

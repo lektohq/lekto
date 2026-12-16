@@ -249,14 +249,15 @@
 		<Eyebrow as="h3" class="mt-2 px-1">{group.title}</Eyebrow>
 		{#each group.items as item (item.document.id)}
 			<!-- One in the trash stands dimmed, marked so: read only, and the relation with it. One
-				hidden stands dimmed too, marked so. -->
-			<div
-				class={[
-					'flex items-center gap-2 rounded-xl px-2.5 py-2',
-					(item.document.in_trash || item.document.hidden) && 'opacity-60'
-				]}
-			>
-				<Link2 class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+				hidden stands dimmed too, marked so. Dimmed is its icon; its text stays full. -->
+			<div class="flex items-center gap-2 rounded-xl px-2.5 py-2">
+				<Link2
+					class={[
+						'size-4 shrink-0 text-muted-foreground',
+						(item.document.in_trash || item.document.hidden) && 'opacity-60'
+					]}
+					aria-hidden="true"
+				/>
 				<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 					<BeamTitle
 						title={item.document.title}

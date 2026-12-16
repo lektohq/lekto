@@ -21,7 +21,7 @@
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { isoDayLocal } from '#lib/dates.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import {
 		axisOf,
@@ -91,9 +91,7 @@
 	// an expected date far ahead; folded lanes closed.
 	$effect(() => {
 		if (opened === 0) return;
-		const month = untrack(() =>
-			stream ? openingMonth(stream, axis, isoDayLocal(new Date())) : null
-		);
+		const month = untrack(() => (stream ? openingMonth(stream, axis, serverDay.today()) : null));
 		expanded = false;
 		void tick().then(() => {
 			if (!scroller) return;

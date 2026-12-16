@@ -142,6 +142,7 @@ def build_environment(
             suggest_contact=settings.master_data_contact_suggest_threshold,
             retry=replace(retry_policy_of(settings), max_attempts=1),
             poor_reading=settings.ocr_poor_reading_threshold,
+            zone=settings.zone,
         )
 
     return Environment(

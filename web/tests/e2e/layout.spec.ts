@@ -89,7 +89,7 @@ const made = {
 	trashed: ''
 };
 
-async function call(method: 'post' | 'patch' | 'delete', path: string, data?: object) {
+async function call(method: 'post' | 'put' | 'patch' | 'delete', path: string, data?: object) {
 	const response = await api[method](`/api/v1${path}`, {
 		headers: { 'X-CSRF-Token': csrf },
 		data
@@ -164,11 +164,11 @@ async function measure(root: Locator, target: number) {
 		for (const element of controls) {
 			const box = element.getBoundingClientRect();
 			if (box.width === 0 || box.height === 0) continue;
-			// `data-small-target`: an exception DESIGN.md names ("Touch targets").
-			if (
-				element.closest('[aria-hidden="true"], .sr-only, [data-inline], [data-small-target], p, dd')
-			)
-				continue;
+			// `data-small-target`: an exception DESIGN.md names ("Touch targets"). A word in running
+			// text (`p`) is no target of its own, nor a value in a description (`dd`); an `inline`
+			// button beside a value is ("Buttons").
+			if (element.closest('[aria-hidden="true"], .sr-only, [data-small-target], p')) continue;
+			if (!element.closest('[data-inline]') && element.closest('dd')) continue;
 			let [w, h] = [box.width, box.height];
 			// A field inside its label or its frame (the search box, the date input; no taller than a
 			// field) takes the pointer on the whole of it.
@@ -353,6 +353,10 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 		tag_ids: [made.tag],
 		document_date: '2026-03-12'
 	});
+	// A resubmission and a retention date of hand: the card of the document draws "Remove" and
+	// "Reset" only for these, and measures them with the others.
+	await call('put', `/documents/${made.document}/resubmission`, { day: '2030-06-01', note: '' });
+	await call('put', `/documents/${made.document}/retention`, { until: '2035-01-01' });
 });
 
 test.afterAll(async () => {

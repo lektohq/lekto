@@ -881,6 +881,41 @@ async def test_a_rule_by_date_names_its_date_and_holds_its_field(api: Api) -> No
     assert gone.json()["reason"]["code"] == "field_used_by_rules"
 
 
+async def test_a_field_a_resubmission_counts_from_is_not_deleted(api: Api) -> None:
+    admin, owner = await api.admin(), await api.user()
+    notice = await post(
+        api, "/fields", {"name": "Cancellable by", "data_type": "date"}, auth(admin)
+    )
+    rule = await post(
+        api,
+        "/rules",
+        {
+            "name": "Nachfassen",
+            "triggers": ["change"],
+            "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
+            "actions": [
+                {
+                    "type": "set_resubmission",
+                    "date": {
+                        "base": "field",
+                        "field_id": notice["id"],
+                        "shift": {"count": -14, "unit": "days"},
+                    },
+                }
+            ],
+        },
+        auth(owner),
+    )
+    url = f"{PREFIX}/fields/{notice['id']}"
+    gone = await api.client.delete(url, headers=auth(admin))
+    assert gone.status_code == 409
+    assert gone.json()["reason"]["code"] == "field_used_by_rules"
+    assert gone.json()["reason"]["params"]["rules"] == ["Nachfassen"]
+
+    await api.client.delete(f"{PREFIX}/rules/{rule['id']}", headers=auth(owner))
+    assert (await api.client.delete(url, headers=auth(admin))).status_code == 204
+
+
 async def test_the_preview_shows_the_day_a_rule_by_date_reaches_in_each_document(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     o = auth(owner)

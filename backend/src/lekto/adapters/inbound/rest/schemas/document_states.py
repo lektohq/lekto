@@ -27,7 +27,7 @@ class ResubmissionOut(BaseModel):
     note: str = Field(description="Why, as a person or a rule's template wrote it.")
     set_at: datetime
     set_by: UUID | None = Field(
-        description="The person who set it; null if a rule did or their account is deleted."
+        description="The person who set it (kept when their account is deleted); null for a rule."
     )
     rule_id: UUID | None = Field(description="The rule that set it, if one did.")
 
@@ -53,8 +53,15 @@ class RetentionOut(BaseModel):
             "group or a document tag whose period it comes from (`source_id`)."
         )
     )
-    source_id: UUID | None = Field(description="The type or tag; null for `manual`.")
-    set_by: UUID | None = Field(description="For `manual`: who; null once the account is gone.")
+    source_id: UUID | None = Field(
+        description=(
+            "The type, type group or tag; null for `manual`. A document not done keeps the date "
+            "it had, also from one deleted since: then the ID stays and names none that exists."
+        )
+    )
+    set_by: UUID | None = Field(
+        description="For `manual`: the person (kept when their account is deleted)."
+    )
     set_at: datetime | None = Field(description="For `manual`: when.")
 
     @classmethod
@@ -75,7 +82,7 @@ class HiddenOut(BaseModel):
 
     since: datetime
     by: UUID | None = Field(
-        description="The person who hid it; null if a rule did or their account is deleted."
+        description="The person who hid it (kept when their account is deleted); null for a rule."
     )
     rule_id: UUID | None = Field(description="The rule that hid it, if one did.")
     rule_version: int | None

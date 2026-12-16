@@ -84,8 +84,9 @@ async def remove_resubmission(id: UUID, user: CurrentUser, context: Context) -> 
     summary="Look at a document again later",
     description=(
         EDITORS + ' "Later" in the inbox: the due resubmission (today or before) moves to '
-        "`day`; the reviews the rules by the date `resubmission` asked for end, those of other "
-        "rules stay; nothing is confirmed. Without a due resubmission: 409 "
+        "`day`; the reviews the rules by the date `resubmission` asked for end (switched on or "
+        "off, of any space: `by_resubmission` of `reviews`), those of other rules stay; nothing "
+        "is confirmed. Without a due resubmission: 409 "
         "`resubmission_not_due`; a day before today: 422 `resubmission_in_past`." + IN_TRASH
     ),
     response_model=ResubmissionState,

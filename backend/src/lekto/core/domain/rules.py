@@ -35,7 +35,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 
 import math
 import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -675,7 +675,8 @@ class Hide:
 @dataclass(frozen=True)
 class MoveToTrash:
     """Lay the document in the trash (`TrashReason.RULE`), when `Hide` would hide it. The last
-    step of a rule; no rule acts on the document after it."""
+    step of a rule; the other rules of the same run still act, those of a space it was filed
+    into on the way do not."""
 
     type: Literal["trash"] = "trash"
 
@@ -787,6 +788,16 @@ class RuleDefinition:
                             f"actions[{index}]: no step before it is named "
                             f"'{condition.path.split('.')[0]}'"
                         )
+
+    def counts_from(self, field: FieldId) -> bool:
+        """Whether the rule counts a day from the field: its trigger `date`, or the day of a
+        step `set_resubmission`."""
+        if self.date is not None and self.date.field_id == field:
+            return True
+        return any(
+            isinstance(action, SetResubmission) and action.date.field_id == field
+            for action in self.actions
+        )
 
     def references(self) -> References:
         contacts: set[ContactId] = set()
@@ -1269,6 +1280,19 @@ class Rule:
             self.created_at,
             self.id,
         )
+
+
+def resubmission_rules(rules: Iterable[Rule], space: SpaceId | None = None) -> list[Rule]:
+    """The rules of `rules` by the date `resubmission` (`domain.resubmission`), whose reviews
+    "later" ends; with `space`, only those that reach a document of it: switched on, global or
+    of the space, whatever their conditions say."""
+    return [
+        rule
+        for rule in rules
+        if rule.definition.date is not None
+        and rule.definition.date.base is DateBase.RESUBMISSION
+        and (space is None or (rule.enabled and rule.reaches(space)))
+    ]
 
 
 # --- applying a rule to existing documents ----------------------------------------------------

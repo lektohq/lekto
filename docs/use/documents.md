@@ -17,8 +17,8 @@ filters and searches.
   months, 50 to a page.
 - A card and a row mark the [resubmission and retention](#resubmission-and-retention): the clock
   with the day of the resubmission (yellow once it is due), **expired** and **hidden**; a hidden
-  document stands dimmed. In **List**, a row of a document you edit has a menu with **Open**,
-  **Resubmit …**, **Hide** or **Show again**, and **Move to trash**.
+  document's preview stands dimmed, its text as it is. In **List**, a row of a document you edit
+  has a menu with **Open**, **Resubmit …**, **Hide** or **Show again**, and **Move to trash**.
 - The keyboard moves through the list, opens and selects documents
   ([Keyboard shortcuts](keyboard.md#lists)).
 
@@ -39,12 +39,12 @@ stays folded away. **Search filters** finds a value in all of them.
   documents that have none, alone or beside the chosen values.
 - **Contact** and **Document type** show their groups first, then their values: those chosen
   when the list opens first, then the rest, each the most frequent first.
-- **Status** has **In the inbox** (open in your inbox), **Resubmission set** (a resubmission,
-  which only editors see), **Expired** (kept until today or before) and **Hidden**; each is
-  chosen, left out or neither, as any value. **Hidden** stands left out by default, so the row
-  reads **All but the hidden ones**: hidden documents are missing from the list, the search,
-  the counts and the sums until you choose **Hidden** (only them) or let it go (**hidden ones
-  too**).
+- **Status** has **In the inbox** (open in your inbox), **Resubmission set** (a resubmission, which
+  only editors see), **Expired** (kept until today or before, in the server's time zone, `TZ`) and
+  **Hidden**; each is chosen, left out or neither, as any value. **Hidden** stands left out by
+  default, so the row reads **All but the hidden ones**: hidden documents are missing from the list,
+  the search, the counts and the sums until you choose **Hidden** (only them) or let it go (**hidden
+  ones too**).
 - **Conditions** are those of the [rules](rules.md#conditions) on what no row has:
   **Resubmission** and **Retain until** (kept for good **is set** and **is after** every date,
   never **is before** one), a field, a fact, a relation, the channel, the mail or the folder a
@@ -112,7 +112,7 @@ The bar above the list names how many are selected, with **Select this page**,
 | **More** › **Merge …** | merges the documents into one ([Merging](#merging)) |
 | **More** › **Confirm** | confirms what Lekto decided |
 | **More** › **Resubmit …** | sets the day and note of a [resubmission](#resubmission-and-retention), replacing the one a document has |
-| **More** › **Hide**, **Show again** | hides the documents or shows them again ([Resubmission and retention](#resubmission-and-retention)) |
+| **More** › **Hide**, **Show again** | hides the documents or shows them again ([Resubmission and retention](#resubmission-and-retention)). All hits of a search or the filters go after asking with their number |
 | **More** › **Process again …** | processes them again from the step chosen; from a step that asks the language model on, with more than 15 documents, it names the number of calls |
 | **More** › **Move to trash** | puts them in the [trash](trash.md); **Undo** in the message brings them back. All hits of a search or the filters go after asking with their number, without **Undo** |
 
@@ -171,7 +171,11 @@ Every run and each step in it: [The processing log](processing.md#the-processing
 ## Resubmission and retention
 
 A resubmission is the day the editors of a document want to look at it again, with a note.
-Only who edits the document sees it; a reader never does.
+Only who edits the document sees it; a reader never does, and a change of it leaves the time
+the document was last changed as it was. Today is the day in the server's time
+zone (`TZ`, [Configuration](../reference/configuration.md#the-image)), whatever your browser's:
+from it a resubmission is due and a retention date expired, and the quick picks and the first day
+**Date …** may take count from it.
 
 - **Resubmit** in the head of a document, in the menu of a row and for many documents under
   **More** asks **When**: **Tomorrow**, **In 1 week**, **In 1 month** or **Date …** (today or
@@ -184,9 +188,10 @@ Only who edits the document sees it; a reader never does.
   that, and saves nothing until you do.
 - Under **Properties**, **Resubmission** shows the day, **due** from that day on, the note and who
   set it, with **Change** and **Remove**.
-- In the inbox, the review such a rule asked shows the clock and the day the resubmission was
-  set. **Confirm** ends it and the resubmission that is due; a later one stays. **Later** asks
-  the day anew, with the note kept and changeable, ends only the reviews of the rules on the
+- In the inbox, while the resubmission is due, the review such a rule asked shows the clock and
+  the day the resubmission was set, also once the rule is switched off. **Confirm** ends it and
+  the resubmission that is due; a later one stays. **Later**, only beside such a review, asks the
+  day anew, with the note kept and changeable, ends only the reviews of the rules on the
   resubmission, and confirms nothing ([Inbox](inbox.md#a-review-by-a-rule)).
 
 **Retain until** is the day a document is kept until. It comes from a period at its document
@@ -198,17 +203,18 @@ type, a type group or a tag ([Master data](master-data.md)), or you set it by ha
   above all.
 - **Change** sets a **Date** or **For good** by hand; it holds over every period, a shorter one
   too. **Reset** counts it from the periods again.
-- A document that waits in the inbox shows **Once decided**: once it is done, its date comes from
-  what holds then. Until then it keeps the date it has.
+- A document still being processed or waiting in the inbox shows **Once decided**: once it is
+  done, its date comes from what holds then. Until then it keeps the date it has, also from a
+  type, type group or tag deleted since, which it names **(deleted)**.
 - Expiring does nothing by itself either: a rule with the trigger **Date reached** on **Retain
   until** hides the document or moves it to the [trash](trash.md) ([Rules](rules.md)).
 
 A **hidden** document is missing from the list, the search, the lenses, the counts, the sums, the
 overview, the stream and the inbox's **New** until you choose **Hidden** in the row **Status** of
 the [filters](#filters). Opened by its link, it says **Hidden since …**, by whom or by which rule,
-with **Show again** for its editors. A relation with a hidden document stands dimmed, marked
-**hidden**. Rules keep running on it. **Hide** and **Show again** stand in the document's menu, in
-the menu of a row and for many documents under **More**.
+with **Show again** for its editors. A relation with a hidden document shows its icon dimmed,
+marked **hidden**. Rules keep running on it. **Hide** and **Show again** stand in the document's
+menu, in the menu of a row and for many documents under **More**.
 
 ## Versions
 

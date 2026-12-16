@@ -1,5 +1,6 @@
 """Changing many documents at once over the API."""
 
+from datetime import timedelta
 from uuid import UUID
 
 from tests import builders
@@ -133,3 +134,29 @@ async def test_a_field_is_set_and_removed_on_the_documents(api: Api) -> None:
     unit = {"amount": "7", "currency": "PCS"}  # not a currency
     await bulk({"kind": "set_field", "field_id": total["id"], "value": unit}, 422)
     await bulk({"kind": "set_field"}, 422)  # which field?
+
+
+async def test_documents_are_resubmitted_with_a_note_and_hidden_in_bulk(api: Api) -> None:
+    owner = await api.user()
+    o = auth(owner)
+    id = await upload(api, o, content=unique_pdf("bulk"))
+    day = str(api.clock.now().date() + timedelta(days=5))
+
+    async def bulk(action: dict[str, object]) -> None:
+        response = await api.client.post(
+            BULK, json={"document_ids": [id], "action": action}, headers=o
+        )
+        assert response.status_code == 202, response.text
+        await builders.drain(api.services.bulk)
+
+    path = f"{DOCUMENTS}/{id}"
+    await bulk({"kind": "resubmit", "day": day, "note": "Call back"})
+    state = (await api.client.get(f"{path}/resubmission", headers=o)).json()["resubmission"]
+    assert (state["day"], state["note"]) == (day, "Call back")
+    await bulk({"kind": "resubmit", "day": day})
+    state = (await api.client.get(f"{path}/resubmission", headers=o)).json()["resubmission"]
+    assert state["note"] == ""
+    await bulk({"kind": "hide"})
+    assert (await api.client.get(path, headers=o)).json()["hidden"] is not None
+    await bulk({"kind": "unhide"})
+    assert (await api.client.get(path, headers=o)).json()["hidden"] is None

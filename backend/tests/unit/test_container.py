@@ -652,6 +652,29 @@ def test_the_policies_take_each_setting_as_set() -> None:
     assert container.separators_of(values) == ("PATCHT", "SEP")
 
 
+def test_the_services_count_days_in_the_zone_of_tz() -> None:
+    """Today for the resubmission and the retention: setting and confirming, the rules on
+    arrival and on a change, the outlook of a period; the state of a series in the stream and a
+    relative period of a lens. No service has a zone of its own."""
+    values = settings()
+    values._time_zone = "Europe/Berlin"
+    services = build_services(build_memory_container(), values)
+    applying = services.pipeline.executor(Node.APPLY_RULES)
+    assert isinstance(applying, ApplyRulesNode)
+    change_rules = services.documents._rules
+    assert change_rules is not None
+    zones = {
+        "documents": services.documents._zone,
+        "change rules": change_rules._zone,
+        "rules on arrival": applying._zone,
+        "pipeline": services.pipeline._zone,
+        "retention": services.retention._zone,
+        "stream": services.stream._zone,
+        "lenses": services.lenses._zone,
+    }
+    assert {name: zone.key for name, zone in zones.items()} == dict.fromkeys(zones, "Europe/Berlin")
+
+
 def test_the_classification_policy_has_no_default_for_what_a_setting_sets() -> None:
     # The settings' defaults are the one source.
     with_default = {

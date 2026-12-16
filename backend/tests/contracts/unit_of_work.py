@@ -79,7 +79,7 @@ from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.releases import Release, UpdateCheck
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
-from lekto.core.domain.retention_periods import RetentionPeriod
+from lekto.core.domain.retention_periods import RetentionBasis, RetentionPeriod
 from lekto.core.domain.rules import (
     AddTags,
     Condition,
@@ -99,6 +99,7 @@ from lekto.core.ports.repository import (
     NEWEST_FIRST,
     Check,
     CountBy,
+    DateColumn,
     DateSource,
     DocumentFilter,
     DocumentOrder,
@@ -2086,6 +2087,14 @@ class UnitOfWorkContract:
         assert await found(dated(retention, Operator.GT, "2030-01-01")) == {ahead.id, kept.id}
         assert await found(dated(retention, Operator.LT, "2030-01-01")) == {due.id}
         assert await found(dated(retention, Operator.IS, "2026-03-15")) == {due.id}
+        assert await found(dated(retention, Operator.GT, "2026-03-15")) == {ahead.id, kept.id}
+        assert await found(dated(retention, Operator.LT, "2026-03-15")) == set()
+        # Only a resubmission is seen by the spaces the caller edits, not a retention date.
+        assert await found(dated(retention, Operator.PRESENT, spaces=frozenset())) == {
+            due.id,
+            ahead.id,
+            kept.id,
+        }
         assert await found(dated(resubmission, Operator.IS, "2026-03-01")) == {due.id}
         assert await found(dated(resubmission, Operator.LT, "2026-03-01")) == set()
         # Outside the spaces the caller edits a document has none.
@@ -2094,6 +2103,216 @@ class UnitOfWorkContract:
         assert await found(dated(resubmission, Operator.MISSING, spaces=frozenset())) == everyone
         async with uow_factory() as uow:
             assert await uow.documents.count(DocumentFilter(hidden=False), None) == 4
+
+    async def test_a_resubmission_a_rule_set_keeps_its_rule(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        owner, home = await owner_with_space(uow_factory)
+        ruled, by_hand = (builders.processed(owner, home) for _ in range(2))
+        rule = RuleId(UUID(int=11))
+        ruled.resubmit(Resubmission(day=date(2026, 3, 1), at=NOW, rule_id=rule), NOW)
+        by_hand.resubmit(Resubmission(day=date(2026, 3, 2), at=NOW, by=owner.id), NOW)
+        async with uow_factory() as uow:
+            await uow.documents.add(ruled)
+            await uow.documents.add(by_hand)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert (await uow.documents.get(ruled.id)).resubmission == ruled.resubmission
+            assert (await uow.documents.get(ruled.id)).resubmission.rule_id == rule  # type: ignore[union-attr]
+            assert (await uow.documents.get(by_hand.id)).resubmission == by_hand.resubmission
+
+    async def test_the_documents_in_use_a_retention_date_came_from(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """By the type, type group or tag; one in the trash does not count."""
+        owner, home = await owner_with_space(uow_factory)
+        kind, other = (
+            DocumentType.create(name="Rechnung", now=NOW),
+            DocumentType.create(name="Brief", now=NOW),
+        )
+        tag = Tag.create(name="Steuer", now=NOW)
+        first, second, trashed, elsewhere, plain = (
+            builders.processed(owner, home) for _ in range(5)
+        )
+        first.keep(
+            Retention(
+                until=date(2026, 3, 15), origin=RetentionOrigin.DOCUMENT_TYPE, source_id=kind.id
+            ),
+            NOW,
+        )
+        second.keep(
+            Retention(
+                until=date(2026, 4, 15),
+                origin=RetentionOrigin.DOCUMENT_TYPE_GROUP,
+                source_id=kind.id,
+            ),
+            NOW,
+        )
+        trashed.keep(
+            Retention(
+                until=date(2026, 3, 15), origin=RetentionOrigin.DOCUMENT_TYPE, source_id=kind.id
+            ),
+            NOW,
+        )
+        trashed.put_in_trash(Trash(at=NOW, by=owner.id, reason=TrashReason.DELETED))
+        elsewhere.keep(
+            Retention(
+                until=date(2026, 3, 15), origin=RetentionOrigin.DOCUMENT_TYPE, source_id=other.id
+            ),
+            NOW,
+        )
+        plain.set_retention(
+            Retention(until=KEPT_FOR_GOOD, origin=RetentionOrigin.MANUAL, by=owner.id, at=NOW), NOW
+        )
+        async with uow_factory() as uow:
+            await uow.document_types.add(kind)
+            await uow.document_types.add(other)
+            await uow.tags.add(tag)
+            for document in (first, second, trashed, elsewhere, plain):
+                await uow.documents.add(document)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert set(await uow.documents.retained_by(kind.id)) == {first.id, second.id}
+            assert await uow.documents.retained_by(other.id) == [elsewhere.id]
+            assert await uow.documents.retained_by(tag.id) == []
+
+    async def test_the_documents_dated_by_their_resubmission_or_retention_date(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """Each own date by its column, in the spaces asked for; none in the trash."""
+        owner, space = await owner_with_space(uow_factory)
+        other = builders.space(owner)
+        first, second, elsewhere, gone, bare = (
+            builders.document(owner, where, content=f"{where.id}{n}")
+            for n, where in enumerate((space, space, other, space, space))
+        )
+        for document, resubmission, until in (
+            (first, date(2027, 3, 5), date(2027, 3, 20)),
+            (second, date(2027, 3, 6), date(2027, 3, 25)),
+            (elsewhere, date(2027, 3, 7), date(2027, 3, 26)),
+            (gone, date(2027, 3, 8), date(2027, 3, 27)),
+        ):
+            document.resubmit(Resubmission(day=resubmission, at=NOW, by=owner.id), NOW)
+            document.set_retention(
+                Retention(until=until, origin=RetentionOrigin.MANUAL, by=owner.id, at=NOW), NOW
+            )
+        gone.put_in_trash(Trash(at=NOW, by=owner.id, reason=TrashReason.DELETED))
+        async with uow_factory() as uow:
+            await uow.spaces.add(other)
+            for document in (first, second, elsewhere, gone, bare):
+                await uow.documents.add(document)
+            await uow.commit()
+        window = (date(2027, 3, 1), date(2027, 3, 31))
+        resubmitted = DateSource(column=DateColumn.RESUBMISSION)
+        retained = DateSource(column=DateColumn.RETENTION)
+        async with uow_factory() as uow:
+            assert await uow.documents.dated(resubmitted, *window, spaces=None) == sorted(
+                [
+                    (first.id, date(2027, 3, 5)),
+                    (second.id, date(2027, 3, 6)),
+                    (elsewhere.id, date(2027, 3, 7)),
+                ]
+            )
+            assert await uow.documents.dated(retained, *window, spaces=[space.id]) == sorted(
+                [(first.id, date(2027, 3, 20)), (second.id, date(2027, 3, 25))]
+            )
+            assert await uow.documents.dated(
+                retained, date(2027, 3, 21), date(2027, 3, 26), spaces=None
+            ) == sorted([(second.id, date(2027, 3, 25)), (elsewhere.id, date(2027, 3, 26))])
+            assert (
+                await uow.documents.dated(resubmitted, date(2027, 3, 20), window[1], spaces=None)
+                == []
+            )
+
+    async def test_the_retention_bases_of_documents(self, uow_factory: UnitOfWorkFactory) -> None:
+        """What the retention dates are computed from, read without the documents: type, tags,
+        document date, the values of the fields asked for alone, when it came in; whether it is
+        done (green and out of processing) and whether a person set its date; by id, in pages,
+        none in the trash."""
+        owner, home = await owner_with_space(uow_factory)
+        kind, other = (DocumentType.create(name=name, now=NOW) for name in ("Rechnung", "Brief"))
+        tax, receipts = (Tag.create(name=name, now=NOW) for name in ("Steuer", "Belege"))
+        due = FieldDefinition.create(name="Due", data_type=FieldType.DATE, now=NOW)
+        term = FieldDefinition.create(name="Term", data_type=FieldType.PERIOD, now=NOW)
+        note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+        done, yellow, processing, by_hand, trashed, elsewhere = (
+            builders.processed(owner, home) for _ in range(6)
+        )
+        for document in (done, yellow, processing, by_hand, trashed):
+            document.document_type_id = kind.id
+        elsewhere.document_type_id = other.id
+        done.tag_ids = {tax.id, receipts.id}
+        done.document_date = date(2026, 3, 1)
+        done.fields = {
+            due.id: date(2027, 1, 31),
+            term.id: Period(date(2026, 1, 1), date(2026, 12, 31)),
+            note.id: "Kündigung",
+        }
+        done.keep(
+            Retention(until=date(2036, 12, 31), origin=RetentionOrigin.TAG, source_id=tax.id), NOW
+        )
+        yellow.lane = Lane.YELLOW
+        processing.processing.status = ProcessingStatus.PROCESSING
+        by_hand.set_retention(
+            Retention(until=date(2030, 6, 30), origin=RetentionOrigin.MANUAL, by=owner.id, at=NOW),
+            NOW,
+        )
+        trashed.put_in_trash(Trash(at=NOW, by=owner.id, reason=TrashReason.DELETED))
+        async with uow_factory() as uow:
+            for item in (kind, other):
+                await uow.document_types.add(item)
+            for tag in (tax, receipts):
+                await uow.tags.add(tag)
+            for definition in (due, term, note):
+                await uow.fields.add(definition)
+            for document in (done, yellow, processing, by_hand, trashed, elsewhere):
+                await uow.documents.add(document)
+            await uow.commit()
+
+        def basis(
+            document: Document, *, fields: dict[FieldId, Any], is_done: bool, manual: bool
+        ) -> RetentionBasis:
+            return RetentionBasis(
+                id=document.id,
+                document_type_id=document.document_type_id,
+                tag_ids=frozenset(document.tag_ids),
+                document_date=document.document_date,
+                fields=fields,
+                created_at=document.created_at,
+                done=is_done,
+                by_hand=manual,
+            )
+
+        dates = {due.id: date(2027, 1, 31), term.id: Period(date(2026, 1, 1), date(2026, 12, 31))}
+        expected = sorted(
+            [
+                basis(done, fields=dates, is_done=True, manual=False),
+                basis(yellow, fields={}, is_done=False, manual=False),
+                basis(processing, fields={}, is_done=False, manual=False),
+                basis(by_hand, fields={}, is_done=True, manual=True),
+            ],
+            key=lambda item: item.id,
+        )
+        of_kind = DocumentFilter(document_types=frozenset({kind.id}))
+        async with uow_factory() as uow:
+            bases = uow.documents.retention_bases
+            assert await bases(of_kind, [due.id, term.id], limit=9) == expected
+            # The fields asked for alone; none asked, none read.
+            (only,) = await bases(
+                DocumentFilter(tags=(frozenset({receipts.id}),)), [due.id], limit=9
+            )
+            assert only.fields == {due.id: date(2027, 1, 31)}
+            (bare,) = await bases(DocumentFilter(tags=(frozenset({tax.id}),)), [], limit=9)
+            assert bare.fields == {} and bare.tag_ids == {tax.id, receipts.id}
+            # In pages by id.
+            first = await bases(of_kind, [due.id, term.id], limit=2)
+            rest = await bases(of_kind, [due.id, term.id], after=first[-1].id, limit=9)
+            assert first + rest == expected
+            assert await bases(of_kind, [], after=expected[-1].id, limit=9) == []
+            every = await bases(DocumentFilter(), [], limit=9)
+            assert [item.id for item in every] == sorted(
+                document.id for document in (done, yellow, processing, by_hand, elsewhere)
+            )
 
     async def test_decided_spaces(self, uow_factory: UnitOfWorkFactory) -> None:
         """When a person decided a document's space is kept; such documents are labelled (the
@@ -2810,6 +3029,22 @@ class UnitOfWorkContract:
 
             # Conditions as a person writes them are the core's to prepare first.
             unprepared = DocumentFilter(conditions=tree(on(amount, Operator.PRESENT).condition))
+            with pytest.raises(ValueError, match="prepares"):
+                await uow.documents.count(unprepared, owner.id)
+
+    @pytest.mark.parametrize(
+        "unprepared", [DocumentFilter(expired=True), DocumentFilter(resubmitted=True)]
+    )
+    async def test_a_state_the_core_did_not_prepare_is_refused(
+        self, uow_factory: UnitOfWorkFactory, unprepared: DocumentFilter
+    ) -> None:
+        owner, space = await owner_with_space(uow_factory)
+        async with uow_factory() as uow:
+            await uow.documents.add(builders.processed(owner, space))
+            await uow.commit()
+        async with uow_factory() as uow:
+            with pytest.raises(ValueError, match="prepares"):
+                await uow.documents.query(unprepared, limit=9)
             with pytest.raises(ValueError, match="prepares"):
                 await uow.documents.count(unprepared, owner.id)
 

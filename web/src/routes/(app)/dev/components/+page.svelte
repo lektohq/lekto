@@ -12,6 +12,12 @@
 	import Upload from '@lucide/svelte/icons/upload';
 	import { toast } from 'svelte-sonner';
 	import ChangeDialog from '#lib/components/ChangeDialog.svelte';
+	import HiddenBanner from '#lib/components/document/HiddenBanner.svelte';
+	import KeepingCard from '#lib/components/document/KeepingCard.svelte';
+	import ResubmitDialog from '#lib/components/document/ResubmitDialog.svelte';
+	import TrashBanner from '#lib/components/document/TrashBanner.svelte';
+	import TrashTwin from '#lib/components/document/TrashTwin.svelte';
+	import DateTrigger from '#lib/components/rules/DateTrigger.svelte';
 	import DocumentRowMenu from '#lib/components/DocumentRowMenu.svelte';
 	import DocumentStateMarks from '#lib/components/DocumentStateMarks.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
@@ -83,7 +89,8 @@
 	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
 	import { dropChip, filterChips } from '#lib/filter-chips.ts';
 	import { asRule, FILTER_CONDITION_FIELDS, type FilterNode } from '#lib/filter-tree.ts';
-	import { newCondition } from '#lib/rules/model.ts';
+	import { newPeriod } from '#lib/resubmission.ts';
+	import { dateToApi, newCondition } from '#lib/rules/model.ts';
 	import { valuesByKind } from '#lib/filter-values.ts';
 	import { LEFT_OUT, NO_FILTERS, stepped, type Filters } from '#lib/filters.ts';
 	import type { FieldDefinition, Lookup } from '#lib/masterdata.svelte.ts';
@@ -168,6 +175,49 @@
 		rule_id: null,
 		rule_version: null
 	};
+	const SAMPLE_TRASH = {
+		trashed_at: '2026-01-08T09:00:00Z',
+		trashed_by: null,
+		reason: 'deleted' as const,
+		merged_into: null,
+		split_into: [],
+		purge_at: '2026-02-07T09:00:00Z'
+	};
+	// What the card of resubmission and retention reads from the API, as it stands: an editor's
+	// with a rule and a period, a reader's, and one whose document is not done yet.
+	const SAMPLE_KEPT = {
+		until: '2036-12-31',
+		kept_for_good: false,
+		origin: 'document_type' as const,
+		source_id: 'sample-type',
+		set_by: null,
+		set_at: null
+	};
+	const SAMPLE_KEEPING = {
+		resubmission: {
+			resubmission: { ...SAMPLE_RESUBMISSION, note: m.dev_sample_text() },
+			rules: [{ id: 'sample-rule', name: m.dev_sample_document() }]
+		},
+		retention: {
+			retention: SAMPLE_KEPT,
+			done: true,
+			sources: [
+				{
+					origin: 'document_type' as const,
+					source_id: 'sample-type',
+					period: dateToApi(newPeriod()),
+					until: '2036-12-31',
+					kept_for_good: false
+				}
+			]
+		}
+	};
+	const SAMPLE_WAITING = {
+		resubmission: { resubmission: null, rules: [] },
+		retention: { retention: null, done: false, sources: [] }
+	};
+	let resubmitting = $state<'one' | 'many' | 'none' | null>(null);
+	let keepingPeriod = $state(newPeriod());
 	const BUTTONS = ['default', 'secondary', 'outline', 'ghost', 'destructive', 'link'] as const;
 	const TONES: Tone[] = ['green', 'yellow', 'red', 'running', 'muted', 'note', 'primary'];
 	const CHIPS = ['neutral', 'outline', 'selected', 'add'] as const;
@@ -484,6 +534,7 @@
 				{m.dev_sample_button()}
 			</Button>
 			<Button size="inline" variant="link">{m.dev_sample_button()}</Button>
+			<Button size="text" variant="link">{m.dev_sample_button()}</Button>
 			<IconButton label={m.dev_sample_button()}><Pencil aria-hidden="true" /></IconButton>
 			<IconButton label={m.dev_sample_button()} variant="outline">
 				<Pencil aria-hidden="true" />
@@ -815,6 +866,10 @@
 			hint={m.dev_sample_info_text()}
 			class="max-w-md"
 		/>
+		<!-- The date a retention period counts from, as a type, a type group or a tag has it. -->
+		<div class="max-w-2xl">
+			<DateTrigger date={keepingPeriod} lookup={{ fields: [] }} purpose="retention" />
+		</div>
 	</section>
 
 	<section class="flex flex-col gap-4" aria-labelledby="dev-tabs">
@@ -868,6 +923,31 @@
 
 	<section class="flex flex-col gap-3" aria-labelledby="dev-cards">
 		<SectionTitle id="dev-cards">{m.dev_section_cards()}</SectionTitle>
+		<!-- The resubmission and the retention date of a document: for an editor, a reader, and
+			a document that is not done yet. -->
+		<div class="grid max-w-4xl gap-3 md:grid-cols-2">
+			<KeepingCard
+				document={SAMPLE_DOCUMENT}
+				lookup={null}
+				editable
+				onchanged={() => {}}
+				states={SAMPLE_KEEPING}
+			/>
+			<KeepingCard
+				document={SAMPLE_DOCUMENT}
+				lookup={null}
+				editable={false}
+				onchanged={() => {}}
+				states={{ resubmission: null, retention: SAMPLE_KEEPING.retention }}
+			/>
+			<KeepingCard
+				document={SAMPLE_DOCUMENT}
+				lookup={null}
+				editable
+				onchanged={() => {}}
+				states={SAMPLE_WAITING}
+			/>
+		</div>
 		<div class="grid gap-3 sm:grid-cols-2">
 			{#each CARDS as size (size)}
 				<Card.Root {size} class="flex flex-col gap-1">
@@ -1130,6 +1210,40 @@
 					<Alert.Description>{m.error_network()}</Alert.Description>
 				</Alert.Root>
 			{/each}
+		</div>
+		<!-- The banners above a document: hidden (by a person, by a rule), in the trash, and held
+			red for a file that came in again. -->
+		<div class="flex max-w-xl flex-col gap-3">
+			<HiddenBanner
+				id="sample-document"
+				title={m.dev_sample_document()}
+				hidden={SAMPLE_HIDDEN}
+				users={[]}
+				editable
+				onshown={() => {}}
+			/>
+			<HiddenBanner
+				id="sample-document"
+				title={m.dev_sample_document()}
+				hidden={{ ...SAMPLE_HIDDEN, rule_id: '0199a6c4-0000-7000-8000-0000000000f1' }}
+				users={[]}
+				editable={false}
+				onshown={() => {}}
+			/>
+			<TrashBanner
+				document={SAMPLE_DOCUMENT}
+				trash={SAMPLE_TRASH}
+				users={[]}
+				onrestored={() => {}}
+				onpurged={() => {}}
+			/>
+			<TrashTwin
+				documentId="sample-document"
+				title={m.dev_sample_document()}
+				twinId={null}
+				users={[]}
+				editable
+			/>
 			<div class="flex flex-col gap-2">
 				<Skeleton class="h-4 w-3/4" />
 				<Skeleton class="h-4 w-1/2" />
@@ -1239,6 +1353,20 @@
 				]}
 				documents={bulkDocuments(3)}
 				start={async () => {}}
+			/>
+			{#each ['one', 'many', 'none'] as const as kind (kind)}
+				<Button variant="outline" onclick={() => (resubmitting = kind)}>
+					{m.document_resubmit()} · {kind}
+				</Button>
+			{/each}
+			<ResubmitDialog
+				bind:open={() => resubmitting !== null, (value) => !value && (resubmitting = null)}
+				title={m.document_resubmit()}
+				submitLabel={m.document_resubmit()}
+				many={resubmitting === 'many' ? 3 : null}
+				rules={resubmitting === 'one' ? [{ id: 'sample-rule', name: m.dev_sample_document() }] : []}
+				ruleHref="#dev-dialogs"
+				action={async () => {}}
 			/>
 			<Button variant="outline" onclick={() => (asking = true)}>{m.password_current()}</Button>
 			<PasswordDialog

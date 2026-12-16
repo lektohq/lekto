@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory import FakeEmbeddings, ManualClock
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
@@ -86,6 +87,7 @@ class Scene:
             self.setup.index,
             policy or builders.SEARCH,
             embeddings=used,
+            zone=UTC_ZONE,
         )
 
     async def ids(
@@ -348,7 +350,9 @@ async def test_a_checked_search_counts_the_hits_of_the_words_it_keeps(scene: Sce
             return SearchResult(hits=hits, estimated_total=3, semantic=True, word_total=1)
 
     index: Any = Spy()
-    service = SearchService(scene.setup.world.uow, scene.setup.world.clock, index, builders.SEARCH)
+    service = SearchService(
+        scene.setup.world.uow, scene.setup.world.clock, index, builders.SEARCH, zone=UTC_ZONE
+    )
     actor = Actor(scene.owner.id)
     kept = await service.search(
         actor, "Strom", DocumentFilter(not_tags=frozenset({TagId(new_id())}))
@@ -397,6 +401,7 @@ async def test_a_search_with_meaning_pages_on_whatever_the_words_estimate(scene:
         index,
         builders.SEARCH,
         embeddings=scene.setup.embeddings,
+        zone=UTC_ZONE,
     )
     with_meaning = await service.search(
         Actor(scene.owner.id), "Rechnung", limit=1, semantic_ratio=0.5
@@ -497,7 +502,7 @@ async def test_the_meaning_of_a_query_is_kept_a_while(scene: Scene) -> None:
     embeddings = FakeEmbeddings()
     clock = ManualClock(builders.NOW)
     service = SearchService(
-        scene.setup.world.uow, clock, scene.setup.index, builders.SEARCH, embeddings
+        scene.setup.world.uow, clock, scene.setup.index, builders.SEARCH, embeddings, zone=UTC_ZONE
     )
     for offset in (0, 1):
         page = await service.search(Actor(scene.owner.id), "Rechnung", offset=offset, limit=1)
@@ -512,7 +517,7 @@ async def test_warming_loads_the_model_at_most_once_a_minute(scene: Scene) -> No
     embeddings = FakeEmbeddings()
     clock = ManualClock(builders.NOW)
     service = SearchService(
-        scene.setup.world.uow, clock, scene.setup.index, builders.SEARCH, embeddings
+        scene.setup.world.uow, clock, scene.setup.index, builders.SEARCH, embeddings, zone=UTC_ZONE
     )
     assert await service.warm(Actor(scene.owner.id))
     assert not await service.warm(Actor(scene.reader.id))
@@ -529,7 +534,13 @@ async def test_an_unreachable_index_raises(scene: Scene) -> None:
         async def search(self, query: SearchQuery) -> SearchResult:
             raise SearchUnavailableError("connection refused")
 
-    service = SearchService(scene.setup.world.uow, scene.setup.world.clock, Down(), builders.SEARCH)  # type: ignore[arg-type]
+    service = SearchService(
+        scene.setup.world.uow,
+        scene.setup.world.clock,
+        Down(),  # type: ignore[arg-type]
+        builders.SEARCH,
+        zone=UTC_ZONE,
+    )
     with pytest.raises(SearchUnavailableError) as raised:
         await service.search(Actor(scene.owner.id), "Strom")
     assert raised.value.reason == because(ReasonCode.SEARCH_INDEX_UNAVAILABLE)
@@ -556,7 +567,13 @@ async def test_the_index_never_sees_a_query_without_the_callers_rights(scene: Sc
             seen.append(query)
             return SearchResult(hits=[], estimated_total=0, semantic=False)
 
-    service = SearchService(scene.setup.world.uow, scene.setup.world.clock, Spy(), builders.SEARCH)  # type: ignore[arg-type]
+    service = SearchService(
+        scene.setup.world.uow,
+        scene.setup.world.clock,
+        Spy(),  # type: ignore[arg-type]
+        builders.SEARCH,
+        zone=UTC_ZONE,
+    )
     await service.search(Actor(scene.reader.id), "Strom")
     (query,) = seen
     assert query.visibility.reads == {scene.shared.id}
@@ -581,7 +598,7 @@ async def test_the_floor_of_the_meaning_goes_to_the_index(scene: Scene) -> None:
     index: Any = Spy()
     policy = replace(builders.SEARCH, meaning_min_score=0.7)
     page = await SearchService(
-        scene.setup.world.uow, scene.setup.world.clock, index, policy
+        scene.setup.world.uow, scene.setup.world.clock, index, policy, zone=UTC_ZONE
     ).search(Actor(scene.owner.id), "x")
     assert seen[0].meaning_min_score == 0.7
     assert page.word_total == 3
@@ -674,7 +691,12 @@ async def test_the_places_of_a_hit_leave_out_leftovers_and_mark_the_best(scene: 
 
     index: Any = Named()
     service = SearchService(
-        scene.setup.world.uow, scene.setup.world.clock, index, builders.SEARCH, store=store
+        scene.setup.world.uow,
+        scene.setup.world.clock,
+        index,
+        builders.SEARCH,
+        store=store,
+        zone=UTC_ZONE,
     )
     places = await service.places(Actor(scene.owner.id), document, "Weihnachtsgeld HU")
     assert places.matched == 4  # the leftover is no place

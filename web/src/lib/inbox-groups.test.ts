@@ -63,7 +63,8 @@ describe('the groups of the inbox', () => {
 			reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
 			rule_id: 'r1',
 			version: 3,
-			since: '2027-03-17T06:00:00Z'
+			since: '2027-03-17T06:00:00Z',
+			by_resubmission: false
 		};
 		const green = inboxItem('review', { lane: 'green', reviews: [review] }, { group: 'review' });
 		// As a yellow one's: with the rule that asked.
@@ -75,7 +76,8 @@ describe('the groups of the inbox', () => {
 			reason: { code: 'text' as const, params: { text: 'Kündigungsfrist endet' }, rule: 'Frist' },
 			rule_id: 'r1',
 			version: 3,
-			since: '2027-03-17T06:00:00Z'
+			since: '2027-03-17T06:00:00Z',
+			by_resubmission: false
 		};
 		const open = [
 			openNode('judge', 'contact', [

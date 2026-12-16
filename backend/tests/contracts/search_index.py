@@ -31,7 +31,13 @@ from lekto.core.domain.ids import (
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.search import EmbeddingStamp, IndexDocument, Visibility
-from lekto.core.ports.repository import DocumentFilter, DocumentOrder, SortKey, TagSets
+from lekto.core.ports.repository import (
+    DocumentFilter,
+    DocumentOrder,
+    Expiry,
+    SortKey,
+    TagSets,
+)
 from lekto.core.ports.search_index import MAX_LIMIT, SearchIndex, SearchQuery, SimilarQuery
 from tests.builders import index_document, search_query
 
@@ -581,6 +587,34 @@ class SearchIndexContract:
             in_read[Lane.YELLOW].id,
             in_foreign[Lane.YELLOW].id,
         }
+
+    async def test_the_states_hidden_and_expired_filter_the_hits(
+        self, search_index: SearchIndex
+    ) -> None:
+        space = SpaceId(new_id())
+        shown, hidden, due, ahead = (
+            index_document(space_id=space, text="Vertrag", **fields)
+            for fields in (
+                {},
+                {"hidden": True},
+                {"retain_until": date(2026, 3, 15)},
+                {"retain_until": date(2026, 3, 16)},
+            )
+        )
+        await search_index.upsert([shown, hidden, due, ahead])
+        who = visibility(reads=[space])
+        everyone = {shown.id, hidden.id, due.id, ahead.id}
+
+        async def find(**states: object) -> set[DocumentId]:
+            return await found(search_index, "Vertrag", who, filter=DocumentFilter(**states))  # type: ignore[arg-type]
+
+        assert await find(hidden=True) == {hidden.id}
+        assert await find(hidden=False) == everyone - {hidden.id}
+        assert await find() == everyone
+        today = date(2026, 3, 15)
+        assert await find(expiry=Expiry(today, expired=True)) == {due.id}
+        assert await find(expiry=Expiry(today, expired=False)) == everyone - {due.id}
+        assert await find(expiry=Expiry(date(2026, 3, 14), expired=True)) == set()
 
     async def test_the_rights_filter_applies_with_every_other_filter(
         self, search_index: SearchIndex

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, noContent, notFound, recording, type Sent } from '#lib/testing/api.ts';
+import { settled } from '#lib/testing/time.ts';
 import HiddenBanner from './HiddenBanner.svelte';
 
 const users = [{ id: 'erika', username: 'erika', display_name: 'Erika' }] as never;
@@ -56,6 +57,64 @@ describe('HiddenBanner', () => {
 		).toBeTruthy();
 		render(HiddenBanner, props({ rule_id: 'other', rule_version: 1 }));
 		expect(await screen.findByText(m.hidden_by_some_rule(), { exact: false })).toBeTruthy();
+	});
+
+	it('keeps the rule by its name, asked once, while the view reads the document anew', async () => {
+		const given = props({ rule_id: 'old', rule_version: 2 });
+		const { rerender } = render(HiddenBanner, given);
+		const named = m.hidden_by_rule({ rule: quoted('Alte Belege') });
+		expect(await screen.findByText(named, { exact: false })).toBeTruthy();
+		// The same state, a new object.
+		await rerender({ ...given, hidden: { ...given.hidden } });
+		expect(screen.getByText(named, { exact: false })).toBeTruthy();
+		expect(screen.queryByText(m.hidden_by_some_rule(), { exact: false })).toBeNull();
+		await settled();
+		expect(sent.filter((call) => call.path === '/api/v1/rules/old')).toHaveLength(1);
+	});
+
+	it('drops the late answer for a rule replaced since', async () => {
+		let release = () => {};
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/rules/old': () =>
+					new Promise((resolve) => {
+						release = () => resolve({ id: 'old', name: 'Alte Belege' });
+					}),
+				'GET /api/v1/rules/new': () => ({ id: 'new', name: 'Neue Belege' })
+			})
+		);
+		const given = props({ rule_id: 'old', rule_version: 2 });
+		const { rerender } = render(HiddenBanner, given);
+		await rerender({ ...given, hidden: { ...given.hidden, rule_id: 'new', rule_version: 1 } });
+		const named = m.hidden_by_rule({ rule: quoted('Neue Belege') });
+		expect(await screen.findByText(named, { exact: false })).toBeTruthy();
+		release();
+		await settled();
+		expect(screen.getByText(named, { exact: false })).toBeTruthy();
+	});
+
+	it('does not name the rule it knew while it asks for the one that replaced it', async () => {
+		let asked = false;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/rules/old': () => ({ id: 'old', name: 'Alte Belege' }),
+				'GET /api/v1/rules/new': () => {
+					asked = true;
+					return new Promise(() => {});
+				}
+			})
+		);
+		const given = props({ rule_id: 'old', rule_version: 2 });
+		const { rerender } = render(HiddenBanner, given);
+		expect(
+			await screen.findByText(m.hidden_by_rule({ rule: quoted('Alte Belege') }), { exact: false })
+		).toBeTruthy();
+		await rerender({ ...given, hidden: { ...given.hidden, rule_id: 'new', rule_version: 1 } });
+		await vi.waitFor(() => expect(asked).toBe(true));
+		expect(screen.queryByText(quoted('Alte Belege'), { exact: false })).toBeNull();
+		expect(screen.getByText(m.hidden_by_some_rule(), { exact: false })).toBeTruthy();
 	});
 
 	it('offers a reader nothing to do', () => {

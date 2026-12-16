@@ -98,7 +98,7 @@
 					{m.upload_share_hint()}
 					<Button
 						variant="link"
-						size="inline"
+						size="text"
 						href={`${BASE}/settings?tab=tokens`}
 						onclick={() => (open = false)}
 					>
@@ -111,7 +111,7 @@
 				<Download class="size-4 shrink-0" aria-hidden="true" />
 				<span>
 					{m.upload_share_hint()}
-					<Button variant="link" size="inline" onclick={() => void install.ask()}>
+					<Button variant="link" size="text" onclick={() => void install.ask()}>
 						{m.upload_install_app()}
 					</Button>
 				</span>

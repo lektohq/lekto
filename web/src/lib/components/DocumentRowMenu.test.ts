@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, noContent, recording, type Sent } from '#lib/testing/api.ts';
 import { presetDay } from '#lib/resubmission.ts';
+import { serverDay } from '#lib/server-day.svelte.ts';
 import DocumentRowMenu from './DocumentRowMenu.svelte';
 
 let sent: Sent[] = [];
@@ -82,8 +83,34 @@ describe('DocumentRowMenu', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
 		await vi.waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(sent.find((call) => call.method === 'PUT')?.body).toEqual({
-			day: presetDay('week', new Date()),
+			day: presetDay('week', serverDay.today()),
 			note: ''
 		});
+	});
+
+	it('resubmits it anew with the note it has', async () => {
+		const resubmitted = {
+			...document(false),
+			resubmission: {
+				day: '2026-01-15',
+				note: 'Zahlung prüfen',
+				set_at: '2026-01-08T09:00:00Z',
+				set_by: null,
+				rule_id: null
+			}
+		};
+		render(DocumentRowMenu, {
+			document: resubmitted,
+			href: '/ui/documents/doc-1',
+			onchanged: vi.fn()
+		});
+		await openMenu();
+		await userEvent.click(
+			await screen.findByRole('menuitem', { name: m.document_resubmit_more() })
+		);
+		expect(await screen.findByRole('textbox', { name: m.resubmit_note() })).toHaveProperty(
+			'value',
+			'Zahlung prüfen'
+		);
 	});
 });

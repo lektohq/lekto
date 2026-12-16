@@ -12,7 +12,9 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-search.md`.
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.errors import ConflictError, NotFoundError, ValidationError
@@ -40,9 +42,11 @@ MAX_LENSES = 100
 
 
 class LensService:
-    def __init__(self, uow: UnitOfWorkFactory, clock: Clock) -> None:
+    def __init__(self, uow: UnitOfWorkFactory, clock: Clock, *, zone: ZoneInfo) -> None:
+        """`zone` (`TZ`): in which today is counted, the day a relative period starts from."""
         self._uow = uow
         self._clock = clock
+        self._zone = zone
 
     async def list_lenses(self, actor: Actor) -> list[Lens]:
         """The caller's lenses in their order."""
@@ -53,10 +57,10 @@ class LensService:
         return [existing.prune(lens) for lens in lenses]
 
     def documents_of(self, lens: Lens) -> DocumentFilter:
-        """The filter of the documents list that `lens` holds, as of today in UTC (the web UI
-        reckons a relative period in the viewer's time zone); its words are `lens.query`. Its
-        conditions as written: the services prepare them."""
-        return lens_filter(lens, self._clock.now().date())
+        """The filter of the documents list that `lens` holds, as of today in the zone of `TZ`
+        (the web UI reckons a relative period in the viewer's time zone); its words are
+        `lens.query`. Its conditions as written: the services prepare them."""
+        return lens_filter(lens, self._today())
 
     async def get(self, actor: Actor, id: LensId) -> Lens:
         async with self._uow() as uow:
@@ -110,8 +114,10 @@ class LensService:
         ):
             raise ValidationError(because(ReasonCode.LENS_CONDITION_WORDS, name=lens.name))
         if lens.filter.conditions is not None:
-            today = self._clock.now().date()
-            await check_conditions(uow, user, lens.filter.conditions, today, lens=lens)
+            await check_conditions(uow, user, lens.filter.conditions, self._today(), lens=lens)
+
+    def _today(self) -> date:
+        return self._clock.now().astimezone(self._zone).date()
 
     async def delete(self, actor: Actor, id: LensId) -> None:
         async with self._uow() as uow:

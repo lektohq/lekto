@@ -63,6 +63,31 @@ async def test_a_lens_is_created_changed_ordered_and_deleted(api: Api) -> None:
     assert (await api.client.get(url, headers=auth(user))).status_code == 404
 
 
+async def test_a_lens_keeps_the_states_hidden_expired_and_resubmitted(api: Api) -> None:
+    user = auth(await api.user())
+    plain = await post(api, "/lenses", {"name": "Plain"}, user)
+    states = ("hidden", "expired", "resubmission")
+    assert [plain["filter"][name] for name in states] == ["false", None, None]
+    for hidden, expired, resubmitted in (
+        ("any", True, False),
+        ("true", False, True),
+        ("false", None, None),
+    ):
+        filter = {"hidden": hidden, "expired": expired, "resubmission": resubmitted}
+        created = await post(
+            api, "/lenses", {"name": f"Of {hidden} {expired}", "filter": filter}, user
+        )
+        assert [created["filter"][name] for name in states] == [hidden, expired, resubmitted]
+        shown = await api.client.get(f"{PREFIX}/lenses/{created['id']}", headers=user)
+        assert [shown.json()["filter"][name] for name in states] == [hidden, expired, resubmitted]
+    changed = await api.client.patch(
+        f"{PREFIX}/lenses/{created['id']}",
+        json={"filter": {"hidden": "any", "expired": True}},
+        headers=user,
+    )
+    assert [changed.json()["filter"][name] for name in states] == ["any", True, None]
+
+
 async def test_a_lens_is_its_owners_alone(api: Api) -> None:
     admin, owner, other = await api.admin(), await api.user(), await api.user()
     lens = await post(api, "/lenses", {"name": "Mine"}, auth(owner))

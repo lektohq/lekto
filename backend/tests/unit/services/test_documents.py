@@ -10,6 +10,7 @@ from uuid import UUID
 
 import pytest
 
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
     ConflictError,
@@ -470,7 +471,9 @@ async def test_a_piece_of_text_holds_at_most_what_the_service_allows(
     await world.object_store.put(
         text_key(scene.document.id), b"0123456789", content_type="text/markdown"
     )
-    documents = DocumentService(world.uow, world.clock, world.object_store, text_max=4)
+    documents = DocumentService(
+        world.uow, world.clock, world.object_store, text_max=4, zone=UTC_ZONE
+    )
     assert documents.text_max == 4
     for limit in (None, 4, 5, 1000):
         piece = await documents.read_text(Actor(scene.reader.id), scene.document.id, limit=limit)

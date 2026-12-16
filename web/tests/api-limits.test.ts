@@ -15,6 +15,7 @@ import { MAIL_VALUE_MAX, MAX_STEPS } from '#lib/mail-rules.ts';
 import { MAX_HITS } from '#lib/bulk.ts';
 import { LIST_PAGE_MAX, SEARCH_PAGE_MAX } from '#lib/list-places.ts';
 import { MAX_MERGED } from '#lib/merge.ts';
+import { MAX_NOTE } from '#lib/resubmission.ts';
 import { MASTER_LIMITS } from '#lib/masterdata-api.ts';
 import { PROFILE_LIMITS } from '#lib/profile.ts';
 import { LIMITS, MAX_SHIFT } from '#lib/rules/model.ts';
@@ -137,6 +138,9 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 	['LIMITS.text', LIMITS.text, 'ForceReviewAction.reason', 'maxLength'],
 	['LIMITS.text', LIMITS.text, 'NotifyAction.title', 'maxLength'],
 	['LIMITS.text', LIMITS.text, 'NotifyAction.text', 'maxLength'],
+	['LIMITS.text', LIMITS.text, 'SetResubmissionAction.note', 'maxLength'],
+	['MAX_NOTE', MAX_NOTE, 'ResubmissionIn.note', 'maxLength'],
+	['MAX_NOTE', MAX_NOTE, 'SetResubmissionAction.note', 'maxLength'],
 	['LIMITS.notifyUsers', LIMITS.notifyUsers, 'NotifyAction.user_ids', 'maxItems'],
 	['MAX_SHIFT', MAX_SHIFT, 'DateShiftSchema.count', 'maximum'],
 	['LIMITS.list', LIMITS.list, 'ConditionSchema.value', 'maxItems'],
@@ -202,6 +206,28 @@ const FORMATS = new Set([
 	'/src/routes/login/+page.svelte'
 ]);
 
+/** Each `MAX_*` a module exports, with where it is held to the API: a line of `PAIRS` or a test
+ * below. A new one needs its entry (and the check) here. */
+const MAX_CONSTANTS: Record<string, string> = {
+	MAX_CHOSEN: 'PAIRS',
+	MAX_HITS: 'the search in pages',
+	MAX_DOCUMENTS: 'not in the OpenAPI document, held by the backend’s code only',
+	MAX_MERGED: 'the merge',
+	MAX_NOTE: 'PAIRS',
+	MAX_STEPS: 'PAIRS',
+	MAX_SELECTED: 'the selection by id',
+	MAX_SHIFT: 'PAIRS'
+};
+
+const sources = import.meta.glob(
+	['/src/**/*.ts', '/src/**/*.svelte', '!/src/lib/paraglide/**', '!/src/lib/api/schema.ts'],
+	{
+		query: '?raw',
+		import: 'default',
+		eager: true
+	}
+) as Record<string, string>;
+
 const components = import.meta.glob('/src/**/*.svelte', {
 	query: '?raw',
 	import: 'default',
@@ -212,6 +238,15 @@ describe('the limits of the forms', () => {
 	it.each(PAIRS)('%s is the API’s (%s %s)', (_, ours, path, key) => {
 		// A default stands at the property itself, before a nullable branch is resolved.
 		expect(ours).toBe(at(path, key)[key]);
+	});
+
+	it('holds every exported MAX_ constant to the API, and lists none that is gone', () => {
+		const exported = Object.values(sources)
+			.flatMap((source) => [...source.matchAll(/^export const (MAX_[A-Z_]+)\b/gm)])
+			.map((found) => found[1])
+			.sort();
+		expect(exported.length).toBeGreaterThan(5);
+		expect(exported).toEqual(Object.keys(MAX_CONSTANTS).sort());
 	});
 
 	it('finds a limit in any branch of a union, not only the first', () => {

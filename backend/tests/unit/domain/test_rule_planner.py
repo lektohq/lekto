@@ -10,22 +10,28 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.classification import field_key
+from lekto.core.domain.date_trigger import DateBase, DateTrigger
+from lekto.core.domain.dates import Shift, Unit
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url, Writing
+from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import ContactId, FieldId, RuleId, SpaceId, TagId, new_id
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.master_data import MAX_TITLE_PATTERN
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, written
+from lekto.core.domain.resubmission import MAX_NOTE, RESUBMISSION, Resubmission
 from lekto.core.domain.rule_conditions import Facts, matches
 from lekto.core.domain.rule_planner import (
+    HIDDEN,
     Effect,
     Mode,
     Note,
     NoteKind,
     Notice,
+    RuleAct,
     RulePlan,
     RuleReport,
     Situation,
@@ -39,6 +45,7 @@ from lekto.core.domain.rules import (
     AddTags,
     ConditionField,
     ForceReview,
+    Hide,
     Notify,
     Operator,
     Recipients,
@@ -49,6 +56,7 @@ from lekto.core.domain.rules import (
     SetContact,
     SetDocumentType,
     SetField,
+    SetResubmission,
     SetSpace,
     SetTitle,
     SetTopic,
@@ -1225,3 +1233,112 @@ def test_a_missing_value_sends_no_notification() -> None:
     assert result.reports[0].notes == [
         Note("notify", NoteKind.SKIPPED, because(ReasonCode.TEMPLATE_MISSING_VALUE, path="contact"))
     ]
+
+
+# --- hiding and the trash ---------------------------------------------------------------------
+
+
+def test_a_rule_hides_a_document_that_is_not_hidden_and_the_first_rule_is_named() -> None:
+    first, second = rule(Hide(), name="Erste"), rule(Hide(), name="Zweite")
+    result = run([first, second], situation(doc()))
+
+    assert result.hides == RuleAct(first.id, 1, "Erste")
+    assert [report.applied for report in result.reports] == [
+        [Effect(HIDDEN, False, True)],
+        [Effect(HIDDEN, False, True)],
+    ]
+
+
+def test_a_rule_does_not_hide_a_document_that_is_hidden_already() -> None:
+    document = doc(hidden=Hidden(at=NOW, by=OWNER))
+    result = run([rule(Hide())], situation(document))
+
+    assert result.hides is None
+    assert [report.applied for report in result.reports] == [[]]
+
+
+# --- the resubmission ---------------------------------------------------------------------------
+
+TODAY = date(2026, 10, 6)
+
+
+def in_days(days: int, base: DateBase = DateBase.RUN_DAY) -> DateTrigger:
+    return DateTrigger(base=base, shift=Shift(days, Unit.DAYS))
+
+
+def resubmission_of(*rules: Rule, document: Document | None = None) -> RulePlan:
+    return run(list(rules), situation(document or doc(), today=TODAY))
+
+
+def test_rules_that_set_the_same_day_with_other_notes_disagree() -> None:
+    result = resubmission_of(
+        rule(SetResubmission(in_days(7), "erste")), rule(SetResubmission(in_days(7), "zweite"))
+    )
+
+    assert result.resubmission is None
+    assert notes(result) == [(RESUBMISSION, NoteKind.CONFLICT)] * 2
+
+
+def test_rules_that_set_the_same_day_and_note_set_it_once() -> None:
+    result = resubmission_of(
+        rule(SetResubmission(in_days(7), "gleich")), rule(SetResubmission(in_days(7), "gleich"))
+    )
+
+    assert result.resubmission is not None
+    assert (result.resubmission.day, result.resubmission.note) == (date(2026, 10, 13), "gleich")
+    assert notes(result) == []
+
+
+def test_a_resubmission_a_rule_set_already_is_not_set_again() -> None:
+    earlier = Resubmission(day=date(2026, 10, 13), note="gleich", at=NOW, rule_id=RuleId(new_id()))
+    same = resubmission_of(
+        rule(SetResubmission(in_days(7), "gleich")), document=doc(resubmission=earlier)
+    )
+    assert same.resubmission is None
+    assert [report.applied for report in same.reports] == [[]]
+
+    other_note = resubmission_of(
+        rule(SetResubmission(in_days(7), "anders")), document=doc(resubmission=earlier)
+    )
+    assert other_note.resubmission is not None and other_note.resubmission.note == "anders"
+    other_day = resubmission_of(
+        rule(SetResubmission(in_days(8), "gleich")), document=doc(resubmission=earlier)
+    )
+    assert other_day.resubmission is not None
+    assert other_day.reports[0].applied == [Effect(RESUBMISSION, "2026-10-13", "2026-10-14")]
+
+
+def test_the_note_of_a_resubmission_is_cut_to_its_longest() -> None:
+    result = resubmission_of(
+        rule(SetResubmission(in_days(1), "{{ title }}")), document=doc(title="wort " * 200)
+    )
+
+    assert result.resubmission is not None
+    assert len(result.resubmission.note) == MAX_NOTE
+    assert result.resubmission.note.endswith("…")
+
+
+def test_a_rule_counts_from_the_resubmission_that_stands() -> None:
+    earlier = Resubmission(day=date(2026, 10, 20), at=NOW, rule_id=RuleId(new_id()))
+    result = resubmission_of(
+        rule(SetResubmission(in_days(3, DateBase.RESUBMISSION))),
+        document=doc(resubmission=earlier),
+    )
+
+    assert result.resubmission is not None and result.resubmission.day == date(2026, 10, 23)
+    nothing = resubmission_of(rule(SetResubmission(in_days(3, DateBase.RESUBMISSION))))
+    assert nothing.resubmission is None
+    assert notes(nothing) == [(RESUBMISSION, NoteKind.SKIPPED)]
+
+
+def test_a_rule_counts_from_a_field_another_rule_sets_in_the_same_run() -> None:
+    setting = rule(SetField(DUE.id, "2026-11-30"), name="Fällig")
+    counting = rule(
+        SetResubmission(
+            DateTrigger(base=DateBase.FIELD, field_id=DUE.id, shift=Shift(-7, Unit.DAYS))
+        ),
+        name="Nachfassen",
+    )
+    result = run([setting, counting], situation(doc(), today=TODAY, definitions=DEFINITIONS))
+
+    assert result.resubmission is not None and result.resubmission.day == date(2026, 11, 23)

@@ -2,10 +2,12 @@
 target at the start and the expected document, branches, chains and the rest."""
 
 import time
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.ids import ContactId, DocumentTypeId
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
@@ -79,7 +81,7 @@ async def test_a_contact_s_stream(world: World) -> None:
     loose = await s.document(insurer, None, date(2026, 5, 5))
     world.clock.set(datetime(2026, 10, 2, 12, tzinfo=NOW.tzinfo))
 
-    stream = await StreamService(world.uow, world.clock).stream(
+    stream = await StreamService(world.uow, world.clock, zone=UTC_ZONE).stream(
         Actor(s.owner.id), DocumentFilter(contacts=frozenset({insurer}))
     )
 
@@ -95,13 +97,44 @@ async def test_a_contact_s_stream(world: World) -> None:
     assert not any(lane.folded for lane in stream.lanes) and not stream.truncated
 
 
+async def test_a_series_is_overdue_by_the_day_in_the_zone_of_tz(world: World) -> None:
+    """Just after midnight in Berlin it is the next day there, not yet in UTC."""
+    s = await Scene.of(world)
+    insurer = await s.contact("Nord Versicherung")
+    bill = await s.document_type("Beitragsrechnung")
+    for month in (7, 8, 9):
+        await s.document(insurer, bill, date(2026, month, 1))
+    ask = DocumentFilter(contacts=frozenset({insurer}))
+
+    async def state(zone: ZoneInfo) -> SeriesState | None:
+        stream = await StreamService(world.uow, world.clock, zone=zone).stream(
+            Actor(s.owner.id), ask
+        )
+        (series, *_) = stream.lanes
+        assert series.kind is LaneKind.SERIES
+        return series.state
+
+    series = (
+        (await StreamService(world.uow, world.clock, zone=UTC_ZONE).stream(Actor(s.owner.id), ask))
+        .lanes[0]
+        .series
+    )
+    assert series is not None
+    last_day = series.next_date + timedelta(days=series.spread)
+    world.clock.set(datetime(last_day.year, last_day.month, last_day.day, 22, 30, tzinfo=UTC))
+    assert await state(UTC_ZONE) is SeriesState.SOON
+    assert await state(ZoneInfo("Europe/Berlin")) is SeriesState.OVERDUE
+
+
 async def test_documents_related_among_themselves_make_a_chain(world: World) -> None:
     s = await Scene.of(world)
     shop = await s.contact("Versandhaus")
     invoice = await s.document(shop, None, date(2026, 5, 12))
     reminder = await s.document(shop, None, date(2026, 6, 10))
     await s.relate(reminder, invoice)
-    stream = await StreamService(world.uow, world.clock).stream(Actor(s.owner.id), DocumentFilter())
+    stream = await StreamService(world.uow, world.clock, zone=UTC_ZONE).stream(
+        Actor(s.owner.id), DocumentFilter()
+    )
     (chain,) = stream.lanes
     assert chain.kind is LaneKind.CHAIN
     assert [item.id for item in chain.documents] == [invoice.id, reminder.id]
@@ -125,7 +158,9 @@ async def test_a_document_that_refers_to_the_target_branches_off_the_series(worl
     renewal = await s.document(insurer, contract, date(2026, 9, 20))
     await s.relate(renewal, bills[2])
 
-    stream = await StreamService(world.uow, world.clock).stream(Actor(s.owner.id), DocumentFilter())
+    stream = await StreamService(world.uow, world.clock, zone=UTC_ZONE).stream(
+        Actor(s.owner.id), DocumentFilter()
+    )
 
     assert [lane.kind for lane in stream.lanes] == [
         LaneKind.SERIES,
@@ -156,7 +191,9 @@ async def test_one_target_stands_at_the_start_of_several_series(world: World) ->
         for day in days:
             await s.relate(await s.document(insurer, kind, day), policy)
 
-    stream = await StreamService(world.uow, world.clock).stream(Actor(s.owner.id), DocumentFilter())
+    stream = await StreamService(world.uow, world.clock, zone=UTC_ZONE).stream(
+        Actor(s.owner.id), DocumentFilter()
+    )
 
     assert [lane.kind for lane in stream.lanes] == [LaneKind.SERIES, LaneKind.SERIES]
     assert [lane.target.id for lane in stream.lanes if lane.target] == [policy.id, policy.id]
@@ -178,7 +215,9 @@ async def test_lanes_beyond_the_limit_come_folded_with_their_branches(
     loose = await s.document(shop, None, date(2026, 1, 1))
     world.clock.set(datetime(2026, 9, 2, 12, tzinfo=NOW.tzinfo))
 
-    stream = await StreamService(world.uow, world.clock).stream(Actor(s.owner.id), DocumentFilter())
+    stream = await StreamService(world.uow, world.clock, zone=UTC_ZONE).stream(
+        Actor(s.owner.id), DocumentFilter()
+    )
 
     assert [(lane.kind, lane.folded) for lane in stream.lanes] == [
         (LaneKind.SERIES, False),
@@ -203,7 +242,9 @@ async def test_the_newest_documents_within_the_limit_and_those_in_processing(
     newer = await s.document(shop, None, date(2026, 2, 1))
     arriving = await s.document(shop, None, None, processing=True)
 
-    stream = await StreamService(world.uow, world.clock).stream(Actor(s.owner.id), DocumentFilter())
+    stream = await StreamService(world.uow, world.clock, zone=UTC_ZONE).stream(
+        Actor(s.owner.id), DocumentFilter()
+    )
 
     (single,) = stream.lanes
     assert {item.id for item in single.documents} == {newer.id, arriving.id}

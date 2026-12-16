@@ -57,8 +57,9 @@ rules. Deleting a space deletes its rules.
   its turn once it is done; one in the trash never. As after a change, values a person set stay
   and nothing turns yellow. A worker that was down catches the days up. Its templates see the day
   as `trigger` ([Templates](../reference/templates.md#values)). The editor shows when the daily
-  run comes and which of the documents you see (a space's rule: of its space) reaches the rule's
-  day next, counted as the daily run counts it; if none does, the one whose day passed last.
+  run comes and which of the documents you see (a space's rule: of its space; for the
+  resubmission, of those you edit) reaches the rule's day next, counted as the daily run counts
+  it; if none does, the one whose day passed last.
 - When a rule files a document into another space, that space's rules run next, and so on, each
   space once. Rules that would move it back stop the chain, and the
   document waits in the inbox. A document a person moves or hands over meets the rules of its
@@ -108,9 +109,9 @@ Rules read the first `LEKTO_RULE_MAX_TEXT` characters of the text.
 | **Send webhook** | `send_webhook` | tells a webhook about the document ([Webhooks](../connect/webhooks.md#rules-that-send)) |
 | **Notify** | `notify` | notifies the editors of the document's space, or chosen persons, on their devices with a **Title** and a **Text** ([Notifications](#notifications)) |
 | **Ask a webhook** | `ask_webhook` | gives a webhook a task and waits for its answer ([Tasks](../connect/tasks.md#rules-that-ask)) |
-| **Set resubmission** | `set_resubmission` | sets the day the document's editors look at it again, counted from a date of the document or from the day the rule runs, with a note from a template; a day before today becomes today, and a resubmission a person set stays |
+| **Set resubmission** | `set_resubmission` | sets the day the document's editors look at it again, counted from a date of the document or from the day the rule runs, with a note from a template; a day before today (in the server's time zone (`TZ`)) becomes today, and a resubmission a person set stays |
 | **Hide** | `hide` | hides the document; on arrival once it is filed: a green one at once, a yellow one after it was confirmed, a red one never |
-| **Move to trash** | `trash` | lays the document in the [trash](trash.md) with the reason **Rule**, after the rule's other steps; no step comes after it, and on arrival it waits until the document is filed, as **Hide** |
+| **Move to trash** | `trash` | lays the document in the [trash](trash.md) with the reason **Rule**, after the rule's other steps; no step comes after it, and on arrival it waits until the document is filed, as **Hide**; the rules of a space it was filed into on the way no longer run on it |
 | **Condition** | `condition` | ends the rule here unless its conditions hold |
 
 **Set resubmission** asks for its day as the date of a rule does, with **Day of the run** as a
@@ -216,7 +217,8 @@ processing log names the rule and the version that acted.
 
 Deleting a rule stops it for good; its versions stay readable. A rule whose contact, document
 type, field, space or webhook is deleted is paused with the reason (**Paused: …**). A tag a rule
-uses cannot be deleted. An update that drops a kind of fact pauses the rules whose conditions or
+uses cannot be deleted, nor can a field a rule counts a day from, as the date of its trigger or
+in its step **Set resubmission**, or reads in a template; the message names the rules. An update that drops a kind of fact pauses the rules whose conditions or
 templates name it; the rule of a title pattern is active again once the type's pattern no longer
 names it. A version left without any condition, or with a condition step left without any,
 reads **Conditions dropped by the update** in their place: it matches no document, cannot be

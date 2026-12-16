@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
@@ -11,6 +11,7 @@ import {
 	periodShort,
 	samePeriod,
 	presetDay,
+	sourceName,
 	resubmissionBy,
 	resubmissionRuleHref,
 	resubmissionRuleModel,
@@ -43,7 +44,7 @@ const lookup = lookupOf({
 });
 
 describe('presetDay', () => {
-	const today = new Date(2026, 0, 31);
+	const today = '2026-01-31';
 
 	it('picks tomorrow and a week ahead', () => {
 		expect(presetDay('tomorrow', today)).toBe('2026-02-01');
@@ -52,12 +53,19 @@ describe('presetDay', () => {
 
 	it('picks the same day of the next month, its last day where that month is shorter', () => {
 		expect(presetDay('month', today)).toBe('2026-02-28');
-		expect(presetDay('month', new Date(2026, 11, 15))).toBe('2027-01-15');
+		expect(presetDay('month', '2026-12-15')).toBe('2027-01-15');
+	});
+
+	it('counts from the day it is given, whatever the zone of the browser', () => {
+		vi.stubEnv('TZ', 'Pacific/Kiritimati');
+		expect(presetDay('tomorrow', '2026-12-31')).toBe('2027-01-01');
+		vi.stubEnv('TZ', 'Pacific/Pago_Pago');
+		expect(presetDay('week', '2026-12-31')).toBe('2027-01-07');
 	});
 });
 
 describe('isDue and isExpired', () => {
-	const today = new Date(2026, 11, 15);
+	const today = '2026-12-15';
 
 	it('takes a resubmission as due from its day on', () => {
 		expect(isDue(resubmission, today)).toBe(true);
@@ -99,6 +107,47 @@ describe('who set it and where it comes from', () => {
 		};
 		expect(retentionOrigin(manual, lookup)).toBe(
 			m.retention_by({ name: 'Erika', date: formatDate('2026-12-14T10:00:00Z') })
+		);
+	});
+
+	it('names a type group by its name, and the period of a tag by the tag', () => {
+		const groups = lookupOf({
+			documentTypes: [{ id: 'invoice', name: 'Rechnung' }],
+			tags: [
+				{ id: 'contracts', name: 'Verträge' },
+				{ id: 'tax', name: 'Steuer' }
+			]
+		});
+		expect(sourceName('document_type_group', 'contracts', groups)).toBe(
+			m.retention_source_group({ name: 'Verträge' })
+		);
+		expect(sourceName('tag', 'tax', groups)).toBe(m.retention_source_tag({ name: 'Steuer' }));
+	});
+
+	it('names a type, type group or tag deleted since as such, an unknown one while nothing loaded', () => {
+		const deleted = m.retention_source_deleted();
+		expect(retentionOrigin({ ...retention, source_id: 'gone' }, lookup)).toBe(
+			m.retention_from({ source: m.retention_source_type({ name: deleted }) })
+		);
+		expect(sourceName('document_type_group', 'gone', lookup)).toBe(
+			m.retention_source_group({ name: deleted })
+		);
+		expect(sourceName('tag', 'gone', lookup)).toBe(m.retention_source_tag({ name: deleted }));
+		expect(sourceName('document_type', 'invoice', null)).toBe(
+			m.retention_source_type({ name: m.rule_unknown() })
+		);
+	});
+
+	it('names one who set a date by hand and is gone as such', () => {
+		const gone: Retention = {
+			...retention,
+			origin: 'manual',
+			source_id: null,
+			set_by: null,
+			set_at: '2026-12-14T10:00:00Z'
+		};
+		expect(retentionOrigin(gone, lookup)).toBe(
+			m.retention_by_gone({ date: formatDate('2026-12-14T10:00:00Z') })
 		);
 	});
 
@@ -147,6 +196,11 @@ describe('a retention period', () => {
 		expect(periodShort({ never: true }, null)).toBe(m.retention_for_good());
 		const onField = { ...tenYears, base: 'field' as const, field_id: 'due', shift: null };
 		expect(periodShort(onField, null)).toBe(m.retention_mode_period());
+		// On a date of its own, without fields known: that date by name.
+		expect(periodShort({ ...tenYears, shift: null }, null)).toBe(m.rule_date_base_document_date());
+		// Before a date: how long, as after one.
+		const before = { ...tenYears, shift: { count: -2, unit: 'years' as const } };
+		expect(periodShort(before, null)).toBe(m.rule_date_years({ count: '2' }));
 	});
 });
 

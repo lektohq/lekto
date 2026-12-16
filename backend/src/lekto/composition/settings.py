@@ -43,6 +43,7 @@ from lekto.adapters.outbound.liquid import language_name
 from lekto.adapters.outbound.webpush.sender import private_key_of as vapid_key_of
 from lekto.composition.config_file import read_config_file
 from lekto.composition.errors import ConfigurationError
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.trash import DEFAULT_DAYS as DEFAULT_TRASH_DAYS
 from lekto.core.services.documents import TEXT_MAX
 from lekto.core.services.rules.retroactive import MAX_APPLY_DOCUMENTS
@@ -675,7 +676,7 @@ class Settings(BaseSettings):
     @property
     def zone(self) -> ZoneInfo:
         """The time zone days and times of day are counted in: `TZ`'s, else UTC."""
-        return ZoneInfo(self._time_zone or "UTC")
+        return UTC_ZONE if self._time_zone is None else ZoneInfo(self._time_zone)
 
     def describe(self) -> dict[str, Any]:
         """The effective configuration for logging; secrets and the credentials of URLs are

@@ -83,7 +83,9 @@ const EXCEPTIONS = {
 		'/src/lib/components/ui/alert-dialog/alert-dialog-overlay.svelte',
 		'/src/lib/components/ui/dialog/dialog-overlay.svelte',
 		'/src/lib/components/ui/sheet/sheet-overlay.svelte'
-	])
+	]),
+	// Today from the browser's clock: a token's last day ends at midnight in the browser's time.
+	browserToday: new Set(['/src/lib/components/TokensCard.svelte'])
 } as const;
 
 /** Where the eye (`scan-eye`) stands, which only ever means "show in the Beam" (DESIGN.md, "Beam"):
@@ -1199,7 +1201,10 @@ describe('the design system (web/DESIGN.md)', () => {
 	it('shows in the living style guide every component DESIGN.md names', () => {
 		// "Living style guide": `/dev/components` shows every component; one DESIGN.md names in
 		// backticks and that has its file in `lib/components` is imported there, or listed.
-		const named = new Set([...design.matchAll(/`([A-Z][A-Za-z]+)`/g)].map(([, name]) => name));
+		// A name stands bare or with its folder (`document/HiddenBanner`).
+		const named = new Set(
+			[...design.matchAll(/`(?:[a-z]+\/)?([A-Z][A-Za-z]+)`/g)].map(([, name]) => name)
+		);
 		const files = new Set(
 			Object.keys(sources)
 				.filter(
@@ -1569,6 +1574,41 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('keeps the reach of an inline button, and keeps it out of running text', () => {
+		// DESIGN.md, "Buttons": `inline` carries its 24 px, and 44 px on a phone, itself; a page
+		// neither takes it back (`min-h-0`, `min-w-0`, `sm:min-h-0`, `h-*`, `size-*`, also through
+		// a class constant) nor sets it by hand (`min-h-11`). A word in running text (`p`) is a
+		// `text` button.
+		const reach = /(?<![\w-])(?:min-h|min-w|h|size)-(?!auto\b)/;
+		const handled = (tag: string, source: string) => {
+			const named = /\sclass=\{(?:cn\()?(\w+)/.exec(tag)?.[1];
+			const constant = named && new RegExp(`(?:const|@const) ${named} =([^;}]*)`).exec(source)?.[1];
+			const own_class = /\sclass=(?:"[^"]*"|\{[^}]*\})/.exec(tag)?.[0] ?? '';
+			return reach.test(own_class) || reach.test(constant ?? '');
+		};
+		const inText = (source: string, at: number) =>
+			source.slice(0, at).search(/<p[\s>](?![\s\S]*<p[\s>])/) >
+			source.slice(0, at).lastIndexOf('</p>');
+		const inline = (tag: string) => /\ssize="inline"/.test(tag);
+		expect(handled('<Button size="inline" class="sm:min-h-0 text-meta">', '')).toBe(true);
+		expect(handled('<Button size="inline" class={cn(INLINE)}>', "const INLINE = 'min-h-11';")).toBe(
+			true
+		);
+		expect(handled('<Button size="inline" class="block h-auto p-0">', '')).toBe(false);
+		expect(inText('<p>a <Button size="inline">b</Button></p>', 5)).toBe(true);
+		expect(inText('<p>a</p><div><Button size="inline">b</Button></div>', 15)).toBe(false);
+		expect(
+			offenders((source, path) => {
+				if (path.includes('/components/ui/')) return null;
+				for (const match of source.matchAll(/<Button\b/g)) {
+					const tag = tags(source.slice(match.index), 'Button')[0];
+					if (inline(tag) && (handled(tag, source) || inText(source, match.index))) return tag;
+				}
+				return null;
+			})
+		).toEqual([]);
+	});
+
 	it('shows only the icon of an sm button on a phone through its size, never by hand', () => {
 		// DESIGN.md, "Buttons": an `sm` button whose word is for a screen reader on a phone
 		// (`max-sm:sr-only`) is `sm-phone-icon`, which makes it 44 px wide there; an `sm` button
@@ -1882,6 +1922,41 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(
 			[...Object.entries(sources), ...Object.entries(scripts)]
 				.filter(([path, source]) => !allowed.has(path) && own.test(source))
+				.map(([path]) => path)
+		).toEqual([]);
+	});
+
+	it('takes today from the server’s day, never from the browser’s clock', () => {
+		// "Resubmission and retention": due, expired and the first day a resubmission may take
+		// count today as the core does, in the time zone of `TZ` (`lib/server-day.svelte.ts`); a
+		// day taken from a time by its first ten characters (`isoDayUtc`) is the one in `lib/dates.ts`.
+		const own =
+			/\bisoDay(?:Local|Utc|In)\(\s*(?:new Date\(\)|Date\.now\(\))|\.toISOString\(\)\.slice\(0,\s*10\)/;
+		expect(own.test('const today = isoDayLocal(new Date());')).toBe(true);
+		expect(own.test('const today = new Date().toISOString().slice(0, 10);')).toBe(true);
+		expect(own.test('const today = new Date(Date.now()).toISOString().slice(0, 10);')).toBe(true);
+		expect(own.test('const today = serverDay.today();')).toBe(false);
+		expect(
+			[...Object.entries(sources), ...Object.entries(scripts)]
+				.filter(
+					([path, source]) =>
+						path !== '/src/lib/server-day.svelte.ts' &&
+						path !== '/src/lib/dates.ts' &&
+						!EXCEPTIONS.browserToday.has(path) &&
+						own.test(source)
+				)
+				.map(([path]) => path)
+		).toEqual([]);
+		// Where a resubmission or a retention date is shown or chosen, no clock of the browser.
+		const states =
+			/\/(?:resubmission\.ts|DocumentStateMarks\.svelte|KeepingCard\.svelte|RuleReviews\.svelte|ResubmitDialog\.svelte)$/;
+		const named = [...Object.entries(sources), ...Object.entries(scripts)].filter(([path]) =>
+			states.test(path)
+		);
+		expect(named).toHaveLength(5);
+		expect(
+			named
+				.filter(([, source]) => /new Date\(\)|isoDayLocal\(|getDate\(\)/.test(source))
 				.map(([path]) => path)
 		).toEqual([]);
 	});

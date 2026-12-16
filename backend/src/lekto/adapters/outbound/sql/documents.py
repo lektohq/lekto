@@ -1,6 +1,7 @@
 """Documents with their field values, and the processing log (why:
 `.knowledge/architecture/lekto-reasons-sql.md`)."""
 
+from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
@@ -40,6 +41,7 @@ from lekto.core.domain.documents import (
     Channel,
     Document,
     Sha256,
+    is_done,
     reviews_from_json,
     reviews_to_json,
 )
@@ -72,6 +74,7 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reasons import reasons_from_json, reasons_to_json
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import Retention, RetentionOrigin
+from lekto.core.domain.retention_periods import RetentionBasis
 from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.trash import Trash, TrashReason
@@ -305,6 +308,63 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         return [
             (DocumentId(row.id), row.document_date, row.created_at)
             for row in (await self._tx.read(statement)).all()
+        ]
+
+    async def retention_bases(
+        self,
+        filter: DocumentFilter,
+        fields: Collection[FieldId],
+        *,
+        after: DocumentId | None = None,
+        limit: int,
+    ) -> list[RetentionBasis]:
+        documents = t.documents
+        criteria = _criteria(None, filter)
+        if after is not None:
+            criteria.append(documents.c.id > after)
+        rows = (
+            await self._tx.read(
+                select(
+                    documents.c.id,
+                    documents.c.document_type_id,
+                    documents.c.document_date,
+                    documents.c.created_at,
+                    documents.c.lane,
+                    documents.c.processing_status,
+                    documents.c.retention_origin,
+                )
+                .where(*criteria)
+                .order_by(documents.c.id)
+                .limit(limit)
+            )
+        ).all()
+        ids = [row.id for row in rows]
+        tags = await self._children(t.document_tags, "document_id", ids)
+        values: dict[UUID, dict[FieldId, FieldValue]] = defaultdict(dict)
+        if ids and fields:
+            table = t.document_fields
+            statement = select(table).where(
+                table.c.document_id.in_(ids), table.c.field_id.in_(list(fields))
+            )
+            for value in (await self._tx.read(statement)).all():
+                values[value.document_id][FieldId(value.field_id)] = _field_value(value)
+        return [
+            RetentionBasis(
+                id=DocumentId(row.id),
+                document_type_id=(
+                    None if row.document_type_id is None else DocumentTypeId(row.document_type_id)
+                ),
+                tag_ids=frozenset(TagId(tag.tag_id) for tag in tags[row.id]),
+                document_date=row.document_date,
+                fields=values[row.id],
+                created_at=row.created_at,
+                done=is_done(
+                    None if row.lane is None else Lane(row.lane),
+                    ProcessingStatus(row.processing_status),
+                ),
+                by_hand=row.retention_origin == RetentionOrigin.MANUAL,
+            )
+            for row in rows
         ]
 
     async def count(self, filter: DocumentFilter, user: UserId | None) -> int:
@@ -955,9 +1015,13 @@ def _criteria(
 
 def _matching(filter: DocumentFilter, user: UserId | None) -> list[ColumnElement[bool]]:
     """The criteria of `filter` on the documents table; `user`: whose documents a relation of a
-    condition may refer to (None: anyone's). ValueError for conditions the core did not
-    prepare: never asked without them."""
-    if filter.conditions is not None:
+    condition may refer to (None: anyone's). ValueError for conditions, `expired` or `resubmitted`
+    the core did not prepare: never asked without them."""
+    if (
+        filter.conditions is not None
+        or filter.expired is not None
+        or filter.resubmitted is not None
+    ):
         raise ValueError("the core prepares a filter's conditions before it asks")
     documents = t.documents
     criteria: list[ColumnElement[bool]] = []

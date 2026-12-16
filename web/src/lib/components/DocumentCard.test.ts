@@ -119,6 +119,22 @@ describe('the archive', () => {
 		expect(screen.getByRole('button', { name: 'beside' })).toBeTruthy();
 	});
 
+	it('dims only the preview of a hidden document, in a card and a row: its text stays full', () => {
+		const hidden = listed({
+			hidden: { since: '2026-01-08T09:00:00Z', by: null, rule_id: null, rule_version: null }
+		});
+		for (const Shown of [DocumentCard, DocumentRow]) {
+			const { container, unmount } = render(Shown, { document: hidden, lookup: null });
+			expect(container.querySelector('img')?.classList.contains('opacity-60')).toBe(true);
+			expect(container.querySelectorAll('.opacity-60')).toHaveLength(1);
+			expect(within(container).getByText(m.state_hidden())).toBeTruthy();
+			unmount();
+			const shown = render(Shown, { document: listed(), lookup: null });
+			expect(shown.container.querySelector('.opacity-60')).toBeNull();
+			shown.unmount();
+		}
+	});
+
 	it('leads to the document as opened from the inbox', () => {
 		render(InboxMark, { id: 'doc-7' });
 		expect(screen.getByRole('link', { name: m.in_inbox() }).getAttribute('href')).toBe(

@@ -156,6 +156,24 @@ def test_the_base_date_of_a_document(rule: DateTrigger, base: date | None) -> No
     assert rule.base_of(date(2026, 3, 1), fields, added, BERLIN) == base
 
 
+def test_the_bases_of_the_resubmission_and_the_retention_date_and_the_run() -> None:
+    added = datetime(2026, 10, 6, 22, 30, tzinfo=UTC)
+
+    def base(rule: DateTrigger, **days: date) -> date | None:
+        return rule.base_of(None, {}, added, BERLIN, **days)
+
+    assert base(DateTrigger(base=DateBase.RESUBMISSION), resubmission=date(2026, 11, 2)) == date(
+        2026, 11, 2
+    )
+    assert base(DateTrigger(base=DateBase.RESUBMISSION)) is None
+    assert base(DateTrigger(base=DateBase.RETENTION), retention=date(2030, 12, 31)) == date(
+        2030, 12, 31
+    )
+    assert base(DateTrigger(base=DateBase.RETENTION), retention=date.max) is None  # for good
+    assert base(DateTrigger(base=DateBase.RUN_DAY), today=date(2026, 10, 7)) == date(2026, 10, 7)
+    assert base(DateTrigger(base=DateBase.RUN_DAY)) is None
+
+
 def test_the_templates_see_the_base_its_date_and_the_day_reached() -> None:
     assert trigger("-14 days").values("Notice", date(2026, 10, 21), date(2026, 10, 7)) == {
         "date": "Notice",

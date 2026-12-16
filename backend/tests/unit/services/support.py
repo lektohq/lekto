@@ -209,6 +209,7 @@ class World:
             self.object_store,
             templates=builders.TEMPLATES,
             pipeline_version="test",
+            zone=UTC_ZONE,
         )
 
     @property
@@ -250,7 +251,7 @@ class World:
 
     @property
     def lenses(self) -> LensService:
-        return LensService(self.uow, self.clock)
+        return LensService(self.uow, self.clock, zone=UTC_ZONE)
 
     @property
     def mailboxes(self) -> MailboxService:
@@ -502,6 +503,7 @@ async def confirmed(world: World) -> Confirmed:
         TEMPLATES,
         max_text=200_000,
         pipeline_version="test",
+        zone=UTC_ZONE,
     )
     return Confirmed(owner, document, contact.id, world.pipeline({Node.APPLY_RULES: rules}))
 

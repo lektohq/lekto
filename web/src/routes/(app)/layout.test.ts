@@ -9,7 +9,7 @@ import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { summaryOf } from '#lib/testing/documents.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
-import { signIn } from '#lib/testing/session.ts';
+import { meOf, signIn } from '#lib/testing/session.ts';
 import Layout from './+layout.svelte';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
 
@@ -36,5 +36,36 @@ describe('the app frame', () => {
 		render(Layout, { children: createRawSnippet(() => ({ render: () => '<p>Seite</p>' })) });
 		await elapse(5000);
 		expect(calls(api).filter((call) => call === 'GET /api/v1/inbox/summary')).toHaveLength(1);
+	});
+});
+
+// Every other test has the server's time zone set (`tests/setup.ts`), so only this one notices
+// when the load of the signed-in pages stops loading it, or stops waiting for it.
+describe('the load of the signed-in pages', () => {
+	it('loads the server’s time zone with the user, before the page shows', async () => {
+		vi.resetModules();
+		let answer: (value: unknown) => void = () => {};
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/auth/me': () => meOf(),
+				'GET /api/v1/fact-kinds': () => [],
+				'GET /api/v1/rules/dates': () =>
+					new Promise((resolve) => {
+						answer = resolve;
+					})
+			})
+		);
+		const { serverDay } = await import('#lib/server-day.svelte.ts');
+		const { load } = await import('./+layout.ts');
+		let done = false;
+		const loading = (load as (event: { url: URL }) => Promise<void>)({
+			url: new URL('http://localhost/ui/documents')
+		}).then(() => (done = true));
+		await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(3));
+		expect(done).toBe(false);
+		answer({ time: '07:00', time_zone: 'America/New_York' });
+		await loading;
+		expect(serverDay.zone).toBe('America/New_York');
 	});
 });

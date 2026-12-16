@@ -30,7 +30,11 @@ from lekto.core.services._jobs import NODE_JOB
 from lekto.core.services.indexing import SUBSCRIBER
 from lekto.core.services.maintenance import CLEANUP_JOB
 from lekto.core.services.objects import REMOVE_FILES_JOB
+from lekto.core.services.push import SUBSCRIBER as PUSH_SUBSCRIBER
+from lekto.core.services.retention import SUBSCRIBER as RETENTION_SUBSCRIBER
 from lekto.core.services.rules.dates import DATES_JOB
+from lekto.core.services.template_fields import SUBSCRIBER as TEMPLATE_FIELDS_SUBSCRIBER
+from lekto.core.services.webhooks import SUBSCRIBER as WEBHOOK_SUBSCRIBER
 from tests import builders
 from tests.api import until
 from tests.builders import DEFAULT_SETTINGS, SAMPLES, incoming
@@ -302,6 +306,30 @@ async def test_the_worker_the_composition_builds_runs_every_kind_of_job_its_serv
     for name, owner in running_jobs.items():
         assert set(owner.job_kinds) <= runs, name
     assert sorted(scheduled) == sorted(queuing)
+
+
+def test_the_worker_the_composition_builds_hands_the_events_to_each_follower(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each service that follows the events is subscribed to the bus under its name: the
+    search index, the webhooks, the push messages, the template fields and the retention
+    dates; one missing would let its work go stale without a failure."""
+    container = build_memory_container()
+    settings = builders.settings_of()
+    services = build_all_services(container, settings)
+    subscribed: dict[str, object] = {}
+    monkeypatch.setattr(
+        container.event_bus, "subscribe", lambda name, handler: subscribed.update({name: handler})
+    )
+    build_worker(container, settings, services)
+    assert services.indexing is not None
+    assert subscribed == {
+        SUBSCRIBER: services.indexing.on_event,
+        WEBHOOK_SUBSCRIBER: services.webhook_delivery.on_event,
+        PUSH_SUBSCRIBER: services.push.on_event,
+        TEMPLATE_FIELDS_SUBSCRIBER: services.template_fields.on_event,
+        RETENTION_SUBSCRIBER: services.retention.on_event,
+    }
 
 
 async def test_stop_lets_running_jobs_finish() -> None:

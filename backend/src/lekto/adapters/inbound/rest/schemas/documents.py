@@ -1,6 +1,6 @@
 """Documents: upload, details, changes, processing."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, ClassVar, Literal, Self
@@ -32,7 +32,7 @@ from lekto.core.domain.documents import (
 )
 from lekto.core.domain.exchanges import ModelCall, RunExchange
 from lekto.core.domain.fields import decimal_text
-from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.imports import MAX_REVIEW_REASON, MAX_REVIEWS
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import (
@@ -189,7 +189,7 @@ class TrashOut(BaseModel):
 
     trashed_at: datetime
     trashed_by: UUID | None = Field(
-        description="Who put it there; null if the account is deleted since."
+        description="The person (kept when their account is deleted); null if a rule put it there."
     )
     reason: TrashReason = Field(
         description=(
@@ -234,14 +234,22 @@ class RuleReviewOut(BaseModel):
     rule_id: UUID
     version: int = Field(description="The rule's version that asked.")
     since: datetime = Field(description="When the rule first asked, while the review is open.")
+    by_resubmission: bool = Field(
+        description=(
+            "The rule has the trigger `date` on `resubmission` (switched on or off, of any "
+            "space): while the resubmission is due, `POST /documents/{id}/resubmission/later` "
+            "ends this review instead of confirming it."
+        )
+    )
 
     @classmethod
-    def of(cls, review: RuleReview) -> RuleReviewOut:
+    def of(cls, review: RuleReview, by_resubmission: bool) -> RuleReviewOut:
         return cls(
             reason=ReasonOut.of(review.reason),
             rule_id=review.rule_id,
             version=review.version,
             since=review.since,
+            by_resubmission=by_resubmission,
         )
 
 
@@ -263,8 +271,8 @@ class DocumentDetails(BaseModel):
     )
     uploaded_by: UUID | None = Field(
         description=(
-            "Who put the document into Lekto; information only, no rights come with it. Null "
-            "once their account is deleted."
+            "Who put the document into Lekto (kept when their account is deleted); information "
+            "only, no rights come with it."
         )
     )
     space_id: UUID = Field(description="The space it lies in: its members have the rights.")
@@ -366,13 +374,16 @@ class DocumentDetails(BaseModel):
         document: Document,
         access: SpaceRole,
         *,
+        by_resubmission: Collection[RuleId],
         kept: timedelta | None = None,
         into: Mapping[DocumentId, str] | None = None,
         **more: Any,
     ) -> Self:
         """The details of `document`, and of a subclass its `more` fields, built in one go.
-        `kept`: how long the trash keeps a document, for one that lies there; `into`: the
-        documents it went into that the caller may read (`DocumentView.into`)."""
+        `by_resubmission`: the rules whose reviews "later" ends
+        (`DocumentService.rules_by_resubmission`); `kept`: how long the trash keeps a document,
+        for one that lies there; `into`: the documents it went into that the caller may read
+        (`DocumentView.into`)."""
         state = document.processing
         trash = document.trash
         return cls(
@@ -402,7 +413,10 @@ class DocumentDetails(BaseModel):
                 nodes=[NodeStateOut.of(node, item) for node, item in state.nodes.items()],
                 vision=state.vision,
             ),
-            reviews=[RuleReviewOut.of(review) for review in document.reviews]
+            reviews=[
+                RuleReviewOut.of(review, review.rule_id in by_resubmission)
+                for review in document.reviews
+            ]
             if access is SpaceRole.EDIT
             else [],
             resubmission=None
@@ -433,8 +447,15 @@ class ListedDocument(DocumentDetails):
     )
 
     @classmethod
-    def listed(cls, document: Document, access: SpaceRole, in_inbox: bool) -> ListedDocument:
-        return cls.of(document, access, in_inbox=in_inbox)
+    def listed(
+        cls,
+        document: Document,
+        access: SpaceRole,
+        in_inbox: bool,
+        *,
+        by_resubmission: Collection[RuleId],
+    ) -> ListedDocument:
+        return cls.of(document, access, by_resubmission=by_resubmission, in_inbox=in_inbox)
 
 
 class DocumentPage(BaseModel):

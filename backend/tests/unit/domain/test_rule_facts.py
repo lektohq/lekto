@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.codes import Code
+from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
@@ -22,7 +23,14 @@ from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, new_id
 from lekto.core.domain.locations import Box
 from lekto.core.domain.rule_conditions import Facts, evaluate, pattern_subjects
-from lekto.core.domain.rules import AddTags, Condition, ConditionField, Operator, SetTitle
+from lekto.core.domain.rules import (
+    AddTags,
+    Condition,
+    ConditionField,
+    Operator,
+    SetResubmission,
+    SetTitle,
+)
 from lekto.core.domain.rules_json import condition_from_json, condition_to_json
 from lekto.core.domain.templates import facts_values, unknown_values
 from tests.unit.domain.rules_support import PAID, all_, doc, rule
@@ -197,6 +205,13 @@ def test_only_a_template_on_facts_or_an_ask_needs_the_codes() -> None:
     assert not rule(AddTags(frozenset({PAID})), when=all_(present)).definition.uses_codes
     giro = SetTitle(template="Zahlung {{ facts.girocode.amount }}")
     assert rule(giro).definition.uses_codes
+    note = SetResubmission(
+        DateTrigger(base=DateBase.RUN_DAY), "Zahlung {{ facts.girocode.amount }}"
+    )
+    assert rule(note).definition.uses_codes
+    assert not rule(
+        SetResubmission(DateTrigger(base=DateBase.RUN_DAY), "nachfassen")
+    ).definition.uses_codes
 
 
 def test_a_relation_condition_looks_at_the_types_it_refers_to() -> None:

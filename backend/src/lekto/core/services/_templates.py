@@ -10,7 +10,7 @@ from lekto.core.domain.fields import FieldDefinition, field_to_json
 from lekto.core.domain.ids import DocumentTypeId, EventId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.links import DOCUMENT, Links
-from lekto.core.domain.templates import EDITORS_ONLY, EVENT, TemplateValue, template_values
+from lekto.core.domain.templates import EVENT, TemplateValue, template_values
 from lekto.core.domain.webhooks import webhook_timestamp
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import space_label
@@ -22,9 +22,12 @@ async def document_values(
     document_type: DocumentTypeId | None,
     fields: Iterable[FieldDefinition],
     codes: Iterable[Code] = (),
+    *,
+    editor: bool,
 ) -> dict[str, TemplateValue]:
     """The values a template sees of `document` as it is (`templates.template_values`), its
-    facts too (`codes`: those on its pages, for `facts.girocode`)."""
+    facts too (`codes`: those on its pages, for `facts.girocode`); without `editor` as who only
+    reads it sees them, without its resubmission."""
     contact = None if document.contact_id is None else await uow.contacts.find(document.contact_id)
     kind = None if document_type is None else await uow.document_types.find(document_type)
     space = await uow.spaces.find(document.space_id)
@@ -34,6 +37,7 @@ async def document_values(
     tags = [names[id] for id in document.tag_ids if id in names]
     return template_values(
         document,
+        editor=editor,
         contact=None if contact is None else contact.name,
         document_type=None if kind is None else kind.name,
         space=None if space is None else space_label(space, users),
@@ -76,7 +80,7 @@ async def webhook_values(
     links: Links | None,
     codes: Iterable[Code] = (),
     *,
-    editor: bool = True,
+    editor: bool,
 ) -> dict[str, TemplateValue]:
     """The values a webhook's template sees of `document`: those of a rule's template (the fields
     of its type, `codes` for `facts.girocode`), its id, lane and link. Without `editor` (its
@@ -84,10 +88,9 @@ async def webhook_values(
     fields = [
         item for item in await uow.fields.list_all() if item.applies_to(document.document_type_id)
     ]
-    values = await document_values(uow, document, document.document_type_id, fields, codes)
-    if not editor:
-        for name in EDITORS_ONLY:
-            values.pop(name, None)
+    values = await document_values(
+        uow, document, document.document_type_id, fields, codes, editor=editor
+    )
     values["document_id"] = str(document.id)
     if document.lane is not None:
         values["lane"] = document.lane.value

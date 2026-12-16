@@ -26,7 +26,7 @@ A webhook chooses the events it hears of, or `*` for all, also those that come l
 | `document.date_reached` | one of its dates reached its day: the document date, its resubmission (only to who may edit it), its retention date, a date field, or the start or end of a period field; once a day at `LEKTO_RULE_DATE_TIME` (07:00), in the time zone of `TZ`, and once per document, date and day. The body says which (`date`: `document_date`, `resubmission`, `retention`, `field.<key>`, `field.<key>.start`, `field.<key>.end`) and `day`: today; the day of the run before, for a date set to it after that run; or, after days the run missed, each of those days the next time it runs |
 | `document.filed` | it was filed; not while it is still being processed |
 | `document.moved` | it lies in another space now |
-| `document.updated` | it changed, also when a relation to another document was set, changed or removed |
+| `document.updated` | it changed, also when a relation to another document was set, changed or removed; its resubmission only for who may edit it |
 | `document.trashed` | it was put in the [trash](../use/trash.md); sent to whoever could read it then |
 | `document.restored` | it came back out of the trash |
 | `document.hidden` | it was hidden, by a person or a rule: out of lists, searches and counts unless asked for |

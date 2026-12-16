@@ -1,6 +1,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeNavigate } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, masterData } from '#lib/testing/api.ts';
@@ -11,12 +12,12 @@ import Page from './+page.svelte';
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
-const space = (id: string, name: string, personal_of: string | null = null) => ({
+const space = (id: string, name: string, personal_of: string | null = null, role = 'edit') => ({
 	id,
 	name,
 	personal_of,
 	description: null,
-	role: 'edit',
+	role,
 	members: [],
 	created_at: '2026-10-13T12:00:00Z',
 	version: 1
@@ -28,7 +29,11 @@ beforeEach(() => {
 		'fetch',
 		fakeApi({
 			...masterData({
-				spaces: [space('own', 'Mein Bereich', 'u1'), space('home', 'Haushalt')],
+				spaces: [
+					space('own', 'Mein Bereich', 'u1'),
+					space('home', 'Haushalt'),
+					space('read', 'Lesen', null, 'read')
+				],
 				users: [{ id: 'u1', username: 'john', active: true }]
 			}),
 			'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
@@ -66,5 +71,36 @@ describe('a new rule', () => {
 		);
 		expect(screen.getByText(m.rule_prefilled_resubmission())).toBeTruthy();
 		expect(screen.getByLabelText(m.rule_scope()).textContent).toContain('Haushalt');
+	});
+
+	it.each([['read'], ['nowhere'], ['constructor'], ['__proto__']])(
+		'starts in the personal space when the document’s space is %s, where no rule is made',
+		async (wanted) => {
+			testPage.url = new URL(`http://lekto/ui/rules/new?for=resubmission&space=${wanted}`);
+			render(Page);
+			await screen.findByLabelText(m.field_name());
+			await vi.waitFor(() =>
+				expect(screen.getByLabelText(m.rule_scope()).textContent).toContain(m.space_personal())
+			);
+		}
+	);
+
+	it('asks nothing on leaving what was only filled in', async () => {
+		testPage.url = new URL('http://lekto/ui/rules/new?for=resubmission&space=home');
+		vi.mocked(beforeNavigate).mockClear();
+		render(Page);
+		await vi.waitFor(() =>
+			expect(screen.getByLabelText(m.rule_scope()).textContent).toContain('Haushalt')
+		);
+		const cancel = vi.fn();
+		for (const [guard] of vi.mocked(beforeNavigate).mock.calls) {
+			guard({
+				type: 'link',
+				from: { url: testPage.url },
+				to: { url: new URL('http://lekto/ui/rules') },
+				cancel
+			} as never);
+		}
+		expect(cancel).not.toHaveBeenCalled();
 	});
 });

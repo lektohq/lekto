@@ -36,10 +36,8 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldValue, field_from_input, field_to_json
 from lekto.core.domain.ids import (
     DocumentId,
-    DocumentTypeId,
     FieldId,
     SpaceId,
-    TagId,
     UserId,
     short_id,
 )
@@ -145,7 +143,7 @@ class ResubmissionMcp(BaseModel):
 class RetentionMcp(BaseModel):
     until: date | Literal["never"]
     origin: str  # manual, or the type, type group or tag it comes from
-    source: str | None = None  # its name
+    source: str | None = None  # its name; none by hand, and for one deleted since
 
 
 class StateOut(BaseModel):
@@ -627,25 +625,22 @@ def resubmission_out(resubmission: Resubmission | None) -> ResubmissionMcp | Non
 
 
 def retention_out(retention: Retention | None, names: Names) -> RetentionMcp | None:
+    """The retention date with the name of its source; a document not done may keep the date of
+    a type, type group or tag deleted since: its source has no name."""
     if retention is None:
         return None
-    match retention.origin:
-        case RetentionOrigin.DOCUMENT_TYPE:
-            source = names.document_type(DocumentTypeId(_given(retention.source_id)))
-        case RetentionOrigin.MANUAL:
-            source = None
-        case _:
-            source = next(iter(names.tag_names([TagId(_given(retention.source_id))])), None)
+    sources = {
+        RetentionOrigin.DOCUMENT_TYPE: names.document_types,
+        RetentionOrigin.DOCUMENT_TYPE_GROUP: names.groups,
+        RetentionOrigin.TAG: names.tags,
+    }
+    named = sources.get(retention.origin, {})
+    source = None if retention.source_id is None else named.get(retention.source_id)
     return RetentionMcp(
         until="never" if retention.kept_for_good else retention.until,
         origin=retention.origin.value,
         source=source,
     )
-
-
-def _given[T](value: T | None) -> T:
-    assert value is not None
-    return value
 
 
 def document_out(document: Document, access: SpaceRole, names: Names) -> DocumentOut:

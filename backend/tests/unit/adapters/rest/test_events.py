@@ -7,7 +7,7 @@ import asyncio
 import itertools
 from collections.abc import Sequence
 from contextlib import AsyncExitStack
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -22,6 +22,7 @@ from lekto.composition.openapi import openapi_document
 from lekto.core.domain.documents import RuleReview
 from lekto.core.domain.events import (
     ClassifierTrained,
+    DateReached,
     DocumentUpdated,
     DomainEvent,
     MailboxFetched,
@@ -30,6 +31,7 @@ from lekto.core.domain.events import (
 from lekto.core.domain.ids import DocumentId, MailboxId, RuleId, UserId, new_id
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.reasons import written
+from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
@@ -415,3 +417,75 @@ async def test_the_review_of_a_green_document_reaches_its_editors_only(api: Api)
         assert heard(editing) == heard(administering) == everything
         assert heard(reading) == ["document.updated"]
     assert "review" not in message(events[1])
+
+
+async def test_a_changed_resubmission_reaches_its_editors_only(api: Api) -> None:
+    """Setting a resubmission, putting it off ("later") and clearing it by confirming send
+    `document.updated` with `resubmission`: it reaches who may edit the document, not who only
+    reads it, and the other changes reach both."""
+    owner, reader, admin = await api.user(), await api.user(), await api.admin()
+    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
+    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    green = builders.processed(owner, shared)
+    async with api.container.unit_of_work() as uow:
+        await uow.documents.add(green)
+        await uow.commit()
+    today, week = NOW.date(), NOW.date() + timedelta(days=7)
+
+    def resubmission(day: date) -> Resubmission:
+        return Resubmission(day=day, note="Call the landlord", at=NOW, by=owner.id)
+
+    green.resubmit(resubmission(today), NOW)
+    green.later(resubmission(week), set(), today, NOW)
+    green.clear_due_resubmission(week, NOW)
+    events = [
+        *green.pull_events(),
+        DocumentUpdated(document_id=green.id, occurred_at=NOW, fields=("title",)),
+    ]
+    hub = EventHub(api.services.documents)
+    async with (
+        hub.listen(Actor(owner.id)) as editing,
+        hub.listen(Actor(reader.id)) as reading,
+        hub.listen(Actor(admin.id)) as administering,
+    ):
+        for event in events:
+            await hub.handle(event)
+
+        def heard(listener: Listener) -> list[object]:
+            items = [listener.queue.get_nowait() for _ in range(listener.queue.qsize())]
+            return [message(item)["fields"] for item in items if isinstance(item, DomainEvent)]
+
+        changed = [["resubmission"]] * 3 + [["title"]]
+        assert heard(editing) == heard(administering) == changed
+        assert heard(reading) == [["title"]]
+
+
+async def test_the_day_of_a_resubmission_reaches_its_editors_only(api: Api) -> None:
+    """`document.date_reached` of the resubmission reaches who may edit the document; of the
+    retention date, its reader too."""
+    owner, reader, admin = await api.user(), await api.user(), await api.admin()
+    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
+    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    green = builders.processed(owner, shared)
+    async with api.container.unit_of_work() as uow:
+        await uow.documents.add(green)
+        await uow.commit()
+    events = [
+        DateReached(document_id=green.id, occurred_at=NOW, date=name, day=NOW.date())
+        for name in ("resubmission", "retention")
+    ]
+    hub = EventHub(api.services.documents)
+    async with (
+        hub.listen(Actor(owner.id)) as editing,
+        hub.listen(Actor(reader.id)) as reading,
+        hub.listen(Actor(admin.id)) as administering,
+    ):
+        for event in events:
+            await hub.handle(event)
+
+        def heard(listener: Listener) -> list[object]:
+            items = [listener.queue.get_nowait() for _ in range(listener.queue.qsize())]
+            return [message(item)["date"] for item in items if isinstance(item, DomainEvent)]
+
+        assert heard(editing) == heard(administering) == ["resubmission", "retention"]
+        assert heard(reading) == ["retention"]

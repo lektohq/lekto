@@ -37,8 +37,11 @@
 					'relative size-8 rounded-lg max-sm:after:absolute max-sm:after:-inset-1.5 in-data-[slot=button-group]:rounded-lg',
 				/** An action of a phone's selection bar of four or more: its icon over its word. */
 				stack: "h-14 flex-col gap-1 px-1 text-xs [&_svg:not([class*='size-'])]:size-4.5",
-				/** A text action inside running text (`link`): no height, no padding. */
-				inline: 'h-auto gap-1 p-0'
+				/** A text action beside a value, outside running text (`link`): no padding, 24 px high and
+				 * at least 44 px each way on a phone. */
+				inline: 'h-auto min-h-6 gap-1 p-0 max-sm:min-h-11 max-sm:min-w-11',
+				/** A word in running text (`link`, in a `p`): no height, no padding. */
+				text: 'h-auto gap-1 p-0'
 			}
 		},
 		defaultVariants: {

@@ -55,8 +55,7 @@
 	size="row"
 	class={cn(
 		'flex items-center gap-3 transition-colors has-[>a:hover]:border-primary has-[>label:hover]:border-primary',
-		chosen && 'border-primary bg-panel',
-		document.hidden && 'opacity-60'
+		chosen && 'border-primary bg-panel'
 	)}
 >
 	<DocumentLink
@@ -72,10 +71,11 @@
 				onchange={(event) => onchoose(event.currentTarget.checked)}
 			/>
 		{/if}
+		<!-- A hidden one dims its preview; its text stays full, its mark says it. -->
 		<DocumentThumb
 			id={document.id}
 			pages={document.page_count}
-			class="h-20 w-14 shrink-0 rounded-lg border"
+			class={cn('h-20 w-14 shrink-0 rounded-lg border', document.hidden && 'opacity-60')}
 		/>
 		<div class="flex min-w-0 flex-1 flex-col gap-1">
 			<span class="flex min-w-0 items-center gap-2">

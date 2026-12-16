@@ -12,16 +12,17 @@ the retention date they give a document (`retained`, `.knowledge/plans/retention
   one it had (`services.retention`).
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Self
+from typing import Protocol, Self
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.ids import FieldId, TagId
+from lekto.core.domain.fields import FieldValue
+from lekto.core.domain.ids import DocumentId, DocumentTypeId, FieldId, TagId
 from lekto.core.domain.json_value import JsonObject, JsonValue, require_object
 from lekto.core.domain.master_data import DocumentType, Tag, TagScope
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
@@ -90,6 +91,43 @@ class RetentionSource:
     period: RetentionPeriod
 
 
+class Retainable(Protocol):
+    """What of a document its retention date is computed from (`retained`): a `Document`, or
+    its `RetentionBasis`."""
+
+    @property
+    def document_type_id(self) -> DocumentTypeId | None: ...
+
+    @property
+    def tag_ids(self) -> Collection[TagId]: ...
+
+    @property
+    def document_date(self) -> date | None: ...
+
+    @property
+    def fields(self) -> Mapping[FieldId, object]: ...
+
+    @property
+    def created_at(self) -> datetime: ...
+
+
+@dataclass(frozen=True)
+class RetentionBasis:
+    """What a document's retention date is computed from, read without the document
+    (`DocumentRepository.retention_bases`): its type, tags and document date, the values of the
+    fields periods count from, when it came in; and what the outlook of a period asks besides:
+    whether it is done (`Document.done`) and whether a person set its date."""
+
+    id: DocumentId
+    document_type_id: DocumentTypeId | None
+    tag_ids: frozenset[TagId]
+    document_date: date | None
+    fields: Mapping[FieldId, FieldValue]
+    created_at: datetime
+    done: bool
+    by_hand: bool
+
+
 def sources(
     document_type: DocumentType | None,
     tag_ids: Iterable[TagId],
@@ -118,7 +156,7 @@ def held_by(tree: TagTree, id: TagId) -> Tag | None:
     has one (or `id` does not exist)."""
     if id not in tree:
         return None
-    for tag in [tree.get(id), *reversed(tree.ancestors(id))]:
+    for tag in [tree.get(id), *tree.ancestors(id)]:  # its parent first
         if tag.retention is not None:
             return tag
     return None

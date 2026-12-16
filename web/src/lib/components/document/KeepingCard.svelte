@@ -18,6 +18,7 @@
 	import { isIsoDay } from '#lib/dates.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { quoted } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { describeDate } from '#lib/rules/describe.ts';
@@ -34,6 +35,7 @@
 		type ResubmissionState,
 		type RetentionState
 	} from '#lib/resubmission.ts';
+	import { serverDay } from '#lib/server-day.svelte.ts';
 
 	type Document = components['schemas']['DocumentDetails'];
 	type Source = components['schemas']['RetentionSourceOut'];
@@ -48,7 +50,8 @@
 		document,
 		lookup,
 		editable,
-		onchanged
+		onchanged,
+		states = null
 	}: {
 		document: Document;
 		lookup: Lookup | null;
@@ -56,6 +59,8 @@
 		editable: boolean;
 		/** After a change: the view reads the document anew. */
 		onchanged: () => void;
+		/** The two states as they stand, where the card is to read none (the style guide). */
+		states?: { resubmission: ResubmissionState | null; retention: RetentionState } | null;
 	} = $props();
 
 	const uid = $props.id();
@@ -67,9 +72,18 @@
 	let keptForGood = $state(false);
 	let until = $state('');
 	let busy = $state(false);
-	const today = new Date();
+	let card = $state<HTMLElement | null>(null);
+	const today = $derived(serverDay.today());
 
+	const begin = latest();
 	async function load() {
+		const current = begin();
+		if (states) {
+			problem = null;
+			resubmission = states.resubmission;
+			retention = states.retention;
+			return;
+		}
 		const path = { params: { path: { id: document.id } } };
 		problem = null;
 		try {
@@ -79,14 +93,16 @@
 					: Promise.resolve(null),
 				unwrap(api.GET('/api/v1/documents/{id}/retention', path))
 			]);
+			if (!current()) return;
 			resubmission = states;
 			retention = kept;
 		} catch (error) {
-			problem = describeError(error);
+			if (current()) problem = describeError(error);
 		}
 	}
 
-	// Read anew whenever the view reads the document.
+	// Read anew whenever the view reads the document, showing what it has meanwhile; the answer
+	// of an earlier read that comes late is dropped.
 	$effect(() => {
 		void document;
 		untrack(() => void load());
@@ -108,11 +124,13 @@
 		await changed();
 	}
 
+	// "Entfernen" and "Zurücksetzen" go with what they remove: the focus goes to the card.
 	async function act(call: () => Promise<unknown>) {
 		busy = true;
 		try {
 			await call();
 			await changed();
+			card?.focus();
 		} catch (error) {
 			reportError(error);
 		} finally {
@@ -177,7 +195,14 @@
 	const ruleHref = $derived(resubmissionRuleHref(document.space_id));
 </script>
 
-<Card.Root as="section" size="row" aria-labelledby="{uid}-title" class="flex flex-col gap-3">
+<Card.Root
+	bind:ref={card}
+	as="section"
+	size="row"
+	tabindex={-1}
+	aria-labelledby="{uid}-title"
+	class="flex flex-col gap-3"
+>
 	<SectionTitle size="card" id="{uid}-title">{m.keeping_title()}</SectionTitle>
 	{#if problem}
 		<LoadProblem {problem} onretry={load} />
@@ -194,7 +219,12 @@
 							{#if isDue(current, today)}
 								<Badge variant="yellow" size="sm">{m.resubmission_due()}</Badge>
 							{/if}
-							<Button variant="link" size="inline" onclick={() => (resubmitting = true)}>
+							<Button
+								variant="link"
+								size="inline"
+								aria-label={m.keeping_change_resubmission()}
+								onclick={() => (resubmitting = true)}
+							>
 								{m.keeping_change()}
 							</Button>
 							<Button variant="link" size="inline" {busy} onclick={removeResubmission}>
@@ -236,7 +266,12 @@
 						<span class="text-muted-foreground">{m.retention_pending()}</span>
 					{/if}
 					{#if editable}
-						<Button variant="link" size="inline" onclick={startKeeping}>
+						<Button
+							variant="link"
+							size="inline"
+							aria-label={m.keeping_change_retention()}
+							onclick={startKeeping}
+						>
 							{m.keeping_change()}
 						</Button>
 						{#if manual}

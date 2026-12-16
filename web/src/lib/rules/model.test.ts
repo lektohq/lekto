@@ -844,6 +844,42 @@ describe('steps of a rule', () => {
 		expect(validate(model, FIELDS)[first.key]).toEqual({ code: 'number' });
 	});
 
+	it('lets no step follow the one that trashes, however far on', () => {
+		const model = newModel();
+		model.name = 'x';
+		model.triggers = ['ingest'];
+		const [trash, hide, again] = [newAction('trash'), newAction('hide'), newAction('hide')];
+		model.actions = [trash, hide, again];
+		const problems = validate(model, FIELDS);
+		expect(problems[trash.key]).toBeUndefined();
+		expect(problems[hide.key]).toEqual({ code: 'after_trash' });
+		expect(problems[again.key]).toEqual({ code: 'after_trash' });
+	});
+
+	it('checks the day and the note of the step that sets the resubmission', () => {
+		const model = newModel();
+		model.name = 'x';
+		model.triggers = ['ingest'];
+		const step = newAction('set_resubmission');
+		if (step.type !== 'set_resubmission') throw new Error('a resubmission step');
+		model.actions = [step];
+		expect(validate(model, FIELDS)[step.key]).toBeUndefined();
+		step.note = 'n'.repeat(LIMITS.text);
+		expect(validate(model, FIELDS)[step.key]).toBeUndefined();
+		step.note = 'n'.repeat(LIMITS.text + 1);
+		expect(validate(model, FIELDS)[step.key]).toEqual({
+			code: 'text_long',
+			params: { max: LIMITS.text }
+		});
+		step.note = '';
+		step.date = { ...step.date, base: 'field', field_id: null };
+		expect(validate(model, FIELDS)[step.key]).toEqual({ code: 'field' });
+		step.date = { ...step.date, base: 'field', field_id: ID(101) };
+		expect(validate(model, FIELDS)[step.key]).toEqual({ code: 'field' });
+		step.date = { ...step.date, base: 'field', field_id: ID(105) };
+		expect(validate(model, FIELDS)[step.key]).toBeUndefined();
+	});
+
 	it('wants an action besides conditions, and a step name once', () => {
 		const model = newModel();
 		model.name = 'x';
@@ -857,6 +893,27 @@ describe('steps of a rule', () => {
 		}
 		model.actions = [one, two];
 		expect(validate(model, FIELDS)[two.key]).toEqual({ code: 'twice' });
+	});
+
+	it('names the field a step counts a resubmission from, and puts its 404 at the step', () => {
+		const step = newAction('set_resubmission');
+		if (step.type !== 'set_resubmission') throw new Error('a resubmission step');
+		expect(referencedIds(step)).toEqual([]);
+		step.date = { ...step.date, base: 'field', field_id: ID(105) };
+		expect(referencedIds(step)).toEqual([ID(105)]);
+		const model = newModel();
+		model.actions = [step];
+		const gone = failed(404, `field ${ID(105)} not found`, {
+			code: 'not_found',
+			params: { kind: 'field', id: ID(105) }
+		});
+		expect(saveErrors(gone, model).byKey).toEqual({ [step.key]: m.rule_error_missing() });
+	});
+
+	it('names no id for the steps that refer to none', () => {
+		for (const type of ['set_title', 'force_review', 'hide', 'trash'] as const) {
+			expect(referencedIds(newAction(type))).toEqual([]);
+		}
 	});
 
 	it('names the webhook a step asks and the ids its conditions name', () => {
