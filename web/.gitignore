@@ -4,3 +4,4 @@ node_modules/
 /src/lib/paraglide/
 /test-results/
 /playwright-report/
+/project.inlang/cache/
