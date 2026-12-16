@@ -106,6 +106,8 @@ spec:
         app.kubernetes.io/component: app
     spec:
       automountServiceAccountToken: false
+      # No variables per Service: those of Services named lekto-… would read as Lekto's settings.
+      enableServiceLinks: false
       terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets: {{- toYaml . | nindent 8 }}
