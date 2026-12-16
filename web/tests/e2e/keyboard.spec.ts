@@ -69,6 +69,33 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 	}
 });
 
+/** The spec's documents as the browser sees them once they have an archive: the OCR node done,
+ * the original served as the archive. */
+async function seenArchived(page: Page) {
+	const ids = documents.join('|');
+	await page.route(new RegExp(`/api/v1/documents/(${ids})$`), async (route) => {
+		if (route.request().method() !== 'GET') return route.fallback();
+		const response = await route.fetch();
+		const found = (await response.json()) as {
+			processing: { nodes: { node: string; status: string; outcome: string | null }[] };
+		};
+		found.processing.nodes = found.processing.nodes.map((state) =>
+			state.node === 'ocr' ? { ...state, status: 'done', outcome: 'ok' } : state
+		);
+		await route.fulfill({ response, json: found });
+	});
+	await page.route(new RegExp(`/api/v1/documents/(${ids})/archive$`), async (route) =>
+		route.fulfill({
+			response: await route.fetch({
+				url: route
+					.request()
+					.url()
+					.replace(/archive$/, 'original')
+			})
+		})
+	);
+}
+
 test.afterAll(async () => {
 	if (!api) return;
 	// The admin keeps the shortcuts on, whatever the spec left.
@@ -127,12 +154,20 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 		await page.keyboard.press(key);
 		await expect.poll(focused).toBe(item);
 	}
+	// The spec's two documents, the newest, as the browser sees them with an archive.
+	expect([first, second].sort()).toEqual([...documents].sort());
+	await seenArchived(page);
 	await page.keyboard.press('Shift+Enter');
 	await expect(page).toHaveURL(new RegExp(`/ui/documents/${first}`));
+	const firstPage = page.getByRole('document').getByRole('img', { name: 'Page 1 of 1' });
+	await expect(firstPage).toBeVisible();
 	// J once the document knows its neighbours: its arrows stand.
 	await expect(page.getByRole('link', { name: 'Next document' })).toBeVisible();
 	await page.keyboard.press('j');
-	await expect(page).not.toHaveURL(new RegExp(`/ui/documents/${first}`));
+	await expect(page).toHaveURL(new RegExp(`/ui/documents/${second}`));
+	await expect(page.getByRole('link', { name: 'Previous document' })).toBeVisible();
+	await expect(firstPage).toBeVisible();
+	await page.unrouteAll();
 	await page.keyboard.press('Escape');
 	await expect(page).toHaveURL(/\/ui\/documents(\?.*)?$/);
 
