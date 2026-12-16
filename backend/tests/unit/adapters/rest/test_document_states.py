@@ -114,7 +114,8 @@ async def test_the_day_of_a_resubmission_is_the_one_in_the_zone_of_tz() -> None:
 
 async def test_a_document_kept_until_today_is_expired_on_the_day_in_the_zone_of_tz() -> None:
     """Just after midnight in Berlin, a document kept until that day is expired in the list, its
-    count, the search and the stream, though UTC still has the day before."""
+    count, its sums and facets, the search and the stream, though UTC still has the day
+    before."""
     settings = builders.settings_of()
     settings._time_zone = "Europe/Berlin"
     async with api_with(settings=settings) as api:
@@ -124,6 +125,15 @@ async def test_a_document_kept_until_today_is_expired_on_the_day_in_the_zone_of_
             f"{DOCUMENTS}/{scene.green}/retention", json={"until": "2026-10-07"}, headers=owner
         )
         assert kept.status_code == 200, kept.text
+        total = await post(
+            api, "/fields", {"name": "Salary", "data_type": "amount"}, scene.headers["admin"]
+        )
+        valued = await api.client.patch(
+            f"{DOCUMENTS}/{scene.green}",
+            json={"fields": {total["id"]: {"amount": "4321.09", "currency": "EUR"}}},
+            headers=owner,
+        )
+        assert valued.status_code == 200, valued.text
         indexing = api.services.indexing
         assert indexing is not None
         await indexing.reconcile()  # the index learns the date (the worker's part)
@@ -135,6 +145,12 @@ async def test_a_document_kept_until_today_is_expired_on_the_day_in_the_zone_of_
         assert [item["id"] for item in listed.json()["items"]] == [scene.green]
         counted = await api.client.get(f"{DOCUMENTS}/count", params=expired, headers=owner)
         assert counted.json()["total"] == 1
+        summed = await api.client.get(
+            f"{DOCUMENTS}/sums", params={**expired, "sum_field_id": total["id"]}, headers=owner
+        )
+        assert summed.json()["sums"][0]["total"] == "4321.09"
+        faceted = await api.client.get(f"{DOCUMENTS}/facets", params=expired, headers=owner)
+        assert faceted.json()["total"] == 1
         searched = await api.client.post(
             f"{DOCUMENTS}/search", json={"q": "pdf"}, params=expired, headers=owner
         )

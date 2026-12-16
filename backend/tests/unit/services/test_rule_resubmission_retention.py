@@ -3,7 +3,7 @@ resubmission, the retention date and the state hidden.
 
 Why it is built so: `.knowledge/plans/resubmission.md`, `.knowledge/plans/retention.md`."""
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -186,6 +186,29 @@ async def test_a_day_before_today_becomes_today_and_a_persons_day_stays(world: W
     assert document.resubmission is not None
     assert (document.resubmission.day, document.resubmission.by) == (later, owner.id)
     assert ("resubmission", NoteKind.OVERRULED) in await change_notes(r, document)
+
+
+async def test_a_document_that_came_in_after_midnight_in_the_zone_is_added_on_that_day(
+    world: World,
+) -> None:
+    """00:30 on 7 October in Berlin is still the 6th in UTC: the day it came in is the 7th."""
+    r = await rule_world(world)
+    owner = await world.user()
+    acme = await r.contact("ACME")
+    await r.personal_rule(
+        owner,
+        definition(
+            "Nachfassen",
+            contact_is(acme.id),
+            SetResubmission(in_days(7, DateBase.ADDED)),
+            triggers=CHANGE,
+        ),
+    )
+    world.clock.set(datetime(2026, 10, 6, 22, 30, tzinfo=UTC))
+    document = await r.arrive(owner)
+    document = await changed(r, owner, document, contact_id=acme.id)
+    assert document.resubmission is not None
+    assert document.resubmission.day == date(2026, 10, 14)
 
 
 async def test_rules_that_set_other_days_set_none(world: World) -> None:

@@ -5,7 +5,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`.""
 
 import base64
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -37,12 +37,13 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.objects import page_key, text_key
 from tests import builders
 from tests.api import auth, serving
-from tests.builders import SAMPLES
+from tests.builders import SAMPLES, settings_of
 from tests.unit.adapters.mcp.support import TEXT, call, connected, data, error, running
 from tests.unit.adapters.rest.support import (
     Api,
     Scene,
     api_with,
+    indexed_scene,
     post,
     unique_pdf,
     upload,
@@ -908,6 +909,24 @@ async def test_the_tools_keep_until_a_day_and_filter_by_the_states(api: Api, sce
     assert [item["hidden"] for item in page["items"]] == [True]
     shown = data(await call(api, owner, "documents_search", query="pdf", hidden="any"))
     assert {item["id"]: item.get("hidden") for item in shown["items"]}[green] is True
+
+
+async def test_a_document_kept_until_today_is_counted_expired_in_the_zone_of_tz() -> None:
+    """Just after midnight in Berlin, a document kept until that day is expired for a grouped
+    count, though UTC still has the day before."""
+    settings = settings_of(api_max_text=100)
+    settings._time_zone = "Europe/Berlin"
+    async with api_with(settings=settings, mcp=True) as api, running(api.app):
+        scene = await indexed_scene(api)
+        owner = scene.headers["owner"]
+        data(await call(api, owner, "documents_keep", id=scene.green, until="2026-10-07"))
+        api.clock.set(datetime(2026, 10, 6, 22, 30, tzinfo=UTC))  # 00:30 on 7 October there
+        expired = data(await call(api, owner, "documents_list", group_by="year", expired=True))
+        assert expired["count"] == 1
+        assert (
+            data(await call(api, owner, "documents_list", group_by="year", expired=False))["count"]
+            == 2
+        )
 
 
 async def test_documents_delete_lays_it_in_the_trash_and_restore_takes_it_out(api: Api) -> None:
