@@ -16,9 +16,11 @@ import pytest_asyncio
 from lekto.adapters.inbound.evaluation import EvaluationSetError, Run, evaluate, load_set, runner
 from lekto.adapters.inbound.evaluation.cases import Case, FakeAnswer, _proposal_keys
 from lekto.adapters.inbound.evaluation.report import document_tokens, label_outcomes, token_median
+from lekto.adapters.outbound.anthropic import AnthropicLanguageModel
 from lekto.adapters.outbound.memory import FakeLanguageModel
 from lekto.composition import evaluation as evaluation_module
 from lekto.composition.__main__ import main
+from lekto.composition.container import language_model_of
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.evaluation import (
     FAKE_MODEL,
@@ -27,6 +29,7 @@ from lekto.composition.evaluation import (
     evaluation_container,
     run_evaluation,
 )
+from lekto.composition.settings import Settings
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.identifiers import IdentifierKind, IdentifierSource
 from lekto.core.domain.json_value import JsonObject
@@ -406,6 +409,32 @@ async def test_the_model_s_client_is_closed_however_the_run_ends(
     with pytest.raises(RuntimeError):
         await run_evaluation(settings, cases=SET, output=tmp_path / "r.md")
     assert client.closed
+
+
+async def test_anthropic_s_api_is_evaluated_with_its_adapter(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """`LEKTO_LLM_TYPE=anthropic`: the run asks Anthropic's adapter, made from the settings."""
+    made: list[object] = []
+    make = language_model_of
+
+    def recorded(settings: Settings) -> object:
+        made.append(make(settings))
+        return made[-1]
+
+    monkeypatch.setattr(evaluation_module, "language_model_of", recorded)
+    monkeypatch.setattr(evaluation_module, "evaluate", broken)
+    settings = settings_of(
+        llm_type="anthropic",
+        llm_base_url="https://api.anthropic.com/v1",
+        llm_model="claude-sonnet-5-5",
+        llm_anthropic_effort="medium",
+    )
+    with pytest.raises(RuntimeError):
+        await run_evaluation(settings, cases=SET, output=tmp_path / "r.md")
+    (model,) = made
+    assert isinstance(model, AnthropicLanguageModel)
+    assert (model.model, model.endpoint) == ("claude-sonnet-5-5", "api.anthropic.com")
 
 
 async def test_each_document_of_the_corpus_is_named_in_the_relations() -> None:
