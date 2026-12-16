@@ -39,12 +39,12 @@ stays folded away. **Search filters** finds a value in all of them.
   documents that have none, alone or beside the chosen values.
 - **Contact** and **Document type** show their groups first, then their values: those chosen
   when the list opens first, then the rest, each the most frequent first.
-- **Status** has **In the inbox** (open in your inbox), **Resubmission set** (a resubmission,
-  which only editors see), **Expired** (kept until today or before, in the server's time zone (`TZ`)) and **Hidden**; each is
-  chosen, left out or neither, as any value. **Hidden** stands left out by default, so the row
-  reads **All but the hidden ones**: hidden documents are missing from the list, the search,
-  the counts and the sums until you choose **Hidden** (only them) or let it go (**hidden ones
-  too**).
+- **Status** has **In the inbox** (open in your inbox), **Resubmission set** (a resubmission, which
+  only editors see), **Expired** (kept until today or before, in the server's time zone, `TZ`) and
+  **Hidden**; each is chosen, left out or neither, as any value. **Hidden** stands left out by
+  default, so the row reads **All but the hidden ones**: hidden documents are missing from the list,
+  the search, the counts and the sums until you choose **Hidden** (only them) or let it go (**hidden
+  ones too**).
 - **Conditions** are those of the [rules](rules.md#conditions) on what no row has:
   **Resubmission** and **Retain until** (kept for good **is set** and **is after** every date,
   never **is before** one), a field, a fact, a relation, the channel, the mail or the folder a
@@ -173,8 +173,8 @@ Every run and each step in it: [The processing log](processing.md#the-processing
 A resubmission is the day the editors of a document want to look at it again, with a note.
 Only who edits the document sees it; a reader never does. Today is the day in the server's time
 zone (`TZ`, [Configuration](../reference/configuration.md#the-image)), whatever your browser's:
-from it a resubmission is due and a retention date expired, and **Tomorrow** and **Date …** count
-from it.
+from it a resubmission is due and a retention date expired, and the quick picks and the first day
+**Date …** may take count from it.
 
 - **Resubmit** in the head of a document, in the menu of a row and for many documents under
   **More** asks **When**: **Tomorrow**, **In 1 week**, **In 1 month** or **Date …** (today or
