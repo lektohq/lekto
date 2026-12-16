@@ -173,7 +173,7 @@ ai:
 persistence:
   # Use an existing claim to keep its lifecycle independent of Helm.
   existingClaim: ""
-  # Leave empty for the default StorageClass. See the README for SQLite storage.
+  # Leave empty for the default StorageClass. SQLite needs a local disk, never a network share.
   storageClass: ""
   # Access mode of the PVC created for Lekto data.
   accessMode: ReadWriteOnce
