@@ -23,8 +23,9 @@ hide or show documents is queued or running: wait for it. It deletes the rules d
 such a version, with their versions, date marks and applications, and the finished bulk actions of
 those kinds. It puts the documents a rule put into the trash there as deleted, forgets which events
 of the two dates went out, takes `document.hidden` and `document.unhidden` out of the webhooks and
-the outbox, the states and the conditions on the new fields out of the lenses' filters, and drops
-the columns with what they hold.
+the outbox, the states and the conditions on the new fields out of the lenses' filters (a lens
+finds more after, never less: an `any` group or a negated group with such a condition goes whole),
+and drops the columns with what they hold.
 """
 
 from collections.abc import Sequence
@@ -213,15 +214,21 @@ def _delete(
 
 
 def _without_new_conditions(tree: object) -> object:
-    """A tree of conditions without those on a new field, the groups left empty with them; None
-    if no condition is left."""
+    """A tree of conditions without those on a new field, so that the lens finds more, never
+    less: a condition that goes counts as met. It falls from an `all` group; an `any` group with
+    one that goes, and a negated group (`"not": true`) with one anywhere in it, fall whole; a
+    group left empty falls from its parent by the same rule. None if no condition is left."""
     if isinstance(tree, dict) and ("all" in tree or "any" in tree):
         mode = "all" if "all" in tree else "any"
-        items = [
-            item
-            for item in (_without_new_conditions(item) for item in tree[mode] or [])
-            if item is not None
-        ]
+        if tree.get("not") and _new_condition(tree):
+            return None
+        items = []
+        for child in tree[mode] or []:
+            kept = _without_new_conditions(child)
+            if kept is not None:
+                items.append(kept)
+            elif mode == "any" and _new_condition(child):
+                return None
         return {**tree, mode: items} if items else None
     if isinstance(tree, dict) and tree.get("field") in _NEW_CONDITIONS:
         return None

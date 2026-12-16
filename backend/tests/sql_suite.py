@@ -5315,8 +5315,10 @@ class MigrationSuite:
     async def test_the_downgrade_of_revision_0105_takes_the_new_conditions_out_of_the_lenses(
         self, empty_database: Database
     ) -> None:
-        """A lens' conditions on the resubmission, the retention date and the state hidden go,
-        in groups too, a group left empty with them, and none left is none; the others stay."""
+        """A lens' conditions on the resubmission, the retention date and the state hidden go, so
+        that it finds more, never less: from an `all` group alone, an `any` group and a negated
+        group with one go whole, a group left empty with them, and none left is none; the others
+        stay."""
         await migrate(empty_database, "0105")
         user, mixed, only_new, old = new_id(), new_id(), new_id(), new_id()
         kept = {"field": "document_date", "op": "present"}
@@ -5348,7 +5350,19 @@ class MigrationSuite:
                             {"field": "retention", "op": "present"},
                             kept,
                             {"any": [tags, {"field": "hidden", "op": "is", "value": True}]},
+                            {"any": [tags, {"all": [{"field": "resubmission", "op": "present"}]}]},
                             {"all": [{"field": "resubmission", "op": "missing"}], "not": True},
+                            {
+                                "all": [{"field": "resubmission", "op": "present"}, tags],
+                                "not": True,
+                            },
+                            {
+                                "all": [{"any": [tags, {"field": "hidden", "op": "is"}]}],
+                                "not": True,
+                            },
+                            {"all": [{"field": "resubmission", "op": "present"}, tags]},
+                            {"all": [tags, kept], "not": True},
+                            {"any": [tags, kept]},
                         ]
                     },
                 ),
@@ -5363,7 +5377,14 @@ class MigrationSuite:
         await downgrade(empty_database, "0104")
         async with empty_database.reading() as connection:
             filters = dict(await _read_all(connection, select(t.lenses.c.id, t.lenses.c.filter)))
-        assert filters[mixed]["conditions"] == {"all": [kept, {"any": [tags]}]}
+        assert filters[mixed]["conditions"] == {
+            "all": [
+                kept,
+                {"all": [tags]},
+                {"all": [tags, kept], "not": True},
+                {"any": [tags, kept]},
+            ]
+        }
         assert filters[only_new]["conditions"] is None
         assert filters[old]["conditions"] == {"all": [kept]}
 
