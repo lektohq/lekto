@@ -363,18 +363,17 @@ class FakeLekto:
                 empty[key] = []
             return _fit(ContactOut, made | empty | {"version": 1} | item)
         if path == "/document-types":
-            nothing = dict.fromkeys(("description", "title_pattern", "icon"))
-            return _fit(
-                DocumentTypeOut, made | nothing | {"group_ids": [], "relation_target": False} | item
-            )
+            nothing = dict.fromkeys(("description", "title_pattern", "icon", "retention"))
+            kind = {"key": _key(item["name"]), "group_ids": [], "relation_target": False}
+            return _fit(DocumentTypeOut, made | nothing | kind | item)
         if path == "/tags":
             shown = {"assignment": "manual", "shown": True, "icon": None, "color": None}
-            open_ = {"closed_at": None, "closed": False}
+            open_ = {"closed_at": None, "closed": False, "retention": None}
             tag = {"scope": "document", "parent_id": None, "path": [item["name"]]} | item
             return _fit(TagOut, made | shown | open_ | tag)
         if path == "/fields":
             defaults: dict[str, Any] = {
-                "key": re.sub(r"\W+", "_", item["name"].lower()),
+                "key": _key(item["name"]),
                 "document_type_ids": None,
                 "choices": [],
                 "required": False,
@@ -642,6 +641,11 @@ def _personal(user_id: str) -> dict[str, Any]:
         "personal_of": user_id,
         "members": [{"user_id": user_id, "role": "edit"}],
     }
+
+
+def _key(name: str) -> str:
+    """The key of a field or a document type, made from its name (Lekto also folds umlauts)."""
+    return re.sub(r"\W+", "_", name.lower())
 
 
 def _fit(model: Any, values: dict[str, Any]) -> dict[str, Any]:
