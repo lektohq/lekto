@@ -151,6 +151,9 @@ class CaseResult:
     # The documents it is related with, either way (by case name; one of the training corpus as
     # `corpus:<its name>`, another by its id), with the relation's state.
     relations: frozenset[tuple[str, str]] = frozenset()
+    # The tokens of its model calls as the log keeps them (`output.tokens` of each node's run:
+    # `prompt`, `cached`, `written`, `completion`, `thinking`, where the endpoint says).
+    tokens: tuple[JsonValue, ...] = ()
 
 
 async def evaluate(
@@ -564,6 +567,12 @@ def _result(
         violations=_violations(before, after, field_checks(log)),
         truncated=truncated,
         by_hand=frozenset(item.name for item in master.fields.values() if not item.is_read),
+        tokens=tuple(
+            call
+            for entry in log
+            if isinstance(calls := entry.result.output.get("tokens"), list)
+            for call in calls
+        ),
     )
 
 

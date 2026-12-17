@@ -9,8 +9,8 @@ and the files on a volume, Meilisearch beside it.
 
 - Docker with Compose 2.24 or newer.
 - A language model and an embedding model behind an OpenAI-compatible endpoint, for example
-  Ollama ([Language model](language-model.md)). Without them documents wait in the inbox for a
-  person, and the search finds words only.
+  Ollama, the language model also behind Anthropic's API ([Language model](language-model.md)).
+  Without them documents wait in the inbox for a person, and the search finds words only.
 
 ## Start
 

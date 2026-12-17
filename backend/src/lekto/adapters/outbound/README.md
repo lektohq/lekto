@@ -44,7 +44,7 @@ listed: they are the bases of the repository ports below.
 | [`ImageNormaliser`](../../core/ports/images.py) | [`FakeImageNormaliser`](memory/images.py), [`PillowImageNormaliser`](pillow/images.py) |
 | [`InstanceRepository`](../../core/ports/instance.py) | [`MemoryInstanceRepository`](memory/instance.py), [`SqlInstanceRepository`](sql/instance.py) |
 | [`JobQueue`](../../core/ports/job_queue.py) | [`MemoryJobQueue`](memory/unit_of_work.py), [`SqlJobQueue`](sql/job_queue.py) |
-| [`LanguageModel`](../../core/ports/llm.py) | [`FakeLanguageModel`](memory/language_model.py), [`OpenAiCompatLanguageModel`](openai_compat/client.py) |
+| [`LanguageModel`](../../core/ports/llm.py) | [`AnthropicLanguageModel`](anthropic/client.py), [`FakeLanguageModel`](memory/language_model.py), [`OpenAiCompatLanguageModel`](openai_compat/client.py) |
 | [`TextLocator`](../../core/ports/locator.py) | [`FakeTextLocator`](memory/processing.py), [`PdfiumTextLocator`](pdfium/locator.py) |
 | [`LogoFetcher`](../../core/ports/logos.py) | [`HttpLogoFetcher`](logos/fetcher.py), [`FakeLogoFetcher`](memory/logos.py) |
 | [`MailRenderer`](../../core/ports/mail_renderer.py) | [`FakeMailRenderer`](memory/processing.py), [`WeasyPrintMailRenderer`](weasyprint/renderer.py) |

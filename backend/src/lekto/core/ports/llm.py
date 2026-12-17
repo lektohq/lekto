@@ -1,12 +1,15 @@
 """Language model: one structured request, one answer.
 
-First adapter: OpenAI-compatible API (Ollama locally, or a cloud provider). The answer is
-returned as text; the core checks it against the schema.
+Adapters: an OpenAI-compatible API (`openai_compat`: Ollama locally, or a cloud provider) and
+Anthropic's Messages API (`anthropic`), chosen by `LEKTO_LLM_TYPE`. The answer is returned as
+text; the core checks it against the schema.
 
 A request has a fixed form (`.knowledge/architecture/llm-request-shape.md`): the system prompt,
 the same for every call; the document, its text and the images of its first pages if any
 (`LEKTO_LLM_PAGE_IMAGES`); the task, what this call wants; and after an answer that did not
-fit, the note to answer again. Calls about one document begin alike; Lekto sets no cache marks.
+fit, the note to answer again. Calls about one document begin alike, so an endpoint that caches
+a prompt's beginning reads system prompt and document once. The OpenAI-compatible adapter sets
+no cache marks; the Anthropic adapter marks the end of the document.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`.
 """
@@ -16,6 +19,10 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from lekto.core.domain.json_value import JsonObject
+
+SCHEMA_MESSAGE = "The answer is one JSON object with this JSON Schema:\n"
+"""Before the schema, in a message of its own after the task, where an adapter does not hand the
+schema to the endpoint as the form of the answer (`json_object`; Anthropic's API, always)."""
 
 MODEL_IMAGE_PIXELS = 1_150_000
 MODEL_IMAGE_EDGE = 1568

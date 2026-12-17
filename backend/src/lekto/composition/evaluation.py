@@ -22,6 +22,7 @@ from lekto.adapters.inbound.evaluation import (
     render,
     summarise,
 )
+from lekto.adapters.outbound.anthropic import AnthropicLanguageModel
 from lekto.adapters.outbound.memory import (
     BagOfWordsEmbeddings,
     FakeLanguageModel,
@@ -34,7 +35,7 @@ from lekto.composition.container import (
     build_memory_container,
     build_services,
     classification_nodes,
-    openai_language_model,
+    language_model_of,
     retry_policy_of,
 )
 from lekto.composition.errors import ConfigurationError
@@ -49,6 +50,26 @@ from lekto.core.services.relating import RelateNode
 
 FAKE_MODEL = "fixed answers"
 PIPELINE_VERSION = "evaluation"
+
+# The settings the report names; those the chosen API does not use (`Settings.applies`) not.
+REPORTED = (
+    "llm_type",
+    "llm_anthropic_effort",
+    "llm_max_text",
+    "llm_max_tags",
+    "llm_temperature",
+    "llm_response_format",
+    "master_data_contact_match_threshold",
+    "master_data_contact_suggest_threshold",
+    "locale_currency",
+    "classifier_contact_threshold",
+    "classifier_document_type_threshold",
+    "classifier_topic_threshold",
+    "classifier_space_threshold",
+    "classifier_tag_threshold",
+    "neighbours_count",
+    "neighbours_min_similarity",
+)
 
 
 @dataclass(frozen=True)
@@ -172,13 +193,13 @@ async def run_evaluation(
     `output` (default: `<cases>/reports/<date>-<model>.md`). Without `fake`,
     LEKTO_LLM_BASE_URL is required."""
     evaluation = load_set(cases)
-    model: OpenAiCompatLanguageModel | None = None
+    model: OpenAiCompatLanguageModel | AnthropicLanguageModel | None = None
     if not fake:
         if settings.llm_base_url is None:
             raise ConfigurationError(
                 "LEKTO_LLM_BASE_URL is not set; configure a model or use --fake"
             )
-        model = openai_language_model(settings)
+        model = language_model_of(settings)
     try:
         return await _run(evaluation, settings, model, cases, fake, output, progress, runs)
     finally:
@@ -189,7 +210,7 @@ async def run_evaluation(
 async def _run(
     evaluation: EvaluationSet,
     settings: Settings,
-    model: OpenAiCompatLanguageModel | None,
+    model: OpenAiCompatLanguageModel | AnthropicLanguageModel | None,
     cases: Path,
     fake: bool,
     output: Path | None,
@@ -220,23 +241,7 @@ async def _run(
         endpoint="memory" if model is None else model.endpoint,
         started=started,
         prompts=f"{PROPOSE_PROMPT}, {EXTRACT_PROMPT}",
-        settings=reported(
-            settings,
-            "llm_max_text",
-            "llm_max_tags",
-            "llm_temperature",
-            "llm_response_format",
-            "master_data_contact_match_threshold",
-            "master_data_contact_suggest_threshold",
-            "locale_currency",
-            "classifier_contact_threshold",
-            "classifier_document_type_threshold",
-            "classifier_topic_threshold",
-            "classifier_space_threshold",
-            "classifier_tag_threshold",
-            "neighbours_count",
-            "neighbours_min_similarity",
-        ),
+        settings=reported(settings, *(name for name in REPORTED if settings.applies(name))),
         fake=fake,
         training=len(evaluation.training),
     )

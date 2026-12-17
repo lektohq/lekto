@@ -75,16 +75,17 @@ API_ONLY = frozenset({
     "ui_shortcut_url", "webhook_max_per_user", "webhook_secret_grace",
 })  # fmt: skip
 WORKER_ONLY = frozenset({
-    "cleanup_interval", "embedding_document_prefix", "llm_api_key", "llm_base_url", "llm_max_tags",
-    "llm_max_text", "llm_model", "llm_page_images", "llm_response_format", "llm_seed",
-    "llm_temperature", "llm_timeout", "mail_render_timeout", "master_data_contact_match_threshold",
-    "meilisearch_task_timeout", "neighbours_count", "neighbours_min_similarity", "ocr_languages",
-    "ocr_timeout", "pdf_separator_codes", "pdf_timeout", "pipeline_max_attempts",
-    "pipeline_retry_delay", "search_chunk_size", "search_max_chunks", "search_max_text",
-    "search_rebuild_timeout", "search_reconcile_interval", "vision_api_key", "vision_timeout",
-    "webhook_concurrency", "webhook_disable_after", "webhook_max_attempts", "webhook_retry_delay",
-    "worker_concurrency", "worker_max_child_memory", "worker_poll_interval",
-    "worker_shutdown_timeout",
+    "cleanup_interval", "embedding_document_prefix", "llm_anthropic_effort", "llm_api_key",
+    "llm_base_url", "llm_max_tags", "llm_max_text", "llm_model", "llm_page_images",
+    "llm_response_format", "llm_seed", "llm_temperature", "llm_timeout", "llm_type",
+    "mail_render_timeout", "master_data_contact_match_threshold", "meilisearch_task_timeout",
+    "neighbours_count", "neighbours_min_similarity", "ocr_languages", "ocr_timeout",
+    "pdf_separator_codes", "pdf_timeout", "pipeline_max_attempts", "pipeline_retry_delay",
+    "search_chunk_size", "search_max_chunks", "search_max_text", "search_rebuild_timeout",
+    "search_reconcile_interval", "vision_anthropic_effort", "vision_api_key", "vision_timeout",
+    "vision_type", "webhook_concurrency", "webhook_disable_after", "webhook_max_attempts",
+    "webhook_retry_delay", "worker_concurrency", "worker_max_child_memory",
+    "worker_poll_interval", "worker_shutdown_timeout",
 })  # fmt: skip
 
 # Sections of two words; every other section is the first word of a name.
@@ -92,8 +93,25 @@ LONG_SECTIONS = ("master_data", "update_check")
 # The settings without a section.
 UNSECTIONED = frozenset({"role", "secret_key", "public_url"})
 # The subsections of a section, the word after it: a variant (`db_sqlite_path`,
-# `storage_s3_bucket`) or a kind of master data (`master_data_contact_…`).
-SUBSECTIONS = {"db": ("sqlite",), "storage": ("s3",), "master_data": ("contact",)}
+# `storage_s3_bucket`, `llm_anthropic_effort`) or a kind of master data (`master_data_contact_…`).
+SUBSECTIONS = {
+    "db": ("sqlite",),
+    "storage": ("s3",),
+    "llm": ("anthropic",),
+    "vision": ("anthropic",),
+    "master_data": ("contact",),
+}
+
+# The settings of a model that only one API uses: the setting that chooses the API and the API
+# that uses them. With another API chosen they are ignored, with a warning where they are given
+# (`ignored`).
+ONE_API_ONLY: dict[str, tuple[str, str]] = {
+    "llm_temperature": ("llm_type", "openai-compatible"),
+    "llm_seed": ("llm_type", "openai-compatible"),
+    "llm_response_format": ("llm_type", "openai-compatible"),
+    "llm_anthropic_effort": ("llm_type", "anthropic"),
+    "vision_anthropic_effort": ("vision_type", "anthropic"),
+}
 
 
 def role_of(name: str) -> Literal["api", "worker", "both"]:
@@ -205,6 +223,10 @@ def _unset_if_none(value: Any) -> Any:
     return None if isinstance(value, str) and value.strip().lower() == "none" else value
 
 
+# The API of a model's endpoint (`llm_type`, `vision_type`), and how much Anthropic's model
+# thinks and writes (`output_config.effort`).
+ModelApi = Literal["openai-compatible", "anthropic"]
+Effort = Literal["low", "medium", "high", "xhigh", "max"]
 # `none` leaves the temperature to the endpoint.
 Temperature = Annotated[Annotated[float, Field(ge=0, le=2)] | None, BeforeValidator(_unset_if_none)]
 
@@ -375,16 +397,21 @@ class Settings(BaseSettings):
     search_reconcile_interval: Seconds = timedelta(hours=6)
     search_rebuild_timeout: Seconds = timedelta(hours=6)
 
-    # Language model and embeddings: OpenAI-compatible endpoints (Ollama, cloud).
-    # The base URL includes the version path, e.g. `http://ollama:11434/v1`.
+    # Language model: an OpenAI-compatible endpoint (Ollama, cloud) or Anthropic's Messages API
+    # (directly or through a gateway); embeddings: an OpenAI-compatible endpoint. The base URL
+    # includes the version path, e.g. `http://ollama:11434/v1`, `https://api.anthropic.com/v1`.
+    llm_type: ModelApi = "openai-compatible"
     llm_base_url: AnyHttpUrl | None = None
     llm_model: str | None = None
     llm_api_key: SecretStr | None = None
+    # Temperature, seed and response format: OpenAI-compatible only (`ONE_API_ONLY`).
     llm_temperature: Temperature = 0.0
     llm_seed: int | None = None
     llm_timeout: Seconds = timedelta(minutes=5)
     # `json_object` for providers without JSON Schema support; the answer is checked anyway.
     llm_response_format: Literal["json_schema", "json_object"] = "json_schema"
+    # How much Anthropic's model thinks and writes; None leaves it to the model.
+    llm_anthropic_effort: Effort | None = None
     # Characters of document text in a prompt; longer documents are shortened.
     llm_max_text: Annotated[int, Field(ge=1000, le=1_000_000)] = 12_000
     # Tags listed in a prompt; with more, those named in the text come first.
@@ -404,12 +431,14 @@ class Settings(BaseSettings):
     embedding_document_prefix: Annotated[str, AfterValidator(_line_breaks)] | None = None
     # A vision language model that reads a document's pages when a person asks for it (`POST
     # /documents/{id}/vision`), or by itself as `vision_read` says: an OpenAI-compatible endpoint
-    # whose model takes images. The page images go there. Reading a whole document has this
-    # time limit; one page at most five minutes.
+    # or Anthropic's Messages API, whose model takes images. The page images go there. Reading a
+    # whole document has this time limit; one page at most five minutes.
+    vision_type: ModelApi = "openai-compatible"
     vision_base_url: AnyHttpUrl | None = None
     vision_model: str | None = None
     vision_api_key: SecretStr | None = None
     vision_timeout: Seconds = timedelta(minutes=30)
+    vision_anthropic_effort: Effort | None = None
     # When the model reads without being asked (`VisionRead`): `request` never, `fallback`
     # where Tesseract read a page poorly or found no text, `primary` wherever OCR reads; the
     # last two need the model.
@@ -667,6 +696,26 @@ class Settings(BaseSettings):
     def config_warnings(self) -> tuple[str, ...]:
         """What is wrong with the configuration file without stopping Lekto."""
         return self._config_warnings
+
+    def applies(self, name: str) -> bool:
+        """Whether the API chosen for its model uses the setting `name` (`ONE_API_ONLY`); every
+        other setting applies."""
+        if name not in ONE_API_ONLY:
+            return True
+        selector, api = ONE_API_ONLY[name]
+        return bool(getattr(self, selector) == api)
+
+    @property
+    def ignored(self) -> tuple[str, ...]:
+        """The settings given, not left at their default, that the API chosen for their model
+        does not use: with `llm_type` `anthropic` temperature, seed and response format, with
+        `openai-compatible` the effort of the language or the vision language model. Lekto warns
+        of them at start and sends none of them."""
+        return tuple(
+            name
+            for name in ONE_API_ONLY
+            if not self.applies(name) and self.sources.get(name, "default") != "default"
+        )
 
     @property
     def time_zone(self) -> str | None:

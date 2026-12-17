@@ -5,6 +5,10 @@ it as OCR engine (`plugin`) when a person has a document read by the model
 The image goes to the model at the size `model_image_size` gives, and the model gives the box
 of each line in pixels of the image it sees (`.knowledge/architecture/vlm-reading.md`).
 
+The endpoint speaks OpenAI's chat completions (`response_format` with `SCHEMA`) or Anthropic's
+Messages API (`output_config.format` with `SCHEMA`, the system prompt with a cache mark: every
+further page reads it from the cache), as the settings say (`VisionSettings.type`).
+
 The model answers in JSON (`SCHEMA`); an answer that does not fit is asked for once more. Each
 page leaves a record in the folder the configuration names (`page-<n>.json`): its lines with
 their boxes, and what was sent and received. Its words follow from the lines, each with its
@@ -31,18 +35,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import httpx2
 from PIL import Image
 
-from lekto.adapters.outbound.http_client.openai import (
-    ProtocolError,
-    answer_content,
-    auth_headers,
-    chat_url,
-    response_object,
-)
+from lekto.adapters.outbound.http_client import ProtocolError, anthropic, response_object
+from lekto.adapters.outbound.http_client.openai import answer_content, auth_headers, chat_url
 from lekto.adapters.outbound.imaging import at_model_size
 from lekto.core.domain.exchanges import ModelCall
 from lekto.core.domain.json_value import loads
@@ -102,12 +101,14 @@ SCHEMA: dict[str, Any] = {
 
 @dataclass(frozen=True, kw_only=True)
 class VisionSettings:
-    """An OpenAI-compatible endpoint with a vision model (`LEKTO_VISION_*`); `timeout` per
-    request."""
+    """An endpoint with a vision model (`LEKTO_VISION_*`): OpenAI-compatible or Anthropic's
+    Messages API (`type`), with Anthropic's `effort` if set; `timeout` per request."""
 
+    type: Literal["openai-compatible", "anthropic"] = "openai-compatible"
     base_url: str
     model: str
     api_key: str | None = None
+    effort: str | None = None
     timeout: timedelta
 
 
@@ -200,8 +201,10 @@ def environment(settings: VisionSettings, records: Path) -> dict[str, str]:
     the key, if any, to `KEY_FILE` in `records` (an existing folder), readable by this user
     only; the environment names the file, not the key."""
     config: dict[str, object] = {
+        "type": settings.type,
         "base_url": settings.base_url,
         "model": settings.model,
+        "effort": settings.effort,
         "timeout": settings.timeout.total_seconds(),
         "records": str(records),
     }
@@ -219,10 +222,13 @@ def configuration() -> tuple[VisionSettings, Path]:
     try:
         config = json.loads(os.environ[CONFIG_ENV])
         key_file = config.get("key_file")
+        effort = config.get("effort")
         settings = VisionSettings(
+            type="anthropic" if config.get("type") == "anthropic" else "openai-compatible",
             base_url=str(config["base_url"]),
             model=str(config["model"]),
             api_key=None if key_file is None else Path(key_file).read_text(encoding="utf-8"),
+            effort=None if effort is None else str(effort),
             timeout=timedelta(seconds=float(config["timeout"])),
         )
         return settings, Path(config["records"])
@@ -298,7 +304,7 @@ def read_page(
         sent = scaled(opened)
     buffer = io.BytesIO()
     sent.save(buffer, format="PNG")
-    picture = "data:image/png;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+    picture = buffer.getvalue()
     text = f"Page {page}. The image is {sent.width} x {sent.height} pixels."
     calls: list[ModelCall] = []
     errors: list[str] = []
@@ -380,11 +386,11 @@ def _retry_hint(error: str) -> str:
     return f"Your previous answer could not be used ({error}). Answer with the JSON only."
 
 
-def _ask(
-    settings: VisionSettings, text: str, picture: str, transport: httpx2.BaseTransport | None
-) -> tuple[str, dict[str, Any]]:
-    """The text of the model's answer to the page, and the whole answer; VisionError if there
-    is none to read."""
+def _openai_request(
+    settings: VisionSettings, text: str, picture: bytes
+) -> tuple[str, dict[str, str], dict[str, Any]]:
+    """URL, headers and body of the chat request for the page in `picture` (PNG)."""
+    url = "data:image/png;base64," + base64.b64encode(picture).decode("ascii")
     body = {
         "model": settings.model,
         "max_tokens": MAX_TOKENS,
@@ -399,11 +405,48 @@ def _ask(
                 "role": "user",
                 "content": [
                     {"type": "text", "text": text},
-                    {"type": "image_url", "image_url": {"url": picture}},
+                    {"type": "image_url", "image_url": {"url": url}},
                 ],
             },
         ],
     }
+    return chat_url(settings.base_url), auth_headers(settings.api_key), body
+
+
+def _anthropic_request(
+    settings: VisionSettings, text: str, picture: bytes
+) -> tuple[str, dict[str, str], dict[str, Any]]:
+    """URL, headers and body of the Messages request for the page in `picture` (PNG): the
+    system prompt with the cache mark, the form of the answer in `output_config`."""
+    output: dict[str, Any] = {"format": {"type": "json_schema", "schema": SCHEMA}}
+    if settings.effort is not None:
+        output["effort"] = settings.effort
+    body = {
+        "model": settings.model,
+        "max_tokens": MAX_TOKENS,
+        "system": [anthropic.marked({"type": "text", "text": SYSTEM})],
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": text},
+                    anthropic.image_block("image/png", picture),
+                ],
+            }
+        ],
+        "output_config": output,
+    }
+    return anthropic.messages_url(settings.base_url), anthropic.headers(settings.api_key), body
+
+
+def _ask(
+    settings: VisionSettings, text: str, picture: bytes, transport: httpx2.BaseTransport | None
+) -> tuple[str, dict[str, Any]]:
+    """The text of the model's answer to the page in `picture` (PNG), and the whole answer;
+    VisionError if there is none to read."""
+    messages = settings.type == "anthropic"
+    request = _anthropic_request if messages else _openai_request
+    url, headers, body = request(settings, text, picture)
     timeout = settings.timeout.total_seconds()
     client = (
         contextlib.nullcontext(_client(timeout))
@@ -412,9 +455,7 @@ def _ask(
     )
     try:
         with client as http:
-            response = http.post(
-                chat_url(settings.base_url), json=body, headers=auth_headers(settings.api_key)
-            )
+            response = http.post(url, json=body, headers=headers)
     except httpx2.TimeoutException:
         raise VisionError(f"the vision language model gave no answer within {timeout:g} s") from (
             None
@@ -425,7 +466,12 @@ def _ask(
         ) from None
     try:
         data = response_object(response)
-        return answer_content(data), data
+        if not messages:
+            return answer_content(data), data
+        refused = anthropic.refusal(data)
+        if refused is not None:
+            raise ProtocolError(refused)
+        return anthropic.answer_text(data), data
     except ProtocolError as problem:
         raise VisionError(f"the vision language model: {problem}") from None
 

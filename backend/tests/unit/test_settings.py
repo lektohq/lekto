@@ -198,6 +198,86 @@ def test_invalid_classification_settings(
     assert name in error_message(monkeypatch, {name: value})
 
 
+def test_the_model_api_and_anthropic_s_effort(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = load_settings()
+    assert (settings.llm_type, settings.vision_type) == ("openai-compatible", "openai-compatible")
+    assert settings.llm_anthropic_effort is None and settings.vision_anthropic_effort is None
+    set_env(
+        monkeypatch,
+        {
+            "LEKTO_LLM_TYPE": "Anthropic",
+            "LEKTO_LLM_ANTHROPIC_EFFORT": "medium",
+            "LEKTO_VISION_TYPE": "anthropic",
+            "LEKTO_VISION_ANTHROPIC_EFFORT": "",  # blank: not set, the model's own
+        },
+    )
+    settings = load_settings()
+    assert (settings.llm_type, settings.llm_anthropic_effort) == ("anthropic", "medium")
+    assert (settings.vision_type, settings.vision_anthropic_effort) == ("anthropic", None)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("LEKTO_LLM_TYPE", "claude"),
+        ("LEKTO_VISION_TYPE", "anthropic-messages"),
+        ("LEKTO_LLM_ANTHROPIC_EFFORT", "extreme"),
+        ("LEKTO_VISION_ANTHROPIC_EFFORT", "none"),
+    ],
+)
+def test_an_unknown_model_api_or_effort_stops_the_start(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    assert name in error_message(monkeypatch, {name: value})
+
+
+@pytest.mark.parametrize(
+    ("values", "ignored"),
+    [
+        # Left at their defaults, nothing is ignored.
+        ({"LEKTO_LLM_TYPE": "anthropic"}, ()),
+        (
+            {
+                "LEKTO_LLM_TYPE": "anthropic",
+                "LEKTO_LLM_TEMPERATURE": "0",  # given, even as the default
+                "LEKTO_LLM_SEED": "7",
+                "LEKTO_LLM_RESPONSE_FORMAT": "json_object",
+            },
+            ("llm_temperature", "llm_seed", "llm_response_format"),
+        ),
+        ({"LEKTO_LLM_TYPE": "anthropic", "LEKTO_LLM_TEMPERATURE": "none"}, ("llm_temperature",)),
+        # The OpenAI-compatible adapter uses them.
+        ({"LEKTO_LLM_TEMPERATURE": "0.2", "LEKTO_LLM_SEED": "7"}, ()),
+        # Anthropic's effort, for the language and the vision language model each.
+        (
+            {"LEKTO_LLM_ANTHROPIC_EFFORT": "medium", "LEKTO_VISION_ANTHROPIC_EFFORT": "low"},
+            ("llm_anthropic_effort", "vision_anthropic_effort"),
+        ),
+        (
+            {
+                "LEKTO_LLM_TYPE": "anthropic",
+                "LEKTO_LLM_ANTHROPIC_EFFORT": "medium",
+                "LEKTO_VISION_ANTHROPIC_EFFORT": "low",
+            },
+            ("vision_anthropic_effort",),
+        ),
+        (
+            {
+                "LEKTO_VISION_TYPE": "anthropic",
+                "LEKTO_VISION_ANTHROPIC_EFFORT": "low",
+                "LEKTO_LLM_TEMPERATURE": "0.2",
+            },
+            (),
+        ),
+    ],
+)
+def test_the_settings_the_chosen_api_does_not_use_are_ignored_where_they_are_given(
+    monkeypatch: pytest.MonkeyPatch, values: dict[str, str], ignored: tuple[str, ...]
+) -> None:
+    set_env(monkeypatch, values)
+    assert load_settings().ignored == ignored
+
+
 def test_the_suggestion_threshold_is_not_above_acceptance(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

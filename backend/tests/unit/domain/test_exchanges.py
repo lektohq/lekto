@@ -95,6 +95,70 @@ def test_the_tokens_an_endpoint_took_from_its_cache() -> None:
     assert tokens_of([zero])[0]["cached"] == 0  # type: ignore[index, call-overload]
 
 
+def test_the_tokens_of_anthropic_s_report() -> None:
+    """Its `input_tokens` are the prompt's rest beside what was read from the cache and written
+    to it; the prompt is the sum. The output counts the thinking."""
+    usage: JsonObject = {
+        "input_tokens": 120,
+        "cache_creation_input_tokens": 1500,
+        "cache_read_input_tokens": 2000,
+        "cache_creation": {"ephemeral_5m_input_tokens": 1500, "ephemeral_1h_input_tokens": 0},
+        "output_tokens": 400,
+        "output_tokens_details": {"thinking_tokens": 250},
+        "service_tier": "standard",
+    }
+    assert tokens_of([usage], request="facts") == [
+        {
+            "prompt": 3620,
+            "completion": 400,
+            "cached": 2000,
+            "written": 1500,
+            "thinking": 250,
+            "request": "facts",
+            "usage": usage,
+        }
+    ]
+    # Without the cache's counts, the prompt is the rest alone.
+    plain: JsonObject = {"input_tokens": 120, "output_tokens": 40}
+    assert tokens_of([plain]) == [{"prompt": 120, "completion": 40, "usage": plain}]
+
+
+def test_written_and_thinking_in_openai_s_report_where_it_says() -> None:
+    """LiteLLM passes Anthropic's cache counts on in OpenAI's report; OpenAI names the tokens
+    of reasoning. The prompt stays `prompt_tokens`."""
+    usage: JsonObject = {
+        "prompt_tokens": 2400,
+        "completion_tokens": 300,
+        "cache_creation_input_tokens": 1800,
+        "cache_read_input_tokens": 0,
+        "completion_tokens_details": {"reasoning_tokens": 120},
+    }
+    (entry,) = tokens_of([usage])
+    assert entry == {
+        "prompt": 2400,
+        "completion": 300,
+        "cached": 0,
+        "written": 1800,
+        "thinking": 120,
+        "usage": usage,
+    }
+
+
+def test_a_report_in_both_forms_counts_openai_s_totals() -> None:
+    """With `prompt_tokens` beside Anthropic's counts, the prompt is `prompt_tokens`, not the
+    sum of `input_tokens` and the cache's; the completion likewise `completion_tokens`."""
+    usage: JsonObject = {
+        "prompt_tokens": 2400,
+        "input_tokens": 100,
+        "cache_read_input_tokens": 1800,
+        "completion_tokens": 300,
+        "output_tokens": 280,
+    }
+    assert tokens_of([usage]) == [
+        {"prompt": 2400, "completion": 300, "cached": 1800, "usage": usage}
+    ]
+
+
 def test_the_json_of_an_answer_is_the_whole_or_its_last_object() -> None:
     whole = '{"a": 1}'
     assert answer_json(whole) == AnswerJson(0, 8)

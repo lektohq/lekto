@@ -1,17 +1,10 @@
 """The parts of the OpenAI API that the language model, the embeddings and the vision language
 model (in OCRmyPDF's process) share: the URLs below the base URL (which includes the version
-path), the key as a bearer token, a response's JSON object or the provider's error, and the
-content of a chat answer."""
+path), the key as a bearer token, and the content of a chat answer."""
 
 from typing import Any
 
-import httpx2
-
-from lekto.adapters.outbound.http_client import excerpt
-
-
-class ProtocolError(Exception):
-    """The endpoint answered, but not with what the API promises; the message says how."""
+from lekto.adapters.outbound.http_client import ProtocolError
 
 
 def chat_url(base_url: str) -> str:
@@ -24,32 +17,6 @@ def embeddings_url(base_url: str) -> str:
 
 def auth_headers(api_key: str | None) -> dict[str, str]:
     return {"Authorization": f"Bearer {api_key}"} if api_key else {}
-
-
-def response_object(response: httpx2.Response) -> dict[str, Any]:
-    """The JSON object of a response; ProtocolError for an error status (with the provider's
-    message) or a body that is no JSON object."""
-    if response.status_code >= 400:
-        raise ProtocolError(f"HTTP {response.status_code}: {provider_message(response)}")
-    try:
-        data = response.json()
-    except ValueError:
-        raise ProtocolError("the response is not JSON") from None
-    if not isinstance(data, dict):
-        raise ProtocolError("the response is not a JSON object")
-    return data
-
-
-def provider_message(response: httpx2.Response) -> str:
-    """The provider's error message (`{"error": {"message": ...}}` or `{"error": ...}`),
-    shortened; the raw body if it is not the usual JSON."""
-    try:
-        data = response.json()
-        detail = data["error"]["message"] if isinstance(data["error"], dict) else data["error"]
-        text = str(detail)
-    except ValueError, KeyError, TypeError:
-        text = response.text
-    return excerpt(text) or response.reason_phrase
 
 
 def answer_content(data: dict[str, Any]) -> str:

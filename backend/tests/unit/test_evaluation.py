@@ -15,10 +15,12 @@ import pytest_asyncio
 
 from lekto.adapters.inbound.evaluation import EvaluationSetError, Run, evaluate, load_set, runner
 from lekto.adapters.inbound.evaluation.cases import Case, FakeAnswer, _proposal_keys
-from lekto.adapters.inbound.evaluation.report import label_outcomes
+from lekto.adapters.inbound.evaluation.report import document_tokens, label_outcomes, token_median
+from lekto.adapters.outbound.anthropic import AnthropicLanguageModel
 from lekto.adapters.outbound.memory import FakeLanguageModel
 from lekto.composition import evaluation as evaluation_module
 from lekto.composition.__main__ import main
+from lekto.composition.container import language_model_of
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.evaluation import (
     FAKE_MODEL,
@@ -27,6 +29,7 @@ from lekto.composition.evaluation import (
     evaluation_container,
     run_evaluation,
 )
+from lekto.composition.settings import Settings
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.identifiers import IdentifierKind, IdentifierSource
 from lekto.core.domain.json_value import JsonObject
@@ -78,6 +81,8 @@ def test_the_fixed_answers_give_the_expected_lanes(fake_run: tuple[Evaluation, s
     assert evaluation.violations == 0
 
     assert "| False green | **0** | **0** |" in text
+    # The fixed answers report no tokens.
+    assert "| Tokens per document (median) | - | - |" in text
     assert "the trained one took over 57 documents of the training corpus first" in text
     assert "## Lanes (trained)" in text
     assert "## Instructions in the document text (cold)" in text
@@ -85,6 +90,27 @@ def test_the_fixed_answers_give_the_expected_lanes(fake_run: tuple[Evaluation, s
     # e-mail domains and customer numbers of the rule alone (VAT IDs have none).
     assert "Holders (cold): 10 of 10 numbers with the holder expected." in text
     assert "Holders (trained): 11 of 11 numbers with the holder expected." in text
+
+
+def test_the_tokens_per_document_are_summed_over_its_calls_and_their_median_shown() -> None:
+    proposal: JsonObject = {"prompt": 3000, "cached": 0, "written": 2600, "completion": 300}
+    facts: JsonObject = {"prompt": 3100, "cached": 2600, "completion": 500, "thinking": 0}
+    first = document_tokens([proposal, facts, "no entry"])
+    assert first == {
+        "prompt": 6100,
+        "cached": 2600,
+        "written": 2600,
+        "completion": 800,
+        "thinking": 0,
+    }
+    second = document_tokens([{"prompt": 2000, "completion": 200, "thinking": 150}])
+    third = document_tokens([{"prompt": 1000, "completion": None}])
+    assert token_median([first, second, third]) == (
+        "2,000 in (2,600 read, 2,600 written), 500 out (75 thinking)"
+    )
+    # Without the cache's counts and the thinking's, input and output alone.
+    assert token_median([third]) == "1,000 in, - out"
+    assert token_median([{}, {}]) == "-"
 
 
 def test_the_labels_are_recorded_counted_and_enforced(
@@ -377,12 +403,61 @@ async def test_the_model_s_client_is_closed_however_the_run_ends(
 ) -> None:
     """Its connections are released, also after a failed run."""
     client = Closing()
-    monkeypatch.setattr(evaluation_module, "openai_language_model", lambda settings: client)
+    monkeypatch.setattr(evaluation_module, "language_model_of", lambda settings: client)
     monkeypatch.setattr(evaluation_module, "evaluate", broken)
     settings = settings_of(llm_base_url="http://ollama:11434/v1")
     with pytest.raises(RuntimeError):
         await run_evaluation(settings, cases=SET, output=tmp_path / "r.md")
     assert client.closed
+
+
+async def test_anthropic_s_api_is_evaluated_with_its_adapter(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """`LEKTO_LLM_TYPE=anthropic`: the run asks Anthropic's adapter, made from the settings."""
+    made: list[object] = []
+    make = language_model_of
+
+    def recorded(settings: Settings) -> object:
+        made.append(make(settings))
+        return made[-1]
+
+    monkeypatch.setattr(evaluation_module, "language_model_of", recorded)
+    monkeypatch.setattr(evaluation_module, "evaluate", broken)
+    settings = settings_of(
+        llm_type="anthropic",
+        llm_base_url="https://api.anthropic.com/v1",
+        llm_model="claude-sonnet-5-5",
+        llm_anthropic_effort="medium",
+    )
+    with pytest.raises(RuntimeError):
+        await run_evaluation(settings, cases=SET, output=tmp_path / "r.md")
+    (model,) = made
+    assert isinstance(model, AnthropicLanguageModel)
+    assert (model.model, model.endpoint) == ("claude-sonnet-5-5", "api.anthropic.com")
+
+
+def test_the_report_names_the_settings_of_the_openai_compatible_api(
+    fake_run: tuple[Evaluation, str],
+) -> None:
+    _, text = fake_run
+    assert "- LEKTO_LLM_TYPE: `openai-compatible`" in text
+    assert "- LEKTO_LLM_TEMPERATURE: `0.0`" in text
+    assert "- LEKTO_LLM_RESPONSE_FORMAT: `json_schema`" in text
+    assert "LEKTO_LLM_ANTHROPIC_EFFORT" not in text  # it does not apply
+
+
+async def test_the_report_names_anthropic_s_effort_not_the_settings_it_ignores(
+    tmp_path: Path,
+) -> None:
+    settings = settings_of(llm_type="anthropic", llm_anthropic_effort="medium")
+    report = tmp_path / "r.md"
+    await run_evaluation(settings, cases=SET, fake=True, output=report, runs=[Run.COLD])
+    text = report.read_text(encoding="utf-8")
+    assert "- LEKTO_LLM_TYPE: `anthropic`" in text
+    assert "- LEKTO_LLM_ANTHROPIC_EFFORT: `medium`" in text
+    assert "LEKTO_LLM_TEMPERATURE" not in text
+    assert "LEKTO_LLM_RESPONSE_FORMAT" not in text
 
 
 async def test_each_document_of_the_corpus_is_named_in_the_relations() -> None:

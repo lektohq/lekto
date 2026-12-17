@@ -17,6 +17,7 @@ from lekto import __version__
 from lekto.adapters.inbound.rest import OIDC_CALLBACK_PATH
 from lekto.adapters.inbound.rest.paths import PREFIX as API_PREFIX
 from lekto.adapters.inbound.rest.ui import UI_PREFIX
+from lekto.adapters.outbound.anthropic import AnthropicLanguageModel
 from lekto.adapters.outbound.crypto import (
     AesGcmCipher,
     AesSivRefCipher,
@@ -253,8 +254,8 @@ def s3_store(settings: Settings) -> Opened[S3ObjectStore]:
     )
 
 
-# Keys: `LEKTO_DB_TYPE` (persistence), `LEKTO_STORAGE_TYPE` (object store),
-# or the fixed adapter name for ports with a single adapter.
+# Keys: `LEKTO_DB_TYPE` (persistence), `LEKTO_STORAGE_TYPE` (object store), `LEKTO_LLM_TYPE`
+# (language model), or the fixed adapter name for ports with a single adapter.
 PERSISTENCE: dict[str, Factory[Persistence]] = {
     "sqlite": sql_persistence,
     "postgres": sql_persistence,
@@ -277,6 +278,26 @@ def openai_language_model(settings: Settings) -> OpenAiCompatLanguageModel:
         timeout=settings.llm_timeout.total_seconds(),
         response_format=settings.llm_response_format,
     )
+
+
+def anthropic_language_model(settings: Settings) -> AnthropicLanguageModel:
+    # Settings guarantee these together; temperature, seed and format do not apply (`ignored`).
+    assert settings.llm_base_url is not None and settings.llm_model is not None
+    return AnthropicLanguageModel(
+        base_url=str(settings.llm_base_url),
+        model=settings.llm_model,
+        api_key=_secret(settings.llm_api_key),
+        effort=settings.llm_anthropic_effort,
+        timeout=settings.llm_timeout.total_seconds(),
+    )
+
+
+def language_model_of(settings: Settings) -> OpenAiCompatLanguageModel | AnthropicLanguageModel:
+    """The adapter of the language model that `LEKTO_LLM_TYPE` names, for those that use one
+    without the container (`lekto evaluate`); they close it."""
+    if settings.llm_type == "anthropic":
+        return anthropic_language_model(settings)
+    return openai_language_model(settings)
 
 
 def openai_embeddings(settings: Settings) -> OpenAiCompatEmbeddings:
@@ -311,7 +332,8 @@ def meilisearch_index(settings: Settings) -> Opened[MeilisearchIndex]:
 
 SEARCH_INDEXES: dict[str, Factory[Opened[SearchIndex]]] = {"meilisearch": meilisearch_index}
 LANGUAGE_MODELS: dict[str, Factory[Opened[LanguageModel]]] = {
-    "openai-compatible": lambda settings: _closing(openai_language_model(settings))
+    "openai-compatible": lambda settings: _closing(openai_language_model(settings)),
+    "anthropic": lambda settings: _closing(anthropic_language_model(settings)),
 }
 EMBEDDINGS: dict[str, Factory[Opened[Embeddings]]] = {
     "openai-compatible": lambda settings: _closing(openai_embeddings(settings))
@@ -327,9 +349,11 @@ def ocrmypdf_engine(settings: Settings) -> OcrmypdfEngine:
     vision = None
     if settings.vision_base_url is not None and settings.vision_model is not None:
         vision = VisionSettings(
+            type=settings.vision_type,
             base_url=str(settings.vision_base_url),
             model=settings.vision_model,
             api_key=_secret(settings.vision_api_key),
+            effort=settings.vision_anthropic_effort,
             timeout=min(VISION_REQUEST_TIMEOUT, settings.vision_timeout),
         )
     return OcrmypdfEngine(
@@ -487,7 +511,7 @@ def build_container(settings: Settings) -> Container:
         opened("meilisearch", SEARCH_INDEXES) if settings.meilisearch_url is not None else None
     )
     language_model = (
-        opened("openai-compatible", LANGUAGE_MODELS) if settings.llm_base_url is not None else None
+        opened(settings.llm_type, LANGUAGE_MODELS) if settings.llm_base_url is not None else None
     )
     embeddings = (
         opened("openai-compatible", EMBEDDINGS) if settings.embedding_base_url is not None else None

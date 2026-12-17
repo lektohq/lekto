@@ -860,7 +860,9 @@ class ModelCallOut(BaseModel):
     model: str = Field(examples=["qwen3:8b"])
     usage: dict[str, Any] = Field(
         description=(
-            "The endpoint's usage report as it sent it: `prompt_tokens`, `completion_tokens`, "
+            "The endpoint's usage report as it sent it: OpenAI's (`prompt_tokens`, "
+            "`completion_tokens`) or Anthropic's (`input_tokens` beside "
+            "`cache_creation_input_tokens` and `cache_read_input_tokens`, `output_tokens`), "
             "with some endpoints (Ollama through OpenWebUI) durations and speeds; empty if "
             "none."
         )

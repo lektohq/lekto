@@ -125,7 +125,9 @@ ai:
   llm:
     # Enable the language model for classification and extraction.
     enable: false
-    # OpenAI-compatible language model endpoint, including its API version path.
+    # The endpoint's API: openai-compatible (default) or anthropic (Anthropic's Messages API).
+    type: openai-compatible
+    # OpenAI-compatible or Anthropic endpoint, including its API version path.
     baseURL: ""
     # Language model identifier at the endpoint.
     model: ""
@@ -133,10 +135,12 @@ ai:
     apiKeySecretRef: {}
     apiKeyFile: "" # Path to a mounted API key as an alternative.
     timeout: 300 # Seconds or duration. The image defaults to 300 seconds.
+    # Temperature, seed and response format apply to openai-compatible only.
     temperature: 0 # 0-2, or "none" for a model that rejects temperature.
     # Optional request seed for providers that support it.
     seed: ""
     responseFormat: json_schema # json_schema (default) or json_object.
+    anthropicEffort: "" # With anthropic: low, medium, high, xhigh or max; empty: the model's.
     maxText: 12000 # Character budget for document text.
     maxTags: 200 # Maximum number of tags included in a request.
     pageImages: 0 # 0-10 first-page images. Use a model that accepts images.
@@ -160,7 +164,9 @@ ai:
   vision:
     # Enable the vision model for document pages.
     enable: false
-    # OpenAI-compatible vision endpoint, including its API version path.
+    # The endpoint's API: openai-compatible (default) or anthropic (Anthropic's Messages API).
+    type: openai-compatible
+    # OpenAI-compatible or Anthropic endpoint, including its API version path.
     baseURL: ""
     # Vision model identifier at the endpoint.
     model: ""
@@ -169,6 +175,7 @@ ai:
     apiKeyFile: "" # Path to a mounted API key as an alternative.
     timeout: 1800 # Time budget to read a document, in seconds or duration.
     read: request # request (default), fallback when OCR struggles, or primary for scans.
+    anthropicEffort: "" # With anthropic: low, medium, high, xhigh or max; empty: the model's.
 
 persistence:
   # Use an existing claim to keep its lifecycle independent of Helm.

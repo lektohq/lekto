@@ -10,8 +10,8 @@ the folder.
 ## What you need
 
 - Kubernetes 1.19 or newer, Helm 3 and a default StorageClass.
-- A language model and an embedding model behind an OpenAI-compatible endpoint
-  ([Language model](language-model.md)).
+- A language model and an embedding model behind an OpenAI-compatible endpoint, the language
+  model also behind Anthropic's API ([Language model](language-model.md)).
 
 ## Install
 
@@ -143,7 +143,8 @@ ai:
 ```
 
 `ai.vision` reads page images. An API key comes from a Secret (`apiKeySecretRef`) or a mounted file
-(`apiKeyFile`). Which models suit and what they are sent: [Language model](language-model.md).
+(`apiKeyFile`). `ai.llm` and `ai.vision` speak Anthropic's API with `type: anthropic`, its effort
+in `anthropicEffort`. Which models suit and what they are sent: [Language model](language-model.md).
 
 ## Several workers
 

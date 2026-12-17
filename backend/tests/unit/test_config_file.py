@@ -94,6 +94,19 @@ def test_sections_are_joined_and_names_lower_cased(tmp_path: Path) -> None:
     }
 
 
+def test_anthropic_s_effort_is_a_subsection_of_its_model(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    text = (
+        "llm:\n  type: anthropic\n  anthropic:\n    effort: medium\n"
+        "vision:\n  type: anthropic\n  anthropic:\n    effort: low\n"
+    )
+    settings = with_file(monkeypatch, write(tmp_path, "lekto.yaml", text))
+    assert (settings.llm_type, settings.llm_anthropic_effort) == ("anthropic", "medium")
+    assert (settings.vision_type, settings.vision_anthropic_effort) == ("anthropic", "low")
+    assert settings.sources["llm_anthropic_effort"] == "file"
+
+
 @pytest.mark.parametrize(
     ("name", "text"),
     [

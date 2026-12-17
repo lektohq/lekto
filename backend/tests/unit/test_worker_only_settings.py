@@ -50,10 +50,12 @@ WORKER_PATHS_ONLY = frozenset({
 # A value other than the default for the settings whose default is none.
 OTHER_THAN_NONE: dict[str, Any] = {
     "embedding_document_prefix": "passage",
+    "llm_anthropic_effort": "medium",
     "llm_api_key": SecretStr("key"),
     "llm_base_url": "https://llm.example.com/v1",
     "llm_model": "model",
     "llm_seed": 1,
+    "vision_anthropic_effort": "medium",
     "vision_api_key": SecretStr("key"),
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { speed, splitInput, usageOf } from './usage.ts';
+import { callTokens, speed, splitInput, usageOf } from './usage.ts';
 
 describe('usageOf', () => {
 	it('sums the attempts and reads the durations of Ollama', () => {
@@ -77,6 +77,63 @@ describe('tokens from a cache', () => {
 			{ prompt: 9, completion: 1, cached: 7, usage: { cache_read_input_tokens: 7 } }
 		];
 		expect(usageOf({ tokens: anthropic })?.extra).toEqual([]);
+	});
+});
+
+describe("Anthropic's report", () => {
+	const report = {
+		input_tokens: 120,
+		cache_creation_input_tokens: 1500,
+		cache_read_input_tokens: 2000,
+		output_tokens: 400,
+		output_tokens_details: { thinking_tokens: 250 },
+		service_tier: 'standard'
+	};
+
+	it('shows what was written to the cache and what went to thinking', () => {
+		const usage = usageOf({
+			tokens: [
+				{
+					prompt: 3620,
+					completion: 400,
+					cached: 2000,
+					written: 1500,
+					thinking: 250,
+					usage: report
+				}
+			]
+		});
+		expect(usage).toMatchObject({
+			input: 3620,
+			cached: 2000,
+			written: 1500,
+			output: 400,
+			thinking: 250,
+			total: 4020,
+			// Its counts are shown as rows of their own, the rest as it came.
+			extra: [['service_tier', 'standard']]
+		});
+	});
+
+	it('has the rows only where the endpoint said', () => {
+		const usage = usageOf({ tokens: [{ prompt: 10, completion: 5, usage: {} }] });
+		expect(usage).toMatchObject({ written: null, thinking: null });
+	});
+
+	it('takes what was written from the report of an entry logged before', () => {
+		const tokens = [
+			{ prompt: 2400, completion: 30, usage: { cache_creation_input_tokens: 1800 } },
+			{ prompt: 2400, completion: 30, written: 0, usage: { cache_creation_input_tokens: 0 } }
+		];
+		expect(usageOf({ tokens })?.written).toBe(1800);
+	});
+
+	it("gives a call's input and output in either form", () => {
+		expect(callTokens(report)).toEqual({ input: 3620, output: 400 });
+		expect(callTokens({ input_tokens: 12, output_tokens: 3 })).toEqual({ input: 12, output: 3 });
+		const openai = { prompt_tokens: 2400, completion_tokens: 30, cache_read_input_tokens: 2000 };
+		expect(callTokens(openai)).toEqual({ input: 2400, output: 30 });
+		expect(callTokens({})).toEqual({ input: null, output: null });
 	});
 });
 

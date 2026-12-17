@@ -1,11 +1,14 @@
 """What the adapters that speak HTTP over httpx2 share: describing a failure (without the URL),
-a shortened excerpt of a service's error message, the host and port of an endpoint, and the
-protocol of OpenAI-compatible endpoints (`openai`).
+a shortened excerpt of a service's error message, the host and port of an endpoint, a
+response's JSON object or the provider's error, the protocols of OpenAI-compatible endpoints
+(`openai`) and of Anthropic's Messages API (`anthropic`), and what the adapters of model
+endpoints share (`model_api`).
 
 Why it is built so: `.knowledge/architecture/security-baseline.md`.
 """
 
 import ssl
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx2
@@ -47,3 +50,34 @@ def endpoint_of(url: str) -> str:
     if ":" in host:  # IPv6
         host = f"[{host}]"
     return f"{host}:{parts.port}" if parts.port else host
+
+
+class ProtocolError(Exception):
+    """The endpoint answered, but not with what the API promises; the message says how."""
+
+
+def response_object(response: httpx2.Response) -> dict[str, Any]:
+    """The JSON object of a response; ProtocolError for an error status (with the provider's
+    message) or a body that is no JSON object."""
+    if response.status_code >= 400:
+        raise ProtocolError(f"HTTP {response.status_code}: {provider_message(response)}")
+    try:
+        data = response.json()
+    except ValueError:
+        raise ProtocolError("the response is not JSON") from None
+    if not isinstance(data, dict):
+        raise ProtocolError("the response is not a JSON object")
+    return data
+
+
+def provider_message(response: httpx2.Response) -> str:
+    """The provider's error message (`{"error": {"message": ...}}` or `{"error": ...}`; Anthropic
+    sends the first, with a `type` beside it), shortened; the raw body if it is not the usual
+    JSON."""
+    try:
+        data = response.json()
+        detail = data["error"]["message"] if isinstance(data["error"], dict) else data["error"]
+        text = str(detail)
+    except ValueError, KeyError, TypeError:
+        text = response.text
+    return excerpt(text) or response.reason_phrase

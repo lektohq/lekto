@@ -305,7 +305,10 @@ the months begin in (`tz`); a report is kept for a minute per API process (`serv
   and OCRmyPDF runs with `--force-ocr --deskew` and the plugin `ocrmypdf/plugin.py` as OCR engine:
   Tesseract still tells orientation and skew, every page image goes to the model at no more than
   1.15 megapixels, and the model answers with each line and its box in pixels of that image (prompt
-  `read-1`, JSON schema; once more after an answer that does not fit). The words of a line share its
+  `read-1`, JSON schema; once more after an answer that does not fit). The endpoint speaks
+  OpenAI's chat completions or, with `LEKTO_VISION_TYPE=anthropic`, Anthropic's Messages API
+  (the schema in `output_config.format`, the system prompt marked `ephemeral` for the cache,
+  `LEKTO_VISION_ANTHROPIC_EFFORT` where set). The words of a line share its
   box by their length; OCRmyPDF writes the text layer from the lines. The archive holds the pages as
   images under the model's text, and that text counts as OCR: the checks are the usual ones, words
   the model marks `[unreadable]` count as unsure (`LEKTO_OCR_POOR_READING_THRESHOLD`). The run keeps the
@@ -525,7 +528,8 @@ and the space, the fields node reads the fields of the decided type and the titl
 (`core/services/classification`, the rules in `core/domain/verdict.py`).
 
 - **`signal_llm`**: one request to an OpenAI-compatible chat completions endpoint
-  (`adapters/outbound/openai_compat`, `LEKTO_LLM_*`, prompt `propose-6`) for sender and recipient,
+  (`adapters/outbound/openai_compat`) or to Anthropic's Messages API (`adapters/outbound/anthropic`,
+  `LEKTO_LLM_TYPE=anthropic`; `LEKTO_LLM_*`, prompt `propose-6`) for sender and recipient,
   the topic (one of the automatic topics the listed contacts enable, or none; the prompt lists
   them at each of the at most 20 preselected contacts), type, tags (the automatic document
   tags), date, a title, the language, and the values of the fields of the type it chooses
@@ -537,7 +541,8 @@ and the space, the fields node reads the fields of the decided type and the titl
   with their description, other users' personal spaces by their user only; the answer is a key or
   null. The answer must follow a
   JSON schema (`response_format` `json_schema`, or `json_object` for providers without schema
-  support); an answer that does not fit is asked for once more, then the signal fails (red).
+  support; with Anthropic's API always as a message after the task); an answer that does not fit,
+  also one cut off at `max_tokens`, is asked for once more, then the signal fails (red).
   Without a configured model (`LEKTO_LLM_BASE_URL` and `LEKTO_LLM_MODEL`) it abstains with "no language
   model is configured", and a person classifies. After the proposal it asks a second time on the
   same beginning (system prompt and document; prompt `facts-4`): the facts of
@@ -554,14 +559,23 @@ and the space, the fields node reads the fields of the decided type and the titl
   document in its markers, as the person's message, never in the system prompt; `messages[2]`
   the task (the lists, the fields and what each part of the answer is); after an answer that
   does not fit, the note what was wrong, last. Calls about one document begin alike (both
-  shorten the text to `LEKTO_LLM_MAX_TEXT` the same way). Lekto sets no cache marks; for
-  Anthropic a LiteLLM proxy sets them (`cache_control_injection_points` with `index: 1`, the
-  document, which also covers the system prompt before it).
+  shorten the text to `LEKTO_LLM_MAX_TEXT` the same way). The OpenAI-compatible adapter sets no
+  cache marks; for Anthropic a LiteLLM proxy sets them (`cache_control_injection_points` with
+  `index: 1`, the document, which also covers the system prompt before it). The Anthropic
+  adapter sends the system prompt as `system` and marks the document's last block (its text, or
+  its last image) `ephemeral`, the one mark; it sends no temperature, seed or response format
+  (warned of at start where set) and `output_config.effort` only where
+  `LEKTO_LLM_ANTHROPIC_EFFORT` is set. A refusal of the model (`stop_reason` `refusal`) is an
+  error with its category.
   `LEKTO_LLM_RESPONSE_FORMAT=json_object` sends the schema as a message after the task
   instead of as `response_format`. The log
-  names, per call, the prompt tokens the endpoint took from its cache where it reports them
-  (`output.tokens[].cached`: `prompt_tokens_details.cached_tokens`, or
-  `cache_read_input_tokens` through LiteLLM); the web UI shows them in the token details.
+  names, per call, the prompt's tokens (`output.tokens[].prompt`; in Anthropic's report the sum
+  of `input_tokens` and the tokens read from the cache and written to it), those the endpoint
+  took from its cache (`cached`: `prompt_tokens_details.cached_tokens`, or
+  `cache_read_input_tokens`) and wrote to it (`written`: `cache_creation_input_tokens`), and of
+  the output those of thinking (`thinking`: `output_tokens_details.thinking_tokens`, or
+  `completion_tokens_details.reasoning_tokens`), each where the endpoint reports it; the web UI
+  shows them in the token details.
   Two limits of the form, of no concern for Claude (through LiteLLM or not) and to keep in mind
   for a model served directly:
   - System prompt, document and task must fit the model's context together:
@@ -579,7 +593,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   system prompt then says what they are for (`prompts.IMAGES_RULE`: what the text does not
   show; quotes and labels come from the text alone): a value only an image shows makes
   nothing green alone. An endpoint whose model
-  takes no images refuses such a request in its own words (`adapters/outbound/openai_compat`),
+  takes no images refuses such a request in its own words (`adapters/outbound/http_client/model_api.py`),
   and one that finds the request with them too large answers 413 (or a proxy before it does);
   the node then asks again without them, for the rest of its run, and says so ("the endpoint
   took no page images", `output.images_refused`). The exchanges keep each image's page and

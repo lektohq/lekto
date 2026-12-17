@@ -198,21 +198,53 @@ def with_run(runs: Sequence[RunExchange], exchange: RunExchange) -> list[RunExch
 
 def tokens_of(usages: Iterable[JsonObject], *, request: str | None = None) -> list[JsonValue]:
     """Per model call (a page, or once more after an answer that did not fit) its tokens and
-    the endpoint's usage report as it came, as the log keeps them. `cached`, where the endpoint
-    says: of the prompt's tokens, those it took from its cache (`cached_tokens`); `request`: a
-    node's further request about the document (`facts`), not another attempt of its first."""
+    the endpoint's usage report as it came, as the log keeps them: `prompt` and `completion`
+    in OpenAI's report or Anthropic's (`prompt_tokens`). Where the endpoint says: of the
+    prompt's tokens `cached`, those it took from its cache (`cached_tokens`), and `written`,
+    those it wrote to it; of the completion's `thinking`, those the model thought in.
+    `request`: a node's further request about the document (`facts`), not another attempt of
+    its first."""
     tokens: list[JsonValue] = []
     for usage in usages:
         entry: JsonObject = {
-            "prompt": as_int(usage.get("prompt_tokens")),
-            "completion": as_int(usage.get("completion_tokens")),
+            "prompt": prompt_tokens(usage),
+            "completion": as_int(usage.get("completion_tokens", usage.get("output_tokens"))),
         }
         if (cached := cached_tokens(usage)) is not None:
             entry["cached"] = cached
+        if (written := as_int(usage.get("cache_creation_input_tokens"))) is not None:
+            entry["written"] = written
+        if (thinking := thinking_tokens(usage)) is not None:
+            entry["thinking"] = thinking
         if request is not None:
             entry["request"] = request
         tokens.append(entry | {"usage": usage})
     return tokens
+
+
+def prompt_tokens(usage: JsonObject) -> int | None:
+    """All tokens of the prompt: OpenAI's `prompt_tokens`; in Anthropic's report, which has
+    none, the sum of its `input_tokens` (those neither read from the cache nor written to it)
+    and of those read and written. None where the report has neither."""
+    if "prompt_tokens" in usage or "input_tokens" not in usage:
+        return as_int(usage.get("prompt_tokens"))
+    parts = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    counts = [as_int(usage.get(name)) for name in parts]
+    return None if counts[0] is None else sum(count or 0 for count in counts)
+
+
+def thinking_tokens(usage: JsonObject) -> int | None:
+    """Of the completion's tokens, those the model thought in: Anthropic's
+    `output_tokens_details.thinking_tokens`, OpenAI's `completion_tokens_details.
+    reasoning_tokens`. None where the report has neither."""
+    for details, name in (
+        ("output_tokens_details", "thinking_tokens"),
+        ("completion_tokens_details", "reasoning_tokens"),
+    ):
+        found = as_int((as_object(usage.get(details)) or {}).get(name))
+        if found is not None:
+            return found
+    return None
 
 
 def cached_tokens(usage: JsonObject) -> int | None:
