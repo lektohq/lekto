@@ -48,6 +48,7 @@ def worker(
     *,
     shutdown_timeout: timedelta = timedelta(seconds=5),
     concurrency: int = 2,
+    poll_interval: timedelta = FAST,
     **extra: Any,
 ) -> Worker:
     """A worker that polls often; `extra` are further arguments (`indexing`, `master_data`)."""
@@ -59,7 +60,7 @@ def worker(
         clock=container.clock,
         wakeup=container.wakeup,
         concurrency=concurrency,
-        poll_interval=FAST,
+        poll_interval=poll_interval,
         dispatch_interval=FAST,
         shutdown_timeout=shutdown_timeout,
         webhook_concurrency=DEFAULT_SETTINGS.webhook_concurrency,
@@ -490,10 +491,54 @@ async def test_an_expired_lease_is_taken_up_again() -> None:
         assert (await uow.jobs.get(job)).attempts == 2
 
 
+@pytest.mark.parametrize("stale", [0, 2])
+async def test_a_due_job_taken_meanwhile_is_neither_warned_of_nor_waited_for(
+    stale: int, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A busy loop or another worker may take a due job before the loops woken for it look,
+    and until its claim is committed the queue still shows the job due (`stale` more looks):
+    no warning, and a job that comes next starts without waiting the poll interval."""
+    container = build_memory_container()
+    claim_of, next_due_of = MemoryJobQueue.claim, MemoryJobQueue.next_due
+    taken: list[Job] = []
+    armed = False
+    uncommitted = 0  # looks that still show the taken job due
+
+    async def claim(self: MemoryJobQueue, **kwargs: Any) -> Job | None:
+        nonlocal uncommitted
+        job = await claim_of(self, **kwargs)
+        if armed and job is not None and not taken:
+            taken.append(job)  # another worker was first
+            uncommitted = stale
+            return None
+        return job
+
+    async def next_due(self: MemoryJobQueue, **kwargs: Any) -> Any:
+        nonlocal uncommitted
+        if uncommitted:
+            uncommitted -= 1
+            return taken[0].run_at
+        return await next_due_of(self, **kwargs)
+
+    monkeypatch.setattr(MemoryJobQueue, "claim", claim)
+    monkeypatch.setattr(MemoryJobQueue, "next_due", next_due)
+    service = worker(container, build_services(container), poll_interval=timedelta(seconds=30))
+    async with running(service):
+        await asyncio.sleep(0.2)  # the cleanup of the start is done
+        armed = True
+        await enqueue_removal(container, timedelta(0))
+        await until(lambda: bool(taken), timeout=2)
+        await asyncio.sleep(0.1)  # the round that found nothing is over
+        job = await enqueue_removal(container, timedelta(0))
+        await until(lambda: finished(container, job), timeout=2)
+    assert "due jobs were not claimed" not in caplog.text
+
+
 async def test_a_due_job_nobody_claims_is_not_polled_at_once(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Not expected to happen; if it does, the coordinator must not spin."""
+    """A job that stays due while no loop takes it (a fault): the coordinator warns and does not
+    spin."""
     container = build_memory_container()
     await enqueue_removal(container, timedelta(0))
     claims = counting_claims(monkeypatch)

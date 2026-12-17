@@ -16,6 +16,11 @@
   comes or the next job is due: a loop on a long job (an OCR, the vision model) holds up none
   of the others. An idle worker reads the database only at the safety net, and a job starts as
   soon as its commit is signalled and a loop is free.
+- A round in which the woken loops find nothing is normal: a busy loop or another worker took
+  the job, and until that claim is committed the queue still shows the job due. The
+  coordinator looks again at once; while the same job stays due, it looks again only at a
+  signal, when a loop is free or after `poll_interval` (a job no loop can take is not polled
+  at once), and it warns once the job has stayed so for `poll_interval`.
 - One loop dispatches the outbox (`EventBus.dispatch`) the same way (`waiting.dispatch_events`).
 - After an error, a loop waits longer, doubling up to `backoff.MAX_BACKOFF`, and ends its round;
   the coordinator looks again when the queue says: a job that keeps failing is not polled.
@@ -221,6 +226,7 @@ class Worker:
         signal = self._wakeup.subscribe(Channel.JOBS, kinds=group.kinds)
         idle = Idle(signal, self._poll, self._stopping)
         failures = 0
+        missed: tuple[datetime, datetime] | None = None  # a due time not taken, and since when
         while not self._stopping.is_set():
             try:
                 due = await self._next_due(group.kinds)
@@ -232,9 +238,10 @@ class Worker:
                 await sleep_unless_stopped(self._stopping, backoff(self._poll, failures))
                 continue
             failures = 0
-            due_in = None if due is None else due - self._clock.now()
+            now = self._clock.now()
+            due_in = None if due is None else due - now
             free = [member for member in group.members if member.done.is_set()]
-            if due_in is not None and due_in <= timedelta(0) and free:
+            if due is not None and due <= now and free:
                 for member in free:
                     member.done.clear()
                     member.worked = False
@@ -244,13 +251,22 @@ class Worker:
                 finished = [member for member in woken if member.done.is_set()]
                 if any(member.worked for member in finished):
                     idle.found()
-                elif len(finished) == len(woken) and not self._stopping.is_set():
-                    # Due by the queue, yet no loop took it (not expected): look again in a
-                    # while rather than at once.
-                    log.warning("due jobs were not claimed", extra={"loop": group.name})
-                    await sleep_unless_stopped(self._stopping, self._poll)
-                continue
-            if not free:
+                    missed = None
+                    continue
+                if len(finished) < len(woken) or self._stopping.is_set():
+                    continue
+                # No loop took it: normal while the claim of a busy loop or another worker is
+                # not committed yet. Look again at once; while the same job stays due, rather
+                # in a while (below), and warn once it has stayed so for the poll interval.
+                if missed is None or missed[0] != due:
+                    missed = (due, self._clock.now())
+                    continue
+                if self._clock.now() - missed[1] >= self._poll:
+                    log.warning(
+                        "due jobs were not claimed", extra={"loop": group.name, "due": str(due)}
+                    )
+                due_in = self._poll
+            elif not free:
                 await self._first_free(group)  # every loop is busy: nothing to wake
                 continue
             busy = [member.done.wait() for member in group.members if not member.done.is_set()]
