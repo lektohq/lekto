@@ -138,6 +138,23 @@
 	import { formatDate, formatMoney, formatNumber } from '#lib/i18n.ts';
 	import { type IdentifierRow, namingKinds, row } from '#lib/identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import PresetCatalog from '#lib/components/presets/PresetCatalog.svelte';
+	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
+	import PresetExportDialog from '#lib/components/presets/PresetExportDialog.svelte';
+	import PresetImportDialog from '#lib/components/presets/PresetImportDialog.svelte';
+	import PresetNewMenu from '#lib/components/presets/PresetNewMenu.svelte';
+	import PresetPaste from '#lib/components/presets/PresetPaste.svelte';
+	import PresetPreview from '#lib/components/presets/PresetPreview.svelte';
+	import PresetReferenceCard from '#lib/components/presets/PresetReferenceCard.svelte';
+	import PresetTargetPicker from '#lib/components/presets/PresetTargetPicker.svelte';
+	import PresetThingCard from '#lib/components/presets/PresetThingCard.svelte';
+	import {
+		Decisions,
+		type PresetEntry,
+		type PresetLookup,
+		type PresetPreview as PresetPreviewOut,
+		type PresetThing
+	} from '#lib/presets.ts';
 	import type { Tone } from '#lib/tones.ts';
 
 	// The living style guide of web/DESIGN.md: every component of the design system in its
@@ -253,6 +270,98 @@
 	];
 	let sheet = $state(false);
 	let editing = $state(false);
+	// Presets (web/DESIGN.md, "Presets"): the catalog, YAML, a preview and its parts.
+	const PRESET_ENTRIES: PresetEntry[] = [
+		{
+			path: 'de/rechnung.yaml',
+			language: 'de',
+			kind: 'document_type',
+			name: 'Rechnung',
+			description: 'Eine Rechnung mit Betrag und Fälligkeit.',
+			things: [
+				{ kind: 'document_type', name: 'Rechnung' },
+				{ kind: 'field', name: 'Rechnungsbetrag' }
+			],
+			placeholders: [],
+			exists: true
+		},
+		{
+			path: 'de/abschlag.yaml',
+			language: 'de',
+			kind: 'rule',
+			name: 'Abschlag zuordnen',
+			description: null,
+			things: [{ kind: 'rule', name: 'Abschlag zuordnen' }],
+			placeholders: [{ kind: 'contact', name: 'Stadtwerke' }],
+			exists: false
+		}
+	];
+	let presetChosen = $state<string[]>(['de/rechnung.yaml']);
+	let presetYaml = $state('');
+	const PRESET_THING = {
+		line: 1,
+		file: null,
+		existing_id: null,
+		differences: [],
+		here: null,
+		skipped: [],
+		needs: [],
+		refused: null,
+		overwrite: false,
+		in_preset: true
+	};
+	const PRESET_PREVIEW: PresetPreviewOut = {
+		things: [
+			{
+				...PRESET_THING,
+				kind: 'document_type',
+				name: 'Rechnung',
+				target: 'existing',
+				status: 'different',
+				existing_id: 's3',
+				differences: ['description'],
+				settings: { description: 'Eine Rechnung mit Betrag und Fälligkeit.' },
+				here: { description: 'Rechnungen' }
+			},
+			{
+				...PRESET_THING,
+				kind: 'field',
+				name: 'Rechnungsbetrag',
+				line: 4,
+				target: 'create',
+				status: 'new',
+				settings: { data_type: 'amount' },
+				needs: [{ kind: 'document_type', name: 'Rechnung' }]
+			}
+		],
+		references: [
+			{
+				kind: 'contact',
+				name: 'Stadtwerke',
+				placeholder: true,
+				existing_id: null,
+				target: 'map',
+				id: 's1'
+			}
+		],
+		notes: []
+	};
+	// A thing that needs one nobody assigned.
+	const PRESET_REFUSED: PresetThing = {
+		...PRESET_THING,
+		kind: 'rule',
+		name: 'Abschlag zuordnen',
+		line: 9,
+		target: 'create',
+		status: 'new',
+		settings: {},
+		needs: [{ kind: 'contact', name: 'Stadtwerke' }],
+		refused: { code: 'preset_unassigned', params: { kind: 'contact', name: 'Stadtwerke' } }
+	};
+	let presetDecisions = $state(new Decisions());
+	let presetTarget = $state('s2');
+	let importingPreset = $state(false);
+	let exportingPreset = $state(false);
 	let editorTab = $state('one');
 	let removing = $state(false);
 	const SAMPLE_DOCUMENT: components['schemas']['DocumentDetails'] = {
@@ -383,6 +492,11 @@
 		spaces: [],
 		users: []
 	} as unknown as Lookup;
+	const PRESET_LOOKUP: PresetLookup = {
+		...SEARCH_LOOKUP,
+		contacts: SEARCH_LOOKUP.contacts.map((contact) => ({ ...contact, aliases: [] })),
+		lenses: []
+	};
 	let searchFilters = $state<Filters>(NO_FILTERS);
 	// Chosen values as their chips: a contact, a type, a tag; a tag left out, the documents
 	// without a topic, the status.
@@ -1282,6 +1396,9 @@
 				bind:tab={editorTab}
 				action={async () => {}}
 			>
+				{#snippet headAction()}
+					<PresetExportButton thing={{ kind: 'document_type', id: 's3', name: 'Rechnung' }} />
+				{/snippet}
 				<p class="text-sm">{m.dev_sample_dialog_text()}</p>
 			</EditorShell>
 			<Button variant="outline" onclick={() => (removing = true)}>
@@ -1393,6 +1510,63 @@
 				<Input id="sample-form" />
 			</Field.Field>
 		</FormDialog>
+	</section>
+
+	<section class="flex flex-col gap-3" aria-labelledby="dev-presets">
+		<SectionTitle id="dev-presets">{m.dev_section_presets()}</SectionTitle>
+		<div class="flex flex-wrap gap-3">
+			<Button variant="outline" onclick={() => (importingPreset = true)}>
+				{m.preset_import()}
+			</Button>
+			<PresetImportDialog bind:open={importingPreset} title={m.preset_import()} />
+			<PresetNewMenu
+				label={m.webhook_new()}
+				href="#dev-presets"
+				kind="webhook"
+				title={m.preset_import_webhooks()}
+			/>
+			<Button variant="outline" onclick={() => (exportingPreset = true)}>
+				{m.preset_export()}
+			</Button>
+			<PresetExportDialog
+				bind:open={exportingPreset}
+				thing={{ kind: 'tag', id: 'tag-0', name: 'Haushalt' }}
+			/>
+		</div>
+		<div class="grid max-w-3xl gap-6">
+			<PresetCatalog entries={PRESET_ENTRIES} bind:chosen={presetChosen} />
+			<PresetPaste bind:yaml={presetYaml} />
+			<PresetPreview
+				preview={PRESET_PREVIEW}
+				decisions={presetDecisions}
+				lookup={PRESET_LOOKUP}
+				ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
+			/>
+			<!-- States the preview above does not show: refused, and a reference by itself. -->
+			<PresetThingCard
+				thing={PRESET_REFUSED}
+				preview={PRESET_PREVIEW}
+				decisions={presetDecisions}
+				lookup={PRESET_LOOKUP}
+				ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
+			/>
+			<PresetReferenceCard
+				reference={{ ...PRESET_PREVIEW.references[0], target: null, id: null }}
+				preview={PRESET_PREVIEW}
+				decisions={presetDecisions}
+				lookup={PRESET_LOOKUP}
+				ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
+			/>
+			<div class="max-w-sm">
+				<PresetTargetPicker
+					kind="contact"
+					lookup={PRESET_LOOKUP}
+					value={presetTarget}
+					label={m.preset_pick({ kind: m.thing_contact() })}
+					onchange={(id) => (presetTarget = id)}
+				/>
+			</div>
+		</div>
 	</section>
 
 	<section class="flex flex-col gap-3" aria-labelledby="dev-data">

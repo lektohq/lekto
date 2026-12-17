@@ -877,6 +877,9 @@ list pages the same way (see [Lists](#lists)).
   has another word, `deleteLabel` gives it ("Widerrufen" of an API token). An `EditorShell`
   without an action of its own but with `ondelete` (something nobody changes, only removes: an
   API token) has a footer on desktop too: deleting at its start, "Fertig" (`default`) at its end.
+- **An action in the head:** `EditorShell` `headAction` stands left of the X, an `IconButton`
+  only ("Exportieren", see [Presets](#presets)); on the phone beside the tabs, or alone at the
+  end of a row without them.
 - **Dialog footer:** see [Patterns](#footers).
 - **Beam:** the one sheet from the right with content (see [Beam](#beam)), with one exception:
   the template editor (`TemplateEditor`) opens from the right too, beside the
@@ -1841,6 +1844,35 @@ date. A template field has the tab from the start, with what Lekto computed inst
 computed), then "Zuletzt berechnet", a row per document the user sees: its `BeamTitle` and the
 value (an empty one a `Badge` `yellow` "leer"), below when and why (`computed.ts`: "Dokumentdatum
 geändert", "beim Eingang"; for an empty one what its template misses). No verdicts.
+
+### Presets
+
+Things from a preset (lekto-presets, or YAML pasted) come in through one dialog,
+`presets/PresetImportDialog`: an `EditorShell` `xl` of two steps that saves nothing before
+"Übernehmen".
+
+- **Entries:** where things are made. On the page "Stammdaten" admins find "Importieren"
+  (`outline`, `Import`; an `IconButton` on the phone) before the add button, for every kind. The
+  "+" of the lenses, "Neuer Webhook ▾" and "Neue Regel ▾" (`PresetNewMenu`) open a menu: "Leer
+  anlegen", "Aus lekto-presets …", "YAML einfügen …". There the dialog takes only that kind.
+- **Choose:** tabs "Aus lekto-presets" (`PresetCatalog`: a search, the language, the kinds as
+  `Segmented` with counts, a card row per preset with a `Choice`) and "YAML einfügen"
+  (`PresetPaste`: a mono `Textarea`, a file dropped or chosen). `footNote` says what is chosen.
+- **Preview:** a section per kind of `PresetThingCard`s. A badge names its state (neu, gleich,
+  anders, wird überschrieben, zugeordnet, weggelassen, nicht übernommen) and a `Segmented` its
+  target: "Vorhanden" or "Anlegen", "Zuordnen" (a `PresetTargetPicker` of the same kind),
+  "Weglassen". One that differs keeps what is here ("Behalten") unless "Überschreiben" is chosen;
+  the differences stand in a table, "Hier" beside "Preset". A webhook to make asks for its
+  "Ziel-URL" and its header values, a rule has its switch "Aktiv". The references follow
+  (`PresetReferenceCard`); a placeholder (contact, space, user, mailbox, folder) is only ever
+  mapped. Every choice asks the server for the preview again. A webhook's secret is shown once
+  after (`SecretDialog`).
+- **Export:** an `IconButton` without a label (`FileOutput`, its tooltip "Exportieren",
+  `PresetExportButton`) in an editor's head left of the X (`EditorShell` `headAction`), on the
+  phone beside its tabs; on the page of a rule or a webhook among the head's actions. Never beside
+  "Löschen". `PresetExportDialog` (`FormDialog` `lg`) shows the YAML of what is saved as a
+  scroll region, what comes along and the placeholders: "Herunterladen", or "Kopieren" as its
+  `alternative`. A type's fields come along by a checkbox, ticked.
 
 ### No plain data in addresses
 

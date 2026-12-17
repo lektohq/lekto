@@ -65,6 +65,7 @@
 		bottom,
 		footNote,
 		dirty,
+		headAction,
 		children: body
 	}: {
 		open?: boolean;
@@ -103,6 +104,9 @@
 		footNote?: string;
 		/** Whether the editor holds something unsaved; without it, whether something was typed. */
 		dirty?: boolean;
+		/** An icon button of the whole thing in the head, far from deleting ("Exportieren"): on a
+		 * desktop before the X, on a phone beside the tabs. */
+		headAction?: Snippet;
 		children: Snippet;
 	} = $props();
 
@@ -136,20 +140,36 @@
 		/>
 	{:else}
 		<Dialog.Header class="shrink-0 px-4 pt-4 pr-12 pb-3">
-			<Dialog.Title>{title}</Dialog.Title>
+			{#if headAction}
+				<div class="flex items-start gap-2">
+					<Dialog.Title class="min-w-0 flex-1">{title}</Dialog.Title>
+					<div class="-my-1.5 shrink-0">{@render headAction()}</div>
+				</div>
+			{:else}
+				<Dialog.Title>{title}</Dialog.Title>
+			{/if}
 			{#if description}<Dialog.Description>{description}</Dialog.Description>{/if}
 		</Dialog.Header>
 	{/if}
 	{#if tabs}
-		<div class={cn('shrink-0 px-4 pb-3', phone.current && 'pt-3')}>
+		<div
+			class={cn(
+				'shrink-0 px-4 pb-3',
+				phone.current && 'pt-3',
+				phone.current && headAction && 'flex items-center gap-2'
+			)}
+		>
 			<Segmented
 				bind:value={tab}
 				options={tabs}
 				label={title}
 				equal={phone.current}
-				class={phone.current ? 'w-full' : ''}
+				class={phone.current ? (headAction ? 'min-w-0 flex-1' : 'w-full') : ''}
 			/>
+			{#if phone.current && headAction}{@render headAction()}{/if}
 		</div>
+	{:else if phone.current && headAction}
+		<div class="flex shrink-0 justify-end px-4 pt-2">{@render headAction()}</div>
 	{/if}
 	{#if error}
 		<p class="shrink-0 border-b bg-destructive/5 px-4 py-2 text-sm text-destructive" role="alert">
