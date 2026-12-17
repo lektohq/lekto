@@ -150,7 +150,8 @@ the document as the steps before it left it.
 - **Condition** ends the rule unless its conditions hold; the steps before it count.
 
 A rule sends and asks only through the webhooks of whoever saves it, a global rule through an
-admin's. The webhook's owner must be able to read the document; if not, the document waits in
+admin's. The webhook's owner must be able to read the document where the rule runs, on arrival
+in the space the document comes into, before it is filed there; if not, the document waits in
 the inbox, or after a change it is only reported.
 
 ## When rules disagree

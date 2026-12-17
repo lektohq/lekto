@@ -45,6 +45,7 @@ stored.
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-webhooks.md`.
 """
 
+import copy
 import json
 import logging
 from collections import deque
@@ -68,7 +69,7 @@ from lekto.core.domain.events import (
     DocumentUpdated,
     DomainEvent,
 )
-from lekto.core.domain.ids import DocumentId, EventId, TaskId, UserId, WebhookId, new_id
+from lekto.core.domain.ids import DocumentId, EventId, SpaceId, TaskId, UserId, WebhookId, new_id
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject, as_object
 from lekto.core.domain.links import Links
@@ -443,7 +444,13 @@ class WebhookDeliveryService:
             reason = (
                 None
                 if webhook is None or task is None
-                else await _reason_to_drop(uow, webhook, event_type, document_id)
+                else await _reason_to_drop(
+                    uow,
+                    webhook,
+                    event_type,
+                    document_id,
+                    asked_in=None if task.step is None else task.step.space_id,
+                )
             )
             private = webhook is not None and await self._private(uow, webhook)
         if task is None or task.status is not TaskStatus.OPEN or task.encrypted_request is None:
@@ -878,9 +885,11 @@ async def _reason_to_drop(
     document_id: DocumentId | None,
     *,
     editors: bool = False,
+    asked_in: SpaceId | None = None,
 ) -> Reason | None:
     """Why the request must not be sent now; None if it may. `editors`: only an editor of the
-    document hears of the event."""
+    document hears of the event. `asked_in`: a rule's ask, made in that space while the document
+    is processed (`TaskStep.space_id`); the owner must reach the document there."""
     if not webhook.active:
         return because(ReasonCode.DELIVERY_WEBHOOK_OFF)
     owner = await uow.users.find(webhook.owner_id)
@@ -894,6 +903,10 @@ async def _reason_to_drop(
         return unavailable
     if event_type in MODEL_CALLS:  # the webhook of a model call sees every document, an admin's
         return None if owner.is_active_admin else because(ReasonCode.DELIVERY_OWNER_NO_ADMIN)
+    if asked_in is not None:
+        # The chain of spaces has it there; it is stored there only when the run ends.
+        document = copy.copy(document)
+        document.space_id = asked_in
     if not await may_reach(uow, owner, document, editing=editors):
         return unavailable  # the same reason as for a document that is gone
     return None

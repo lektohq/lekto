@@ -25,9 +25,11 @@ from lekto.core.domain.rules import (
     Operator,
     RuleScope,
     SetField,
+    SetSpace,
     StepCondition,
     Trigger,
 )
+from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.domain.webhooks import BodyFormat, Webhook
 from lekto.core.ports.webhook_sender import WebhookRequest
@@ -42,6 +44,7 @@ from tests.unit.services.rules_support import (
     add_tags,
     channel_api,
     definition,
+    incoming_pdf,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -302,6 +305,75 @@ async def test_a_webhook_whose_owner_cannot_read_the_document_holds_it(world: Wo
     assert document.lane is Lane.YELLOW and s.asked() == []
     (entry,) = await s.r.rule_entries(document, RULES)
     assert [reason.code for reason in entry.result.reasons] == [ReasonCode.RULE_WEBHOOK_UNREADABLE]
+
+
+async def _office_asks_through(s: Steps, editor: User) -> tuple[Space, Webhook]:
+    """The owner's personal rule files arrivals into "Office", whose rule by `editor`, an
+    editor of it, asks through `editor`'s webhook and tags the answer."""
+    office = await s.world.spaces.create(Actor(s.owner.id), "Office")
+    await s.world.spaces.set_member(Actor(s.owner.id), office.id, editor.id, SpaceRole.EDIT)
+    created = await s.world.webhooks.create(
+        Actor(editor.id),
+        name="Office flow",
+        url=URL,
+        event_types=[],
+        signed=False,
+        body=BodyFormat.FULL,
+    )
+    tag = await s.r.tag("bezahlt")
+    await s.r.space_rule(
+        editor,
+        office.id,
+        definition(
+            "Office",
+            channel_api(),
+            AskWebhook("flow", created.webhook.id),
+            paid(),
+            add_tags(tag.id),
+            triggers=INGEST,
+        ),
+    )
+    filing = definition("File", channel_api(), SetSpace(office.id), triggers=INGEST)
+    await s.r.personal_rule(s.owner, filing)
+    return office, created.webhook
+
+
+async def test_a_space_s_rule_asks_through_its_editor_s_webhook_as_a_document_comes_in(
+    world: World,
+) -> None:
+    """The owner of the webhook reaches the document where the rule asks: in the space it
+    comes into, though it is stored there only when the run ends."""
+    s = await steps_world(world)
+    editor = await world.user()
+    office, _ = await _office_asks_through(s, editor)
+    document = await s.arrive()
+    assert document.space_id != office.id  # waiting for the answer, not filed yet
+    (request,) = s.asked()
+    assert json.loads(request.body)["document"]["id"] == str(document.id)
+
+    await s.answer(request, {"paid": True})
+    document = await s.r.stored(document)
+    assert (document.space_id, document.lane) == (office.id, Lane.GREEN)
+    assert len(document.tag_ids) == 1
+
+
+async def test_an_ask_is_not_sent_once_its_owner_left_the_space_it_was_asked_in(
+    world: World,
+) -> None:
+    s = await steps_world(world)
+    editor = await world.user()
+    office, webhook = await _office_asks_through(s, editor)
+    received = await s.pipeline.receive(Actor(s.owner.id), incoming_pdf(), filename="a.pdf")
+    while await s.pipeline.run_next_job():  # the ask is queued, not delivered yet
+        pass
+    await world.spaces.remove_member(Actor(s.owner.id), office.id, editor.id)
+    await s.run()
+
+    assert s.asked() == []
+    (row,) = (await world.webhooks.deliveries(Actor(editor.id), webhook.id)).deliveries
+    assert row.delivery.reason is not None
+    assert row.delivery.reason.code is ReasonCode.DELIVERY_DOCUMENT_UNAVAILABLE
+    assert (await s.r.stored(received)).lane is Lane.RED
 
 
 async def test_steps_refer_only_to_steps_before_and_need_the_public_url(world: World) -> None:
