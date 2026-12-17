@@ -135,6 +135,11 @@ class LogoFetchDisabledError(DomainError):
     """Lekto does not fetch logos (`LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` is off)."""
 
 
+class PresetsUnavailableError(DomainError):
+    """The presets of `lektohq/lekto-presets` cannot be read: switched off
+    (`LEKTO_PRESETS_ENABLED`), or GitHub could not be reached."""
+
+
 class AuthenticationError(DomainError):
     """The caller could not be authenticated: wrong or missing credentials, an expired or
     revoked session or token, a deactivated account. The message never says which."""

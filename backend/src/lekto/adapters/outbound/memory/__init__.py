@@ -25,6 +25,7 @@ from lekto.adapters.outbound.memory.logos import FakeLogoFetcher
 from lekto.adapters.outbound.memory.mail_server import MemoryMailServer
 from lekto.adapters.outbound.memory.object_store import MemoryObjectStore
 from lekto.adapters.outbound.memory.oidc import FakeOidcProvider
+from lekto.adapters.outbound.memory.presets import FakePresetSource
 from lekto.adapters.outbound.memory.processing import (
     FAKE_GIRO_CODE,
     FAKE_VISION,
@@ -64,6 +65,7 @@ __all__ = [
     "FakePageRenderer",
     "FakeParser",
     "FakePasswordHasher",
+    "FakePresetSource",
     "FakePushSender",
     "FakeRefCipher",
     "FakeTextLocator",

@@ -11,6 +11,15 @@ Lekto; GitHub sees the address and the user agent `Lekto/<version>`, nothing els
 shows a newer version (**Release notes** lead to it). A beta hears of newer betas and stable
 releases, a stable release of stable ones. Off, Lekto never asks.
 
+## Presets
+
+With `LEKTO_PRESETS_ENABLED` (on by default) the API reads the presets of the public repository
+`lektohq/lekto-presets` when someone asks for the list (`GET /api/v1/presets`) or imports from
+it: one download of the archive of its branch `main` from `codeload.github.com`, held an hour.
+GitHub sees the address and the user agent `Lekto/<version>`, nothing else. The archive is read
+in memory, at most 10 MB in 10 seconds; only its YAML files are kept. Off, Lekto never asks; a
+pasted preset imports either way.
+
 ## Logos of contacts
 
 With `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true` (off by default) the worker fetches the logos of contacts from their
