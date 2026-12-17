@@ -217,3 +217,61 @@ asks no logo service of a third party, which would learn whom you deal with. Wha
 Tags and document types carry an icon from Lucide, chosen by area of life
 (**Money and banking**, **Health**, **Home and house** …) or by search. Tags carry one of twelve
 colours, tuned for light and dark, or an own one (**More colours**, as `#rrggbb`).
+
+## Presets
+
+A preset is setup to share as YAML: document types with their groups, title pattern and
+retention, fields, tags of every kind, rules, lenses and webhook templates. The public repository
+[lektohq/lekto-presets](https://github.com/lektohq/lekto-presets) holds presets in English and
+German for anyone to take (CC0) and takes new ones by pull request; `lekto presets check` reads
+them as an import does ([Commands](../run/commands.md)). An import is a copy: Lekto keeps no
+origin and brings no updates.
+
+### Import
+
+**Import** under **Master data** (admins) takes every kind. **New lens**, **New webhook** and
+**New rule** offer **From lekto-presets …** and **Paste YAML …** beside **Create empty**, for
+their own kind ([Lenses](documents.md#lenses), [Webhooks](../connect/webhooks.md#from-a-preset),
+[Rules](rules.md#from-a-preset)).
+
+1. Choose: **From lekto-presets** lists the presets of one language, yours to begin with, by
+   kind, with what each holds and what it needs assigned; **already here** marks one whose things exist. **Paste YAML**
+   takes a preset pasted or a file dragged in, at most 1 MiB and 500 things.
+2. **On to the preview** shows what the import would do, thing by thing, and saves nothing:
+    - Each thing has a target: **Existing** (one of its name is here), **Create**, **Assign** (to
+      another of the same kind, which is only referred to, never changed) or **Leave out**.
+    - One here with other settings keeps them (**Keep**) unless you choose **Overwrite**. The
+      differences stand **Here** beside **From the file**; an overwrite takes each setting that
+      stays ticked. Nothing is overwritten silently.
+    - **Edit** opens the full dialog of a type, tag or field the import creates, filled in from
+      the preset; **To the preview** takes what you changed. Its name stays the preset's.
+    - What the things name that the preset does not hold stands under **Assign**. Contacts,
+      spaces, users, mailboxes and intake folders are placeholders by name: an import never
+      creates them, and a thing whose placeholder is not assigned is **not taken**, with the
+      reason.
+    - A setting Lekto does not know or cannot read is **not taken**, with its line; the rest of
+      the thing is taken.
+3. **Apply** imports all of it in one step, or nothing.
+
+An overwrite works as a change by hand: a new retention period works out the expiry of the
+documents again ([Retention](#retention)), a title pattern becomes the type's rule for new
+documents, and a field's new template works out its values again.
+
+Admins import master data and global rules, the editors of a space its rules, everyone their own
+lenses and webhooks; a token needs the write right of each area
+([API tokens](../connect/api-tokens.md)). With `LEKTO_PRESETS_ENABLED=false` Lekto never asks
+GitHub, and pasting still works ([Configuration](../reference/configuration.md#presets),
+[Network](../run/network.md#presets)).
+
+### Export
+
+**Export**, the icon in the head of the dialog of a type, tag, field or lens and on the page of a
+rule or a webhook, shows the saved thing as YAML with what it needs: a type's groups and, with
+**Take this type’s fields along**, its fields. **Download** saves it as a file, **Copy** copies it.
+It never holds ids, documents, URLs or secrets; contacts, spaces, users, mailboxes and intake
+folders stand by name, as placeholders. Read it before you share it: descriptions and templates
+are your own text.
+
+Over the API: `GET /api/v1/presets` lists the presets, `POST /api/v1/presets/preview` and
+`POST /api/v1/presets/import` take the YAML or the paths with the decisions of the preview, and
+`GET /api/v1/{kind}/{id}/export` exports one thing ([REST API](../connect/rest-api.md)).

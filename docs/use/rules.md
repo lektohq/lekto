@@ -21,6 +21,17 @@ Muster Energie, **File into space** Household and **Add tags** utilities.
 documents already there ([Dry run](#dry-run)). A rule is **Active** or **Paused**; a paused one
 never runs.
 
+## From a preset
+
+**New rule** offers **From lekto-presets …** and **Paste YAML …** beside **Create empty**
+([Presets](master-data.md#presets)). A rule in a preset names contacts, spaces, users,
+mailboxes and intake folders by name: the preview asks to assign each to one here, and a rule
+with one left unassigned is not taken. An imported rule is **Active** unless its switch in the
+preview is off; it acts from the import on, not on the documents already there (see
+[Dry run](#dry-run)). A webhook it sends to is assigned, or created from the preset's template
+([Webhooks](../connect/webhooks.md#from-a-preset)). **Export** on a rule's page writes it as
+YAML, with those names as placeholders.
+
 ## Where a rule applies
 
 | Rule | Made and changed by | Acts on |
