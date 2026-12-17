@@ -2,7 +2,14 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import type { PresetEntry, PresetImport, PresetPreview, PresetThing } from '#lib/presets.ts';
+import {
+	settingLabel,
+	type PresetDecision,
+	type PresetEntry,
+	type PresetImport,
+	type PresetPreview,
+	type PresetThing
+} from '#lib/presets.ts';
 import { fakeApi, masterData, problem, recording, type Sent } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import PresetImportDialog from './PresetImportDialog.svelte';
@@ -107,6 +114,7 @@ describe('the import of a preset', () => {
 					target: 'skip',
 					id: null,
 					overwrite: false,
+					settings: null,
 					enabled: true
 				}
 			]
@@ -154,5 +162,128 @@ describe('the import of a preset', () => {
 
 		expect(await screen.findByRole('button', { name: m.preset_target_skip() })).toBeTruthy();
 		expect(sent[0].body).toEqual({ yaml, decisions: [] });
+	});
+	/** Pasted YAML, previewed with `answer`; the requests of the previews in `sent`. */
+	async function previewed(answer: (decision: PresetDecision | undefined) => PresetThing) {
+		const sent: Sent[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/lenses': () => [],
+				'GET /api/v1/presets': () => [],
+				...recording(
+					{
+						'POST /api/v1/presets/preview': (request) =>
+							request.json().then((body: { decisions: PresetDecision[] }) => ({
+								things: [answer(body.decisions[0])],
+								references: [],
+								notes: []
+							}))
+					},
+					sent
+				)
+			})
+		);
+		render(PresetImportDialog, { open: true, title: m.preset_import(), way: 'paste' });
+		await userEvent.type(
+			screen.getByRole('textbox', { name: m.preset_yaml() }),
+			'document_types:\n  - name: Rechnung\n'
+		);
+		await userEvent.click(screen.getByRole('button', { name: m.preset_to_preview() }));
+		return sent;
+	}
+
+	it('edits a type the import makes in its full editor, saving nothing there', async () => {
+		const sent = await previewed((decision) => ({
+			...THING,
+			settings: (decision?.settings as PresetThing['settings']) ?? THING.settings
+		}));
+		await userEvent.click(await screen.findByRole('button', { name: m.preset_edit() }));
+
+		expect(await screen.findByText(m.preset_draft_hint())).toBeTruthy();
+		// The name is the thing's in the preset: it stays.
+		expect(screen.getByDisplayValue('Rechnung')).toHaveProperty('readOnly', true);
+		const description = screen.getByDisplayValue('Eine Rechnung.');
+		await userEvent.clear(description);
+		await userEvent.type(description, 'Mit Betrag');
+		await userEvent.click(screen.getByRole('button', { name: m.preset_draft_take() }));
+
+		await waitFor(() => expect(sent).toHaveLength(2));
+		expect((sent[1].body as { decisions: PresetDecision[] }).decisions).toEqual([
+			expect.objectContaining({
+				kind: 'document_type',
+				name: 'Rechnung',
+				target: 'create',
+				settings: expect.objectContaining({ description: 'Mit Betrag', groups: [] })
+			})
+		]);
+		expect(sent.every(({ path }) => path === '/api/v1/presets/preview')).toBe(true);
+	});
+
+	it('overwrites only the settings that stay ticked', async () => {
+		const settings = { description: 'Neu', icon: 'receipt' };
+		const sent = await previewed((decision) => {
+			const taken = (decision?.settings as Record<string, unknown> | null) ?? settings;
+			return {
+				...THING,
+				target: 'existing',
+				status: 'different',
+				existing_id: 'type-1',
+				overwrite: decision?.overwrite ?? false,
+				differences: Object.keys(taken),
+				settings: taken,
+				here: { description: 'Alt', icon: null }
+			} as PresetThing;
+		});
+		await userEvent.click(await screen.findByRole('button', { name: m.preset_overwrite() }));
+		const icon = await screen.findByRole('checkbox', {
+			name: m.preset_overwrite_setting({ setting: settingLabel('icon') })
+		});
+		await userEvent.click(icon);
+
+		await waitFor(() =>
+			expect((sent.at(-1)?.body as { decisions: PresetDecision[] }).decisions[0]).toMatchObject({
+				target: 'existing',
+				overwrite: true,
+				settings: { description: 'Neu' }
+			})
+		);
+		// What was taken off stays in the table, to tick again.
+		expect(
+			await screen.findByRole('checkbox', {
+				name: m.preset_overwrite_setting({ setting: settingLabel('icon') })
+			})
+		).toHaveProperty('checked', false);
+	});
+	it('edits a field the import makes in the field editor', async () => {
+		const field: PresetThing = {
+			...THING,
+			kind: 'field',
+			name: 'Rechnungsnummer',
+			settings: { data_type: 'text', description: 'Nummer der Rechnung' }
+		};
+		const sent = await previewed((decision) => ({
+			...field,
+			settings: (decision?.settings as PresetThing['settings']) ?? field.settings
+		}));
+		await userEvent.click(await screen.findByRole('button', { name: m.preset_edit() }));
+
+		const description = await screen.findByDisplayValue('Nummer der Rechnung');
+		await userEvent.clear(description);
+		await userEvent.type(description, 'Wie gedruckt');
+		await userEvent.click(screen.getByRole('button', { name: m.preset_draft_take() }));
+
+		await waitFor(() => expect(sent).toHaveLength(2));
+		expect((sent[1].body as { decisions: PresetDecision[] }).decisions[0]).toMatchObject({
+			kind: 'field',
+			target: 'create',
+			settings: {
+				data_type: 'text',
+				description: 'Wie gedruckt',
+				document_types: null,
+				assignment: 'auto'
+			}
+		});
 	});
 });

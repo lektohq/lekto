@@ -10,6 +10,8 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
 	import EditorShell, { TALL } from '#lib/components/EditorShell.svelte';
+	import FieldDialog from '#lib/components/FieldDialog.svelte';
+	import MasterDataDialog from '#lib/components/MasterDataDialog.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import PresetCatalog from '#lib/components/presets/PresetCatalog.svelte';
@@ -19,14 +21,17 @@
 	import { describeError } from '#lib/errors.ts';
 	import { formatList, formatNumber } from '#lib/i18n.ts';
 	import { latest } from '#lib/latest.ts';
+	import { KINDS, kindOfScope, type SimpleKind } from '#lib/masterdata-api.ts';
 	import { loadRuleLookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		catalog,
 		counts,
 		countsText,
+		decided,
 		Decisions,
 		importPreset,
+		keyOf,
 		type PresetDecision,
 		type PresetEntry,
 		type PresetImport,
@@ -34,14 +39,29 @@
 		type PresetLookup,
 		type PresetPreview as Preview,
 		type PresetSource,
-		preview
+		type PresetThing,
+		preview,
+		TAG_SCOPES
 	} from '#lib/presets.ts';
+	import {
+		DRAFT_KINDS,
+		DraftNames,
+		draftField,
+		draftFields,
+		draftItem,
+		draftTags,
+		draftTypes,
+		fieldSettings,
+		itemSettings
+	} from '#lib/preset-drafts.ts';
 
 	// Import a preset in two steps (web/DESIGN.md, "Presets"): choose it (from
 	// `lektohq/lekto-presets`, `kinds` only where the dialog was opened for one kind, or pasted
 	// as YAML), then see what the import would do and decide each thing's target; nothing is
 	// saved before "Übernehmen", and then all of it or nothing. Every choice in the preview asks
-	// for it again. A webhook made shows its secret once afterwards, as one made by hand does.
+	// for it again. A type, tag or field the import makes opens in its full editor, filled in
+	// from the preset ("Bearbeiten"); what it takes goes back into the preview as the settings
+	// to make it with. A webhook made shows its secret once afterwards, as one made by hand does.
 	let {
 		open = $bindable(false),
 		title,
@@ -68,6 +88,10 @@
 	let source = $state<PresetSource | null>(null);
 	let decisions = $state(new Decisions());
 	let current = $state<Preview | null>(null);
+	// Each thing as the first preview showed it, before its settings changed.
+	let origins = $state<ReadonlyMap<string, PresetThing>>(new Map());
+	// The thing whose editor is open.
+	let editing = $state<PresetThing | null>(null);
 	let lookup = $state<PresetLookup | null>(null);
 	let refreshing = $state(false);
 	let problem = $state<string | null>(null);
@@ -122,6 +146,7 @@
 			source = next;
 			decisions = new Decisions();
 			current = found;
+			origins = new Map(found.things.map((thing) => [keyOf(thing.kind, thing.name), thing]));
 			lookup = loaded;
 			step = 'preview';
 			return;
@@ -167,6 +192,24 @@
 		} finally {
 			if (mine()) refreshing = false;
 		}
+	}
+
+	// The names of the import and the ids here, for the editor of one it makes.
+	const names = $derived(current && lookup ? new DraftNames(current, decisions, lookup) : null);
+	const draft = $derived(
+		editing && names && editing.kind !== 'field' ? draftItem(editing, names) : null
+	);
+	const draftKind = $derived<SimpleKind | null>(
+		editing === null || editing.kind === 'field'
+			? null
+			: editing.kind === 'document_type'
+				? 'document-types'
+				: kindOfScope(TAG_SCOPES[editing.kind] ?? 'document')
+	);
+
+	/** The settings the editor took, as the ones to make `thing` with. */
+	function take(thing: PresetThing, settings: Record<string, unknown>) {
+		decide(decided(decisions, thing, { target: 'create', settings }));
 	}
 
 	const summary = $derived(current ? countsText(counts(current)) : []);
@@ -224,9 +267,45 @@
 		{#if problem}
 			<p class="text-sm text-destructive" role="alert">{problem}</p>
 		{/if}
-		<PresetPreview preview={current} {decisions} {lookup} ondecide={decide} />
+		<PresetPreview
+			preview={current}
+			{origins}
+			{decisions}
+			{lookup}
+			ondecide={decide}
+			editable={DRAFT_KINDS}
+			onedit={(thing) => (editing = thing)}
+		/>
 	{/if}
 </EditorShell>
+
+{#if editing && names && lookup && draft && draftKind}
+	{@const thing = editing}
+	{@const before = draft}
+	<MasterDataDialog
+		bind:open={() => editing !== null, (value) => (editing = value ? editing : null)}
+		title={KINDS[draftKind].add()}
+		shortTitle={KINDS[draftKind].add()}
+		extra={KINDS[draftKind].extra}
+		{draft}
+		scope={thing.kind === 'document_type' ? null : (TAG_SCOPES[thing.kind] ?? null)}
+		tags={draftTags(lookup, names)}
+		fields={draftFields(lookup, names)}
+		submitLabel={m.preset_draft_take()}
+		onsubmit={async (values) => take(thing, itemSettings(thing, values, before, names))}
+	/>
+{:else if editing?.kind === 'field' && names && lookup}
+	{@const thing = editing}
+	<FieldDialog
+		bind:open={() => editing !== null, (value) => (editing = value ? editing : null)}
+		types={draftTypes(lookup, names)}
+		draft={{
+			field: draftField(thing, names),
+			ontake: (body) => take(thing, fieldSettings(thing, body, names))
+		}}
+		onsaved={() => {}}
+	/>
+{/if}
 
 <SecretDialog
 	secret={secrets[0]?.secret ?? null}

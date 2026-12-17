@@ -6,6 +6,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
+	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { formatList, quoted } from '#lib/i18n.ts';
@@ -29,10 +30,12 @@
 	// it differs, what the import does with it (its target) and what of it is left out, with
 	// why. A thing here stays as it is unless "Überschreiben" is chosen; a thing assigned is only
 	// named. A webhook made from the preset takes its URL and the values of its headers here; a
-	// rule is saved active unless its switch is off. `onedit` opens the editor of a thing the
-	// import makes, filled in from the preset.
+	// rule is saved active unless its switch is off. An overwrite takes each setting that differs
+	// unless its tick is taken off. `onedit` opens the editor of a thing the import makes, filled
+	// in from the preset.
 	let {
 		thing,
+		origin = thing,
 		preview,
 		decisions,
 		lookup,
@@ -40,6 +43,9 @@
 		onedit
 	}: {
 		thing: PresetThing;
+		/** The thing as the first preview showed it, before any of its settings were changed: what
+		 * differs, and the preset's settings. */
+		origin?: PresetThing;
 		preview: PresetPreview;
 		decisions: Decisions;
 		lookup: PresetLookup;
@@ -88,7 +94,27 @@
 	function choose(value: string) {
 		mapping = value === 'map';
 		if (value === 'map') return;
-		decide({ target: value as PresetTarget, id: null, overwrite: false });
+		decide({ target: value as PresetTarget, id: null, overwrite: false, settings: null });
+	}
+
+	// What differs from the one here, as first seen; an overwrite takes the ticked ones.
+	const differences = $derived(origin.differences);
+	const differs = $derived(target === 'existing' && origin.status === 'different');
+	const ticked = (setting: string) =>
+		decision?.settings === null || decision?.settings === undefined || setting in decision.settings;
+
+	function tick(setting: string, on: boolean) {
+		const left = differences.filter((each) => (each === setting ? !on : !ticked(each)));
+		decide({
+			target: 'existing',
+			overwrite: true,
+			settings:
+				left.length === 0
+					? null
+					: Object.fromEntries(
+							Object.entries(origin.settings).filter(([key]) => !left.includes(key))
+						)
+		});
 	}
 
 	/** The badge of where the thing stands. */
@@ -151,18 +177,19 @@
 			</div>
 		{/if}
 
-		{#if target === 'existing' && thing.status === 'different'}
+		{#if differs}
 			<Segmented
 				size="sm"
 				label={m.preset_overwrite_label()}
-				value={thing.overwrite ? 'overwrite' : 'keep'}
+				value={decision?.overwrite ? 'overwrite' : 'keep'}
 				options={[
 					{ value: 'keep', label: m.preset_keep() },
 					{ value: 'overwrite', label: m.preset_overwrite() }
 				]}
-				onchange={(value) => decide({ target: 'existing', overwrite: value === 'overwrite' })}
+				onchange={(value) =>
+					decide({ target: 'existing', overwrite: value === 'overwrite', settings: null })}
 			/>
-			{#if thing.here}
+			{#if origin.here}
 				<div
 					class="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm"
 					role="table"
@@ -173,17 +200,30 @@
 						<span role="columnheader">{m.preset_here()}</span>
 						<span role="columnheader">{m.preset_file()}</span>
 					</div>
-					{#each thing.differences as setting (setting)}
+					{#each differences as setting (setting)}
 						<div role="row" class="contents">
-							<span role="rowheader" class="text-muted-foreground">{settingLabel(setting)}</span>
-							<span role="cell" class="break-words">{settingValue(thing.here[setting])}</span>
-							<span role="cell" class="break-words">{settingValue(thing.settings[setting])}</span>
+							<span role="rowheader" class="text-muted-foreground">
+								{#if decision?.overwrite}
+									<!-- Each setting that differs is overwritten unless taken off. -->
+									<Choice
+										checked={ticked(setting)}
+										aria-label={m.preset_overwrite_setting({ setting: settingLabel(setting) })}
+										onchange={(event) => tick(setting, event.currentTarget.checked)}
+									>
+										{settingLabel(setting)}
+									</Choice>
+								{:else}
+									{settingLabel(setting)}
+								{/if}
+							</span>
+							<span role="cell" class="break-words">{settingValue(origin.here[setting])}</span>
+							<span role="cell" class="break-words">{settingValue(origin.settings[setting])}</span>
 						</div>
 					{/each}
 				</div>
 			{:else}
 				<p class="text-sm">
-					{m.preset_differs_in({ settings: formatList(thing.differences.map(settingLabel)) })}
+					{m.preset_differs_in({ settings: formatList(differences.map(settingLabel)) })}
 				</p>
 			{/if}
 			{#if changing}

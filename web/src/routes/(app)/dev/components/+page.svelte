@@ -138,6 +138,8 @@
 	import { formatDate, formatMoney, formatNumber } from '#lib/i18n.ts';
 	import { type IdentifierRow, namingKinds, row } from '#lib/identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import FieldDialog from '#lib/components/FieldDialog.svelte';
+	import MasterDataDialog from '#lib/components/MasterDataDialog.svelte';
 	import PresetCatalog from '#lib/components/presets/PresetCatalog.svelte';
 	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
 	import PresetExportDialog from '#lib/components/presets/PresetExportDialog.svelte';
@@ -361,6 +363,9 @@
 	let presetDecisions = $state(new Decisions());
 	let presetTarget = $state('s2');
 	let importingPreset = $state(false);
+	// The editors of a type and a field an import makes, filled in from the preset.
+	let draftingType = $state(false);
+	let draftingField = $state(false);
 	let exportingPreset = $state(false);
 	let editorTab = $state('one');
 	let removing = $state(false);
@@ -1531,6 +1536,35 @@
 			<PresetExportDialog
 				bind:open={exportingPreset}
 				thing={{ kind: 'tag', id: 'tag-0', name: 'Haushalt' }}
+			/>
+			<Button variant="outline" onclick={() => (draftingType = true)}>
+				{m.preset_edit()} · {m.thing_document_type()}
+			</Button>
+			<MasterDataDialog
+				bind:open={draftingType}
+				title={m.master_add_type()}
+				extra="description"
+				draft={{
+					id: '',
+					name: 'Rechnung',
+					created_at: '',
+					description: 'Eine Rechnung mit Betrag und Fälligkeit.',
+					group_ids: [],
+					retention: null
+				}}
+				tags={TAGS}
+				fields={SAMPLE_FIELDS}
+				submitLabel={m.preset_draft_take()}
+				onsubmit={async () => {}}
+			/>
+			<Button variant="outline" onclick={() => (draftingField = true)}>
+				{m.preset_edit()} · {m.thing_field()}
+			</Button>
+			<FieldDialog
+				bind:open={draftingField}
+				types={[]}
+				draft={{ field: SAMPLE_FIELDS[0], ontake: () => {} }}
+				onsaved={() => {}}
 			/>
 		</div>
 		<div class="grid max-w-3xl gap-6">

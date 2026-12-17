@@ -12,6 +12,7 @@
 		KIND_TITLES,
 		keyOf,
 		type PresetDecision,
+		type PresetKind,
 		type PresetLookup,
 		type PresetPreview,
 		type PresetThing,
@@ -28,15 +29,20 @@
 		preview,
 		decisions,
 		lookup,
+		origins = new Map(),
 		ondecide,
-		onedit
+		onedit,
+		editable = []
 	}: {
 		preview: PresetPreview;
+		/** Each thing as the first preview showed it (`keyOf`), before its settings changed. */
+		origins?: ReadonlyMap<string, PresetThing>;
 		decisions: Decisions;
 		lookup: PresetLookup;
 		ondecide: (decision: PresetDecision) => void;
-		/** Edit a thing the import makes, where its kind has an editor here. */
+		/** Edit a thing the import makes; `editable` says of which kinds. */
 		onedit?: (thing: PresetThing) => void;
+		editable?: readonly PresetKind[];
 	} = $props();
 
 	const sections = $derived(
@@ -82,11 +88,12 @@
 				{#each section.things as thing (keyOf(thing.kind, thing.name))}
 					<PresetThingCard
 						{thing}
+						origin={origins.get(keyOf(thing.kind, thing.name))}
 						{preview}
 						{decisions}
 						{lookup}
 						{ondecide}
-						onedit={onedit ? () => onedit(thing) : undefined}
+						onedit={onedit && editable.includes(thing.kind) ? () => onedit(thing) : undefined}
 					/>
 				{/each}
 			</ul>

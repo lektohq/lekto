@@ -1862,7 +1862,11 @@ Things from a preset (lekto-presets, or YAML pasted) come in through one dialog,
   anders, wird überschrieben, zugeordnet, weggelassen, nicht übernommen) and a `Segmented` its
   target: "Vorhanden" or "Anlegen", "Zuordnen" (a `PresetTargetPicker` of the same kind),
   "Weglassen". One that differs keeps what is here ("Behalten") unless "Überschreiben" is chosen;
-  the differences stand in a table, "Hier" beside "Preset". A webhook to make asks for its
+  the differences stand in a table, "Hier" beside "Preset", and an overwrite takes each setting
+  whose tick stays (a `Choice` in its row). A type, tag or field to make has "Bearbeiten"
+  (`secondary`, `Pencil`): its full editor (`MasterDataDialog`, `FieldDialog` with `draft`)
+  filled in from the preset, its name fixed, "In die Vorschau" instead of "Speichern"; what the
+  pickers offer holds what the import makes. A webhook to make asks for its
   "Ziel-URL" and its header values, a rule has its switch "Aktiv". The references follow
   (`PresetReferenceCard`); a placeholder (contact, space, user, mailbox, folder) is only ever
   mapped. Every choice asks the server for the preview again. A webhook's secret is shown once
