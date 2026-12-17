@@ -2,12 +2,13 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
+from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
 from lekto.core.domain.errors import InvalidTransitionError, ValidationError
-from lekto.core.domain.ids import DocumentId, RuleId, UserId, WebhookId, new_id
+from lekto.core.domain.ids import DocumentId, RuleId, SpaceId, UserId, WebhookId, new_id
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.tasks import (
@@ -37,6 +38,14 @@ def a_task(timeout: timedelta = 5 * MINUTE) -> Task:
         timeout=timeout,
         now=NOW,
     )
+
+
+def test_a_step_keeps_the_space_it_was_asked_in() -> None:
+    """A step stored before it kept one reads without a space."""
+    step = TaskStep(RuleId(new_id()), 3, "Invoices", "accounting", SpaceId(new_id()))
+    assert TaskStep.from_json(step.to_json()) == step
+    older = {key: value for key, value in step.to_json().items() if key != "space_id"}
+    assert TaskStep.from_json(older) == replace(step, space_id=None)
 
 
 def test_a_task_waits_until_it_is_sent_and_its_deadline_starts_then() -> None:
