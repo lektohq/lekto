@@ -29,8 +29,10 @@ FORMAT = (
     "A preset holds the sections `tags`, `document_types`, `fields`, `webhooks`, `rules` and "
     "`lenses`, each a list of things with the keys of this API and names instead of ids. "
     "Contacts, spaces, users, mailboxes and intake folders stand by name as placeholders: "
-    "assigned to one here, never created. An unknown section or setting and a value that "
-    "does not fit are left out with why (`preset_*` codes), the rest is read. "
+    "assigned to one here, never created; a field a template writes (`field.<key>`) is named "
+    "too. Every thing may carry a `description`; of tags, rules, lenses and webhooks, which "
+    "keep none, the catalog shows it and an import leaves it. An unknown section or setting "
+    "and a value that does not fit are left out with why (`preset_*` codes), the rest is read. "
     f"At most {MAX_PRESET_BYTES} bytes and {MAX_THINGS} things (422)."
 )
 

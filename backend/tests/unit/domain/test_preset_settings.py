@@ -223,6 +223,19 @@ def test_a_field_type_is_one_the_api_knows() -> None:
     assert values(Kind.FIELD, "Due", {"data_type": "date"}, _id) == {"data_type": FieldType.DATE}
 
 
+def test_a_description_of_a_kind_without_one_is_for_the_catalog_only() -> None:
+    found = read(Kind.RULE, "Tax", {**RULE, "description": "Tags tax notices"}, _id, line=1)
+    assert (found.refused, found.skipped) == (None, ())
+    assert "description" not in found.settings
+    wrong = read(Kind.LENS, "Open", {"description": 5}, _id, line=1, lines={"description": 2})
+    assert [(item.setting, item.reason.params["line"]) for item in wrong.skipped] == [
+        ("description", 2)
+    ]
+    assert read(Kind.FIELD, "Due", {"description": "Pay by"}, _id, line=1).settings == {
+        "description": "Pay by"
+    }
+
+
 def test_the_templates_are_those_lekto_renders() -> None:
     rule: JsonObject = {
         "actions": [

@@ -290,7 +290,7 @@ class PresetCatalogEntryOut(BaseModel):
     language: str | None = Field(description="From the path: `de`, `en`.")
     kind: Kind
     name: str
-    description: str | None
+    description: str | None = Field(description="The `description` of the thing it is about.")
     things: list[PresetNeedOut] = Field(description="What it holds, the thing it is about first.")
     placeholders: list[PresetNeedOut] = Field(description="What an import assigns.")
     exists: bool = Field(description="Whether a thing of its kind and name is here.")

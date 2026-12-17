@@ -467,9 +467,12 @@ async def test_the_catalog_lists_the_presets_read_once_an_hour(world: World) -> 
         await presets(world).catalog(admin)
     assert off.value.reason.code is ReasonCode.PRESET_SOURCE_OFF
 
+    described = RULE.replace(
+        "  - name: Tax notice\n", "  - name: Tax notice\n    description: Tags it\n"
+    )
     source = FakePresetSource(
         [
-            PresetFile("rules/en/tax-notice.yaml", RULE),
+            PresetFile("rules/en/tax-notice.yaml", described),
             PresetFile("document-types/en/receipt.yaml", "document_types:\n  - name: Receipt\n"),
             PresetFile("broken/en/x.yaml", "tags: [\n"),
         ]
@@ -481,7 +484,7 @@ async def test_the_catalog_lists_the_presets_read_once_an_hour(world: World) -> 
         ("rules/en/tax-notice.yaml", Kind.RULE, "Tax notice"),
     ]
     rule = entries[1]
-    assert rule.language == "en"
+    assert (rule.language, rule.description) == ("en", "Tags it")
     assert [(need.kind, need.name) for need in rule.things] == [
         (Kind.RULE, "Tax notice"),
         (Kind.TAG, "Taxes"),

@@ -6,6 +6,9 @@ Reading is lenient: a key a kind does not know or a value that does not fit is l
 its reason (`Skipped`), the rest is read. A rule's definition (`priority`, `triggers`, `date`,
 `conditions`, `actions`) and a lens's `filter` are read as a whole: what of them does not fit
 leaves the thing out (`Refused`), since a rule without a condition would act on more.
+
+Every thing may carry a `description`; of a kind that keeps none here (tags, rules, lenses,
+webhooks) it only tells what the thing is for, in the catalog, and is not taken.
 """
 
 from collections.abc import Callable, Iterable, Mapping
@@ -59,6 +62,8 @@ names only."""
 
 RULE_DEFINITION = ("priority", "triggers", "date", "conditions", "actions")
 """The keys of a rule read as a whole."""
+DESCRIPTION = "description"
+"""What a thing is for: a setting of types and fields, of the others only for the catalog."""
 
 
 @dataclass(frozen=True)
@@ -141,6 +146,20 @@ def read(
         taken.update(unit)
     for key, value in settings.items():
         if key in spec.unit:
+            continue
+        if key == DESCRIPTION and key not in known:  # for the catalog only
+            if not isinstance(value, str):
+                skipped.append(
+                    Skipped(
+                        key,
+                        because(
+                            ReasonCode.PRESET_SETTING_UNREADABLE,
+                            line=lines.get(key, line),
+                            setting=key,
+                            detail=f"{key}: expected text",
+                        ),
+                    )
+                )
             continue
         if key not in known:
             skipped.append(
