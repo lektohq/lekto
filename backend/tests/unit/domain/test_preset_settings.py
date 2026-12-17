@@ -18,6 +18,8 @@ from lekto.core.domain.preset_settings import (
     lens_filter_to_json,
     members,
     read,
+    template_field_keys,
+    templates,
     values,
     written,
 )
@@ -219,3 +221,25 @@ def test_a_field_type_is_one_the_api_knows() -> None:
     found = read(Kind.FIELD, "Due", {"data_type": "colour"}, _id, line=1)
     assert [item.setting for item in found.skipped] == ["data_type"]
     assert values(Kind.FIELD, "Due", {"data_type": "date"}, _id) == {"data_type": FieldType.DATE}
+
+
+def test_the_templates_are_those_lekto_renders() -> None:
+    rule: JsonObject = {
+        "actions": [
+            {"type": "set_title", "template": "{{ field.number }}"},
+            {"type": "set_field", "field": "Due", "value": "{{ document_date }}"},
+            {"type": "notify", "title": "New", "text": ""},
+            {"type": "add_tags", "tags": ["Taxes"]},
+            "not an action",
+        ]
+    }
+    assert templates(Kind.RULE, rule) == [
+        ("actions", "{{ field.number }}"),
+        ("actions", "{{ document_date }}"),
+        ("actions", "New"),
+    ]
+    assert templates(Kind.DOCUMENT_TYPE, {"title_pattern": "{{ contact }}"}) == [
+        ("title_pattern", "{{ contact }}")
+    ]
+    assert templates(Kind.LENS, {"query": "{{ x }}"}) == []
+    assert template_field_keys(["field.b.amount", "contact", "field.a", "field.b"]) == ["a", "b"]

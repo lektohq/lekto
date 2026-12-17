@@ -84,6 +84,7 @@ from pathlib import Path
 import structlog
 
 from lekto.adapters.inbound.evaluation import EvaluationSetError, Run
+from lekto.adapters.outbound.liquid import LiquidTemplateRenderer
 from lekto.adapters.outbound.pyyaml.text import PyYamlText
 from lekto.adapters.outbound.sql import SchemaState
 from lekto.adapters.outbound.webpush.sender import new_private_key, private_key_of, public_bytes
@@ -209,7 +210,9 @@ def _presets(arguments: argparse.Namespace) -> int:
     if not directory.is_dir():
         print(f"{directory}: no folder", file=sys.stderr)
         return 1
-    problems = check_presets(directory, PyYamlText())
+    # The locale only writes values; which a template names does not depend on it.
+    templates = LiquidTemplateRenderer(locale="en", currency="EUR")
+    problems = check_presets(directory, PyYamlText(), templates)
     for problem in problems:
         print(problem)
     return 1 if problems else 0

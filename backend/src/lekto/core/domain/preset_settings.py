@@ -8,7 +8,7 @@ its reason (`Skipped`), the rest is read. A rule's definition (`priority`, `trig
 leaves the thing out (`Refused`), since a rule without a condition would act on more.
 """
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
@@ -49,6 +49,7 @@ from lekto.core.domain.rules import (
     RuleScope,
 )
 from lekto.core.domain.rules_json import definition_from_json, definition_to_json
+from lekto.core.domain.templates import FIELD
 from lekto.core.domain.webhooks import DEFAULT_OPEN_TASKS, BodyFormat, Webhook
 
 type Values = dict[str, Any]
@@ -192,6 +193,45 @@ def canonical(
     if given & spec.unit:
         given |= spec.unit
     return _sorted({key: value for key, value in data.items() if key in given})
+
+
+_TEMPLATES: Mapping[Kind, str] = {
+    Kind.DOCUMENT_TYPE: "title_pattern",
+    Kind.FIELD: "template",
+    Kind.WEBHOOK: "body_template",
+}
+_ACTION_TEMPLATES: Mapping[str, tuple[str, ...]] = {
+    "set_title": ("template",),
+    "set_field": ("value",),
+    "force_review": ("reason",),
+    "notify": ("title", "text"),
+    "set_resubmission": ("note",),
+}
+
+
+def templates(kind: Kind, settings: JsonObject) -> list[tuple[str, str]]:
+    """The templates among `settings` as a preset writes them, each with its setting: a type's
+    title pattern, a field's template, a webhook's body; in a rule's actions a title, a field's
+    value given as text, a review's reason, a notification's title and text, a resubmission's
+    note."""
+    found: list[tuple[str, str]] = []
+    setting = _TEMPLATES.get(kind)
+    if setting is not None and isinstance(text := settings.get(setting), str) and text:
+        found.append((setting, text))
+    actions = settings.get("actions")
+    if kind is Kind.RULE and isinstance(actions, list):
+        for action in actions:
+            if not isinstance(action, dict):
+                continue
+            for name in _ACTION_TEMPLATES.get(str(action.get("type")), ()):
+                if isinstance(text := action.get(name), str) and text:
+                    found.append(("actions", text))
+    return found
+
+
+def template_field_keys(paths: Iterable[str]) -> list[str]:
+    """The keys of the fields among the values a template uses (`field.<key>`), sorted."""
+    return sorted({path.split(".")[1] for path in paths if path.startswith(f"{FIELD}.")})
 
 
 _NAME_SETS = frozenset({"groups", "document_types", "required_document_types"})

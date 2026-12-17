@@ -8,6 +8,7 @@ import pytest
 from lekto.adapters.outbound.pyyaml.text import PyYamlText
 from lekto.composition.__main__ import main
 from lekto.composition.presets_check import check_presets
+from tests.builders import TEMPLATES
 
 TYPE = """\
 document_types:
@@ -45,7 +46,7 @@ def _write(directory: Path, files: dict[str, str | bytes]) -> Path:
 
 def test_presets_that_hold_what_they_name_are_fine(tmp_path: Path) -> None:
     _write(tmp_path, {"document-types/en/invoice.yaml": TYPE, ".github/workflow.yaml": "on: ["})
-    assert check_presets(tmp_path, PyYamlText()) == []
+    assert check_presets(tmp_path, PyYamlText(), TEMPLATES) == []
 
 
 def test_each_problem_names_its_file_and_line(tmp_path: Path) -> None:
@@ -57,11 +58,21 @@ def test_each_problem_names_its_file_and_line(tmp_path: Path) -> None:
             "rules/fr/tax.yaml": RULE.replace("    colour: red\n", "").replace("[Taxes]", "[]"),
             "fields/en/types.yaml": TYPE,
             "tags/en/latin1.yaml": "tags:\n  - name: Gebühren\n".encode("latin-1"),
+            "document-types/en/titled.yaml": (
+                "document_types:\n  - name: Invoice\n"
+                "    title_pattern: '{{ field.number }}'\n"
+                "  - name: Receipt\n    title_pattern: '{{ contact'\n"
+            ),
         },
     )
-    problems = check_presets(tmp_path, PyYamlText())
-    assert problems[1].startswith("rules/en/broken.yaml:3: ")
-    assert [problems[0], *problems[2:]] == [
+    problems = check_presets(tmp_path, PyYamlText(), TEMPLATES)
+    broken = [problem for problem in problems if problem.startswith("rules/en/broken.yaml")]
+    assert [problem.split(": ")[0] for problem in broken] == ["rules/en/broken.yaml:3"]
+    assert [problem for problem in problems if problem not in broken] == [
+        "document-types/en/titled.yaml:3: the document type 'Invoice' writes field.number in "
+        "'title_pattern', and the preset holds no field of that key",
+        "document-types/en/titled.yaml:5: 'title_pattern': invalid template: expected '}}', "
+        "found end of file (line 1, column 0)",
         "fields/en/types.yaml:1: the file holds nothing of 'fields'",
         "rules/en/tax.yaml:2: the rule 'Tax notice' names the document tag 'Taxes', which the "
         "preset does not hold",

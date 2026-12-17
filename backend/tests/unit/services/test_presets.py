@@ -77,6 +77,7 @@ def presets(world: World, source: FakePresetSource | None = None) -> PresetServi
         world.clock,
         YAML,
         PresetServices(master_data=master_data, rules=rules, webhooks=webhooks, lenses=lenses),
+        builders.TEMPLATES,
         source=source,
     )
 
@@ -553,3 +554,68 @@ async def test_a_tag_tree_with_a_period_and_a_lens_on_a_lens_come_out_the_same(
     }
     copied = {lens.name: lens for lens in await other.lenses.list_lenses(other_user)}
     assert await presets(other).export(other_user, Kind.LENS, copied["Others"].id) == text
+
+
+TITLED = """
+document_types:
+  - name: Invoice
+    title_pattern: "{{ contact }} - {{ field.invoice_number }}"
+"""
+
+
+async def test_a_field_a_template_writes_is_needed_like_one_named(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    plan = await presets(world).preview(admin, Source(yaml=TITLED))
+    (invoice,) = plan.things
+    assert invoice.refused is not None
+    assert (invoice.refused.code, invoice.refused.params) == (
+        ReasonCode.PRESET_UNASSIGNED,
+        {"kind": "field", "name": "invoice_number"},
+    )
+    held = TITLED + "fields:\n  - name: Invoice number\n    data_type: text\n"
+    plan = await presets(world).preview(admin, Source(yaml=held))
+    assert [(thing.name, thing.refused) for thing in plan.things] == [
+        ("Invoice", None),
+        ("Invoice number", None),
+    ]
+    assert [(need.kind, need.name) for need in plan.things[0].needs] == [
+        (Kind.FIELD, "Invoice number")
+    ]
+
+    # A field here of that key serves too, by its name here.
+    await world.master_data.create_field(admin, "Invoice Number", FieldType.TEXT)
+    result = await presets(world).import_(admin, Source(yaml=TITLED))
+    assert [(thing.name, thing.action) for thing in result.things] == [("Invoice", "created")]
+    (made,) = await world.master_data.list_document_types(admin)
+    assert made.title_pattern == "{{ contact }} - {{ field.invoice_number }}"
+
+
+async def test_a_template_that_is_none_is_left_out(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    broken = "document_types:\n  - name: Invoice\n    title_pattern: '{{ contact'\n"
+    plan = await presets(world).preview(admin, Source(yaml=broken))
+    (invoice,) = plan.things
+    assert invoice.refused is None
+    assert [(item.setting, item.reason.code) for item in invoice.skipped] == [
+        ("title_pattern", ReasonCode.PRESET_SETTING_UNREADABLE)
+    ]
+    rule = RULE.replace(
+        "        tags: [Taxes]\n",
+        "        tags: [Taxes]\n      - type: set_title\n        template: '{% if'\n",
+    )
+    plan = await presets(world).preview(admin, Source(yaml=rule))
+    (refused,) = [thing for thing in plan.things if thing.kind is Kind.RULE]
+    assert refused.refused is not None
+    assert refused.refused.code is ReasonCode.PRESET_UNREADABLE
+
+
+async def test_a_type_exported_brings_the_fields_its_title_pattern_writes(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    data = world.master_data
+    invoice = await data.create_document_type(admin, "Invoice")
+    await data.create_field(admin, "Invoice number", FieldType.TEXT, document_type_ids=[invoice.id])
+    await data.change_document_type(
+        admin, invoice.id, title_pattern="{{ contact }} {{ field.invoice_number }}"
+    )
+    text = await presets(world).export(admin, Kind.DOCUMENT_TYPE, invoice.id, fields=False)
+    assert "name: Invoice number" in text

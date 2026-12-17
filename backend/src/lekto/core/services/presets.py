@@ -29,6 +29,7 @@ from lekto.core.domain.errors import (
     PresetsUnavailableError,
     ValidationError,
 )
+from lekto.core.domain.fields import FieldDefinition, template_key
 from lekto.core.domain.ids import (
     ContactId,
     DocumentTypeId,
@@ -65,6 +66,7 @@ from lekto.core.domain.users import User
 from lekto.core.domain.validation import name_key
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.preset_source import PresetSource, PresetSourceError
+from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.ports.yaml_text import YamlText
 from lekto.core.services._access import admin_only, load_actor
@@ -267,14 +269,17 @@ class PresetService:
         clock: Clock,
         yaml: YamlText,
         services: PresetServices,
+        templates: TemplateRenderer,
         *,
         source: PresetSource | None = None,
     ) -> None:
-        """`source`: the catalog (None: switched off, only pasted presets)."""
+        """`templates` tells which fields a template names; `source`: the catalog (None:
+        switched off, only pasted presets)."""
         self._uow = uow
         self._clock = clock
         self._yaml = yaml
         self._services = services
+        self._templates = templates
         self._source = source
         self._catalog: tuple[datetime, list[PresetFile]] | None = None
 
@@ -350,7 +355,8 @@ class PresetService:
         preset = await self._preset(source)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            return (await _Planner(uow, user, preset, decisions).plan()).result
+            planner = _Planner(uow, user, preset, decisions, self._templates)
+            return (await planner.plan()).result
 
     async def import_(
         self, actor: Actor, source: Source, decisions: Sequence[Decision] = ()
@@ -362,7 +368,7 @@ class PresetService:
         async with self._uow() as uow:
             await uow.lock(TAG_TREE_LOCK)
             user = await load_actor(uow, actor)
-            planner = _Planner(uow, user, preset, decisions)
+            planner = _Planner(uow, user, preset, decisions, self._templates)
             plan = await planner.plan()
             result = await _Import(
                 actor, plan, shared(uow, locked=(TAG_TREE_LOCK,)), self._services
@@ -419,6 +425,7 @@ class PresetService:
                     continue
                 done.add((next_kind, next_item.id))
                 data, named = await here.export(next_kind, next_item)
+                named += await here.template_fields(self._templates, next_kind, data)
                 name = next_item.definition.name if next_kind is Kind.RULE else next_item.name
                 thing = PresetThing(next_kind, name, settings_.written(next_kind, data), line=0)
                 things.append(thing)
@@ -453,6 +460,7 @@ class _Here:
         self._user = user
         self._by_name: dict[Key, _Found | None] = {}
         self._by_id: dict[tuple[Kind, UUID], _Found | None] = {}
+        self._fields: dict[str, FieldDefinition] | None = None
 
     async def find(self, kind: Kind, name: str) -> _Found | None:
         """The one of `kind` named `name` (regardless of case); None for none."""
@@ -484,6 +492,29 @@ class _Here:
             settings_.export(kind, item, lambda kind_, id: names.get((kind_, UUID(id)))),
             named,
         )
+
+    async def field_by_key(self, field_key: str) -> _Found | None:
+        """The field whose templates' key is `field_key` (`field.<key>`); None for none."""
+        if self._fields is None:
+            self._fields = {item.key: item for item in await self._uow.fields.list_all()}
+        return _found(self._fields.get(field_key))
+
+    async def template_fields(
+        self, templates: TemplateRenderer, kind: Kind, settings: JsonObject
+    ) -> list[tuple[Kind, UUID]]:
+        """The fields here that the templates among `settings` (as a preset writes them)
+        name; a template that is not one names none."""
+        named: list[tuple[Kind, UUID]] = []
+        for _, text in settings_.templates(kind, settings):
+            try:
+                paths = templates.check(text)
+            except ValidationError:
+                continue
+            for field_key in settings_.template_field_keys(paths):
+                found = await self.field_by_key(field_key)
+                if found is not None:
+                    named.append((Kind.FIELD, found.id))
+        return named
 
     async def _find(self, kind: Kind, name: str) -> _Found | None:
         uow = self._uow
@@ -660,11 +691,18 @@ class _Plan:
 
 class _Planner:
     def __init__(
-        self, uow: UnitOfWork, user: User, preset: Preset, decisions: Sequence[Decision]
+        self,
+        uow: UnitOfWork,
+        user: User,
+        preset: Preset,
+        decisions: Sequence[Decision],
+        templates: TemplateRenderer,
     ) -> None:
         self._uow = uow
         self._user = user
         self._preset = preset
+        self._templates = templates
+        self._field_keys: dict[str, str] = {}
         self._decisions = {decision.key: decision for decision in decisions}
         self._here = _Here(uow, user)
         self._fake: dict[Key, UUID] = {}
@@ -692,6 +730,9 @@ class _Planner:
                     PresetThing(decision.kind, decision.name, decision.settings or {}, line=0)
                 )
                 held.add(decision.key)
+        self._field_keys = {
+            template_key(thing.name): thing.name for thing in things if thing.kind is Kind.FIELD
+        }
         planned = [await self._planned(thing) for thing in things]
         by_key = {item.thing.key: item for item in planned}
 
@@ -747,6 +788,7 @@ class _Planner:
         read = settings_.read(
             thing.kind, thing.name, thing.settings, record, thing.line, thing.lines
         )
+        read = await self._read_templates(thing, read, needs)
         needs.pop(thing.key, None)
         found = None if thing.kind is Kind.RULE else await self._here.find(thing.kind, thing.name)
         target = Target.EXISTING if found is not None else Target.CREATE
@@ -757,6 +799,48 @@ class _Planner:
             if target is Target.MAP:
                 await self._check_map(decision)
         return _Planned(thing, target, decision, read, needs, found, refused=read.refused)
+
+    async def _read_templates(
+        self, thing: PresetThing, read: settings_.Read, needs: dict[Key, Need]
+    ) -> settings_.Read:
+        """`read` with the fields its templates name among `needs` (the preset's of that key,
+        else the one here, else the key itself: not assigned); a template that is not one is
+        left out (of a rule: the rule)."""
+        if read.refused is not None:
+            return read
+        settings = dict(read.settings)
+        skipped = list(read.skipped)
+        for setting, text in settings_.templates(thing.kind, read.settings):
+            if setting not in settings:
+                continue
+            try:
+                paths = self._templates.check(text)
+            except ValidationError as error:
+                if setting in settings_.RULE_DEFINITION:
+                    refused = because(
+                        ReasonCode.PRESET_UNREADABLE,
+                        line=thing.line,
+                        kind=thing.kind.thing,
+                        name=thing.name,
+                        detail=f"{setting}: {error}",
+                    )
+                    return settings_.Read({}, refused=refused)
+                del settings[setting]
+                reason = because(
+                    ReasonCode.PRESET_SETTING_UNREADABLE,
+                    line=thing.lines.get(setting, thing.line),
+                    setting=setting,
+                    detail=str(error),
+                )
+                skipped.append(settings_.Skipped(setting, reason))
+                continue
+            for field_key in settings_.template_field_keys(paths):
+                name = self._field_keys.get(field_key)
+                if name is None:
+                    here = await self._here.field_by_key(field_key)
+                    name = field_key if here is None else here.name
+                needs.setdefault(key(Kind.FIELD, name), Need(Kind.FIELD, name))
+        return settings_.Read(settings, tuple(skipped))
 
     async def _reference(self, need: Need) -> PlannedReference:
         found = await self._here.find(need.kind, need.name)

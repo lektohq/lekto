@@ -1106,6 +1106,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
                 webhooks=webhooks_on,
                 lenses=lenses_on,
             ),
+            container.templates,
             source=container.preset_source,
         ),
         push=PushService(uow, clock, container.push_sender, inbox, links=links),
