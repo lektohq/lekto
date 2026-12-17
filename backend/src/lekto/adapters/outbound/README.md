@@ -9,7 +9,8 @@ lists its adapters, and mypy checks an adapter where it is defined. Only `compos
 which adapter runs.
 
 `memory` holds the in-memory adapters for the tests and the memory container; the pattern matcher
-(`regex`) and the template renderer (`liquid`) have none and serve that container too.
+(`regex`), the template renderer (`liquid`) and the YAML text (`pyyaml`) have none and serve that
+container too.
 `http_client`, `imaging.py` and `system/process.py` implement no port: they are helpers of the
 adapters.
 
@@ -98,4 +99,5 @@ listed: they are the bases of the repository ports below.
 | [`Signal`](../../core/ports/wakeup.py) | [`InProcessSignal`](signals.py) |
 | [`Wakeup`](../../core/ports/wakeup.py) | [`MemoryWakeup`](memory/wakeup.py), [`SqlWakeup`](sql/wakeup.py) |
 | [`WebhookSender`](../../core/ports/webhook_sender.py) | [`FakeWebhookSender`](memory/webhook_sender.py), [`HttpWebhookSender`](webhooks/sender.py) |
+| [`YamlText`](../../core/ports/yaml_text.py) | [`PyYamlText`](pyyaml/text.py) |
 <!-- ports:end -->

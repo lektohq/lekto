@@ -22,7 +22,7 @@ SQLITE = TESTS / "unit" / "adapters" / "sql" / "test_sqlite.py"
 POSTGRES = TESTS / "integration" / "adapters" / "sql" / "test_postgres.py"
 
 # The ports without an in-memory adapter: their real adapters serve the memory container too.
-WITHOUT_MEMORY_ADAPTER = {"PatternMatcherContract", "TemplateRendererContract"}
+WITHOUT_MEMORY_ADAPTER = {"PatternMatcherContract", "TemplateRendererContract", "YamlTextContract"}
 
 
 def _classes(path: Path) -> Iterator[ast.ClassDef]:

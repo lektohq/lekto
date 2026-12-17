@@ -393,6 +393,8 @@ class ReasonCode(StrEnum):
     BULK_TOO_MANY = "bulk_too_many"
     BULK_SEARCH_TOO_WIDE = "bulk_search_too_wide"
     BULK_IDS_AND_FILTER = "bulk_ids_and_filter"
+    # presets: setup shared as YAML
+    PRESET_YAML_UNREADABLE = "preset_yaml_unreadable"
     # value checks a person meets in the UI
     NOT_IBAN = "not_iban"
     NOT_CUSTOMER_NUMBER = "not_customer_number"
@@ -1104,6 +1106,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "has more: narrow the search to act on all its hits"
     ),
     ReasonCode.BULK_IDS_AND_FILTER: "name the documents or give a filter, not both",
+    ReasonCode.PRESET_YAML_UNREADABLE: "line {line:number}: {detail}",
     ReasonCode.NOT_IBAN: "'{value}' is not a valid IBAN",
     ReasonCode.FACT_KIND_UNKNOWN: "'{kind}' is no kind of fact Lekto knows",
     ReasonCode.FACT_NOT_IN_TEXT: "'{value}' does not appear in the text",
