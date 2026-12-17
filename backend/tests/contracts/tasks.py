@@ -6,7 +6,7 @@ from datetime import timedelta
 import pytest
 
 from lekto.core.domain.errors import ConcurrencyError
-from lekto.core.domain.ids import DocumentId, RuleId, UserId, WebhookId, new_id
+from lekto.core.domain.ids import DocumentId, RuleId, SpaceId, UserId, WebhookId, new_id
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.tasks import Task, TaskKind, TaskStatus, TaskStep
@@ -31,7 +31,7 @@ def a_task(
         run=run,
         webhook_id=webhook or WebhookId(new_id()),
         owner_id=UserId(new_id()),
-        step=TaskStep(RuleId(new_id()), 2, "Invoices", step),
+        step=TaskStep(RuleId(new_id()), 2, "Invoices", step, SpaceId(new_id())),
         timeout=5 * MINUTE,
         now=NOW + at,
     )

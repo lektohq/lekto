@@ -24,7 +24,7 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 
 from lekto.core.domain.errors import InvalidTransitionError, ValidationError
-from lekto.core.domain.ids import DocumentId, RuleId, TaskId, UserId, WebhookId, new_id
+from lekto.core.domain.ids import DocumentId, RuleId, SpaceId, TaskId, UserId, WebhookId, new_id
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_object, as_uuid
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import Reason
@@ -65,12 +65,16 @@ class TaskStatus(StrEnum):
 @dataclass(frozen=True)
 class TaskStep:
     """The rule step a task asks for: the rule (its id, version and name) and the step's
-    name, unique in the rule."""
+    name, unique in the rule. `space_id`: the space the rule asked in, the one the document
+    came into; its webhook's owner must reach the document there while it is processed, where
+    the document is stored only when the run ends. None for a task asked before it was kept:
+    the stored document counts."""
 
     rule_id: RuleId
     version: int
     rule: str
     step: str
+    space_id: SpaceId | None = None
 
     @property
     def key(self) -> str:
@@ -78,12 +82,15 @@ class TaskStep:
         return f"{self.rule_id}:{self.version}:{self.step}"
 
     def to_json(self) -> JsonObject:
-        return {
+        data: JsonObject = {
             "rule_id": str(self.rule_id),
             "version": self.version,
             "rule": self.rule,
             "step": self.step,
         }
+        if self.space_id is not None:
+            data["space_id"] = str(self.space_id)
+        return data
 
     @classmethod
     def from_json(cls, data: JsonValue) -> TaskStep:
@@ -97,7 +104,10 @@ class TaskStep:
             or not isinstance(step, str)
         ):
             raise ValidationError(f"not a task's step: {data!r}")
-        return cls(RuleId(rule_id), version, rule, step)
+        space_id = as_uuid(item.get("space_id"))
+        return cls(
+            RuleId(rule_id), version, rule, step, None if space_id is None else SpaceId(space_id)
+        )
 
 
 @dataclass(kw_only=True)

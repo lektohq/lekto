@@ -33,7 +33,7 @@ from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition
-from lekto.core.domain.ids import FieldId, RuleId, UserId
+from lekto.core.domain.ids import FieldId, RuleId, SpaceId, UserId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.links import Links
 from lekto.core.domain.permissions import edits_in_reach
@@ -289,7 +289,8 @@ class Walker:
         )
         ask = Ask(
             kind=TaskKind.ASK,
-            step=task_step(rule, step),
+            # Where `_refused` found the owner may read it: the delivery checks there too.
+            step=task_step(rule, step, self.document.space_id),
             webhook=webhook,
             timeout=step.timeout,
             request=request,
@@ -370,8 +371,9 @@ class Walker:
         )
 
 
-def task_step(rule: Rule, step: AskWebhook) -> TaskStep:
-    return TaskStep(rule.id, rule.current.number, rule.definition.name, step.name)
+def task_step(rule: Rule, step: AskWebhook, space: SpaceId | None = None) -> TaskStep:
+    """The task's step of `step`; `space`: the space the rule asks in."""
+    return TaskStep(rule.id, rule.current.number, rule.definition.name, step.name, space)
 
 
 def template_steps(walks: Sequence[Walk]) -> dict[RuleId, Mapping[str, TemplateValue]]:
