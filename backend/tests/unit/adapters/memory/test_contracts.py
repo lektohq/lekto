@@ -37,16 +37,19 @@ from lekto.adapters.outbound.memory import (
     MemoryUnitOfWorkFactory,
     MemoryWakeup,
 )
+from lekto.adapters.outbound.memory.presets import FakePresetSource
 from lekto.adapters.outbound.memory.releases import FakeReleaseFeed
 from lekto.core.domain.errors import EmbeddingsError, LanguageModelError
 from lekto.core.domain.ids import DocumentId, UserId, new_id
 from lekto.core.domain.jobs import RetryPolicy
+from lekto.core.domain.presets import PresetFile
 from lekto.core.domain.releases import Release
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.embeddings import EmbeddingResult
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.ports.object_store import ObjectStore
+from lekto.core.ports.preset_source import PresetSource
 from lekto.core.ports.releases import ReleaseFeed
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
@@ -84,6 +87,7 @@ from tests.contracts.mail_records import (
 )
 from tests.contracts.mailboxes import MailboxRepositoryContract
 from tests.contracts.object_store import ObjectStoreContract
+from tests.contracts.preset_source import PresetSourceContract
 from tests.contracts.processing import (
     CodeReaderContract,
     MetadataReaderContract,
@@ -505,3 +509,13 @@ async def test_a_closed_unit_reads_no_inbox_entry(uow_factory: UnitOfWorkFactory
         await uow.commit()
         with pytest.raises(RuntimeError, match="closed"):
             await uow.inbox.entry(UserId(new_id()), DocumentId(new_id()))
+
+
+class TestMemoryPresetSource(PresetSourceContract):
+    def source(self, files: list[PresetFile]) -> PresetSource:
+        return FakePresetSource(files)
+
+    def failing(self) -> PresetSource:
+        source = FakePresetSource()
+        source.error = "offline"
+        return source

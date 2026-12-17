@@ -152,6 +152,7 @@ modules = [
     "lekto.adapters.outbound.pdfium",
     "lekto.adapters.outbound.pikepdf",
     "lekto.adapters.outbound.pillow",
+    "lekto.adapters.outbound.pyyaml",
     "lekto.adapters.outbound.regex",
     "lekto.adapters.outbound.s3",
     "lekto.adapters.outbound.sklearn",

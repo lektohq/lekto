@@ -31,6 +31,7 @@ class Excluded(StrEnum):
     INTERNALS = "raw internals of the processing: the calls of the language model"
     NOT_FOR_CLIENTS = "health checks, the versions and the callbacks of external tasks"
     KINDS = "the tools name the kinds of facts and check them, with similar ones on a typo"
+    PRESETS = "setup shared as YAML: exported, previewed and imported by a person"
 
 
 ACCOUNT, MANAGING, MASTER_DATA = Excluded.ACCOUNT, Excluded.MANAGING, Excluded.MASTER_DATA
@@ -283,6 +284,16 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "GET /webhooks/{id}/deliveries": MANAGING,
     "GET /webhooks/{id}/deliveries/summary": MANAGING,
     "POST /webhooks/{id}/test": MANAGING,
+    # presets
+    "GET /presets": Excluded.PRESETS,
+    "POST /presets/preview": Excluded.PRESETS,
+    "POST /presets/import": Excluded.PRESETS,
+    "GET /document-types/{id}/export": Excluded.PRESETS,
+    "GET /tags/{id}/export": Excluded.PRESETS,
+    "GET /fields/{id}/export": Excluded.PRESETS,
+    "GET /rules/{id}/export": Excluded.PRESETS,
+    "GET /webhooks/{id}/export": Excluded.PRESETS,
+    "GET /lenses/{id}/export": Excluded.PRESETS,
     # not for clients
     "GET /health": Excluded.NOT_FOR_CLIENTS,
     "GET /version": Excluded.NOT_FOR_CLIENTS,

@@ -758,6 +758,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/document-types/{id}/export': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Export a document type as a preset
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it. With `fields` (the default) the fields of the type come along, naming only the types the preset holds.
+		 */
+		get: operations['export_document_type_api_v1_document_types__id__export_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/tags': {
 		parameters: {
 			query?: never;
@@ -821,6 +841,26 @@ export interface paths {
 		 * @description Admins only. What a retention period, not yet saved, would mean today: how many documents in use it holds for, and how many of those done it would leave expired at once. A period sets off no rule by itself; a rule by the date `retention` finds those on its dry run. A base field that holds no date is 422. It counts every user's documents: an admin's token needs `admin:count_all` besides `admin:manage` (403 without). Only a document tag or a type group (422 otherwise).
 		 */
 		post: operations['tag_retention_outlook_api_v1_tags__id__retention_outlook_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/tags/{id}/export': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Export a tag as a preset
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 */
+		get: operations['export_tag_api_v1_tags__id__export_get'];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -950,6 +990,26 @@ export interface paths {
 		 * @description Admins only. Before switching a field to a template, or changing its template: of the documents with a value, how many would change, become empty or had their value from a person. Nothing is stored. 422 for a template the field cannot have (as `PATCH` checks it).
 		 */
 		post: operations['preview_field_switch_api_v1_fields__id__switch_preview_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/fields/{id}/export': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Export a field definition as a preset
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 */
+		get: operations['export_field_api_v1_fields__id__export_get'];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -1419,6 +1479,26 @@ export interface paths {
 		 * @description Applies the given version to the selected documents in the background; follow it at `GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts are applied only for documents in `accept_conflicts`; forced reviews do not act. A version that lost every condition of its head or of a condition step with an update is 422 (`rule_conditions_dropped`). A space rule: the editors of its space and admins, on the documents in its space. A global rule: anyone, on the documents they may edit (admins: every document). Documents in processing are left out.
 		 */
 		post: operations['apply_rule_api_v1_rules__id__apply_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/rules/{id}/export': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Export a rule as a preset
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 */
+		get: operations['export_rule_api_v1_rules__id__export_get'];
+		put?: never;
+		post?: never;
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -2897,6 +2977,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/webhooks/{id}/export': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Export a webhook as a template as a preset
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 */
+		get: operations['export_webhook_api_v1_webhooks__id__export_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/external/tasks/{id}/result': {
 		parameters: {
 			query?: never;
@@ -3009,6 +3109,26 @@ export interface paths {
 		 * @description Checks as when creating. Only its owner sees and changes a lens; other users' lenses are not found (404).
 		 */
 		patch: operations['update_lens_api_v1_lenses__id__patch'];
+		trace?: never;
+	};
+	'/api/v1/lenses/{id}/export': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Export a lens as a preset
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 */
+		get: operations['export_lens_api_v1_lenses__id__export_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
 		trace?: never;
 	};
 	'/api/v1/push': {
@@ -3725,6 +3845,66 @@ export interface paths {
 		get: operations['version_api_v1_version_get'];
 		put?: never;
 		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/presets': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The catalog
+		 * @description The presets of the public repository `lektohq/lekto-presets`, read from GitHub (the archive of `main`, held an hour). 503 while `LEKTO_PRESETS_ENABLED` is off (`preset_source_off`) or GitHub cannot be reached (`preset_source_unreachable`). A file that cannot be read is left out.
+		 */
+		get: operations['catalog_api_v1_presets_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/presets/preview': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Preview an import
+		 * @description What importing the preset with `decisions` would do, storing nothing: each thing with its target (by default the one here of the same name, else a new one), how it compares with the one here (`same`, `different` and the settings that differ), the settings not taken and why it is not taken (`refused`); what the things name that the preset does not hold (`references`, assigned to the one here of the same name by default). A preset holds the sections `tags`, `document_types`, `fields`, `webhooks`, `rules` and `lenses`, each a list of things with the keys of this API and names instead of ids. Contacts, spaces, users, mailboxes and intake folders stand by name as placeholders: assigned to one here, never created; a field a template writes (`field.<key>`) is named too. Every thing may carry a `description`; of tags, rules, lenses and webhooks, which keep none, the catalog shows it and an import leaves it. An unknown section or setting and a value that does not fit are left out with why (`preset_*` codes), the rest is read. At most 1048576 bytes and 500 things (422). Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.
+		 */
+		post: operations['preview_api_v1_presets_preview_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/presets/import': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Import a preset
+		 * @description Carries out the preview with the same `decisions` in one transaction, all or nothing: the things refused are left out, the others made or, asked to, overwritten as by hand (an overwritten period counts the dates anew). Nothing is overwritten without `overwrite`. Rules come switched on unless `enabled` is false. A webhook is made of its template with the `url` and header values given; its secret is in the answer, this once. Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.
+		 */
+		post: operations['import_preset_api_v1_presets_import_post'];
 		delete?: never;
 		options?: never;
 		head?: never;
@@ -9185,6 +9365,27 @@ export interface components {
 			 */
 			never: true;
 		};
+		/**
+		 * Kind
+		 * @description What a preset holds (a tag of each scope a kind of its own) and what its names refer to:
+		 *     those and the placeholders.
+		 * @enum {string}
+		 */
+		Kind:
+			| 'tag'
+			| 'contact_group'
+			| 'document_type_group'
+			| 'topic'
+			| 'document_type'
+			| 'field'
+			| 'webhook'
+			| 'rule'
+			| 'lens'
+			| 'contact'
+			| 'space'
+			| 'user'
+			| 'mailbox'
+			| 'folder';
 		/** KindDurationsOut */
 		KindDurationsOut: {
 			/**
@@ -11826,6 +12027,303 @@ export interface components {
 			 */
 			character_keys: boolean;
 		};
+		/**
+		 * PresetCatalogEntryOut
+		 * @description A preset of `lektohq/lekto-presets`.
+		 */
+		PresetCatalogEntryOut: {
+			/**
+			 * Path
+			 * @example document-types/de/rechnung.yaml
+			 */
+			path: string;
+			/**
+			 * Language
+			 * @description From the path: `de`, `en`.
+			 */
+			language: string | null;
+			kind: components['schemas']['Kind'];
+			/** Name */
+			name: string;
+			/**
+			 * Description
+			 * @description The `description` of the thing it is about.
+			 */
+			description: string | null;
+			/**
+			 * Things
+			 * @description What it holds, the thing it is about first.
+			 */
+			things: components['schemas']['PresetNeedOut'][];
+			/**
+			 * Placeholders
+			 * @description What an import assigns.
+			 */
+			placeholders: components['schemas']['PresetNeedOut'][];
+			/**
+			 * Exists
+			 * @description Whether a thing of its kind and name is here.
+			 */
+			exists: boolean;
+		};
+		/**
+		 * PresetDecisionIn
+		 * @description The target of a thing of the preset or of one it names, by kind and name.
+		 */
+		PresetDecisionIn: {
+			kind: components['schemas']['Kind'];
+			/** Name */
+			name: string;
+			/** @description `existing`: the one here of the same name; `create`: a new one (never a placeholder); `map`: the one here of the same kind with `id`; `skip`: none, and what needs it is not taken. */
+			target: components['schemas']['Target'];
+			/**
+			 * Id
+			 * @description With `map`.
+			 */
+			id?: string | null;
+			/**
+			 * Overwrite
+			 * @description With `existing`: the one here gets the preset's settings that differ (sets of names joined); without it, it stays as it is.
+			 * @default false
+			 */
+			overwrite: boolean;
+			/**
+			 * Settings
+			 * @description With `create` or an overwrite: the settings instead of the preset's, as a preset writes them (names, not ids).
+			 */
+			settings?: {
+				[key: string]: unknown;
+			} | null;
+			/**
+			 * Enabled
+			 * @description A rule: switched on, or saved off.
+			 * @default true
+			 */
+			enabled: boolean;
+			/**
+			 * Url
+			 * @description A webhook made of its template: its URL.
+			 */
+			url?: string | null;
+			/**
+			 * Headers
+			 * @description A webhook made of its template: the values of its headers, by name.
+			 */
+			headers?: {
+				[key: string]: string;
+			};
+		};
+		/** PresetExportOut */
+		PresetExportOut: {
+			/**
+			 * Yaml
+			 * @description The preset: never an id, a URL or a secret.
+			 */
+			yaml: string;
+		};
+		/** PresetImportOut */
+		PresetImportOut: {
+			/** Things */
+			things: components['schemas']['PresetImportedOut'][];
+			/**
+			 * Refused
+			 * @description The things not taken, each with why.
+			 */
+			refused: components['schemas']['PresetThingOut'][];
+			/**
+			 * Secrets
+			 * @description Of each signed webhook it made.
+			 */
+			secrets: components['schemas']['PresetWebhookSecretOut'][];
+		};
+		/** PresetImportedOut */
+		PresetImportedOut: {
+			kind: components['schemas']['Kind'];
+			/** Name */
+			name: string;
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Action
+			 * @description `created`, `changed`, `kept` or `mapped`.
+			 */
+			action: string;
+		};
+		/**
+		 * PresetIn
+		 * @description A preset: pasted (`yaml`) or files of the catalog (`paths`); one of the two.
+		 * @example {
+		 *       "decisions": [
+		 *         {
+		 *           "kind": "document_type",
+		 *           "name": "Invoice",
+		 *           "target": "create"
+		 *         }
+		 *       ],
+		 *       "yaml": "document_types:\n  - name: Invoice\n    icon: receipt\n"
+		 *     }
+		 * @example {
+		 *       "decisions": [
+		 *         {
+		 *           "id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
+		 *           "kind": "contact",
+		 *           "name": "Tax office",
+		 *           "target": "map"
+		 *         }
+		 *       ],
+		 *       "paths": [
+		 *         "rules/en/tax-notice.yaml"
+		 *       ]
+		 *     }
+		 */
+		PresetIn: {
+			/**
+			 * Yaml
+			 * @description At most 1048576 bytes and 500 things.
+			 */
+			yaml?: string | null;
+			/**
+			 * Paths
+			 * @description Paths of the catalog (`GET /presets`), read together.
+			 */
+			paths?: string[];
+			/**
+			 * Decisions
+			 * @description Targets other than the preview's; the others as the preview has them.
+			 */
+			decisions?: components['schemas']['PresetDecisionIn'][];
+		};
+		/** PresetNeedOut */
+		PresetNeedOut: {
+			kind: components['schemas']['Kind'];
+			/** Name */
+			name: string;
+		};
+		/**
+		 * PresetNoteOut
+		 * @description What a preset holds that is not taken (an unknown section, an entry without a name, a
+		 *     thing twice), and the catalog file it is in.
+		 */
+		PresetNoteOut: {
+			reason: components['schemas']['ReasonOut'];
+			/** File */
+			file: string | null;
+		};
+		/** PresetPreviewOut */
+		PresetPreviewOut: {
+			/** Things */
+			things: components['schemas']['PresetThingOut'][];
+			/** References */
+			references: components['schemas']['PresetReferenceOut'][];
+			/** Notes */
+			notes: components['schemas']['PresetNoteOut'][];
+		};
+		/**
+		 * PresetReferenceOut
+		 * @description What things name that the preset does not hold.
+		 */
+		PresetReferenceOut: {
+			kind: components['schemas']['Kind'];
+			/** Name */
+			name: string;
+			/**
+			 * Placeholder
+			 * @description A contact, space, user, mailbox or intake folder: only ever assigned.
+			 */
+			placeholder: boolean;
+			/**
+			 * Existing Id
+			 * @description The one here of its name.
+			 */
+			existing_id: string | null;
+			/** @description null: not assigned; what needs it is not taken. */
+			target: components['schemas']['Target'] | null;
+			/**
+			 * Id
+			 * @description The one here it stands for.
+			 */
+			id: string | null;
+		};
+		/**
+		 * PresetSkippedOut
+		 * @description A setting not taken, and why.
+		 */
+		PresetSkippedOut: {
+			/** Setting */
+			setting: string;
+			reason: components['schemas']['ReasonOut'];
+		};
+		/**
+		 * PresetThingOut
+		 * @description A thing of the preset as an import would take it.
+		 */
+		PresetThingOut: {
+			kind: components['schemas']['Kind'];
+			/** Name */
+			name: string;
+			/**
+			 * Line
+			 * @description Where it starts in its file (0: not in the preset).
+			 */
+			line: number;
+			/**
+			 * File
+			 * @description The catalog file it is in; null when pasted.
+			 */
+			file: string | null;
+			target: components['schemas']['Target'];
+			/** @description `new`: none here of its name; `same` or `different` from the one here. */
+			status: components['schemas']['Status'];
+			/**
+			 * Existing Id
+			 * @description The one here of its name.
+			 */
+			existing_id: string | null;
+			/**
+			 * Differences
+			 * @description The settings that differ from the one here's.
+			 */
+			differences: string[];
+			/**
+			 * Settings
+			 * @description Its settings as taken, as an export writes them: for the editor.
+			 */
+			settings: {
+				[key: string]: unknown;
+			};
+			/**
+			 * Skipped
+			 * @description Settings not taken, each with why.
+			 */
+			skipped: components['schemas']['PresetSkippedOut'][];
+			/**
+			 * Needs
+			 * @description What it names.
+			 */
+			needs: components['schemas']['PresetNeedOut'][];
+			/** @description Why it is not taken: unreadable, not allowed, or it needs what is not assigned (`preset_unassigned`); null: it is. */
+			refused: components['schemas']['ReasonOut'] | null;
+			/** Overwrite */
+			overwrite: boolean;
+			/**
+			 * In Preset
+			 * @description In the preset, or made by a decision `create`.
+			 */
+			in_preset: boolean;
+		};
+		/** PresetWebhookSecretOut */
+		PresetWebhookSecretOut: {
+			/** Name */
+			name: string;
+			/**
+			 * Secret
+			 * @description Shown this once, as when a webhook is created.
+			 */
+			secret: string;
+		};
 		/** Processing */
 		Processing: {
 			/** @description `processing`: nodes are due or running; `review`: stopped before filing until the uncertain fields are confirmed; `completed`; `failed`: a node failed (nodes still running finish, nothing new starts). */
@@ -12535,6 +13033,20 @@ export interface components {
 			| 'bulk_too_many'
 			| 'bulk_search_too_wide'
 			| 'bulk_ids_and_filter'
+			| 'preset_yaml_unreadable'
+			| 'preset_too_large'
+			| 'preset_too_many'
+			| 'preset_section_unknown'
+			| 'preset_name_missing'
+			| 'preset_duplicate'
+			| 'preset_setting_unknown'
+			| 'preset_setting_unreadable'
+			| 'preset_unreadable'
+			| 'preset_unassigned'
+			| 'preset_webhook_url_missing'
+			| 'preset_source_off'
+			| 'preset_source_unreachable'
+			| 'preset_not_found'
 			| 'not_iban'
 			| 'not_customer_number'
 			| 'not_of_kind'
@@ -14583,6 +15095,12 @@ export interface components {
 			 */
 			locations: components['schemas']['LocationOut'][];
 		};
+		/**
+		 * Status
+		 * @description A thing of a preset next to the one of the same name here.
+		 * @enum {string}
+		 */
+		Status: 'new' | 'same' | 'different';
 		/** StepTimesOut */
 		StepTimesOut: {
 			/**
@@ -14903,6 +15421,12 @@ export interface components {
 			 */
 			unread: number;
 		};
+		/**
+		 * Target
+		 * @description What a thing of a preset, or one it needs, becomes.
+		 * @enum {string}
+		 */
+		Target: 'existing' | 'create' | 'map' | 'skip';
 		/**
 		 * TemplatePreviewIn
 		 * @example {
@@ -21829,6 +22353,115 @@ export interface operations {
 			};
 		};
 	};
+	export_document_type_api_v1_document_types__id__export_get: {
+		parameters: {
+			query?: {
+				fields?: boolean;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PresetExportOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	list_tags_api_v1_tags_get: {
 		parameters: {
 			query?: {
@@ -22510,6 +23143,113 @@ export interface operations {
 					 *       "title": "Content Too Large",
 					 *       "status": 413,
 					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	export_tag_api_v1_tags__id__export_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PresetExportOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];
@@ -23518,6 +24258,113 @@ export interface operations {
 					 *       "title": "Content Too Large",
 					 *       "status": 413,
 					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	export_field_api_v1_fields__id__export_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PresetExportOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];
@@ -26747,6 +27594,113 @@ export interface operations {
 					 *       "title": "Content Too Large",
 					 *       "status": 413,
 					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	export_rule_api_v1_rules__id__export_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PresetExportOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];
@@ -36323,6 +37277,113 @@ export interface operations {
 			};
 		};
 	};
+	export_webhook_api_v1_webhooks__id__export_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PresetExportOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	answer_task_api_v1_external_tasks__id__result_post: {
 		parameters: {
 			query?: never;
@@ -37151,6 +38212,113 @@ export interface operations {
 					 *       "title": "Content Too Large",
 					 *       "status": 413,
 					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	export_lens_api_v1_lenses__id__export_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PresetExportOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];
@@ -42226,6 +43394,363 @@ export interface operations {
 					 *       "title": "Internal Server Error",
 					 *       "status": 500,
 					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	catalog_api_v1_presets_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PresetCatalogEntryOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Service Unavailable */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Service Unavailable",
+					 *       "status": 503,
+					 *       "detail": "database: unreachable"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	preview_api_v1_presets_preview_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['PresetIn'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PresetPreviewOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Service Unavailable */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Service Unavailable",
+					 *       "status": 503,
+					 *       "detail": "database: unreachable"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	import_preset_api_v1_presets_import_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['PresetIn'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PresetImportOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Service Unavailable */
+			503: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Service Unavailable",
+					 *       "status": 503,
+					 *       "detail": "database: unreachable"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

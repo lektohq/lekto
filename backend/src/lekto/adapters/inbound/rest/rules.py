@@ -10,7 +10,9 @@ from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, Via,
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.cursors import decode_cursor, encode_cursor
 from lekto.adapters.inbound.rest.params import AllRules
+from lekto.adapters.inbound.rest.presets import EXPORT, export
 from lekto.adapters.inbound.rest.problems import problem_responses
+from lekto.adapters.inbound.rest.schemas.presets import PresetExportOut
 from lekto.adapters.inbound.rest.schemas.rules import (
     ApplyOutcomeOut,
     ApplyPreviewItemOut,
@@ -46,6 +48,7 @@ from lekto.core.domain.ids import (
     RuleId,
     SpaceId,
 )
+from lekto.core.domain.presets import Kind
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.rules_json import date_trigger_from_json, definition_from_json
@@ -449,3 +452,14 @@ async def preview_template(
         unreadable=preview.unreadable,
         undated=preview.undated,
     )
+
+
+@router.get(
+    "/{id}/export",
+    summary="Export a rule as a preset",
+    description=EXPORT,
+    response_model=PresetExportOut,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def export_rule(id: UUID, user: CurrentUser, context: Context) -> PresetExportOut:
+    return await export(context, user, Kind.RULE, id)

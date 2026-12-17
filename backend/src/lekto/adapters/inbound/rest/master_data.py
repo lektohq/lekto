@@ -17,6 +17,7 @@ from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area, right
 from lekto.adapters.inbound.rest.context import ApiContext, Context
 from lekto.adapters.inbound.rest.params import ADMINS_ONLY, CountAll, DocumentCounts
 from lekto.adapters.inbound.rest.paths import PREFIX
+from lekto.adapters.inbound.rest.presets import EXPORT, export
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.master_data import (
     ContactCreate,
@@ -42,6 +43,7 @@ from lekto.adapters.inbound.rest.schemas.master_data import (
     TagPatch,
 )
 from lekto.adapters.inbound.rest.schemas.pipeline import QueuedOut
+from lekto.adapters.inbound.rest.schemas.presets import PresetExportOut
 from lekto.adapters.inbound.rest.schemas.retention import (
     RetentionOutlookIn,
     RetentionOutlookOut,
@@ -52,6 +54,7 @@ from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.identifiers import Identifier
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, FieldId, TagId, UserId
 from lekto.core.domain.master_data import MasterData, TagScope
+from lekto.core.domain.presets import Kind as PresetKind
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.tag_tree import MAX_LEVELS, TagTree
 from lekto.core.ports.images import LOGO_SIZE
@@ -828,3 +831,44 @@ async def delete_field(id: UUID, user: CurrentUser, context: Context) -> None:
 
 
 ROUTERS = [contacts, document_types, tags, fields]
+
+
+TYPE_FIELDS = (
+    " With `fields` (the default) the fields of the type come along, naming only the types the "
+    "preset holds."
+)
+
+
+@document_types.get(
+    "/{id}/export",
+    summary="Export a document type as a preset",
+    description=EXPORT + TYPE_FIELDS,
+    response_model=PresetExportOut,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def export_document_type(
+    id: UUID, user: CurrentUser, context: Context, fields: bool = True
+) -> PresetExportOut:
+    return await export(context, user, PresetKind.DOCUMENT_TYPE, id, fields=fields)
+
+
+@tags.get(
+    "/{id}/export",
+    summary="Export a tag as a preset",
+    description=EXPORT,
+    response_model=PresetExportOut,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def export_tag(id: UUID, user: CurrentUser, context: Context) -> PresetExportOut:
+    return await export(context, user, PresetKind.TAG, id)
+
+
+@fields.get(
+    "/{id}/export",
+    summary="Export a field definition as a preset",
+    description=EXPORT,
+    response_model=PresetExportOut,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def export_field(id: UUID, user: CurrentUser, context: Context) -> PresetExportOut:
+    return await export(context, user, PresetKind.FIELD, id)

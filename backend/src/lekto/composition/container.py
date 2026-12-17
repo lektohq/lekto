@@ -26,6 +26,7 @@ from lekto.adapters.outbound.crypto import (
     decode_key,
 )
 from lekto.adapters.outbound.filesystem import FilesystemFolderFiles, FilesystemObjectStore
+from lekto.adapters.outbound.github.presets import GitHubPresetSource
 from lekto.adapters.outbound.github.releases import GitHubReleaseFeed
 from lekto.adapters.outbound.imap import ImapMailServer
 from lekto.adapters.outbound.liquid import LiquidTemplateRenderer, language_name
@@ -43,6 +44,7 @@ from lekto.adapters.outbound.memory import (
     FakePageRenderer,
     FakeParser,
     FakePasswordHasher,
+    FakePresetSource,
     FakePushSender,
     FakeRefCipher,
     FakeTextLocator,
@@ -64,6 +66,7 @@ from lekto.adapters.outbound.openai_compat import OpenAiCompatEmbeddings, OpenAi
 from lekto.adapters.outbound.pdfium import LayoutParser, PdfiumPageRenderer, PdfiumTextLocator
 from lekto.adapters.outbound.pikepdf import FileMetadataReader, PikepdfPageComposer
 from lekto.adapters.outbound.pillow import PillowImageNormaliser
+from lekto.adapters.outbound.pyyaml.text import PyYamlText
 from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.adapters.outbound.s3 import S3ObjectStore
 from lekto.adapters.outbound.sklearn import SklearnClassifier
@@ -109,6 +112,7 @@ from lekto.core.ports.ocr import Ocr
 from lekto.core.ports.pages import PageRenderer
 from lekto.core.ports.parser import DocumentParser
 from lekto.core.ports.patterns import PatternMatcher
+from lekto.core.ports.preset_source import PresetSource
 from lekto.core.ports.push import PushSender
 from lekto.core.ports.releases import ReleaseFeed
 from lekto.core.ports.search_index import SearchIndex
@@ -116,6 +120,7 @@ from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.ports.wakeup import Wakeup
 from lekto.core.ports.webhook_sender import WebhookSender
+from lekto.core.ports.yaml_text import YamlText
 from lekto.core.services.auth import AuthService, SessionPolicy
 from lekto.core.services.automation import AutomationService
 from lekto.core.services.bulk import BulkService
@@ -155,6 +160,7 @@ from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode
 from lekto.core.services.oidc import OidcService
 from lekto.core.services.open_identifiers import OpenIdentifierService
 from lekto.core.services.pipeline import NodeExecutor, PipelineService
+from lekto.core.services.presets import PresetService, PresetServices
 from lekto.core.services.profiles import ProfileService
 from lekto.core.services.push import PushService
 from lekto.core.services.relating import RelateNode
@@ -481,6 +487,9 @@ class Container:
     logo_fetcher: LogoFetcher | None = None
     # With `LEKTO_UPDATE_CHECK_ENABLED`: the worker asks for Lekto's releases.
     release_feed: ReleaseFeed | None = None
+    # Presets: their YAML; with `LEKTO_PRESETS_ENABLED` the catalog of lektohq/lekto-presets.
+    yaml_text: YamlText = field(default_factory=PyYamlText)
+    preset_source: PresetSource | None = None
     closers: tuple[Closer, ...] = field(default=(), repr=False)
 
     async def aclose(self) -> None:
@@ -575,6 +584,9 @@ def build_container(settings: Settings) -> Container:
         release_feed=GitHubReleaseFeed(user_agent=USER_AGENT)
         if settings.update_check_enabled
         else None,
+        preset_source=GitHubPresetSource(user_agent=USER_AGENT)
+        if settings.presets_enabled
+        else None,
         closers=tuple(closers),
     )
 
@@ -618,6 +630,7 @@ def build_memory_container(
         language_model=None,
         embeddings=None,
         classifier=FakeClassifier(),
+        preset_source=FakePresetSource(),
     )
 
 
@@ -660,6 +673,7 @@ class Services:
     maintenance: MaintenanceService
     trash: TrashService
     updates: UpdateService
+    presets: PresetService
     configuration: ConfigurationService
     jobs: JobsService
     automation: AutomationService
@@ -975,14 +989,44 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         pipeline_version=__version__,
         zone=settings.zone,
     )
-    master_data = MasterDataService(
-        uow,
-        clock,
-        container.templates,
-        index_renames=index is not None,
-        store=store,
-        fetch_logos=container.logo_fetcher is not None,
-    )
+
+    def master_data_on(unit: UnitOfWorkFactory) -> MasterDataService:
+        return MasterDataService(
+            unit,
+            clock,
+            container.templates,
+            index_renames=index is not None,
+            store=store,
+            fetch_logos=container.logo_fetcher is not None,
+        )
+
+    def rules_on(unit: UnitOfWorkFactory) -> RuleService:
+        return RuleService(
+            unit,
+            clock,
+            container.templates,
+            container.patterns,
+            links=links,
+            store=store,
+            zone=settings.zone,
+            language=settings.locale_code.split("_")[0].lower(),
+        )
+
+    def webhooks_on(unit: UnitOfWorkFactory) -> WebhookService:
+        return WebhookService(
+            unit,
+            clock,
+            container.cipher,
+            webhook_policy,
+            container.templates,
+            retention=settings.cleanup_retention,
+            links=links,
+        )
+
+    def lenses_on(unit: UnitOfWorkFactory) -> LensService:
+        return LensService(unit, clock, zone=settings.zone)
+
+    master_data = master_data_on(uow)
     documents = DocumentService(
         uow,
         clock,
@@ -1049,26 +1093,22 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         master_data=master_data,
         open_identifiers=OpenIdentifierService(uow, store, master_data),
         logos=LogoService(uow, clock, store, container.images, container.logo_fetcher),
-        rules=RuleService(
+        rules=rules_on(uow),
+        webhooks=webhooks_on(uow),
+        lenses=lenses_on(uow),
+        presets=PresetService(
             uow,
             clock,
+            container.yaml_text,
+            PresetServices(
+                master_data=master_data_on,
+                rules=rules_on,
+                webhooks=webhooks_on,
+                lenses=lenses_on,
+            ),
             container.templates,
-            container.patterns,
-            links=links,
-            store=store,
-            zone=settings.zone,
-            language=settings.locale_code.split("_")[0].lower(),
+            source=container.preset_source,
         ),
-        webhooks=WebhookService(
-            uow,
-            clock,
-            container.cipher,
-            webhook_policy,
-            container.templates,
-            retention=settings.cleanup_retention,
-            links=links,
-        ),
-        lenses=LensService(uow, clock, zone=settings.zone),
         push=PushService(uow, clock, container.push_sender, inbox, links=links),
         mailboxes=MailboxService(uow, clock, container.cipher, container.mail_server),
         relations=RelationService(uow, clock),

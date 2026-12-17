@@ -1,0 +1,223 @@
+"""`/presets` and the exports: setup shared as YAML over the API.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
+
+import re
+
+from lekto.adapters.inbound.rest import PREFIX
+from lekto.adapters.outbound.memory.presets import FakePresetSource
+from lekto.core.domain.identity import TokenScope
+from lekto.core.domain.presets import PresetFile
+from lekto.core.domain.rights import Actor
+from tests.api import auth, bearer
+from tests.unit.adapters.rest.support import Api, post
+
+UUID_TEXT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+
+async def test_a_type_exported_imports_as_another_with_its_group_and_fields(api: Api) -> None:
+    admin = await api.admin()
+    money = await post(api, "/tags", {"name": "Money", "scope": "document_type"}, auth(admin))
+    invoice = await post(
+        api, "/document-types", {"name": "Invoice", "group_ids": [money["id"]]}, auth(admin)
+    )
+    await post(
+        api,
+        "/fields",
+        {"name": "Due", "data_type": "date", "document_type_ids": [invoice["id"]]},
+        auth(admin),
+    )
+    exported = await api.client.get(
+        f"{PREFIX}/document-types/{invoice['id']}/export", headers=auth(admin)
+    )
+    assert exported.status_code == 200, exported.text
+    text = exported.json()["yaml"]
+    assert not UUID_TEXT.search(text)
+    assert "Money" in text and "Due" in text
+
+    same = await api.client.post(
+        f"{PREFIX}/presets/preview", json={"yaml": text}, headers=auth(admin)
+    )
+    assert same.status_code == 200, same.text
+    assert {(thing["name"], thing["status"]) for thing in same.json()["things"]} == {
+        ("Money", "same"),
+        ("Invoice", "same"),
+        ("Due", "same"),
+    }
+
+    # Due here is of Invoice only: it differs, and stays so unless overwritten (joined).
+    bill = {"yaml": text.replace("Invoice", "Bill")}
+    preview = await api.client.post(f"{PREFIX}/presets/preview", json=bill, headers=auth(admin))
+    (due,) = [thing for thing in preview.json()["things"] if thing["name"] == "Due"]
+    assert (due["status"], due["differences"]) == ("different", ["document_types"])
+    overwrite = {"kind": "field", "name": "Due", "target": "existing", "overwrite": True}
+    imported = await api.client.post(
+        f"{PREFIX}/presets/import", json={**bill, "decisions": [overwrite]}, headers=auth(admin)
+    )
+    assert imported.status_code == 200, imported.text
+    actions = {(item["name"], item["action"]) for item in imported.json()["things"]}
+    assert actions == {("Money", "kept"), ("Bill", "created"), ("Due", "changed")}
+    types = (await api.client.get(f"{PREFIX}/document-types", headers=auth(admin))).json()
+    (made,) = [item for item in types if item["name"] == "Bill"]
+    assert made["group_ids"] == [money["id"]]
+    (field,) = (await api.client.get(f"{PREFIX}/fields", headers=auth(admin))).json()
+    assert set(field["document_type_ids"]) == {invoice["id"], made["id"]}
+
+
+async def test_a_rule_waits_for_its_contact_to_be_assigned(api: Api) -> None:
+    admin = await api.admin()
+    preset = """
+rules:
+  - name: Tax notice
+    conditions:
+      all:
+        - field: contact
+          op: is
+          value: Tax office
+    actions:
+      - type: add_tags
+        tags: [Taxes]
+tags:
+  - name: Taxes
+"""
+    preview = await api.client.post(
+        f"{PREFIX}/presets/preview", json={"yaml": preset}, headers=auth(admin)
+    )
+    assert preview.status_code == 200, preview.text
+    shown = preview.json()
+    (reference,) = shown["references"]
+    assert (reference["kind"], reference["placeholder"], reference["target"]) == (
+        "contact",
+        True,
+        None,
+    )
+    (rule,) = [thing for thing in shown["things"] if thing["kind"] == "rule"]
+    assert rule["refused"]["code"] == "preset_unassigned"
+
+    office = await post(api, "/contacts", {"name": "Finanzamt"}, auth(admin))
+    decisions = [
+        {"kind": "contact", "name": "Tax office", "target": "map", "id": office["id"]},
+        {"kind": "rule", "name": "Tax notice", "target": "create", "enabled": False},
+    ]
+    imported = await api.client.post(
+        f"{PREFIX}/presets/import",
+        json={"yaml": preset, "decisions": decisions},
+        headers=auth(admin),
+    )
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["refused"] == []
+    rules = (await api.client.get(f"{PREFIX}/rules", headers=auth(admin))).json()
+    (made,) = [item for item in rules if item["name"] == "Tax notice"]
+    assert made["enabled"] is False
+    assert made["conditions"]["all"][0]["value"] == office["id"]
+
+
+async def test_a_token_makes_only_what_its_rights_allow(api: Api) -> None:
+    admin = await api.admin()
+    _, reader = await api.services.auth.create_api_token(Actor(admin.id), "r", TokenScope.READ)
+    preset = {"yaml": "tags:\n  - name: Money\nlenses:\n  - name: Open\n"}
+    preview = await api.client.post(
+        f"{PREFIX}/presets/preview", json=preset, headers=bearer(reader)
+    )
+    assert preview.status_code == 200, preview.text
+    imported = await api.client.post(
+        f"{PREFIX}/presets/import", json=preset, headers=bearer(reader)
+    )
+    assert imported.status_code == 200, imported.text
+    assert imported.json()["things"] == []
+    assert {
+        (thing["name"], thing["refused"]["code"], thing["refused"]["params"]["right"])
+        for thing in imported.json()["refused"]
+    } == {
+        ("Money", "token_lacks_right", "master_data:write"),
+        ("Open", "token_lacks_right", "lenses:write"),
+    }
+    _, uploader = await api.services.auth.create_api_token(Actor(admin.id), "u", TokenScope.UPLOAD)
+    tag = await post(api, "/tags", {"name": "Taxes"}, auth(admin))
+    export = f"{PREFIX}/tags/{tag['id']}/export"
+    assert (await api.client.get(export, headers=bearer(reader))).status_code == 200
+    assert (await api.client.get(export, headers=bearer(uploader))).status_code == 403
+
+
+async def test_a_webhook_of_a_template_needs_its_url_and_gives_its_secret_once(api: Api) -> None:
+    user = await api.user()
+    preset = (
+        "webhooks:\n  - name: Notify\n    event_types: [document.received]\n    headers: [X-Key]\n"
+    )
+    without = await api.client.post(
+        f"{PREFIX}/presets/import", json={"yaml": preset}, headers=auth(user)
+    )
+    assert without.status_code == 200, without.text
+    (refused,) = without.json()["refused"]
+    assert refused["refused"]["code"] == "preset_webhook_url_missing"
+    decision = {
+        "kind": "webhook",
+        "name": "Notify",
+        "target": "create",
+        "url": "https://hooks.example.org/lekto",
+        "headers": {"X-Key": "placeholder-value"},
+    }
+    made = await api.client.post(
+        f"{PREFIX}/presets/import",
+        json={"yaml": preset, "decisions": [decision]},
+        headers=auth(user),
+    )
+    assert made.status_code == 200, made.text
+    (secret,) = made.json()["secrets"]
+    assert secret["name"] == "Notify" and secret["secret"]
+    (webhook,) = (await api.client.get(f"{PREFIX}/webhooks", headers=auth(user))).json()
+    exported = await api.client.get(f"{PREFIX}/webhooks/{webhook['id']}/export", headers=auth(user))
+    text = exported.json()["yaml"]
+    assert "hooks.example.org" not in text and "placeholder-value" not in text
+    assert secret["secret"] not in text and "X-Key" in text
+
+
+async def test_a_preset_is_pasted_or_read_from_the_catalog(api: Api) -> None:
+    admin = await api.admin()
+    source = api.container.preset_source
+    assert isinstance(source, FakePresetSource)
+    source.files_given = [
+        PresetFile(
+            "document-types/en/invoice.yaml",
+            "document_types:\n  - name: Invoice\n    description: A bill\n",
+        )
+    ]
+    catalog = await api.client.get(f"{PREFIX}/presets", headers=auth(admin))
+    assert catalog.status_code == 200, catalog.text
+    (entry,) = catalog.json()
+    assert (entry["path"], entry["language"], entry["kind"], entry["name"]) == (
+        "document-types/en/invoice.yaml",
+        "en",
+        "document_type",
+        "Invoice",
+    )
+    preview = await api.client.post(
+        f"{PREFIX}/presets/preview", json={"paths": [entry["path"]]}, headers=auth(admin)
+    )
+    assert preview.status_code == 200, preview.text
+    (thing,) = preview.json()["things"]
+    assert (thing["file"], thing["status"]) == ("document-types/en/invoice.yaml", "new")
+
+    for body in ({}, {"yaml": "tags: []", "paths": [entry["path"]]}):
+        both = await api.client.post(f"{PREFIX}/presets/preview", json=body, headers=auth(admin))
+        assert both.status_code == 422, both.text
+    unreadable = await api.client.post(
+        f"{PREFIX}/presets/preview", json={"yaml": "tags:\n  - [\n"}, headers=auth(admin)
+    )
+    assert unreadable.status_code == 422, unreadable.text
+    assert "preset_yaml_unreadable" in unreadable.text
+    missing = await api.client.post(
+        f"{PREFIX}/presets/preview", json={"paths": ["tags/en/none.yaml"]}, headers=auth(admin)
+    )
+    assert missing.status_code == 422, missing.text
+    assert "preset_not_found" in missing.text
+
+
+async def test_the_catalog_unreachable_is_503(api: Api) -> None:
+    user = await api.user()
+    source = api.container.preset_source
+    assert isinstance(source, FakePresetSource)
+    source.error = "connection refused"
+    answer = await api.client.get(f"{PREFIX}/presets", headers=auth(user))
+    assert answer.status_code == 503, answer.text
+    assert "preset_source_unreachable" in answer.text

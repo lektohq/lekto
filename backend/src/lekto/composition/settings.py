@@ -70,7 +70,7 @@ API_ONLY = frozenset({
     "api_max_request_size", "api_max_text", "api_max_upload_size", "api_port",
     "embedding_query_prefix", "mcp_enabled", "oidc_auto_create", "oidc_client_id",
     "oidc_client_secret", "oidc_display_name", "oidc_issuer", "oidc_scopes", "oidc_username_claim",
-    "search_embed_timeout", "search_min_meaning_score", "search_semantic_ratio",
+    "presets_enabled", "search_embed_timeout", "search_min_meaning_score", "search_semantic_ratio",
     "session_cookie_secure", "session_idle_timeout", "session_max_age", "ui_dir",
     "ui_shortcut_url", "webhook_max_per_user", "webhook_secret_grace",
 })  # fmt: skip
@@ -492,6 +492,11 @@ class Settings(BaseSettings):
     # Whether a newer Lekto is out: the worker asks GitHub every hour for the releases of
     # lektohq/lekto (it sees the address and `Lekto/<version>`, nothing else). Off, it never asks.
     update_check_enabled: bool = True
+
+    # Presets: the import dialog lists those of lektohq/lekto-presets, read from GitHub when it
+    # opens (the archive of `main`, held an hour; GitHub sees the address and `Lekto/<version>`).
+    # Off, Lekto never asks; pasted presets import either way.
+    presets_enabled: bool = True
 
     # Rules: the time limit of one regular expression, the characters of document text that
     # text conditions see, the documents one retroactive application may cover, and the time

@@ -386,6 +386,12 @@ logos. Set both variables or neither; without them Lekto sends no notification.
 | `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` | both | `false` | `true`, `false` | Fetch the logos of contacts from their own websites (the worker fetches, the API offers the button): HTTPS to public addresses only. Off, Lekto never asks the websites of contacts; uploads work either way |
 | `LEKTO_UPDATE_CHECK_ENABLED` | both | `true` | `true`, `false` | Look for a newer Lekto: the worker asks GitHub every hour for the releases of `lektohq/lekto` (GitHub sees the address and the user agent `Lekto/<version>`, nothing else); `GET /api/v1/version` and the page System tell what it found. A beta hears of newer betas and stable releases, a stable release of stable ones. Off, Lekto never asks; a development state never asks either |
 
+## Presets
+
+| Variable | Role | Default | Values | Meaning |
+| --- | --- | --- | --- | --- |
+| `LEKTO_PRESETS_ENABLED` | API | `true` | `true`, `false` | List the presets of `lektohq/lekto-presets` in the import dialog: the API reads the archive of its branch `main` from GitHub when the dialog opens and holds it an hour (GitHub sees the address and the user agent `Lekto/<version>`, nothing else). Off, Lekto never asks; a pasted preset imports either way |
+
 ## Rules and templates
 
 | Variable | Role | Default | Values | Meaning |

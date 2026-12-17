@@ -770,7 +770,7 @@ async def _place(
         return None
     if space is None:
         return (await uow.spaces.get_personal(user.id)).id
-    await _edited_space(uow, user, space)
+    await check_edited_space(uow, user, space)
     return space
 
 
@@ -789,9 +789,9 @@ async def _edits(uow: UnitOfWork, user: User, space: SpaceId) -> bool:
     return found is not None and can_file_into(user, found)
 
 
-async def _edited_space(uow: UnitOfWork, user: User, id: SpaceId) -> None:
-    """NotFoundError unless the user is a member of the space (or an admin),
-    PermissionDeniedError unless they edit it."""
+async def check_edited_space(uow: UnitOfWork, user: User, id: SpaceId) -> None:
+    """That the user may make and change the rules of the space `id`: NotFoundError unless they
+    are a member of the space (or an admin), PermissionDeniedError unless they edit it."""
     space = await uow.spaces.find(id)
     role = None if space is None else space_role(user, space)
     if space is None or role is None:

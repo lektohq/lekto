@@ -7,9 +7,9 @@ area by area. It never may more than its user.
 Create and revoke tokens in **Settings › API tokens**. A token is shown only once, when it is
 created. Every request sends it as `Authorization: Bearer lekto_…`.
 
-## Presets
+## Scopes
 
-| Preset | Rights |
+| Scope | Rights |
 | --- | --- |
 | **Read** (`read`) | reading in every area, and the numbers; for an admin also every admin right |
 | **Read and write** (`read_write`) | reading and changing in every area, uploading; for an admin also every admin right |
@@ -36,8 +36,13 @@ Each operation of the REST API names the right it needs as `x-right` in the Open
 (`/api/v1/openapi.json`): a right, `any` (every token, such as `GET /auth/me`) or `session`
 (signing in, the own profile, passwords, two-factor, tokens: never a token). A token without
 the right gets `403` with the reason `token_lacks_right` and the right it lacks; a token of a
-preset gets the reasons it always got (`read_only_token`, `upload_only_token`). The MCP server
+scope gets the reasons it always got (`read_only_token`, `upload_only_token`). The MCP server
 shows a token the tools its rights open.
+
+Importing a preset (`POST /presets/import`) is open to every token: each thing it
+would make or change needs the write right of its area (`master_data:write` for types, tags and
+fields, `rules:write`, `webhooks:write`, `lenses:write`). A thing the token lacks the right for
+is left out with `token_lacks_right`, the rest is imported.
 
 ## Admin rights
 
@@ -66,7 +71,7 @@ are refused.
 
 ## Over the API
 
-`POST /api/v1/auth/tokens` (with a session) takes a `name`, either a `scope` (a preset) or
+`POST /api/v1/auth/tokens` (with a session) takes a `name`, either a `scope` or
 `rights` (a list), and optionally `expires_at`. The answer holds the token once, with its
-`rights` and the preset they match (`scope`, `null` for rights chosen one by one).
+`rights` and the scope they match (`scope`, `null` for rights chosen one by one).
 `GET /api/v1/auth/me` with a token tells its `rights`.

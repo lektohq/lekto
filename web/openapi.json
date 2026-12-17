@@ -3,7 +3,7 @@
   "info": {
     "title": "Lekto DMS API",
     "description": "Lekto is a headless document management system; this API is the only way in.\n\nErrors are problem details (RFC 9457, `application/problem+json`).\n\nAuthentication: a session cookie from `POST /auth/login` (web UI; changing requests also send\nthe header `X-CSRF-Token`) or a personal API token as `Authorization: Bearer lekto_…`. Every\nendpoint needs one of them (401 without), except health, the sign-in endpoints (`POST\n/auth/login` and, below `/auth/oidc`, information, start and callback) and the answer to a task\n(`/external/tasks/{id}/result`, with the task's own token).\n\nAn API token carries rights: the read and write right of each area (`documents`,\n`master_data`, `rules`, `spaces`, `webhooks`, `lenses`, `push`, `system`), `documents:upload`,\n`documents:count` (the numbers alone), and for an admin's token the admin rights one by one\n(`admin:count_all`, `admin:documents_all`, `admin:mailboxes`, `admin:private_webhooks`,\n`admin:manage`), which count only while the user is an active admin. Each operation names the\nright it needs as `x-right` (`any`: every token; `session`: no token); without it a token gets\n403 (`token_lacks_right`). The presets `read`, `read_write` and `upload` give a token the rights\nit had as a scope (`POST /auth/tokens`).\n\nA session is needed, and a token gets 403, for the own account (profile, password, sessions,\nTOTP, API tokens, provider links) and, for admins, for creating a user with a password or the\nrole admin, resetting a user's sign-in and deleting a user. Documents and spaces the caller may\nnot see are \"not found\" (404), the same as ones that do not exist.\n\nThe same services are available to AI clients over MCP (Streamable HTTP, stateless) at\n`/api/v1/mcp`, with the same API tokens as bearer; it is not part of this OpenAPI document.\nTools are named `<area>_<verb>` (such as `documents_search` or `inbox_confirm`); each needs the\nright of its area, a tool for admins also an admin right. `tools/list` names the tools the\ncaller may use.\n",
-    "version": "0.21",
+    "version": "0.22",
     "x-lekto-version": "0.0.0.dev0"
   },
   "paths": {
@@ -6353,6 +6353,139 @@
         ]
       }
     },
+    "/api/v1/document-types/{id}/export": {
+      "get": {
+        "tags": [
+          "master data"
+        ],
+        "summary": "Export a document type as a preset",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it. With `fields` (the default) the fields of the type come along, naming only the types the preset holds.",
+        "operationId": "export_document_type_api_v1_document_types__id__export_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Fields"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetExportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "master_data:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/tags": {
       "get": {
         "tags": [
@@ -7183,6 +7316,129 @@
           }
         },
         "x-right": "master_data:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tags/{id}/export": {
+      "get": {
+        "tags": [
+          "master data"
+        ],
+        "summary": "Export a tag as a preset",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.",
+        "operationId": "export_tag_api_v1_tags__id__export_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetExportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "master_data:read",
         "security": [
           {
             "session": []
@@ -8344,6 +8600,129 @@
           }
         },
         "x-right": "master_data:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/fields/{id}/export": {
+      "get": {
+        "tags": [
+          "master data"
+        ],
+        "summary": "Export a field definition as a preset",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.",
+        "operationId": "export_field_api_v1_fields__id__export_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetExportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "master_data:read",
         "security": [
           {
             "session": []
@@ -12245,6 +12624,129 @@
           }
         },
         "x-right": "rules:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/rules/{id}/export": {
+      "get": {
+        "tags": [
+          "rules"
+        ],
+        "summary": "Export a rule as a preset",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.",
+        "operationId": "export_rule_api_v1_rules__id__export_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetExportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "rules:read",
         "security": [
           {
             "session": []
@@ -27144,6 +27646,129 @@
         ]
       }
     },
+    "/api/v1/webhooks/{id}/export": {
+      "get": {
+        "tags": [
+          "webhooks"
+        ],
+        "summary": "Export a webhook as a template as a preset",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.",
+        "operationId": "export_webhook_api_v1_webhooks__id__export_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetExportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "webhooks:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/external/tasks/{id}/result": {
       "post": {
         "tags": [
@@ -28145,6 +28770,129 @@
           }
         },
         "x-right": "lenses:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/lenses/{id}/export": {
+      "get": {
+        "tags": [
+          "lenses"
+        ],
+        "summary": "Export a lens as a preset",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.",
+        "operationId": "export_lens_api_v1_lenses__id__export_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetExportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "lenses:read",
         "security": [
           {
             "session": []
@@ -34071,6 +34819,396 @@
           }
         },
         "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/presets": {
+      "get": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "The catalog",
+        "description": "The presets of the public repository `lektohq/lekto-presets`, read from GitHub (the archive of `main`, held an hour). 503 while `LEKTO_PRESETS_ENABLED` is off (`preset_source_off`) or GitHub cannot be reached (`preset_source_unreachable`). A file that cannot be read is left out.",
+        "operationId": "catalog_api_v1_presets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PresetCatalogEntryOut"
+                  },
+                  "type": "array",
+                  "title": "Response Catalog Api V1 Presets Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": "database: unreachable"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "any",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/presets/preview": {
+      "post": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "Preview an import",
+        "description": "What importing the preset with `decisions` would do, storing nothing: each thing with its target (by default the one here of the same name, else a new one), how it compares with the one here (`same`, `different` and the settings that differ), the settings not taken and why it is not taken (`refused`); what the things name that the preset does not hold (`references`, assigned to the one here of the same name by default). A preset holds the sections `tags`, `document_types`, `fields`, `webhooks`, `rules` and `lenses`, each a list of things with the keys of this API and names instead of ids. Contacts, spaces, users, mailboxes and intake folders stand by name as placeholders: assigned to one here, never created; a field a template writes (`field.<key>`) is named too. Every thing may carry a `description`; of tags, rules, lenses and webhooks, which keep none, the catalog shows it and an import leaves it. An unknown section or setting and a value that does not fit are left out with why (`preset_*` codes), the rest is read. At most 1048576 bytes and 500 things (422). Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.",
+        "operationId": "preview_api_v1_presets_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetPreviewOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": "database: unreachable"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "any",
+        "x-reads": true,
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/presets/import": {
+      "post": {
+        "tags": [
+          "presets"
+        ],
+        "summary": "Import a preset",
+        "description": "Carries out the preview with the same `decisions` in one transaction, all or nothing: the things refused are left out, the others made or, asked to, overwritten as by hand (an overwritten period counts the dates anew). Nothing is overwritten without `overwrite`. Rules come switched on unless `enabled` is false. A webhook is made of its template with the `url` and header values given; its secret is in the answer, this once. Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.",
+        "operationId": "import_preset_api_v1_presets_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresetIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresetImportOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": "database: unreachable"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "any",
         "security": [
           {
             "session": []
@@ -45612,6 +46750,27 @@
         "title": "KeptForGood",
         "description": "Kept for good: the documents never expire, whatever other period holds for them."
       },
+      "Kind": {
+        "type": "string",
+        "enum": [
+          "tag",
+          "contact_group",
+          "document_type_group",
+          "topic",
+          "document_type",
+          "field",
+          "webhook",
+          "rule",
+          "lens",
+          "contact",
+          "space",
+          "user",
+          "mailbox",
+          "folder"
+        ],
+        "title": "Kind",
+        "description": "What a preset holds (a tag of each scope a kind of its own) and what its names refer to:\nthose and the placeholders."
+      },
       "KindDurationsOut": {
         "properties": {
           "kind": {
@@ -51335,6 +52494,607 @@
           }
         ]
       },
+      "PresetCatalogEntryOut": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "examples": [
+              "document-types/de/rechnung.yaml"
+            ]
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "From the path: `de`, `en`."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description",
+            "description": "The `description` of the thing it is about."
+          },
+          "things": {
+            "items": {
+              "$ref": "#/components/schemas/PresetNeedOut"
+            },
+            "type": "array",
+            "title": "Things",
+            "description": "What it holds, the thing it is about first."
+          },
+          "placeholders": {
+            "items": {
+              "$ref": "#/components/schemas/PresetNeedOut"
+            },
+            "type": "array",
+            "title": "Placeholders",
+            "description": "What an import assigns."
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists",
+            "description": "Whether a thing of its kind and name is here."
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "language",
+          "kind",
+          "name",
+          "description",
+          "things",
+          "placeholders",
+          "exists"
+        ],
+        "title": "PresetCatalogEntryOut",
+        "description": "A preset of `lektohq/lekto-presets`."
+      },
+      "PresetDecisionIn": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target",
+            "description": "`existing`: the one here of the same name; `create`: a new one (never a placeholder); `map`: the one here of the same kind with `id`; `skip`: none, and what needs it is not taken."
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "With `map`."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "title": "Overwrite",
+            "description": "With `existing`: the one here gets the preset's settings that differ (sets of names joined); without it, it stays as it is.",
+            "default": false
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settings",
+            "description": "With `create` or an overwrite: the settings instead of the preset's, as a preset writes them (names, not ids)."
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "description": "A rule: switched on, or saved off.",
+            "default": true
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url",
+            "description": "A webhook made of its template: its URL."
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 4096,
+              "minLength": 1
+            },
+            "propertyNames": {
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "object",
+            "maxProperties": 20,
+            "title": "Headers",
+            "description": "A webhook made of its template: the values of its headers, by name."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "target"
+        ],
+        "title": "PresetDecisionIn",
+        "description": "The target of a thing of the preset or of one it names, by kind and name."
+      },
+      "PresetExportOut": {
+        "properties": {
+          "yaml": {
+            "type": "string",
+            "title": "Yaml",
+            "description": "The preset: never an id, a URL or a secret."
+          }
+        },
+        "type": "object",
+        "required": [
+          "yaml"
+        ],
+        "title": "PresetExportOut"
+      },
+      "PresetImportOut": {
+        "properties": {
+          "things": {
+            "items": {
+              "$ref": "#/components/schemas/PresetImportedOut"
+            },
+            "type": "array",
+            "title": "Things"
+          },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/PresetThingOut"
+            },
+            "type": "array",
+            "title": "Refused",
+            "description": "The things not taken, each with why."
+          },
+          "secrets": {
+            "items": {
+              "$ref": "#/components/schemas/PresetWebhookSecretOut"
+            },
+            "type": "array",
+            "title": "Secrets",
+            "description": "Of each signed webhook it made."
+          }
+        },
+        "type": "object",
+        "required": [
+          "things",
+          "refused",
+          "secrets"
+        ],
+        "title": "PresetImportOut"
+      },
+      "PresetImportedOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action",
+            "description": "`created`, `changed`, `kept` or `mapped`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "id",
+          "action"
+        ],
+        "title": "PresetImportedOut"
+      },
+      "PresetIn": {
+        "properties": {
+          "yaml": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1048576
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yaml",
+            "description": "At most 1048576 bytes and 500 things."
+          },
+          "paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Paths",
+            "description": "Paths of the catalog (`GET /presets`), read together."
+          },
+          "decisions": {
+            "items": {
+              "$ref": "#/components/schemas/PresetDecisionIn"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Decisions",
+            "description": "Targets other than the preview's; the others as the preview has them."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "PresetIn",
+        "description": "A preset: pasted (`yaml`) or files of the catalog (`paths`); one of the two.",
+        "examples": [
+          {
+            "decisions": [
+              {
+                "kind": "document_type",
+                "name": "Invoice",
+                "target": "create"
+              }
+            ],
+            "yaml": "document_types:\n  - name: Invoice\n    icon: receipt\n"
+          },
+          {
+            "decisions": [
+              {
+                "id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
+                "kind": "contact",
+                "name": "Tax office",
+                "target": "map"
+              }
+            ],
+            "paths": [
+              "rules/en/tax-notice.yaml"
+            ]
+          }
+        ]
+      },
+      "PresetNeedOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name"
+        ],
+        "title": "PresetNeedOut"
+      },
+      "PresetNoteOut": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/ReasonOut"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "file"
+        ],
+        "title": "PresetNoteOut",
+        "description": "What a preset holds that is not taken (an unknown section, an entry without a name, a\nthing twice), and the catalog file it is in."
+      },
+      "PresetPreviewOut": {
+        "properties": {
+          "things": {
+            "items": {
+              "$ref": "#/components/schemas/PresetThingOut"
+            },
+            "type": "array",
+            "title": "Things"
+          },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/PresetReferenceOut"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/PresetNoteOut"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "things",
+          "references",
+          "notes"
+        ],
+        "title": "PresetPreviewOut"
+      },
+      "PresetReferenceOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "placeholder": {
+            "type": "boolean",
+            "title": "Placeholder",
+            "description": "A contact, space, user, mailbox or intake folder: only ever assigned."
+          },
+          "existing_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Id",
+            "description": "The one here of its name."
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Target"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: not assigned; what needs it is not taken."
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id",
+            "description": "The one here it stands for."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "placeholder",
+          "existing_id",
+          "target",
+          "id"
+        ],
+        "title": "PresetReferenceOut",
+        "description": "What things name that the preset does not hold."
+      },
+      "PresetSkippedOut": {
+        "properties": {
+          "setting": {
+            "type": "string",
+            "title": "Setting"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/ReasonOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "setting",
+          "reason"
+        ],
+        "title": "PresetSkippedOut",
+        "description": "A setting not taken, and why."
+      },
+      "PresetThingOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "line": {
+            "type": "integer",
+            "title": "Line",
+            "description": "Where it starts in its file (0: not in the preset)."
+          },
+          "file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File",
+            "description": "The catalog file it is in; null when pasted."
+          },
+          "target": {
+            "$ref": "#/components/schemas/Target"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status",
+            "description": "`new`: none here of its name; `same` or `different` from the one here."
+          },
+          "existing_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Id",
+            "description": "The one here of its name."
+          },
+          "differences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Differences",
+            "description": "The settings that differ from the one here's."
+          },
+          "settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Settings",
+            "description": "Its settings as taken, as an export writes them: for the editor."
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/PresetSkippedOut"
+            },
+            "type": "array",
+            "title": "Skipped",
+            "description": "Settings not taken, each with why."
+          },
+          "needs": {
+            "items": {
+              "$ref": "#/components/schemas/PresetNeedOut"
+            },
+            "type": "array",
+            "title": "Needs",
+            "description": "What it names."
+          },
+          "refused": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReasonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it is not taken: unreadable, not allowed, or it needs what is not assigned (`preset_unassigned`); null: it is."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "title": "Overwrite"
+          },
+          "in_preset": {
+            "type": "boolean",
+            "title": "In Preset",
+            "description": "In the preset, or made by a decision `create`."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "name",
+          "line",
+          "file",
+          "target",
+          "status",
+          "existing_id",
+          "differences",
+          "settings",
+          "skipped",
+          "needs",
+          "refused",
+          "overwrite",
+          "in_preset"
+        ],
+        "title": "PresetThingOut",
+        "description": "A thing of the preset as an import would take it."
+      },
+      "PresetWebhookSecretOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "secret": {
+            "type": "string",
+            "title": "Secret",
+            "description": "Shown this once, as when a webhook is created."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "secret"
+        ],
+        "title": "PresetWebhookSecretOut"
+      },
       "Processing": {
         "properties": {
           "status": {
@@ -52325,6 +54085,20 @@
           "bulk_too_many",
           "bulk_search_too_wide",
           "bulk_ids_and_filter",
+          "preset_yaml_unreadable",
+          "preset_too_large",
+          "preset_too_many",
+          "preset_section_unknown",
+          "preset_name_missing",
+          "preset_duplicate",
+          "preset_setting_unknown",
+          "preset_setting_unreadable",
+          "preset_unreadable",
+          "preset_unassigned",
+          "preset_webhook_url_missing",
+          "preset_source_off",
+          "preset_source_unreachable",
+          "preset_not_found",
           "not_iban",
           "not_customer_number",
           "not_of_kind",
@@ -56316,6 +58090,16 @@
         ],
         "title": "SpanOut"
       },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "new",
+          "same",
+          "different"
+        ],
+        "title": "Status",
+        "description": "A thing of a preset next to the one of the same name here."
+      },
       "StepTimesOut": {
         "properties": {
           "count": {
@@ -57118,6 +58902,17 @@
         ],
         "title": "TallyOut",
         "description": "How a measure fared against the decisions at the contacts."
+      },
+      "Target": {
+        "type": "string",
+        "enum": [
+          "existing",
+          "create",
+          "map",
+          "skip"
+        ],
+        "title": "Target",
+        "description": "What a thing of a preset, or one it needs, becomes."
       },
       "TemplatePreviewIn": {
         "properties": {
@@ -60327,6 +62122,59 @@
       "max": "number"
     },
     "bulk_ids_and_filter": {},
+    "preset_yaml_unreadable": {
+      "line": "number",
+      "detail": "text"
+    },
+    "preset_too_large": {
+      "max": "number"
+    },
+    "preset_too_many": {
+      "max": "number"
+    },
+    "preset_section_unknown": {
+      "line": "number",
+      "section": "text"
+    },
+    "preset_name_missing": {
+      "line": "number",
+      "section": "text"
+    },
+    "preset_duplicate": {
+      "line": "number",
+      "kind": "thing",
+      "name": "text"
+    },
+    "preset_setting_unknown": {
+      "line": "number",
+      "setting": "text",
+      "kind": "thing"
+    },
+    "preset_setting_unreadable": {
+      "line": "number",
+      "setting": "text",
+      "detail": "text"
+    },
+    "preset_unreadable": {
+      "line": "number",
+      "kind": "thing",
+      "name": "text",
+      "detail": "text"
+    },
+    "preset_unassigned": {
+      "kind": "thing",
+      "name": "text"
+    },
+    "preset_webhook_url_missing": {
+      "name": "text"
+    },
+    "preset_source_off": {},
+    "preset_source_unreachable": {
+      "detail": "text"
+    },
+    "preset_not_found": {
+      "path": "text"
+    },
     "not_iban": {
       "value": "text"
     },
