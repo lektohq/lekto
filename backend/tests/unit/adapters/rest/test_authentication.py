@@ -563,6 +563,7 @@ READING_POSTS = {
     "/identifiers/open/search",
     "/identifiers/refs",
     "/rules/{id}/apply/preview",
+    "/presets/preview",
     "/templates/preview",
     "/mail-rules/dry-run",
     "/intake-folders/check",

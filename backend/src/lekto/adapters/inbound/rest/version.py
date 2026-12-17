@@ -18,5 +18,5 @@ keeps the released one there first, and a test names each break against it
 (`tests/unit/test_api_history.py`).
 """
 
-API_VERSION = "0.21"
-FINGERPRINT = "d041d0edd37b04f3b8c5e7013ad8204281ed169f76015ef3f99c3ace36f43ef0"
+API_VERSION = "0.22"
+FINGERPRINT = "0c37eaac01d934a8d76d5a0bfc4201d85122cd7c2a9ce7958d9562c6bacb03a7"

@@ -43,6 +43,7 @@ from lekto.core.domain.errors import (
     OpenFieldsError,
     PatternTimeoutError,
     PermissionDeniedError,
+    PresetsUnavailableError,
     SearchError,
     SecondFactorRequiredError,
     SpaceWriteDeniedError,
@@ -163,6 +164,7 @@ STATUSES: list[tuple[type[Exception], int]] = [
     (SearchError, 503),
     (ClassifierUnavailableError, 503),
     (LogoFetchDisabledError, 503),
+    (PresetsUnavailableError, 503),
 ]
 
 NOT_FROM_REQUESTS: frozenset[type[DomainError]] = frozenset(

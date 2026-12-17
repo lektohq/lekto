@@ -39,6 +39,11 @@ the right gets `403` with the reason `token_lacks_right` and the right it lacks;
 preset gets the reasons it always got (`read_only_token`, `upload_only_token`). The MCP server
 shows a token the tools its rights open.
 
+Importing a preset of things (`POST /presets/import`) is open to every token: each thing it
+would make or change needs the write right of its area (`master_data:write` for types, tags and
+fields, `rules:write`, `webhooks:write`, `lenses:write`). A thing the token lacks the right for
+is left out with `token_lacks_right`, the rest is imported.
+
 ## Admin rights
 
 What an admin may beyond a user is split into rights of its own, for an admin's token only. They

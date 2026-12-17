@@ -6,12 +6,15 @@ from fastapi import APIRouter
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
 from lekto.adapters.inbound.rest.context import Context
+from lekto.adapters.inbound.rest.presets import EXPORT, export
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.lenses import LensCreate, LensOrder, LensOut, LensPatch
+from lekto.adapters.inbound.rest.schemas.presets import PresetExportOut
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import FieldId, LensId
 from lekto.core.domain.lenses import LensChanges
+from lekto.core.domain.presets import Kind
 from lekto.core.domain.rights import TokenRight
 from lekto.core.services.lenses import MAX_LENSES
 
@@ -133,3 +136,14 @@ async def update_lens(id: UUID, body: LensPatch, user: CurrentUser, context: Con
 )
 async def delete_lens(id: UUID, user: CurrentUser, context: Context) -> None:
     await context.lenses.delete(user, LensId(id))
+
+
+@router.get(
+    "/{id}/export",
+    summary="Export a lens as a preset",
+    description=EXPORT,
+    response_model=PresetExportOut,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def export_lens(id: UUID, user: CurrentUser, context: Context) -> PresetExportOut:
+    return await export(context, user, Kind.LENS, id)

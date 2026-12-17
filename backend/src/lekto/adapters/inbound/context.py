@@ -38,6 +38,7 @@ from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.oidc import OidcService
 from lekto.core.services.open_identifiers import OpenIdentifierService
 from lekto.core.services.pipeline import PipelineService
+from lekto.core.services.presets import PresetService
 from lekto.core.services.profiles import ProfileService
 from lekto.core.services.push import PushService
 from lekto.core.services.relations import RelationService
@@ -104,6 +105,7 @@ class ApiContext:
     stream: StreamService
     jobs: JobsService
     updates: UpdateService
+    presets: PresetService
     configuration: ConfigurationService
     automation: AutomationService
     template_fields: TemplateFieldsService

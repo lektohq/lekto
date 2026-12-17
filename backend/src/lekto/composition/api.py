@@ -112,6 +112,7 @@ def api_context(container: Container, settings: Settings, services: Services) ->
         stream=services.stream,
         jobs=services.jobs,
         updates=services.updates,
+        presets=services.presets,
         configuration=services.configuration,
         automation=services.automation,
         template_fields=services.template_fields,

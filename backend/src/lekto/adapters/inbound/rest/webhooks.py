@@ -7,7 +7,9 @@ from fastapi import APIRouter, Query
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, Via, area
 from lekto.adapters.inbound.rest.context import Context
+from lekto.adapters.inbound.rest.presets import EXPORT, export
 from lekto.adapters.inbound.rest.problems import problem_responses
+from lekto.adapters.inbound.rest.schemas.presets import PresetExportOut
 from lekto.adapters.inbound.rest.schemas.webhooks import (
     DeliveryOut,
     DeliveryPageOut,
@@ -19,6 +21,7 @@ from lekto.adapters.inbound.rest.schemas.webhooks import (
 )
 from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.ids import UserId, WebhookId
+from lekto.core.domain.presets import Kind
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.webhooks import DeliveryOutcome
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
@@ -243,3 +246,14 @@ async def delivery_summary(
 )
 async def test_webhook(id: UUID, user: CurrentUser, context: Context) -> DeliveryOut:
     return DeliveryOut.of(await context.webhook_delivery.send_test(user, WebhookId(id)))
+
+
+@router.get(
+    "/{id}/export",
+    summary="Export a webhook as a template as a preset",
+    description=EXPORT,
+    response_model=PresetExportOut,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def export_webhook(id: UUID, user: CurrentUser, context: Context) -> PresetExportOut:
+    return await export(context, user, Kind.WEBHOOK, id)
