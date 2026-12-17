@@ -206,7 +206,13 @@ class FakeLekto:
         if path == "/documents" and method == "POST":
             return self._upload(request)
         if path == "/documents" and method == "GET":
-            items = [self._listed(d) for d in self.documents.values()]
+            # Like the API: the hidden documents only when asked (`hidden`: `true` or `any`).
+            wanted = request.url.params.get("hidden", "false")
+            items = [
+                self._listed(d)
+                for d in self.documents.values()
+                if wanted == "any" or (d.get("hidden") is not None) == (wanted == "true")
+            ]
             return _valid(200, DocumentPage, {"items": items, "next_cursor": None})
         if found := re.fullmatch(r"/documents/([^/]+)(/[a-z-]+)?", path):
             document = self.documents.get(found[1])

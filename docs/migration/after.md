@@ -16,7 +16,9 @@ migration's; what a person or a rule changed since stays, and the report says so
 the migration never set stay as they are. The change confirms nothing and counts as no decision of
 a person; Lekto's rules run. `check` shows what aligning would change, without changing it.
 
-A document deleted in Lekto is reported; `run --reupload` uploads it again.
+A document deleted in Lekto is reported; `run --reupload` uploads it again. A document
+[hidden](../use/documents.md#resubmission-and-retention) in Lekto is not deleted: `check` and
+`run` treat it like any other.
 
 ## Duplicates
 
