@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
 	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import Workflow from '@lucide/svelte/icons/workflow';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -83,7 +83,8 @@
 		ontagcreated = () => {},
 		onsubmit,
 		ondelete,
-		deleteDescription = ''
+		deleteDescription = '',
+		headAction
 	}: {
 		open?: boolean;
 		title: string;
@@ -116,6 +117,8 @@
 		ondelete?: () => Promise<void>;
 		/** When deleting is possible. */
 		deleteDescription?: string;
+		/** In the editor's head: "Exportieren" of a type or tag that exists. */
+		headAction?: Snippet;
 	} = $props();
 
 	// Ids of this dialog's fields, its own.
@@ -350,6 +353,7 @@
 	{tabs}
 	bind:tab
 	class={tabs ? TALL : undefined}
+	{headAction}
 >
 	{#if part === 'general'}
 		{#if extra === 'tag' && chooseScope}

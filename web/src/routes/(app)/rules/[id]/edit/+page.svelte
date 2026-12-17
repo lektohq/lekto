@@ -20,6 +20,7 @@
 	import { changeSwitchedOff } from '#lib/rules/save.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
+	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
@@ -123,7 +124,13 @@
 			href: rule ? `${BASE}/rules/${id}` : `${BASE}/rules`,
 			label: rule?.name ?? m.nav_rules()
 		}}
-	/>
+	>
+		{#snippet actions()}
+			{#if rule}
+				<PresetExportButton thing={{ kind: 'rule', id: rule.id, name: rule.name }} />
+			{/if}
+		{/snippet}
+	</PageHeader>
 
 	{#if problem}
 		<LoadProblem {problem} onretry={loader.onretry}>

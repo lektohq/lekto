@@ -9,6 +9,7 @@
 	import { describeLoad, type LoadFailure } from '#lib/errors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
+	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 
@@ -50,7 +51,13 @@
 			href: failure?.final ? `${BASE}/webhooks` : `${BASE}/webhooks/${id}`,
 			label: webhook?.name ?? m.nav_webhooks()
 		}}
-	/>
+	>
+		{#snippet actions()}
+			{#if webhook}
+				<PresetExportButton thing={{ kind: 'webhook', id: webhook.id, name: webhook.name }} />
+			{/if}
+		{/snippet}
+	</PageHeader>
 
 	{#if failure}
 		<LoadProblem problem={failure.text} onretry={failure.final ? undefined : () => attempt++} />

@@ -17,6 +17,7 @@
 	import AssignmentList from '#lib/components/AssignmentList.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EditorShell from '#lib/components/EditorShell.svelte';
+	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
 	import ComputedValuesTab from '#lib/components/ComputedValuesTab.svelte';
 	import FieldValuesTab from '#lib/components/FieldValuesTab.svelte';
 	import HintLabel from '#lib/components/HintLabel.svelte';
@@ -319,6 +320,7 @@
 	{tabs}
 	bind:tab
 	fixed
+	headAction={initial ? exportAction : undefined}
 >
 	{#if tab === 'general'}
 		<Field.Field>
@@ -510,6 +512,12 @@
 		<FieldValuesTab field={initial} {values} />
 	{/if}
 </EditorShell>
+
+{#snippet exportAction()}
+	{#if initial}
+		<PresetExportButton size="sm" thing={{ kind: 'field', id: initial.id, name: initial.name }} />
+	{/if}
+{/snippet}
 
 <ConfirmDialog
 	bind:open={asking}

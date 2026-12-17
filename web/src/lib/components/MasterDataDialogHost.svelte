@@ -8,6 +8,7 @@
 	import FieldDialog from '#lib/components/FieldDialog.svelte';
 	import MasterDataCreate from '#lib/components/MasterDataCreate.svelte';
 	import MasterDataDialog from '#lib/components/MasterDataDialog.svelte';
+	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
 	import { describeError } from '#lib/errors.ts';
 	import { logoFetching } from '#lib/logos.ts';
 	import { type MasterDataRequest, masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -224,6 +225,7 @@
 		onsubmit={submit}
 		ondelete={remove}
 		deleteDescription={DELETE_HINT[simple]()}
+		headAction={item && simple !== 'contacts' ? exportAction : undefined}
 	/>
 {:else if anyTag}
 	<MasterDataDialog
@@ -243,6 +245,20 @@
 		onsaved={() => masterDataDialogs.saved()}
 	/>
 {/if}
+
+<!-- A type or a tag that exists exports as a preset; a contact never (only a placeholder). -->
+{#snippet exportAction()}
+	{#if item}
+		<PresetExportButton
+			size="sm"
+			thing={{
+				kind: simple === 'document-types' ? 'document_type' : 'tag',
+				id: item.id,
+				name: item.name
+			}}
+		/>
+	{/if}
+{/snippet}
 
 {#each masterDataDialogs.nested as nested (nested)}
 	<MasterDataCreate request={nested} />
