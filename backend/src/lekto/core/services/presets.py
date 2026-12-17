@@ -71,7 +71,7 @@ from lekto.core.services._access import admin_only, load_actor
 from lekto.core.services._shared_unit import shared
 from lekto.core.services.lenses import LensService
 from lekto.core.services.master_data import TAG_TREE_LOCK, MasterDataService
-from lekto.core.services.rules.management import RuleService, visible_rule
+from lekto.core.services.rules.management import RuleService, check_edited_space, visible_rule
 from lekto.core.services.webhooks.management import WebhookService, manageable_webhook
 
 CATALOG_FOR = timedelta(hours=1)
@@ -723,7 +723,7 @@ class _Planner:
         rule_places = await self._rule_places(planned, ids)
         for item in planned:
             await self._compare(item, ids, rule_places)
-        self._refuse(planned, ids)
+        await self._refuse(planned, ids, rule_places)
 
         result = PresetPlan(
             things=tuple(_result(item) for item in planned),
@@ -872,13 +872,18 @@ class _Planner:
         item.differences = tuple(differences)
         item.status = Status.DIFFERENT if differences else Status.SAME
 
-    def _refuse(self, planned: list[_Planned], ids: dict[Key, UUID]) -> None:
+    async def _refuse(
+        self,
+        planned: list[_Planned],
+        ids: dict[Key, UUID],
+        rule_places: dict[Key, tuple[RuleScope, SpaceId | None]],
+    ) -> None:
         """Why each thing that cannot be taken cannot: not allowed, a webhook without its URL,
         or it needs what is not assigned or not taken; until nothing changes."""
         for item in planned:
             if item.refused is not None or not _acts(item):
                 continue
-            item.refused = self._not_allowed(item)
+            item.refused = await self._not_allowed(item, rule_places.get(item.thing.key))
             if (
                 item.refused is None
                 and item.thing.kind is Kind.WEBHOOK
@@ -906,7 +911,11 @@ class _Planner:
                         changed = True
                         break
 
-    def _not_allowed(self, item: _Planned) -> Reason | None:
+    async def _not_allowed(
+        self, item: _Planned, place: tuple[RuleScope, SpaceId | None] | None
+    ) -> Reason | None:
+        """Why the caller may not make or change the thing, as by hand; None: they may. A rule
+        of a space needs an editor of the space (`place`: where it goes)."""
         right = _WRITES[item.thing.kind]
         if not self._user.may(right):
             return because(ReasonCode.TOKEN_LACKS_RIGHT, right=right.value)
@@ -922,7 +931,9 @@ class _Planner:
                         if item.target is Target.CREATE
                         else Action.CHANGE_GLOBAL_RULES,
                     )
-        except PermissionDeniedError as error:
+                elif place is not None and place[1] is not None:
+                    await check_edited_space(self._uow, self._user, place[1])
+        except (PermissionDeniedError, NotFoundError) as error:
             return error.reason
         return None
 

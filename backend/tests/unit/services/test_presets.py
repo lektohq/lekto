@@ -21,6 +21,7 @@ from lekto.core.domain.retention_periods import RetentionPeriod
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.rules_json import definition_from_json
+from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services.lenses import LensService
@@ -263,6 +264,43 @@ async def test_a_rule_naming_a_contact_not_assigned_is_not_taken(world: World) -
     assert not made.enabled
     condition = made.definition.all_conditions()[0]
     assert condition.value == str(office.id)
+
+
+SPACE_RULE = """
+rules:
+  - name: Office mail
+    scope: space
+    space: Office
+    conditions:
+      all:
+        - field: text
+          op: matches
+          value: Rechnung
+    actions:
+      - type: add_tags
+        tags: [Taxes]
+"""
+
+
+async def test_a_rule_of_a_space_the_caller_only_reads_is_not_taken(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    user = Actor((await world.user()).id)
+    await world.master_data.create_tag(admin, "Taxes")
+    members = {admin.id: SpaceRole.EDIT, user.id: SpaceRole.READ}
+    office = await world.spaces.create(admin, "Office", members=members)
+    to_office = Decision(Kind.SPACE, "Office", Target.MAP, id=office.id)
+    result = await presets(world).import_(user, Source(yaml=SPACE_RULE), [to_office])
+    (refused,) = result.refused
+    assert refused.refused is not None
+    assert refused.refused.code is ReasonCode.EDITORS_ONLY
+    assert result.things == ()
+
+    own = await world.spaces.create(user, "Own")
+    to_own = Decision(Kind.SPACE, "Office", Target.MAP, id=own.id)
+    result = await presets(world).import_(user, Source(yaml=SPACE_RULE), [to_own])
+    assert [(thing.name, thing.action) for thing in result.things] == [("Office mail", "created")]
+    (made,) = await _rules(world).list_rules(user)
+    assert made.space_id == own.id
 
 
 def _rules(world: World) -> RuleService:
