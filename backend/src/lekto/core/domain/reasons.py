@@ -395,6 +395,19 @@ class ReasonCode(StrEnum):
     BULK_IDS_AND_FILTER = "bulk_ids_and_filter"
     # presets: setup shared as YAML
     PRESET_YAML_UNREADABLE = "preset_yaml_unreadable"
+    PRESET_TOO_LARGE = "preset_too_large"
+    PRESET_TOO_MANY = "preset_too_many"
+    PRESET_SECTION_UNKNOWN = "preset_section_unknown"
+    PRESET_NAME_MISSING = "preset_name_missing"
+    PRESET_DUPLICATE = "preset_duplicate"
+    PRESET_SETTING_UNKNOWN = "preset_setting_unknown"
+    PRESET_SETTING_UNREADABLE = "preset_setting_unreadable"
+    PRESET_UNREADABLE = "preset_unreadable"
+    PRESET_UNASSIGNED = "preset_unassigned"
+    PRESET_WEBHOOK_URL_MISSING = "preset_webhook_url_missing"
+    PRESET_SOURCE_OFF = "preset_source_off"
+    PRESET_SOURCE_UNREACHABLE = "preset_source_unreachable"
+    PRESET_NOT_FOUND = "preset_not_found"
     # value checks a person meets in the UI
     NOT_IBAN = "not_iban"
     NOT_CUSTOMER_NUMBER = "not_customer_number"
@@ -1107,6 +1120,33 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.BULK_IDS_AND_FILTER: "name the documents or give a filter, not both",
     ReasonCode.PRESET_YAML_UNREADABLE: "line {line:number}: {detail}",
+    ReasonCode.PRESET_TOO_LARGE: "a preset has at most {max:number} bytes",
+    ReasonCode.PRESET_TOO_MANY: "a preset holds at most {max:number} things",
+    ReasonCode.PRESET_SECTION_UNKNOWN: (
+        "line {line:number}: '{section}' is no section of a preset; not taken"
+    ),
+    ReasonCode.PRESET_NAME_MISSING: (
+        "line {line:number}: an entry of '{section}' without a name; not taken"
+    ),
+    ReasonCode.PRESET_DUPLICATE: (
+        "line {line:number}: the {kind:thing} '{name}' stands twice; only the first is taken"
+    ),
+    ReasonCode.PRESET_SETTING_UNKNOWN: (
+        "line {line:number}: '{setting}' is no setting of a {kind:thing}; not taken"
+    ),
+    ReasonCode.PRESET_SETTING_UNREADABLE: "line {line:number}: '{setting}': {detail}; not taken",
+    ReasonCode.PRESET_UNREADABLE: (
+        "line {line:number}: the {kind:thing} '{name}' cannot be taken: {detail}"
+    ),
+    ReasonCode.PRESET_UNASSIGNED: (
+        "it needs the {kind:thing} '{name}', which is neither in the preset nor assigned"
+    ),
+    ReasonCode.PRESET_WEBHOOK_URL_MISSING: (
+        "the webhook '{name}' is created from the preset and needs a URL"
+    ),
+    ReasonCode.PRESET_SOURCE_OFF: "reading lekto-presets is switched off",
+    ReasonCode.PRESET_SOURCE_UNREACHABLE: "lekto-presets could not be read: {detail}",
+    ReasonCode.PRESET_NOT_FOUND: "lekto-presets has no preset '{path}'",
     ReasonCode.NOT_IBAN: "'{value}' is not a valid IBAN",
     ReasonCode.FACT_KIND_UNKNOWN: "'{kind}' is no kind of fact Lekto knows",
     ReasonCode.FACT_NOT_IN_TEXT: "'{value}' does not appear in the text",
