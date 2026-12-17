@@ -486,6 +486,35 @@ async def test_a_document_deleted_in_lekto_is_reported_or_uploaded_again(setup: 
     assert len(setup.lekto.documents) == 8
 
 
+async def test_a_document_hidden_in_lekto_is_no_deleted_one(setup: Setup) -> None:
+    """Lekto lists a hidden document only when asked; `check` asks, `run` aligns it."""
+    assert await setup.migrate() == 0
+    assert await setup.run("check") == 0
+    shown = setup.report("check")["document_results"]
+    hidden = by_title(setup, "Document 12")
+    hidden["hidden"] = {
+        "since": fake_lekto.NOW,
+        "by": fake_lekto.ADMIN["id"],
+        "rule_id": None,
+        "rule_version": None,
+    }
+    assert await setup.run("check") == 0
+    assert setup.report("check")["document_results"] == shown
+    assert await setup.run("run") == 0
+    assert setup.report("run")["totals"]["deleted"] == 0
+    assert hidden["id"] in setup.lekto.documents
+
+
+async def test_a_lekto_that_hides_no_documents_is_not_asked_for_hidden_ones(setup: Setup) -> None:
+    """pylekto refuses `hidden` to a Lekto before 0.23.0 (API 0.21), which hides none."""
+    assert await setup.migrate() == 0
+    assert await setup.run("check") == 0
+    shown = setup.report("check")["document_results"]
+    setup.lekto.api_version, setup.lekto.lekto_version = "0.20", "0.22.0"
+    assert await setup.run("check") == 0
+    assert setup.report("check")["document_results"] == shown
+
+
 async def test_texts_lekto_read_worse_are_listed(setup: Setup) -> None:
     for document in setup.archive.documents:
         document["content"] = "word " * 100

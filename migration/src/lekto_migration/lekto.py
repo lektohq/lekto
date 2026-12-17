@@ -46,6 +46,7 @@ from pylekto.models import (
     UserCreate,
     UserPatch,
 )
+from pylekto.types import ListedFilter
 
 RETRY_STATUS = {500, 502, 503, 504}
 DELAYS = (1.0, 3.0, 10.0)
@@ -53,6 +54,10 @@ DELAYS = (1.0, 3.0, 10.0)
 
 PAGE_SIZE = 200
 """Documents of one page of `GET /documents`: as many as Lekto gives (`PAGE_LIMIT`)."""
+
+HIDING_API = "0.21"
+"""The API from which Lekto hides documents (Lekto 0.23.0): `GET /documents` leaves the hidden
+ones out unless asked, and pylekto refuses to ask an older Lekto."""
 
 
 class ApiError(Exception):
@@ -93,8 +98,13 @@ class Unfit(NamedTuple):
     stops: bool
 
 
+def _order(version: str) -> tuple[int, ...]:
+    """A version such as `0.21` or `0.23.0`, to compare; `ValueError` if it is none."""
+    return tuple(map(int, version.split(".")))
+
+
 # The oldest Lekto this client works with: the release of the oldest API pylekto speaks.
-MINIMUM_LEKTO = min(APIS.values(), key=lambda version: tuple(map(int, version.split("."))))
+MINIMUM_LEKTO = min(APIS.values(), key=_order)
 
 
 def known() -> str:
@@ -127,6 +137,15 @@ def unfit(api_version: str | None, lekto_version: str | None = None) -> Unfit | 
         case _:
             needs = f"this client needs Lekto {MINIMUM_LEKTO} or newer"
             return Unfit(f"{theirs} is too old, {needs}: update Lekto", stops=True)
+
+
+def hides(api_version: str | None) -> bool:
+    """Whether a Lekto of the API `api_version` hides documents (`HIDING_API` or newer). One
+    that names no version, or none this client can read, hides none."""
+    try:
+        return api_version is not None and _order(api_version) >= _order(HIDING_API)
+    except ValueError:
+        return False
 
 
 class Lekto:
@@ -229,8 +248,12 @@ class Lekto:
         return await self._all(lambda: self._lekto.spaces.list(all_users=True))
 
     async def documents(self, *, cursor: str | None = None) -> dict[str, Any]:
+        """A page of every user's documents, the hidden ones too (`hides`)."""
+        listed: ListedFilter = {"all_users": True}
+        if hides(self._lekto.api_version):
+            listed["hidden"] = "any"
         return await self._one(
-            lambda: self._lekto.documents.page(cursor=cursor, limit=PAGE_SIZE, all_users=True)
+            lambda: self._lekto.documents.page(cursor=cursor, limit=PAGE_SIZE, **listed)
         )
 
     async def document(self, id: str) -> dict[str, Any]:

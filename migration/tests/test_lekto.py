@@ -7,7 +7,14 @@ import httpx2
 import pytest
 from pylekto import LektoUnsupportedError
 
-from lekto_migration.lekto import ApiError, Lekto, TooOldError, UnreadableAnswerError, known
+from lekto_migration.lekto import (
+    ApiError,
+    Lekto,
+    TooOldError,
+    UnreadableAnswerError,
+    hides,
+    known,
+)
 from tests import fake_lekto
 from tests.fake_lekto import FakeLekto
 
@@ -113,6 +120,23 @@ async def test_an_answer_pylekto_cannot_read_names_the_lekto_this_client_knows()
         await lekto.users()
     assert str(raised.value).endswith(f"(this client knows {known()})")
     await lekto.close()
+
+
+@pytest.mark.parametrize(
+    ("api_version", "hiding"),
+    [
+        ("0.21", True),
+        ("0.22", True),
+        ("1.0", True),
+        ("0.20", False),
+        ("0.16", False),
+        (None, False),
+        ("zero", False),
+    ],
+)
+def test_lekto_hides_documents_from_api_0_21_on(api_version: str | None, hiding: bool) -> None:
+    """Lekto 0.23.0 brought hiding; a version this client cannot read hides none."""
+    assert hides(api_version) is hiding
 
 
 async def test_a_refusal_is_not_repeated_and_names_a_duplicate() -> None:
