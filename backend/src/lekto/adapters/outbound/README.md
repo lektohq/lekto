@@ -57,6 +57,7 @@ listed: they are the bases of the repository ports below.
 | [`PageRenderer`](../../core/ports/pages.py) | [`FakePageRenderer`](memory/processing.py), [`PdfiumPageRenderer`](pdfium/pages.py) |
 | [`DocumentParser`](../../core/ports/parser.py) | [`FakeParser`](memory/processing.py), [`LayoutParser`](pdfium/layout.py) |
 | [`PatternMatcher`](../../core/ports/patterns.py) | [`RegexPatternMatcher`](regex/matcher.py) |
+| [`PresetSource`](../../core/ports/preset_source.py) | [`GitHubPresetSource`](github/presets.py), [`FakePresetSource`](memory/presets.py) |
 | [`PushDeviceRepository`](../../core/ports/push.py) | [`MemoryPushDeviceRepository`](memory/push.py), [`SqlPushDeviceRepository`](sql/push.py) |
 | [`PushPreferencesRepository`](../../core/ports/push.py) | [`MemoryPushPreferencesRepository`](memory/push.py), [`SqlPushPreferencesRepository`](sql/push.py) |
 | [`PushSender`](../../core/ports/push.py) | [`FakePushSender`](memory/push.py), [`WebPushSender`](webpush/sender.py) |

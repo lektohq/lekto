@@ -27,3 +27,12 @@ class YamlDocument:
             if (found := self.lines.get(path[:end])) is not None:
                 return found
         return None
+
+
+@dataclass(frozen=True)
+class PresetFile:
+    """A YAML file of the presets repository: its path from the top of the repository
+    (`document-types/de/rechnung.yaml`) and its text."""
+
+    path: str
+    text: str
