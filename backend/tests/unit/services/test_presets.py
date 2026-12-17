@@ -176,6 +176,14 @@ tags:
     assert found["Invoice"].target is Target.EXISTING
     assert found["Receipt"].status is Status.NEW
     assert found["Money"].status is Status.NEW
+    here = found["Invoice"].here
+    assert here is not None
+    assert (here["description"], here["groups"]) == ("Ours", ["House"])
+    assert found["Receipt"].here is None
+    # Who may not change it sees nothing of the one here.
+    reader = Actor((await world.user()).id)
+    seen = await presets(world).preview(reader, Source(yaml=text))
+    assert [thing.here for thing in seen.things] == [None, None, None]
 
     await presets(world).import_(admin, Source(yaml=text))
     types = await _type_names(world, admin)

@@ -12295,6 +12295,13 @@ export interface components {
 				[key: string]: unknown;
 			};
 			/**
+			 * Here
+			 * @description The settings of the one here, as an export writes them, beside `settings`; null unless it is the target (`existing`) and the thing is taken.
+			 */
+			here: {
+				[key: string]: unknown;
+			} | null;
+			/**
 			 * Skipped
 			 * @description Settings not taken, each with why.
 			 */
