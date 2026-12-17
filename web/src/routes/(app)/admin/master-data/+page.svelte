@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+	import Import from '@lucide/svelte/icons/import';
 	import Plus from '@lucide/svelte/icons/plus';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -21,6 +22,7 @@
 	import SearchField from '#lib/components/SearchField.svelte';
 	import SortMenu from '#lib/components/SortMenu.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import PresetImportDialog from '#lib/components/presets/PresetImportDialog.svelte';
 	import {
 		masterSortOf,
 		masterSortShort,
@@ -81,6 +83,9 @@
 		identifiers: m.master_identifiers
 	};
 
+	// "Importieren": presets of every kind (web/DESIGN.md, "Presets").
+	let importing = $state(false);
+
 	/** A new item of the tab; on the Tags tab of the kind it shows, else the kind comes first. */
 	function add() {
 		if (tab === 'identifiers') return;
@@ -94,6 +99,16 @@
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.nav_master_data()}>
 		{#snippet actions()}
+			{#if session.isAdmin && phone.current}
+				<IconButton label={m.preset_import()} variant="outline" onclick={() => (importing = true)}>
+					<Import aria-hidden="true" />
+				</IconButton>
+			{:else if session.isAdmin}
+				<Button variant="outline" onclick={() => (importing = true)}>
+					<Import aria-hidden="true" />
+					{m.preset_import()}
+				</Button>
+			{/if}
 			{#if tab === 'identifiers'}
 				<!-- Identifiers are confirmed, not created here. -->
 			{:else if session.isAdmin && phone.current}
@@ -162,3 +177,11 @@
 		</div>
 	{/if}
 </div>
+
+{#if session.isAdmin}
+	<PresetImportDialog
+		bind:open={importing}
+		title={m.preset_import()}
+		onimported={() => masterDataDialogs.saved()}
+	/>
+{/if}

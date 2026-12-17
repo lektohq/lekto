@@ -4,6 +4,8 @@
 	import ListOrdered from '@lucide/svelte/icons/list-ordered';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import type { PresetWay } from '#lib/components/presets/PresetImportDialog.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import type { Lens } from '#lib/lenses.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
@@ -15,7 +17,8 @@
 
 	// The user's lenses as links: all documents first, then the trash (`trashHref`, how many lie
 	// there as `counts.trash`, none at nought), then each lens after a line, each with how many
-	// documents it shows (`counts`); `onadd` offers a new one from the filters, `onorder` from two
+	// documents it shows (`counts`); `onadd` offers a new one from the filters (with `onimport` in
+	// a menu beside an import from `lektohq/lekto-presets` or pasted), `onorder` from two
 	// lenses on puts them in order (`LensOrder`). The first two
 	// stand where they stand, however many lenses follow: in the list, more than five lenses scroll
 	// in a column of their own, with a fade at the cut edge and the open one in view.
@@ -28,6 +31,7 @@
 		allHref,
 		changed = false,
 		onadd,
+		onimport,
 		onorder,
 		counts = {},
 		trashHref,
@@ -41,6 +45,8 @@
 		/** The open lens differs from what the page shows. */
 		changed?: boolean;
 		onadd?: () => void;
+		/** Import lenses of a preset, chosen or pasted. */
+		onimport?: (way: PresetWay) => void;
 		onorder?: () => void;
 		/** How many documents each shows, by lens id (`all` for all documents, `trash` for the
 		 * trash); none: unknown. */
@@ -99,6 +105,14 @@
 	</li>
 {/snippet}
 
+{#snippet addMenu(add: () => void, take: (way: PresetWay) => void)}
+	<DropdownMenu.Content align="end" class="w-64">
+		<DropdownMenu.Item onSelect={add}>{m.lens_new()}</DropdownMenu.Item>
+		<DropdownMenu.Item onSelect={() => take('catalog')}>{m.preset_new_catalog()}</DropdownMenu.Item>
+		<DropdownMenu.Item onSelect={() => take('paste')}>{m.preset_new_paste()}</DropdownMenu.Item>
+	</DropdownMenu.Content>
+{/snippet}
+
 {#if variant === 'list'}
 	<nav class="flex flex-col gap-0.5" aria-labelledby="{id}-title">
 		<div class="flex h-9 items-center gap-2 pl-2.5">
@@ -110,7 +124,24 @@
 					<ListOrdered aria-hidden="true" />
 				</IconButton>
 			{/if}
-			{#if onadd}
+			{#if onadd && onimport}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<IconButton
+								{...props}
+								label={m.lens_new()}
+								variant="ghost"
+								size="sm"
+								class="text-brand"
+							>
+								<Plus aria-hidden="true" />
+							</IconButton>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					{@render addMenu(onadd, onimport)}
+				</DropdownMenu.Root>
+			{:else if onadd}
 				<IconButton
 					label={m.lens_new()}
 					variant="ghost"
@@ -177,7 +208,19 @@
 		{#each entries as entry (entry.id)}
 			<Chip href={entry.href} current={entry.id === active} class="shrink-0">{entry.name}</Chip>
 		{/each}
-		{#if onadd}
+		{#if onadd && onimport}
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Chip {...props} variant="add" class="shrink-0">
+							{#snippet icon()}<Plus class="size-4 shrink-0" aria-hidden="true" />{/snippet}
+							{m.lens_new()}
+						</Chip>
+					{/snippet}
+				</DropdownMenu.Trigger>
+				{@render addMenu(onadd, onimport)}
+			</DropdownMenu.Root>
+		{:else if onadd}
 			<Chip variant="add" class="shrink-0" onclick={onadd}>
 				{#snippet icon()}<Plus class="size-4 shrink-0" aria-hidden="true" />{/snippet}
 				{m.lens_new()}

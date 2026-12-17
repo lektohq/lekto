@@ -48,6 +48,7 @@
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
+	import PresetNewMenu from '#lib/components/presets/PresetNewMenu.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 
 	type Rule = components['schemas']['RuleOut'];
@@ -152,13 +153,22 @@
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.nav_rules()}>
 		{#snippet actions()}
-			<a
-				href={kind === 'documents' ? `${BASE}/rules/new` : `${BASE}/rules/${kind}/new`}
-				class={cn(buttonVariants())}
-			>
-				<Plus aria-hidden="true" />
-				{m.rules_new()}
-			</a>
+			<!-- Only rules on documents come as presets; mail and folder rules belong to their
+			     mailbox or folder. -->
+			{#if kind === 'documents'}
+				<PresetNewMenu
+					label={m.rules_new()}
+					href="{BASE}/rules/new"
+					kind="rule"
+					title={m.preset_import_rules()}
+					onimported={() => void load()}
+				/>
+			{:else}
+				<a href="{BASE}/rules/{kind}/new" class={cn(buttonVariants())}>
+					<Plus aria-hidden="true" />
+					{m.rules_new()}
+				</a>
+			{/if}
 		{/snippet}
 	</PageHeader>
 

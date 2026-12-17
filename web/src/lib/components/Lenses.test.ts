@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { formatNumber } from '#lib/i18n.ts';
@@ -120,5 +120,27 @@ describe('Lenses', () => {
 			expect(onorder).toHaveBeenCalledOnce();
 			two.unmount();
 		}
+	});
+	it('offers a new lens from the filters, or one from a preset, where it may import', async () => {
+		const onadd = vi.fn();
+		const onimport = vi.fn();
+		render(Lenses, {
+			lenses: LENSES,
+			active: null,
+			href: (lens) => `?lens=${lens.id}`,
+			allHref: '/ui/documents',
+			trashHref: '/ui/documents/trash',
+			onadd,
+			onimport
+		});
+		await fireEvent.pointerDown(screen.getByRole('button', { name: m.lens_new() }), {
+			button: 0,
+			pointerType: 'mouse'
+		});
+		expect(await screen.findByRole('menuitem', { name: m.lens_new() })).toBeTruthy();
+		expect(screen.getByRole('menuitem', { name: m.preset_new_catalog() })).toBeTruthy();
+		await userEvent.click(screen.getByRole('menuitem', { name: m.preset_new_paste() }));
+		expect(onimport).toHaveBeenCalledWith('paste');
+		expect(onadd).not.toHaveBeenCalled();
 	});
 });

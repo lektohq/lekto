@@ -1,5 +1,5 @@
 // The list of webhooks: a switch on each row that takes effect at once, like rules and mailboxes.
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
@@ -49,8 +49,15 @@ describe('the list of webhooks', () => {
 		vi.stubGlobal('fetch', fakeApi({ ...masterData(), 'GET /api/v1/webhooks': () => [] }));
 		render(Page);
 		expect(await screen.findByText(m.webhook_none())).toBeTruthy();
-		// One in the head of the page, one in the note.
-		expect(screen.getAllByRole('link', { name: m.webhook_new() })).toHaveLength(2);
+		// In the head a menu (empty, or from a preset), in the note a link.
+		expect(screen.getByRole('link', { name: m.webhook_new() })).toBeTruthy();
+		await fireEvent.pointerDown(screen.getByRole('button', { name: m.webhook_new() }), {
+			button: 0,
+			pointerType: 'mouse'
+		});
+		expect(await screen.findByRole('menuitem', { name: m.preset_new_empty() })).toBeTruthy();
+		expect(screen.getByRole('menuitem', { name: m.preset_new_catalog() })).toBeTruthy();
+		expect(screen.getByRole('menuitem', { name: m.preset_new_paste() })).toBeTruthy();
 	});
 
 	it('asks for the users only of an admin, who alone sees whose a webhook is', async () => {
