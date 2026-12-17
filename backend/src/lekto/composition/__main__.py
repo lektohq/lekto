@@ -1,7 +1,7 @@
 """`lekto [--env-file FILE] [--config FILE] [check | migrate | check-schema | api | worker |
 evaluate | evaluate-search | reindex | render-pages | read-facts | relate | fetch-logos |
-reparse | train | calibrate | vapid-key]`, the command line of Lekto (`[project.scripts]`; also
-`python -m lekto.composition`).
+reparse | train | calibrate | vapid-key | presets check DIR]`, the command line of Lekto
+(`[project.scripts]`; also `python -m lekto.composition`).
 
 The settings come from the `LEKTO_` environment variables, in the image from the container's
 environment, and below them from the configuration file `LEKTO_CONFIG_FILE` or `--config FILE`
@@ -63,6 +63,9 @@ meant.
   long as a training and as many embeddings as that fifth.
 - `vapid-key`: print a new VAPID private key for notifications, the value of
   `LEKTO_PUSH_VAPID_PRIVATE_KEY`; needs no configuration.
+- `presets check DIR`: check the preset files below `DIR` as `lektohq/lekto-presets` holds them
+  (`presets_check`): print each problem as `path:line: problem` and exit with status 1 if there
+  is one; needs no configuration.
 
 Options follow their command. Exits with status 1 when the command fails: with the message on
 stderr when the configuration (or the evaluation set) does not let it work, otherwise with the
@@ -81,6 +84,7 @@ from pathlib import Path
 import structlog
 
 from lekto.adapters.inbound.evaluation import EvaluationSetError, Run
+from lekto.adapters.outbound.pyyaml.text import PyYamlText
 from lekto.adapters.outbound.sql import SchemaState
 from lekto.adapters.outbound.webpush.sender import new_private_key, private_key_of, public_bytes
 from lekto.composition.api import run_api
@@ -92,6 +96,7 @@ from lekto.composition.env_file import apply_env_file
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.evaluation import run_evaluation
 from lekto.composition.logging_setup import configure_logging
+from lekto.composition.presets_check import check_presets
 from lekto.composition.reindex import run_reindex
 from lekto.composition.search_evaluation import (
     DEFAULT_RATIOS,
@@ -132,6 +137,8 @@ def main(argv: Sequence[str] = ()) -> int:
     if command == "vapid-key":
         # Before the settings: it needs no configuration.
         return _vapid_key()
+    if command == "presets":
+        return _presets(arguments)
     try:
         if arguments.env_file is not None:
             apply_env_file(arguments.env_file)
@@ -196,6 +203,18 @@ def _vapid_key() -> int:
     return 0
 
 
+def _presets(arguments: argparse.Namespace) -> int:
+    """`presets check DIR`: the problems on stdout, status 1 if there is one."""
+    directory: Path = arguments.directory
+    if not directory.is_dir():
+        print(f"{directory}: no folder", file=sys.stderr)
+        return 1
+    problems = check_presets(directory, PyYamlText())
+    for problem in problems:
+        print(problem)
+    return 1 if problems else 0
+
+
 def cli() -> None:
     """The `lekto` command (`[project.scripts]`)."""
     sys.exit(main(sys.argv[1:]))
@@ -229,6 +248,7 @@ HELP: Mapping[str, str] = {
     "train": "train the classifier from the confirmed documents now",
     "calibrate": "measure the classifier's thresholds and the neighbours' least similarities",
     "vapid-key": "print a new VAPID key for notifications (LEKTO_PUSH_VAPID_PRIVATE_KEY)",
+    "presets": "check preset files as lektohq/lekto-presets holds them (presets check DIR)",
 }
 ENV_FILE = (
     "take the LEKTO_ settings from this file of KEY=value lines instead of the environment; "
@@ -293,6 +313,8 @@ def _parser() -> argparse.ArgumentParser:
     parsers["calibrate"].add_argument(
         "--output", type=Path, help="where to write the report (default: calibration.md)"
     )
+    parsers["presets"].add_argument("action", choices=["check"], help="what to do: check")
+    parsers["presets"].add_argument("directory", type=Path, help="the folder of preset files")
     return parser
 
 
@@ -552,6 +574,7 @@ COMMANDS: dict[str, Command] = {
     "train": _train,
     "calibrate": _calibrate,
     "vapid-key": lambda settings, arguments: _vapid_key(),
+    "presets": lambda settings, arguments: _presets(arguments),
 }
 
 
