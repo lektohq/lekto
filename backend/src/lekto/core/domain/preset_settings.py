@@ -41,7 +41,7 @@ from lekto.core.domain.lenses import (
 )
 from lekto.core.domain.master_data import Assignment, DocumentType, Tag, TagScope
 from lekto.core.domain.preset_names import Shape, Translate, from_preset, to_preset
-from lekto.core.domain.presets import Kind
+from lekto.core.domain.presets import MEMBERS, Kind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.retention_periods import RetentionPeriod, period_from_json, period_to_json
 from lekto.core.domain.rules import (
@@ -90,9 +90,9 @@ def keys(kind: Kind) -> tuple[str, ...]:
 
 
 def members(kind: Kind) -> frozenset[str]:
-    """The settings of `kind` that are sets of names: the same when the preset's are among
-    these, and joined when overwritten."""
-    return _spec(kind).members
+    """The settings of `kind` that are sets of names (`presets.MEMBERS`): the same when the
+    preset's are among these, and joined when overwritten."""
+    return MEMBERS.get(kind, frozenset())
 
 
 def export(kind: Kind, item: object, translate: Translate) -> JsonObject:
@@ -275,7 +275,6 @@ class _Spec:
 
     shape: Shape
     keys: tuple[str, ...]
-    members: frozenset[str] = frozenset()
     unit: frozenset[str] = frozenset()
     unit_needed: bool = False
     always: frozenset[str] = frozenset()
@@ -313,7 +312,6 @@ class _Simple(_Spec):
         table: Mapping[str, _Key],
         blank: JsonObject,
         *,
-        members: frozenset[str] = frozenset(),
         always: frozenset[str] = frozenset(),
         get: Callable[[Any], Values],
     ) -> None:
@@ -321,7 +319,6 @@ class _Simple(_Spec):
         self.table = table
         self.keys = tuple(table)
         self.blank = blank
-        self.members = members
         self.always = always
         self._get = get
 
@@ -787,7 +784,6 @@ _SPECS: Mapping[Kind, _Spec] = {
             "relation_target": False,
             "retention": None,
         },
-        members=frozenset({"groups"}),
         get=_document_type,
     ),
     **dict.fromkeys(
@@ -829,7 +825,6 @@ _SPECS: Mapping[Kind, _Spec] = {
             "template": None,
             "position": 0,
         },
-        members=frozenset({"document_types", "required_document_types", "choices"}),
         always=frozenset({"data_type"}),
         get=_field,
     ),
@@ -850,7 +845,6 @@ _SPECS: Mapping[Kind, _Spec] = {
             "body_template": None,
             "max_open_tasks": DEFAULT_OPEN_TASKS,
         },
-        members=frozenset({"headers"}),
         always=frozenset({"event_types"}),
         get=_webhook,
     ),
