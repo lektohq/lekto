@@ -16,11 +16,13 @@
 		type PresetEntry,
 		type PresetKind
 	} from '#lib/presets.ts';
+	import { cn } from '#lib/utils.ts';
 
-	// The presets of `lektohq/lekto-presets` to choose from: searched by name and description, in
-	// one language (the UI's, while there are presets in it), by kind where the dialog offers
-	// several; each with what comes along, what an import assigns and whether one of its name is
-	// here. The chosen ones (`chosen`, their paths) go on to the preview together.
+	// The presets of `lektohq/lekto-presets` to choose from (web/DESIGN.md, "Presets"): searched by
+	// name and description, in one language (the UI's, while there are presets in it), by kind
+	// where the dialog offers several; rows of one card, each with what it brings along (one of a
+	// kind by name, more by count), what an import assigns and whether one of its name is here.
+	// The chosen ones (`chosen`, their paths) go on to the preview together.
 	let {
 		entries,
 		kinds = null,
@@ -66,9 +68,27 @@
 			.every((word) => text.includes(word));
 	}
 
-	/** What comes along with the thing a preset is about. */
+	/** What a preset brings along with the thing it is about: one of a kind by name, more by
+	 * count ("Typgruppe „Finanzen“, 3 Felder"); then what an import assigns. */
 	function along(entry: PresetEntry): string {
-		return formatList(entry.things.slice(1).map(namedThing));
+		const rest = entry.things.slice(1);
+		const parts = THING_KINDS.flatMap((each) => {
+			const of = rest.filter((thing) => thing.kind === each);
+			if (of.length === 0) return [];
+			if (of.length === 1) return [namedThing(of[0])];
+			return [
+				m.preset_count_things({
+					count: formatNumber(of.length),
+					kinds: KIND_TITLES[each]?.() ?? KIND_NAMES[each]()
+				})
+			];
+		});
+		return [
+			...(parts.length > 0 ? [m.preset_along({ things: formatList(parts) })] : []),
+			...(entry.placeholders.length > 0
+				? [m.preset_assigns({ things: formatList(entry.placeholders.map(namedThing)) })]
+				: [])
+		].join(' · ');
 	}
 
 	function toggle(path: string, on: boolean) {
@@ -77,10 +97,11 @@
 </script>
 
 <div class="flex flex-col gap-3">
-	<div class="flex items-center gap-2">
+	<!-- On a phone the search takes the row, language and kinds share the next. -->
+	<div class="flex flex-wrap items-center gap-2">
 		<SearchField
 			bind:value={query}
-			class="min-w-0 flex-1"
+			class="min-w-0 basis-full sm:flex-1 sm:basis-0"
 			label={m.preset_search_label()}
 			placeholder={inLanguage.length === 1
 				? m.preset_search_one()
@@ -88,39 +109,48 @@
 		/>
 		{#if languages.length > 1}
 			<Select
-				class="w-36 shrink-0"
+				class="w-32 shrink-0 sm:w-36"
 				aria-label={m.language_label()}
 				value={shownLanguage}
 				options={languages.map((each) => ({ value: each, label: LANGUAGE_NAMES[each] }))}
 				onchange={(value) => (language = value)}
 			/>
 		{/if}
+		{#if kindsShown.length > 1}
+			<!-- One kind or all, with counts: it narrows the list (web/DESIGN.md, "Tabs and switches"). -->
+			<div class="min-w-0 flex-1 sm:basis-full">
+				<Segmented
+					size="sm"
+					label={m.preset_kinds()}
+					value={kind ?? ''}
+					options={[
+						{ value: '', label: m.tag_kinds_all(), count: inLanguage.length },
+						...kindsShown.map((each) => ({
+							value: each,
+							label: KIND_TITLES[each]?.() ?? KIND_NAMES[each](),
+							count: inLanguage.filter((entry) => entry.kind === each).length
+						}))
+					]}
+					onchange={(value) => (kind = value === '' ? null : (value as PresetKind))}
+				/>
+			</div>
+		{/if}
 	</div>
-	{#if kindsShown.length > 1}
-		<!-- One kind or all, with counts: it narrows the list (web/DESIGN.md, "Tabs and switches"). -->
-		<Segmented
-			size="sm"
-			label={m.preset_kinds()}
-			value={kind ?? ''}
-			options={[
-				{ value: '', label: m.tag_kinds_all(), count: inLanguage.length },
-				...kindsShown.map((each) => ({
-					value: each,
-					label: KIND_TITLES[each]?.() ?? KIND_NAMES[each](),
-					count: inLanguage.filter((entry) => entry.kind === each).length
-				}))
-			]}
-			onchange={(value) => (kind = value === '' ? null : (value as PresetKind))}
-		/>
-	{/if}
 	{#if shown.length === 0}
 		<EmptyNote>{query ? m.preset_none_found() : m.preset_none()}</EmptyNote>
 	{:else}
-		<ul class="flex flex-col gap-2" aria-label={m.preset_list()}>
+		<!-- Rows of one card; a chosen one is tinted (web/DESIGN.md, "Choosing many"). -->
+		<Card.Root
+			as="ul"
+			size="flush"
+			class="flex flex-col divide-y overflow-hidden"
+			aria-label={m.preset_list()}
+		>
 			{#each shown as entry (entry.path)}
-				<Card.Root as="li" size="row">
+				{@const more = along(entry)}
+				<li class={cn('transition-colors', chosen.includes(entry.path) && 'bg-panel')}>
 					<Choice
-						class="w-full max-w-full"
+						class="w-full max-w-full gap-3 px-4 py-3"
 						checked={chosen.includes(entry.path)}
 						onchange={(event) => toggle(entry.path, event.currentTarget.checked)}
 					>
@@ -135,21 +165,14 @@
 							{#if entry.description}
 								<span class="text-muted-foreground">{entry.description}</span>
 							{/if}
-							{#if entry.things.length > 1}
-								<span class="text-meta text-muted-foreground">
-									{m.preset_along({ things: along(entry) })}
-								</span>
-							{/if}
-							{#if entry.placeholders.length > 0}
-								<span class="text-meta text-muted-foreground">
-									{m.preset_assigns({ things: formatList(entry.placeholders.map(namedThing)) })}
-								</span>
+							{#if more}
+								<span class="text-meta text-muted-foreground">{more}</span>
 							{/if}
 						</span>
 					</Choice>
-				</Card.Root>
+				</li>
 			{/each}
-		</ul>
+		</Card.Root>
 	{/if}
 	<p class="text-meta text-muted-foreground">{m.preset_source_note()}</p>
 </div>

@@ -181,7 +181,7 @@
 {#if session.isAdmin}
 	<PresetImportDialog
 		bind:open={importing}
-		title={m.preset_import()}
+		title={m.preset_import_title()}
 		onimported={() => masterDataDialogs.saved()}
 	/>
 {/if}

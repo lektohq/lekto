@@ -24,6 +24,7 @@
 	import { KINDS, kindOfScope, type SimpleKind } from '#lib/masterdata-api.ts';
 	import { loadRuleLookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { phone } from '#lib/phone.svelte.ts';
 	import {
 		catalog,
 		counts,
@@ -159,9 +160,7 @@
 			made + changed === 0
 				? m.preset_imported_nothing()
 				: m.preset_imported({
-						parts: formatList(
-							countsText({ created: made, changed, mapped: 0, same: 0, refused: 0 })
-						)
+						parts: formatList(countsText({ created: made, changed, mapped: 0, refused: 0 }))
 					})
 		);
 		secrets = result.secrets;
@@ -230,6 +229,7 @@
 	bind:open
 	{title}
 	shortTitle={m.preset_import()}
+	description={step === 'preview' ? m.preset_preview_intro() : undefined}
 	size="xl"
 	class={TALL}
 	tabs={step === 'choose'
@@ -276,6 +276,10 @@
 			editable={DRAFT_KINDS}
 			onedit={(thing) => (editing = thing)}
 		/>
+	{/if}
+	{#if phone.current && footNote}
+		<!-- The phone has no footer: what is chosen or taken ends the body. -->
+		<p class="text-meta text-muted-foreground">{footNote}</p>
 	{/if}
 </EditorShell>
 

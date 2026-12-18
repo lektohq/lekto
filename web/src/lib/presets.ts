@@ -6,7 +6,7 @@ import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
 import type { SearchOption } from '#lib/components/SearchSelect.svelte';
-import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
+import { formatNumber, quoted } from '#lib/i18n.ts';
 import { type Lookup, spaceLabel, type TagScope, userChoice } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { editableSpaces } from '#lib/permissions.ts';
@@ -187,25 +187,24 @@ export function decided(
 	};
 }
 
-/** How many things an import makes, changes, assigns, leaves as they are and leaves out. */
+/** How many things an import makes, changes, assigns and leaves out; what stays as it is goes
+ * unsaid. */
 export interface Counts {
 	created: number;
 	changed: number;
 	mapped: number;
-	same: number;
 	refused: number;
 }
 
 /** What the preview would do with its things. */
 export function counts(preview: PresetPreview): Counts {
-	const result: Counts = { created: 0, changed: 0, mapped: 0, same: 0, refused: 0 };
+	const result: Counts = { created: 0, changed: 0, mapped: 0, refused: 0 };
 	for (const thing of preview.things) {
 		if (thing.refused) result.refused += 1;
 		else if (thing.target === 'create') result.created += 1;
 		else if (thing.target === 'map') result.mapped += 1;
 		else if (thing.target === 'existing' && thing.overwrite && thing.status === 'different')
 			result.changed += 1;
-		else if (thing.target === 'existing') result.same += 1;
 	}
 	return result;
 }
@@ -219,23 +218,16 @@ export function countsText(of: Counts): string[] {
 	add(of.created, m.preset_count_created);
 	add(of.changed, m.preset_count_changed);
 	add(of.mapped, m.preset_count_mapped);
-	add(of.same, m.preset_count_same);
 	add(of.refused, m.preset_count_refused);
 	return parts;
 }
 
-/** The things of the preview that name `thing` ("kommt mit Rechnung und Kontoauszug"). */
+/** The things of the preview that name `thing` ("für Rechnung und Kontoauszug"). */
 export function namedBy(preview: PresetPreview, thing: PresetNeed): string[] {
 	const wanted = keyOf(thing.kind, thing.name);
 	return preview.things
 		.filter((other) => other.needs.some((need) => keyOf(need.kind, need.name) === wanted))
 		.map((other) => other.name);
-}
-
-/** "kommt mit Rechnung und Kontoauszug"; empty for a thing nothing names. */
-export function comesWith(preview: PresetPreview, thing: PresetNeed): string {
-	const names = namedBy(preview, thing);
-	return names.length > 0 ? m.preset_comes_with({ names: formatList(names.map(quoted)) }) : '';
 }
 
 /** The labels of the settings a preset writes, where the UI names them. */

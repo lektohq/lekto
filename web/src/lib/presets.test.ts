@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
-	comesWith,
 	counts,
 	countsText,
 	decided,
 	Decisions,
 	fileName,
+	namedBy,
 	optionsOf,
 	settingLabel,
 	settingValue,
@@ -92,7 +91,7 @@ describe('presets', () => {
 		expect(decided(new Decisions(), { ...thing, target: null }, {}).target).toBe('skip');
 	});
 
-	it('counts what an import does: one that differs changes only when overwritten', () => {
+	it('counts what an import does: one that differs changes only when overwritten, one the same goes unsaid', () => {
 		const preview = previewOf([
 			thingOf({ name: 'A', target: 'create' }),
 			thingOf({ name: 'B', target: 'existing', status: 'different', overwrite: true }),
@@ -106,12 +105,11 @@ describe('presets', () => {
 				refused: { code: 'preset_unassigned', params: { kind: 'contact', name: 'X' } }
 			})
 		]);
-		expect(counts(preview)).toEqual({ created: 1, changed: 1, mapped: 1, same: 2, refused: 1 });
+		expect(counts(preview)).toEqual({ created: 1, changed: 1, mapped: 1, refused: 1 });
 		expect(countsText(counts(preview))).toEqual([
 			m.preset_count_created({ count: '1' }),
 			m.preset_count_changed({ count: '1' }),
 			m.preset_count_mapped({ count: '1' }),
-			m.preset_count_same({ count: '2' }),
 			m.preset_count_refused({ count: '1' })
 		]);
 		expect(countsText(counts(previewOf([thingOf({ target: 'skip' })])))).toEqual([]);
@@ -122,10 +120,8 @@ describe('presets', () => {
 			thingOf({ name: 'Rechnung', needs: [{ kind: 'field', name: 'betrag' }] }),
 			thingOf({ kind: 'field', name: 'Betrag' })
 		]);
-		expect(comesWith(preview, { kind: 'field', name: 'Betrag' })).toBe(
-			m.preset_comes_with({ names: quoted('Rechnung') })
-		);
-		expect(comesWith(preview, { kind: 'document_type', name: 'Rechnung' })).toBe('');
+		expect(namedBy(preview, { kind: 'field', name: 'Betrag' })).toEqual(['Rechnung']);
+		expect(namedBy(preview, { kind: 'document_type', name: 'Rechnung' })).toEqual([]);
 	});
 
 	it('writes a setting in one line, in the words of the UI', () => {

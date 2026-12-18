@@ -235,22 +235,26 @@ their own kind ([Lenses](documents.md#lenses), [Webhooks](../connect/webhooks.md
 [Rules](rules.md#from-a-preset)).
 
 1. Choose: **From lekto-presets** lists the presets of one language, yours to begin with, by
-   kind, with what each holds and what it needs assigned; **already here** marks one whose things exist. **Paste YAML**
-   takes a preset pasted or a file dragged in, at most 1 MiB and 500 things.
-2. **On to the preview** shows what the import would do, thing by thing, and saves nothing:
-    - Each thing has a target: **Existing** (one of its name is here), **Create**, **Assign** (to
+   kind, each with what it brings along and what it needs assigned; **already here** marks one
+   whose things exist. **Paste YAML** takes a preset pasted or a file dragged in, at most 1 MiB
+   and 500 things.
+2. **On to the preview** shows what the import would do and saves nothing. The footer counts what
+   it creates, overwrites, assigns and does not take.
+    - What the things name that the preset does not hold comes first, under **Assign first**.
+      Contacts, spaces, users, mailboxes and intake folders are placeholders by name: an import
+      never creates them, and a thing whose placeholder is not assigned **waits for an
+      assignment** and is not taken; a rule's switch stays off until then.
+    - Then each thing is a row with its state and a line of what happens to it. Open a row to
+      change its target: **Existing** (one of its name is here), **Create**, **Assign** (to
       another of the same kind, which is only referred to, never changed) or **Leave out**.
     - One here with other settings keeps them (**Keep**) unless you choose **Overwrite**. The
       differences stand **Here** beside **From the file**; an overwrite takes each setting that
       stays ticked. Nothing is overwritten silently.
     - **Edit** opens the full dialog of a type, tag or field the import creates, filled in from
       the preset; **To the preview** takes what you changed. Its name stays the preset's.
-    - What the things name that the preset does not hold stands under **Assign**. Contacts,
-      spaces, users, mailboxes and intake folders are placeholders by name: an import never
-      creates them, and a thing whose placeholder is not assigned is **not taken**, with the
-      reason.
     - A setting Lekto does not know or cannot read is **not taken**, with its line; the rest of
-      the thing is taken.
+      the thing is taken. Two presets that hold the same thing bring it once; where the two
+      differ, the first is taken and a note says so.
 3. **Apply** imports all of it in one step, or nothing.
 
 An overwrite works as a change by hand: a new retention period works out the expiry of the

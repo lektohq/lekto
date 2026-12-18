@@ -56,6 +56,11 @@ const IMPORTED: PresetImport = {
 };
 
 /** The preview as the server answers it: a thing left out where the caller said so. */
+/** Opens the row of the thing named so: it starts closed where nothing waits for a hand. */
+async function opened(name: RegExp) {
+	await userEvent.click(await screen.findByRole('button', { name, expanded: false }));
+}
+
 function previewFor(request: Request): Promise<PresetPreview> {
 	return request.json().then((body: { decisions: { target: string }[] }) => ({
 		things: [{ ...THING, target: body.decisions[0]?.target === 'skip' ? 'skip' : 'create' }],
@@ -87,7 +92,7 @@ describe('the import of a preset', () => {
 		const onimported = vi.fn();
 		render(PresetImportDialog, {
 			open: true,
-			title: m.preset_import(),
+			title: m.preset_import_title(),
 			kinds: ['document_type'],
 			onimported
 		});
@@ -99,11 +104,12 @@ describe('the import of a preset', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.preset_to_preview() }));
 
 		// Nothing is saved before "Übernehmen"; a choice asks for the preview again.
-		const skip = await screen.findByRole('button', { name: m.preset_target_skip() });
+		expect(await screen.findByText(m.preset_preview_intro())).toBeTruthy();
 		expect(
 			screen.getByText(m.preset_takes({ parts: m.preset_count_created({ count: '1' }) }))
 		).toBeTruthy();
-		await userEvent.click(skip);
+		await opened(/Rechnung/);
+		await userEvent.click(screen.getByRole('button', { name: m.preset_target_skip() }));
 		await waitFor(() => expect(sent).toHaveLength(2));
 		expect(sent[1].body).toEqual({
 			paths: ['de/rechnung.yaml'],
@@ -149,7 +155,7 @@ describe('the import of a preset', () => {
 				...recording({ 'POST /api/v1/presets/preview': previewFor }, sent)
 			})
 		);
-		render(PresetImportDialog, { open: true, title: m.preset_import() });
+		render(PresetImportDialog, { open: true, title: m.preset_import_title() });
 
 		expect(await screen.findByText(m.preset_paste_instead())).toBeTruthy();
 		// Switched off: trying again changes nothing.
@@ -160,7 +166,7 @@ describe('the import of a preset', () => {
 		await userEvent.type(screen.getByRole('textbox', { name: m.preset_yaml() }), yaml);
 		await userEvent.click(screen.getByRole('button', { name: m.preset_to_preview() }));
 
-		expect(await screen.findByRole('button', { name: m.preset_target_skip() })).toBeTruthy();
+		expect(await screen.findByRole('button', { name: /Rechnung/ })).toBeTruthy();
 		expect(sent[0].body).toEqual({ yaml, decisions: [] });
 	});
 	/** Pasted YAML, previewed with `answer`; the requests of the previews in `sent`. */
@@ -185,7 +191,7 @@ describe('the import of a preset', () => {
 				)
 			})
 		);
-		render(PresetImportDialog, { open: true, title: m.preset_import(), way: 'paste' });
+		render(PresetImportDialog, { open: true, title: m.preset_import_title(), way: 'paste' });
 		await userEvent.type(
 			screen.getByRole('textbox', { name: m.preset_yaml() }),
 			'document_types:\n  - name: Rechnung\n'
@@ -199,7 +205,8 @@ describe('the import of a preset', () => {
 			...THING,
 			settings: (decision?.settings as PresetThing['settings']) ?? THING.settings
 		}));
-		await userEvent.click(await screen.findByRole('button', { name: m.preset_edit() }));
+		await opened(/Rechnung/);
+		await userEvent.click(screen.getByRole('button', { name: m.preset_edit() }));
 
 		expect(await screen.findByText(m.preset_draft_hint())).toBeTruthy();
 		// The name is the thing's in the preset: it stays.
@@ -236,7 +243,8 @@ describe('the import of a preset', () => {
 				here: { description: 'Alt', icon: null }
 			} as PresetThing;
 		});
-		await userEvent.click(await screen.findByRole('button', { name: m.preset_overwrite() }));
+		await opened(/Rechnung/);
+		await userEvent.click(screen.getByRole('button', { name: m.preset_overwrite() }));
 		const icon = await screen.findByRole('checkbox', {
 			name: m.preset_overwrite_setting({ setting: settingLabel('icon') })
 		});
@@ -267,7 +275,8 @@ describe('the import of a preset', () => {
 			...field,
 			settings: (decision?.settings as PresetThing['settings']) ?? field.settings
 		}));
-		await userEvent.click(await screen.findByRole('button', { name: m.preset_edit() }));
+		await opened(/Rechnungsnummer/);
+		await userEvent.click(screen.getByRole('button', { name: m.preset_edit() }));
 
 		const description = await screen.findByDisplayValue('Nummer der Rechnung');
 		await userEvent.clear(description);

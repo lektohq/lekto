@@ -147,9 +147,9 @@
 	import PresetNewMenu from '#lib/components/presets/PresetNewMenu.svelte';
 	import PresetPaste from '#lib/components/presets/PresetPaste.svelte';
 	import PresetPreview from '#lib/components/presets/PresetPreview.svelte';
-	import PresetReferenceCard from '#lib/components/presets/PresetReferenceCard.svelte';
+	import PresetReferenceRow from '#lib/components/presets/PresetReferenceRow.svelte';
 	import PresetTargetPicker from '#lib/components/presets/PresetTargetPicker.svelte';
-	import PresetThingCard from '#lib/components/presets/PresetThingCard.svelte';
+	import PresetThingRow from '#lib/components/presets/PresetThingRow.svelte';
 	import {
 		Decisions,
 		type PresetEntry,
@@ -1523,7 +1523,7 @@
 			<Button variant="outline" onclick={() => (importingPreset = true)}>
 				{m.preset_import()}
 			</Button>
-			<PresetImportDialog bind:open={importingPreset} title={m.preset_import()} />
+			<PresetImportDialog bind:open={importingPreset} title={m.preset_import_title()} />
 			<PresetNewMenu
 				label={m.webhook_new()}
 				href="#dev-presets"
@@ -1576,21 +1576,23 @@
 				lookup={PRESET_LOOKUP}
 				ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
 			/>
-			<!-- States the preview above does not show: refused, and a reference by itself. -->
-			<PresetThingCard
-				thing={PRESET_REFUSED}
-				preview={PRESET_PREVIEW}
-				decisions={presetDecisions}
-				lookup={PRESET_LOOKUP}
-				ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
-			/>
-			<PresetReferenceCard
-				reference={{ ...PRESET_PREVIEW.references[0], target: null, id: null }}
-				preview={PRESET_PREVIEW}
-				decisions={presetDecisions}
-				lookup={PRESET_LOOKUP}
-				ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
-			/>
+			<!-- States the preview above does not show: refused, and a reference still open. -->
+			<Card.Root as="ul" size="flush" class="flex flex-col divide-y overflow-hidden">
+				<PresetThingRow
+					thing={PRESET_REFUSED}
+					preview={PRESET_PREVIEW}
+					decisions={presetDecisions}
+					lookup={PRESET_LOOKUP}
+					ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
+				/>
+				<PresetReferenceRow
+					reference={{ ...PRESET_PREVIEW.references[0], target: null, id: null }}
+					preview={PRESET_PREVIEW}
+					decisions={presetDecisions}
+					lookup={PRESET_LOOKUP}
+					ondecide={(decision) => (presetDecisions = presetDecisions.with(decision))}
+				/>
+			</Card.Root>
 			<div class="max-w-sm">
 				<PresetTargetPicker
 					kind="contact"
