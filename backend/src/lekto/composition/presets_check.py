@@ -4,12 +4,13 @@ them (`<kind>/<language>/<name>.yaml`), checked as an import reads them; needs n
 A file is fine when its YAML can be read, its path names its kind and language, each of its
 things has a name and only settings it knows, readable, and what it names that a preset holds
 (a type, tag, field, webhook template or lens, also a field a template writes as
-`field.<key>`) stands in the same file: a preset brings along what it needs. Placeholders
+`field.<key>`) stands in the same file: a preset brings along what it needs. A field a type's
+title pattern writes is one of the type's. Placeholders
 (contacts, spaces, users, mailboxes, intake folders) are fine.
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from uuid import uuid4
 
@@ -26,6 +27,7 @@ from lekto.core.domain.presets import (
     key,
     read_preset,
 )
+from lekto.core.domain.validation import name_key
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.yaml_text import YamlText
 
@@ -81,7 +83,9 @@ def _check(
     elif not any(thing.kind.section == parts[0].replace("-", "_") for thing in preset.things):
         problems.append((1, f"the file holds nothing of '{parts[0]}'"))
     held = {thing.key for thing in preset.things}
-    field_keys = {template_key(thing.name) for thing in preset.things if thing.kind is Kind.FIELD}
+    fields = {
+        template_key(thing.name): thing for thing in preset.things if thing.kind is Kind.FIELD
+    }
     for thing in preset.things:
         named: dict[Key, tuple[Kind, str]] = {}
         read = preset_settings.read(
@@ -93,7 +97,7 @@ def _check(
         ]
         if read.refused is not None:
             problems.append((thing.line, read.refused.text))
-        problems += _templates(thing, read.settings, templates, field_keys)
+        problems += _templates(thing, read.settings, templates, fields)
         for named_key, (kind, named_name) in named.items():
             if not kind.placeholder and named_key not in held and named_key != thing.key:
                 problems.append(
@@ -107,10 +111,13 @@ def _check(
 
 
 def _templates(
-    thing: PresetThing, settings: JsonObject, templates: TemplateRenderer, field_keys: set[str]
+    thing: PresetThing,
+    settings: JsonObject,
+    templates: TemplateRenderer,
+    fields: Mapping[str, PresetThing],
 ) -> list[tuple[int, str]]:
     """What is wrong with the templates of `thing`: one that is not a template, a field it
-    writes that the preset does not hold."""
+    writes that the preset does not hold, or in a type's title pattern one not of the type."""
     problems: list[tuple[int, str]] = []
     for setting, text in preset_settings.templates(thing.kind, settings):
         line = thing.lines.get(setting, thing.line)
@@ -119,16 +126,33 @@ def _templates(
         except ValidationError as error:
             problems.append((line, f"'{setting}': {error}"))
             continue
-        problems += [
-            (
-                line,
-                f"the {thing.kind.thing} '{thing.name}' writes field.{field_key} in "
-                f"'{setting}', and the preset holds no field of that key",
-            )
-            for field_key in preset_settings.template_field_keys(paths)
-            if field_key not in field_keys
-        ]
+        for field_key in preset_settings.template_field_keys(paths):
+            found = fields.get(field_key)
+            if found is None:
+                problems.append(
+                    (
+                        line,
+                        f"the {thing.kind.thing} '{thing.name}' writes field.{field_key} in "
+                        f"'{setting}', and the preset holds no field of that key",
+                    )
+                )
+            elif setting == "title_pattern" and not _of_type(found, thing.name):
+                problems.append(
+                    (
+                        line,
+                        f"the {thing.kind.thing} '{thing.name}' writes field.{field_key} in "
+                        f"'{setting}', and the field '{found.name}' is not one of its",
+                    )
+                )
     return problems
+
+
+def _of_type(field: PresetThing, type_name: str) -> bool:
+    """Whether the preset's field is one of the type's: of every type, or it among its types."""
+    types = field.settings.get("document_types")
+    return types is None or (
+        isinstance(types, list) and name_key(type_name) in {name_key(str(n)) for n in types}
+    )
 
 
 def _recorder(named: dict[Key, tuple[Kind, str]]) -> Callable[[Kind, str], str]:

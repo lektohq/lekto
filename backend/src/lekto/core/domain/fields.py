@@ -154,12 +154,7 @@ class FieldDefinition(MasterData):
     def __post_init__(self) -> None:
         super().__post_init__()
         self.template = _checked_template(self.assignment, self.template)
-        if not isinstance(self.position, int) or isinstance(self.position, bool):
-            raise ValidationError(f"position must be an int, got {self.position!r}")
-        if abs(self.position) > MAX_FIELD_POSITION:
-            raise ValidationError(
-                f"position: {-MAX_FIELD_POSITION} to {MAX_FIELD_POSITION}, got {self.position}"
-            )
+        self.position = checked_position(self.position)
         self.required_types = frozenset(self.required_types)
         self.description = checked_description(self.description)
         if self.document_type_ids is None:
@@ -171,13 +166,9 @@ class FieldDefinition(MasterData):
             if not self.required_types <= self.document_type_ids:
                 raise ValidationError(because(ReasonCode.FIELD_REQUIRED_OWN_TYPES))
         if self.data_type is FieldType.CHOICE:
-            choices = tuple(require_name(choice, "choice") for choice in self.choices)
+            choices = checked_choices(self.choices)
             if not choices:
                 raise ValidationError(because(ReasonCode.CHOICE_NEEDS_CHOICES))
-            if len(set(choices)) != len(choices):
-                raise ValidationError(because(ReasonCode.CHOICES_NOT_UNIQUE))
-            if len(choices) > MAX_CHOICES:
-                raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_CHOICES))
             self.choices = choices
         elif self.choices:
             raise ValidationError(because(ReasonCode.ONLY_CHOICE_FIELDS_CHOICES))
@@ -329,6 +320,29 @@ class FieldDefinition(MasterData):
 
 MAX_FIELD_TEMPLATE = 4000
 """Characters of a template field's template."""
+
+
+def checked_position(position: int) -> int:
+    """A field's position: a whole number at most `MAX_FIELD_POSITION` from 0; ValidationError
+    otherwise."""
+    if not isinstance(position, int) or isinstance(position, bool):
+        raise ValidationError(f"position must be an int, got {position!r}")
+    if abs(position) > MAX_FIELD_POSITION:
+        raise ValidationError(
+            f"position: {-MAX_FIELD_POSITION} to {MAX_FIELD_POSITION}, got {position}"
+        )
+    return position
+
+
+def checked_choices(choices: Collection[str]) -> tuple[str, ...]:
+    """The choices of a `choice` field: names, each once, at most `MAX_CHOICES`; ValidationError
+    otherwise (none at all is the field's to refuse)."""
+    checked = tuple(require_name(choice, "choice") for choice in choices)
+    if len(set(checked)) != len(checked):
+        raise ValidationError(because(ReasonCode.CHOICES_NOT_UNIQUE))
+    if len(checked) > MAX_CHOICES:
+        raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_CHOICES))
+    return checked
 
 
 def _checked_template(assignment: Assignment, template: str | None) -> str | None:

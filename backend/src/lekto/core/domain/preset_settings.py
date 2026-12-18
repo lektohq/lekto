@@ -3,7 +3,9 @@ names for ids (`preset_names`): written from what is here (`export`) and read in
 services take (`read`, `Values`).
 
 Reading is lenient: a key a kind does not know or a value that does not fit is left out with
-its reason (`Skipped`), the rest is read. A rule's definition (`priority`, `triggers`, `date`,
+its reason (`Skipped`), the rest is read; a value fits when the domain would save it, each
+checked on its own as saving checks it (how settings fit together is the services' to check). A
+name too long leaves the thing out (`Refused`). A rule's definition (`priority`, `triggers`, `date`,
 `conditions`, `actions`) and a lens's `filter` are read as a whole: what of them does not fit
 leaves the thing out (`Refused`), since a rule without a condition would act on more.
 
@@ -15,12 +17,20 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
+from functools import partial
 from typing import Any
 from uuid import UUID
 
+from lekto.core.domain.appearance import checked_color, checked_icon
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.fields import (
+    MAX_FIELD_TEMPLATE,
+    FieldDefinition,
+    FieldType,
+    checked_choices,
+    checked_position,
+)
 from lekto.core.domain.filters import Without, conditions_from_json, conditions_to_json
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
@@ -32,16 +42,29 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.lenses import (
+    MAX_CARD_FIELDS,
     Grouping,
     Layout,
     Lens,
     LensFilter,
     LensSort,
     RelativePeriod,
+    checked_query,
 )
-from lekto.core.domain.master_data import Assignment, DocumentType, Tag, TagScope
+from lekto.core.domain.lenses import MAX_NAME_LENGTH as MAX_LENS_NAME
+from lekto.core.domain.master_data import (
+    Assignment,
+    DocumentType,
+    Tag,
+    TagScope,
+    check_tag_assignment,
+    check_tag_retention,
+    checked_description,
+    checked_groups,
+    checked_title_pattern,
+)
 from lekto.core.domain.preset_names import Shape, Translate, from_preset, to_preset
-from lekto.core.domain.presets import Kind
+from lekto.core.domain.presets import MEMBERS, TAG_KINDS, Kind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.retention_periods import RetentionPeriod, period_from_json, period_to_json
 from lekto.core.domain.rules import (
@@ -53,7 +76,17 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.rules_json import definition_from_json, definition_to_json
 from lekto.core.domain.templates import FIELD
-from lekto.core.domain.webhooks import DEFAULT_OPEN_TASKS, BodyFormat, Webhook
+from lekto.core.domain.validation import MAX_NAME, require_name
+from lekto.core.domain.webhooks import (
+    DEFAULT_OPEN_TASKS,
+    MAX_BODY_TEMPLATE,
+    BodyFormat,
+    Webhook,
+    validate_event_types,
+    validate_header_names,
+    validate_open_tasks,
+)
+from lekto.core.domain.webhooks import MAX_NAME_LENGTH as MAX_WEBHOOK_NAME
 
 type Values = dict[str, Any]
 """What the services take for a thing, by their parameters' names: for a rule `definition`,
@@ -90,9 +123,9 @@ def keys(kind: Kind) -> tuple[str, ...]:
 
 
 def members(kind: Kind) -> frozenset[str]:
-    """The settings of `kind` that are sets of names: the same when the preset's are among
-    these, and joined when overwritten."""
-    return _spec(kind).members
+    """The settings of `kind` that are sets of names (`presets.MEMBERS`): the same when the
+    preset's are among these, and joined when overwritten."""
+    return MEMBERS.get(kind, frozenset())
 
 
 def export(kind: Kind, item: object, translate: Translate) -> JsonObject:
@@ -129,21 +162,22 @@ def read(
     taken: JsonObject = {}
     skipped: list[Skipped] = []
     unit = {key: value for key, value in settings.items() if key in spec.unit}
-    if unit or spec.unit_needed:
-        try:
+    try:
+        require_name(name, max_length=_NAME_LENGTHS.get(kind, MAX_NAME))
+        if unit or spec.unit_needed:
             spec.read(from_preset(unit, spec.shape, translate, tag_kind=kind), name)
-        except ValidationError as error:
-            return Read(
-                {},
-                refused=because(
-                    ReasonCode.PRESET_UNREADABLE,
-                    line=line,
-                    kind=kind.thing,
-                    name=name,
-                    detail=str(error),
-                ),
-            )
-        taken.update(unit)
+    except ValidationError as error:
+        return Read(
+            {},
+            refused=because(
+                ReasonCode.PRESET_UNREADABLE,
+                line=line,
+                kind=kind.thing,
+                name=name,
+                detail=str(error),
+            ),
+        )
+    taken.update(unit)
     for key, value in settings.items():
         if key in spec.unit:
             continue
@@ -275,7 +309,6 @@ class _Spec:
 
     shape: Shape
     keys: tuple[str, ...]
-    members: frozenset[str] = frozenset()
     unit: frozenset[str] = frozenset()
     unit_needed: bool = False
     always: frozenset[str] = frozenset()
@@ -313,7 +346,6 @@ class _Simple(_Spec):
         table: Mapping[str, _Key],
         blank: JsonObject,
         *,
-        members: frozenset[str] = frozenset(),
         always: frozenset[str] = frozenset(),
         get: Callable[[Any], Values],
     ) -> None:
@@ -321,7 +353,6 @@ class _Simple(_Spec):
         self.table = table
         self.keys = tuple(table)
         self.blank = blank
-        self.members = members
         self.always = always
         self._get = get
 
@@ -425,8 +456,10 @@ class _Lenses(_Spec):
             match key:
                 case "filter":
                     found[key] = lens_filter_from_json(value)
+                    found[key].check_values()
                 case "query":
                     found[key] = _text_or_none(value, key)
+                    checked_query(found[key])
                 case "sort":
                     found[key] = None if value is None else _enum(LensSort)(value, key)
                 case "sort_field_id" | "due_field_id":
@@ -437,6 +470,8 @@ class _Lenses(_Spec):
                     found[key] = _enum(Layout)(value, key)
                 case "card_field_ids":
                     found[key] = _ids(FieldId)(value, key)
+                    if len(found[key]) > MAX_CARD_FIELDS:
+                        raise ValidationError(f"{key}: at most {MAX_CARD_FIELDS}")
         return found
 
     def write(self, values: Values) -> JsonObject:
@@ -568,8 +603,33 @@ def _write_enum(value: StrEnum | None) -> JsonValue:
     return None if value is None else value.value
 
 
+def _checked[T](
+    read: Callable[[JsonValue, str], T], check: Callable[[T], object]
+) -> Callable[[JsonValue, str], T]:
+    """`read`, then `check` what it read as the domain does when it saves it (ValidationError);
+    the value as read."""
+
+    def read_(value: JsonValue, where: str) -> T:
+        found = read(value, where)
+        check(found)
+        return found
+
+    return read_
+
+
+def _at_most(limit: int) -> Callable[[str | None], None]:
+    def check(text: str | None) -> None:
+        if text is not None and len(text) > limit:
+            raise ValidationError(because(ReasonCode.INPUT_TOO_LONG, max=limit))
+
+    return check
+
+
 _TEXT = _Key(_text_or_none)
+_DESCRIPTION = _Key(_checked(_text_or_none, checked_description))
+_ICON = _Key(_checked(_text_or_none, checked_icon))
 _RETENTION = _Key(_retention, _write_retention)
+_NAME_LENGTHS: Mapping[Kind, int] = {Kind.WEBHOOK: MAX_WEBHOOK_NAME, Kind.LENS: MAX_LENS_NAME}
 
 
 # --- the lens's filter ------------------------------------------------------------------------
@@ -772,10 +832,10 @@ _SPECS: Mapping[Kind, _Spec] = {
     Kind.DOCUMENT_TYPE: _Simple(
         "document_type",
         {
-            "description": _TEXT,
-            "title_pattern": _TEXT,
-            "group_ids": _Key(_ids(TagId), _write_ids),
-            "icon": _TEXT,
+            "description": _DESCRIPTION,
+            "title_pattern": _Key(_checked(_text_or_none, checked_title_pattern)),
+            "group_ids": _Key(_checked(_ids(TagId), checked_groups), _write_ids),
+            "icon": _ICON,
             "relation_target": _Key(_bool),
             "retention": _RETENTION,
         },
@@ -787,37 +847,41 @@ _SPECS: Mapping[Kind, _Spec] = {
             "relation_target": False,
             "retention": None,
         },
-        members=frozenset({"groups"}),
         get=_document_type,
     ),
-    **dict.fromkeys(
-        (Kind.TAG, Kind.CONTACT_GROUP, Kind.DOCUMENT_TYPE_GROUP, Kind.TOPIC),
-        _Tags(
+    **{
+        kind: _Tags(
             "tag",
             {
                 "parent_id": _Key(_id_or_none(TagId), _write_id),
-                "assignment": _Key(_enum(Assignment), _write_enum),
+                "assignment": _Key(
+                    _checked(_enum(Assignment), partial(check_tag_assignment, scope)),
+                    _write_enum,
+                ),
                 "shown": _Key(_bool),
-                "icon": _TEXT,
-                "color": _TEXT,
-                "retention": _RETENTION,
+                "icon": _ICON,
+                "color": _Key(_checked(_text_or_none, checked_color)),
+                "retention": _Key(
+                    _checked(_retention, partial(check_tag_retention, scope)), _write_retention
+                ),
             },
             {"parent": None, "icon": None, "color": None, "retention": None},
             get=_tag,
-        ),
-    ),
+        )
+        for scope, kind in TAG_KINDS.items()
+    },
     Kind.FIELD: _Simple(
         "field",
         {
             "data_type": _Key(_enum(FieldType), _write_enum),
             "document_type_ids": _Key(_ids_or_none(DocumentTypeId), _write_ids),
-            "choices": _Key(_texts, list),
+            "choices": _Key(_checked(_texts, checked_choices), list),
             "required": _Key(_bool),
             "required_document_type_ids": _Key(_ids(DocumentTypeId), _write_ids),
-            "description": _TEXT,
+            "description": _DESCRIPTION,
             "assignment": _Key(_enum(Assignment), _write_enum),
-            "template": _TEXT,
-            "position": _Key(_int),
+            "template": _Key(_checked(_text_or_none, _at_most(MAX_FIELD_TEMPLATE))),
+            "position": _Key(_checked(_int, checked_position)),
         },
         {
             "document_types": None,
@@ -829,19 +893,18 @@ _SPECS: Mapping[Kind, _Spec] = {
             "template": None,
             "position": 0,
         },
-        members=frozenset({"document_types", "required_document_types", "choices"}),
         always=frozenset({"data_type"}),
         get=_field,
     ),
     Kind.WEBHOOK: _Simple(
         "webhook",
         {
-            "event_types": _Key(_texts, list),
+            "event_types": _Key(_checked(_texts, validate_event_types), list),
             "signed": _Key(_bool),
-            "headers": _Key(_texts, list),
+            "headers": _Key(_checked(_texts, validate_header_names), list),
             "body": _Key(_enum(BodyFormat), _write_enum),
-            "body_template": _TEXT,
-            "max_open_tasks": _Key(_int),
+            "body_template": _Key(_checked(_text_or_none, _at_most(MAX_BODY_TEMPLATE))),
+            "max_open_tasks": _Key(_checked(_int, validate_open_tasks)),
         },
         {
             "signed": True,
@@ -850,7 +913,6 @@ _SPECS: Mapping[Kind, _Spec] = {
             "body_template": None,
             "max_open_tasks": DEFAULT_OPEN_TASKS,
         },
-        members=frozenset({"headers"}),
         always=frozenset({"event_types"}),
         get=_webhook,
     ),

@@ -165,6 +165,72 @@ def test_presets_added_keep_the_first_of_a_thing_both_hold() -> None:
         _ = many + second
 
 
+def test_presets_added_join_the_sets_of_names_of_a_thing_both_hold() -> None:
+    first = read_preset(
+        _document(
+            {
+                "document_types": [{"name": "Invoice", "groups": ["Money"]}],
+                "fields": [
+                    {
+                        "name": "Period",
+                        "data_type": "period",
+                        "document_types": ["Statement"],
+                        "required_document_types": ["Statement"],
+                    },
+                    {"name": "Kind", "data_type": "choice", "choices": ["A"]},
+                    {"name": "Everywhere", "data_type": "text"},
+                ],
+                "webhooks": [{"name": "Hook", "event_types": ["*"], "headers": ["X-A"]}],
+            }
+        ),
+        "a.yaml",
+    )
+    second = read_preset(
+        _document(
+            {
+                "document_types": [{"name": "Invoice", "groups": ["money", "Bills"]}],
+                "fields": [
+                    {
+                        "name": "Period",
+                        "data_type": "period",
+                        "document_types": ["Pay slip", "statement"],
+                        "required_document_types": ["Pay slip"],
+                    },
+                    {"name": "Kind", "data_type": "choice", "choices": ["B", "a"]},
+                    {"name": "Everywhere", "data_type": "text", "document_types": ["Invoice"]},
+                ],
+                "webhooks": [{"name": "Hook", "event_types": ["*"], "headers": ["X-B"]}],
+            }
+        ),
+        "b.yaml",
+    )
+    both = first + second
+    settings = {thing.name: thing.settings for thing in both.things}
+    assert settings["Invoice"] == {"groups": ["Money", "Bills"]}
+    assert settings["Period"] == {
+        "data_type": "period",
+        "document_types": ["Statement", "Pay slip"],
+        "required_document_types": ["Statement", "Pay slip"],
+    }
+    assert settings["Kind"]["choices"] == ["A", "B"]
+    assert settings["Hook"]["headers"] == ["X-A", "X-B"]
+    # A field of every type stays one; a set joined is no difference, every type against some is.
+    assert settings["Everywhere"] == {"data_type": "text"}
+    assert [(note.reason.params["name"], note.file) for note in both.notes] == [
+        ("Everywhere", "b.yaml")
+    ]
+
+
+def test_presets_added_take_a_set_one_of_them_misses_and_note_another_difference() -> None:
+    first = read_preset(_document({"document_types": [{"name": "Invoice", "icon": "receipt"}]}))
+    second = read_preset(
+        _document({"document_types": [{"name": "Invoice", "icon": "coins", "groups": ["Money"]}]})
+    )
+    both = first + second
+    assert both.things[0].settings == {"icon": "receipt", "groups": ["Money"]}
+    assert [note.reason.code for note in both.notes] == [ReasonCode.PRESET_DUPLICATE]
+
+
 def test_a_preset_written_reads_back_as_it_was() -> None:
     things = [
         PresetThing(Kind.LENS, "Open", {"query": "unpaid"}, 0),

@@ -17,12 +17,13 @@ section, with the keys of the REST API and names instead of ids:
 What a thing names it finds in the preset or here by name; contacts, spaces, users, mailboxes
 and intake folders are placeholders, assigned on import and never created (`Kind.placeholder`).
 Reading is lenient: an unknown section, an entry without a name or a thing twice is left out
-with a note (`Note`), the rest is read. Two presets may hold the same thing: the same in both, it
-is taken once without a note. What a thing's settings mean is in `preset_settings`.
+with a note (`Note`), the rest is read. Two presets may hold the same thing: it is taken once, its
+sets of names (`MEMBERS`) joined, with a note only where the two differ in another setting. What a
+thing's settings mean is in `preset_settings`.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from lekto.core.domain.errors import ValidationError
@@ -157,6 +158,17 @@ _THINGS: Mapping[Kind, Thing] = {
 }
 
 
+MEMBERS: Mapping[Kind, frozenset[str]] = {
+    Kind.DOCUMENT_TYPE: frozenset({"groups"}),
+    Kind.FIELD: frozenset({"document_types", "required_document_types", "choices"}),
+    Kind.WEBHOOK: frozenset({"headers"}),
+}
+"""The settings of a kind that are sets of names: joined where two presets hold the same thing,
+and with the one here's where it is overwritten. Missing, a set is empty, but a field without
+`document_types` is one of every type (`ALL_WHEN_MISSING`)."""
+ALL_WHEN_MISSING = frozenset({(Kind.FIELD, "document_types")})
+
+
 type Key = tuple[Kind, str]
 """A thing by kind and name, as names are compared (`name_key`)."""
 
@@ -198,21 +210,56 @@ class Preset:
     notes: tuple[Note, ...] = ()
 
     def __add__(self, other: Preset) -> Preset:
-        """Both presets; a thing of `other` that `self` holds is left out, with a note
-        (`PRESET_DUPLICATE`) where its settings differ. ValidationError for more than
-        `MAX_THINGS` together."""
-        held = {thing.key: thing for thing in self.things}
-        things = list(self.things)
+        """Both presets; a thing of `other` that `self` holds is taken once: its sets of names
+        joined (`joined`), its other settings the first's, with a note (`PRESET_DUPLICATE`) where
+        they differ. ValidationError for more than `MAX_THINGS` together."""
+        things = {thing.key: thing for thing in self.things}
         notes = [*self.notes, *other.notes]
         for thing in other.things:
-            first = held.get(thing.key)
+            first = things.get(thing.key)
             if first is None:
-                held[thing.key] = thing
-                things.append(thing)
-            elif first.settings != thing.settings:
+                things[thing.key] = thing
+                continue
+            things[thing.key], differ = joined(first, thing)
+            if differ:
                 notes.append(_duplicate(thing))
         _check_count(len(things))
-        return Preset(tuple(things), tuple(notes))
+        return Preset(tuple(things.values()), tuple(notes))
+
+
+def joined(first: PresetThing, other: PresetThing) -> tuple[PresetThing, bool]:
+    """`first` with the sets of names of `other` (`MEMBERS`) joined to its own, its names first
+    (compared as `name_key`), and whether the two differ in another setting. A set missing on one
+    side is the other's, but one that is all when missing (`ALL_WHEN_MISSING`) joins only with a
+    set: else it is a setting that differs, the first's taken."""
+    members = MEMBERS.get(first.kind, frozenset())
+    settings = dict(first.settings)
+    differ = False
+    for setting in dict.fromkeys([*first.settings, *other.settings]):
+        mine, theirs = first.settings.get(setting), other.settings.get(setting)
+        if mine == theirs:
+            continue
+        if setting in members and _joinable(first.kind, setting, mine, theirs):
+            settings[setting] = _join(mine, theirs)
+        elif mine != theirs:
+            differ = True
+    return replace(first, settings=settings), differ
+
+
+def _joinable(kind: Kind, setting: str, mine: JsonValue, theirs: JsonValue) -> bool:
+    if (kind, setting) in ALL_WHEN_MISSING:
+        return isinstance(mine, list) and isinstance(theirs, list)
+    return isinstance(mine, list | None) and isinstance(theirs, list | None)
+
+
+def _join(mine: JsonValue, theirs: JsonValue) -> list[JsonValue]:
+    joined_: list[JsonValue] = list(mine) if isinstance(mine, list) else []
+    held = {name_key(str(item)) for item in joined_}
+    for item in theirs if isinstance(theirs, list) else []:
+        if name_key(str(item)) not in held:
+            held.add(name_key(str(item)))
+            joined_.append(item)
+    return joined_
 
 
 def read_preset(document: YamlDocument, file: str | None = None) -> Preset:

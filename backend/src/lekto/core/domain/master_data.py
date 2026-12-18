@@ -125,7 +125,8 @@ class MasterData:
         self.name = require_name(name)
 
 
-def _groups(group_ids: Iterable[TagId]) -> frozenset[TagId]:
+def checked_groups(group_ids: Iterable[TagId]) -> frozenset[TagId]:
+    """The groups of a contact or a type: at most `MAX_GROUPS`; ValidationError otherwise."""
     groups = frozenset(group_ids)
     if len(groups) > MAX_GROUPS:
         raise ValidationError(because(ReasonCode.TOO_MANY_GROUPS, max=MAX_GROUPS))
@@ -176,7 +177,7 @@ class Contact(MasterData):
         super().__post_init__()
         self.aliases = _aliases(self.name, self.aliases)
         self.identifiers = _identifiers(self.identifiers)
-        self.group_ids = _groups(self.group_ids)
+        self.group_ids = checked_groups(self.group_ids)
         self.topic_ids = _topics(self.topic_ids)
         self._check_topics()
 
@@ -210,7 +211,7 @@ class Contact(MasterData):
         self.aliases = _aliases(self.name, aliases)
 
     def set_groups(self, group_ids: Iterable[TagId]) -> None:
-        self.group_ids = _groups(group_ids)
+        self.group_ids = checked_groups(group_ids)
 
     def set_topics(self, topic_ids: Iterable[TagId]) -> frozenset[TagId]:
         """Make `topic_ids` the topics it enables; the identifiers that point to one taken away
@@ -399,8 +400,8 @@ class DocumentType(MasterData):
     def __post_init__(self) -> None:
         super().__post_init__()
         self.description = checked_description(self.description)
-        self.title_pattern = _title_pattern(self.title_pattern)
-        self.group_ids = _groups(self.group_ids)
+        self.title_pattern = checked_title_pattern(self.title_pattern)
+        self.group_ids = checked_groups(self.group_ids)
         self.icon = checked_icon(self.icon)
 
     @classmethod
@@ -434,10 +435,10 @@ class DocumentType(MasterData):
         self.icon = checked_icon(icon)
 
     def set_title_pattern(self, pattern: str | None) -> None:
-        self.title_pattern = _title_pattern(pattern)
+        self.title_pattern = checked_title_pattern(pattern)
 
     def set_groups(self, group_ids: Iterable[TagId]) -> None:
-        self.group_ids = _groups(group_ids)
+        self.group_ids = checked_groups(group_ids)
 
     def set_retention(self, retention: RetentionPeriod | None) -> None:
         self.retention = retention
@@ -550,14 +551,26 @@ class Tag(MasterData):
     def _check(self) -> None:
         if self.parent_id == self.id:
             raise ValidationError(because(ReasonCode.TAG_OWN_PARENT))
-        if self.assignment is Assignment.TEMPLATE:
-            raise ValidationError(because(ReasonCode.TEMPLATE_FIELDS_ONLY))
-        if self.scope.is_group and self.assignment is not Assignment.MANUAL:
-            raise ValidationError(because(ReasonCode.GROUPS_MANUAL))
+        check_tag_assignment(self.scope, self.assignment)
         if self.closed_at is not None and self.scope is not TagScope.DOCUMENT:
             raise ValidationError(because(ReasonCode.CLOSED_DOCUMENT_TAGS_ONLY))
-        if self.retention is not None and self.scope not in RETENTION_SCOPES:
-            raise ValidationError("a retention period is for document tags and type groups only")
+        check_tag_retention(self.scope, self.retention)
+
+
+def check_tag_assignment(scope: TagScope, assignment: Assignment) -> None:
+    """ValidationError unless a tag of `scope` may have `assignment`: never `template`, a group
+    only `manual`."""
+    if assignment is Assignment.TEMPLATE:
+        raise ValidationError(because(ReasonCode.TEMPLATE_FIELDS_ONLY))
+    if scope.is_group and assignment is not Assignment.MANUAL:
+        raise ValidationError(because(ReasonCode.GROUPS_MANUAL))
+
+
+def check_tag_retention(scope: TagScope, retention: RetentionPeriod | None) -> None:
+    """ValidationError unless a tag of `scope` may have `retention`: a document tag or a type
+    group (`RETENTION_SCOPES`)."""
+    if retention is not None and scope not in RETENTION_SCOPES:
+        raise ValidationError("a retention period is for document tags and type groups only")
 
 
 def _aliases(name: str, aliases: Iterable[str]) -> list[str]:
@@ -606,8 +619,9 @@ MAX_TITLE_PATTERN = 500
 """At most a rule's text (`rules.MAX_TEXT`)."""
 
 
-def _title_pattern(pattern: str | None) -> str | None:
-    """A template on one line (Liquid; the service checks its syntax and values)."""
+def checked_title_pattern(pattern: str | None) -> str | None:
+    """A template on one line (Liquid; the service checks its syntax and values), None if
+    blank; ValidationError if too long."""
     if pattern is None or not pattern.strip():
         return None
     pattern = one_line(pattern).strip()
