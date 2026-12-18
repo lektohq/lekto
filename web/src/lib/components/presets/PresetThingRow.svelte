@@ -213,7 +213,7 @@
 	</div>
 
 	{#if open && (!fixed || thing.skipped.length > 0)}
-		<div id="{uid}-more" class="flex flex-col gap-3 pr-4 pb-4 pl-10.5">
+		<div id="{uid}-more" class="flex flex-col gap-3 pt-2 pr-4 pb-4 pl-10.5">
 			{#if !fixed}
 				<div class="flex flex-wrap items-center gap-2">
 					<span class="text-meta text-muted-foreground" id="{uid}-target">{m.preset_target()}</span>
