@@ -2,14 +2,16 @@
 as a whole, written without defaults, compared as an export writes them."""
 
 from datetime import date
-from uuid import UUID
+from uuid import NAMESPACE_OID, UUID, uuid5
+
+import pytest
 
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, FieldId, TagId
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.lenses import LensFilter, RelativePeriod
 from lekto.core.domain.preset_settings import (
     canonical,
@@ -116,6 +118,92 @@ RULE: JsonObject = {
     "conditions": {"all": [{"field": "document_type", "op": "is", "value": "Invoice"}]},
     "actions": [{"type": "add_tags", "tags": ["Taxes"]}],
 }
+
+
+def _any_id(kind: Kind, name: str) -> str:
+    return str(uuid5(NAMESPACE_OID, f"{kind}:{name}"))
+
+
+_LONG = "x" * 10_001
+_NAMES: list[JsonValue] = [f"Name {number}" for number in range(201)]
+
+
+@pytest.mark.parametrize(
+    ("kind", "setting", "value"),
+    [
+        (Kind.DOCUMENT_TYPE, "description", _LONG[:301]),
+        (Kind.DOCUMENT_TYPE, "title_pattern", _LONG[:501]),
+        (Kind.DOCUMENT_TYPE, "groups", _NAMES[:101]),
+        (Kind.DOCUMENT_TYPE, "icon", "Receipt"),
+        (Kind.TAG, "icon", "a" * 65),
+        (Kind.TAG, "color", "rose"),
+        (Kind.TAG, "assignment", "template"),
+        (Kind.CONTACT_GROUP, "assignment", "auto"),
+        (Kind.TOPIC, "retention", {"never": True}),
+        (Kind.FIELD, "description", _LONG[:301]),
+        (Kind.FIELD, "choices", ["A", "A"]),
+        (Kind.FIELD, "choices", _NAMES),
+        (Kind.FIELD, "choices", ["A", " "]),
+        (Kind.FIELD, "template", _LONG[:4001]),
+        (Kind.FIELD, "position", 10_000),
+        (Kind.WEBHOOK, "event_types", ["document.no_such_event"]),
+        (Kind.WEBHOOK, "headers", ["Content-Type"]),
+        (Kind.WEBHOOK, "body_template", _LONG),
+        (Kind.WEBHOOK, "max_open_tasks", 0),
+        (Kind.LENS, "query", _LONG[:501]),
+        (Kind.LENS, "card_fields", _NAMES[:4]),
+    ],
+)
+def test_a_value_saving_would_refuse_is_left_out_and_the_rest_taken(
+    kind: Kind, setting: str, value: JsonValue
+) -> None:
+    others: dict[Kind, tuple[str, JsonValue]] = {
+        Kind.DOCUMENT_TYPE: ("relation_target", True),
+        Kind.TAG: ("shown", False),
+        Kind.CONTACT_GROUP: ("shown", False),
+        Kind.TOPIC: ("shown", False),
+        Kind.FIELD: ("data_type", "choice"),
+        Kind.WEBHOOK: ("signed", False),
+        Kind.LENS: ("layout", "list"),
+    }
+    other = others[kind]
+    found = read(kind, "Thing", {setting: value, other[0]: other[1]}, _any_id, line=2)
+    assert found.refused is None
+    assert found.settings == {other[0]: other[1]}
+    assert [(item.setting, item.reason.code) for item in found.skipped] == [
+        (setting, ReasonCode.PRESET_SETTING_UNREADABLE)
+    ]
+
+
+def test_the_values_saving_takes_are_taken() -> None:
+    given: list[tuple[Kind, JsonObject]] = [
+        (Kind.DOCUMENT_TYPE, {"description": "x" * 300, "icon": "receipt", "groups": ["Money"]}),
+        (Kind.DOCUMENT_TYPE_GROUP, {"assignment": "manual", "retention": {"never": True}}),
+        (Kind.TAG, {"color": "#ff0000", "icon": "tag"}),
+        (Kind.FIELD, {"data_type": "choice", "choices": ["A", "B"], "position": -9999}),
+        (Kind.WEBHOOK, {"event_types": ["*"], "headers": ["X-Key"], "max_open_tasks": 64}),
+        (Kind.LENS, {"query": "unpaid", "card_fields": _NAMES[:3]}),
+    ]
+    for kind, settings in given:
+        found = read(kind, "Thing", settings, _any_id, line=2)
+        assert (found.settings, found.skipped) == (settings, ())
+
+
+@pytest.mark.parametrize(
+    ("kind", "longest"),
+    [(Kind.DOCUMENT_TYPE, 200), (Kind.TOPIC, 200), (Kind.WEBHOOK, 100), (Kind.LENS, 100)],
+)
+def test_a_thing_whose_name_is_too_long_is_refused(kind: Kind, longest: int) -> None:
+    assert read(kind, "x" * longest, {}, _any_id, line=2).refused is None
+    found = read(kind, "x" * (longest + 1), {}, _any_id, line=2)
+    assert found.refused is not None
+    assert found.refused.code is ReasonCode.PRESET_UNREADABLE
+
+
+def test_a_lens_whose_filter_names_too_many_is_refused() -> None:
+    filter_: JsonObject = {"tags": _NAMES[:51]}
+    found = read(Kind.LENS, "Open", {"filter": filter_}, _any_id, line=2)
+    assert found.refused is not None
 
 
 def test_a_rule_whose_definition_does_not_fit_is_refused_as_a_whole() -> None:

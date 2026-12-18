@@ -58,6 +58,7 @@ def test_each_problem_names_its_file_and_line(tmp_path: Path) -> None:
             "rules/fr/tax.yaml": RULE.replace("    colour: red\n", "").replace("[Taxes]", "[]"),
             "fields/en/types.yaml": TYPE,
             "tags/en/latin1.yaml": "tags:\n  - name: Gebühren\n".encode("latin-1"),
+            "tags/en/rose.yaml": "tags:\n  - name: Rose\n    color: rose\n",
             "document-types/en/titled.yaml": (
                 "document_types:\n  - name: Invoice\n"
                 "    title_pattern: '{{ field.number }}'\n"
@@ -82,6 +83,8 @@ def test_each_problem_names_its_file_and_line(tmp_path: Path) -> None:
         "rules/fr/tax.yaml:2: the rule 'Tax notice' cannot be taken: actions[0]: give at least "
         "one tag",
         "tags/en/latin1.yaml:1: not in UTF-8",
+        "tags/en/rose.yaml:3: 'color': 'rose' is no colour: one of the palette or #rrggbb; not "
+        "taken",
     ], problems
 
 

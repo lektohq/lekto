@@ -229,7 +229,7 @@ class Lens:
 
     def __post_init__(self) -> None:
         self.name = require_name(self.name, "lens name", max_length=MAX_NAME_LENGTH)
-        self.query = _query(self.query)
+        self.query = checked_query(self.query)
         self.card_field_ids = tuple(dict.fromkeys(self.card_field_ids))
         self.created_at = require_utc(self.created_at, "created_at")
         self.updated_at = require_utc(self.updated_at, "updated_at")
@@ -285,8 +285,9 @@ class LensChanges:
     due_field_id: FieldId | Unset | None = UNSET
 
 
-def _query(text: str | None) -> str | None:
-    """Words stripped; none (empty) is None."""
+def checked_query(text: str | None) -> str | None:
+    """Words stripped; none (empty) is None; ValidationError for more than `MAX_QUERY_LENGTH`
+    characters."""
     if text is None or not text.strip():
         return None
     words = text.strip()

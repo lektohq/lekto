@@ -221,3 +221,87 @@ async def test_the_catalog_unreachable_is_503(api: Api) -> None:
     answer = await api.client.get(f"{PREFIX}/presets", headers=auth(user))
     assert answer.status_code == 503, answer.text
     assert "preset_source_unreachable" in answer.text
+
+
+def _type_with_period(name: str) -> str:
+    return f"""\
+document_types:
+  - name: {name}
+    title_pattern: "{{{{ field.period.start | date: '%Y/%m' }}}}"
+fields:
+  - name: Period
+    data_type: period
+    document_types: [{name}]
+    required_document_types: [{name}]
+"""
+
+
+async def test_types_that_share_a_field_import_together_with_their_title_patterns(
+    api: Api,
+) -> None:
+    admin = await api.admin()
+    source = api.container.preset_source
+    assert isinstance(source, FakePresetSource)
+    names = ["Statement", "Pay slip", "Utility bill", "Timesheet"]
+    source.files_given = [
+        PresetFile(
+            f"document-types/en/{name.lower().replace(' ', '-')}.yaml", _type_with_period(name)
+        )
+        for name in names
+    ]
+    body = {"paths": [file.path for file in source.files_given]}
+    preview = await api.client.post(f"{PREFIX}/presets/preview", json=body, headers=auth(admin))
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["notes"] == []
+    (period,) = [thing for thing in preview.json()["things"] if thing["name"] == "Period"]
+    assert sorted(period["settings"]["document_types"]) == sorted(names)
+    assert all(not thing["skipped"] for thing in preview.json()["things"])
+
+    imported = await api.client.post(f"{PREFIX}/presets/import", json=body, headers=auth(admin))
+    assert imported.status_code == 200, imported.text
+    types = (await api.client.get(f"{PREFIX}/document-types", headers=auth(admin))).json()
+    assert {item["name"]: item["title_pattern"] is not None for item in types} == dict.fromkeys(
+        names, True
+    )
+    (field,) = (await api.client.get(f"{PREFIX}/fields", headers=auth(admin))).json()
+    assert set(field["document_type_ids"]) == {item["id"] for item in types}
+    assert set(field["required_document_type_ids"]) == {item["id"] for item in types}
+
+
+async def test_a_value_saving_would_refuse_is_left_out_and_the_import_goes_on(api: Api) -> None:
+    admin = await api.admin()
+    long_name = "x" * 201
+    preset = f"""\
+document_types:
+  - name: Invoice
+    description: "{"x" * 301}"
+    icon: Kein Symbol
+    relation_target: true
+  - name: {long_name}
+tags:
+  - name: Rose
+    color: rose
+"""
+    preview = await api.client.post(
+        f"{PREFIX}/presets/preview", json={"yaml": preset}, headers=auth(admin)
+    )
+    assert preview.status_code == 200, preview.text
+    things = {thing["name"]: thing for thing in preview.json()["things"]}
+    assert [item["setting"] for item in things["Invoice"]["skipped"]] == ["description", "icon"]
+    assert [item["setting"] for item in things["Rose"]["skipped"]] == ["color"]
+    assert things[long_name]["refused"]["code"] == "preset_unreadable"
+
+    imported = await api.client.post(
+        f"{PREFIX}/presets/import", json={"yaml": preset}, headers=auth(admin)
+    )
+    assert imported.status_code == 200, imported.text
+    assert {(item["name"], item["action"]) for item in imported.json()["things"]} == {
+        ("Invoice", "created"),
+        ("Rose", "created"),
+    }
+    (invoice,) = (await api.client.get(f"{PREFIX}/document-types", headers=auth(admin))).json()
+    assert (invoice["description"], invoice["icon"], invoice["relation_target"]) == (
+        None,
+        None,
+        True,
+    )
