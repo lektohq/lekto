@@ -252,9 +252,13 @@ their own kind ([Lenses](documents.md#lenses), [Webhooks](../connect/webhooks.md
       stays ticked. Nothing is overwritten silently.
     - **Edit** opens the full dialog of a type, tag or field the import creates, filled in from
       the preset; **To the preview** takes what you changed. Its name stays the preset's.
-    - A setting Lekto does not know or cannot read is **not taken**, with its line; the rest of
-      the thing is taken. Two presets that hold the same thing bring it once; where the two
-      differ, the first is taken and a note says so.
+    - A setting Lekto does not know, cannot read or would not save (a description that is too
+      long, a colour outside the palette, a title pattern that writes a field the type does not
+      have after the import) is **not taken**, with its line and why; the rest of the thing is
+      taken.
+    - Two presets that hold the same thing bring it once. Its types, groups, choices and
+      headers are joined, so a field that several type presets bring is one of all their
+      types; where the two differ in another setting, the first is taken and a note says so.
 3. **Apply** imports all of it in one step, or nothing.
 
 An overwrite works as a change by hand: a new retention period works out the expiry of the
