@@ -59,6 +59,11 @@ def test_each_problem_names_its_file_and_line(tmp_path: Path) -> None:
             "fields/en/types.yaml": TYPE,
             "tags/en/latin1.yaml": "tags:\n  - name: Gebühren\n".encode("latin-1"),
             "tags/en/rose.yaml": "tags:\n  - name: Rose\n    color: rose\n",
+            "document-types/en/dated.yaml": (
+                "document_types:\n  - name: Invoice\n"
+                "    title_pattern: '{{ field.due }}'\n  - name: Receipt\n"
+                "fields:\n  - name: Due\n    data_type: date\n    document_types: [Receipt]\n"
+            ),
             "document-types/en/titled.yaml": (
                 "document_types:\n  - name: Invoice\n"
                 "    title_pattern: '{{ field.number }}'\n"
@@ -70,6 +75,8 @@ def test_each_problem_names_its_file_and_line(tmp_path: Path) -> None:
     broken = [problem for problem in problems if problem.startswith("rules/en/broken.yaml")]
     assert [problem.split(": ")[0] for problem in broken] == ["rules/en/broken.yaml:3"]
     assert [problem for problem in problems if problem not in broken] == [
+        "document-types/en/dated.yaml:3: the document type 'Invoice' writes field.due in "
+        "'title_pattern', and the field 'Due' is not one of its",
         "document-types/en/titled.yaml:3: the document type 'Invoice' writes field.number in "
         "'title_pattern', and the preset holds no field of that key",
         "document-types/en/titled.yaml:5: 'title_pattern': invalid template: expected '}}', "

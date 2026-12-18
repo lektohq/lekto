@@ -62,6 +62,7 @@ from lekto.core.domain.presets import (
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import RuleScope
+from lekto.core.domain.templates import unknown_values
 from lekto.core.domain.users import User
 from lekto.core.domain.validation import name_key
 from lekto.core.ports.clock import Clock
@@ -768,6 +769,8 @@ class _Planner:
         rule_places = await self._rule_places(planned, ids)
         for item in planned:
             await self._compare(item, ids, rule_places)
+        for item in await self._title_patterns(planned, ids):
+            await self._compare(item, ids, rule_places)
         await self._refuse(planned, ids, rule_places)
 
         result = PresetPlan(
@@ -960,6 +963,72 @@ class _Planner:
         item.differences = tuple(differences)
         item.status = Status.DIFFERENT if differences else Status.SAME
 
+    async def _title_patterns(
+        self, planned: list[_Planned], ids: dict[Key, UUID]
+    ) -> list[_Planned]:
+        """The types whose title pattern names what a pattern of the type cannot use after the
+        import, as saving would refuse it (`TITLE_PATTERN_UNKNOWN`): a field that is not one of
+        the type's, a value no template knows. The pattern is left out, the type taken."""
+        by_key = {item.thing.key: item for item in planned}
+        changed: list[_Planned] = []
+        for item in planned:
+            thing = item.thing
+            pattern = item.read.settings.get("title_pattern")
+            id = ids.get(thing.key)
+            if (
+                thing.kind is not Kind.DOCUMENT_TYPE
+                or item.refused is not None
+                or not isinstance(pattern, str)
+                or id is None
+            ):
+                continue
+            paths = self._templates.check(pattern)
+            field_keys = {
+                field_key
+                for field_key in settings_.template_field_keys(paths)
+                if await self._field_applies(field_key, DocumentTypeId(id), by_key, ids)
+            }
+            unknown = unknown_values(paths, field_keys)
+            if not unknown:
+                continue
+            settings = {k: v for k, v in item.read.settings.items() if k != "title_pattern"}
+            detail = because(ReasonCode.TITLE_PATTERN_UNKNOWN, value=unknown[0], type=thing.name)
+            reason = because(
+                ReasonCode.PRESET_SETTING_UNREADABLE,
+                line=thing.lines.get("title_pattern", thing.line),
+                setting="title_pattern",
+                detail=detail.text,
+            )
+            skipped = (*item.read.skipped, settings_.Skipped("title_pattern", reason))
+            item.read = settings_.Read(settings, skipped)
+            changed.append(item)
+        return changed
+
+    async def _field_applies(
+        self,
+        field_key: str,
+        type_id: DocumentTypeId,
+        by_key: Mapping[Key, _Planned],
+        ids: Mapping[Key, UUID],
+    ) -> bool:
+        """Whether the field of `field_key` is one of the type's after the import: the preset's
+        made (its types), the one here (its types, joined with the preset's if overwritten)."""
+        name = self._field_keys.get(field_key)
+        item = None if name is None else by_key.get(key(Kind.FIELD, name))
+        if item is not None and item.refused is None:
+            types = item.read.settings.get("document_types")
+            named = types is None or (
+                isinstance(types, list)
+                and any(ids.get(key(Kind.DOCUMENT_TYPE, str(n))) == type_id for n in types)
+            )
+            if item.target is Target.CREATE:
+                return named
+            if item.target is Target.EXISTING and item.found is not None:
+                overwritten = _acts(item) and "document_types" in item.differences
+                return item.found.item.applies_to(type_id) or (overwritten and named)
+        here = await self._here.field_by_key(field_key)
+        return here is not None and here.item.applies_to(type_id)
+
     async def _refuse(
         self,
         planned: list[_Planned],
@@ -1111,7 +1180,8 @@ class _Import:
         for item in of[Section.FIELDS]:
             if item.target is Target.CREATE:
                 await self._create_field(item)
-        for section in (Section.TAGS, Section.DOCUMENT_TYPES, Section.FIELDS):
+        # Fields before types: a title pattern names the fields of its type.
+        for section in (Section.TAGS, Section.FIELDS, Section.DOCUMENT_TYPES):
             for item in of[section]:
                 await self._complete(item)
         for item in of[Section.WEBHOOKS]:

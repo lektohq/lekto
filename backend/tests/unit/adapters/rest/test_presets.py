@@ -305,3 +305,74 @@ tags:
         None,
         True,
     )
+
+
+async def test_a_title_pattern_with_a_field_not_of_its_type_is_left_out(api: Api) -> None:
+    admin = await api.admin()
+    preset = """\
+document_types:
+  - name: Invoice
+    title_pattern: "{{ field.due }}"
+  - name: Receipt
+fields:
+  - name: Due
+    data_type: date
+    document_types: [Receipt]
+"""
+    preview = await api.client.post(
+        f"{PREFIX}/presets/preview", json={"yaml": preset}, headers=auth(admin)
+    )
+    assert preview.status_code == 200, preview.text
+    (invoice,) = [thing for thing in preview.json()["things"] if thing["name"] == "Invoice"]
+    (skipped,) = invoice["skipped"]
+    assert skipped["setting"] == "title_pattern"
+    assert "field.due" in skipped["reason"]["params"]["detail"]
+    imported = await api.client.post(
+        f"{PREFIX}/presets/import", json={"yaml": preset}, headers=auth(admin)
+    )
+    assert imported.status_code == 200, imported.text
+    types = (await api.client.get(f"{PREFIX}/document-types", headers=auth(admin))).json()
+    assert {item["name"]: item["title_pattern"] for item in types} == {
+        "Invoice": None,
+        "Receipt": None,
+    }
+
+
+async def test_a_title_pattern_with_a_field_here_counts_its_types_after_the_import(
+    api: Api,
+) -> None:
+    admin = await api.admin()
+    receipt = await post(api, "/document-types", {"name": "Receipt"}, auth(admin))
+    await post(
+        api,
+        "/fields",
+        {"name": "Due", "data_type": "date", "document_type_ids": [receipt["id"]]},
+        auth(admin),
+    )
+    preset = """\
+document_types:
+  - name: Invoice
+    title_pattern: "{{ field.due }}"
+fields:
+  - name: Due
+    data_type: date
+    document_types: [Invoice]
+"""
+    # Due here is of Receipt only: kept as it is, the pattern names no field of Invoice.
+    kept = await api.client.post(
+        f"{PREFIX}/presets/preview", json={"yaml": preset}, headers=auth(admin)
+    )
+    (invoice,) = [thing for thing in kept.json()["things"] if thing["name"] == "Invoice"]
+    assert [item["setting"] for item in invoice["skipped"]] == ["title_pattern"]
+
+    # Overwritten, Due is of both: the pattern is taken and saved after the field.
+    overwrite = {"kind": "field", "name": "Due", "target": "existing", "overwrite": True}
+    body = {"yaml": preset, "decisions": [overwrite]}
+    preview = await api.client.post(f"{PREFIX}/presets/preview", json=body, headers=auth(admin))
+    (invoice,) = [thing for thing in preview.json()["things"] if thing["name"] == "Invoice"]
+    assert invoice["skipped"] == []
+    imported = await api.client.post(f"{PREFIX}/presets/import", json=body, headers=auth(admin))
+    assert imported.status_code == 200, imported.text
+    types = (await api.client.get(f"{PREFIX}/document-types", headers=auth(admin))).json()
+    (made,) = [item for item in types if item["name"] == "Invoice"]
+    assert made["title_pattern"] == "{{ field.due }}"
