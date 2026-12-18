@@ -54,7 +54,7 @@ from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.identifiers import Identifier
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, FieldId, TagId, UserId
 from lekto.core.domain.master_data import MasterData, TagScope
-from lekto.core.domain.presets import Kind as PresetKind
+from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.tag_tree import MAX_LEVELS, TagTree
 from lekto.core.ports.images import LOGO_SIZE

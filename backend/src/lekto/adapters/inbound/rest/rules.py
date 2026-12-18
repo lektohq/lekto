@@ -48,7 +48,7 @@ from lekto.core.domain.ids import (
     RuleId,
     SpaceId,
 )
-from lekto.core.domain.presets import Kind
+from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.rules_json import date_trigger_from_json, definition_from_json
@@ -462,4 +462,4 @@ async def preview_template(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def export_rule(id: UUID, user: CurrentUser, context: Context) -> PresetExportOut:
-    return await export(context, user, Kind.RULE, id)
+    return await export(context, user, PresetKind.RULE, id)

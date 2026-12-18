@@ -21,7 +21,7 @@ from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.presets import (
     MAX_PRESET_BYTES,
     Key,
-    Kind,
+    PresetKind,
     PresetThing,
     Section,
     key,
@@ -84,10 +84,10 @@ def _check(
         problems.append((1, f"the file holds nothing of '{parts[0]}'"))
     held = {thing.key for thing in preset.things}
     fields = {
-        template_key(thing.name): thing for thing in preset.things if thing.kind is Kind.FIELD
+        template_key(thing.name): thing for thing in preset.things if thing.kind is PresetKind.FIELD
     }
     for thing in preset.things:
-        named: dict[Key, tuple[Kind, str]] = {}
+        named: dict[Key, tuple[PresetKind, str]] = {}
         read = preset_settings.read(
             thing.kind, thing.name, thing.settings, _recorder(named), thing.line, thing.lines
         )
@@ -155,10 +155,10 @@ def _of_type(field: PresetThing, type_name: str) -> bool:
     )
 
 
-def _recorder(named: dict[Key, tuple[Kind, str]]) -> Callable[[Kind, str], str]:
+def _recorder(named: dict[Key, tuple[PresetKind, str]]) -> Callable[[PresetKind, str], str]:
     """A stand-in for the ids of names, noting each name."""
 
-    def record(kind: Kind, name: str) -> str:
+    def record(kind: PresetKind, name: str) -> str:
         named.setdefault(key(kind, name), (kind, name))
         return str(uuid4())
 

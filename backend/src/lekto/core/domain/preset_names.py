@@ -15,10 +15,10 @@ from typing import Literal
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.json_value import JsonObject, JsonValue
-from lekto.core.domain.presets import Kind
+from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.rules import ConditionField
 
-type Translate = Callable[[Kind, str], str | None]
+type Translate = Callable[[PresetKind, str], str | None]
 """An id of the kind to its name (`to_preset`; None: gone), or a name to the id it stands for
 (`from_preset`)."""
 
@@ -41,7 +41,7 @@ type Shape = Literal[
 class _Ref:
     id_key: str
     name_key: str
-    kind: Kind
+    kind: PresetKind
     many: bool = False
 
 
@@ -50,67 +50,69 @@ def _refs(*refs: _Ref) -> Mapping[str, _Ref]:
 
 
 _ACTION = _refs(
-    _Ref("space_id", "space", Kind.SPACE),
-    _Ref("contact_id", "contact", Kind.CONTACT),
-    _Ref("document_type_id", "document_type", Kind.DOCUMENT_TYPE),
-    _Ref("topic_id", "topic", Kind.TOPIC),
-    _Ref("tag_ids", "tags", Kind.TAG, many=True),
-    _Ref("field_id", "field", Kind.FIELD),
-    _Ref("webhook_id", "webhook", Kind.WEBHOOK),
-    _Ref("user_ids", "users", Kind.USER, many=True),
+    _Ref("space_id", "space", PresetKind.SPACE),
+    _Ref("contact_id", "contact", PresetKind.CONTACT),
+    _Ref("document_type_id", "document_type", PresetKind.DOCUMENT_TYPE),
+    _Ref("topic_id", "topic", PresetKind.TOPIC),
+    _Ref("tag_ids", "tags", PresetKind.TAG, many=True),
+    _Ref("field_id", "field", PresetKind.FIELD),
+    _Ref("webhook_id", "webhook", PresetKind.WEBHOOK),
+    _Ref("user_ids", "users", PresetKind.USER, many=True),
 )
-_DATE = _refs(_Ref("field_id", "field", Kind.FIELD))
-_CONDITION = _refs(_Ref("field_id", "field_name", Kind.FIELD))
+_DATE = _refs(_Ref("field_id", "field", PresetKind.FIELD))
+_CONDITION = _refs(_Ref("field_id", "field_name", PresetKind.FIELD))
 _LISTS = {
-    "contact": Kind.CONTACT,
-    "document_type": Kind.DOCUMENT_TYPE,
-    "contact_group": Kind.CONTACT_GROUP,
-    "document_type_group": Kind.DOCUMENT_TYPE_GROUP,
-    "topic": Kind.TOPIC,
-    "tag": Kind.TAG,
-    "space": Kind.SPACE,
+    "contact": PresetKind.CONTACT,
+    "document_type": PresetKind.DOCUMENT_TYPE,
+    "contact_group": PresetKind.CONTACT_GROUP,
+    "document_type_group": PresetKind.DOCUMENT_TYPE_GROUP,
+    "topic": PresetKind.TOPIC,
+    "tag": PresetKind.TAG,
+    "space": PresetKind.SPACE,
 }
 _LENS_FILTER = _refs(
     *(_Ref(f"{name}_ids", f"{name}s", kind, many=True) for name, kind in _LISTS.items()),
     *(_Ref(f"not_{name}_ids", f"not_{name}s", kind, many=True) for name, kind in _LISTS.items()),
-    _Ref("field_id", "field", Kind.FIELD),
+    _Ref("field_id", "field", PresetKind.FIELD),
 )
 _LENS = _refs(
-    _Ref("sort_field_id", "sort_field", Kind.FIELD),
-    _Ref("card_field_ids", "card_fields", Kind.FIELD, many=True),
-    _Ref("due_field_id", "due_field", Kind.FIELD),
+    _Ref("sort_field_id", "sort_field", PresetKind.FIELD),
+    _Ref("card_field_ids", "card_fields", PresetKind.FIELD, many=True),
+    _Ref("due_field_id", "due_field", PresetKind.FIELD),
 )
-_DOCUMENT_TYPE = _refs(_Ref("group_ids", "groups", Kind.DOCUMENT_TYPE_GROUP, many=True))
+_DOCUMENT_TYPE = _refs(_Ref("group_ids", "groups", PresetKind.DOCUMENT_TYPE_GROUP, many=True))
 _FIELD = _refs(
-    _Ref("document_type_ids", "document_types", Kind.DOCUMENT_TYPE, many=True),
-    _Ref("required_document_type_ids", "required_document_types", Kind.DOCUMENT_TYPE, many=True),
+    _Ref("document_type_ids", "document_types", PresetKind.DOCUMENT_TYPE, many=True),
+    _Ref(
+        "required_document_type_ids", "required_document_types", PresetKind.DOCUMENT_TYPE, many=True
+    ),
 )
-_RULE = _refs(_Ref("space_id", "space", Kind.SPACE))
+_RULE = _refs(_Ref("space_id", "space", PresetKind.SPACE))
 
-VALUE_KINDS: Mapping[str, Kind] = {
-    ConditionField.CONTACT.value: Kind.CONTACT,
-    ConditionField.DOCUMENT_TYPE.value: Kind.DOCUMENT_TYPE,
-    ConditionField.RELATION.value: Kind.DOCUMENT_TYPE,
-    ConditionField.TAGS.value: Kind.TAG,
-    ConditionField.CONTACT_GROUP.value: Kind.CONTACT_GROUP,
-    ConditionField.DOCUMENT_TYPE_GROUP.value: Kind.DOCUMENT_TYPE_GROUP,
-    ConditionField.TOPIC.value: Kind.TOPIC,
-    ConditionField.MAIL_MAILBOX.value: Kind.MAILBOX,
-    ConditionField.FOLDER.value: Kind.FOLDER,
-    "lens": Kind.LENS,
+VALUE_KINDS: Mapping[str, PresetKind] = {
+    ConditionField.CONTACT.value: PresetKind.CONTACT,
+    ConditionField.DOCUMENT_TYPE.value: PresetKind.DOCUMENT_TYPE,
+    ConditionField.RELATION.value: PresetKind.DOCUMENT_TYPE,
+    ConditionField.TAGS.value: PresetKind.TAG,
+    ConditionField.CONTACT_GROUP.value: PresetKind.CONTACT_GROUP,
+    ConditionField.DOCUMENT_TYPE_GROUP.value: PresetKind.DOCUMENT_TYPE_GROUP,
+    ConditionField.TOPIC.value: PresetKind.TOPIC,
+    ConditionField.MAIL_MAILBOX.value: PresetKind.MAILBOX,
+    ConditionField.FOLDER.value: PresetKind.FOLDER,
+    "lens": PresetKind.LENS,
 }
 """What the value of a condition on the field names."""
 
 
 def to_preset(
-    data: JsonObject, shape: Shape, translate: Translate, *, tag_kind: Kind = Kind.TAG
+    data: JsonObject, shape: Shape, translate: Translate, *, tag_kind: PresetKind = PresetKind.TAG
 ) -> JsonObject:
     """`data` of `shape` with names for ids. `tag_kind`: the kind of a tag's parent."""
     return _Walk(translate, out=True, tag_kind=tag_kind).shape(data, shape, shape)
 
 
 def from_preset(
-    data: JsonObject, shape: Shape, translate: Translate, *, tag_kind: Kind = Kind.TAG
+    data: JsonObject, shape: Shape, translate: Translate, *, tag_kind: PresetKind = PresetKind.TAG
 ) -> JsonObject:
     """`data` of `shape` with ids for names; ValidationError, naming the place, for a value of
     the wrong kind where a name stands."""
@@ -118,7 +120,7 @@ def from_preset(
 
 
 class _Walk:
-    def __init__(self, translate: Translate, *, out: bool, tag_kind: Kind) -> None:
+    def __init__(self, translate: Translate, *, out: bool, tag_kind: PresetKind) -> None:
         self._translate = translate
         self._out = out
         self._tag_kind = tag_kind
@@ -238,7 +240,7 @@ class _Walk:
                 found[target] = one
         return found
 
-    def _many(self, kind: Kind, values: list[JsonValue], where: str) -> list[JsonValue]:
+    def _many(self, kind: PresetKind, values: list[JsonValue], where: str) -> list[JsonValue]:
         found: list[JsonValue] = []
         for index, value in enumerate(values):
             one = self._one(kind, value, f"{where}[{index}]")
@@ -246,7 +248,7 @@ class _Walk:
                 found.append(one)
         return found
 
-    def _one(self, kind: Kind, value: JsonValue, where: str) -> str | None:
+    def _one(self, kind: PresetKind, value: JsonValue, where: str) -> str | None:
         if not isinstance(value, str) or not value.strip():
             raise ValidationError(f"{where}: expected a name")
         return self._translate(kind, value if self._out else value.strip())

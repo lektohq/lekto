@@ -15,7 +15,8 @@ section, with the keys of the REST API and names instead of ids:
         document_types: [Invoice]
 
 What a thing names it finds in the preset or here by name; contacts, spaces, users, mailboxes
-and intake folders are placeholders, assigned on import and never created (`Kind.placeholder`).
+and intake folders are placeholders, assigned on import and never created
+(`PresetKind.placeholder`).
 Reading is lenient: an unknown section, an entry without a name or a thing twice is left out
 with a note (`Note`), the rest is read. Two presets may hold the same thing: it is taken once, its
 sets of names (`MEMBERS`) joined, with a note only where the two differ in another setting. What a
@@ -77,7 +78,7 @@ class Section(StrEnum):
     LENSES = "lenses"
 
 
-class Kind(StrEnum):
+class PresetKind(StrEnum):
     """What a preset holds (a tag of each scope a kind of its own) and what its names refer to:
     those and the placeholders."""
 
@@ -117,63 +118,65 @@ class Kind(StrEnum):
         return _SECTIONS.get(self)
 
 
-PLACEHOLDERS = frozenset({Kind.CONTACT, Kind.SPACE, Kind.USER, Kind.MAILBOX, Kind.FOLDER})
-TAG_KINDS: Mapping[TagScope, Kind] = {
-    TagScope.DOCUMENT: Kind.TAG,
-    TagScope.CONTACT: Kind.CONTACT_GROUP,
-    TagScope.DOCUMENT_TYPE: Kind.DOCUMENT_TYPE_GROUP,
-    TagScope.TOPIC: Kind.TOPIC,
+PLACEHOLDERS = frozenset(
+    {PresetKind.CONTACT, PresetKind.SPACE, PresetKind.USER, PresetKind.MAILBOX, PresetKind.FOLDER}
+)
+TAG_KINDS: Mapping[TagScope, PresetKind] = {
+    TagScope.DOCUMENT: PresetKind.TAG,
+    TagScope.CONTACT: PresetKind.CONTACT_GROUP,
+    TagScope.DOCUMENT_TYPE: PresetKind.DOCUMENT_TYPE_GROUP,
+    TagScope.TOPIC: PresetKind.TOPIC,
 }
 _SCOPES = {kind: scope for scope, kind in TAG_KINDS.items()}
-_SECTIONS: Mapping[Kind, Section] = {
+_SECTIONS: Mapping[PresetKind, Section] = {
     **dict.fromkeys(TAG_KINDS.values(), Section.TAGS),
-    Kind.DOCUMENT_TYPE: Section.DOCUMENT_TYPES,
-    Kind.FIELD: Section.FIELDS,
-    Kind.WEBHOOK: Section.WEBHOOKS,
-    Kind.RULE: Section.RULES,
-    Kind.LENS: Section.LENSES,
+    PresetKind.DOCUMENT_TYPE: Section.DOCUMENT_TYPES,
+    PresetKind.FIELD: Section.FIELDS,
+    PresetKind.WEBHOOK: Section.WEBHOOKS,
+    PresetKind.RULE: Section.RULES,
+    PresetKind.LENS: Section.LENSES,
 }
-_KINDS: Mapping[Section, Kind] = {
-    Section.DOCUMENT_TYPES: Kind.DOCUMENT_TYPE,
-    Section.FIELDS: Kind.FIELD,
-    Section.WEBHOOKS: Kind.WEBHOOK,
-    Section.RULES: Kind.RULE,
-    Section.LENSES: Kind.LENS,
+_KINDS: Mapping[Section, PresetKind] = {
+    Section.DOCUMENT_TYPES: PresetKind.DOCUMENT_TYPE,
+    Section.FIELDS: PresetKind.FIELD,
+    Section.WEBHOOKS: PresetKind.WEBHOOK,
+    Section.RULES: PresetKind.RULE,
+    Section.LENSES: PresetKind.LENS,
 }
-_THINGS: Mapping[Kind, Thing] = {
-    Kind.TAG: Thing.DOCUMENT_TAG,
-    Kind.CONTACT_GROUP: Thing.CONTACT_GROUP,
-    Kind.DOCUMENT_TYPE_GROUP: Thing.DOCUMENT_TYPE_GROUP,
-    Kind.TOPIC: Thing.TOPIC,
-    Kind.DOCUMENT_TYPE: Thing.DOCUMENT_TYPE,
-    Kind.FIELD: Thing.FIELD,
-    Kind.WEBHOOK: Thing.WEBHOOK,
-    Kind.RULE: Thing.RULE,
-    Kind.LENS: Thing.LENS,
-    Kind.CONTACT: Thing.CONTACT,
-    Kind.SPACE: Thing.SPACE,
-    Kind.USER: Thing.USER,
-    Kind.MAILBOX: Thing.MAILBOX,
-    Kind.FOLDER: Thing.INTAKE_FOLDER,
+_THINGS: Mapping[PresetKind, Thing] = {
+    PresetKind.TAG: Thing.DOCUMENT_TAG,
+    PresetKind.CONTACT_GROUP: Thing.CONTACT_GROUP,
+    PresetKind.DOCUMENT_TYPE_GROUP: Thing.DOCUMENT_TYPE_GROUP,
+    PresetKind.TOPIC: Thing.TOPIC,
+    PresetKind.DOCUMENT_TYPE: Thing.DOCUMENT_TYPE,
+    PresetKind.FIELD: Thing.FIELD,
+    PresetKind.WEBHOOK: Thing.WEBHOOK,
+    PresetKind.RULE: Thing.RULE,
+    PresetKind.LENS: Thing.LENS,
+    PresetKind.CONTACT: Thing.CONTACT,
+    PresetKind.SPACE: Thing.SPACE,
+    PresetKind.USER: Thing.USER,
+    PresetKind.MAILBOX: Thing.MAILBOX,
+    PresetKind.FOLDER: Thing.INTAKE_FOLDER,
 }
 
 
-MEMBERS: Mapping[Kind, frozenset[str]] = {
-    Kind.DOCUMENT_TYPE: frozenset({"groups"}),
-    Kind.FIELD: frozenset({"document_types", "required_document_types", "choices"}),
-    Kind.WEBHOOK: frozenset({"headers"}),
+MEMBERS: Mapping[PresetKind, frozenset[str]] = {
+    PresetKind.DOCUMENT_TYPE: frozenset({"groups"}),
+    PresetKind.FIELD: frozenset({"document_types", "required_document_types", "choices"}),
+    PresetKind.WEBHOOK: frozenset({"headers"}),
 }
 """The settings of a kind that are sets of names: joined where two presets hold the same thing,
 and with the one here's where it is overwritten. Missing, a set is empty, but a field without
 `document_types` is one of every type (`ALL_WHEN_MISSING`)."""
-ALL_WHEN_MISSING = frozenset({(Kind.FIELD, "document_types")})
+ALL_WHEN_MISSING = frozenset({(PresetKind.FIELD, "document_types")})
 
 
-type Key = tuple[Kind, str]
+type Key = tuple[PresetKind, str]
 """A thing by kind and name, as names are compared (`name_key`)."""
 
 
-def key(kind: Kind, name: str) -> Key:
+def key(kind: PresetKind, name: str) -> Key:
     return (kind, name_key(name))
 
 
@@ -190,7 +193,7 @@ class PresetThing:
     """A thing of a preset: its settings as written, without `name` (and `scope` of a tag);
     `line` where it starts, `lines` where each setting does; `file` the preset file it is in."""
 
-    kind: Kind
+    kind: PresetKind
     name: str
     settings: JsonObject
     line: int
@@ -246,7 +249,7 @@ def joined(first: PresetThing, other: PresetThing) -> tuple[PresetThing, bool]:
     return replace(first, settings=settings), differ
 
 
-def _joinable(kind: Kind, setting: str, mine: JsonValue, theirs: JsonValue) -> bool:
+def _joinable(kind: PresetKind, setting: str, mine: JsonValue, theirs: JsonValue) -> bool:
     if (kind, setting) in ALL_WHEN_MISSING:
         return isinstance(mine, list) and isinstance(theirs, list)
     return isinstance(mine, list | None) and isinstance(theirs, list | None)

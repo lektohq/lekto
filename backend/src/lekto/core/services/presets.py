@@ -1,12 +1,12 @@
 """Presets: setup shared as YAML (`domain.presets`), read from a pasted text or from the
 repository `lektohq/lekto-presets` (the catalog), previewed, imported and exported.
 
-A preview plans an import: each thing of the preset gets a target (`Target`: the one here of the
-same name, a new one, another one here, or none), each thing it needs that the preset does not
-hold too; placeholders (contacts, spaces, users, mailboxes, intake folders) are only ever
-assigned. A thing that cannot be taken says why (`PlannedThing.refused`): unreadable, not
+A preview plans an import: each thing of the preset gets a target (`PresetTarget`: the one here
+of the same name, a new one, another one here, or none), each thing it needs that the preset
+does not hold too; placeholders (contacts, spaces, users, mailboxes, intake folders) are only
+ever assigned. A thing that cannot be taken says why (`PlannedThing.refused`): unreadable, not
 allowed, or it needs what is not assigned. One the same name has here is the same or different
-(`Status`), with the settings that differ; it stays as it is unless overwritten.
+(`PresetStatus`), with the settings that differ; it stays as it is unless overwritten.
 
 An import carries out the plan in one transaction, through the services as a person would (their
 rights, checks and jobs; `PresetServices`): all or nothing. Rights as for making the thing by
@@ -49,10 +49,10 @@ from lekto.core.domain.presets import (
     MAX_PRESET_BYTES,
     TAG_KINDS,
     Key,
-    Kind,
     Note,
     Preset,
     PresetFile,
+    PresetKind,
     PresetThing,
     Section,
     key,
@@ -82,27 +82,33 @@ CATALOG_FOR = timedelta(hours=1)
 
 _MASTER_DATA = frozenset(
     {
-        Kind.TAG,
-        Kind.CONTACT_GROUP,
-        Kind.DOCUMENT_TYPE_GROUP,
-        Kind.TOPIC,
-        Kind.DOCUMENT_TYPE,
-        Kind.FIELD,
+        PresetKind.TAG,
+        PresetKind.CONTACT_GROUP,
+        PresetKind.DOCUMENT_TYPE_GROUP,
+        PresetKind.TOPIC,
+        PresetKind.DOCUMENT_TYPE,
+        PresetKind.FIELD,
     }
 )
-_WRITES: Mapping[Kind, TokenRight] = {
+_WRITES: Mapping[PresetKind, TokenRight] = {
     **dict.fromkeys(_MASTER_DATA, TokenRight.MASTER_DATA_WRITE),
-    Kind.RULE: TokenRight.RULES_WRITE,
-    Kind.WEBHOOK: TokenRight.WEBHOOKS_WRITE,
-    Kind.LENS: TokenRight.LENSES_WRITE,
+    PresetKind.RULE: TokenRight.RULES_WRITE,
+    PresetKind.WEBHOOK: TokenRight.WEBHOOKS_WRITE,
+    PresetKind.LENS: TokenRight.LENSES_WRITE,
 }
 """The right of an API token an import needs to make or change a thing of the kind."""
 _CREATED_LATER = {
-    Kind.DOCUMENT_TYPE: ("retention", "title_pattern"),
+    PresetKind.DOCUMENT_TYPE: ("retention", "title_pattern"),
     **dict.fromkeys(
-        (Kind.TAG, Kind.CONTACT_GROUP, Kind.DOCUMENT_TYPE_GROUP, Kind.TOPIC), ("retention",)
+        (
+            PresetKind.TAG,
+            PresetKind.CONTACT_GROUP,
+            PresetKind.DOCUMENT_TYPE_GROUP,
+            PresetKind.TOPIC,
+        ),
+        ("retention",),
     ),
-    Kind.FIELD: ("template",),
+    PresetKind.FIELD: ("template",),
 }
 """What a new thing gets once every thing is made: it may name the others."""
 
@@ -117,7 +123,7 @@ class PresetServices:
     lenses: Callable[[UnitOfWorkFactory], LensService]
 
 
-class Target(StrEnum):
+class PresetTarget(StrEnum):
     """What a thing of a preset, or one it needs, becomes."""
 
     EXISTING = "existing"  # the one here of the same name
@@ -126,7 +132,7 @@ class Target(StrEnum):
     SKIP = "skip"  # none: what needs it is not taken
 
 
-class Status(StrEnum):
+class PresetStatus(StrEnum):
     """A thing of a preset next to the one of the same name here."""
 
     NEW = "new"  # none here
@@ -141,9 +147,9 @@ class Decision:
     preset's (`CREATE`, an overwrite); `enabled` a rule's switch; `url` and `headers` (name
     to value) a webhook made of its template."""
 
-    kind: Kind
+    kind: PresetKind
     name: str
-    target: Target
+    target: PresetTarget
     id: UUID | None = None
     overwrite: bool = False
     settings: JsonObject | None = None
@@ -168,7 +174,7 @@ class Source:
 class Need:
     """What a thing names: by kind and name."""
 
-    kind: Kind
+    kind: PresetKind
     name: str
 
 
@@ -180,12 +186,12 @@ class PlannedThing:
     writes them, where it is the target and the thing is taken), what it names (`needs`), its
     `target`, and why it is not taken (`refused`; None: it is)."""
 
-    kind: Kind
+    kind: PresetKind
     name: str
     line: int
     file: str | None
-    target: Target
-    status: Status
+    target: PresetTarget
+    status: PresetStatus
     existing: UUID | None
     differences: tuple[str, ...]
     settings: JsonObject
@@ -203,10 +209,10 @@ class PlannedReference:
     its `target` (None: not assigned; what needs it is not taken), whether it is a
     placeholder."""
 
-    kind: Kind
+    kind: PresetKind
     name: str
     existing: UUID | None
-    target: Target | None
+    target: PresetTarget | None
     id: UUID | None
 
     @property
@@ -226,7 +232,7 @@ class Imported:
     """A thing an import took: made (`created`), overwritten (`changed`), or the one here kept
     (`kept`) or assigned (`mapped`)."""
 
-    kind: Kind
+    kind: PresetKind
     name: str
     id: UUID
     action: str
@@ -250,7 +256,7 @@ class CatalogEntry:
 
     path: str
     language: str | None
-    kind: Kind
+    kind: PresetKind
     name: str
     description: str | None
     things: tuple[Need, ...]
@@ -352,7 +358,7 @@ class PresetService:
     async def preview(
         self, actor: Actor, source: Source, decisions: Sequence[Decision] = ()
     ) -> PresetPlan:
-        """The plan of importing `source` with `decisions` (the others as `Target` says by
+        """The plan of importing `source` with `decisions` (the others as `PresetTarget` says by
         default). ValidationError for a preset that cannot be read or a decision that does not
         fit, PresetsUnavailableError for a catalog that cannot be read."""
         preset = await self._preset(source)
@@ -398,7 +404,7 @@ class PresetService:
 
     # --- export -------------------------------------------------------------------------------
 
-    async def export(self, actor: Actor, kind: Kind, id: UUID, *, fields: bool = True) -> str:
+    async def export(self, actor: Actor, kind: PresetKind, id: UUID, *, fields: bool = True) -> str:
         """The thing as a preset, in YAML, with what it names that a preset holds (a type's
         groups, a rule's tags, fields and webhook templates, ...); placeholders by name. A
         document type's fields with it unless `fields` is False. A field that comes along
@@ -412,16 +418,16 @@ class PresetService:
                 if tag is not None:
                     kind = TAG_KINDS[tag.scope]
             item = await _exportable(uow, user, kind, id)
-            todo: list[tuple[Kind, Any]] = [(kind, item)]
-            if kind is Kind.DOCUMENT_TYPE and fields:
+            todo: list[tuple[PresetKind, Any]] = [(kind, item)]
+            if kind is PresetKind.DOCUMENT_TYPE and fields:
                 todo += [
-                    (Kind.FIELD, field)
+                    (PresetKind.FIELD, field)
                     for field in await uow.fields.list_all()
                     if field.document_type_ids is not None and id in field.document_type_ids
                 ]
             things: list[PresetThing] = []
             along: list[PresetThing] = []
-            done: set[tuple[Kind, UUID]] = set()
+            done: set[tuple[PresetKind, UUID]] = set()
             while todo:
                 next_kind, next_item = todo.pop(0)
                 if (next_kind, next_item.id) in done:
@@ -429,21 +435,21 @@ class PresetService:
                 done.add((next_kind, next_item.id))
                 data, named = await here.export(next_kind, next_item)
                 named += await here.template_fields(self._templates, next_kind, data)
-                name = next_item.definition.name if next_kind is Kind.RULE else next_item.name
+                name = next_item.definition.name if next_kind is PresetKind.RULE else next_item.name
                 thing = PresetThing(next_kind, name, settings_.written(next_kind, data), line=0)
                 things.append(thing)
-                came_along = next_kind is Kind.FIELD and len(things) > 1
+                came_along = next_kind is PresetKind.FIELD and len(things) > 1
                 if came_along:
                     along.append(thing)
                 for named_kind, named_id in named:
                     if named_kind.placeholder or (named_kind, named_id) in done:
                         continue
-                    if came_along and named_kind is Kind.DOCUMENT_TYPE:
+                    if came_along and named_kind is PresetKind.DOCUMENT_TYPE:
                         continue
                     found = await here.get(named_kind, named_id)
                     if found is not None:
                         todo.append((named_kind, found.item))
-        types = {name_key(thing.name) for thing in things if thing.kind is Kind.DOCUMENT_TYPE}
+        types = {name_key(thing.name) for thing in things if thing.kind is PresetKind.DOCUMENT_TYPE}
         for thing in along:
             for setting in ("document_types", "required_document_types"):
                 names = thing.settings.get(setting)
@@ -462,32 +468,34 @@ class _Here:
         self._uow = uow
         self._user = user
         self._by_name: dict[Key, _Found | None] = {}
-        self._by_id: dict[tuple[Kind, UUID], _Found | None] = {}
+        self._by_id: dict[tuple[PresetKind, UUID], _Found | None] = {}
         self._fields: dict[str, FieldDefinition] | None = None
 
-    async def find(self, kind: Kind, name: str) -> _Found | None:
+    async def find(self, kind: PresetKind, name: str) -> _Found | None:
         """The one of `kind` named `name` (regardless of case); None for none."""
         wanted = key(kind, name)
         if wanted not in self._by_name:
             self._by_name[wanted] = await self._find(kind, name)
         return self._by_name[wanted]
 
-    async def get(self, kind: Kind, id: UUID) -> _Found | None:
+    async def get(self, kind: PresetKind, id: UUID) -> _Found | None:
         """The one of `kind` with `id`; None for none."""
         if (kind, id) not in self._by_id:
             self._by_id[(kind, id)] = await self._get(kind, id)
         return self._by_id[(kind, id)]
 
-    async def export(self, kind: Kind, item: Any) -> tuple[JsonObject, list[tuple[Kind, UUID]]]:
+    async def export(
+        self, kind: PresetKind, item: Any
+    ) -> tuple[JsonObject, list[tuple[PresetKind, UUID]]]:
         """Every setting of `item` with names for ids, and what it names."""
-        named: list[tuple[Kind, UUID]] = []
+        named: list[tuple[PresetKind, UUID]] = []
 
-        def record(named_kind: Kind, id: str) -> str | None:
+        def record(named_kind: PresetKind, id: str) -> str | None:
             named.append((named_kind, UUID(id)))
             return id
 
         settings_.export(kind, item, record)
-        names: dict[tuple[Kind, UUID], str | None] = {}
+        names: dict[tuple[PresetKind, UUID], str | None] = {}
         for named_kind, id in named:
             found = await self.get(named_kind, id)
             names[(named_kind, id)] = None if found is None else found.name
@@ -503,11 +511,11 @@ class _Here:
         return _found(self._fields.get(field_key))
 
     async def template_fields(
-        self, templates: TemplateRenderer, kind: Kind, settings: JsonObject
-    ) -> list[tuple[Kind, UUID]]:
+        self, templates: TemplateRenderer, kind: PresetKind, settings: JsonObject
+    ) -> list[tuple[PresetKind, UUID]]:
         """The fields here that the templates among `settings` (as a preset writes them)
         name; a template that is not one names none."""
-        named: list[tuple[Kind, UUID]] = []
+        named: list[tuple[PresetKind, UUID]] = []
         for _, text in settings_.templates(kind, settings):
             try:
                 paths = templates.check(text)
@@ -516,66 +524,76 @@ class _Here:
             for field_key in settings_.template_field_keys(paths):
                 found = await self.field_by_key(field_key)
                 if found is not None:
-                    named.append((Kind.FIELD, found.id))
+                    named.append((PresetKind.FIELD, found.id))
         return named
 
-    async def _find(self, kind: Kind, name: str) -> _Found | None:
+    async def _find(self, kind: PresetKind, name: str) -> _Found | None:
         uow = self._uow
         wanted = name_key(name)
         match kind:
-            case Kind.DOCUMENT_TYPE:
+            case PresetKind.DOCUMENT_TYPE:
                 return _found(await uow.document_types.find_by_name(name))
-            case Kind.TAG | Kind.CONTACT_GROUP | Kind.DOCUMENT_TYPE_GROUP | Kind.TOPIC:
+            case (
+                PresetKind.TAG
+                | PresetKind.CONTACT_GROUP
+                | PresetKind.DOCUMENT_TYPE_GROUP
+                | PresetKind.TOPIC
+            ):
                 assert kind.scope is not None
                 return _found(await uow.tags.find_by_name(name, kind.scope))
-            case Kind.FIELD:
+            case PresetKind.FIELD:
                 return _found(await uow.fields.find_by_name(name))
-            case Kind.CONTACT:
+            case PresetKind.CONTACT:
                 return _found(await uow.contacts.find_by_name(name))
-            case Kind.SPACE:
+            case PresetKind.SPACE:
                 return _found(await uow.spaces.find_by_name(name))
-            case Kind.USER:
+            case PresetKind.USER:
                 user = await uow.users.find_by_username(name)
                 return None if user is None else _Found(user.id, user.username, user)
-            case Kind.WEBHOOK:
+            case PresetKind.WEBHOOK:
                 items: Iterable[Any] = await uow.webhooks.list_for_owner(self._user.id)
-            case Kind.LENS:
+            case PresetKind.LENS:
                 items = await uow.lenses.list_for_owner(self._user.id)
-            case Kind.MAILBOX:
+            case PresetKind.MAILBOX:
                 items = await uow.mailboxes.list_all()
-            case Kind.FOLDER:
+            case PresetKind.FOLDER:
                 items = await uow.intake_folders.list_all()
-            case Kind.RULE:
+            case PresetKind.RULE:
                 return None
         return next((_found(item) for item in items if name_key(item.name) == wanted), None)
 
-    async def _get(self, kind: Kind, id: UUID) -> _Found | None:
+    async def _get(self, kind: PresetKind, id: UUID) -> _Found | None:
         uow = self._uow
         match kind:
-            case Kind.DOCUMENT_TYPE:
+            case PresetKind.DOCUMENT_TYPE:
                 return _found(await uow.document_types.find(DocumentTypeId(id)))
-            case Kind.TAG | Kind.CONTACT_GROUP | Kind.DOCUMENT_TYPE_GROUP | Kind.TOPIC:
+            case (
+                PresetKind.TAG
+                | PresetKind.CONTACT_GROUP
+                | PresetKind.DOCUMENT_TYPE_GROUP
+                | PresetKind.TOPIC
+            ):
                 tag = await uow.tags.find(TagId(id))
                 return None if tag is None or tag.scope is not kind.scope else _found(tag)
-            case Kind.FIELD:
+            case PresetKind.FIELD:
                 return _found(await uow.fields.find(FieldId(id)))
-            case Kind.CONTACT:
+            case PresetKind.CONTACT:
                 return _found(await uow.contacts.find(ContactId(id)))
-            case Kind.SPACE:
+            case PresetKind.SPACE:
                 return _found(await uow.spaces.find(SpaceId(id)))
-            case Kind.USER:
+            case PresetKind.USER:
                 user = await uow.users.find(UserId(id))
                 return None if user is None else _Found(user.id, user.username, user)
-            case Kind.WEBHOOK:
+            case PresetKind.WEBHOOK:
                 return _found(await uow.webhooks.find(WebhookId(id)))
-            case Kind.LENS:
+            case PresetKind.LENS:
                 lens = await uow.lenses.find(LensId(id))
                 return None if lens is None or lens.owner_id != self._user.id else _found(lens)
-            case Kind.MAILBOX:
+            case PresetKind.MAILBOX:
                 return _found(await uow.mailboxes.find(MailboxId(id)))
-            case Kind.FOLDER:
+            case PresetKind.FOLDER:
                 return _found(await uow.intake_folders.find(IntakeFolderId(id)))
-            case Kind.RULE:
+            case PresetKind.RULE:
                 rule = await uow.rules.find(RuleId(id))
                 if rule is None or rule.deleted_at is not None:
                     return None
@@ -606,7 +624,7 @@ def _found(item: Any) -> _Found | None:
     return None if item is None else _Found(item.id, item.name, item)
 
 
-async def _exportable(uow: UnitOfWork, user: User, kind: Kind, id: UUID) -> Any:
+async def _exportable(uow: UnitOfWork, user: User, kind: PresetKind, id: UUID) -> Any:
     """The thing to export, if the user may change it."""
     if kind in _MASTER_DATA:
         admin_only(user, Action.CHANGE_MASTER_DATA)
@@ -615,7 +633,7 @@ async def _exportable(uow: UnitOfWork, user: User, kind: Kind, id: UUID) -> Any:
             raise NotFoundError(kind.thing.value, id)
         return found.item
     match kind:
-        case Kind.RULE:
+        case PresetKind.RULE:
             rule = await visible_rule(uow, user, RuleId(id))
             if rule.deleted_at is not None:
                 raise NotFoundError("rule", id)
@@ -626,9 +644,9 @@ async def _exportable(uow: UnitOfWork, user: User, kind: Kind, id: UUID) -> Any:
             if rule.scope is RuleScope.GLOBAL:
                 admin_only(user, Action.CHANGE_GLOBAL_RULES)
             return rule
-        case Kind.WEBHOOK:
+        case PresetKind.WEBHOOK:
             return await manageable_webhook(uow, user, WebhookId(id))
-        case Kind.LENS:
+        case PresetKind.LENS:
             lens = await uow.lenses.find(LensId(id))
             if lens is None or lens.owner_id != user.id:
                 raise NotFoundError("lens", id)
@@ -655,7 +673,7 @@ def _needs(thing: PresetThing) -> list[Need]:
     """What the thing names, as written."""
     found: dict[Key, Need] = {}
 
-    def record(kind: Kind, name: str) -> str:
+    def record(kind: PresetKind, name: str) -> str:
         found.setdefault(key(kind, name), Need(kind, name))
         return str(uuid4())
 
@@ -671,13 +689,13 @@ class _Planned:
     """A thing as planned, with what the import needs of it."""
 
     thing: PresetThing
-    target: Target
+    target: PresetTarget
     decision: Decision | None
     read: settings_.Read
     needs: dict[Key, Need]
     found: _Found | None
     refused: Reason | None = None
-    status: Status = Status.NEW
+    status: PresetStatus = PresetStatus.NEW
     differences: tuple[str, ...] = ()
     settings: JsonObject = field(default_factory=dict)
     here: JsonObject = field(default_factory=dict)
@@ -713,7 +731,7 @@ class _Planner:
         self._fake: dict[Key, UUID] = {}
         self._fake_names: dict[UUID, str] = {}
 
-    def _fake_id(self, kind: Kind, name: str) -> UUID:
+    def _fake_id(self, kind: PresetKind, name: str) -> UUID:
         wanted = key(kind, name)
         if wanted not in self._fake:
             self._fake[wanted] = uuid4()
@@ -726,7 +744,7 @@ class _Planner:
         for decision in self._decisions.values():
             if decision.key in held:
                 continue
-            if decision.target is Target.CREATE:
+            if decision.target is PresetTarget.CREATE:
                 if decision.kind.placeholder or decision.kind.section is None:
                     raise ValidationError(
                         f"{decision.kind} '{decision.name}': a preset never creates one"
@@ -736,7 +754,9 @@ class _Planner:
                 )
                 held.add(decision.key)
         self._field_keys = {
-            template_key(thing.name): thing.name for thing in things if thing.kind is Kind.FIELD
+            template_key(thing.name): thing.name
+            for thing in things
+            if thing.kind is PresetKind.FIELD
         }
         planned = [await self._planned(thing) for thing in things]
         by_key = {item.thing.key: item for item in planned}
@@ -753,12 +773,12 @@ class _Planner:
         ids: dict[Key, UUID] = {}
         for item in planned:
             match item.target:
-                case Target.EXISTING if item.found is not None:
+                case PresetTarget.EXISTING if item.found is not None:
                     ids[item.thing.key] = item.found.id
-                case Target.MAP:
+                case PresetTarget.MAP:
                     assert item.decision is not None and item.decision.id is not None
                     ids[item.thing.key] = item.decision.id
-                case Target.CREATE:
+                case PresetTarget.CREATE:
                     ids[item.thing.key] = self._fake_id(item.thing.kind, item.thing.name)
                 case _:
                     pass
@@ -788,7 +808,7 @@ class _Planner:
             )
         needs: dict[Key, Need] = {}
 
-        def record(kind: Kind, name: str) -> str:
+        def record(kind: PresetKind, name: str) -> str:
             needs.setdefault(key(kind, name), Need(kind, name))
             return str(self._fake_id(kind, name))
 
@@ -797,13 +817,19 @@ class _Planner:
         )
         read = await self._read_templates(thing, read, needs)
         needs.pop(thing.key, None)
-        found = None if thing.kind is Kind.RULE else await self._here.find(thing.kind, thing.name)
-        target = Target.EXISTING if found is not None else Target.CREATE
+        found = (
+            None if thing.kind is PresetKind.RULE else await self._here.find(thing.kind, thing.name)
+        )
+        target = PresetTarget.EXISTING if found is not None else PresetTarget.CREATE
         if decision is not None:
             target = decision.target
-            if target is Target.EXISTING and found is None and thing.kind is not Kind.RULE:
+            if (
+                target is PresetTarget.EXISTING
+                and found is None
+                and thing.kind is not PresetKind.RULE
+            ):
                 raise ValidationError(f"{thing.kind} '{thing.name}': none of the name here")
-            if target is Target.MAP:
+            if target is PresetTarget.MAP:
                 await self._check_map(decision)
         return _Planned(thing, target, decision, read, needs, found, refused=read.refused)
 
@@ -846,25 +872,25 @@ class _Planner:
                 if name is None:
                     here = await self._here.field_by_key(field_key)
                     name = field_key if here is None else here.name
-                needs.setdefault(key(Kind.FIELD, name), Need(Kind.FIELD, name))
+                needs.setdefault(key(PresetKind.FIELD, name), Need(PresetKind.FIELD, name))
         return settings_.Read(settings, tuple(skipped))
 
     async def _reference(self, need: Need) -> PlannedReference:
         found = await self._here.find(need.kind, need.name)
         decision = self._decisions.get(key(need.kind, need.name))
-        target: Target | None = Target.EXISTING if found is not None else None
+        target: PresetTarget | None = PresetTarget.EXISTING if found is not None else None
         id = None if found is None else found.id
         if decision is not None:
             match decision.target:
-                case Target.EXISTING:
+                case PresetTarget.EXISTING:
                     if found is None:
                         raise ValidationError(f"{need.kind} '{need.name}': none of the name here")
-                case Target.MAP:
+                case PresetTarget.MAP:
                     await self._check_map(decision)
                     id = decision.id
-                case Target.SKIP:
+                case PresetTarget.SKIP:
                     id = None
-            target = None if decision.target is Target.SKIP else decision.target
+            target = None if decision.target is PresetTarget.SKIP else decision.target
         return PlannedReference(
             need.kind, need.name, None if found is None else found.id, target, id
         )
@@ -881,14 +907,14 @@ class _Planner:
         """Where each rule goes, and the one of its name there (`_Planned.found`)."""
         places: dict[Key, tuple[RuleScope, SpaceId | None]] = {}
         for item in planned:
-            if item.thing.kind is not Kind.RULE or item.refused is not None:
+            if item.thing.kind is not PresetKind.RULE or item.refused is not None:
                 continue
             scope_value = item.read.settings.get("scope", RuleScope.GLOBAL.value)
             scope = RuleScope(str(scope_value))
             space_name = item.read.settings.get("space")
             space = None
             if isinstance(space_name, str):
-                space_id = ids.get(key(Kind.SPACE, space_name))
+                space_id = ids.get(key(PresetKind.SPACE, space_name))
                 space = None if space_id is None else SpaceId(space_id)
             places[item.thing.key] = (scope, space)
             if scope is RuleScope.SPACE and isinstance(space_name, str) and space is None:
@@ -896,10 +922,12 @@ class _Planner:
             item.found = await self._here.rule(item.thing.name, scope, space)
             decision = item.decision
             if decision is None:
-                item.target = Target.EXISTING if item.found is not None else Target.CREATE
-            elif decision.target is Target.EXISTING and item.found is None:
+                item.target = (
+                    PresetTarget.EXISTING if item.found is not None else PresetTarget.CREATE
+                )
+            elif decision.target is PresetTarget.EXISTING and item.found is None:
                 raise ValidationError(f"rule '{item.thing.name}': none of the name here")
-            if item.target is Target.EXISTING and item.found is not None:
+            if item.target is PresetTarget.EXISTING and item.found is not None:
                 ids[item.thing.key] = item.found.id
         return places
 
@@ -918,10 +946,10 @@ class _Planner:
             if found is not None:
                 names[id] = found.name
 
-        def inward(kind: Kind, name: str) -> str:
+        def inward(kind: PresetKind, name: str) -> str:
             return str(ids.get(key(kind, name)) or self._fake_id(kind, name))
 
-        def outward(kind: Kind, id: str) -> str | None:
+        def outward(kind: PresetKind, id: str) -> str | None:
             return names.get(UUID(id))
 
         thing = item.thing
@@ -938,7 +966,7 @@ class _Planner:
                 detail=str(error),
             )
             return
-        if item.found is None or item.target is not Target.EXISTING:
+        if item.found is None or item.target is not PresetTarget.EXISTING:
             return
         here, named = await self._here.export(thing.kind, item.found.item)
         item.here = here
@@ -961,7 +989,7 @@ class _Planner:
             elif here.get(setting) != value:
                 differences.append(setting)
         item.differences = tuple(differences)
-        item.status = Status.DIFFERENT if differences else Status.SAME
+        item.status = PresetStatus.DIFFERENT if differences else PresetStatus.SAME
 
     async def _title_patterns(
         self, planned: list[_Planned], ids: dict[Key, UUID]
@@ -976,7 +1004,7 @@ class _Planner:
             pattern = item.read.settings.get("title_pattern")
             id = ids.get(thing.key)
             if (
-                thing.kind is not Kind.DOCUMENT_TYPE
+                thing.kind is not PresetKind.DOCUMENT_TYPE
                 or item.refused is not None
                 or not isinstance(pattern, str)
                 or id is None
@@ -1014,16 +1042,16 @@ class _Planner:
         """Whether the field of `field_key` is one of the type's after the import: the preset's
         made (its types), the one here (its types, joined with the preset's if overwritten)."""
         name = self._field_keys.get(field_key)
-        item = None if name is None else by_key.get(key(Kind.FIELD, name))
+        item = None if name is None else by_key.get(key(PresetKind.FIELD, name))
         if item is not None and item.refused is None:
             types = item.read.settings.get("document_types")
             named = types is None or (
                 isinstance(types, list)
-                and any(ids.get(key(Kind.DOCUMENT_TYPE, str(n))) == type_id for n in types)
+                and any(ids.get(key(PresetKind.DOCUMENT_TYPE, str(n))) == type_id for n in types)
             )
-            if item.target is Target.CREATE:
+            if item.target is PresetTarget.CREATE:
                 return named
-            if item.target is Target.EXISTING and item.found is not None:
+            if item.target is PresetTarget.EXISTING and item.found is not None:
                 overwritten = _acts(item) and "document_types" in item.differences
                 return item.found.item.applies_to(type_id) or (overwritten and named)
         here = await self._here.field_by_key(field_key)
@@ -1041,15 +1069,15 @@ class _Planner:
             if item.refused is not None:
                 continue
             if not _acts(item):
-                if item.target is Target.EXISTING and item.found is not None:
+                if item.target is PresetTarget.EXISTING and item.found is not None:
                     place = rule_places.get(item.thing.key)
                     item.hidden = await self._not_allowed(item, place) is not None
                 continue
             item.refused = await self._not_allowed(item, rule_places.get(item.thing.key))
             if (
                 item.refused is None
-                and item.thing.kind is Kind.WEBHOOK
-                and item.target is Target.CREATE
+                and item.thing.kind is PresetKind.WEBHOOK
+                and item.target is PresetTarget.CREATE
                 and not (item.decision and item.decision.url)
             ):
                 item.refused = because(ReasonCode.PRESET_WEBHOOK_URL_MISSING, name=item.thing.name)
@@ -1064,7 +1092,7 @@ class _Planner:
                     other = by_key.get(need_key)
                     missing = need_key not in ids or (
                         other is not None
-                        and (other.refused is not None or other.target is Target.SKIP)
+                        and (other.refused is not None or other.target is PresetTarget.SKIP)
                     )
                     if missing:
                         item.refused = because(
@@ -1084,13 +1112,13 @@ class _Planner:
         try:
             if item.thing.kind in _MASTER_DATA:
                 admin_only(self._user, Action.CHANGE_MASTER_DATA)
-            elif item.thing.kind is Kind.RULE:
+            elif item.thing.kind is PresetKind.RULE:
                 scope = item.read.settings.get("scope", RuleScope.GLOBAL.value)
                 if scope == RuleScope.GLOBAL.value:
                     admin_only(
                         self._user,
                         Action.MAKE_GLOBAL_RULES
-                        if item.target is Target.CREATE
+                        if item.target is PresetTarget.CREATE
                         else Action.CHANGE_GLOBAL_RULES,
                     )
                 elif place is not None and place[1] is not None:
@@ -1102,13 +1130,13 @@ class _Planner:
 
 def _acts(item: _Planned) -> bool:
     """Whether the import makes or changes the thing (else it is only named, or left out)."""
-    if item.target is Target.CREATE:
+    if item.target is PresetTarget.CREATE:
         return True
     return (
-        item.target is Target.EXISTING
+        item.target is PresetTarget.EXISTING
         and item.decision is not None
         and item.decision.overwrite
-        and item.status is Status.DIFFERENT
+        and item.status is PresetStatus.DIFFERENT
     )
 
 
@@ -1130,7 +1158,7 @@ def _result(item: _Planned) -> PlannedThing:
         from_preset=item.thing.line > 0,
         # Only of what the caller may change: else nothing of the one here shows.
         here=item.here
-        if item.target is Target.EXISTING
+        if item.target is PresetTarget.EXISTING
         and item.found is not None
         and item.refused is None
         and not item.hidden
@@ -1163,22 +1191,22 @@ class _Import:
     async def run(self) -> ImportResult:
         planned = [item for item in self._plan.planned if item.refused is None]
         for item in planned:
-            if item.target in (Target.EXISTING, Target.MAP) and not _acts(item):
+            if item.target in (PresetTarget.EXISTING, PresetTarget.MAP) and not _acts(item):
                 id = self._ids.get(item.thing.key)
                 if id is not None:
-                    action = "kept" if item.target is Target.EXISTING else "mapped"
+                    action = "kept" if item.target is PresetTarget.EXISTING else "mapped"
                     self._done.append(Imported(item.thing.kind, item.thing.name, id, action))
         of = {
             section: [i for i in planned if i.thing.kind.section is section] for section in Section
         }
         for item in _parents_first(of[Section.TAGS]):
-            if item.target is Target.CREATE:
+            if item.target is PresetTarget.CREATE:
                 await self._create_tag(item)
         for item in of[Section.DOCUMENT_TYPES]:
-            if item.target is Target.CREATE:
+            if item.target is PresetTarget.CREATE:
                 await self._create_type(item)
         for item in of[Section.FIELDS]:
-            if item.target is Target.CREATE:
+            if item.target is PresetTarget.CREATE:
                 await self._create_field(item)
         # Fields before types: a title pattern names the fields of its type.
         for section in (Section.TAGS, Section.FIELDS, Section.DOCUMENT_TYPES):
@@ -1193,7 +1221,7 @@ class _Import:
         refused = tuple(_result(item) for item in self._plan.planned if item.refused is not None)
         return ImportResult(tuple(self._done), refused, self._secrets)
 
-    def _translate(self, kind: Kind, name: str) -> str:
+    def _translate(self, kind: PresetKind, name: str) -> str:
         return str(self._ids[key(kind, name)])
 
     def _values(self, item: _Planned, settings: JsonObject) -> dict[str, Any]:
@@ -1207,7 +1235,7 @@ class _Import:
         """The settings a new thing is made with: without what may name a new thing."""
         later = _CREATED_LATER.get(item.thing.kind, ())
         settings = {k: v for k, v in item.read.settings.items() if k not in later}
-        if item.thing.kind is Kind.FIELD and settings.get("assignment") == "template":
+        if item.thing.kind is PresetKind.FIELD and settings.get("assignment") == "template":
             del settings["assignment"]
         return settings
 
@@ -1247,7 +1275,7 @@ class _Import:
         if item.thing.key in self._made:
             later = _CREATED_LATER.get(kind, ())
             settings = {k: v for k, v in item.read.settings.items() if k in later}
-            if kind is Kind.FIELD and "template" in settings:
+            if kind is PresetKind.FIELD and "template" in settings:
                 settings["assignment"] = item.read.settings.get("assignment", "template")
         elif _acts(item):
             settings = self._overwritten(item)
@@ -1258,11 +1286,11 @@ class _Import:
         values = self._values(item, settings)
         id = self._ids[item.thing.key]
         match kind:
-            case Kind.DOCUMENT_TYPE:
+            case PresetKind.DOCUMENT_TYPE:
                 await self._master_data.change_document_type(
                     self._actor, DocumentTypeId(id), **values
                 )
-            case Kind.FIELD:
+            case PresetKind.FIELD:
                 values.pop("data_type", None)  # a field keeps its type
                 await self._master_data.change_field(self._actor, FieldId(id), **values)
             case _:
@@ -1288,7 +1316,7 @@ class _Import:
 
     async def _webhook(self, item: _Planned) -> None:
         decision = item.decision
-        if item.target is Target.CREATE:
+        if item.target is PresetTarget.CREATE:
             assert decision is not None and decision.url is not None
             values = self._values(item, item.read.settings)
             names = values.pop("headers", ())
@@ -1320,7 +1348,7 @@ class _Import:
 
     async def _rule(self, item: _Planned) -> None:
         enabled = item.decision.enabled if item.decision is not None else True
-        if item.target is Target.CREATE:
+        if item.target is PresetTarget.CREATE:
             values = self._values(item, item.read.settings)
             scope, _ = self._plan.rule_places[item.thing.key]
             rule = await self._rules.create(
@@ -1338,7 +1366,7 @@ class _Import:
             self._done.append(Imported(item.thing.kind, item.thing.name, id, "changed"))
 
     async def _lens(self, item: _Planned) -> None:
-        if item.target is Target.CREATE:
+        if item.target is PresetTarget.CREATE:
             values = self._values(item, item.read.settings)
             lens = await self._lenses.create(self._actor, item.thing.name, LensChanges(**values))
             self._record(item, lens.id, "created")
@@ -1364,7 +1392,7 @@ def _lenses_first(items: list[_Planned]) -> list[_Planned]:
     """Lenses, each after those its conditions name among them."""
     return _ordered(
         items,
-        lambda item: [need.name for need in item.needs.values() if need.kind is Kind.LENS],
+        lambda item: [need.name for need in item.needs.values() if need.kind is PresetKind.LENS],
         "lens",
     )
 

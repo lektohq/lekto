@@ -9365,27 +9365,6 @@ export interface components {
 			 */
 			never: true;
 		};
-		/**
-		 * Kind
-		 * @description What a preset holds (a tag of each scope a kind of its own) and what its names refer to:
-		 *     those and the placeholders.
-		 * @enum {string}
-		 */
-		Kind:
-			| 'tag'
-			| 'contact_group'
-			| 'document_type_group'
-			| 'topic'
-			| 'document_type'
-			| 'field'
-			| 'webhook'
-			| 'rule'
-			| 'lens'
-			| 'contact'
-			| 'space'
-			| 'user'
-			| 'mailbox'
-			| 'folder';
 		/** KindDurationsOut */
 		KindDurationsOut: {
 			/**
@@ -12042,7 +12021,7 @@ export interface components {
 			 * @description From the path: `de`, `en`.
 			 */
 			language: string | null;
-			kind: components['schemas']['Kind'];
+			kind: components['schemas']['PresetKind'];
 			/** Name */
 			name: string;
 			/**
@@ -12071,11 +12050,11 @@ export interface components {
 		 * @description The target of a thing of the preset or of one it names, by kind and name.
 		 */
 		PresetDecisionIn: {
-			kind: components['schemas']['Kind'];
+			kind: components['schemas']['PresetKind'];
 			/** Name */
 			name: string;
 			/** @description `existing`: the one here of the same name; `create`: a new one (never a placeholder); `map`: the one here of the same kind with `id`; `skip`: none, and what needs it is not taken. */
-			target: components['schemas']['Target'];
+			target: components['schemas']['PresetTarget'];
 			/**
 			 * Id
 			 * @description With `map`.
@@ -12138,7 +12117,7 @@ export interface components {
 		};
 		/** PresetImportedOut */
 		PresetImportedOut: {
-			kind: components['schemas']['Kind'];
+			kind: components['schemas']['PresetKind'];
 			/** Name */
 			name: string;
 			/**
@@ -12196,9 +12175,30 @@ export interface components {
 			 */
 			decisions?: components['schemas']['PresetDecisionIn'][];
 		};
+		/**
+		 * PresetKind
+		 * @description What a preset holds (a tag of each scope a kind of its own) and what its names refer to:
+		 *     those and the placeholders.
+		 * @enum {string}
+		 */
+		PresetKind:
+			| 'tag'
+			| 'contact_group'
+			| 'document_type_group'
+			| 'topic'
+			| 'document_type'
+			| 'field'
+			| 'webhook'
+			| 'rule'
+			| 'lens'
+			| 'contact'
+			| 'space'
+			| 'user'
+			| 'mailbox'
+			| 'folder';
 		/** PresetNeedOut */
 		PresetNeedOut: {
-			kind: components['schemas']['Kind'];
+			kind: components['schemas']['PresetKind'];
 			/** Name */
 			name: string;
 		};
@@ -12226,7 +12226,7 @@ export interface components {
 		 * @description What things name that the preset does not hold.
 		 */
 		PresetReferenceOut: {
-			kind: components['schemas']['Kind'];
+			kind: components['schemas']['PresetKind'];
 			/** Name */
 			name: string;
 			/**
@@ -12240,7 +12240,7 @@ export interface components {
 			 */
 			existing_id: string | null;
 			/** @description null: not assigned; what needs it is not taken. */
-			target: components['schemas']['Target'] | null;
+			target: components['schemas']['PresetTarget'] | null;
 			/**
 			 * Id
 			 * @description The one here it stands for.
@@ -12257,11 +12257,23 @@ export interface components {
 			reason: components['schemas']['ReasonOut'];
 		};
 		/**
+		 * PresetStatus
+		 * @description A thing of a preset next to the one of the same name here.
+		 * @enum {string}
+		 */
+		PresetStatus: 'new' | 'same' | 'different';
+		/**
+		 * PresetTarget
+		 * @description What a thing of a preset, or one it needs, becomes.
+		 * @enum {string}
+		 */
+		PresetTarget: 'existing' | 'create' | 'map' | 'skip';
+		/**
 		 * PresetThingOut
 		 * @description A thing of the preset as an import would take it.
 		 */
 		PresetThingOut: {
-			kind: components['schemas']['Kind'];
+			kind: components['schemas']['PresetKind'];
 			/** Name */
 			name: string;
 			/**
@@ -12274,9 +12286,9 @@ export interface components {
 			 * @description The catalog file it is in; null when pasted.
 			 */
 			file: string | null;
-			target: components['schemas']['Target'];
+			target: components['schemas']['PresetTarget'];
 			/** @description `new`: none here of its name; `same` or `different` from the one here. */
-			status: components['schemas']['Status'];
+			status: components['schemas']['PresetStatus'];
 			/**
 			 * Existing Id
 			 * @description The one here of its name.
@@ -15102,12 +15114,6 @@ export interface components {
 			 */
 			locations: components['schemas']['LocationOut'][];
 		};
-		/**
-		 * Status
-		 * @description A thing of a preset next to the one of the same name here.
-		 * @enum {string}
-		 */
-		Status: 'new' | 'same' | 'different';
 		/** StepTimesOut */
 		StepTimesOut: {
 			/**
@@ -15428,12 +15434,6 @@ export interface components {
 			 */
 			unread: number;
 		};
-		/**
-		 * Target
-		 * @description What a thing of a preset, or one it needs, becomes.
-		 * @enum {string}
-		 */
-		Target: 'existing' | 'create' | 'map' | 'skip';
 		/**
 		 * TemplatePreviewIn
 		 * @example {
