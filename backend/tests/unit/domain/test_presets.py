@@ -143,15 +143,22 @@ def test_a_preset_holds_at_most_its_limit_of_things() -> None:
 
 
 def test_presets_added_keep_the_first_of_a_thing_both_hold() -> None:
-    first = read_preset(_document({"tags": [{"name": "Money"}]}), "a.yaml")
-    second = read_preset(_document({"tags": [{"name": "money"}, {"name": "Taxes"}]}), "b.yaml")
+    first = read_preset(_document({"tags": [{"name": "Money"}, {"name": "Rent"}]}), "a.yaml")
+    second = read_preset(
+        _document(
+            {"tags": [{"name": "money"}, {"name": "Rent", "color": "red"}, {"name": "Taxes"}]}
+        ),
+        "b.yaml",
+    )
     both = first + second
     assert [(thing.name, thing.file) for thing in both.things] == [
         ("Money", "a.yaml"),
+        ("Rent", "a.yaml"),
         ("Taxes", "b.yaml"),
     ]
-    assert [(note.reason.code, note.file) for note in both.notes] == [
-        (ReasonCode.PRESET_DUPLICATE, "b.yaml")
+    # The same in both: taken once without a note; different: the first, with a note.
+    assert [(note.reason.code, note.reason.params["name"], note.file) for note in both.notes] == [
+        (ReasonCode.PRESET_DUPLICATE, "Rent", "b.yaml")
     ]
     many = read_preset(_document({"tags": [{"name": f"Tag {n}"} for n in range(MAX_THINGS)]}))
     with pytest.raises(ValidationError):

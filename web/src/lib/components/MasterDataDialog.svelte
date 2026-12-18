@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
 	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
-	import { untrack } from 'svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import Workflow from '@lucide/svelte/icons/workflow';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -64,7 +64,8 @@
 	// date of the document, never); a changed one says what it would mean today. The
 	// API decides what is valid; its answer (e.g. 409 for a taken name) shows above the body. A
 	// contact's logo is saved apart, at once (`ContactLogoEditor`). An item that exists can be
-	// deleted from here (`ondelete`).
+	// deleted from here (`ondelete`). A type or tag an import makes (`draft`) is edited here
+	// before it is made: filled in from its preset, its name fixed, nothing saved.
 	let {
 		open = $bindable(false),
 		title,
@@ -83,7 +84,9 @@
 		ontagcreated = () => {},
 		onsubmit,
 		ondelete,
-		deleteDescription = ''
+		deleteDescription = '',
+		headAction,
+		draft = null
 	}: {
 		open?: boolean;
 		title: string;
@@ -116,7 +119,13 @@
 		ondelete?: () => Promise<void>;
 		/** When deleting is possible. */
 		deleteDescription?: string;
+		/** In the editor's head: "Exportieren" of a type or tag that exists. */
+		headAction?: Snippet;
+		/** A type or tag an import makes, filled in from its preset (`initial` is null). */
+		draft?: Item | null;
 	} = $props();
+	// What the form starts from: the item, or the draft of one.
+	const base = $derived(initial ?? draft);
 
 	// Ids of this dialog's fields, its own.
 	const uid = $props.id();
@@ -160,7 +169,7 @@
 			(extra === 'tag' && (kind === 'document' || kind === 'document_type'))
 	);
 	const retention = $derived(periodOf(keeping, period));
-	const retentionChanged = $derived(keeps && !samePeriod(retention, initial?.retention));
+	const retentionChanged = $derived(keeps && !samePeriod(retention, base?.retention));
 	const periodProblem = $derived(
 		keeps && keeping === 'period' ? checkDate(period, fields ?? []) : null
 	);
@@ -239,7 +248,7 @@
 				}
 			];
 		}
-		if (extra === 'description' && fields) {
+		if (extra === 'description' && fields && !draft) {
 			return [general, { value: 'fields', label: m.master_type_fields(), count: assigned.length }];
 		}
 		return undefined;
@@ -250,7 +259,9 @@
 	// while it is open; what the person typed and chose stays.
 	let filledFor: string | null = null;
 	$effect(() => {
-		const key = open ? (initial?.id ?? `new:${presetName}`) : null;
+		const key = open
+			? (initial?.id ?? (draft ? `draft:${draft.name}` : `new:${presetName}`))
+			: null;
 		if (key === filledFor) return;
 		filledFor = key;
 		if (key !== null) untrack(fill);
@@ -260,22 +271,22 @@
 		tab = 'general';
 		openedIdentifier = null;
 		identifierErrors = {};
-		name = initial?.name ?? presetName;
-		aliases = [...(initial?.aliases ?? [])];
-		identifiers = rowsOf(initial?.identifiers);
-		description = initial?.description ?? '';
-		titlePattern = initial?.title_pattern ?? '';
-		relationTarget = initial?.relation_target ?? false;
-		groupIds = [...(initial?.group_ids ?? [])];
-		topicIds = [...(initial?.topic_ids ?? [])];
+		name = base?.name ?? presetName;
+		aliases = [...(base?.aliases ?? [])];
+		identifiers = rowsOf(base?.identifiers);
+		description = base?.description ?? '';
+		titlePattern = base?.title_pattern ?? '';
+		relationTarget = base?.relation_target ?? false;
+		groupIds = [...(base?.group_ids ?? [])];
+		topicIds = [...(base?.topic_ids ?? [])];
 		kind = scope;
-		parentId = initial?.parent_id ?? '';
-		manual = initial?.assignment === 'manual';
-		shown = initial?.shown ?? (scope === null || scope === 'document' || scope === 'topic');
+		parentId = base?.parent_id ?? '';
+		manual = base?.assignment === 'manual';
+		shown = base?.shown ?? (scope === null || scope === 'document' || scope === 'topic');
 		closed = (initial?.closed_at ?? null) !== null;
-		icon = initial?.icon ?? null;
-		color = initial?.color ?? null;
-		({ keeping, date: period } = keepingOf(initial?.retention));
+		icon = base?.icon ?? null;
+		color = base?.color ?? null;
+		({ keeping, date: period } = keepingOf(base?.retention));
 		const id = initial?.id;
 		assigned = id
 			? typed
@@ -333,7 +344,13 @@
 {#snippet nameField()}
 	<Field.Field>
 		<Field.Label for="{uid}-name">{m.field_name()}</Field.Label>
-		<Input id="{uid}-name" bind:value={name} maxlength={MASTER_LIMITS.name} required />
+		<Input
+			id="{uid}-name"
+			bind:value={name}
+			maxlength={MASTER_LIMITS.name}
+			required
+			readonly={draft !== null}
+		/>
 	</Field.Field>
 {/snippet}
 
@@ -341,6 +358,7 @@
 	bind:open
 	{title}
 	{shortTitle}
+	description={draft ? m.preset_draft_hint() : undefined}
 	{submitLabel}
 	disabled={name.trim() === '' || (extra === 'tag' && kind === null) || periodProblem !== null}
 	action={submit}
@@ -350,6 +368,7 @@
 	{tabs}
 	bind:tab
 	class={tabs ? TALL : undefined}
+	{headAction}
 >
 	{#if part === 'general'}
 		{#if extra === 'tag' && chooseScope}
@@ -514,6 +533,7 @@
 					selected={groupIds}
 					onchange={(next) => (groupIds = next)}
 					oncreated={ontagcreated}
+					creating={draft === null}
 				/>
 			</Field.Field>
 		{/if}

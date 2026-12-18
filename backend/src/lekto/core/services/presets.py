@@ -175,8 +175,9 @@ class Need:
 class PlannedThing:
     """A thing of the preset: its settings as taken (as an export writes them), those left out
     (`skipped`), the one here of its name (`existing`), how they compare (`status`,
-    `differences`: the settings that differ), what it names (`needs`), its `target`, and why
-    it is not taken (`refused`; None: it is)."""
+    `differences`: the settings that differ; `here`: the settings of the one here, as an export
+    writes them, where it is the target and the thing is taken), what it names (`needs`), its
+    `target`, and why it is not taken (`refused`; None: it is)."""
 
     kind: Kind
     name: str
@@ -192,6 +193,7 @@ class PlannedThing:
     refused: Reason | None
     overwrite: bool = False
     from_preset: bool = True
+    here: JsonObject | None = None
 
 
 @dataclass(frozen=True)
@@ -678,6 +680,8 @@ class _Planned:
     differences: tuple[str, ...] = ()
     settings: JsonObject = field(default_factory=dict)
     here: JsonObject = field(default_factory=dict)
+    # The one here may not be changed by the caller: its settings are not shown.
+    hidden: bool = False
 
 
 @dataclass(frozen=True)
@@ -965,7 +969,12 @@ class _Planner:
         """Why each thing that cannot be taken cannot: not allowed, a webhook without its URL,
         or it needs what is not assigned or not taken; until nothing changes."""
         for item in planned:
-            if item.refused is not None or not _acts(item):
+            if item.refused is not None:
+                continue
+            if not _acts(item):
+                if item.target is Target.EXISTING and item.found is not None:
+                    place = rule_places.get(item.thing.key)
+                    item.hidden = await self._not_allowed(item, place) is not None
                 continue
             item.refused = await self._not_allowed(item, rule_places.get(item.thing.key))
             if (
@@ -1050,6 +1059,13 @@ def _result(item: _Planned) -> PlannedThing:
         refused=item.refused,
         overwrite=item.decision is not None and item.decision.overwrite,
         from_preset=item.thing.line > 0,
+        # Only of what the caller may change: else nothing of the one here shows.
+        here=item.here
+        if item.target is Target.EXISTING
+        and item.found is not None
+        and item.refused is None
+        and not item.hidden
+        else None,
     )
 
 

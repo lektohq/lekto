@@ -183,6 +183,10 @@ class PresetThingOut(BaseModel):
     settings: dict[str, Any] = Field(
         description="Its settings as taken, as an export writes them: for the editor."
     )
+    here: dict[str, Any] | None = Field(
+        description="The settings of the one here, as an export writes them, beside "
+        "`settings`; null unless it is the target (`existing`) and the thing is taken."
+    )
     skipped: list[PresetSkippedOut] = Field(description="Settings not taken, each with why.")
     needs: list[PresetNeedOut] = Field(description="What it names.")
     refused: ReasonOut | None = Field(
@@ -204,6 +208,7 @@ class PresetThingOut(BaseModel):
             existing_id=thing.existing,
             differences=list(thing.differences),
             settings=thing.settings,
+            here=thing.here,
             skipped=[PresetSkippedOut.of(item) for item in thing.skipped],
             needs=[PresetNeedOut.of(need) for need in thing.needs],
             refused=None if thing.refused is None else ReasonOut.of(thing.refused),

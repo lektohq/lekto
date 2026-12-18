@@ -877,6 +877,9 @@ list pages the same way (see [Lists](#lists)).
   has another word, `deleteLabel` gives it ("Widerrufen" of an API token). An `EditorShell`
   without an action of its own but with `ondelete` (something nobody changes, only removes: an
   API token) has a footer on desktop too: deleting at its start, "Fertig" (`default`) at its end.
+- **An action in the head:** `EditorShell` `headAction` stands left of the X, an `IconButton`
+  only ("Exportieren", see [Presets](#presets)); on the phone beside the tabs, or alone at the
+  end of a row without them.
 - **Dialog footer:** see [Patterns](#footers).
 - **Beam:** the one sheet from the right with content (see [Beam](#beam)), with one exception:
   the template editor (`TemplateEditor`) opens from the right too, beside the
@@ -1841,6 +1844,58 @@ date. A template field has the tab from the start, with what Lekto computed inst
 computed), then "Zuletzt berechnet", a row per document the user sees: its `BeamTitle` and the
 value (an empty one a `Badge` `yellow` "leer"), below when and why (`computed.ts`: "Dokumentdatum
 geändert", "beim Eingang"; for an empty one what its template misses). No verdicts.
+
+### Presets
+
+Things from a preset (lekto-presets, or YAML pasted) come in through one dialog,
+`presets/PresetImportDialog`: an `EditorShell` `xl` of two steps that saves nothing before
+"Übernehmen".
+
+- **Entries:** where things are made. On the page "Stammdaten" admins find "Importieren"
+  (`outline`, `Import`; an `IconButton` on the phone) before the add button, for every kind. The
+  "+" of the lenses, "Neuer Webhook ▾" and "Neue Regel ▾" (`PresetNewMenu`) open a menu: "Leer
+  anlegen", "Aus lekto-presets …", "YAML einfügen …". There the dialog takes only that kind.
+- **Title:** it names its object: "Presets importieren" on the page "Stammdaten", "Regeln
+  importieren", "Webhooks importieren", "Lenses importieren" where it takes one kind.
+- **Choose:** tabs "Aus lekto-presets" (`PresetCatalog`) and "YAML einfügen" (`PresetPaste`: a
+  mono `Textarea`, a file dropped or chosen). The catalog has a search, the language and the
+  kinds as `Segmented` with counts; on the phone the search takes its row and the other two share
+  the next. The presets are rows of one card (as in "Lists"), the whole row a `Choice`, a chosen
+  one `bg-panel` ("Choosing many"): its name, its kind (`note`), "schon da" (`muted`) where one of
+  its name is here, its description, then one `text-meta` line "Bringt mit: Typgruppe
+  „Finanzen“ und 3 Felder · Zuzuordnen: Kontakt „Finanzamt“" (one of a kind by name, more by
+  count). `footNote` says what is chosen; on the phone, which has no footer, it ends the body.
+- **Preview:** the description says nothing is saved yet. What Lekto does not read comes first
+  (an `Alert`), then "Zuerst zuordnen" (`PresetReferenceRow`s): each thing the preset names but
+  does not hold, "offen" (`yellow`) until it has a target, "zugeordnet" (`note`) after; its
+  `Segmented` ("Vorhanden", "Anlegen", "Zuordnen") or its picker at the row's end. A placeholder
+  (contact, space, user, mailbox, folder) is only ever assigned. Then a card per kind, in the
+  order types, groups, fields, tags, webhooks, rules, lenses, of `PresetThingRow`s that open like
+  the groups of "Grouped by contact": the whole row is the button (a `ChevronRight` that turns),
+  the name, one badge and one `text-xs` line of what the import does ("Wird angelegt",
+  "Vorhanden, gleich", "Vorhanden · übernimmt 2 von 3 Einstellungen", then "für „Rechnung“" and
+  what of it is not taken). Badges: `yellow` only where something is to do or is overwritten
+  ("wartet auf Zuordnung", "Ziel-URL fehlt", "nicht übernommen", "wird überschrieben"); `note`
+  for "anders" and "zugeordnet"; `muted` for "neu", "gleich", "weggelassen". A row starts open
+  only where it needs a hand (a webhook without its URL). Open, it shows its target
+  ("Vorhanden" or "Anlegen", "Zuordnen" with a `PresetTargetPicker`, "Weglassen"); one that
+  differs keeps what is here ("Behalten") unless "Überschreiben" is chosen, the differences in a
+  table, "Hier" beside "Aus der Datei", each overwritten setting a `Choice` whose tick takes it.
+  A type, tag or field to make has "Bearbeiten" (`outline`, `Pencil`): its full editor
+  (`MasterDataDialog`, `FieldDialog` with `draft`) filled in from the preset, its name fixed,
+  "In die Vorschau" instead of "Speichern"; what the pickers offer holds what the import makes.
+  A webhook to make asks for its "Ziel-URL" and its header values. A rule has its `Switch` at the
+  row's end, held while the rule waits for what it names. A preset that holds a thing another
+  holds too takes it once, without a note, unless the two differ. The counts stand only in the
+  footer ("Übernimmt: 2 neu, 1 überschrieben"), "Zurück" at its start; on the phone at the end of
+  the body. Every choice asks the server for the preview again. A webhook's secret is shown once
+  after (`SecretDialog`).
+- **Export:** an `IconButton` without a label (`FileOutput`, its tooltip "Exportieren",
+  `PresetExportButton`) in an editor's head left of the X (`EditorShell` `headAction`), on the
+  phone beside its tabs; on the page of a rule or a webhook among the head's actions. Never beside
+  "Löschen". `PresetExportDialog` (`FormDialog` `lg`) shows the YAML of what is saved as a
+  scroll region, what comes along and the placeholders: "Herunterladen", or "Kopieren" as its
+  `alternative`. A type's fields come along by a checkbox, ticked.
 
 ### No plain data in addresses
 

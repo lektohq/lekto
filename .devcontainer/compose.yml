@@ -55,6 +55,7 @@ services:
       # `.knowledge` in each project links to the vault.
       - ../../pylekto:/workspaces/pylekto:cached
       - ../../lekto-homeassistant:/workspaces/lekto-homeassistant:cached
+      - ../../lekto-presets:/workspaces/lekto-presets:cached
       - ../../lekto-knowledge:/workspaces/lekto-knowledge:cached
       - uv-cache:/home/vscode/.cache/uv
       - claude-config:/home/vscode/.claude

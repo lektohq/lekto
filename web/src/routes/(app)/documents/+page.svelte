@@ -49,6 +49,9 @@
 	import LensEditor, { type LensDraft } from '#lib/components/LensEditor.svelte';
 	import LensOrder from '#lib/components/LensOrder.svelte';
 	import Lenses from '#lib/components/Lenses.svelte';
+	import PresetImportDialog, {
+		type PresetWay
+	} from '#lib/components/presets/PresetImportDialog.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import SortMenu from '#lib/components/SortMenu.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
@@ -214,6 +217,9 @@
 	let editorOpen = $state(false);
 	let editing = $state<Lens | null>(null);
 	let ordering = $state(false);
+	// Lenses of a preset (web/DESIGN.md, "Presets"): from the lenses' "+".
+	let importing = $state(false);
+	let importWay = $state<PresetWay>('catalog');
 	const draft = $derived<LensDraft>({
 		filter: lensFilter(filters),
 		conditionsRef: filters.conditions,
@@ -1019,6 +1025,10 @@ row of filters, on a desktop narrow by the title. -->
 		counts={lensCounts}
 		trashHref={TRASH_PATH}
 		onadd={lookup ? () => edit(null) : undefined}
+		onimport={(way) => {
+			importWay = way;
+			importing = true;
+		}}
 		onorder={() => (ordering = true)}
 	/>
 {/snippet}
@@ -1530,6 +1540,13 @@ is its own. -->
 {/if}
 
 <LensOrder bind:open={ordering} {lenses} onchanged={() => void loadLenses()} />
+<PresetImportDialog
+	bind:open={importing}
+	title={m.preset_import_lenses()}
+	way={importWay}
+	kinds={['lens']}
+	onimported={() => void loadLenses()}
+/>
 
 {#if merging}
 	<PageEditor

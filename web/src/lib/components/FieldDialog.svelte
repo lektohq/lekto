@@ -17,6 +17,7 @@
 	import AssignmentList from '#lib/components/AssignmentList.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EditorShell from '#lib/components/EditorShell.svelte';
+	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
 	import ComputedValuesTab from '#lib/components/ComputedValuesTab.svelte';
 	import FieldValuesTab from '#lib/components/FieldValuesTab.svelte';
 	import HintLabel from '#lib/components/HintLabel.svelte';
@@ -33,6 +34,7 @@
 	import type { DocumentType, FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { FieldBody } from '#lib/preset-drafts.ts';
 
 	type DataType = components['schemas']['FieldType'];
 	type Assignment = components['schemas']['Assignment'];
@@ -58,16 +60,21 @@
 	// exists; the key templates use is shown. Its value is read by the model, set by hand or
 	// computed from a template (`assignment`): a template field has its template with an example,
 	// "Alle neu berechnen", and saving a template asks first with what it would do to the values.
+	// A field an import makes (`draft`) is edited here before it is made: filled in from its
+	// preset, its name fixed, and what is chosen goes back to the import (`ontake`), not saved.
 	let {
 		open = $bindable(false),
 		initial = null,
 		types,
-		onsaved
+		onsaved,
+		draft = null
 	}: {
 		open?: boolean;
 		initial?: FieldDefinition | null;
 		types: readonly DocumentType[];
 		onsaved: () => void;
+		/** A field an import makes, and what takes the settings chosen (`initial` is null). */
+		draft?: { field: FieldDefinition; ontake: (body: FieldBody) => void } | null;
 	} = $props();
 
 	let name = $state('');
@@ -145,18 +152,20 @@
 
 	$effect(() => {
 		if (!open) return;
+		// What the form starts from: the field, or the draft of one.
+		const base = initial ?? draft?.field ?? null;
 		tab = 'general';
-		name = initial?.name ?? '';
-		dataType = initial?.data_type ?? 'text';
-		global = initial ? initial.document_type_ids === null : true;
-		scope = initial?.document_type_ids ? [...initial.document_type_ids] : [];
-		required = initial?.required ?? false;
-		requiredTypes = initial ? [...initial.required_document_type_ids] : [];
-		choices = initial ? initial.choices.join('\n') : '';
-		description = initial?.description ?? '';
-		assignment = initial?.assignment ?? 'auto';
-		template = initial?.template ?? '';
-		position = initial?.position ?? 0;
+		name = base?.name ?? '';
+		dataType = base?.data_type ?? 'text';
+		global = base ? base.document_type_ids === null : true;
+		scope = base?.document_type_ids ? [...base.document_type_ids] : [];
+		required = base?.required ?? false;
+		requiredTypes = base ? [...base.required_document_type_ids] : [];
+		choices = base ? base.choices.join('\n') : '';
+		description = base?.description ?? '';
+		assignment = base?.assignment ?? 'auto';
+		template = base?.template ?? '';
+		position = base?.position ?? 0;
 		values = null;
 		counts = null;
 		switched = null;
@@ -234,6 +243,19 @@
 			required: global && required,
 			required_document_type_ids: global ? [] : requiredTypes.filter((id) => scope.includes(id))
 		};
+		if (draft) {
+			draft.ontake({
+				data_type: dataType,
+				description: description.trim() || null,
+				assignment,
+				...computed,
+				position: position ?? 0,
+				document_type_ids,
+				...requirement,
+				...(dataType === 'choice' ? { choices: list } : {})
+			});
+			return;
+		}
 		if (initial === null) {
 			await unwrap(
 				api.POST('/api/v1/fields', {
@@ -305,7 +327,8 @@
 	bind:open
 	title={initial === null ? m.master_add_field() : m.field_def_edit()}
 	shortTitle={initial === null ? m.master_add_field() : m.master_field()}
-	submitLabel={m.save()}
+	description={draft ? m.preset_draft_hint() : undefined}
+	submitLabel={draft ? m.preset_draft_take() : m.save()}
 	disabled={name.trim() === '' || (assignment === 'template' && template.trim() === '')}
 	action={save}
 	stay={switching}
@@ -319,11 +342,18 @@
 	{tabs}
 	bind:tab
 	fixed
+	headAction={initial ? exportAction : undefined}
 >
 	{#if tab === 'general'}
 		<Field.Field>
 			<Field.Label for="field-def-name">{m.field_name()}</Field.Label>
-			<Input id="field-def-name" bind:value={name} maxlength={MASTER_LIMITS.name} required />
+			<Input
+				id="field-def-name"
+				bind:value={name}
+				maxlength={MASTER_LIMITS.name}
+				required
+				readonly={draft !== null}
+			/>
 			{#if initial}
 				<!-- The key templates use, from the saved name (a new name renames it in templates). -->
 				<div class="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
@@ -510,6 +540,12 @@
 		<FieldValuesTab field={initial} {values} />
 	{/if}
 </EditorShell>
+
+{#snippet exportAction()}
+	{#if initial}
+		<PresetExportButton size="sm" thing={{ kind: 'field', id: initial.id, name: initial.name }} />
+	{/if}
+{/snippet}
 
 <ConfirmDialog
 	bind:open={asking}

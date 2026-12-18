@@ -1,0 +1,319 @@
+<script lang="ts" module>
+	/** How a preset comes in: chosen from `lektohq/lekto-presets`, or pasted. */
+	export type PresetWay = 'catalog' | 'paste';
+</script>
+
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { toast } from 'svelte-sonner';
+	import { api } from '#lib/api/client.ts';
+	import { unwrap } from '#lib/api/call.ts';
+	import { ApiError } from '#lib/api/problem.ts';
+	import EditorShell, { TALL } from '#lib/components/EditorShell.svelte';
+	import FieldDialog from '#lib/components/FieldDialog.svelte';
+	import MasterDataDialog from '#lib/components/MasterDataDialog.svelte';
+	import Loading from '#lib/components/Loading.svelte';
+	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import PresetCatalog from '#lib/components/presets/PresetCatalog.svelte';
+	import PresetPaste from '#lib/components/presets/PresetPaste.svelte';
+	import PresetPreview from '#lib/components/presets/PresetPreview.svelte';
+	import SecretDialog from '#lib/components/SecretDialog.svelte';
+	import { describeError } from '#lib/errors.ts';
+	import { formatList, formatNumber } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
+	import { KINDS, kindOfScope, type SimpleKind } from '#lib/masterdata-api.ts';
+	import { loadRuleLookup } from '#lib/masterdata.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { phone } from '#lib/phone.svelte.ts';
+	import {
+		catalog,
+		counts,
+		countsText,
+		decided,
+		Decisions,
+		importPreset,
+		keyOf,
+		type PresetDecision,
+		type PresetEntry,
+		type PresetImport,
+		type PresetKind,
+		type PresetLookup,
+		type PresetPreview as Preview,
+		type PresetSource,
+		type PresetThing,
+		preview,
+		TAG_SCOPES
+	} from '#lib/presets.ts';
+	import {
+		DRAFT_KINDS,
+		DraftNames,
+		draftField,
+		draftFields,
+		draftItem,
+		draftTags,
+		draftTypes,
+		fieldSettings,
+		itemSettings
+	} from '#lib/preset-drafts.ts';
+
+	// Import a preset in two steps (web/DESIGN.md, "Presets"): choose it (from
+	// `lektohq/lekto-presets`, `kinds` only where the dialog was opened for one kind, or pasted
+	// as YAML), then see what the import would do and decide each thing's target; nothing is
+	// saved before "Übernehmen", and then all of it or nothing. Every choice in the preview asks
+	// for it again. A type, tag or field the import makes opens in its full editor, filled in
+	// from the preset ("Bearbeiten"); what it takes goes back into the preview as the settings
+	// to make it with. A webhook made shows its secret once afterwards, as one made by hand does.
+	let {
+		open = $bindable(false),
+		title,
+		kinds = null,
+		way = 'catalog',
+		onimported
+	}: {
+		open?: boolean;
+		title: string;
+		/** The kinds offered from the catalog; null: all. */
+		kinds?: readonly PresetKind[] | null;
+		/** Where the dialog starts. */
+		way?: PresetWay;
+		/** Called with what was imported, after it was. */
+		onimported?: (result: PresetImport) => void;
+	} = $props();
+
+	let step = $state<'choose' | 'preview'>('choose');
+	let tab = $state<PresetWay>('catalog');
+	let entries = $state<PresetEntry[] | null>(null);
+	let catalogProblem = $state<{ text: string; retry: boolean } | null>(null);
+	let chosen = $state<string[]>([]);
+	let yaml = $state('');
+	let source = $state<PresetSource | null>(null);
+	let decisions = $state(new Decisions());
+	let current = $state<Preview | null>(null);
+	// Each thing as the first preview showed it, before its settings changed.
+	let origins = $state<ReadonlyMap<string, PresetThing>>(new Map());
+	// The thing whose editor is open.
+	let editing = $state<PresetThing | null>(null);
+	let lookup = $state<PresetLookup | null>(null);
+	let refreshing = $state(false);
+	let problem = $state<string | null>(null);
+	let secrets = $state<{ name: string; secret: string }[]>([]);
+
+	// Each opening starts anew, where it was opened.
+	$effect(() => {
+		if (!open) return;
+		untrack(() => {
+			step = 'choose';
+			tab = way;
+			chosen = [];
+			yaml = '';
+			source = null;
+			current = null;
+			decisions = new Decisions();
+			problem = null;
+		});
+	});
+
+	$effect(() => {
+		if (open && tab === 'catalog' && entries === null && catalogProblem === null)
+			untrack(() => void loadCatalog());
+	});
+
+	async function loadCatalog() {
+		catalogProblem = null;
+		try {
+			entries = await catalog();
+		} catch (error) {
+			// Switched off on this server: trying again changes nothing.
+			const off = error instanceof ApiError && error.problem?.reason?.code === 'preset_source_off';
+			catalogProblem = { text: describeError(error), retry: !off };
+		}
+	}
+
+	async function lookupOnce(): Promise<PresetLookup> {
+		if (lookup) return lookup;
+		const [master, lenses] = await Promise.all([
+			loadRuleLookup(),
+			unwrap(api.GET('/api/v1/lenses'))
+		]);
+		return { ...master, lenses: lenses.map(({ id, name }) => ({ id, name })) };
+	}
+
+	const ready = $derived(tab === 'catalog' ? chosen.length > 0 : yaml.trim() !== '');
+
+	async function submit() {
+		if (step === 'choose') {
+			const next: PresetSource = tab === 'catalog' ? { paths: [...chosen] } : { yaml };
+			const [found, loaded] = await Promise.all([preview(next, []), lookupOnce()]);
+			source = next;
+			decisions = new Decisions();
+			current = found;
+			origins = new Map(found.things.map((thing) => [keyOf(thing.kind, thing.name), thing]));
+			lookup = loaded;
+			step = 'preview';
+			return;
+		}
+		if (!source) return;
+		const result = await importPreset(source, decisions.list);
+		const made = result.things.filter((thing) => thing.action === 'created').length;
+		const changed = result.things.filter((thing) => thing.action === 'changed').length;
+		toast.success(
+			made + changed === 0
+				? m.preset_imported_nothing()
+				: m.preset_imported({
+						parts: formatList(countsText({ created: made, changed, mapped: 0, refused: 0 }))
+					})
+		);
+		secrets = result.secrets;
+		onimported?.(result);
+	}
+
+	// A choice in the preview: asked again a moment after the last one (a URL typed letter by
+	// letter), the newest answer kept.
+	const begin = latest();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	function decide(decision: PresetDecision) {
+		decisions = decisions.with(decision);
+		refreshing = true;
+		clearTimeout(timer);
+		timer = setTimeout(() => void refresh(), 250);
+	}
+
+	async function refresh() {
+		if (!source) return;
+		const mine = begin();
+		try {
+			const found = await preview(source, decisions.list);
+			if (!mine()) return;
+			current = found;
+			problem = null;
+		} catch (error) {
+			if (mine()) problem = describeError(error);
+		} finally {
+			if (mine()) refreshing = false;
+		}
+	}
+
+	// The names of the import and the ids here, for the editor of one it makes.
+	const names = $derived(current && lookup ? new DraftNames(current, decisions, lookup) : null);
+	const draft = $derived(
+		editing && names && editing.kind !== 'field' ? draftItem(editing, names) : null
+	);
+	const draftKind = $derived<SimpleKind | null>(
+		editing === null || editing.kind === 'field'
+			? null
+			: editing.kind === 'document_type'
+				? 'document-types'
+				: kindOfScope(TAG_SCOPES[editing.kind] ?? 'document')
+	);
+
+	/** The settings the editor took, as the ones to make `thing` with. */
+	function take(thing: PresetThing, settings: Record<string, unknown>) {
+		decide(decided(decisions, thing, { target: 'create', settings }));
+	}
+
+	const summary = $derived(current ? countsText(counts(current)) : []);
+	const footNote = $derived(
+		step === 'preview'
+			? summary.length > 0
+				? m.preset_takes({ parts: formatList(summary) })
+				: m.preset_takes_nothing()
+			: tab === 'catalog' && chosen.length > 0
+				? chosen.length === 1
+					? m.preset_chosen_one()
+					: m.preset_chosen({ count: formatNumber(chosen.length) })
+				: undefined
+	);
+</script>
+
+<EditorShell
+	bind:open
+	{title}
+	shortTitle={m.preset_import()}
+	description={step === 'preview' ? m.preset_preview_intro() : undefined}
+	size="xl"
+	class={TALL}
+	tabs={step === 'choose'
+		? [
+				{ value: 'catalog', label: m.preset_way_catalog() },
+				{ value: 'paste', label: m.preset_way_paste() }
+			]
+		: undefined}
+	bind:tab={() => tab, (value) => (tab = value as PresetWay)}
+	stay={step === 'choose'}
+	back={step === 'preview' ? () => (step = 'choose') : undefined}
+	submitLabel={step === 'choose' ? m.preset_to_preview() : m.preset_apply()}
+	shortSubmitLabel={step === 'choose' ? m.preset_next() : m.preset_apply()}
+	disabled={step === 'choose' ? !ready : refreshing}
+	{footNote}
+	action={submit}
+>
+	{#if step === 'choose'}
+		{#if tab === 'catalog'}
+			{#if catalogProblem}
+				<LoadProblem
+					problem={catalogProblem.text}
+					onretry={catalogProblem.retry ? loadCatalog : undefined}
+				/>
+				<p class="text-sm text-muted-foreground">{m.preset_paste_instead()}</p>
+			{:else if entries === null}
+				<Loading />
+			{:else}
+				<PresetCatalog {entries} {kinds} bind:chosen />
+			{/if}
+		{:else}
+			<PresetPaste bind:yaml />
+		{/if}
+	{:else if current && lookup}
+		{#if problem}
+			<p class="text-sm text-destructive" role="alert">{problem}</p>
+		{/if}
+		<PresetPreview
+			preview={current}
+			{origins}
+			{decisions}
+			{lookup}
+			ondecide={decide}
+			editable={DRAFT_KINDS}
+			onedit={(thing) => (editing = thing)}
+		/>
+	{/if}
+	{#if phone.current && footNote}
+		<!-- The phone has no footer: what is chosen or taken ends the body. -->
+		<p class="text-meta text-muted-foreground">{footNote}</p>
+	{/if}
+</EditorShell>
+
+{#if editing && names && lookup && draft && draftKind}
+	{@const thing = editing}
+	{@const before = draft}
+	<MasterDataDialog
+		bind:open={() => editing !== null, (value) => (editing = value ? editing : null)}
+		title={KINDS[draftKind].add()}
+		shortTitle={KINDS[draftKind].add()}
+		extra={KINDS[draftKind].extra}
+		{draft}
+		scope={thing.kind === 'document_type' ? null : (TAG_SCOPES[thing.kind] ?? null)}
+		tags={draftTags(lookup, names)}
+		fields={draftFields(lookup, names)}
+		submitLabel={m.preset_draft_take()}
+		onsubmit={async (values) => take(thing, itemSettings(thing, values, before, names))}
+	/>
+{:else if editing?.kind === 'field' && names && lookup}
+	{@const thing = editing}
+	<FieldDialog
+		bind:open={() => editing !== null, (value) => (editing = value ? editing : null)}
+		types={draftTypes(lookup, names)}
+		draft={{
+			field: draftField(thing, names),
+			ontake: (body) => take(thing, fieldSettings(thing, body, names))
+		}}
+		onsaved={() => {}}
+	/>
+{/if}
+
+<SecretDialog
+	secret={secrets[0]?.secret ?? null}
+	title={m.webhook_secret_title({ name: secrets[0]?.name ?? '' })}
+	description={m.webhook_secret_hint()}
+	onclose={() => (secrets = secrets.slice(1))}
+/>

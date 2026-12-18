@@ -230,19 +230,19 @@ schema. The old volume (`lekto-dev_postgres-data` up to Postgres 17) stays as it
 remove it (`docker volume rm lekto-dev_postgres-data`). The databases of the tests
 (`lekto_test_*`) need no copy. The folder `data/` is ignored by Git.
 
-## pylekto, the Home Assistant integration and the vault
+## pylekto, the Home Assistant integration, the presets and the vault
 
-Four repositories sit side by side, independent of each other: `lekto`, `pylekto`,
-`lekto-homeassistant` and the knowledge vault `lekto-knowledge` (private). Before every start of
-the container, `siblings.sh` (the `initializeCommand`, on the host) clones what is missing next to
-this repository (the vault with the host's Git credentials; a clone that failed is tried again at
-the next start), moves a vault still checked out at
-`lekto/.knowledge` next to it once, and links `.knowledge` in each of the three projects to it
+Five repositories sit side by side, independent of each other: `lekto`, `pylekto`,
+`lekto-homeassistant`, the presets `lekto-presets` and the knowledge vault `lekto-knowledge`
+(private). Before every start of the container, `siblings.sh` (the `initializeCommand`, on the
+host) clones what is missing next to this repository (the vault with the host's Git credentials; a
+clone that failed is tried again at the next start), moves a vault still checked out at
+`lekto/.knowledge` next to it once, and links `.knowledge` in each of the four projects to it
 (`../lekto-knowledge`, ignored by lekto's `.gitignore` and the siblings' `.git/info/exclude`):
 one checkout of the vault for all of them. `compose.yml` mounts them at `/workspaces/pylekto`,
-`/workspaces/lekto-homeassistant` and `/workspaces/lekto-knowledge`. They keep their own pull
-requests, `CLAUDE.md` and checks; File › Open Workspace from File › `lekto.code-workspace` shows all
-four side by side. Claude Code may work in them (`.claude/settings.json`). The links are symbolic
+`/workspaces/lekto-homeassistant`, `/workspaces/lekto-presets` and `/workspaces/lekto-knowledge`.
+They keep their own pull requests, `CLAUDE.md` and checks; File › Open Workspace from File ›
+`lekto.code-workspace` shows all five side by side. Claude Code may work in them (`.claude/settings.json`). The links are symbolic
 links: on Windows, run the container from WSL.
 
 Each uv project gets an environment of its own: the container's `uv` (`.devcontainer/uv`, the real

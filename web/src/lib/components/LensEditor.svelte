@@ -30,6 +30,7 @@
 	import ActiveFilters from '#lib/components/ActiveFilters.svelte';
 	import DocumentCard from '#lib/components/DocumentCard.svelte';
 	import EditorShell from '#lib/components/EditorShell.svelte';
+	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import HintLabel from '#lib/components/HintLabel.svelte';
@@ -203,6 +204,7 @@
 	deleteTitle={m.lens_delete({ name: initial?.name ?? '' })}
 	deleteDescription={m.lens_delete_confirm()}
 	size="xl"
+	headAction={initial ? exportAction : undefined}
 >
 	<div class="grid gap-6 sm:grid-cols-[minmax(0,1fr)_15rem]">
 		<div class="flex min-w-0 flex-col gap-5">
@@ -335,3 +337,9 @@
 		{/if}
 	</div>
 </EditorShell>
+
+{#snippet exportAction()}
+	{#if initial}
+		<PresetExportButton size="sm" thing={{ kind: 'lens', id: initial.id, name: initial.name }} />
+	{/if}
+{/snippet}

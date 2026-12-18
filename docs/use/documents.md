@@ -67,7 +67,9 @@ is the list without one, and the [**Trash**](trash.md) follows it. More than fiv
 the sidebar on their own, the open one in view, so the filters stay close below. **New lens**
 makes one from the current filters; it comes last. **Order lenses** (beside **New lens**, on a
 phone the **Order** chip) puts them in the order you want: drag them or move them with the
-arrows. Your lenses are yours alone.
+arrows. Your lenses are yours alone. **New lens** also offers **From lekto-presets …** and
+**Paste YAML …**, and **Export** in the head of **Edit lens** writes a lens as YAML
+([Presets](master-data.md#presets)).
 
 **Edit lens** sets the **Name**, the **Sort**, a **Deadline**, **Group by**, the **Layout** and up
 to three **Fields on the card**, with a **Preview** of the card.

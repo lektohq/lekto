@@ -160,6 +160,14 @@ again, given up, dropped because its user may no longer read the document), the 
 long it took, the error and when the next attempt is due. The receiver's answer is not kept. Rows
 go after `LEKTO_CLEANUP_RETENTION`.
 
+## From a preset
+
+**New webhook** offers **From lekto-presets …** and **Paste YAML …** beside **Create empty**
+([Presets](../use/master-data.md#presets)). A webhook in a preset is a template: its events, its
+body and the names of its headers, never a URL, a header value or a secret. The preview asks for
+its **Target URL** and the values of its headers; Lekto makes the secret and shows it once after
+**Apply** ([Secrets](#secrets)). **Export** on a webhook's page writes such a template.
+
 ## Rules that send
 
 A rule's action **Send webhook** sends a request through a webhook of whoever saves the rule.

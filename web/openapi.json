@@ -53019,6 +53019,19 @@
             "title": "Settings",
             "description": "Its settings as taken, as an export writes them: for the editor."
           },
+          "here": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Here",
+            "description": "The settings of the one here, as an export writes them, beside `settings`; null unless it is the target (`existing`) and the thing is taken."
+          },
           "skipped": {
             "items": {
               "$ref": "#/components/schemas/PresetSkippedOut"
@@ -53067,6 +53080,7 @@
           "existing_id",
           "differences",
           "settings",
+          "here",
           "skipped",
           "needs",
           "refused",

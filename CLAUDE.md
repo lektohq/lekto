@@ -73,4 +73,4 @@ A failing test names what to do (`web/openapi.json` out of date, `API_VERSION`, 
 | `deploy/`, `Dockerfile` | the image ([deploy/README.md](deploy/README.md)) |
 | `docker/` | Compose examples and the Helm chart with the published images |
 | `examples/` | example documents and evaluations, each with its README |
-| `.devcontainer/` | the devcontainer and the development instance; pylekto and lekto-homeassistant beside it in `/workspaces/` |
+| `.devcontainer/` | the devcontainer and the development instance; pylekto, lekto-homeassistant and lekto-presets beside it in `/workspaces/` |

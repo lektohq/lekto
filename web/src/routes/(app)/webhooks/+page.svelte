@@ -20,6 +20,7 @@
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
+	import PresetNewMenu from '#lib/components/presets/PresetNewMenu.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
 
@@ -59,10 +60,13 @@
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.nav_webhooks()}>
 		{#snippet actions()}
-			<a href="{BASE}/webhooks/new" class={cn(buttonVariants())}>
-				<Plus aria-hidden="true" />
-				{m.webhook_new()}
-			</a>
+			<PresetNewMenu
+				label={m.webhook_new()}
+				href="{BASE}/webhooks/new"
+				kind="webhook"
+				title={m.preset_import_webhooks()}
+				onimported={() => void load()}
+			/>
 		{/snippet}
 	</PageHeader>
 

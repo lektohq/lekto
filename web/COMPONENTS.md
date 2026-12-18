@@ -328,6 +328,21 @@ the building blocks.
 | `MasterDataCreate`     | A dialog that makes a contact, type or tag for a picker                 | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `ContactLogoEditor`    | A contact's logo in its dialog: upload, remove, fetch                   | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 
+### Presets
+
+| Component                    | For                                                                  | DESIGN.md                    |
+| ---------------------------- | -------------------------------------------------------------------- | ---------------------------- |
+| `presets/PresetImportDialog` | Take things from lekto-presets or pasted YAML: choose, preview, take | [Presets](DESIGN.md#presets) |
+| `presets/PresetNewMenu`      | "Neu ▾" of a kind: empty, from lekto-presets, from YAML              | [Presets](DESIGN.md#presets) |
+| `presets/PresetCatalog`      | The presets of lekto-presets to choose from                          | [Presets](DESIGN.md#presets) |
+| `presets/PresetPaste`        | YAML to paste, drop or choose as a file                              | [Presets](DESIGN.md#presets) |
+| `presets/PresetPreview`      | What a preset does here, per kind, and what it refers to             | [Presets](DESIGN.md#presets) |
+| `presets/PresetThingRow`     | One thing of a preset, a row that opens: target, differences         | [Presets](DESIGN.md#presets) |
+| `presets/PresetReferenceRow` | One thing a preset refers to, assigned to one here                   | [Presets](DESIGN.md#presets) |
+| `presets/PresetTargetPicker` | The thing here a preset's thing maps to                              | [Presets](DESIGN.md#presets) |
+| `presets/PresetExportButton` | "Exportieren" in an editor's head                                    | [Presets](DESIGN.md#presets) |
+| `presets/PresetExportDialog` | The YAML of a thing to download or copy                              | [Presets](DESIGN.md#presets) |
+
 ### Rules and templates
 
 | Component                  | For                                                                  | DESIGN.md                                                    |
