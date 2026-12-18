@@ -12339,6 +12339,7 @@ export interface components {
 			name: string;
 			/**
 			 * Secret
+			 * Format: password
 			 * @description Shown this once, as when a webhook is created.
 			 */
 			secret: string;

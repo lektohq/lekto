@@ -11,6 +11,17 @@ from lekto.core.services.places import PLACES
 from lekto.core.services.stream import LIMIT as STREAM_LIMIT
 
 CHECKED_IN = Path(__file__).resolve().parents[3] / "web" / "openapi.json"
+SECRET_NAMED = re.compile(r"token|secret|password|otpauth")
+# Named like a secret, yet none a client must hide: the caller's own session token, how a
+# document came in, the path of a file, a time.
+NO_SECRETS = {
+    ("InboxDoneOut", "via_token"),
+    ("Me", "csrf_token"),
+    ("SessionOut", "csrf_token"),
+    ("SettingValueOut", "secret_file"),
+    ("WebhookCreated", "previous_secret_valid_until"),
+    ("WebhookOut", "previous_secret_valid_until"),
+}
 
 
 def test_the_web_ui_has_the_current_openapi_document() -> None:
@@ -58,3 +69,26 @@ def test_the_published_document_tells_what_not_who_or_when() -> None:
     text = render(openapi_document())
     found = re.findall(r"\b\d{1,2}\.\d{1,2}\.20\d\d\b|issue #\d+|\.knowledge/", text)
     assert not found, found
+
+
+def _texts(schema: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the text schemas a property may be, through `anyOf` and `oneOf`."""
+    if schema.get("type") == "string":
+        return [schema]
+    return [
+        text for key in ("anyOf", "oneOf") for part in schema.get(key, []) for text in _texts(part)
+    ]
+
+
+def test_every_text_named_like_a_secret_is_marked_as_a_password() -> None:
+    """A text named like a secret is `format: password`, which clients keep out of their logs."""
+    components: Any = openapi_document()["components"]
+    schemas: dict[str, Any] = components["schemas"]
+    unmarked = {
+        (component, name)
+        for component, schema in schemas.items()
+        for name, field in schema.get("properties", {}).items()
+        if SECRET_NAMED.search(name)
+        and any(text.get("format") != "password" for text in _texts(field))
+    }
+    assert unmarked == NO_SECRETS
