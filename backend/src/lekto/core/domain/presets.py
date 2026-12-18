@@ -17,7 +17,8 @@ section, with the keys of the REST API and names instead of ids:
 What a thing names it finds in the preset or here by name; contacts, spaces, users, mailboxes
 and intake folders are placeholders, assigned on import and never created (`Kind.placeholder`).
 Reading is lenient: an unknown section, an entry without a name or a thing twice is left out
-with a note (`Note`), the rest is read. What a thing's settings mean is in `preset_settings`.
+with a note (`Note`), the rest is read. Two presets may hold the same thing: the same in both, it
+is taken once without a note. What a thing's settings mean is in `preset_settings`.
 """
 
 from collections.abc import Mapping
@@ -197,17 +198,19 @@ class Preset:
     notes: tuple[Note, ...] = ()
 
     def __add__(self, other: Preset) -> Preset:
-        """Both presets; a thing of `other` that `self` holds is left out (`PRESET_DUPLICATE`).
-        ValidationError for more than `MAX_THINGS` together."""
-        held = {thing.key for thing in self.things}
+        """Both presets; a thing of `other` that `self` holds is left out, with a note
+        (`PRESET_DUPLICATE`) where its settings differ. ValidationError for more than
+        `MAX_THINGS` together."""
+        held = {thing.key: thing for thing in self.things}
         things = list(self.things)
         notes = [*self.notes, *other.notes]
         for thing in other.things:
-            if thing.key in held:
-                notes.append(_duplicate(thing))
-            else:
-                held.add(thing.key)
+            first = held.get(thing.key)
+            if first is None:
+                held[thing.key] = thing
                 things.append(thing)
+            elif first.settings != thing.settings:
+                notes.append(_duplicate(thing))
         _check_count(len(things))
         return Preset(tuple(things), tuple(notes))
 
