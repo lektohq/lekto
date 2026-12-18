@@ -214,13 +214,13 @@
 		<!-- Without an action of its own but with deleting (an API token, which nobody changes):
 		     deleting at the start, "Fertig" at the end (web/DESIGN.md, "Dialogs"). -->
 		<div class="flex shrink-0 flex-wrap items-center gap-2 border-t bg-muted/50 p-4">
-			{#if footNote}
-				<p class="min-w-0 flex-1 text-meta text-muted-foreground">{footNote}</p>
-			{/if}
 			{#if back}
 				<Button type="button" variant="ghost" {busy} onclick={back}>
 					{m.editor_back()}
 				</Button>
+			{/if}
+			{#if footNote}
+				<p class="min-w-0 flex-1 text-meta text-muted-foreground">{footNote}</p>
 			{/if}
 			{#if ondelete}
 				<Button
