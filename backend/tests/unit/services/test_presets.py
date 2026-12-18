@@ -15,7 +15,7 @@ from lekto.core.domain.fields import FieldType
 from lekto.core.domain.filters import conditions_from_json
 from lekto.core.domain.lenses import Grouping, LensChanges, LensFilter
 from lekto.core.domain.master_data import Assignment, TagScope
-from lekto.core.domain.presets import MAX_THINGS, Kind, PresetFile
+from lekto.core.domain.presets import MAX_THINGS, PresetFile, PresetKind
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.retention_periods import RetentionPeriod
 from lekto.core.domain.rights import Actor
@@ -30,9 +30,9 @@ from lekto.core.services.presets import (
     Decision,
     PresetService,
     PresetServices,
+    PresetStatus,
+    PresetTarget,
     Source,
-    Status,
-    Target,
 )
 from lekto.core.services.rules.management import RuleService
 from lekto.core.services.webhooks.management import WebhookService
@@ -121,7 +121,7 @@ async def test_a_type_exported_with_its_fields_comes_out_the_same_elsewhere(worl
     invoice = next(
         t for t in await world.master_data.list_document_types(admin) if t.name == "Invoice"
     )
-    text = await presets(world).export(admin, Kind.DOCUMENT_TYPE, invoice.id)
+    text = await presets(world).export(admin, PresetKind.DOCUMENT_TYPE, invoice.id)
     assert not UUID_TEXT.search(text), text
     assert "Money" in text and "Due" in text and "{{ contact }} invoice" in text
 
@@ -129,11 +129,11 @@ async def test_a_type_exported_with_its_fields_comes_out_the_same_elsewhere(worl
     other_admin = Actor((await other.user(role=Role.ADMIN)).id)
     plan = await presets(other).preview(other_admin, Source(yaml=text))
     assert {(thing.kind, thing.name, thing.status) for thing in plan.things} == {
-        (Kind.DOCUMENT_TYPE, "Invoice", Status.NEW),
-        (Kind.DOCUMENT_TYPE_GROUP, "Money", Status.NEW),
-        (Kind.FIELD, "Due", Status.NEW),
-        (Kind.FIELD, "Amount", Status.NEW),
-        (Kind.FIELD, "Number", Status.NEW),
+        (PresetKind.DOCUMENT_TYPE, "Invoice", PresetStatus.NEW),
+        (PresetKind.DOCUMENT_TYPE_GROUP, "Money", PresetStatus.NEW),
+        (PresetKind.FIELD, "Due", PresetStatus.NEW),
+        (PresetKind.FIELD, "Amount", PresetStatus.NEW),
+        (PresetKind.FIELD, "Number", PresetStatus.NEW),
     }
     assert all(thing.refused is None for thing in plan.things), plan.things
     result = await presets(other).import_(other_admin, Source(yaml=text))
@@ -142,10 +142,10 @@ async def test_a_type_exported_with_its_fields_comes_out_the_same_elsewhere(worl
     copied = next(
         t for t in await other.master_data.list_document_types(other_admin) if t.name == "Invoice"
     )
-    again = await presets(other).export(other_admin, Kind.DOCUMENT_TYPE, copied.id)
+    again = await presets(other).export(other_admin, PresetKind.DOCUMENT_TYPE, copied.id)
     assert again == text
     plan = await presets(other).preview(other_admin, Source(yaml=text))
-    assert {thing.status for thing in plan.things} == {Status.SAME}
+    assert {thing.status for thing in plan.things} == {PresetStatus.SAME}
 
 
 async def _type_names(world: World, admin: Actor) -> dict[str, object]:
@@ -171,11 +171,11 @@ tags:
 """
     plan = await presets(world).preview(admin, Source(yaml=text))
     found = {thing.name: thing for thing in plan.things}
-    assert found["Invoice"].status is Status.DIFFERENT
+    assert found["Invoice"].status is PresetStatus.DIFFERENT
     assert found["Invoice"].differences == ("description", "groups")
-    assert found["Invoice"].target is Target.EXISTING
-    assert found["Receipt"].status is Status.NEW
-    assert found["Money"].status is Status.NEW
+    assert found["Invoice"].target is PresetTarget.EXISTING
+    assert found["Receipt"].status is PresetStatus.NEW
+    assert found["Money"].status is PresetStatus.NEW
     here = found["Invoice"].here
     assert here is not None
     assert (here["description"], here["groups"]) == ("Ours", ["House"])
@@ -190,7 +190,7 @@ tags:
     assert types["Invoice"].description == "Ours"  # type: ignore[attr-defined]
     assert "Receipt" in types
 
-    overwrite = Decision(Kind.DOCUMENT_TYPE, "Invoice", Target.EXISTING, overwrite=True)
+    overwrite = Decision(PresetKind.DOCUMENT_TYPE, "Invoice", PresetTarget.EXISTING, overwrite=True)
     result = await presets(world).import_(admin, Source(yaml=text), [overwrite])
     assert ("Invoice", "changed") in {(thing.name, thing.action) for thing in result.things}
     invoice = (await _type_names(world, admin))["Invoice"]
@@ -198,7 +198,7 @@ tags:
     assert invoice.description == "A bill"  # type: ignore[attr-defined]
     assert invoice.group_ids == {tag.id for tag in money}  # type: ignore[attr-defined]
     plan = await presets(world).preview(admin, Source(yaml=text))
-    assert {thing.status for thing in plan.things} == {Status.SAME}
+    assert {thing.status for thing in plan.things} == {PresetStatus.SAME}
 
 
 async def test_what_cannot_be_read_is_left_out_with_its_reason_and_the_rest_taken(
@@ -251,23 +251,23 @@ tags:
 async def test_a_rule_naming_a_contact_not_assigned_is_not_taken(world: World) -> None:
     admin = Actor((await world.user(role=Role.ADMIN)).id)
     plan = await presets(world).preview(admin, Source(yaml=RULE))
-    rule = next(thing for thing in plan.things if thing.kind is Kind.RULE)
+    rule = next(thing for thing in plan.things if thing.kind is PresetKind.RULE)
     assert rule.refused is not None
     assert rule.refused.code is ReasonCode.PRESET_UNASSIGNED
     assert rule.refused.params == {"kind": "contact", "name": "Tax office"}
     (contact,) = plan.references
-    assert (contact.kind, contact.name, contact.target) == (Kind.CONTACT, "Tax office", None)
+    assert (contact.kind, contact.name, contact.target) == (PresetKind.CONTACT, "Tax office", None)
     result = await presets(world).import_(admin, Source(yaml=RULE))
     assert [thing.name for thing in result.refused] == ["Tax notice"]
     assert [thing.name for thing in result.things] == ["Taxes"]
 
     office = await world.master_data.create_contact(admin, "Finanzamt Musterstadt")
-    assign = Decision(Kind.CONTACT, "Tax office", Target.MAP, id=office.id)
-    off = Decision(Kind.RULE, "Tax notice", Target.CREATE, enabled=False)
+    assign = Decision(PresetKind.CONTACT, "Tax office", PresetTarget.MAP, id=office.id)
+    off = Decision(PresetKind.RULE, "Tax notice", PresetTarget.CREATE, enabled=False)
     result = await presets(world).import_(admin, Source(yaml=RULE), [assign, off])
-    assert [(thing.name, thing.action) for thing in result.things if thing.kind is Kind.RULE] == [
-        ("Tax notice", "created")
-    ]
+    assert [
+        (thing.name, thing.action) for thing in result.things if thing.kind is PresetKind.RULE
+    ] == [("Tax notice", "created")]
     rules = await _rules(world).list_rules(admin)
     (made,) = [rule for rule in rules if rule.definition.name == "Tax notice"]
     assert not made.enabled
@@ -297,7 +297,7 @@ async def test_a_rule_of_a_space_the_caller_only_reads_is_not_taken(world: World
     await world.master_data.create_tag(admin, "Taxes")
     members = {admin.id: SpaceRole.EDIT, user.id: SpaceRole.READ}
     office = await world.spaces.create(admin, "Office", members=members)
-    to_office = Decision(Kind.SPACE, "Office", Target.MAP, id=office.id)
+    to_office = Decision(PresetKind.SPACE, "Office", PresetTarget.MAP, id=office.id)
     result = await presets(world).import_(user, Source(yaml=SPACE_RULE), [to_office])
     (refused,) = result.refused
     assert refused.refused is not None
@@ -305,7 +305,7 @@ async def test_a_rule_of_a_space_the_caller_only_reads_is_not_taken(world: World
     assert result.things == ()
 
     own = await world.spaces.create(user, "Own")
-    to_own = Decision(Kind.SPACE, "Office", Target.MAP, id=own.id)
+    to_own = Decision(PresetKind.SPACE, "Office", PresetTarget.MAP, id=own.id)
     result = await presets(world).import_(user, Source(yaml=SPACE_RULE), [to_own])
     assert [(thing.name, thing.action) for thing in result.things] == [("Office mail", "created")]
     (made,) = await _rules(world).list_rules(user)
@@ -344,7 +344,7 @@ async def test_a_rule_with_a_date_comes_out_the_same_and_its_contact_by_name(wor
         }
     )
     rule = await _rules(world).create(admin, RuleScope.GLOBAL, definition)
-    text = await presets(world).export(admin, Kind.RULE, rule.id)
+    text = await presets(world).export(admin, PresetKind.RULE, rule.id)
     assert not UUID_TEXT.search(text), text
     assert "value: Tax office" in text and "field: Due" in text
 
@@ -357,7 +357,7 @@ async def test_a_rule_with_a_date_comes_out_the_same_and_its_contact_by_name(wor
         r for r in await _rules(other).list_rules(other_admin) if r.definition.name == "Remind"
     ]
     assert copied.enabled
-    assert await presets(other).export(other_admin, Kind.RULE, copied.id) == text
+    assert await presets(other).export(other_admin, PresetKind.RULE, copied.id) == text
 
 
 async def test_a_webhook_is_made_of_its_template_with_a_url_and_never_exported_with_it(
@@ -372,7 +372,7 @@ async def test_a_webhook_is_made_of_its_template_with_a_url_and_never_exported_w
         event_types=["document.received"],
         headers=[("Authorization", "Bearer secret-value")],
     )
-    text = await hooks.export(admin, Kind.WEBHOOK, made.webhook.id)
+    text = await hooks.export(admin, PresetKind.WEBHOOK, made.webhook.id)
     assert "example.org" not in text and "secret-value" not in text and "whsec_" not in text
     assert "Authorization" in text
 
@@ -383,9 +383,9 @@ async def test_a_webhook_is_made_of_its_template_with_a_url_and_never_exported_w
     assert webhook.refused is not None
     assert webhook.refused.code is ReasonCode.PRESET_WEBHOOK_URL_MISSING
     decision = Decision(
-        Kind.WEBHOOK,
+        PresetKind.WEBHOOK,
         "Notify",
-        Target.CREATE,
+        PresetTarget.CREATE,
         url="https://hooks.example.net/in",
         headers={"Authorization": "Bearer other"},
     )
@@ -488,16 +488,18 @@ async def test_the_catalog_lists_the_presets_read_once_an_hour(world: World) -> 
     service = presets(world, source)
     entries = await service.catalog(admin)
     assert [(entry.path, entry.kind, entry.name) for entry in entries] == [
-        ("document-types/en/receipt.yaml", Kind.DOCUMENT_TYPE, "Receipt"),
-        ("rules/en/tax-notice.yaml", Kind.RULE, "Tax notice"),
+        ("document-types/en/receipt.yaml", PresetKind.DOCUMENT_TYPE, "Receipt"),
+        ("rules/en/tax-notice.yaml", PresetKind.RULE, "Tax notice"),
     ]
     rule = entries[1]
     assert (rule.language, rule.description) == ("en", "Tags it")
     assert [(need.kind, need.name) for need in rule.things] == [
-        (Kind.RULE, "Tax notice"),
-        (Kind.TAG, "Taxes"),
+        (PresetKind.RULE, "Tax notice"),
+        (PresetKind.TAG, "Taxes"),
     ]
-    assert [(need.kind, need.name) for need in rule.placeholders] == [(Kind.CONTACT, "Tax office")]
+    assert [(need.kind, need.name) for need in rule.placeholders] == [
+        (PresetKind.CONTACT, "Tax office")
+    ]
     plan = await service.preview(admin, Source(paths=("document-types/en/receipt.yaml",)))
     assert [thing.name for thing in plan.things] == ["Receipt"]
     assert source.asked == 1
@@ -527,13 +529,13 @@ async def test_a_tag_tree_with_a_period_and_a_lens_on_a_lens_come_out_the_same(
     child = await data.create_tag(
         admin, "Electronics", parent_id=top.id, assignment=Assignment.MANUAL
     )
-    text = await presets(world).export(admin, Kind.TAG, child.id)
+    text = await presets(world).export(admin, PresetKind.TAG, child.id)
     other = World()
     other_admin = Actor((await other.user(role=Role.ADMIN)).id)
     await presets(other).import_(other_admin, Source(yaml=text))
     tags = {tag.name: tag for tag in await other.master_data.list_tags(other_admin)}
     assert tags["Electronics"].parent_id == tags["Warranty"].id
-    assert await presets(other).export(other_admin, Kind.TAG, tags["Electronics"].id) == text
+    assert await presets(other).export(other_admin, PresetKind.TAG, tags["Electronics"].id) == text
 
     base = await world.lenses.create(
         admin, "Warranty ones", LensChanges(filter=LensFilter(tag_ids=(top.id,)))
@@ -550,13 +552,13 @@ async def test_a_tag_tree_with_a_period_and_a_lens_on_a_lens_come_out_the_same(
             grouping=Grouping.MONTH,
         ),
     )
-    text = await presets(world).export(admin, Kind.LENS, outer.id)
+    text = await presets(world).export(admin, PresetKind.LENS, outer.id)
     assert not UUID_TEXT.search(text), text
     other_user = Actor((await other.user()).id)
     plan = await presets(other).preview(other_user, Source(yaml=text))
     found = {thing.name: thing for thing in plan.things}
     assert found["Warranty"].refused is None  # here already, only named
-    assert found["Warranty"].status is Status.SAME
+    assert found["Warranty"].status is PresetStatus.SAME
     result = await presets(other).import_(other_user, Source(yaml=text))
     assert {(thing.name, thing.action) for thing in result.things} == {
         ("Warranty", "kept"),
@@ -564,7 +566,7 @@ async def test_a_tag_tree_with_a_period_and_a_lens_on_a_lens_come_out_the_same(
         ("Others", "created"),
     }
     copied = {lens.name: lens for lens in await other.lenses.list_lenses(other_user)}
-    assert await presets(other).export(other_user, Kind.LENS, copied["Others"].id) == text
+    assert await presets(other).export(other_user, PresetKind.LENS, copied["Others"].id) == text
 
 
 TITLED = """
@@ -590,7 +592,7 @@ async def test_a_field_a_template_writes_is_needed_like_one_named(world: World) 
         ("Invoice number", None),
     ]
     assert [(need.kind, need.name) for need in plan.things[0].needs] == [
-        (Kind.FIELD, "Invoice number")
+        (PresetKind.FIELD, "Invoice number")
     ]
 
     # A field here of that key serves too, by its name here.
@@ -615,7 +617,7 @@ async def test_a_template_that_is_none_is_left_out(world: World) -> None:
         "        tags: [Taxes]\n      - type: set_title\n        template: '{% if'\n",
     )
     plan = await presets(world).preview(admin, Source(yaml=rule))
-    (refused,) = [thing for thing in plan.things if thing.kind is Kind.RULE]
+    (refused,) = [thing for thing in plan.things if thing.kind is PresetKind.RULE]
     assert refused.refused is not None
     assert refused.refused.code is ReasonCode.PRESET_UNREADABLE
 
@@ -628,5 +630,5 @@ async def test_a_type_exported_brings_the_fields_its_title_pattern_writes(world:
     await data.change_document_type(
         admin, invoice.id, title_pattern="{{ contact }} {{ field.invoice_number }}"
     )
-    text = await presets(world).export(admin, Kind.DOCUMENT_TYPE, invoice.id, fields=False)
+    text = await presets(world).export(admin, PresetKind.DOCUMENT_TYPE, invoice.id, fields=False)
     assert "name: Invoice number" in text

@@ -15,7 +15,7 @@ from lekto.adapters.inbound.rest.schemas.presets import (
     PresetIn,
     PresetPreviewOut,
 )
-from lekto.core.domain.presets import MAX_PRESET_BYTES, MAX_THINGS, Kind
+from lekto.core.domain.presets import MAX_PRESET_BYTES, MAX_THINGS, PresetKind
 
 router = APIRouter(prefix="/presets", tags=["presets"], dependencies=PROTECTED)
 
@@ -103,7 +103,7 @@ EXPORT = (
 
 
 async def export(
-    context: Context, user: CurrentUser, kind: Kind, id: UUID, *, fields: bool = True
+    context: Context, user: CurrentUser, kind: PresetKind, id: UUID, *, fields: bool = True
 ) -> PresetExportOut:
     """The export of a thing, for the routes of its kind."""
     return PresetExportOut(yaml=await context.presets.export(user, kind, id, fields=fields))

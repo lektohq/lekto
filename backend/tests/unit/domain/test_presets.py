@@ -8,8 +8,8 @@ from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.presets import (
     MAX_THINGS,
     PLACEHOLDERS,
-    Kind,
     Preset,
+    PresetKind,
     PresetThing,
     Section,
     YamlDocument,
@@ -40,13 +40,13 @@ def test_each_section_holds_its_kind_and_a_tag_its_scope() -> None:
         "presets/a.yaml",
     )
     assert [(thing.kind, thing.name) for thing in preset.things] == [
-        (Kind.DOCUMENT_TYPE_GROUP, "Money"),
-        (Kind.TAG, "Taxes"),
-        (Kind.DOCUMENT_TYPE, "Invoice"),
-        (Kind.FIELD, "Amount"),
-        (Kind.WEBHOOK, "Hook"),
-        (Kind.RULE, "Tax"),
-        (Kind.LENS, "Open"),
+        (PresetKind.DOCUMENT_TYPE_GROUP, "Money"),
+        (PresetKind.TAG, "Taxes"),
+        (PresetKind.DOCUMENT_TYPE, "Invoice"),
+        (PresetKind.FIELD, "Amount"),
+        (PresetKind.WEBHOOK, "Hook"),
+        (PresetKind.RULE, "Tax"),
+        (PresetKind.LENS, "Open"),
     ]
     assert preset.things[0].settings == {}
     assert preset.things[2].settings == {"groups": ["Money"]}
@@ -93,7 +93,7 @@ def test_what_cannot_be_taken_is_left_out_with_a_note_and_the_rest_read() -> Non
         )
     )
     assert [(thing.kind, thing.name) for thing in preset.things] == [
-        (Kind.DOCUMENT_TYPE, "Invoice")
+        (PresetKind.DOCUMENT_TYPE, "Invoice")
     ]
     assert [(note.reason.code, note.reason.params) for note in preset.notes] == [
         (ReasonCode.PRESET_SECTION_UNKNOWN, {"line": 1, "section": "colours"}),
@@ -120,7 +120,10 @@ def test_a_tag_and_a_group_may_share_a_name() -> None:
     preset = read_preset(
         _document({"tags": [{"name": "Money"}, {"name": "Money", "scope": "document_type"}]})
     )
-    assert [thing.kind for thing in preset.things] == [Kind.TAG, Kind.DOCUMENT_TYPE_GROUP]
+    assert [thing.kind for thing in preset.things] == [
+        PresetKind.TAG,
+        PresetKind.DOCUMENT_TYPE_GROUP,
+    ]
     assert preset.notes == ()
 
 
@@ -233,10 +236,10 @@ def test_presets_added_take_a_set_one_of_them_misses_and_note_another_difference
 
 def test_a_preset_written_reads_back_as_it_was() -> None:
     things = [
-        PresetThing(Kind.LENS, "Open", {"query": "unpaid"}, 0),
-        PresetThing(Kind.DOCUMENT_TYPE, "Invoice", {"groups": ["Money"]}, 0),
-        PresetThing(Kind.DOCUMENT_TYPE_GROUP, "Money", {}, 0),
-        PresetThing(Kind.TAG, "Taxes", {"color": "red"}, 0),
+        PresetThing(PresetKind.LENS, "Open", {"query": "unpaid"}, 0),
+        PresetThing(PresetKind.DOCUMENT_TYPE, "Invoice", {"groups": ["Money"]}, 0),
+        PresetThing(PresetKind.DOCUMENT_TYPE_GROUP, "Money", {}, 0),
+        PresetThing(PresetKind.TAG, "Taxes", {"color": "red"}, 0),
     ]
     data = write_preset(things)
     assert list(data) == ["tags", "document_types", "lenses"]
@@ -251,6 +254,6 @@ def test_a_preset_written_reads_back_as_it_was() -> None:
 
 
 def test_placeholders_have_no_section_and_the_rest_one() -> None:
-    for kind in Kind:
+    for kind in PresetKind:
         assert (kind.section is None) == kind.placeholder == (kind in PLACEHOLDERS)
-    assert {kind.section for kind in Kind if not kind.placeholder} == set(Section)
+    assert {kind.section for kind in PresetKind if not kind.placeholder} == set(Section)

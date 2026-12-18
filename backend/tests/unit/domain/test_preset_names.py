@@ -8,27 +8,27 @@ import pytest
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.preset_names import Shape, from_preset, to_preset
-from lekto.core.domain.presets import Kind
+from lekto.core.domain.presets import PresetKind
 
 NAMES = {
-    (Kind.SPACE, "s1"): "Home",
-    (Kind.CONTACT, "c1"): "Tax office",
-    (Kind.TAG, "t1"): "Taxes",
-    (Kind.FIELD, "f1"): "Due",
-    (Kind.DOCUMENT_TYPE, "d1"): "Invoice",
-    (Kind.DOCUMENT_TYPE_GROUP, "g1"): "Money",
-    (Kind.MAILBOX, "m1"): "Office",
-    (Kind.LENS, "l1"): "Open",
-    (Kind.USER, "u1"): "anna",
+    (PresetKind.SPACE, "s1"): "Home",
+    (PresetKind.CONTACT, "c1"): "Tax office",
+    (PresetKind.TAG, "t1"): "Taxes",
+    (PresetKind.FIELD, "f1"): "Due",
+    (PresetKind.DOCUMENT_TYPE, "d1"): "Invoice",
+    (PresetKind.DOCUMENT_TYPE_GROUP, "g1"): "Money",
+    (PresetKind.MAILBOX, "m1"): "Office",
+    (PresetKind.LENS, "l1"): "Open",
+    (PresetKind.USER, "u1"): "anna",
 }
 IDS = {(kind, name): id for (kind, id), name in NAMES.items()}
 
 
-def _name(kind: Kind, id: str) -> str | None:
+def _name(kind: PresetKind, id: str) -> str | None:
     return NAMES.get((kind, id))
 
 
-def _id(kind: Kind, name: str) -> str | None:
+def _id(kind: PresetKind, name: str) -> str | None:
     return IDS[(kind, name)]
 
 
@@ -100,7 +100,7 @@ def test_a_tag_names_its_parent_of_its_own_kind_and_a_type_its_groups() -> None:
         {"parent_id": "g1", "retention": {"base": "field", "field_id": "f1"}},
         "tag",
         _name,
-        tag_kind=Kind.DOCUMENT_TYPE_GROUP,
+        tag_kind=PresetKind.DOCUMENT_TYPE_GROUP,
     ) == {"parent": "Money", "retention": {"base": "field", "field": "Due"}}
     assert to_preset({"group_ids": ["g1"], "icon": "x"}, "document_type", _name) == {
         "groups": ["Money"],

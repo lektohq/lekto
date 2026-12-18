@@ -21,7 +21,7 @@ from lekto.adapters.inbound.rest.schemas.webhooks import (
 )
 from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.ids import UserId, WebhookId
-from lekto.core.domain.presets import Kind
+from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.webhooks import DeliveryOutcome
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
@@ -256,4 +256,4 @@ async def test_webhook(id: UUID, user: CurrentUser, context: Context) -> Deliver
     responses=problem_responses(401, 403, 404, 422),
 )
 async def export_webhook(id: UUID, user: CurrentUser, context: Context) -> PresetExportOut:
-    return await export(context, user, Kind.WEBHOOK, id)
+    return await export(context, user, PresetKind.WEBHOOK, id)

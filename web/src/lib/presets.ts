@@ -13,8 +13,8 @@ import { editableSpaces } from '#lib/permissions.ts';
 import { ofScope, pathLabel } from '#lib/tags.ts';
 
 type Schemas = components['schemas'];
-export type PresetKind = Schemas['Kind'];
-export type PresetTarget = Schemas['Target'];
+export type PresetKind = Schemas['PresetKind'];
+export type PresetTarget = Schemas['PresetTarget'];
 export type PresetThing = Schemas['PresetThingOut'];
 export type PresetReference = Schemas['PresetReferenceOut'];
 export type PresetPreview = Schemas['PresetPreviewOut'];

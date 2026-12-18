@@ -25,7 +25,7 @@ from lekto.core.domain.preset_settings import (
     values,
     written,
 )
-from lekto.core.domain.presets import Kind
+from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.reasons import ReasonCode, Thing
 from lekto.core.domain.rules import DEFAULT_PRIORITY, RuleScope
 
@@ -35,26 +35,26 @@ MONEY = TagId(UUID(int=3))
 DUE = FieldId(UUID(int=4))
 TAXES = TagId(UUID(int=5))
 IDS = {
-    (Kind.TAG, "Taxes"): TAXES,
-    (Kind.DOCUMENT_TYPE, "Invoice"): INVOICE,
-    (Kind.DOCUMENT_TYPE, "Receipt"): RECEIPT,
-    (Kind.DOCUMENT_TYPE_GROUP, "Money"): MONEY,
-    (Kind.FIELD, "Due"): DUE,
+    (PresetKind.TAG, "Taxes"): TAXES,
+    (PresetKind.DOCUMENT_TYPE, "Invoice"): INVOICE,
+    (PresetKind.DOCUMENT_TYPE, "Receipt"): RECEIPT,
+    (PresetKind.DOCUMENT_TYPE_GROUP, "Money"): MONEY,
+    (PresetKind.FIELD, "Due"): DUE,
 }
 NAMES = {str(id): name for (_, name), id in IDS.items()}
 
 
-def _id(kind: Kind, name: str) -> str | None:
+def _id(kind: PresetKind, name: str) -> str | None:
     found = IDS.get((kind, name))
     return None if found is None else str(found)
 
 
-def _name(kind: Kind, id: str) -> str | None:
+def _name(kind: PresetKind, id: str) -> str | None:
     return NAMES.get(id)
 
 
 def test_the_settings_are_those_of_the_api_with_names() -> None:
-    assert keys(Kind.FIELD) == (
+    assert keys(PresetKind.FIELD) == (
         "data_type",
         "document_types",
         "choices",
@@ -65,7 +65,7 @@ def test_the_settings_are_those_of_the_api_with_names() -> None:
         "template",
         "position",
     )
-    assert keys(Kind.RULE) == (
+    assert keys(PresetKind.RULE) == (
         "priority",
         "triggers",
         "date",
@@ -74,13 +74,13 @@ def test_the_settings_are_those_of_the_api_with_names() -> None:
         "scope",
         "space",
     )
-    assert members(Kind.DOCUMENT_TYPE) == {"groups"}
-    assert members(Kind.WEBHOOK) == {"headers"}
+    assert members(PresetKind.DOCUMENT_TYPE) == {"groups"}
+    assert members(PresetKind.WEBHOOK) == {"headers"}
 
 
 def test_a_setting_unknown_or_unreadable_is_left_out_with_its_line_and_the_rest_taken() -> None:
     found = read(
-        Kind.FIELD,
+        PresetKind.FIELD,
         "Amount",
         {
             "data_type": "amount",
@@ -120,7 +120,7 @@ RULE: JsonObject = {
 }
 
 
-def _any_id(kind: Kind, name: str) -> str:
+def _any_id(kind: PresetKind, name: str) -> str:
     return str(uuid5(NAMESPACE_OID, f"{kind}:{name}"))
 
 
@@ -131,40 +131,40 @@ _NAMES: list[JsonValue] = [f"Name {number}" for number in range(201)]
 @pytest.mark.parametrize(
     ("kind", "setting", "value"),
     [
-        (Kind.DOCUMENT_TYPE, "description", _LONG[:301]),
-        (Kind.DOCUMENT_TYPE, "title_pattern", _LONG[:501]),
-        (Kind.DOCUMENT_TYPE, "groups", _NAMES[:101]),
-        (Kind.DOCUMENT_TYPE, "icon", "Receipt"),
-        (Kind.TAG, "icon", "a" * 65),
-        (Kind.TAG, "color", "rose"),
-        (Kind.TAG, "assignment", "template"),
-        (Kind.CONTACT_GROUP, "assignment", "auto"),
-        (Kind.TOPIC, "retention", {"never": True}),
-        (Kind.FIELD, "description", _LONG[:301]),
-        (Kind.FIELD, "choices", ["A", "A"]),
-        (Kind.FIELD, "choices", _NAMES),
-        (Kind.FIELD, "choices", ["A", " "]),
-        (Kind.FIELD, "template", _LONG[:4001]),
-        (Kind.FIELD, "position", 10_000),
-        (Kind.WEBHOOK, "event_types", ["document.no_such_event"]),
-        (Kind.WEBHOOK, "headers", ["Content-Type"]),
-        (Kind.WEBHOOK, "body_template", _LONG),
-        (Kind.WEBHOOK, "max_open_tasks", 0),
-        (Kind.LENS, "query", _LONG[:501]),
-        (Kind.LENS, "card_fields", _NAMES[:4]),
+        (PresetKind.DOCUMENT_TYPE, "description", _LONG[:301]),
+        (PresetKind.DOCUMENT_TYPE, "title_pattern", _LONG[:501]),
+        (PresetKind.DOCUMENT_TYPE, "groups", _NAMES[:101]),
+        (PresetKind.DOCUMENT_TYPE, "icon", "Receipt"),
+        (PresetKind.TAG, "icon", "a" * 65),
+        (PresetKind.TAG, "color", "rose"),
+        (PresetKind.TAG, "assignment", "template"),
+        (PresetKind.CONTACT_GROUP, "assignment", "auto"),
+        (PresetKind.TOPIC, "retention", {"never": True}),
+        (PresetKind.FIELD, "description", _LONG[:301]),
+        (PresetKind.FIELD, "choices", ["A", "A"]),
+        (PresetKind.FIELD, "choices", _NAMES),
+        (PresetKind.FIELD, "choices", ["A", " "]),
+        (PresetKind.FIELD, "template", _LONG[:4001]),
+        (PresetKind.FIELD, "position", 10_000),
+        (PresetKind.WEBHOOK, "event_types", ["document.no_such_event"]),
+        (PresetKind.WEBHOOK, "headers", ["Content-Type"]),
+        (PresetKind.WEBHOOK, "body_template", _LONG),
+        (PresetKind.WEBHOOK, "max_open_tasks", 0),
+        (PresetKind.LENS, "query", _LONG[:501]),
+        (PresetKind.LENS, "card_fields", _NAMES[:4]),
     ],
 )
 def test_a_value_saving_would_refuse_is_left_out_and_the_rest_taken(
-    kind: Kind, setting: str, value: JsonValue
+    kind: PresetKind, setting: str, value: JsonValue
 ) -> None:
-    others: dict[Kind, tuple[str, JsonValue]] = {
-        Kind.DOCUMENT_TYPE: ("relation_target", True),
-        Kind.TAG: ("shown", False),
-        Kind.CONTACT_GROUP: ("shown", False),
-        Kind.TOPIC: ("shown", False),
-        Kind.FIELD: ("data_type", "choice"),
-        Kind.WEBHOOK: ("signed", False),
-        Kind.LENS: ("layout", "list"),
+    others: dict[PresetKind, tuple[str, JsonValue]] = {
+        PresetKind.DOCUMENT_TYPE: ("relation_target", True),
+        PresetKind.TAG: ("shown", False),
+        PresetKind.CONTACT_GROUP: ("shown", False),
+        PresetKind.TOPIC: ("shown", False),
+        PresetKind.FIELD: ("data_type", "choice"),
+        PresetKind.WEBHOOK: ("signed", False),
+        PresetKind.LENS: ("layout", "list"),
     }
     other = others[kind]
     found = read(kind, "Thing", {setting: value, other[0]: other[1]}, _any_id, line=2)
@@ -176,13 +176,16 @@ def test_a_value_saving_would_refuse_is_left_out_and_the_rest_taken(
 
 
 def test_the_values_saving_takes_are_taken() -> None:
-    given: list[tuple[Kind, JsonObject]] = [
-        (Kind.DOCUMENT_TYPE, {"description": "x" * 300, "icon": "receipt", "groups": ["Money"]}),
-        (Kind.DOCUMENT_TYPE_GROUP, {"assignment": "manual", "retention": {"never": True}}),
-        (Kind.TAG, {"color": "#ff0000", "icon": "tag"}),
-        (Kind.FIELD, {"data_type": "choice", "choices": ["A", "B"], "position": -9999}),
-        (Kind.WEBHOOK, {"event_types": ["*"], "headers": ["X-Key"], "max_open_tasks": 64}),
-        (Kind.LENS, {"query": "unpaid", "card_fields": _NAMES[:3]}),
+    given: list[tuple[PresetKind, JsonObject]] = [
+        (
+            PresetKind.DOCUMENT_TYPE,
+            {"description": "x" * 300, "icon": "receipt", "groups": ["Money"]},
+        ),
+        (PresetKind.DOCUMENT_TYPE_GROUP, {"assignment": "manual", "retention": {"never": True}}),
+        (PresetKind.TAG, {"color": "#ff0000", "icon": "tag"}),
+        (PresetKind.FIELD, {"data_type": "choice", "choices": ["A", "B"], "position": -9999}),
+        (PresetKind.WEBHOOK, {"event_types": ["*"], "headers": ["X-Key"], "max_open_tasks": 64}),
+        (PresetKind.LENS, {"query": "unpaid", "card_fields": _NAMES[:3]}),
     ]
     for kind, settings in given:
         found = read(kind, "Thing", settings, _any_id, line=2)
@@ -191,9 +194,14 @@ def test_the_values_saving_takes_are_taken() -> None:
 
 @pytest.mark.parametrize(
     ("kind", "longest"),
-    [(Kind.DOCUMENT_TYPE, 200), (Kind.TOPIC, 200), (Kind.WEBHOOK, 100), (Kind.LENS, 100)],
+    [
+        (PresetKind.DOCUMENT_TYPE, 200),
+        (PresetKind.TOPIC, 200),
+        (PresetKind.WEBHOOK, 100),
+        (PresetKind.LENS, 100),
+    ],
 )
-def test_a_thing_whose_name_is_too_long_is_refused(kind: Kind, longest: int) -> None:
+def test_a_thing_whose_name_is_too_long_is_refused(kind: PresetKind, longest: int) -> None:
     assert read(kind, "x" * longest, {}, _any_id, line=2).refused is None
     found = read(kind, "x" * (longest + 1), {}, _any_id, line=2)
     assert found.refused is not None
@@ -202,13 +210,13 @@ def test_a_thing_whose_name_is_too_long_is_refused(kind: Kind, longest: int) -> 
 
 def test_a_lens_whose_filter_names_too_many_is_refused() -> None:
     filter_: JsonObject = {"tags": _NAMES[:51]}
-    found = read(Kind.LENS, "Open", {"filter": filter_}, _any_id, line=2)
+    found = read(PresetKind.LENS, "Open", {"filter": filter_}, _any_id, line=2)
     assert found.refused is not None
 
 
 def test_a_rule_whose_definition_does_not_fit_is_refused_as_a_whole() -> None:
     found = read(
-        Kind.RULE,
+        PresetKind.RULE,
         "Tax",
         {"actions": [{"type": "no_such_action"}], "scope": "global"},
         _id,
@@ -218,14 +226,14 @@ def test_a_rule_whose_definition_does_not_fit_is_refused_as_a_whole() -> None:
     assert found.refused is not None
     assert found.refused.code is ReasonCode.PRESET_UNREADABLE
     assert (found.refused.params["line"], found.refused.params["name"]) == (3, "Tax")
-    taken = read(Kind.RULE, "Tax", {**RULE, "scope": "everywhere"}, _id, line=3)
+    taken = read(PresetKind.RULE, "Tax", {**RULE, "scope": "everywhere"}, _id, line=3)
     assert taken.refused is None
     assert taken.settings == RULE
     assert [item.setting for item in taken.skipped] == ["scope"]
 
 
 def test_a_rule_is_read_with_the_defaults_of_what_it_leaves_out() -> None:
-    rule = values(Kind.RULE, "Tax", {**RULE, "scope": "global"}, _id)
+    rule = values(PresetKind.RULE, "Tax", {**RULE, "scope": "global"}, _id)
     assert rule["definition"].name == "Tax"
     assert rule["definition"].priority == DEFAULT_PRIORITY
     assert rule["scope"] is RuleScope.GLOBAL
@@ -233,19 +241,23 @@ def test_a_rule_is_read_with_the_defaults_of_what_it_leaves_out() -> None:
 
 
 def test_a_lens_with_a_filter_that_does_not_fit_is_refused() -> None:
-    found = read(Kind.LENS, "Open", {"filter": {"colour": "red"}}, _id, line=2)
+    found = read(PresetKind.LENS, "Open", {"filter": {"colour": "red"}}, _id, line=2)
     assert found.refused is not None
     assert found.refused.params["detail"] == "filter: unknown key 'colour'"
 
 
 def test_what_a_new_thing_has_anyway_is_not_written() -> None:
     assert written(
-        Kind.FIELD,
+        PresetKind.FIELD,
         {"data_type": "text", "required": False, "choices": [], "description": "Pay by"},
     ) == {"data_type": "text", "description": "Pay by"}
-    assert written(Kind.CONTACT_GROUP, {"assignment": "manual", "shown": True}) == {"shown": True}
-    assert written(Kind.TAG, {"assignment": "manual", "shown": True}) == {"assignment": "manual"}
-    assert written(Kind.WEBHOOK, {"event_types": [], "signed": True}) == {"event_types": []}
+    assert written(PresetKind.CONTACT_GROUP, {"assignment": "manual", "shown": True}) == {
+        "shown": True
+    }
+    assert written(PresetKind.TAG, {"assignment": "manual", "shown": True}) == {
+        "assignment": "manual"
+    }
+    assert written(PresetKind.WEBHOOK, {"event_types": [], "signed": True}) == {"event_types": []}
 
 
 def test_the_canonical_form_reads_and_writes_only_the_settings_given() -> None:
@@ -255,11 +267,11 @@ def test_the_canonical_form_reads_and_writes_only_the_settings_given() -> None:
         "required_document_types": [],
     }
     inward = {
-        (Kind.DOCUMENT_TYPE, "invoice"): INVOICE,
-        (Kind.DOCUMENT_TYPE, "Receipt"): RECEIPT,
+        (PresetKind.DOCUMENT_TYPE, "invoice"): INVOICE,
+        (PresetKind.DOCUMENT_TYPE, "Receipt"): RECEIPT,
     }
     assert canonical(
-        Kind.FIELD,
+        PresetKind.FIELD,
         "Due",
         settings,
         lambda kind, name: str(inward[(kind, name)]),
@@ -306,20 +318,22 @@ def test_a_lens_filter_reads_back_as_it_was_written() -> None:
 
 
 def test_a_field_type_is_one_the_api_knows() -> None:
-    found = read(Kind.FIELD, "Due", {"data_type": "colour"}, _id, line=1)
+    found = read(PresetKind.FIELD, "Due", {"data_type": "colour"}, _id, line=1)
     assert [item.setting for item in found.skipped] == ["data_type"]
-    assert values(Kind.FIELD, "Due", {"data_type": "date"}, _id) == {"data_type": FieldType.DATE}
+    assert values(PresetKind.FIELD, "Due", {"data_type": "date"}, _id) == {
+        "data_type": FieldType.DATE
+    }
 
 
 def test_a_description_of_a_kind_without_one_is_for_the_catalog_only() -> None:
-    found = read(Kind.RULE, "Tax", {**RULE, "description": "Tags tax notices"}, _id, line=1)
+    found = read(PresetKind.RULE, "Tax", {**RULE, "description": "Tags tax notices"}, _id, line=1)
     assert (found.refused, found.skipped) == (None, ())
     assert "description" not in found.settings
-    wrong = read(Kind.LENS, "Open", {"description": 5}, _id, line=1, lines={"description": 2})
+    wrong = read(PresetKind.LENS, "Open", {"description": 5}, _id, line=1, lines={"description": 2})
     assert [(item.setting, item.reason.params["line"]) for item in wrong.skipped] == [
         ("description", 2)
     ]
-    assert read(Kind.FIELD, "Due", {"description": "Pay by"}, _id, line=1).settings == {
+    assert read(PresetKind.FIELD, "Due", {"description": "Pay by"}, _id, line=1).settings == {
         "description": "Pay by"
     }
 
@@ -334,13 +348,13 @@ def test_the_templates_are_those_lekto_renders() -> None:
             "not an action",
         ]
     }
-    assert templates(Kind.RULE, rule) == [
+    assert templates(PresetKind.RULE, rule) == [
         ("actions", "{{ field.number }}"),
         ("actions", "{{ document_date }}"),
         ("actions", "New"),
     ]
-    assert templates(Kind.DOCUMENT_TYPE, {"title_pattern": "{{ contact }}"}) == [
+    assert templates(PresetKind.DOCUMENT_TYPE, {"title_pattern": "{{ contact }}"}) == [
         ("title_pattern", "{{ contact }}")
     ]
-    assert templates(Kind.LENS, {"query": "{{ x }}"}) == []
+    assert templates(PresetKind.LENS, {"query": "{{ x }}"}) == []
     assert template_field_keys(["field.b.amount", "contact", "field.a", "field.b"]) == ["a", "b"]

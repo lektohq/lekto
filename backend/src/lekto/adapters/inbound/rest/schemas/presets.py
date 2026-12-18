@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.preset_settings import Skipped
-from lekto.core.domain.presets import MAX_PRESET_BYTES, MAX_THINGS, Kind, Note
+from lekto.core.domain.presets import MAX_PRESET_BYTES, MAX_THINGS, Note, PresetKind
 from lekto.core.domain.validation import MAX_NAME, MAX_URL_LENGTH
 from lekto.core.domain.webhooks import MAX_HEADER_NAME, MAX_HEADER_VALUE, MAX_HEADERS
 from lekto.core.services.presets import (
@@ -19,9 +19,9 @@ from lekto.core.services.presets import (
     PlannedReference,
     PlannedThing,
     PresetPlan,
+    PresetStatus,
+    PresetTarget,
     Source,
-    Status,
-    Target,
 )
 
 MAX_PATHS = 100
@@ -37,9 +37,9 @@ class PresetDecisionIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Kind
+    kind: PresetKind
     name: str = Field(min_length=1, max_length=MAX_NAME)
-    target: Target = Field(
+    target: PresetTarget = Field(
         description="`existing`: the one here of the same name; `create`: a new one (never a "
         "placeholder); `map`: the one here of the same kind with `id`; `skip`: none, and what "
         "needs it is not taken."
@@ -136,7 +136,7 @@ class PresetIn(RequestBody):
 
 
 class PresetNeedOut(BaseModel):
-    kind: Kind
+    kind: PresetKind
     name: str
 
     @classmethod
@@ -170,12 +170,12 @@ class PresetNoteOut(BaseModel):
 class PresetThingOut(BaseModel):
     """A thing of the preset as an import would take it."""
 
-    kind: Kind
+    kind: PresetKind
     name: str
     line: int = Field(description="Where it starts in its file (0: not in the preset).")
     file: str | None = Field(description="The catalog file it is in; null when pasted.")
-    target: Target
-    status: Status = Field(
+    target: PresetTarget
+    status: PresetStatus = Field(
         description="`new`: none here of its name; `same` or `different` from the one here."
     )
     existing_id: UUID | None = Field(description="The one here of its name.")
@@ -220,13 +220,15 @@ class PresetThingOut(BaseModel):
 class PresetReferenceOut(BaseModel):
     """What things name that the preset does not hold."""
 
-    kind: Kind
+    kind: PresetKind
     name: str
     placeholder: bool = Field(
         description="A contact, space, user, mailbox or intake folder: only ever assigned."
     )
     existing_id: UUID | None = Field(description="The one here of its name.")
-    target: Target | None = Field(description="null: not assigned; what needs it is not taken.")
+    target: PresetTarget | None = Field(
+        description="null: not assigned; what needs it is not taken."
+    )
     id: UUID | None = Field(description="The one here it stands for.")
 
     @classmethod
@@ -256,7 +258,7 @@ class PresetPreviewOut(BaseModel):
 
 
 class PresetImportedOut(BaseModel):
-    kind: Kind
+    kind: PresetKind
     name: str
     id: UUID
     action: str = Field(description="`created`, `changed`, `kept` or `mapped`.")
@@ -293,7 +295,7 @@ class PresetCatalogEntryOut(BaseModel):
 
     path: str = Field(examples=["document-types/de/rechnung.yaml"])
     language: str | None = Field(description="From the path: `de`, `en`.")
-    kind: Kind
+    kind: PresetKind
     name: str
     description: str | None = Field(description="The `description` of the thing it is about.")
     things: list[PresetNeedOut] = Field(description="What it holds, the thing it is about first.")

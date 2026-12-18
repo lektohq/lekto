@@ -64,7 +64,7 @@ from lekto.core.domain.master_data import (
     checked_title_pattern,
 )
 from lekto.core.domain.preset_names import Shape, Translate, from_preset, to_preset
-from lekto.core.domain.presets import MEMBERS, TAG_KINDS, Kind
+from lekto.core.domain.presets import MEMBERS, TAG_KINDS, PresetKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.retention_periods import RetentionPeriod, period_from_json, period_to_json
 from lekto.core.domain.rules import (
@@ -117,25 +117,25 @@ class Read:
     refused: Reason | None = None
 
 
-def keys(kind: Kind) -> tuple[str, ...]:
+def keys(kind: PresetKind) -> tuple[str, ...]:
     """The settings of `kind` in a preset, in the order an export writes them."""
     return tuple(_RENAMES.get(key, key) for key in _spec(kind).keys)
 
 
-def members(kind: Kind) -> frozenset[str]:
+def members(kind: PresetKind) -> frozenset[str]:
     """The settings of `kind` that are sets of names (`presets.MEMBERS`): the same when the
     preset's are among these, and joined when overwritten."""
     return MEMBERS.get(kind, frozenset())
 
 
-def export(kind: Kind, item: object, translate: Translate) -> JsonObject:
+def export(kind: PresetKind, item: object, translate: Translate) -> JsonObject:
     """Every setting of `item` (of `kind`), names for ids; `translate` gives the name of an id
     (None: gone, left out)."""
     spec = _spec(kind)
     return _sorted(to_preset(spec.write(spec.values(item)), spec.shape, translate, tag_kind=kind))
 
 
-def written(kind: Kind, settings: JsonObject) -> JsonObject:
+def written(kind: PresetKind, settings: JsonObject) -> JsonObject:
     """`settings` without those as a new thing of `kind` has them: what an export writes."""
     blank = _spec(kind).defaults(kind)
     return {
@@ -146,7 +146,7 @@ def written(kind: Kind, settings: JsonObject) -> JsonObject:
 
 
 def read(
-    kind: Kind,
+    kind: PresetKind,
     name: str,
     settings: JsonObject,
     translate: Translate,
@@ -227,7 +227,7 @@ def read(
     return Read(taken, tuple(skipped))
 
 
-def values(kind: Kind, name: str, settings: JsonObject, translate: Translate) -> Values:
+def values(kind: PresetKind, name: str, settings: JsonObject, translate: Translate) -> Values:
     """What the services take for `settings` as `read` took them; `translate` gives the id a
     name stands for. ValidationError for a setting `read` would leave out."""
     spec = _spec(kind)
@@ -235,7 +235,7 @@ def values(kind: Kind, name: str, settings: JsonObject, translate: Translate) ->
 
 
 def canonical(
-    kind: Kind, name: str, settings: JsonObject, inward: Translate, outward: Translate
+    kind: PresetKind, name: str, settings: JsonObject, inward: Translate, outward: Translate
 ) -> JsonObject:
     """`settings` as an export writes them: read with `inward`, written with `outward` (the
     names of the ids `inward` gave); only the keys given. ValidationError as `values`."""
@@ -248,10 +248,10 @@ def canonical(
     return _sorted({key: value for key, value in data.items() if key in given})
 
 
-_TEMPLATES: Mapping[Kind, str] = {
-    Kind.DOCUMENT_TYPE: "title_pattern",
-    Kind.FIELD: "template",
-    Kind.WEBHOOK: "body_template",
+_TEMPLATES: Mapping[PresetKind, str] = {
+    PresetKind.DOCUMENT_TYPE: "title_pattern",
+    PresetKind.FIELD: "template",
+    PresetKind.WEBHOOK: "body_template",
 }
 _ACTION_TEMPLATES: Mapping[str, tuple[str, ...]] = {
     "set_title": ("template",),
@@ -262,7 +262,7 @@ _ACTION_TEMPLATES: Mapping[str, tuple[str, ...]] = {
 }
 
 
-def templates(kind: Kind, settings: JsonObject) -> list[tuple[str, str]]:
+def templates(kind: PresetKind, settings: JsonObject) -> list[tuple[str, str]]:
     """The templates among `settings` as a preset writes them, each with its setting: a type's
     title pattern, a field's template, a webhook's body; in a rule's actions a title, a field's
     value given as text, a review's reason, a notification's title and text, a resubmission's
@@ -272,7 +272,7 @@ def templates(kind: Kind, settings: JsonObject) -> list[tuple[str, str]]:
     if setting is not None and isinstance(text := settings.get(setting), str) and text:
         found.append((setting, text))
     actions = settings.get("actions")
-    if kind is Kind.RULE and isinstance(actions, list):
+    if kind is PresetKind.RULE and isinstance(actions, list):
         for action in actions:
             if not isinstance(action, dict):
                 continue
@@ -322,7 +322,7 @@ class _Spec:
     def write(self, values: Values) -> JsonObject:
         raise NotImplementedError
 
-    def defaults(self, kind: Kind) -> JsonObject:
+    def defaults(self, kind: PresetKind) -> JsonObject:
         raise NotImplementedError
 
 
@@ -369,12 +369,12 @@ class _Simple(_Spec):
     def write(self, values: Values) -> JsonObject:
         return {key: self.table[key].write(value) for key, value in values.items()}
 
-    def defaults(self, kind: Kind) -> JsonObject:
+    def defaults(self, kind: PresetKind) -> JsonObject:
         return dict(self.blank)
 
 
 class _Tags(_Simple):
-    def defaults(self, kind: Kind) -> JsonObject:
+    def defaults(self, kind: PresetKind) -> JsonObject:
         scope = kind.scope or TagScope.DOCUMENT
         return {**self.blank, "assignment": scope.assignment.value, "shown": scope.shown}
 
@@ -414,7 +414,7 @@ class _Rules(_Spec):
             data["space_id"] = None if space is None else str(space)
         return data
 
-    def defaults(self, kind: Kind) -> JsonObject:
+    def defaults(self, kind: PresetKind) -> JsonObject:
         return {
             "priority": DEFAULT_PRIORITY,
             "triggers": [trigger.value for trigger in sorted(DEFAULT_TRIGGERS)],
@@ -490,7 +490,7 @@ class _Lenses(_Spec):
                     data[key] = value
         return data
 
-    def defaults(self, kind: Kind) -> JsonObject:
+    def defaults(self, kind: PresetKind) -> JsonObject:
         return {
             "filter": {},
             "query": None,
@@ -629,7 +629,10 @@ _TEXT = _Key(_text_or_none)
 _DESCRIPTION = _Key(_checked(_text_or_none, checked_description))
 _ICON = _Key(_checked(_text_or_none, checked_icon))
 _RETENTION = _Key(_retention, _write_retention)
-_NAME_LENGTHS: Mapping[Kind, int] = {Kind.WEBHOOK: MAX_WEBHOOK_NAME, Kind.LENS: MAX_LENS_NAME}
+_NAME_LENGTHS: Mapping[PresetKind, int] = {
+    PresetKind.WEBHOOK: MAX_WEBHOOK_NAME,
+    PresetKind.LENS: MAX_LENS_NAME,
+}
 
 
 # --- the lens's filter ------------------------------------------------------------------------
@@ -828,8 +831,8 @@ def _webhook(item: Webhook) -> Values:
     }
 
 
-_SPECS: Mapping[Kind, _Spec] = {
-    Kind.DOCUMENT_TYPE: _Simple(
+_SPECS: Mapping[PresetKind, _Spec] = {
+    PresetKind.DOCUMENT_TYPE: _Simple(
         "document_type",
         {
             "description": _DESCRIPTION,
@@ -870,7 +873,7 @@ _SPECS: Mapping[Kind, _Spec] = {
         )
         for scope, kind in TAG_KINDS.items()
     },
-    Kind.FIELD: _Simple(
+    PresetKind.FIELD: _Simple(
         "field",
         {
             "data_type": _Key(_enum(FieldType), _write_enum),
@@ -896,7 +899,7 @@ _SPECS: Mapping[Kind, _Spec] = {
         always=frozenset({"data_type"}),
         get=_field,
     ),
-    Kind.WEBHOOK: _Simple(
+    PresetKind.WEBHOOK: _Simple(
         "webhook",
         {
             "event_types": _Key(_checked(_texts, validate_event_types), list),
@@ -916,12 +919,12 @@ _SPECS: Mapping[Kind, _Spec] = {
         always=frozenset({"event_types"}),
         get=_webhook,
     ),
-    Kind.RULE: _Rules(),
-    Kind.LENS: _Lenses(),
+    PresetKind.RULE: _Rules(),
+    PresetKind.LENS: _Lenses(),
 }
 
 
-def _spec(kind: Kind) -> _Spec:
+def _spec(kind: PresetKind) -> _Spec:
     spec = _SPECS.get(kind)
     if spec is None:
         raise ValueError(f"a preset holds no {kind}")

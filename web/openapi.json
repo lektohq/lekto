@@ -46750,27 +46750,6 @@
         "title": "KeptForGood",
         "description": "Kept for good: the documents never expire, whatever other period holds for them."
       },
-      "Kind": {
-        "type": "string",
-        "enum": [
-          "tag",
-          "contact_group",
-          "document_type_group",
-          "topic",
-          "document_type",
-          "field",
-          "webhook",
-          "rule",
-          "lens",
-          "contact",
-          "space",
-          "user",
-          "mailbox",
-          "folder"
-        ],
-        "title": "Kind",
-        "description": "What a preset holds (a tag of each scope a kind of its own) and what its names refer to:\nthose and the placeholders."
-      },
       "KindDurationsOut": {
         "properties": {
           "kind": {
@@ -52516,7 +52495,7 @@
             "description": "From the path: `de`, `en`."
           },
           "kind": {
-            "$ref": "#/components/schemas/Kind"
+            "$ref": "#/components/schemas/PresetKind"
           },
           "name": {
             "type": "string",
@@ -52573,7 +52552,7 @@
       "PresetDecisionIn": {
         "properties": {
           "kind": {
-            "$ref": "#/components/schemas/Kind"
+            "$ref": "#/components/schemas/PresetKind"
           },
           "name": {
             "type": "string",
@@ -52582,7 +52561,7 @@
             "title": "Name"
           },
           "target": {
-            "$ref": "#/components/schemas/Target",
+            "$ref": "#/components/schemas/PresetTarget",
             "description": "`existing`: the one here of the same name; `create`: a new one (never a placeholder); `map`: the one here of the same kind with `id`; `skip`: none, and what needs it is not taken."
           },
           "id": {
@@ -52713,7 +52692,7 @@
       "PresetImportedOut": {
         "properties": {
           "kind": {
-            "$ref": "#/components/schemas/Kind"
+            "$ref": "#/components/schemas/PresetKind"
           },
           "name": {
             "type": "string",
@@ -52803,10 +52782,31 @@
           }
         ]
       },
+      "PresetKind": {
+        "type": "string",
+        "enum": [
+          "tag",
+          "contact_group",
+          "document_type_group",
+          "topic",
+          "document_type",
+          "field",
+          "webhook",
+          "rule",
+          "lens",
+          "contact",
+          "space",
+          "user",
+          "mailbox",
+          "folder"
+        ],
+        "title": "PresetKind",
+        "description": "What a preset holds (a tag of each scope a kind of its own) and what its names refer to:\nthose and the placeholders."
+      },
       "PresetNeedOut": {
         "properties": {
           "kind": {
-            "$ref": "#/components/schemas/Kind"
+            "$ref": "#/components/schemas/PresetKind"
           },
           "name": {
             "type": "string",
@@ -52880,7 +52880,7 @@
       "PresetReferenceOut": {
         "properties": {
           "kind": {
-            "$ref": "#/components/schemas/Kind"
+            "$ref": "#/components/schemas/PresetKind"
           },
           "name": {
             "type": "string",
@@ -52907,7 +52907,7 @@
           "target": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Target"
+                "$ref": "#/components/schemas/PresetTarget"
               },
               {
                 "type": "null"
@@ -52959,10 +52959,31 @@
         "title": "PresetSkippedOut",
         "description": "A setting not taken, and why."
       },
+      "PresetStatus": {
+        "type": "string",
+        "enum": [
+          "new",
+          "same",
+          "different"
+        ],
+        "title": "PresetStatus",
+        "description": "A thing of a preset next to the one of the same name here."
+      },
+      "PresetTarget": {
+        "type": "string",
+        "enum": [
+          "existing",
+          "create",
+          "map",
+          "skip"
+        ],
+        "title": "PresetTarget",
+        "description": "What a thing of a preset, or one it needs, becomes."
+      },
       "PresetThingOut": {
         "properties": {
           "kind": {
-            "$ref": "#/components/schemas/Kind"
+            "$ref": "#/components/schemas/PresetKind"
           },
           "name": {
             "type": "string",
@@ -52986,10 +53007,10 @@
             "description": "The catalog file it is in; null when pasted."
           },
           "target": {
-            "$ref": "#/components/schemas/Target"
+            "$ref": "#/components/schemas/PresetTarget"
           },
           "status": {
-            "$ref": "#/components/schemas/Status",
+            "$ref": "#/components/schemas/PresetStatus",
             "description": "`new`: none here of its name; `same` or `different` from the one here."
           },
           "existing_id": {
@@ -58104,16 +58125,6 @@
         ],
         "title": "SpanOut"
       },
-      "Status": {
-        "type": "string",
-        "enum": [
-          "new",
-          "same",
-          "different"
-        ],
-        "title": "Status",
-        "description": "A thing of a preset next to the one of the same name here."
-      },
       "StepTimesOut": {
         "properties": {
           "count": {
@@ -58916,17 +58927,6 @@
         ],
         "title": "TallyOut",
         "description": "How a measure fared against the decisions at the contacts."
-      },
-      "Target": {
-        "type": "string",
-        "enum": [
-          "existing",
-          "create",
-          "map",
-          "skip"
-        ],
-        "title": "Target",
-        "description": "What a thing of a preset, or one it needs, becomes."
       },
       "TemplatePreviewIn": {
         "properties": {

@@ -14,7 +14,7 @@ from lekto.core.domain.changes import UNSET
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import FieldId, LensId
 from lekto.core.domain.lenses import LensChanges
-from lekto.core.domain.presets import Kind
+from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.rights import TokenRight
 from lekto.core.services.lenses import MAX_LENSES
 
@@ -146,4 +146,4 @@ async def delete_lens(id: UUID, user: CurrentUser, context: Context) -> None:
     responses=problem_responses(401, 403, 404, 422),
 )
 async def export_lens(id: UUID, user: CurrentUser, context: Context) -> PresetExportOut:
-    return await export(context, user, Kind.LENS, id)
+    return await export(context, user, PresetKind.LENS, id)
