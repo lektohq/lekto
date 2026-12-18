@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from lekto.adapters.inbound.rest.schemas.common import Secret
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.preset_settings import Skipped
 from lekto.core.domain.presets import MAX_PRESET_BYTES, MAX_THINGS, Note, PresetKind
@@ -270,7 +271,7 @@ class PresetImportedOut(BaseModel):
 
 class PresetWebhookSecretOut(BaseModel):
     name: str
-    secret: str = Field(description="Shown this once, as when a webhook is created.")
+    secret: Secret = Field(description="Shown this once, as when a webhook is created.")
 
 
 class PresetImportOut(BaseModel):

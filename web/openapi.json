@@ -53119,6 +53119,7 @@
           },
           "secret": {
             "type": "string",
+            "format": "password",
             "title": "Secret",
             "description": "Shown this once, as when a webhook is created."
           }
