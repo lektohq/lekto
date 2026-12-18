@@ -3,6 +3,7 @@
     "additionalDirectories": [
       "/workspaces/pylekto",
       "/workspaces/lekto-homeassistant",
+      "/workspaces/lekto-presets",
       "/workspaces/lekto-knowledge"
     ]
   }

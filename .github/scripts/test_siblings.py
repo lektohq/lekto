@@ -78,7 +78,7 @@ class SiblingsTest(unittest.TestCase):
         self.start()
         self.assertEqual(self.clones(), [*SIBLINGS, "lekto-knowledge"])
         self.assertTrue((self.parent / "lekto-knowledge" / ".git").is_dir())
-        for project in ("lekto", "pylekto", "lekto-homeassistant"):
+        for project in ("lekto", "pylekto", "lekto-homeassistant", "lekto-presets"):
             link = self.parent / project / ".knowledge"
             self.assertEqual(os.readlink(link), "../lekto-knowledge")
 

@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Runs on the host before the devcontainer starts (`initializeCommand`), every time; safe to run
-# again. Four repositories sit side by side, independent of each other:
+# again. Five repositories sit side by side, independent of each other:
 #
 #   lekto/                 this one
 #   pylekto/               the client           (public)
 #   lekto-homeassistant/   the integration      (public)
+#   lekto-presets/         the presets          (public)
 #   lekto-knowledge/       the knowledge vault  (private: cloned with the host's Git credentials)
 #
 # It clones what is missing, moves a vault still checked out inside this repository
 # (lekto/.knowledge, its old place) next to it once, and links `.knowledge` in each of the
-# three projects to the vault (`../lekto-knowledge`, relative; compose.yml mounts all four below
+# four projects to the vault (`../lekto-knowledge`, relative; compose.yml mounts all five below
 # /workspaces). Nothing of it is committed: the
 # link is ignored by lekto's .gitignore and by the siblings' .git/info/exclude. An existing
 # checkout is never touched; what cannot be cloned is reported and left out, and tried again at
@@ -24,7 +25,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 # The repositories beside Lekto, the vault among them. compose.yml mounts each,
 # lekto.code-workspace and .claude/settings.json name each (test_siblings.py compares them);
 # post-create.sh and the uv wrapper take what is mounted.
-siblings=(pylekto lekto-homeassistant lekto-knowledge)
+siblings=(pylekto lekto-homeassistant lekto-presets lekto-knowledge)
 vault=$parent/lekto-knowledge
 
 checked_out() { [ -e "$1/.git" ]; } # checked_out DIR: a Git checkout (or worktree) is there
