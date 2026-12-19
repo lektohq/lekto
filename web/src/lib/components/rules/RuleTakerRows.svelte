@@ -3,13 +3,16 @@
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import { userChoice, type Space, type UserName } from '#lib/masterdata.svelte.ts';
+	import { takesForOther } from '#lib/intake-channels.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { session } from '#lib/session.svelte.ts';
 
 	// For whom a rule of an intake channel (a mail rule, a folder rule) takes what it takes, and
 	// where it files it where that was added ("+ Aktion"): the person's personal space, or a
 	// shared space they edit. A space the person does not edit (another person was chosen since)
 	// stays, named so, and saving needs another choice, as `ActionRow` says it. `errors` by key
-	// as the rules' `validate` gives them (`user`, `space`).
+	// as the rules' `validate` gives them (`user`, `space`). Who is no admin has themselves alone
+	// to choose, and leaves a rule for another person taking for them (`take_for_others`).
 	let {
 		userId = $bindable(),
 		spaceId = $bindable(),
@@ -18,6 +21,7 @@
 		space,
 		errors = {},
 		prefix,
+		stored = '',
 		onremovespace
 	}: {
 		userId: string;
@@ -29,14 +33,19 @@
 		errors?: Record<string, string>;
 		/** The start of the ids (`mail-rule`, `folder-rule`). */
 		prefix: string;
+		/** Whom the stored rule takes for; none for a new one. */
+		stored?: string;
 		onremovespace: () => void;
 	} = $props();
 
+	const admin = $derived(session.isAdmin);
 	const people = $derived(
 		users
 			.filter((user) => user.active || user.id === userId)
+			.filter((user) => admin || user.id === session.user?.id || user.id === userId)
 			.map((user) => ({ value: user.id, label: userChoice(user) }))
 	);
+	const fixed = $derived(!admin && takesForOther(stored, session.user?.id));
 	/** The shared spaces the person edits. */
 	const editable = $derived(
 		spaces
@@ -68,7 +77,11 @@
 			bind:value={userId}
 			options={people}
 			placeholder={m.rule_choose()}
+			disabled={fixed}
 		/>
+		{#if fixed}
+			<p class="text-sm text-muted-foreground">{m.intake_takes_for_admin_only()}</p>
+		{/if}
 	</div>
 </RuleRow>
 

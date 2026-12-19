@@ -5,7 +5,7 @@ import type { PathCheck } from '#lib/intake-folders.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, json, noContent, recording, type Sent } from '#lib/testing/api.ts';
-import { choose } from '#lib/testing/select.ts';
+import { choose, optionsOf } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
 import { folderOf } from '#lib/testing/system.ts';
@@ -44,7 +44,8 @@ beforeEach(() => {
 			recording(
 				{
 					'GET /api/v1/users': () => [
-						{ id: 'erika', username: 'erika', display_name: 'Erika', active: true }
+						{ id: 'erika', username: 'erika', display_name: 'Erika', active: true },
+						{ id: 'max', username: 'max', display_name: 'Max', active: true }
 					],
 					'POST /api/v1/intake-folders/check': () => FOUND,
 					'POST /api/v1/intake-folders': () => json(STORED, 201),
@@ -164,5 +165,34 @@ describe('FolderDialog', () => {
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			`DELETE /api/v1/intake-folders/${STORED.id}`
 		);
+	});
+
+	describe('to who manages the intake and is no admin', () => {
+		beforeEach(() => {
+			signIn('user', { id: 'erika', username: 'erika', roles: ['manage:intake'] });
+		});
+
+		it('shows the paths without changing them, and offers them alone as the fallback', async () => {
+			render(FolderDialog, { open: true, folder: STORED, onsaved: vi.fn(), ondeleted: vi.fn() });
+			const path = (await screen.findByLabelText(m.folder_path())) as HTMLInputElement;
+			expect(path.disabled).toBe(true);
+			expect((screen.getByLabelText(m.folder_failed_to()) as HTMLInputElement).disabled).toBe(true);
+			expect(screen.getByText(m.folder_paths_admin_only())).toBeTruthy();
+			const fallback = screen.getByLabelText(m.mail_fallback()) as HTMLButtonElement;
+			expect(fallback.disabled).toBe(false);
+			await settled();
+			expect((await optionsOf(fallback)).map((option) => option.value)).toEqual([
+				'nothing',
+				'erika'
+			]);
+		});
+
+		it('leaves a fallback for another person to an admin', async () => {
+			const theirs = folderOf({ name: 'Scanner', fallback: 'everything', fallback_user_id: 'max' });
+			render(FolderDialog, { open: true, folder: theirs, onsaved: vi.fn(), ondeleted: vi.fn() });
+			const fallback = (await screen.findByLabelText(m.mail_fallback())) as HTMLButtonElement;
+			expect(fallback.disabled).toBe(true);
+			expect(screen.getByText(m.intake_takes_for_admin_only())).toBeTruthy();
+		});
 	});
 });

@@ -28,7 +28,7 @@ from lekto.core.domain.intake_folders import (
     clash,
     own_clash,
 )
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.sorting import sort_key
 from lekto.core.ports.clock import Clock
@@ -36,7 +36,13 @@ from lekto.core.ports.folder_files import FolderCheck, FolderFiles
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import DocumentRef, ReadableDocuments, require_right
+from lekto.core.services._access import (
+    DocumentRef,
+    ReadableDocuments,
+    admin_only,
+    check_takes_for,
+    require_right,
+)
 from lekto.core.services._path_patterns import folder_facts
 from lekto.core.services.folder_intake import schedule_scan
 
@@ -132,12 +138,14 @@ class IntakeFolderService:
         path: str,
         changes: IntakeFolderChanges | None = None,
     ) -> IntakeFolder:
-        """A new folder with the defaults of `IntakeFolder.create`, then `changes`. ConflictError
-        if it clashes with another folder (`FOLDER_OVERLAPS`) or has another's name;
-        ValidationError if it or a target overlaps Lekto's own data (`FOLDER_OWN_DATA`)."""
+        """A new folder with the defaults of `IntakeFolder.create`, then `changes`: an admin's,
+        since only an admin sets where a folder is (`SET_INTAKE_PATHS`). ConflictError if it
+        clashes with another folder (`FOLDER_OVERLAPS`) or has another's name; ValidationError
+        if it or a target overlaps Lekto's own data (`FOLDER_OWN_DATA`)."""
         now = self._clock.now()
         async with self._uow() as uow:
-            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
+            user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
+            admin_only(user, Action.SET_INTAKE_PATHS)
             await uow.lock(INTAKE_FOLDERS_LOCK)
             folder = IntakeFolder.create(name=name, path=path, now=now)
             if changes is not None:
@@ -152,12 +160,18 @@ class IntakeFolderService:
     async def change(
         self, actor: Actor, id: IntakeFolderId, changes: IntakeFolderChanges
     ) -> IntakeFolder:
+        """Where it is and where its files go (`_paths`) only an admin changes
+        (`SET_INTAKE_PATHS`), a fallback for another person too (`check_takes_for`)."""
         now = self._clock.now()
         async with self._uow() as uow:
-            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
+            user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             await uow.lock(INTAKE_FOLDERS_LOCK)
             folder = await uow.intake_folders.get(id)
+            paths, fallback = _paths(folder), folder.fallback_user_id
             folder.change(changes, now=now)
+            if _paths(folder) != paths:
+                admin_only(user, Action.SET_INTAKE_PATHS)
+            check_takes_for(user, fallback, folder.fallback_user_id)
             await _check(uow, folder, self._own)
             await uow.intake_folders.update(folder)
             if folder.enabled:
@@ -193,11 +207,12 @@ class IntakeFolderService:
         folder_id: IntakeFolderId | None = None,
     ) -> list[PathCheck]:
         """What is at a folder's path and its targets (the target files are moved to only with
-        `MOVE`), as the form holds them. ValidationError for a path that is none or one that
+        `MOVE`), as the form holds them; other paths than those of `folder_id` only for an
+        admin (`SET_INTAKE_PATHS`). ValidationError for a path that is none or one that
         overlaps Lekto's own data; ConflictError if it clashes with another folder than
         `folder_id`, the one being changed."""
         async with self._uow() as uow:
-            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
+            user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             draft = IntakeFolder.create(
                 name="check",
                 path=path,
@@ -208,6 +223,9 @@ class IntakeFolderService:
             )
             if folder_id is not None:
                 draft.id = folder_id
+            stored = None if folder_id is None else await uow.intake_folders.find(folder_id)
+            if stored is None or _paths(stored) != _paths(draft):
+                admin_only(user, Action.SET_INTAKE_PATHS)
             _check_own(draft, self._own)
             await _check_clash(uow, draft)
         paths = [(PathRole.FOLDER, PurePosixPath(draft.path))]
@@ -282,6 +300,11 @@ class IntakeFolderService:
         if not record.waiting:
             return None
         return first_match(active, await folder_facts(self._patterns, active, record.facts))
+
+
+def _paths(folder: IntakeFolder) -> tuple[str, str, str]:
+    """Where the folder is and where its files go: what only an admin sets."""
+    return folder.path, folder.move_to, folder.failed_to
 
 
 async def _check(uow: UnitOfWork, folder: IntakeFolder, own: Collection[PurePosixPath]) -> None:

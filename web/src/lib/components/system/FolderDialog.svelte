@@ -14,7 +14,12 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
-	import { fallbackOptions, intervalOptions } from '#lib/intake-channels.ts';
+	import {
+		fallbackChoice,
+		fallbackOptions,
+		intervalOptions,
+		takesForOther
+	} from '#lib/intake-channels.ts';
 	import {
 		checkBody,
 		checkFine,
@@ -31,13 +36,16 @@
 	} from '#lib/intake-folders.ts';
 	import type { UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { session } from '#lib/session.svelte.ts';
 
 	// The dialog of an intake folder in two parts, as a mailbox's:
 	// "Ordner": its name, its path in the container, what becomes of a taken file (deleted, or
 	// moved to a target), where a file goes that Lekto cannot take, and "Ordner prüfen" with a
 	// line for each of these paths; "Einlesen": its subfolders too, how often, and what a file
 	// no rule takes brings in. One save stores both parts. Deleting is in the footer. The
-	// explanations stand behind the info buttons of the labels.
+	// explanations stand behind the info buttons of the labels. The paths only an admin sets,
+	// and a fallback for another person only an admin chooses or changes (`set_intake_paths`,
+	// `take_for_others`): anyone else sees them, and themselves alone to choose.
 	let {
 		open = $bindable(false),
 		folder,
@@ -99,7 +107,12 @@
 		}
 	}
 
-	const fallbacks = $derived(fallbackOptions(users, form.fallback));
+	const admin = $derived(session.isAdmin);
+	const fallbacks = $derived(
+		fallbackOptions(users, form.fallback, admin ? undefined : (session.user?.id ?? ''))
+	);
+	/** A fallback for another person: only an admin changes it. */
+	const fallbackFixed = $derived(!admin && takesForOther(fallbackChoice(folder), session.user?.id));
 
 	// The latest check: what answers an earlier one, or one the form has left behind, is dropped.
 	let latestCheck = 0;
@@ -200,7 +213,11 @@
 				spellcheck={false}
 				placeholder={m.folder_path_placeholder()}
 				class="font-mono"
+				disabled={!admin}
 			/>
+			{#if !admin}
+				<Field.Description>{m.folder_paths_admin_only()}</Field.Description>
+			{/if}
 		</Field.Field>
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
@@ -222,6 +239,7 @@
 						autocomplete="off"
 						spellcheck={false}
 						class="font-mono"
+						disabled={!admin}
 					/>
 				</Field.Field>
 			{/if}
@@ -240,6 +258,7 @@
 				autocomplete="off"
 				spellcheck={false}
 				class="font-mono"
+				disabled={!admin}
 			/>
 		</Field.Field>
 		<div class="flex flex-wrap items-center gap-3">
@@ -301,7 +320,15 @@
 					label={m.mail_fallback()}
 					hint={m.folder_fallback_hint()}
 				/>
-				<Select id="folder-fallback" bind:value={form.fallback} options={fallbacks} />
+				<Select
+					id="folder-fallback"
+					bind:value={form.fallback}
+					options={fallbacks}
+					disabled={fallbackFixed}
+				/>
+				{#if fallbackFixed}
+					<Field.Description>{m.intake_takes_for_admin_only()}</Field.Description>
+				{/if}
 			</Field.Field>
 		</div>
 	</div>

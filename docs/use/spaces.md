@@ -77,7 +77,7 @@ and for [API tokens](../connect/api-tokens.md) alike.
 | **Tags and topics**: **Maintain** | `manage:tags` | also change and delete them, with their retention |
 | **Fields**: **Create** | `manage:fields_create` | create fields |
 | **Fields**: **Maintain** | `manage:fields` | also change and delete them, and choose the fields of a template |
-| **Intake** | `manage:intake` | keep [mailboxes and intake folders](adding.md#mail) with their rules, and fetch them |
+| **Intake** | `manage:intake` | keep [mailboxes and intake folders](adding.md#mail) with their rules, and fetch them; the paths of a folder, and taking for another person, stay an admin's |
 | **System** | `manage:system` | run steps over all documents, rebuild the search index, train, try failed [jobs](system.md#jobs) again and see their errors, and see the [configuration](system.md#configuration) |
 | **Private webhook targets** | `manage:private_webhooks` | send [webhooks](../connect/webhooks.md) to addresses that are not public |
 

@@ -352,4 +352,13 @@ describe('MailboxDialog', () => {
 		expect(screen.queryByText(m.mail_testing())).toBeNull();
 		expect(testButton().disabled).toBe(false);
 	});
+
+	it('leaves a fallback for another person to an admin, to who manages the intake', async () => {
+		signIn('user', { id: 'erika', username: 'erika', roles: ['manage:intake'] });
+		const theirs = mailboxOf({ fallback: 'everything', fallback_user_id: 'max' });
+		render(MailboxDialog, { open: true, mailbox: theirs, onsaved: vi.fn(), ondeleted: vi.fn() });
+		const fallback = (await screen.findByLabelText(m.mail_fallback())) as HTMLButtonElement;
+		expect(fallback.disabled).toBe(true);
+		expect(screen.getByText(m.intake_takes_for_admin_only())).toBeTruthy();
+	});
 });

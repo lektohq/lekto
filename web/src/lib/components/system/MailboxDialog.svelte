@@ -33,10 +33,16 @@
 		type MailboxForm,
 		type MailSecurity
 	} from '#lib/mailboxes.ts';
-	import { fallbackOptions, intervalOptions } from '#lib/intake-channels.ts';
+	import {
+		fallbackChoice,
+		fallbackOptions,
+		intervalOptions,
+		takesForOther
+	} from '#lib/intake-channels.ts';
 	import type { DocumentType, UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
+	import { session } from '#lib/session.svelte.ts';
 
 	// The dialog of a mailbox in two parts:
 	// "Verbindung", where Lekto signs in and the test of the connection that lists the folders,
@@ -44,6 +50,8 @@
 	// rule takes brings in, which mails it fetches and the type of a mail's text. A new mailbox starts at the connection
 	// and goes on to the fetching once a test found the folders. One save stores both parts. The
 	// password is never shown again: left empty, the stored one stays. Deleting is in the footer.
+	// A fallback for another person only an admin chooses or changes (`take_for_others`): anyone
+	// else has themselves alone to choose.
 	let {
 		open = $bindable(false),
 		mailbox,
@@ -125,7 +133,13 @@
 		{ value: 'unread', label: m.mail_start_unread() }
 	]);
 
-	const fallbacks = $derived(fallbackOptions(users, form.fallback));
+	const fallbacks = $derived(
+		fallbackOptions(users, form.fallback, session.isAdmin ? undefined : (session.user?.id ?? ''))
+	);
+	/** A fallback for another person: only an admin changes it. */
+	const fallbackFixed = $derived(
+		!session.isAdmin && takesForOther(fallbackChoice(mailbox), session.user?.id)
+	);
 
 	/** The folders to pick from: those the test found, and those chosen already. */
 	const folders = $derived(
@@ -376,7 +390,15 @@
 			</Field.Field>
 			<Field.Field>
 				<HintLabel for="mailbox-fallback" label={m.mail_fallback()} hint={m.mail_fallback_hint()} />
-				<Select id="mailbox-fallback" bind:value={form.fallback} options={fallbacks} />
+				<Select
+					id="mailbox-fallback"
+					bind:value={form.fallback}
+					options={fallbacks}
+					disabled={fallbackFixed}
+				/>
+				{#if fallbackFixed}
+					<Field.Description>{m.intake_takes_for_admin_only()}</Field.Description>
+				{/if}
 			</Field.Field>
 			<Field.Field>
 				<HintLabel for="mailbox-start" label={m.mail_start()} hint={m.mail_start_hint()} />

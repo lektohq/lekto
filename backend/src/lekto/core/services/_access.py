@@ -117,6 +117,16 @@ def admin_only(user: User, action: Action, right: TokenRight = TokenRight.ADMIN_
         raise PermissionDeniedError(because(ReasonCode.TOKEN_LACKS_RIGHT, right=right.value))
 
 
+def check_takes_for(user: User, before: UserId | None, after: UserId | None) -> None:
+    """Who is no admin lets the intake take files and mail for themselves alone: a fallback or
+    a rule set to another person (`after`), or one for another person (`before`) set to someone
+    else, is an admin's (`admin_only`, `TAKE_FOR_OTHERS`)."""
+    if before == after:
+        return
+    if any(person is not None and person != user.id for person in (before, after)):
+        admin_only(user, Action.TAKE_FOR_OTHERS)
+
+
 async def require_admin(
     uow: UnitOfWork, actor: Actor, action: Action, right: TokenRight = TokenRight.ADMIN_MANAGE
 ) -> User:

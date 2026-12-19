@@ -721,6 +721,8 @@ export const THINGS: Record<string, () => string> = {
 export const ACTIONS: Record<string, () => string> = {
 	manage_users: m.action_manage_users,
 	manage_roles: m.action_manage_roles,
+	set_intake_paths: m.action_set_intake_paths,
+	take_for_others: m.action_take_for_others,
 	work_open_identifiers: m.action_work_open_identifiers,
 	evaluate_holders: m.action_evaluate_holders,
 	see_all_inboxes: m.action_see_all_inboxes,

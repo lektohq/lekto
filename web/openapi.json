@@ -63510,6 +63510,8 @@
     "review_document",
     "search_all_documents",
     "see_all_inboxes",
+    "set_intake_paths",
+    "take_for_others",
     "turn_off_own_totp",
     "upload_as_migration",
     "upload_for_others",
