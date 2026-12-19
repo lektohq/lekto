@@ -103,6 +103,41 @@ user_roles = Table(
     ),
 )
 
+# Names proposed for master data by who may not create them (`domain.proposals`): one per kind
+# and name regardless of case. `decided_by`: who rejected or created it.
+proposals = Table(
+    "proposals",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("kind", Text, nullable=False),
+    Column("name", Text, nullable=False),
+    Column("name_key", Text, nullable=False),
+    Column("status", Text, nullable=False, index=True),
+    Column("created_at", UtcDateTime, nullable=False),
+    Column("decided_at", UtcDateTime, nullable=True),
+    Column("decided_by", Uuid, ForeignKey("users.id"), nullable=True),
+    Column("note", Text, nullable=False),
+    Column("made_id", Uuid, nullable=True),
+    Column("version", Integer, nullable=False),
+    UniqueConstraint("kind", "name_key"),
+)
+
+# The documents a name was proposed for, by whom and when; a document deleted for good goes.
+proposal_documents = Table(
+    "proposal_documents",
+    metadata,
+    Column("proposal_id", Uuid, ForeignKey("proposals.id", ondelete="CASCADE"), primary_key=True),
+    Column(
+        "document_id",
+        Uuid,
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    ),
+    Column("user_id", Uuid, ForeignKey("users.id"), nullable=False),
+    Column("at", UtcDateTime, nullable=False),
+)
+
 # The private part of a user: birth date and e-mail, with their aliases and identifiers.
 user_profiles = Table(
     "user_profiles",

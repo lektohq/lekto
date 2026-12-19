@@ -2,17 +2,19 @@
 
 The master data say what a document can carry: its contact, its document type, its fields, its tags
 and its topic. Admins, and users whose [role](spaces.md#roles) gives it, keep them under
-**Master data**, in the tabs **Contacts**, **Document types**, **Tags**, **Fields** and, for admins,
-**Identifiers**. A role may create a kind or also maintain it: change and delete. Who may only
-create a kind opens its entries to view them; their dialog says who may change them. A new entry
-from them comes without what maintaining covers, which their dialog leaves out: the topics and
-identifiers of a contact, the title pattern and retention of a document type, the retention of a
-tag, a template field. Everyone else chooses from them when they review or edit a document.
+**Master data**, in the tabs **Contacts**, **Document types**, **Tags**, **Fields**, for admins
+**Identifiers**, and for who may create a kind **Proposals**. A role may create a kind or also
+maintain it: change and delete. Who may only create a kind opens its entries to view them; their
+dialog says who may change them. A new entry from them comes without what maintaining covers,
+which their dialog leaves out: the topics and identifiers of a contact, the title pattern and
+retention of a document type, the retention of a tag, a template field. Everyone else chooses from
+them when they review or edit a document.
 
 Each entry shows how many documents carry it, as a link to the list of those documents. Lists sort
 by **Name A–Z** or **Most documents**. For who may create the kind, a search in a choice at a
 document offers **Create “…” …** when nothing of that kind is found: the full dialog opens with the
-name filled in. An entry can be deleted in its dialog (**Delete “…”**), only while nothing uses it.
+name filled in. Who may only edit the document gets **Propose “…” …** instead
+([Proposals](#proposals)). An entry can be deleted in its dialog (**Delete “…”**), only while nothing uses it.
 
 ## Contacts
 
@@ -205,6 +207,51 @@ work for lies in the contact group "Insurance" and carries the topic "Work".
 - A topic stays enabled at a contact while documents of the contact carry it.
 - An identifier can point to a topic of its contact
   ([Identifiers](#identifiers)).
+
+## Proposals
+
+Who edits a document but may not create a contact, a document type or a document tag proposes
+its name instead. Where the review names a contact or type that does not exist yet, it offers
+**Propose “…” …**, and so does a search in a choice at the document when nothing is found. The
+dialog has the name filled in, to be changed. The same name proposed for other documents, by
+you or by others, joins the one proposal, regardless of case; a name that exists already is
+refused.
+
+The document then shows the name as **proposed**, with who proposed it and when. **Confirm**
+need not wait: once the name is created, Lekto sets it in the document where the field is still
+empty, confirmed documents too; a tag it adds. For a document type the field advises to wait:
+only in a document not confirmed yet does Lekto read the fields of the created type, a
+confirmed one gets the type alone.
+
+Who may create the kind finds the open proposals under **Master data › Proposals**, by kind,
+with who proposed them, the first of their documents they may read and how many more. A tile on
+the **Overview** counts them, and a notification tells of a new one
+([Notifications](notifications.md#when)).
+
+- **Create …** opens the dialog of the kind with the name. Once it is created, Lekto sets it in
+  the documents of the proposal as a change by who proposed it: where the field is empty, not in
+  a document in the trash or one they may no longer edit, and the document whose review it was
+  created from is left to its reviewer. Creating the name any other way, in a review, in a
+  choice at a document or by a [preset import](#import), does the same. A document nobody
+  confirmed yet stays unconfirmed, its review open. Where such a document waits for a review
+  and gets a created document type, Lekto reads the fields of the type in it, and the review
+  shows them as suggestions ([Fields](deciding.md#fields)).
+- **Reject** takes a note of up to 500 characters, or none. Who proposed it sees **rejected** at
+  their documents, with who rejected it, when, and the note. Proposing the name again opens it
+  anew, with its documents.
+
+A name created from a proposal and gone since, renamed or deleted, can be proposed again: the
+proposal then begins anew with that document alone.
+
+Only creating the name settles a proposal. A name that comes to exist another way, as a
+contact's alias or by renaming one to it, leaves it open: the proposal then says
+**Exists as “…”**, offers no **Create …** and leaves it to **Reject**, whose note starts by
+naming what it is (`exists` in the API). An open proposal whose documents were all deleted for
+good goes with them.
+
+Clients propose with `POST /api/v1/proposals` and decide with `GET /api/v1/proposals`,
+`POST /api/v1/proposals/{id}/reject` and `from_proposal_id` when creating; over MCP,
+`documents_propose` and `proposals_list` ([MCP](../connect/mcp.md)).
 
 ## Logos
 

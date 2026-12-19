@@ -38,12 +38,14 @@ export const WEBHOOK_EVENT_TYPES = [
 export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
 
 /** The events without a document: a new model of the classifier (every user), the end of a
- * fetch of a mailbox (admins: `mailbox_id`) and of a run of an intake folder (admins:
- * `folder_id`). */
+ * fetch of a mailbox and of a run of an intake folder (who manages the intake: `mailbox_id`,
+ * `folder_id`), a changed proposal (who may create its kind, and its proposers:
+ * `proposal_id`, `proposal_kind`). */
 export const SYSTEM_EVENT_TYPES = [
 	'classifier.trained',
 	'mailbox.fetched',
-	'intake_folder.scanned'
+	'intake_folder.scanned',
+	'proposal.changed'
 ] as const;
 export type SystemEventType = (typeof SYSTEM_EVENT_TYPES)[number];
 

@@ -25,7 +25,8 @@
 	// (`TagPickerDialog`). A chosen tag missing from `tags` (deleted meanwhile)
 	// stays as a chip until removed. A search that finds no tag named so offers who may create one to
 	// create one in the tag dialog (`tag-create.ts`), chosen when made; `oncreated` tells the
-	// editor. `offered`
+	// editor. Who may not, and is given `onpropose` (a document's tags), is offered "„…“
+	// vorschlagen …" instead, which chooses nothing. `offered`
 	// narrows what may be chosen (a document: no tag above one set). `single`: one tag at most (a
 	// document's topic): radios, a click chooses and closes, the chosen chip's
 	// name opens the choice again, and no "+" chip while one is chosen.
@@ -43,6 +44,7 @@
 		oncreated = () => {},
 		single = false,
 		creating = true,
+		onpropose,
 		placeholder
 	}: {
 		id: string;
@@ -63,6 +65,8 @@
 		single?: boolean;
 		/** Whether a tag may be created from the search, by who may create its kind. */
 		creating?: boolean;
+		/** Proposes a tag named so to who may create it, for who may not (a document's tags). */
+		onpropose?: (name: string) => void;
 		/** What the field says while nothing is chosen and nothing can be. */
 		placeholder?: string;
 	} = $props();
@@ -83,6 +87,9 @@
 	// A tag is created by who may create its kind (`tagKind`).
 	const mayCreate = $derived(creating && session.may(managed(tagKind(scope), 'create')));
 	const canCreate = $derived(mayCreate && creatable(known, scope, query));
+	const canPropose = $derived(
+		!mayCreate && onpropose !== undefined && creatable(known, scope, query)
+	);
 	const byId = $derived(new Map(known.map((tag) => [tag.id, tag])));
 	// The closed ones after the open (web/DESIGN.md, "Closed tags").
 	const chips = $derived(
@@ -98,7 +105,13 @@
 	const addLabel = $derived(
 		isTopic ? m.picker_add_topic_label() : isGroup ? m.picker_add_group_label() : m.field_tag_add()
 	);
-	const searchLabel = $derived(mayCreate ? m.picker_search_create() : m.assignment_search());
+	const searchLabel = $derived(
+		mayCreate
+			? m.picker_search_create()
+			: onpropose
+				? m.picker_search_propose()
+				: m.assignment_search()
+	);
 	const adds = $derived(!disabled && !(single && chips.length > 0));
 
 	function close() {
@@ -117,11 +130,21 @@
 		oncreated(tag);
 		onchange(single ? [tag.id] : [...selected, tag.id]);
 	}
+
+	// The choice gives way to the dialog that proposes it.
+	function propose() {
+		const name = query.trim();
+		query = '';
+		open = false;
+		onpropose?.(name);
+	}
 </script>
 
 {#snippet offers()}
 	{#if canCreate}
 		<CreateOffer name={query.trim()} onclick={create} />
+	{:else if canPropose}
+		<CreateOffer name={query.trim()} onclick={propose} proposes />
 	{/if}
 {/snippet}
 

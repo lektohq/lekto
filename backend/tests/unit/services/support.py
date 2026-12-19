@@ -62,6 +62,7 @@ from lekto.core.services.master_data import NORMALISE_BATCH, MasterDataService
 from lekto.core.services.oidc import OidcService
 from lekto.core.services.open_identifiers import OpenIdentifierService
 from lekto.core.services.pipeline import NodeExecutor, PipelineService
+from lekto.core.services.proposals import ProposalService
 from lekto.core.services.retention import RetentionService
 from lekto.core.services.roles import RoleService
 from lekto.core.services.rules.nodes import ApplyRulesNode
@@ -220,6 +221,10 @@ class World:
             pipeline_version="test",
             zone=UTC_ZONE,
         )
+
+    @property
+    def proposals(self) -> ProposalService:
+        return ProposalService(self.uow, self.clock, self.documents)
 
     @property
     def template_fields(self) -> TemplateFieldsService:

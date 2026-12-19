@@ -64,6 +64,7 @@ listed: they are the bases of the repository ports below.
 | [`ReleaseFeed`](../../core/ports/releases.py) | [`GitHubReleaseFeed`](github/releases.py), [`FakeReleaseFeed`](memory/releases.py) |
 | [`UserRepository`](../../core/ports/repository.py) | [`MemoryUserRepository`](memory/unit_of_work.py), [`SqlUserRepository`](sql/users.py) |
 | [`RoleRepository`](../../core/ports/repository.py) | [`MemoryRoleRepository`](memory/unit_of_work.py), [`SqlRoleRepository`](sql/users.py) |
+| [`ProposalRepository`](../../core/ports/repository.py) | [`MemoryProposalRepository`](memory/unit_of_work.py), [`SqlProposalRepository`](sql/proposals.py) |
 | [`ProfileRepository`](../../core/ports/repository.py) | [`MemoryProfileRepository`](memory/unit_of_work.py), [`SqlProfileRepository`](sql/users.py) |
 | [`SpaceRepository`](../../core/ports/repository.py) | [`MemorySpaceRepository`](memory/unit_of_work.py), [`SqlSpaceRepository`](sql/spaces.py) |
 | [`ContactRepository`](../../core/ports/repository.py) | [`MemoryContactRepository`](memory/unit_of_work.py), [`SqlContactRepository`](sql/master_data.py) |

@@ -19,7 +19,8 @@ import { choose, selectedValue } from '#lib/testing/select.ts';
 import { toast } from 'svelte-sonner';
 import { beforeNavigate, goto } from '$app/navigation';
 import DocumentForm from './DocumentForm.svelte';
-import { fieldOf, lookupOf, tagOf } from '#lib/testing/master-data.ts';
+import { fieldOf, lookupOf, proposalOf, tagOf } from '#lib/testing/master-data.ts';
+import type { Proposal } from '#lib/proposals.ts';
 import { logEntry } from '#lib/testing/pipeline.ts';
 
 type Document = components['schemas']['DocumentDetails'];
@@ -156,8 +157,13 @@ let fetchMock: ReturnType<typeof fakeApi>;
 /** No change, as a dry run says it: the dialog shows no rows. */
 const NOTHING = { changed: [], rules: null, visibility: null, document: null };
 
+/** The names proposed for doc-1, as `GET /proposals?document_id=doc-1` answers. */
+let proposalsOfDocument: Proposal[] = [];
+
 /** The API of the form for doc-1: confirming answers 202 with the document as it is then, a dry
- * run that nothing would change, saving with the document; `more` before these. */
+ * run that nothing would change, saving with the document; `more` before these. The proposals
+ * the form loads (`proposalsOfDocument`) are served beside `fetchMock`, which holds the form's
+ * own requests, unless `more` routes them. */
 function serve(more: Routes = {}) {
 	fetchMock = fakeApi({
 		'POST /api/v1/documents/doc-1/confirm': () => json(documentOf('completed', 'green'), 202),
@@ -165,7 +171,14 @@ function serve(more: Routes = {}) {
 		'PATCH /api/v1/documents/doc-1': () => documentOf('completed', 'green'),
 		...more
 	});
-	vi.stubGlobal('fetch', fetchMock);
+	const proposals = fakeApi({ 'GET /api/v1/proposals': () => proposalsOfDocument });
+	const loads = (request: Request) =>
+		request.method === 'GET' &&
+		new URL(request.url).pathname === '/api/v1/proposals' &&
+		!('GET /api/v1/proposals' in more);
+	vi.stubGlobal('fetch', (request: Request) =>
+		loads(request) ? proposals(request) : fetchMock(request)
+	);
 }
 
 // A test starts once the popovers of the test before are gone, and types into a picker's search
@@ -198,6 +211,7 @@ function props(overrides: Record<string, unknown> = {}) {
 beforeEach(async () => {
 	await waitFor(() => expect(popovers()).toHaveLength(0));
 	signIn('user', { id: OWNER });
+	proposalsOfDocument = [];
 	serve();
 });
 
@@ -427,7 +441,10 @@ describe('DocumentForm', () => {
 		expect(within(card).getByText(m.candidate_named())).toBeTruthy();
 		// The model's quote is read out, not only shown on hover.
 		expect(within(card).getByText(`: ${m.rule_quoted({ text: 'Stadtwerk' })}`)).toBeTruthy();
-		expect(within(card).getByText(m.candidate_new())).toBeTruthy();
+		// A name that does not exist is proposed by who may not create it.
+		expect(
+			within(card).getByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
+		).toBeTruthy();
 		expect(within(card).getByText(m.candidate_neighbours({ votes: 2, found: 3 }))).toBeTruthy();
 		// A similar document shows in the Beam: a button, no link out of the document checked.
 		expect(
@@ -488,9 +505,9 @@ describe('DocumentForm', () => {
 				[m.field_document_type(), 'document-types', 'Fahrkarte', TICKET]
 			] as const) {
 				const card = screen.getByRole('group', { name: label });
-				// The offer says it is new; no line of its own tells so.
-				expect(within(card).queryByText(`${m.review_new_name()}:`)).toBeNull();
+				// The offer says it is new; no line of its own tells so, nothing offers to propose it.
 				expect(within(card).queryByText(m.candidate_new())).toBeNull();
+				expect(within(card).queryByRole('button', { name: m.propose_named({ name }) })).toBeNull();
 				await userEvent.click(within(card).getByRole('button', { name: m.create_named({ name }) }));
 				expect(masterDataDialogs.nested).toMatchObject([{ kind, name, fromDocument: 'doc-1' }]);
 				masterDataDialogs.finish({ id, name } as Item);
@@ -517,7 +534,9 @@ describe('DocumentForm', () => {
 			render(DocumentForm, props({ review: unknown, lookup: since }));
 			const card = screen.getByRole('group', { name: m.field_contact() });
 			expect(within(card).queryByText(m.candidate_new())).toBeNull();
-			expect(within(card).queryByText(`${m.review_new_name()}:`)).toBeNull();
+			expect(
+				within(card).queryByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
+			).toBeNull();
 			expect(within(card).getByText(m.review_made_contact({ name: 'Muster Netz' }))).toBeTruthy();
 			await userEvent.click(
 				within(card).getByRole('button', { name: m.candidate_pick({ name: 'Muster Netz' }) })
@@ -531,9 +550,11 @@ describe('DocumentForm', () => {
 			expect(within(card).getByText(m.candidate_held()).closest('li')?.textContent).toContain(
 				'Muster Netz'
 			);
-			// The type nobody made is still new.
+			// The type nobody made is still to be proposed.
 			const type = screen.getByRole('group', { name: m.field_document_type() });
-			expect(within(type).getByText(m.candidate_new())).toBeTruthy();
+			expect(
+				within(type).getByRole('button', { name: m.propose_named({ name: 'Fahrkarte' }) })
+			).toBeTruthy();
 		});
 
 		it('chooses nothing when the dialog closes without making it', async () => {
@@ -549,13 +570,109 @@ describe('DocumentForm', () => {
 			expect(selectedValue(select)).toBe(before);
 		});
 
-		it('is only told to others, who may not make master data', () => {
+		it('is proposed by others, who may not make master data, and then waits', async () => {
+			const made = proposalOf({
+				name: 'Muster Netz',
+				documents: [
+					{
+						document_id: 'doc-1',
+						title: 'Rechnung',
+						proposed_by: OWNER,
+						proposed_at: '2026-12-18T09:00:00Z'
+					}
+				],
+				proposed_by: [OWNER]
+			});
+			serve({ 'POST /api/v1/proposals': () => json(made, 201) });
 			render(DocumentForm, props({ review: unknown }));
 			const card = screen.getByRole('group', { name: m.field_contact() });
-			expect(within(card).getByText(m.candidate_new())).toBeTruthy();
-			expect(within(card).getByText(`${m.review_new_name()}:`)).toBeTruthy();
+			expect(within(card).queryByText(m.candidate_new())).toBeNull();
 			expect(
 				within(card).queryByRole('button', { name: m.create_named({ name: 'Muster Netz' }) })
+			).toBeNull();
+			await userEvent.click(
+				within(card).getByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
+			);
+			// Its dialog with the name filled in, to be changed.
+			const dialog = await screen.findByRole('dialog', { name: m.propose_title_contact() });
+			expect(within(dialog).getByRole<HTMLInputElement>('textbox').value).toBe('Muster Netz');
+			await userEvent.click(within(dialog).getByRole('button', { name: m.propose_submit() }));
+			const sent = fetchMock.mock.calls.find(
+				([request]) => new URL(request.url).pathname === '/api/v1/proposals'
+			);
+			expect(await sent?.[0].json()).toEqual({
+				kind: 'contact',
+				name: 'Muster Netz',
+				document_id: 'doc-1'
+			});
+			// The candidate now says where it stands, and that confirming need not wait.
+			expect(await within(card).findByText(m.proposal_state_open())).toBeTruthy();
+			expect(
+				within(card).getByText(
+					m.proposal_waits_mine({
+						date: formatDate('2026-12-18T09:00:00Z', { dateStyle: 'medium' })
+					})
+				)
+			).toBeTruthy();
+			expect(within(card).getByText(m.proposal_confirm_now_contact())).toBeTruthy();
+			expect(
+				within(card).queryByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
+			).toBeNull();
+		});
+
+		it('advises to wait with confirming while a proposed type waits', async () => {
+			// Its fields are read once it is created, in a document not confirmed yet.
+			proposalsOfDocument = [
+				proposalOf({ id: 'p-type', kind: 'document_type', name: 'Fahrkarte', status: 'open' })
+			];
+			const type = { ...unknown, open: [{ ...unknown.open[0], reason: 'document_type' }] };
+			const untyped = { ...documentOf('review'), document_type_id: null };
+			render(DocumentForm, props({ review: type, document: untyped }));
+			const card = screen.getByRole('group', { name: m.field_document_type() });
+			expect(await within(card).findByText(m.proposal_wait_document_type())).toBeTruthy();
+			expect(within(card).queryByText(m.proposal_confirm_now_contact())).toBeNull();
+		});
+
+		it('shows a done proposal no more at the name it was made from', async () => {
+			// Created under another name: the candidate may be proposed again, it waits no more.
+			const done = proposalOf({
+				id: 'p-done',
+				name: 'Muster Netz',
+				status: 'done',
+				decided_by: 'u-admin',
+				decided_at: '2026-12-19T10:00:00Z',
+				made_id: 'c-other'
+			});
+			const other = proposalOf({ id: 'p-other', name: 'Andere Firma', status: 'rejected' });
+			proposalsOfDocument = [done, other];
+			render(DocumentForm, props({ review: unknown }));
+			const card = screen.getByRole('group', { name: m.field_contact() });
+			// Loaded once the rejected one of another name shows.
+			expect(await within(card).findByText(m.proposal_state_rejected())).toBeTruthy();
+			expect(within(card).queryByText(m.proposal_state_open())).toBeNull();
+			expect(
+				within(card).getByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
+			).toBeTruthy();
+		});
+
+		it('shows a rejected proposal with its note, and one made from it as made', async () => {
+			// Its name kept on one line, as the API keeps it, is the candidate's all the same.
+			const rejected = proposalOf({
+				id: 'p-rejected',
+				name: 'Muster\tNetz',
+				status: 'rejected',
+				decided_by: 'u-admin',
+				decided_at: '2026-12-19T10:00:00Z',
+				note: 'Gibt es schon als „Netz Muster GmbH“.'
+			});
+			proposalsOfDocument = [rejected];
+			render(DocumentForm, props({ review: unknown }));
+			const card = screen.getByRole('group', { name: m.field_contact() });
+			expect(await within(card).findByText(m.proposal_state_rejected())).toBeTruthy();
+			expect(within(card).getByText('Gibt es schon als „Netz Muster GmbH“.')).toBeTruthy();
+			// Rejected, it is not offered again here.
+			expect(
+				within(card).queryByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
 			).toBeNull();
 		});
 	});

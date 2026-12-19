@@ -8,6 +8,7 @@ from pydantic import SecretStr
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
 from lekto.adapters.inbound.rest.context import Context
+from lekto.adapters.inbound.rest.params import needs
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.mailboxes import (
     ConnectionTestBody,
@@ -29,7 +30,7 @@ router = APIRouter(
     route_class=SYSTEM_AREA, prefix="/mailboxes", tags=["mailboxes"], dependencies=PROTECTED
 )
 
-WHO = "Only admins (403)."
+WHO = needs(TokenRight.MANAGE_INTAKE)
 CHECKS = (
     "The person of the fallback must be an active user, the type of the mail text a document "
     "type; a day with `since_date`, a person with `everything` (422). 409: a mailbox has that "

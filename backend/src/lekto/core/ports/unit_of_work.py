@@ -39,6 +39,7 @@ from lekto.core.ports.repository import (
     ProcessingFacts,
     ProcessingLog,
     ProfileRepository,
+    ProposalRepository,
     RoleRepository,
     RuleApplicationRepository,
     RuleRepository,
@@ -70,6 +71,7 @@ class UnitOfWork(Protocol):
 
     users: UserRepository
     roles: RoleRepository
+    proposals: ProposalRepository
     profiles: ProfileRepository
     spaces: SpaceRepository
     contacts: ContactRepository

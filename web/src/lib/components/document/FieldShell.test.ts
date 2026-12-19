@@ -151,25 +151,28 @@ describe('a name the signals proposed as new', () => {
 		onpick: () => {},
 		children: contactInput
 	};
-	const line = () => screen.queryByText(`${m.review_new_name()}:`);
+	const offers = () => screen.queryAllByRole('button', { name: m.create_named({ name: NAME }) });
 
-	it('stands in its line for an admin where no candidate offers it', () => {
+	it('is offered among the candidates to an admin also where none lists it', () => {
 		render(FieldShell, { ...props, oncreate: () => {}, evidence: evidence() });
-		expect(line()).toBeTruthy();
-		expect(document.body.textContent).toContain(NAME);
+		expect(offers()).toHaveLength(1);
 	});
 
-	it('is left to the offer among the candidates where one makes it', () => {
+	it('is offered once where a candidate makes it', () => {
 		const offer = { value: null, label: NAME, contradicted: false, sources: [] };
 		render(FieldShell, { ...props, oncreate: () => {}, evidence: evidence([offer]) });
-		expect(line()).toBeNull();
-		expect(screen.getByRole('button', { name: new RegExp(NAME) }).textContent ?? '').toContain(
-			NAME
-		);
+		expect(offers()).toHaveLength(1);
 	});
 
-	it('stands in its line for who may not make it', () => {
+	it('is proposed by who may not make it, and only new to who may not propose it', () => {
+		const onpropose = vi.fn();
+		const { unmount } = render(FieldShell, { ...props, onpropose, evidence: evidence() });
+		expect(offers()).toHaveLength(0);
+		screen.getByRole('button', { name: m.propose_named({ name: NAME }) }).click();
+		expect(onpropose).toHaveBeenCalledWith('contact', NAME);
+		unmount();
 		render(FieldShell, { ...props, evidence: evidence() });
-		expect(line()).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.propose_named({ name: NAME }) })).toBeNull();
+		expect(screen.getByText(m.candidate_new())).toBeTruthy();
 	});
 });

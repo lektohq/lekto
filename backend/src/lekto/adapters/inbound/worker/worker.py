@@ -61,6 +61,7 @@ from lekto.core.services.mail_intake import MailIntakeService
 from lekto.core.services.maintenance import MaintenanceService
 from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.pipeline import PipelineService
+from lekto.core.services.proposals import ProposalService
 from lekto.core.services.push import PushService
 from lekto.core.services.retention import RetentionService
 from lekto.core.services.rules.dates import DateRules
@@ -130,6 +131,7 @@ class Worker:
         classifier: ClassifierService | None = None,
         logos: LogoService | None = None,
         master_data: MasterDataService | None = None,
+        proposals: ProposalService | None = None,
         mail: MailIntakeService | None = None,
         folders: FolderIntakeService | None = None,
         push: PushService | None = None,
@@ -141,6 +143,7 @@ class Worker:
         self._template_fields = template_fields
         self._retention = retention
         self._master_data = master_data
+        self._proposals = proposals
         self._mail = mail
         self._folders = folders
         self._push = push
@@ -334,6 +337,7 @@ class Worker:
             self._bulk,
             self._indexing,
             self._master_data,
+            self._proposals,
             self._logos,
             self._classifier,
             self._updates,

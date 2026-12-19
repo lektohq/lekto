@@ -30,6 +30,7 @@
 		watchPermission,
 		type UnblockStep
 	} from '#lib/push-device.ts';
+	import { PROPOSAL_RIGHTS } from '#lib/proposals.ts';
 	import { session, type Right } from '#lib/session.svelte.ts';
 
 	// Settings › Benachrichtigungen (web/DESIGN.md, "App"): this device (switch on, test, switch
@@ -52,16 +53,28 @@
 
 	const here = $derived(devices?.find((device) => device.endpoint === endpoint) ?? null);
 	// A failed mailbox or folder reaches who manages the intake, a failed job who manages the
-	// system (`right`); the others everyone.
-	const KINDS: { kind: Kind; label: () => string; right?: Right }[] = [
+	// system, a proposal who may create one of the kinds proposed (`rights`, one of them); the
+	// others everyone.
+	const KINDS: { kind: Kind; label: () => string; rights?: Right[] }[] = [
 		{ kind: 'waiting', label: m.notifications_kind_waiting },
 		{ kind: 'rule', label: m.notifications_kind_rule },
 		{ kind: 'webhook_disabled', label: m.notifications_kind_webhook_disabled },
-		{ kind: 'mailbox_failed', label: m.notifications_kind_mailbox_failed, right: 'manage:intake' },
-		{ kind: 'folder_failed', label: m.notifications_kind_folder_failed, right: 'manage:intake' },
-		{ kind: 'job_failed', label: m.notifications_kind_job_failed, right: 'manage:system' }
+		{
+			kind: 'mailbox_failed',
+			label: m.notifications_kind_mailbox_failed,
+			rights: ['manage:intake']
+		},
+		{ kind: 'folder_failed', label: m.notifications_kind_folder_failed, rights: ['manage:intake'] },
+		{ kind: 'job_failed', label: m.notifications_kind_job_failed, rights: ['manage:system'] },
+		{
+			kind: 'proposals',
+			label: m.notifications_kind_proposals,
+			rights: Object.values(PROPOSAL_RIGHTS)
+		}
 	];
-	const shown = $derived(KINDS.filter((item) => !item.right || session.may(item.right)));
+	const shown = $derived(
+		KINDS.filter((item) => !item.rights || item.rights.some((right) => session.may(right)))
+	);
 	// Where to allow them again, for this browser (a Dock app has settings of its own).
 	const UNBLOCK: Record<UnblockStep, () => string> = {
 		'ios-app': m.notifications_unblock_ios_app,

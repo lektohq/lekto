@@ -233,6 +233,7 @@ the building blocks.
 | `overview/InboxTile`       | The inbox on the overview                                     | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/SystemTile`      | The jobs on the overview                                      | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/IdentifiersTile` | The suggestions among the open identifiers (admins)           | [Overview tiles](DESIGN.md#overview-tiles) |
+| `overview/ProposalsTile`   | The open proposals, by kind (who may create a kind)           | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/ExpectedSection` | The documents expected next                                   | [Overview tiles](DESIGN.md#overview-tiles) |
 
 ### Document view
@@ -253,6 +254,8 @@ the building blocks.
 | `document/FieldShell`         | One field with what backs it, or what waits for a decision           | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
 | `document/ComputedField`      | A template field in the form: locked, a click shows from what        | [Computed fields](DESIGN.md#computed-fields)                                       |
 | `document/CandidateList`      | The values the signals proposed for an open field                    | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
+| `document/ProposalState`      | Where a name proposed for the document stands: open or rejected      | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
+| `document/ProposeDialog`      | "Kontakt vorschlagen": a new name for who may create it              | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
 | `document/CandidateSources`   | What each signal said about a value, as chips                        | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
 | `document/SourceChip`         | Where a quote stands; a click shows the passage                      | [Chips](DESIGN.md#chips)                                                           |
 | `document/SourcesInfo`        | Where a checked value comes from, behind an info icon                | [Help and tooltips](DESIGN.md#help-and-tooltips)                                   |
@@ -320,6 +323,8 @@ the building blocks.
 | `VerdictBar`           | What people made of a field's read values, as one bar                   | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `TagsPanel`            | Every kind of tag in one place                                          | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `IdentifiersPanel`     | The tab "Kennungen": identifiers no person has                          | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `ProposalsPanel`       | The tab "Vorschläge": names proposed by who may not create them         | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `RejectProposalDialog` | Rejecting a proposal, with a note for who proposed it                   | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `IdentifiersEditor`    | Identifiers, one line each under their kind (a contact's, a user's own) | [Lists](DESIGN.md#lists)                                     |
 | `OpenIdentifierDialog` | An open identifier opened from the list                                 | [Lists](DESIGN.md#lists)                                     |
 | `AssignmentList`       | What belongs to an item, out of many: rows and a search to add          | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |

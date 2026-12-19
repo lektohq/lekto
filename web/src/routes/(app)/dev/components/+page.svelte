@@ -82,6 +82,8 @@
 	import FilterDialog from '#lib/components/FilterDialog.svelte';
 	import FilterValues from '#lib/components/FilterValues.svelte';
 	import CandidateList from '#lib/components/document/CandidateList.svelte';
+	import ProposalState from '#lib/components/document/ProposalState.svelte';
+	import type { Proposal } from '#lib/proposals.ts';
 	import type { Candidate } from '#lib/candidates.ts';
 	import FilterSearch from '#lib/components/FilterSearch.svelte';
 	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
@@ -451,6 +453,40 @@
 			sources: [source('signal_llm', false)]
 		}
 	];
+
+	// A name proposed for a document by who may not create it: waiting, and rejected with a note.
+	const PROPOSED: Proposal = {
+		id: 'p1',
+		kind: 'contact',
+		name: 'Muster Verkehrsbetriebe',
+		status: 'open',
+		documents: [
+			{
+				document_id: 'd1',
+				title: 'Rechnung Nr. 2026-0315',
+				proposed_by: 'sample-sam',
+				proposed_at: '2026-12-18T09:00:00Z'
+			}
+		],
+		documents_hidden: 0,
+		proposed_by: ['sample-sam'],
+		created_at: '2026-12-18T09:00:00Z',
+		proposed_at: '2026-12-18T09:00:00Z',
+		decided_at: null,
+		decided_by: null,
+		note: '',
+		made_id: null,
+		exists: null
+	};
+	const REJECTED: Proposal = {
+		...PROPOSED,
+		id: 'p2',
+		name: 'Beispiel Stadtwerke',
+		status: 'rejected',
+		decided_at: '2026-12-19T10:00:00Z',
+		decided_by: 'sample-kim',
+		note: 'Gibt es schon als Stadtwerke Beispiel GmbH.'
+	};
 
 	// The values of a filter's dialog: most first, the one without documents folded.
 	const FILTER_VALUES = [
@@ -1183,6 +1219,19 @@
 			</Card.Root>
 			<Card.Root size="sm" tone="open">
 				<CandidateList candidates={CANDIDATES} onpick={(value) => toast.info(String(value))} />
+			</Card.Root>
+			<!-- Who edits the document but may not create the name proposes it; then it waits, or
+			     was rejected with a note. -->
+			<Card.Root size="sm" tone="open">
+				<CandidateList
+					candidates={CANDIDATES}
+					onpick={(value) => toast.info(String(value))}
+					onpropose={(name) => toast.info(name)}
+				/>
+			</Card.Root>
+			<Card.Root size="sm" tone="open" class="flex flex-col gap-3">
+				<ProposalState proposal={PROPOSED} document="d1" users={SAMPLE_USERS} />
+				<ProposalState proposal={REJECTED} document="d1" users={SAMPLE_USERS} />
 			</Card.Root>
 		</div>
 		<Card.Root as="ul" size="flush" class="max-w-3xl divide-y overflow-hidden">

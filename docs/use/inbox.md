@@ -33,6 +33,11 @@ continues the processing from there up to filing, with the rules. A field Lekto 
 stays open until you do: **These fields still need a decision: …** names them. With **Then open
 the next document**, the next document of the inbox opens after confirming.
 
+A contact or document type Lekto does not know yet stands among the suggestions as new. Who may
+create it gets **Create “…” …**, which opens its dialog with the name filled in and takes what it
+creates into the field; who may not gets **Propose “…” …**
+([Proposals](master-data.md#proposals)).
+
 A red document whose step failed can also be run again: **Repeat failed step** or **Process
 again** ([How a document is processed](processing.md#when-a-step-fails)). A page read poorly
 suggests **Read with VLM**.

@@ -6,6 +6,7 @@ from fastapi import APIRouter
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, area
 from lekto.adapters.inbound.rest.context import Context
+from lekto.adapters.inbound.rest.params import needs
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.folder_rules import (
     DryRunFileOut,
@@ -23,7 +24,7 @@ router = APIRouter(
     route_class=SYSTEM_AREA, prefix="/folder-rules", tags=["folder rules"], dependencies=PROTECTED
 )
 
-WHO = "Only admins (403)."
+WHO = needs(TokenRight.MANAGE_INTAKE)
 HOW = (
     "Of a folder's active rules the first that matches a file decides, by priority (higher "
     "first, as with document rules), the same priority by name; a file no rule takes goes by "

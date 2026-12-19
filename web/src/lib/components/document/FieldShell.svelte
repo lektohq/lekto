@@ -17,7 +17,19 @@
 	import { fieldText } from '#lib/card-fields.ts';
 	import { nameKey } from '#lib/name-key.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ProposalState from '#lib/components/document/ProposalState.svelte';
+	import { userName } from '#lib/masterdata.svelte.ts';
+	import {
+		kindOfField,
+		proposalMade,
+		proposalKey,
+		proposalNamed,
+		proposerAt,
+		type Proposal,
+		type ProposalKind
+	} from '#lib/proposals.ts';
 	import { NEW_NAME_REASONS, reasonsText } from '#lib/reasons.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import { readAnew } from '#lib/review.ts';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { cn } from '#lib/utils.ts';
@@ -28,7 +40,8 @@
 	// one); one Lekto only suggests without making anyone wait (`advice`, the topic) is a calm
 	// card with the reason and the candidates; any other is a label and the input, with the
 	// page of its quote and where its value comes from. Hovering or focusing it marks the quote
-	// in the viewer.
+	// in the viewer. The names proposed for it at this document (`proposals`, of its kind) stand
+	// where they stand: among the candidates, else under the input.
 	let {
 		key,
 		label,
@@ -48,6 +61,9 @@
 		onjump,
 		onpick,
 		oncreate,
+		onpropose,
+		proposals = [],
+		document = '',
 		known = [],
 		current,
 		field,
@@ -82,6 +98,13 @@
 		/** Makes what a signal proposed by a name Lekto does not know yet (admins: a contact, a
 		 * type); a candidate without a value then offers it. */
 		oncreate?: (key: string, name: string) => void;
+		/** Proposes a name Lekto does not know yet to who may create its kind (who may not: a
+		 * contact, a type); a candidate without a value then offers it. */
+		onpropose?: (key: string, name: string) => void;
+		/** The names proposed for this field (of its kind) at this document. */
+		proposals?: readonly Proposal[];
+		/** The document, whose proposals these are. */
+		document?: string;
 		/** What the field offers by name (the contacts, the types): a name the signals proposed
 		 * as new that is one of them by now is that one. */
 		known?: readonly Known[];
@@ -99,7 +122,19 @@
 	// A name the signals proposed as new that is a contact or type by now (made from its offer,
 	// or elsewhere since the check): the check still calls it new, the card no more.
 	const madeSince = $derived(check?.new_name ? namedAs(known, check.new_name) : undefined);
-	const candidates = $derived(resolveNew(check?.candidates ?? [], known));
+	// A new name stands among the candidates, to make, to propose or as "neu"; a check from before
+	// such candidates carries none, and gets it there (web/DESIGN.md, "What the signals propose").
+	const candidates = $derived.by(() => {
+		const listed = resolveNew(check?.candidates ?? [], known);
+		const name = check?.new_name;
+		if (!name || listed.some((item) => nameKey(item.label) === nameKey(name))) return listed;
+		if (madeSince && listed.some((item) => item.value === madeSince.value)) return listed;
+		const label = madeSince?.label ?? name;
+		return [
+			...listed,
+			{ value: madeSince?.value ?? null, label, sources: [], contradicted: false }
+		];
+	});
 	const reason = $derived.by(() => {
 		if (!check) return null;
 		const options = { field: (name: string) => fieldLabel(name, lookup) };
@@ -133,13 +168,41 @@
 	const sources = $derived(check && applies ? chosen(check) : []);
 	const pick = $derived(onpick ? (value: unknown) => onpick(key, value) : undefined);
 	const create = $derived(oncreate ? (name: string) => oncreate(key, name) : undefined);
-	// Whether the new name stands among the candidates as the offer to make it (admins): a check
-	// from before such candidates carries none, and its line then names it.
-	const offered = $derived.by(() => {
-		const name = check?.new_name;
-		if (!create || !name) return false;
-		return candidates.some((item) => item.value === null && nameKey(item.label) === nameKey(name));
-	});
+	const offer = $derived(onpropose ? (name: string) => onpropose(key, name) : undefined);
+
+	const proposalKind = $derived(kindOfField(key));
+	const proposalOf = (candidate: Candidate) =>
+		proposalKind ? proposalNamed(proposals, proposalKind, candidate.label) : undefined;
+	// Made from a proposal of this document: by whom, from whose.
+	function madeBy(candidate: Candidate): string | null {
+		const made = proposalKind ? proposalMade(proposals, proposalKind, candidate.value) : undefined;
+		if (!made) return null;
+		const name = userName(lookup.users, made.decided_by);
+		return proposerAt(made, document, lookup.users, session.user?.id).mine
+			? m.proposal_made_mine({ name })
+			: m.proposal_made({ name });
+	}
+	// The open and rejected ones no candidate of the card stands for (proposed from the search).
+	const listed = $derived(
+		new Set(
+			card
+				? candidates.filter((item) => item.value === null).map((item) => proposalKey(item.label))
+				: []
+		)
+	);
+	const others = $derived(
+		proposals.filter((item) => item.status !== 'done' && !listed.has(proposalKey(item.name)))
+	);
+	// While one waits and the field is empty: the document can be confirmed already; for a type
+	// better once it exists, whose fields Lekto then reads in a document still waiting.
+	const waiting = $derived(
+		card && (current ?? null) === null && proposals.some((item) => item.status === 'open')
+	);
+	const CONFIRM_NOW: Record<ProposalKind, () => string> = {
+		contact: m.proposal_confirm_now_contact,
+		document_type: m.proposal_wait_document_type,
+		tag: m.proposal_confirm_now_tag
+	};
 
 	// The mark stays while the field holds the focus: the pointer leaving changes nothing then,
 	// and the focus leaving only counts once it is neither in the field nor in a list the field
@@ -251,16 +314,21 @@
 			</p>
 		{/if}
 		{#if candidates.length}
-			<CandidateList {candidates} {current} onpick={pick} oncreate={create} {lead} />
+			<CandidateList
+				{candidates}
+				{current}
+				onpick={pick}
+				oncreate={create}
+				onpropose={offer}
+				{proposalOf}
+				{madeBy}
+				{document}
+				users={lookup.users}
+				{lead}
+			/>
 		{/if}
-		{#if check.new_name && (offered || madeSince)}
-			<!-- A new name stands among the candidates as well: where it is made there, its offer
-			     "„…“ anlegen …" says it already; one that exists by now is taken there. -->
-		{:else if check.new_name}
-			<p class="text-sm">
-				<span class="text-muted-foreground">{m.review_new_name()}:</span>
-				{check.new_name}
-			</p>
+		{#if check.new_name}
+			<!-- A new name stands among the candidates: made, proposed or "neu" there. -->
 		{:else if (check.suggestion ?? null) === null && (check.proposed ?? null) !== null}
 			<p class="text-sm">
 				<span class="text-muted-foreground">{m.review_proposed()}:</span>
@@ -316,4 +384,14 @@
 	{/if}
 	{#if hint}<p id={hintId} class="-mt-0.5 text-xs text-muted-foreground">{hint}</p>{/if}
 	{@render children()}
+	{#if others.length > 0}
+		<ul class="flex flex-col gap-1.5 text-sm">
+			{#each others as proposal (proposal.id)}
+				<li><ProposalState {proposal} {document} users={lookup.users} /></li>
+			{/each}
+		</ul>
+	{/if}
+	{#if waiting && proposalKind}
+		<p class="text-xs text-muted-foreground">{CONFIRM_NOW[proposalKind]()}</p>
+	{/if}
 </div>

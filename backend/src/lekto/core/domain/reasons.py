@@ -336,6 +336,8 @@ class ReasonCode(StrEnum):
     RIGHT_MISSING = "right_missing"
     ROLE_RIGHT_INVALID = "role_right_invalid"
     ROLES_FROM_PROVIDER = "roles_from_provider"
+    PROPOSAL_DECIDED = "proposal_decided"
+    PROPOSAL_OF_OTHER_KIND = "proposal_of_other_kind"
     PUSH_OFF = "push_off"
     PUSH_ENDPOINT_REFUSED = "push_endpoint_refused"
     PUSH_KEYS_INVALID = "push_keys_invalid"
@@ -1029,6 +1031,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.ROLES_FROM_PROVIDER: (
         "the identity provider gives the roles of '{username}'; change them there"
     ),
+    ReasonCode.PROPOSAL_DECIDED: "the proposal '{name}' is decided already",
+    ReasonCode.PROPOSAL_OF_OTHER_KIND: "'{name}' is proposed as another kind of master data",
     ReasonCode.PUSH_OFF: "notifications are off on this server",
     ReasonCode.PUSH_ENDPOINT_REFUSED: "the device's push address is no known push service's",
     ReasonCode.PUSH_KEYS_INVALID: "the device's keys are not valid",
@@ -1487,6 +1491,8 @@ class Thing(StrEnum):
     PERSONAL_SPACE_OF_USER = "personal space of user"
     PREVIEW = "preview"
     PROFILE = "profile"
+    PROPOSAL = "proposal"
+    PROPOSED_NAME = "proposed name"
     PUSH_DEVICE = "push device"
     PUSH_PREFERENCES = "push preferences"
     RELATION = "relation"

@@ -16,6 +16,7 @@ import { MAX_HITS } from '#lib/bulk.ts';
 import { LIST_PAGE_MAX, SEARCH_PAGE_MAX } from '#lib/list-places.ts';
 import { MAX_MERGED } from '#lib/merge.ts';
 import { MAX_NOTE } from '#lib/resubmission.ts';
+import { MAX_PROPOSAL_NOTE } from '#lib/proposals.ts';
 import { MASTER_LIMITS } from '#lib/masterdata-api.ts';
 import { PROFILE_LIMITS } from '#lib/profile.ts';
 import { LIMITS, MAX_SHIFT } from '#lib/rules/model.ts';
@@ -141,6 +142,7 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 	['LIMITS.text', LIMITS.text, 'SetResubmissionAction.note', 'maxLength'],
 	['MAX_NOTE', MAX_NOTE, 'ResubmissionIn.note', 'maxLength'],
 	['MAX_NOTE', MAX_NOTE, 'SetResubmissionAction.note', 'maxLength'],
+	['MAX_PROPOSAL_NOTE', MAX_PROPOSAL_NOTE, 'ProposalReject.note', 'maxLength'],
 	['LIMITS.notifyUsers', LIMITS.notifyUsers, 'NotifyAction.user_ids', 'maxItems'],
 	['MAX_SHIFT', MAX_SHIFT, 'DateShiftSchema.count', 'maximum'],
 	['LIMITS.list', LIMITS.list, 'ConditionSchema.value', 'maxItems'],
@@ -214,6 +216,7 @@ const MAX_CONSTANTS: Record<string, string> = {
 	MAX_DOCUMENTS: 'not in the OpenAPI document, held by the backend’s code only',
 	MAX_MERGED: 'the merge',
 	MAX_NOTE: 'PAIRS',
+	MAX_PROPOSAL_NOTE: 'PAIRS',
 	MAX_STEPS: 'PAIRS',
 	MAX_SELECTED: 'the selection by id',
 	MAX_SHIFT: 'PAIRS'

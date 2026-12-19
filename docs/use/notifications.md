@@ -30,14 +30,16 @@ Under **When** you choose what you are notified about; everything is on until yo
 | **A mailbox reports an error** | admins, and who has the role right **Intake** | Lekto cannot fetch the mails of a mailbox; once, until it works again |
 | **A folder reports an error** | admins, and who has the role right **Intake** | Lekto cannot read an intake folder, once until it works again; could not take one of its files; or could not delete or move one, once for that file |
 | **A job gave up** | admins, and who has the role right **System** | a job failed after its last attempt; **System › Jobs** shows which ([The system page](system.md#jobs)) |
+| **Someone proposes a name for master data** | admins, and who may create its kind | someone who may not create a contact, document type or document tag proposed its name: the name, who proposed it and for how many documents; again only once the proposal was decided and proposed anew ([Proposals](master-data.md#proposals)) |
 
 Lekto waits a minute of quiet after what caused a notification, then sends one for all of it,
 for a rule one for each rule. A document that no longer waits by then causes none, and the
 documents of a migration cause none at all. A rule's notification you switched off within that
 minute is dropped, not sent when you switch it on again. Tapping a notification opens the document, the
-inbox, or the list of a rule's documents, and the number on the app's icon is the count of your
+inbox, the list of a rule's documents, or **Master data › Proposals**, and the number on the app's icon is the count of your
 inbox.
 
 A notification may show on a locked screen: under **Locked screen**, switch off
 **Show the documents' titles**, and it names only how many; a rule's notification then names
-neither the rule nor its words.
+neither the rule nor its words, and one of a proposal its kind only, neither the name nor who
+proposed it.

@@ -13,6 +13,7 @@
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Plus from '@lucide/svelte/icons/plus';
+	import Send from '@lucide/svelte/icons/send';
 	import type { Snippet } from 'svelte';
 	import PickerShell from '#lib/components/PickerShell.svelte';
 	import * as Command from '#lib/components/ui/command/index.ts';
@@ -25,9 +26,10 @@
 	// A choice from a long list, by searching: contact, document type, topic. Closed it looks like
 	// a `Select` (the chosen one as `chosen` draws it, else its label, else `placeholder`; a value
 	// the options do not hold, deleted or out of sight, says so rather than that none is set); open,
-	// a search over label and hint, "none" first while nothing is typed. With `create` (admins)
-	// a search that names nothing offers "„…“ anlegen …": the choice gives way to `create`'s
-	// dialog, and the one it makes is chosen. A popover on wider screens; on a phone a sheet from
+	// a search over label and hint, "none" first while nothing is typed. With `create` (who may
+	// create the kind) a search that names nothing offers "„…“ anlegen …": the choice gives way to
+	// `create`'s dialog, and the one it makes is chosen; with `proposes` (who may not) it is
+	// "„…“ vorschlagen …" with `Send`, whose dialog chooses nothing. A popover on wider screens; on a phone a sheet from
 	// the bottom named `title`, with rows a finger hits (`PickerShell`).
 	let {
 		value = $bindable(''),
@@ -43,7 +45,9 @@
 		'aria-describedby': ariaDescribedby,
 		onchange,
 		create,
-		createLabel = (args: { name: string }) => m.create_named(args),
+		proposes = false,
+		createLabel = (args: { name: string }) =>
+			proposes ? m.propose_named(args) : m.create_named(args),
 		chosen
 	}: {
 		value?: string;
@@ -67,6 +71,8 @@
 		onchange?: (value: string) => void;
 		/** Make an entry named so to begin with (a dialog); null when it closed without. */
 		create?: (name: string) => Promise<SearchOption | null>;
+		/** `create` proposes the name to who may create it: its offer says so. */
+		proposes?: boolean;
 		/** The offer of `create` ("„…“ anlegen …"; a keyword: "„…“ verwenden"). */
 		createLabel?: (args: { name: string }) => string;
 		chosen?: Snippet<[SearchOption]>;
@@ -172,7 +178,11 @@
 			{#if offered && create}
 				<Command.Group class={cn(found.length > 0 && 'border-t')}>
 					<Command.Item value="create:" onSelect={() => make(create)} class="text-brand">
-						<Plus aria-hidden="true" class="text-brand" />
+						{#if proposes}
+							<Send aria-hidden="true" class="text-brand" />
+						{:else}
+							<Plus aria-hidden="true" class="text-brand" />
+						{/if}
 						{createLabel({ name: query.trim() })}
 					</Command.Item>
 				</Command.Group>

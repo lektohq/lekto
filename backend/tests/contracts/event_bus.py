@@ -32,9 +32,18 @@ from lekto.core.domain.events import (
     NodeDeferred,
     NodeDelegated,
     NodeStarted,
+    ProposalChanged,
     ReviewRequired,
 )
-from lekto.core.domain.ids import DocumentId, IntakeFolderId, MailboxId, SpaceId, UserId, new_id
+from lekto.core.domain.ids import (
+    DocumentId,
+    IntakeFolderId,
+    MailboxId,
+    ProposalId,
+    SpaceId,
+    UserId,
+    new_id,
+)
 from lekto.core.domain.jobs import RetryPolicy
 from lekto.core.domain.pipeline import Lane, Node, Outcome
 from lekto.core.ports.clock import Clock
@@ -171,6 +180,12 @@ class EventBusContract:
             ClassifierTrained(occurred_at=NOW, number=3, examples=120),
             MailboxFetched(occurred_at=NOW, mailbox_id=MailboxId(new_id()), mails=4, later=2),
             IntakeFolderScanned(occurred_at=NOW, folder_id=IntakeFolderId(new_id()), files=3),
+            ProposalChanged(
+                occurred_at=NOW,
+                proposal_id=ProposalId(new_id()),
+                proposal_kind="contact",
+                proposers=(UserId(new_id()),),
+            ),
         ]
         assert {type(event) for event in events} == set(EVENT_TYPES.values())
         await publish(uow_factory, *events)

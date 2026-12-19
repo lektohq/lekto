@@ -81,6 +81,7 @@ def build_worker(container: Container, settings: Settings, services: Services) -
         classifier=services.classifier,
         logos=services.logos,
         master_data=services.master_data,
+        proposals=services.proposals,
         mail=services.mail_intake,
         folders=services.folder_intake,
         updates=services.updates,

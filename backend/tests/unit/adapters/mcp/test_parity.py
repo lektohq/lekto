@@ -167,6 +167,11 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "GET /identifiers/refs/{kind}/{ref}": BROWSER,
     "GET /identifiers/places/{kind}/{ref}": "identifiers_find",
     "GET /fact-kinds": Excluded.KINDS,
+    # proposals
+    "GET /proposals": "proposals_list",
+    "GET /proposals/{id}": "proposals_list",
+    "POST /proposals": "documents_propose",
+    "POST /proposals/{id}/reject": MASTER_DATA,
     # master data
     "GET /contacts": "contacts_list",
     "POST /contacts": MASTER_DATA,

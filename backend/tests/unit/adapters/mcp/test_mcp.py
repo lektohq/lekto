@@ -74,6 +74,7 @@ READS = {
     "system_status",
     "expected_list",
     "trash_list",
+    "proposals_list",
 }
 WRITES = {
     "documents_update",
@@ -85,6 +86,7 @@ WRITES = {
     "inbox_confirm",
     "inbox_mark_seen",
     "facts_decide",
+    "documents_propose",
 }
 DELETES = {"documents_delete"}
 
