@@ -230,10 +230,16 @@ the **Overview** counts them, and a notification tells of a new one
   the documents of the proposal as a change by who proposed it: where the field is empty, not in
   a document in the trash or one they may no longer edit, and the document whose review it was
   created from is left to its reviewer. Creating the name any other way, in a review, in a
-  choice at a document or by a [preset import](#import), does the same.
+  choice at a document or by a [preset import](#import), does the same. A document nobody
+  confirmed yet stays unconfirmed, its review open. Where such a document waits for a review
+  and gets a created document type, Lekto reads the fields of the type in it, and the review
+  shows them as suggestions ([Fields](deciding.md#fields)).
 - **Reject** takes a note of up to 500 characters, or none. Who proposed it sees **rejected** at
   their documents, with who rejected it, when, and the note. Proposing the name again opens it
-  anew.
+  anew, with its documents.
+
+A name created from a proposal and gone since, renamed or deleted, can be proposed again: the
+proposal then begins anew with that document alone.
 
 Only creating the name settles a proposal. A name that comes to exist another way, as a
 contact's alias or by renaming one to it, leaves it open: the proposal then says
