@@ -12693,6 +12693,8 @@ export interface components {
 			 * @description Done: the contact, document type or tag created from it.
 			 */
 			made_id: string | null;
+			/** @description Not done: the contact, document type or document tag of its kind the name is already (a contact's alias, or one renamed to it): then it is not created (409), only rejected; null otherwise. */
+			exists: components['schemas']['NamedOut'] | null;
 		};
 		/**
 		 * ProposalReject

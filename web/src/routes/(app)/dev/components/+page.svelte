@@ -475,7 +475,8 @@
 		decided_at: null,
 		decided_by: null,
 		note: '',
-		made_id: null
+		made_id: null,
+		exists: null
 	};
 	const REJECTED: Proposal = {
 		...PROPOSED,

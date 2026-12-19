@@ -27,7 +27,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, ProposalId, TagId, UserId
 from lekto.core.domain.jobs import Job, RetryPolicy
-from lekto.core.domain.master_data import TagScope
+from lekto.core.domain.master_data import Contact, TagScope
 from lekto.core.domain.permissions import can_read_document
 from lekto.core.domain.proposals import (
     PROPOSAL_KIND,
@@ -72,15 +72,26 @@ class ShownDocument:
 
 
 @dataclass(frozen=True)
+class Existing:
+    """The contact, document type or document tag a proposed name is already."""
+
+    id: UUID
+    name: str
+
+
+@dataclass(frozen=True)
 class ProposalView:
     """A proposal as the caller sees it: the documents they may read (`shown`), how many others
     it holds (`hidden`); those in the trash are left out of both. `proposers`: who proposed it,
-    the first first; for who may not create its kind only those of the documents shown."""
+    the first first; for who may not create its kind only those of the documents shown.
+    `exists`: not done, what its name is already (a contact's alias, one renamed to it), which
+    leaves it to be rejected."""
 
     proposal: Proposal
     shown: tuple[ShownDocument, ...]
     hidden: int
     proposers: tuple[UserId, ...]
+    exists: Existing | None = None
 
 
 class ProposalService:
@@ -105,7 +116,8 @@ class ProposalService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             await controllable_document(uow, user, document, Action.CHANGE_DOCUMENT)
-            await _check_new(uow, kind, name)
+            names = _Names(uow)
+            await _check_new(names, kind, name)
             proposal = await uow.proposals.find_by_name(kind, name)
             if proposal is None:
                 proposal = Proposal.create(
@@ -131,7 +143,7 @@ class ProposalService:
                     about=str(proposal.id),
                 )
             await uow.outbox.add([changed(proposal, now)])
-            view = await _view(uow, user, proposal)
+            view = await _view(uow, user, proposal, names)
             await uow.commit()
         log.info(
             "name proposed",
@@ -160,7 +172,8 @@ class ProposalService:
                 kinds = {kind for kind in ProposalKind if user.may(kind.right)}
                 listed = await uow.proposals.list_by_status(status or ProposalStatus.OPEN)
                 found = [item for item in listed if item.kind in kinds]
-            views = [await _view(uow, user, item) for item in found]
+            names = _Names(uow)
+            views = [await _view(uow, user, item, names) for item in found]
         return sorted(views, key=_latest, reverse=True)
 
     async def get(self, actor: Actor, id: ProposalId) -> ProposalView:
@@ -169,7 +182,7 @@ class ProposalService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             proposal = await uow.proposals.get(id)
-            view = await _view(uow, user, proposal)
+            view = await _view(uow, user, proposal, _Names(uow))
         if not user.may(proposal.kind.right) and not view.shown:
             raise NotFoundError("proposal", id)
         return view
@@ -184,7 +197,7 @@ class ProposalService:
             proposal.reject(user.id, note, now)
             await uow.proposals.update(proposal)
             await uow.outbox.add([changed(proposal, now)])
-            view = await _view(uow, user, proposal)
+            view = await _view(uow, user, proposal, _Names(uow))
             await uow.commit()
         log.info("proposal rejected", extra={"proposal_id": str(id)})
         return view
@@ -282,25 +295,46 @@ def _changes(kind: ProposalKind, made: UUID, document: Document) -> DocumentChan
             return DocumentChanges(tag_ids=frozenset({*document.tag_ids, tag}))
 
 
-async def _check_new(uow: UnitOfWork, kind: ProposalKind, name: str) -> None:
-    """ConflictError if `name` is one of `kind` already: a contact's name or alias, a type's
-    name, a document tag's name; as given or on one line (as the proposal keeps it)."""
-    names = {name.strip(), one_line(name)}
-    if kind is ProposalKind.CONTACT:
-        for contact in await uow.contacts.list_all():
-            if any(contact.is_named(each) for each in names):
-                raise ConflictError(
-                    because(ReasonCode.NAME_OF_CONTACT, name=one_line(name), contact=contact.name)
-                )
+class _Names:
+    """What a name is already among the master data of a unit of work (the contacts read once
+    for all the names asked)."""
+
+    def __init__(self, uow: UnitOfWork) -> None:
+        self._uow = uow
+        self._contacts: list[Contact] | None = None
+
+    async def existing(self, kind: ProposalKind, name: str) -> Existing | None:
+        """The item of `kind` that `name` is: a contact's name or alias, a type's name, a
+        document tag's name; as given or on one line (as a proposal keeps it)."""
+        names = {name.strip(), one_line(name)}
+        if kind is ProposalKind.CONTACT:
+            if self._contacts is None:
+                self._contacts = await self._uow.contacts.list_all()
+            for contact in self._contacts:
+                if any(contact.is_named(each) for each in names):
+                    return Existing(contact.id, contact.name)
+            return None
+        for each in names:
+            found = (
+                await self._uow.document_types.find_by_name(each)
+                if kind is ProposalKind.DOCUMENT_TYPE
+                else await self._uow.tags.find_by_name(each, TagScope.DOCUMENT)
+            )
+            if found is not None:
+                return Existing(found.id, found.name)
+        return None
+
+
+async def _check_new(names: _Names, kind: ProposalKind, name: str) -> None:
+    """ConflictError if `name` is one of `kind` already (`_Names.existing`)."""
+    found = await names.existing(kind, name)
+    if found is None:
         return
-    for each in names:
-        found = (
-            await uow.document_types.find_by_name(each)
-            if kind is ProposalKind.DOCUMENT_TYPE
-            else await uow.tags.find_by_name(each, TagScope.DOCUMENT)
+    if kind is ProposalKind.CONTACT:
+        raise ConflictError(
+            because(ReasonCode.NAME_OF_CONTACT, name=one_line(name), contact=found.name)
         )
-        if found is not None:
-            raise ConflictError(because(ReasonCode.NAME_TAKEN, name=found.name))
+    raise ConflictError(because(ReasonCode.NAME_TAKEN, name=found.name))
 
 
 async def _deciders(uow: UnitOfWork, kind: ProposalKind, *, but: UserId) -> list[UserId]:
@@ -310,7 +344,7 @@ async def _deciders(uow: UnitOfWork, kind: ProposalKind, *, but: UserId) -> list
     ]
 
 
-async def _view(uow: UnitOfWork, user: User, proposal: Proposal) -> ProposalView:
+async def _view(uow: UnitOfWork, user: User, proposal: Proposal, names: _Names) -> ProposalView:
     spaces: dict[object, Space] = {}
     shown: list[ShownDocument] = []
     hidden = 0
@@ -327,7 +361,10 @@ async def _view(uow: UnitOfWork, user: User, proposal: Proposal) -> ProposalView
             hidden += 1
     told = proposal.documents if user.may(proposal.kind.right) else [i.proposed for i in shown]
     proposers = tuple(dict.fromkeys(item.user_id for item in told))
-    return ProposalView(proposal, tuple(shown), hidden, proposers)
+    exists = None
+    if proposal.status is not ProposalStatus.DONE:
+        exists = await names.existing(proposal.kind, proposal.name)
+    return ProposalView(proposal, tuple(shown), hidden, proposers, exists)
 
 
 def _latest(view: ProposalView) -> tuple[object, ...]:

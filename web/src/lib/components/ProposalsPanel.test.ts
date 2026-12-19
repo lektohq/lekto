@@ -153,6 +153,37 @@ describe('ProposalsPanel', () => {
 		await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(3));
 	});
 
+	it('leaves a name that exists already to be rejected, with a note that names it', async () => {
+		const known = { ...UTILITY, exists: { id: 'c9', name: 'Stadtwerke Beispiel GmbH' } };
+		serve([TRANSIT, known, TYPE], {
+			'POST /api/v1/proposals/p2/reject': () => ({ ...known, status: 'rejected' })
+		});
+		render(ProposalsPanel);
+		const reject = await screen.findByRole('button', {
+			name: m.proposals_reject_named({ name: 'Beispiel Stadtwerke' })
+		});
+		const row = reject.closest('tr');
+		expect(row?.textContent).toContain(m.proposals_exists({ name: 'Stadtwerke Beispiel GmbH' }));
+		expect(
+			screen.queryByRole('button', {
+				name: m.proposals_create_named({ name: 'Beispiel Stadtwerke' })
+			})
+		).toBeNull();
+		await userEvent.click(reject);
+		const dialog = await screen.findByRole('dialog', {
+			name: m.proposal_reject_title({ name: 'Beispiel Stadtwerke' })
+		});
+		const note = within(dialog).getByLabelText<HTMLTextAreaElement>(m.proposal_note());
+		expect(note.value).toBe(m.proposal_note_exists({ name: 'Stadtwerke Beispiel GmbH' }));
+		await userEvent.click(within(dialog).getByRole('button', { name: m.proposals_reject() }));
+		const sent = fetchMock.mock.calls.find(
+			([request]) => new URL(request.url).pathname === '/api/v1/proposals/p2/reject'
+		);
+		expect(await sent?.[0].json()).toEqual({
+			note: m.proposal_note_exists({ name: 'Stadtwerke Beispiel GmbH' })
+		});
+	});
+
 	it('says when none is open', async () => {
 		serve([]);
 		render(ProposalsPanel);

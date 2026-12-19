@@ -39,6 +39,8 @@
 	// narrowed by kind and the page's search. A table on a desktop (web/DESIGN.md, "Tables"),
 	// rows on a phone. "Anlegen …" opens the kind's dialog with the name, and once it is made
 	// Lekto sets it in the proposal's documents; "Verwerfen" asks for a note to who proposed it.
+	// A name that exists already (an alias, one renamed to it: `exists`) says so and is left to
+	// be rejected, with a note that names it.
 	// It loads again when a proposal changes (`proposal.changed`) and after a dialog saved.
 	let { query = '' }: { query?: string } = $props();
 
@@ -154,18 +156,20 @@
 </script>
 
 {#snippet actions(proposal: Proposal, wide: boolean)}
+	{#if !proposal.exists}
+		<Button
+			variant="outline"
+			size="sm"
+			class={wide ? 'flex-1' : ''}
+			aria-label={m.proposals_create_named({ name: proposal.name })}
+			onclick={() => create(proposal)}
+		>
+			<Plus aria-hidden="true" />
+			{m.proposals_create()}
+		</Button>
+	{/if}
 	<Button
-		variant="outline"
-		size="sm"
-		class={wide ? 'flex-1' : ''}
-		aria-label={m.proposals_create_named({ name: proposal.name })}
-		onclick={() => create(proposal)}
-	>
-		<Plus aria-hidden="true" />
-		{m.proposals_create()}
-	</Button>
-	<Button
-		variant="ghost"
+		variant={proposal.exists ? 'outline' : 'ghost'}
 		size="sm"
 		class={wide ? 'flex-1' : ''}
 		aria-label={m.proposals_reject_named({ name: proposal.name })}
@@ -240,6 +244,11 @@
 						<li class="flex flex-col gap-2 px-4 py-3" data-row>
 							<span class="flex min-w-0 flex-col gap-0.5">
 								<span class="font-medium break-words">{proposal.name}</span>
+								{#if proposal.exists}
+									<span class="text-meta text-muted-foreground">
+										{m.proposals_exists({ name: proposal.exists.name })}
+									</span>
+								{/if}
 								<span class="text-meta text-muted-foreground">
 									{kindLabel(proposal.kind)} · {proposers(proposal, users)} · {count(proposal)}
 								</span>
@@ -272,6 +281,11 @@
 							<Table.Row class="h-14" data-row>
 								<Table.Cell class="pl-4">
 									<span class="block truncate font-medium">{proposal.name}</span>
+									{#if proposal.exists}
+										<span class="block truncate text-xs text-muted-foreground">
+											{m.proposals_exists({ name: proposal.exists.name })}
+										</span>
+									{/if}
 								</Table.Cell>
 								<Table.Cell>{kindLabel(proposal.kind)}</Table.Cell>
 								<Table.Cell>

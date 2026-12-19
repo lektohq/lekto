@@ -56,6 +56,7 @@ async def test_a_proposed_name_is_created_into_the_document(api: Api) -> None:
     assert read.json()["contact_id"] == contact.json()["id"]
     done = (await api.client.get(f"{PROPOSALS}/{proposal['id']}", headers=auth(kim))).json()
     assert (done["status"], done["made_id"]) == ("done", contact.json()["id"])
+    assert done["exists"] is None
     assert done["decided_by"] == str(admin.id)
     taken = await api.client.post(
         PROPOSALS, json={**body, "name": f"{NAME} Ltd"}, headers=auth(kim)
@@ -94,3 +95,20 @@ async def test_who_may_create_the_kind_rejects_with_a_note(api: Api) -> None:
     assert (
         await api.client.get(f"{PROPOSALS}/{proposal['id']}", headers=auth(stranger))
     ).status_code == 404
+
+
+async def test_a_proposal_says_what_its_name_is_already(api: Api) -> None:
+    admin, kim = await api.admin("admin"), await api.user("kim")
+    document = await upload(api, auth(kim))
+    body = {"kind": "contact", "name": NAME, "document_id": document}
+    proposal = (await api.client.post(PROPOSALS, json=body, headers=auth(kim))).json()
+    assert proposal["exists"] is None
+    contact = await api.client.post(
+        f"{PREFIX}/contacts",
+        json={"name": f"{NAME} Ltd", "aliases": [NAME]},
+        headers=auth(admin),
+    )
+    assert contact.status_code == 201, contact.text
+    (listed,) = (await api.client.get(PROPOSALS, headers=auth(admin))).json()
+    assert listed["status"] == "open"
+    assert listed["exists"] == {"id": contact.json()["id"], "name": f"{NAME} Ltd"}

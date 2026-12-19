@@ -232,7 +232,11 @@ the **Overview** counts them, and a notification tells of a new one
   their documents, with who rejected it, when, and the note. Proposing the name again opens it
   anew.
 
-An open proposal whose documents were all deleted for good goes with them.
+Only creating the name settles a proposal. A name that comes to exist another way, as a
+contact's alias or by renaming one to it, leaves it open: the proposal then says
+**Exists as “…”**, offers no **Create …** and leaves it to **Reject**, whose note starts by
+naming what it is (`exists` in the API). An open proposal whose documents were all deleted for
+good goes with them.
 
 Clients propose with `POST /api/v1/proposals` and decide with `GET /api/v1/proposals`,
 `POST /api/v1/proposals/{id}/reject` and `from_proposal_id` when creating; over MCP,

@@ -27,7 +27,7 @@ from lekto.core.domain.users import Role, User
 from lekto.core.services._proposals import SETTLE_JOB
 from lekto.core.services._push_queue import PUSH_DELAY, PUSH_JOB
 from lekto.core.services.documents import MetadataChange
-from lekto.core.services.proposals import ProposalService
+from lekto.core.services.proposals import Existing, ProposalService
 from tests import builders
 from tests.unit.services.support import World
 
@@ -212,6 +212,34 @@ async def test_a_name_is_one_proposal_regardless_of_runs_of_white_space(world: W
     await builders.drain(world.proposals)
     assert (await _document(world, mine)).contact_id == made.id
     assert (await _document(world, theirs)).contact_id == made.id
+
+
+async def test_a_proposal_whose_name_came_to_exist_says_what_it_is(world: World) -> None:
+    """Made an alias or renamed to it, the name is no new one: the proposal stays open, says
+    what it is already, and is left to be rejected; done it says nothing."""
+    admin, kim = await world.user("admin", role=Role.ADMIN), await world.user("kim")
+    document = await _stored(world, kim)
+    proposed = await world.proposals.propose(Actor(kim.id), document.id, CONTACT, NAME)
+    typed = await world.proposals.propose(Actor(kim.id), document.id, TYPE, "Fahrkarte")
+    assert proposed.exists is None
+    contact = await world.master_data.create_contact(
+        Actor(admin.id), "Muster Verkehr AG", aliases=[NAME]
+    )
+    kind = await world.master_data.create_document_type(Actor(admin.id), "Ticket")
+    await world.master_data.change_document_type(Actor(admin.id), kind.id, name="Fahrkarte")
+
+    listed = {
+        view.proposal.id: view for view in await world.proposals.list_proposals(Actor(admin.id))
+    }
+    assert listed[proposed.proposal.id].exists == Existing(contact.id, "Muster Verkehr AG")
+    assert listed[typed.proposal.id].exists == Existing(kind.id, "Fahrkarte")
+    seen = await world.proposals.list_proposals(Actor(kim.id), document=document.id)
+    assert {view.exists for view in seen} == {
+        Existing(contact.id, "Muster Verkehr AG"),
+        Existing(kind.id, "Fahrkarte"),
+    }
+    rejected = await world.proposals.reject(Actor(admin.id), typed.proposal.id, "")
+    assert rejected.exists == Existing(kind.id, "Fahrkarte")
 
 
 async def test_who_proposes_edits_the_document(world: World) -> None:

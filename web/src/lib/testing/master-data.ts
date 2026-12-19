@@ -152,6 +152,7 @@ export function proposalOf(overrides: Partial<Proposal> = {}): Proposal {
 		decided_by: null,
 		note: '',
 		made_id: null,
+		exists: null,
 		...overrides
 	};
 }

@@ -9,8 +9,8 @@
 	import { MAX_PROPOSAL_NOTE, reject, type Proposal } from '#lib/proposals.ts';
 
 	// "„…“ verwerfen" (docs/use/master-data.md, "Proposals"): a note for who proposed the name,
-	// who see it at their documents; it may stay empty. The proposal rejected goes to
-	// `onrejected`.
+	// who see it at their documents; it may stay empty. A name that exists already starts it
+	// with what it is. The proposal rejected goes to `onrejected`.
 	let {
 		open = $bindable(false),
 		proposal,
@@ -28,7 +28,9 @@
 
 	$effect(() => {
 		if (!open) return;
-		untrack(() => (note = ''));
+		untrack(
+			() => (note = proposal.exists ? m.proposal_note_exists({ name: proposal.exists.name }) : '')
+		);
 	});
 
 	const people = $derived(proposal.proposed_by.map((id) => userName(users, id)));

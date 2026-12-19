@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.rest.schemas.common import NamedOut
 from lekto.adapters.inbound.schemas import RequestBody
 from lekto.core.domain.proposals import MAX_NOTE, ProposalKind, ProposalStatus
 from lekto.core.domain.validation import MAX_NAME
@@ -55,6 +56,7 @@ class ProposalOut(BaseModel):
                     "decided_by": None,
                     "note": "",
                     "made_id": None,
+                    "exists": None,
                 }
             ]
         }
@@ -88,6 +90,11 @@ class ProposalOut(BaseModel):
     made_id: UUID | None = Field(
         description="Done: the contact, document type or tag created from it."
     )
+    exists: NamedOut | None = Field(
+        description="Not done: the contact, document type or document tag of its kind the name "
+        "is already (a contact's alias, or one renamed to it): then it is not created (409), "
+        "only rejected; null otherwise."
+    )
 
     @classmethod
     def of(cls, view: ProposalView) -> Self:
@@ -107,6 +114,9 @@ class ProposalOut(BaseModel):
             decided_by=proposal.decided_by,
             note=proposal.note,
             made_id=proposal.made_id,
+            exists=None
+            if view.exists is None
+            else NamedOut(id=view.exists.id, name=view.exists.name),
         )
 
 

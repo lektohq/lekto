@@ -54767,6 +54767,17 @@
             ],
             "title": "Made Id",
             "description": "Done: the contact, document type or tag created from it."
+          },
+          "exists": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NamedOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Not done: the contact, document type or document tag of its kind the name is already (a contact's alias, or one renamed to it): then it is not created (409), only rejected; null otherwise."
           }
         },
         "type": "object",
@@ -54783,7 +54794,8 @@
           "decided_at",
           "decided_by",
           "note",
-          "made_id"
+          "made_id",
+          "exists"
         ],
         "title": "ProposalOut",
         "examples": [
