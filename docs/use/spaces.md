@@ -77,12 +77,15 @@ and for [API tokens](../connect/api-tokens.md) alike.
 | **Tags and topics**: **Maintain** | `manage:tags` | also change and delete them, with their retention |
 | **Fields**: **Create** | `manage:fields_create` | create fields |
 | **Fields**: **Maintain** | `manage:fields` | also change and delete them, and choose the fields of a template |
-| **Intake** | `manage:intake` | keep [mailboxes and intake folders](adding.md#mail) with their rules, and fetch them; the paths of a folder, and taking for another person, stay an admin's |
+| **Intake** | `manage:intake` | keep [mailboxes and intake folders](adding.md#mail) with their rules, for anyone, and fetch them; where a folder is and what becomes of its files stay an admin's |
 | **System** | `manage:system` | run steps over all documents, rebuild the search index, train, try failed [jobs](system.md#jobs) again and see their errors, and see the [configuration](system.md#configuration) |
 | **Private webhook targets** | `manage:private_webhooks` | send [webhooks](../connect/webhooks.md) to addresses that are not public |
 
 **Maintain** includes **Create**. Who has the role **Intake** or **System** gets the
 [notifications](notifications.md) of failed mailboxes, folders or jobs, as admins do.
+
+**Intake** is a right of trust: whoever has it decides where all incoming mail and files go, also
+to themselves, and so can get documents meant for others. Give it only to people you trust.
 
 Admins alone manage users and roles, global rules, the migration and the private data of
 persons, see the open identifiers and the counts of all users, and reach every space.

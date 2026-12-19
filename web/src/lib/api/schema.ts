@@ -3510,7 +3510,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create an intake folder
-		 * @description A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Only admins (403).
+		 * @description A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Only admins (403).
 		 */
 		post: operations['create_intake_folder_api_v1_intake_folders_post'];
 		delete?: never;
@@ -3530,7 +3530,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Check a folder's paths
-		 * @description What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Only admins (403).
+		 * @description What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Other paths or another `after` than those of the folder `folder_id` only for an admin (403 `admins_only`). Only admins (403).
 		 */
 		post: operations['check_intake_folder_api_v1_intake_folders_check_post'];
 		delete?: never;
@@ -3622,7 +3622,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change an intake folder
-		 * @description Checks as when creating; a change counts at the next run, which comes now. Only admins (403).
+		 * @description Checks as when creating; a change counts at the next run, which comes now. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Only admins (403).
 		 */
 		patch: operations['update_intake_folder_api_v1_intake_folders__id__patch'];
 		trace?: never;

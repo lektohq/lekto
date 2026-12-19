@@ -62,7 +62,7 @@ lost since is refused with `right_missing`. An admin holds them all.
 | `manage:tags` | also changing and deleting them, with their retention |
 | `manage:fields_create` | creating fields |
 | `manage:fields` | also changing and deleting them, recomputing a template field, choosing the fields of a template |
-| `manage:intake` | mailboxes, intake folders and their rules; fetching a mailbox now (`GET /mailboxes`, `POST /mailboxes/{id}/fetch`, with `system:read` and `system:write`). A new folder, a folder's paths and a fallback or rule for another person take `admin:manage` |
+| `manage:intake` | mailboxes, intake folders and their rules; fetching a mailbox now (`GET /mailboxes`, `POST /mailboxes/{id}/fetch`, with `system:read` and `system:write`). A new folder, a folder's paths and whether Lekto deletes or moves a taken file take `admin:manage`. It routes all incoming mail and files, also to its own user |
 | `manage:system` | runs over all documents, rebuilding and checking the search index, training, the configuration, trying a failed job again and reading its error |
 | `manage:private_webhooks` | saving a webhook at an address that is not public (`LEKTO_WEBHOOK_PRIVATE_TARGETS`) |
 
@@ -76,7 +76,7 @@ the same spaces.
 | --- | --- |
 | `admin:count_all` | the numbers of every user's documents: `all_users` at `GET /inbox/summary`, `GET /documents/count`, `GET /documents/trash/count`, the facets and the counts of master data, and the outlook of a retention period (`POST /document-types/{id}/retention-outlook`, `POST /tags/{id}/retention-outlook`) |
 | `admin:documents_all` | reaching every space: reading every document (changing it, with `documents:write`), `all_users` at lists, search and the sums of fields (`GET /documents/sums`), events of every document |
-| `admin:manage` | everything else of an admin: users and roles, global rules, the open identifiers and the holders against decisions, the migration, the facts and profiles of persons, the paths of intake folders and taking for another person |
+| `admin:manage` | everything else of an admin: users and roles, global rules, the open identifiers and the holders against decisions, the migration, the facts and profiles of persons, where intake folders are and what becomes of their files |
 
 A token for Home Assistant that counts the whole household, reads its user's documents, uploads,
 fetches the mailboxes and keeps its own webhook at Home Assistant's address takes:

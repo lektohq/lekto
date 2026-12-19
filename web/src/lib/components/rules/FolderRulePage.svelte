@@ -114,7 +114,6 @@
 			folders={lookup.folders}
 			users={lookup.users}
 			spaces={lookup.spaces}
-			stored={rule?.user_id ?? ''}
 			errors={saving.errors}
 			busy={saving.busy}
 			error={saving.general}

@@ -1,13 +1,13 @@
-"""The intake maintained through a role (`manage:intake`), by someone who is no admin: where a
-folder is and whom the intake takes for another person stay with the admins
-(`.knowledge/plans/roles-and-proposals.md`, decision 17)."""
+"""The intake maintained through a role (`manage:intake`), by someone who is no admin: all of
+it, for anyone, but where a folder is and what becomes of its files stay with the admins
+(`.knowledge/plans/roles-and-proposals.md`, decision 23)."""
 
 import pytest
 
 from lekto.core.domain.errors import PermissionDeniedError
 from lekto.core.domain.folder_rules import FolderRuleChanges
 from lekto.core.domain.intake import Fallback
-from lekto.core.domain.intake_folders import IntakeFolder, IntakeFolderChanges
+from lekto.core.domain.intake_folders import AfterTaking, IntakeFolder, IntakeFolderChanges
 from lekto.core.domain.mail import Mailbox, MailboxChanges
 from lekto.core.domain.mail_rules import MailRuleChanges
 from lekto.core.domain.reasons import Action, ReasonCode
@@ -55,98 +55,67 @@ async def _mailbox(world: World, actor: User, name: str = "Post", **changes: obj
     )
 
 
-async def test_only_an_admin_sets_where_a_folder_is_and_where_its_files_go(
+async def test_only_an_admin_sets_where_a_folder_is_and_what_becomes_of_its_files(
     world: World,
 ) -> None:
     admin, clerk, _ = await _people(world)
     world.folder_files.make_folder("/elsewhere")
     with pytest.raises(PermissionDeniedError) as refused:
         await world.intake_folders.create(Actor(clerk.id), name="Mine", path="/elsewhere")
-    assert _admins_only(refused, Action.SET_INTAKE_PATHS)
+    assert _admins_only(refused, Action.SET_INTAKE_FILES)
     folder = await _folder(world, admin)
     for changes in (
         IntakeFolderChanges(path="/elsewhere"),
+        IntakeFolderChanges(after=AfterTaking.MOVE),
         IntakeFolderChanges(move_to="/elsewhere/done"),
         IntakeFolderChanges(failed_to="/elsewhere/failed"),
     ):
         with pytest.raises(PermissionDeniedError) as refused:
             await world.intake_folders.change(Actor(clerk.id), folder.id, changes)
-        assert _admins_only(refused, Action.SET_INTAKE_PATHS)
+        assert _admins_only(refused, Action.SET_INTAKE_FILES)
     # The rest of the folder is theirs, and its check where it is.
     renamed = await world.intake_folders.change(
         Actor(clerk.id), folder.id, IntakeFolderChanges(name="Flur", path="/scans")
     )
     assert renamed.name == "Flur"
     await world.intake_folders.check(Actor(clerk.id), path="/scans", folder_id=folder.id)
-    with pytest.raises(PermissionDeniedError) as refused:
-        await world.intake_folders.check(Actor(clerk.id), path="/elsewhere", folder_id=folder.id)
-    assert _admins_only(refused, Action.SET_INTAKE_PATHS)
+    for check in (
+        {"path": "/elsewhere"},
+        {"path": "/scans", "after": AfterTaking.MOVE},
+    ):
+        with pytest.raises(PermissionDeniedError) as refused:
+            await world.intake_folders.check(Actor(clerk.id), folder_id=folder.id, **check)  # type: ignore[arg-type]
+        assert _admins_only(refused, Action.SET_INTAKE_FILES)
     with pytest.raises(PermissionDeniedError):
         await world.intake_folders.check(Actor(clerk.id), path="/scans")
 
 
-async def test_only_an_admin_lets_a_fallback_take_for_another_person(world: World) -> None:
+async def test_who_manages_the_intake_lets_it_take_for_anyone(world: World) -> None:
     admin, clerk, jane = await _people(world)
     folder = await _folder(world, admin, fallback=Fallback.EVERYTHING, fallback_user_id=jane.id)
     mailbox = await _mailbox(world, admin, fallback=Fallback.EVERYTHING, fallback_user_id=jane.id)
-    mine = IntakeFolderChanges(fallback=Fallback.EVERYTHING, fallback_user_id=clerk.id)
-    nothing = IntakeFolderChanges(fallback=Fallback.NOTHING)
-    for changes in (mine, nothing):
-        with pytest.raises(PermissionDeniedError) as refused:
-            await world.intake_folders.change(Actor(clerk.id), folder.id, changes)
-        assert _admins_only(refused, Action.TAKE_FOR_OTHERS)
-    with pytest.raises(PermissionDeniedError):
-        await world.mailboxes.change(
-            Actor(clerk.id),
-            mailbox.id,
-            MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=clerk.id),
-        )
-    with pytest.raises(PermissionDeniedError):
-        await _mailbox(world, clerk, "Jane", fallback=Fallback.EVERYTHING, fallback_user_id=jane.id)
-    # Another part of it, and a fallback for themselves.
-    await world.intake_folders.change(Actor(clerk.id), folder.id, IntakeFolderChanges(name="Flur"))
-    own = await _mailbox(
-        world, clerk, "Mine", fallback=Fallback.EVERYTHING, fallback_user_id=clerk.id
+    mine = await world.intake_folders.change(
+        Actor(clerk.id),
+        folder.id,
+        IntakeFolderChanges(fallback=Fallback.EVERYTHING, fallback_user_id=clerk.id),
     )
-    assert own.fallback_user_id == clerk.id
-    await world.mailboxes.change(Actor(clerk.id), own.id, MailboxChanges(fallback=Fallback.NOTHING))
-
-
-async def test_only_an_admin_lets_a_rule_take_for_another_person(world: World) -> None:
-    admin, clerk, jane = await _people(world)
-    folder = await _folder(world, admin)
-    mailbox = await _mailbox(world, admin)
-    with pytest.raises(PermissionDeniedError) as refused:
-        await world.folder_rules.create(
-            Actor(clerk.id), folder.id, jane.id, FolderRuleChanges(name="Jane")
-        )
-    assert _admins_only(refused, Action.TAKE_FOR_OTHERS)
-    with pytest.raises(PermissionDeniedError):
-        await world.mail_rules.create(
-            Actor(clerk.id), mailbox.id, MailRuleChanges(name="Jane", user_id=jane.id)
-        )
-    janes = await world.folder_rules.create(
-        Actor(admin.id), folder.id, jane.id, FolderRuleChanges(name="Jane")
+    assert mine.fallback_user_id == clerk.id
+    changed = await world.mailboxes.change(
+        Actor(clerk.id), mailbox.id, MailboxChanges(fallback=Fallback.NOTHING)
     )
-    janes_mail = await world.mail_rules.create(
-        Actor(admin.id), mailbox.id, MailRuleChanges(name="Jane", user_id=jane.id)
+    assert changed.fallback is Fallback.NOTHING
+    janes = await _mailbox(
+        world, clerk, "Jane", fallback=Fallback.EVERYTHING, fallback_user_id=jane.id
     )
-    with pytest.raises(PermissionDeniedError):
-        await world.folder_rules.change(
-            Actor(clerk.id), janes.id, FolderRuleChanges(user_id=clerk.id)
-        )
-    with pytest.raises(PermissionDeniedError):
-        await world.mail_rules.change(
-            Actor(clerk.id), janes_mail.id, MailRuleChanges(user_id=clerk.id)
-        )
-    # Their own rules, and another part of Jane's.
-    await world.folder_rules.create(
-        Actor(clerk.id), folder.id, clerk.id, FolderRuleChanges(name="Mine")
+    assert janes.fallback_user_id == jane.id
+    rule = await world.folder_rules.create(
+        Actor(clerk.id), folder.id, jane.id, FolderRuleChanges(name="Jane")
     )
-    await world.mail_rules.create(
-        Actor(clerk.id), mailbox.id, MailRuleChanges(name="Mine", user_id=clerk.id)
+    moved = await world.folder_rules.change(
+        Actor(clerk.id), rule.id, FolderRuleChanges(user_id=clerk.id)
     )
-    renamed = await world.mail_rules.change(
-        Actor(clerk.id), janes_mail.id, MailRuleChanges(name="Jane's")
+    assert moved.user_id == clerk.id
+    mail = await world.mail_rules.create(
+        Actor(clerk.id), mailbox.id, MailRuleChanges(name="Jane", user_id=jane.id)
     )
-    assert renamed.user_id == jane.id
+    assert mail.user_id == jane.id

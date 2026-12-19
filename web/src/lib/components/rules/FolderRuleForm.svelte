@@ -43,7 +43,6 @@
 		folders,
 		users,
 		spaces,
-		stored = '',
 		errors = {},
 		busy = false,
 		error = null,
@@ -55,8 +54,6 @@
 		folders: IntakeFolder[];
 		users: UserName[];
 		spaces: Space[];
-		/** Whom the stored rule takes for; none for a new one. */
-		stored?: string;
 		errors?: Record<string, string>;
 		busy?: boolean;
 		error?: string | null;
@@ -182,7 +179,6 @@
 			space={form.space}
 			{errors}
 			prefix="folder-rule"
-			{stored}
 			onremovespace={() => {
 				form.space = false;
 				form.spaceId = '';

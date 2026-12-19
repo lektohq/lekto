@@ -31,12 +31,7 @@ from lekto.core.ports.identity import DecryptionError, SecretCipher
 from lekto.core.ports.mail_server import MailServer, MailServerError
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import (
-    DocumentRef,
-    ReadableDocuments,
-    check_takes_for,
-    require_right,
-)
+from lekto.core.services._access import DocumentRef, ReadableDocuments, require_right
 from lekto.core.services.mail_intake import schedule_fetch
 
 MAX_PASSWORD = 1000
@@ -120,12 +115,11 @@ class MailboxService:
         changes: MailboxChanges | None = None,
     ) -> Mailbox:
         """A new mailbox with the defaults of `Mailbox.create`, then `changes` (folders, interval,
-        from when on, fallback, type of the mail text, enabled); a fallback for another person
-        only from an admin (`check_takes_for`)."""
+        from when on, fallback, type of the mail text, enabled)."""
         _check_password(password)
         now = self._clock.now()
         async with self._uow() as uow:
-            user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             mailbox = Mailbox.create(
                 name=name,
                 host=host,
@@ -138,7 +132,6 @@ class MailboxService:
             mailbox.set_password(self._encrypt(mailbox.id, password), now=now)
             if changes is not None:
                 mailbox.change(changes, now=now)
-            check_takes_for(user, None, mailbox.fallback_user_id)
             await _check_references(uow, mailbox)
             await uow.mailboxes.add(mailbox)
             if mailbox.enabled:
@@ -154,18 +147,15 @@ class MailboxService:
         *,
         password: str | None = None,
     ) -> Mailbox:
-        """`password` None keeps the stored one. A fallback for another person only an admin
-        sets or changes (`check_takes_for`)."""
+        """`password` None keeps the stored one."""
         if password is not None:
             _check_password(password)
         now = self._clock.now()
         async with self._uow() as uow:
-            user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             mailbox = await uow.mailboxes.get(id)
             before = _target(mailbox.host, mailbox.port, mailbox.security, mailbox.username)
-            fallback = mailbox.fallback_user_id
             mailbox.change(changes, now=now)
-            check_takes_for(user, fallback, mailbox.fallback_user_id)
             after = _target(mailbox.host, mailbox.port, mailbox.security, mailbox.username)
             if password is None and after != before:
                 raise ValidationError(because(ReasonCode.MAIL_PASSWORD_AGAIN))
