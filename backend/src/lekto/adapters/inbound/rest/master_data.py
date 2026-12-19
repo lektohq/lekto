@@ -308,7 +308,7 @@ contacts = _simple(
     status_code=202,
     summary="Fetch the missing logos",
     description=(
-        needs(TokenRight.MANAGE_CONTACTS)
+        needs(TokenRight.MANAGE_SYSTEM)
         + " Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET "
         "/pipeline` tells, `logo_fetch`). The worker fetches the logo of every contact without "
         "one that has a domain entered among its identifiers (a learned one only once taken over)"

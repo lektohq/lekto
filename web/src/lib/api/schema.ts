@@ -708,7 +708,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Fetch the missing logos
-		 * @description Needs `manage:contacts`, from a role or as an admin (403). Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET /pipeline` tells, `logo_fetch`). The worker fetches the logo of every contact without one that has a domain entered among its identifiers (a learned one only once taken over) whose fetch has not failed (one that failed is tried again at the contact, `POST /contacts/{id}/logo/fetch`). A contact queued already is not queued twice.
+		 * @description Needs `manage:system`, from a role or as an admin (403). Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET /pipeline` tells, `logo_fetch`). The worker fetches the logo of every contact without one that has a domain entered among its identifiers (a learned one only once taken over) whose fetch has not failed (one that failed is tried again at the contact, `POST /contacts/{id}/logo/fetch`). A contact queued already is not queued twice.
 		 */
 		post: operations['fetch_logos_api_v1_contacts_logos_fetch_post'];
 		delete?: never;
