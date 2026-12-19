@@ -323,8 +323,9 @@ async def checked_changes(
     the contact after the change enables.
 
     A contact given that does not enable the document's topic clears the topic. A topic given
-    that the contact does not enable is enabled at the contact, in `uow`, if `actor` is an
-    active admin; otherwise, and for a topic without a contact, it is a ValidationError. A
+    that the contact does not enable is enabled at the contact, in `uow`, if `actor` may
+    maintain contacts (`manage:contacts`); otherwise, and for a topic without a contact, it is a
+    ValidationError. A
     topic the document keeps or gets is checked under `contact_topics_lock`: the unit must
     not have written yet.
     NotFoundError if a contact, type, tag or topic it refers to does not exist,
@@ -389,14 +390,14 @@ async def _fitted_topic(
         return changes
     if not topic_given:
         return replace(changes, topic_id=None)  # the new contact does not enable it
-    if actor is not None and actor.may(TokenRight.ADMIN_MANAGE):
+    if actor is not None and actor.may(TokenRight.MANAGE_CONTACTS):
         contact.enable_topic(topic_id)
         await uow.contacts.update(contact)
         return changes
     topic = await uow.tags.get(topic_id)
     raise ValidationError(
-        f"'{contact.name}' does not enable the topic '{topic.name}' (an admin enables it at "
-        "the contact, or by choosing it)"
+        f"'{contact.name}' does not enable the topic '{topic.name}' (who maintains contacts "
+        "enables it at the contact, or by choosing it)"
     )
 
 

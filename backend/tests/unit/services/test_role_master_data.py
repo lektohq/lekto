@@ -1,9 +1,15 @@
 """Master data maintained through a role, by someone who is no admin: what comes back and what
 stays of what they do not see (`.knowledge/plans/roles-and-proposals.md`)."""
 
+import pytest
+
+from lekto.core.domain.documents import DocumentChanges
+from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
+from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
+from tests.builders import incoming
 from tests.contracts.images import image
 from tests.unit.services.support import World
 
@@ -82,3 +88,26 @@ async def test_a_maintainer_s_save_keeps_the_identifiers_they_do_not_see(world: 
         Actor(admin.id), acme.id, identifiers=[], rejected_identifiers=[]
     )
     assert not (await world.master_data.get_contact(Actor(admin.id), acme.id)).identifiers
+
+
+async def test_who_maintains_contacts_enables_a_topic_by_choosing_it(world: World) -> None:
+    admin, clerk = await _maintainer(world)
+    creator = await world.user("creator")
+    await world.roles.create(
+        Actor(admin.id), "New contacts", [TokenRight.MANAGE_CONTACTS_CREATE], [creator.id]
+    )
+    work = await world.master_data.create_tag(Actor(admin.id), "Work", scope=TagScope.TOPIC)
+    nord = await world.master_data.create_contact(Actor(admin.id), "Nord")
+
+    async def choose(user: User) -> None:
+        document = await world.pipeline().receive(
+            Actor(user.id), incoming(f"%PDF-1.7 {user.id}".encode()), filename="x.pdf"
+        )
+        await world.drain()
+        changes = DocumentChanges(contact_id=nord.id, topic_id=work.id)
+        await world.documents.change_metadata(Actor(user.id), document.id, changes)
+
+    with pytest.raises(ValidationError, match="who maintains contacts"):
+        await choose(creator)
+    await choose(clerk)
+    assert (await world.master_data.get_contact(Actor(admin.id), nord.id)).topic_ids == {work.id}
