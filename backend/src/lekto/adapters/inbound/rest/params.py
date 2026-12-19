@@ -26,10 +26,26 @@ from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, T
 from lekto.core.domain.lenses import MAX_FILTER_FACTS, MAX_FILTER_VALUES
 from lekto.core.domain.periods import Period
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.identity import RefCipher
 from lekto.core.ports.repository import DocumentFilter
 
 ADMINS_ONLY = "Admins only."
+
+
+def needs(right: TokenRight) -> str:
+    """The sentence of an endpoint's description for who holds `right`, a right of a role that
+    admins hold as well; 403 for others."""
+    return f"Needs `{right.value}`, from a role or as an admin (403)."
+
+
+TAG_RIGHTS = (
+    "Needs the right of its scope, from a role or as an admin (403): `manage:tags{step}` for a "
+    "document tag or topic, `manage:contacts{step}` for a contact group, "
+    "`manage:document_types{step}` for a type group."
+)
+"""The rights a tag needs by its scope; `step` is `_create` to create one, empty to change or
+delete one."""
 SESSION_ONLY_NOTE = " Needs a session; API tokens are refused (403)."
 
 MAX_IDS = MAX_FILTER_VALUES

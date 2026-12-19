@@ -4,7 +4,7 @@ from fastapi import APIRouter, Response
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
 from lekto.adapters.inbound.rest.context import Classifier
-from lekto.adapters.inbound.rest.params import ADMINS_ONLY
+from lekto.adapters.inbound.rest.params import needs
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.classifier import ClassifierModelOut, ClassifierStatusOut
 from lekto.core.domain.rights import TokenRight
@@ -49,7 +49,8 @@ async def models(user: CurrentUser, classifier: Classifier) -> list[ClassifierMo
     status_code=202,
     summary="Train the classifier",
     description=(
-        ADMINS_ONLY + " Trains a new model in the background (it also happens on its own after "
+        needs(TokenRight.MANAGE_SYSTEM)
+        + " Trains a new model in the background (it also happens on its own after "
         "enough confirmations); one that is queued or running is not queued twice. 409 with "
         "fewer confirmed documents or decided spaces than the first model needs, 503 without a "
         "classifier."

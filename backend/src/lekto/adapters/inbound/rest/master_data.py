@@ -15,7 +15,13 @@ from pydantic import BaseModel
 from lekto.adapters.inbound.limits import in_words
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area, right
 from lekto.adapters.inbound.rest.context import ApiContext, Context
-from lekto.adapters.inbound.rest.params import ADMINS_ONLY, CountAll, DocumentCounts
+from lekto.adapters.inbound.rest.params import (
+    ADMINS_ONLY,
+    TAG_RIGHTS,
+    CountAll,
+    DocumentCounts,
+    needs,
+)
 from lekto.adapters.inbound.rest.paths import PREFIX
 from lekto.adapters.inbound.rest.presets import EXPORT, export
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -83,8 +89,9 @@ COUNTS = (
 
 @dataclass(frozen=True, kw_only=True)
 class Kind[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut]:
-    """One kind of named master data for `_simple`: the service's methods for it, the bodies
-    that create (`C`) and change it (`P`), and its answer (`O`, made with `of`). The bodies'
+    """One kind of named master data for `_simple`: the service's methods for it, the rights of a
+    role to create and to maintain it, the bodies that create (`C`) and change it (`P`), and its
+    answer (`O`, made with `of`). The bodies'
     fields, as validated (a nested body stays a model), are the methods' keyword arguments, as
     `arguments` turns them."""
 
@@ -98,6 +105,8 @@ class Kind[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut]
     get: Callable[[MasterDataService, Actor, K], Awaitable[E]]
     change: Callable[Concatenate[MasterDataService, Actor, K, ...], Awaitable[E]]
     delete: Callable[[MasterDataService, Actor, K], Awaitable[None]]
+    create_right: TokenRight  # to create one
+    maintain_right: TokenRight  # to change and delete one
     create_in: type[C]
     patch_in: type[P]
     out: type[O]
@@ -141,7 +150,7 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
         name=f"create_{kind.name}",
         status_code=201,
         summary=f"Create a {kind.noun}",
-        description=ADMINS_ONLY
+        description=needs(kind.create_right)
         + " Names are unique regardless of case. A group in `group_ids` (a topic in "
         "`topic_ids`) that does not exist is `404`, one of another scope `422`.",
         response_model=kind.out,
@@ -166,7 +175,7 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
         "/{id}",
         name=f"change_{kind.name}",
         summary=f"Change a {kind.noun}",
-        description=ADMINS_ONLY
+        description=needs(kind.maintain_right)
         + " A group in `group_ids` (a topic in `topic_ids`) that does not exist is `404`, one "
         "of another scope `422`.",
         response_model=kind.out,
@@ -184,7 +193,7 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
         name=f"delete_{kind.name}",
         status_code=204,
         summary=f"Delete a {kind.noun}",
-        description=ADMINS_ONLY + " Only while no document uses it (409).",
+        description=needs(kind.maintain_right) + " Only while no document uses it (409).",
         responses=problem_responses(401, 403, 404, 409, 422),
     )
     async def delete(id: UUID, user: CurrentUser, context: Context) -> None:
@@ -282,6 +291,8 @@ contacts = _simple(
         get=MasterDataService.get_contact,
         change=MasterDataService.change_contact,
         delete=MasterDataService.delete_contact,
+        create_right=TokenRight.MANAGE_CONTACTS_CREATE,
+        maintain_right=TokenRight.MANAGE_CONTACTS,
         create_in=ContactCreate,
         patch_in=ContactPatch,
         out=ContactOut,
@@ -297,7 +308,7 @@ contacts = _simple(
     status_code=202,
     summary="Fetch the missing logos",
     description=(
-        ADMINS_ONLY
+        needs(TokenRight.MANAGE_CONTACTS)
         + " Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET "
         "/pipeline` tells, `logo_fetch`). The worker fetches the logo of every contact without "
         "one that has a domain entered among its identifiers (a learned one only once taken over)"
@@ -315,7 +326,8 @@ async def fetch_logos(user: CurrentUser, context: Context) -> QueuedOut:
     "/{id}/identifiers",
     summary="Attach an identifier to a contact",
     description=(
-        ADMINS_ONLY + " Enters one identifier by hand (as found on a document, see `GET "
+        needs(TokenRight.MANAGE_CONTACTS)
+        + " Enters one identifier by hand (as found on a document, see `GET "
         "/documents/{id}/facts`), with a topic the contact enables (422 otherwise) or none; the "
         "contact's other identifiers stay as they are. One the contact learned or rejected is "
         "then entered by hand; one another contact learned or rejected moves here; 409 if "
@@ -348,7 +360,7 @@ _LOGO_BODY = upload_body(
     "/{id}/logo",
     summary="Upload a contact's logo",
     description=(
-        ADMINS_ONLY
+        needs(TokenRight.MANAGE_CONTACTS)
         + f" One part `file`: a PNG, JPEG or WebP image of at most {LOGO_MAX_SIZE // 1024**2} MiB "
         "(413 "
         "otherwise); another kind, SVG among them, is 415, an image that cannot be read 422. "
@@ -375,7 +387,7 @@ async def upload_logo(
     "/{id}/logo",
     status_code=204,
     summary="Remove a contact's logo",
-    description=ADMINS_ONLY + " The contact shows its initials again.",
+    description=needs(TokenRight.MANAGE_CONTACTS) + " The contact shows its initials again.",
     responses=problem_responses(401, 403, 404, 422),
 )
 async def remove_logo(id: UUID, user: CurrentUser, context: Context) -> None:
@@ -387,7 +399,7 @@ async def remove_logo(id: UUID, user: CurrentUser, context: Context) -> None:
     status_code=202,
     summary="Fetch a contact's logo from its website",
     description=(
-        ADMINS_ONLY
+        needs(TokenRight.MANAGE_CONTACTS)
         + " Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET "
         "/pipeline` tells, `logo_fetch`). The worker asks the website at each of the contact's "
         "entered domains in turn (a learned one only once taken over) "
@@ -439,6 +451,8 @@ document_types = _simple(
         get=MasterDataService.get_document_type,
         change=MasterDataService.change_document_type,
         delete=MasterDataService.delete_document_type,
+        create_right=TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
+        maintain_right=TokenRight.MANAGE_DOCUMENT_TYPES,
         create_in=DocumentTypeCreate,
         patch_in=DocumentTypePatch,
         out=DocumentTypeOut,
@@ -504,7 +518,9 @@ async def list_tags(
     "",
     status_code=201,
     summary="Create a tag",
-    description=ADMINS_ONLY + " Names are unique per scope, regardless of case.",
+    description=(
+        TAG_RIGHTS.format(step="_create") + " Names are unique per scope, regardless of case."
+    ),
     response_model=TagOut,
     responses=problem_responses(401, 403, 404, 409, 422),
 )
@@ -539,7 +555,8 @@ async def get_tag(id: UUID, user: CurrentUser, context: Context) -> TagOut:
     "/{id}",
     summary="Change a tag",
     description=(
-        ADMINS_ONLY + " Name, parent (of the same scope, not below the tag itself; at most "
+        TAG_RIGHTS.format(step="")
+        + " Name, parent (of the same scope, not below the tag itself; at most "
         f"{in_words(MAX_LEVELS)} levels), assignment, whether documents show it, icon and colour; "
         "`closed` closes a document tag or opens it again. The scope "
         "stays. A new name or parent brings the search index of the documents concerned up to "
@@ -580,7 +597,7 @@ async def change_tag(id: UUID, body: TagPatch, user: CurrentUser, context: Conte
     "/{id}",
     status_code=204,
     summary="Delete a tag",
-    description=ADMINS_ONLY
+    description=TAG_RIGHTS.format(step="")
     + " Only a tag without tags below it that nothing uses: no document carries it (as a "
     "tag or its topic), no contact or document type is in it, no contact enables it as a "
     "topic, no rule refers to it (409).",
@@ -633,7 +650,8 @@ async def tag_retention_outlook(
     "/{id}/fields",
     summary="Set the fields of a document type",
     description=(
-        ADMINS_ONLY + " Exactly these fields belong to the type besides the global ones, each "
+        needs(TokenRight.MANAGE_FIELDS)
+        + " Exactly these fields belong to the type besides the global ones, each "
         "required or optional; in one transaction. A field taken off is no longer for the "
         "type: 409 while documents of the type have a value for it or the type's title "
         "pattern uses it; 422 for a field of no other type, or a global one. Returns the "
@@ -684,7 +702,8 @@ async def list_fields(
     status_code=201,
     summary="Create a field definition",
     description=(
-        ADMINS_ONLY + " Global (`document_type_ids` null) or for some document types; `choice` "
+        needs(TokenRight.MANAGE_FIELDS_CREATE)
+        + " Global (`document_type_ids` null) or for some document types; `choice` "
         "needs `choices`."
     ),
     response_model=FieldOut,
@@ -758,7 +777,8 @@ async def computed_values(id: UUID, user: CurrentUser, context: Context) -> Fiel
     "/{id}",
     summary="Change a field definition",
     description=(
-        ADMINS_ONLY + " Name, description, choices, scope, who sets it (with its template) and "
+        needs(TokenRight.MANAGE_FIELDS)
+        + " Name, description, choices, scope, who sets it (with its template) and "
         "position; the data type stays. Values documents use are never changed: removing a used "
         "choice or narrowing the scope past documents with values is a conflict (409). A field "
         "computed from a template is computed anew on the documents (`template`)."
@@ -798,7 +818,8 @@ async def change_field(id: UUID, body: FieldPatch, user: CurrentUser, context: C
     status_code=202,
     summary="Compute a template field anew",
     description=(
-        ADMINS_ONLY + " A job computes the field from its template on every document it "
+        needs(TokenRight.MANAGE_FIELDS)
+        + " A job computes the field from its template on every document it "
         "applies to; no rule runs, a changed value sends `document.updated`. Lekto does this "
         "itself when what a template reads changes. 422 for a field not computed from a "
         "template."
@@ -814,7 +835,8 @@ async def recompute_field(id: UUID, user: CurrentUser, context: Context) -> Fiel
     "/{id}/switch-preview",
     summary="What computing a field from a template would change",
     description=(
-        ADMINS_ONLY + " Before switching a field to a template, or changing its template: of "
+        needs(TokenRight.MANAGE_FIELDS)
+        + " Before switching a field to a template, or changing its template: of "
         "the documents with a value, how many would change, become empty or had their value "
         "from a person. Nothing is stored. 422 for a template the field cannot have (as `PATCH` "
         "checks it)."
@@ -833,7 +855,7 @@ async def preview_field_switch(
     "/{id}",
     status_code=204,
     summary="Delete a field definition",
-    description=ADMINS_ONLY
+    description=needs(TokenRight.MANAGE_FIELDS)
     + " Only while no document has a value for it (409), and no template field reads it (409); "
     "a field computed from a template goes with its values.",
     responses=problem_responses(401, 403, 404, 409, 422),

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.params import ADMINS_ONLY
+from lekto.adapters.inbound.rest.params import needs
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.jobs import (
     JobDurationsOut,
@@ -29,7 +29,7 @@ router = APIRouter(route_class=SYSTEM_AREA, prefix="/jobs", tags=["jobs"], depen
 
 WHO = (
     "Every user sees the jobs; a job names a document only to those who may read it, and its "
-    "error only to admins."
+    "error only to who may retry it (`manage:system`)."
 )
 
 
@@ -96,7 +96,8 @@ async def durations(user: CurrentUser, context: Context) -> JobDurationsOut:
     "/{id}/retry",
     summary="Try a failed job again",
     description=(
-        ADMINS_ONLY + " Queues the failed job again, due now, without its attempts; its last "
+        needs(TokenRight.MANAGE_SYSTEM)
+        + " Queues the failed job again, due now, without its attempts; its last "
         "error stays until it runs. 409 if it did not fail, if the same work is queued or "
         "running already, or for a failed processing step: that one is repeated at its "
         "document (`POST /documents/{id}/retry`)."

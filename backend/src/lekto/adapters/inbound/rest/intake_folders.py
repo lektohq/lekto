@@ -7,6 +7,7 @@ from fastapi import APIRouter, Query
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, area
 from lekto.adapters.inbound.rest.context import Context
+from lekto.adapters.inbound.rest.params import needs
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.intake_folders import (
     FolderCheckBody,
@@ -31,7 +32,7 @@ router = APIRouter(
     dependencies=PROTECTED,
 )
 
-WHO = "Only admins (403)."
+WHO = needs(TokenRight.MANAGE_INTAKE)
 CHECKS = (
     "The person of the fallback must be an active user, with `everything` (422); the path an "
     "absolute one, the targets not the folder itself or one above it (422). 409: a folder has "
