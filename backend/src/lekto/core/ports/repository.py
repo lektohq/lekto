@@ -172,6 +172,10 @@ class ProposalRepository(Repository[ProposalId, Proposal], Protocol):
         """The proposals with `status`, in no particular order."""
         ...
 
+    async def remove(self, id: ProposalId) -> None:
+        """Delete it with its documents; NotFoundError if missing."""
+        ...
+
 
 class ProfileRepository(Repository[UserId, Profile], Protocol):
     """The users' private profiles, by user id; a user without one has none (`find` returns

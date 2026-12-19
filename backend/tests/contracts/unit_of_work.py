@@ -812,6 +812,13 @@ class UnitOfWorkContract:
             kept = await uow.proposals.get(proposal.id)
             assert [item.document_id for item in kept.documents] == [second.id]
             assert await uow.proposals.list_for_document(first.id) == []
+            await uow.proposals.remove(proposal.id)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.proposals.find(proposal.id) is None
+            assert await uow.proposals.list_for_document(second.id) == []
+            with pytest.raises(NotFoundError):
+                await uow.proposals.remove(proposal.id)
 
     async def test_tags_keep_scope_parent_assignment_and_display(
         self, uow_factory: UnitOfWorkFactory
