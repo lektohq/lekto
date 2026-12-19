@@ -292,6 +292,24 @@ async def test_a_rejection_tells_its_note_and_a_new_proposal_opens_it_again(worl
     assert len(await _pushed(world)) == 1  # the same notification about it takes it in
 
 
+async def test_a_name_proposed_again_after_it_went_begins_anew(world: World) -> None:
+    admin = await world.user("admin", role=Role.ADMIN)
+    kim = await world.user("kim")
+    first, second = await _stored(world, kim), await _stored(world, kim)
+    proposed = await world.proposals.propose(Actor(kim.id), first.id, CONTACT, NAME)
+    made = await world.master_data.create_contact(Actor(admin.id), NAME)
+    await builders.drain(world.proposals)
+    assert (await _document(world, first)).contact_id == made.id
+    await world.master_data.change_contact(Actor(admin.id), made.id, name="Muster Bahn")
+
+    again = await world.proposals.propose(Actor(kim.id), second.id, CONTACT, NAME)
+    assert again.proposal.id == proposed.proposal.id
+    assert again.proposal.status is ProposalStatus.OPEN
+    # The document the name was set in is no longer one of it: it does not wait again.
+    assert [item.id for item in again.shown] == [second.id] and again.hidden == 0
+    assert await world.proposals.list_proposals(Actor(kim.id), document=first.id) == []
+
+
 async def test_creating_from_a_proposal_checks_it(world: World) -> None:
     admin = await world.user("admin", role=Role.ADMIN)
     kim = await world.user("kim")

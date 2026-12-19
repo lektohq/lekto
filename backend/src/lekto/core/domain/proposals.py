@@ -137,9 +137,12 @@ class Proposal:
 
     def propose(self, document: DocumentId, user: UserId, now: datetime) -> bool:
         """`user` proposes it for `document` too. A rejected one is open again, without its
-        note; one created is so anew (its name went since). Whether it opened: then those who
-        decide hear of it. Proposed for the document before, it stays as it was then."""
+        note, with its documents; one created begins anew (its name went since), with this
+        document alone: its documents were set. Whether it opened: then those who decide hear
+        of it. Proposed for the document before, it stays as it was then."""
         opened = self.status is not ProposalStatus.OPEN
+        if self.status is ProposalStatus.DONE:
+            self.documents = ()
         if opened:
             self.status = ProposalStatus.OPEN
             self.decided_at = self.decided_by = self.made_id = None

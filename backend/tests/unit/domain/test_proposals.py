@@ -69,9 +69,13 @@ def test_a_rejected_one_keeps_its_note_until_it_is_proposed_again() -> None:
     assert refused.value.reason is not None
     assert refused.value.reason.code is ReasonCode.PROPOSAL_DECIDED
 
-    assert proposal.propose(_document(), _user(), LATER) is True
+    first = proposal.documents[0]
+    again = _document()
+    assert proposal.propose(again, _user(), LATER) is True
     assert (proposal.status, proposal.note) == (ProposalStatus.OPEN, "")
     assert (proposal.decided_by, proposal.decided_at) == (None, None)
+    # Its documents wait still: they keep it.
+    assert [item.document_id for item in proposal.documents] == [first.document_id, again]
 
 
 def test_creating_the_name_settles_it_once_also_after_a_rejection() -> None:
@@ -85,9 +89,12 @@ def test_creating_the_name_settles_it_once_also_after_a_rejection() -> None:
         proposal.settle(new_id(), decider, LATER)
     with pytest.raises(ConflictError):
         proposal.reject(decider, "", LATER)
-    # Its name went since (renamed or deleted): proposed again, it is open anew.
-    assert proposal.propose(_document(), _user(), LATER) is True
+    # Its name went since (renamed or deleted): proposed again, it begins anew, with the new
+    # document alone (the name was set in the others).
+    again, by = _document(), _user()
+    assert proposal.propose(again, by, LATER) is True
     assert proposal.made_id is None
+    assert [(item.document_id, item.user_id) for item in proposal.documents] == [(again, by)]
 
 
 def test_the_note_and_the_documents_have_a_limit() -> None:
