@@ -574,7 +574,9 @@ async def test_renaming_a_field_rewrites_the_templates_that_use_it(world: World)
     await service.change_field(Actor(r.admin.id), gross.id, name="Gesamtbrutto")
 
     changed = await r.rules.get(Actor(owner.id), uses.id)
-    assert changed.current.number == 2 and changed.current.created_by == r.admin.id
+    # A new version by the rule's author, not by who renamed the field: it acts with their
+    # rights still.
+    assert changed.current.number == 2 and changed.current.created_by == owner.id
     assert changed.definition.actions == (
         SetTitle("Lohn {{ field.gesamtbrutto }} {{ field.gesamtbrutto.amount }}"),
         # Another field whose key begins the same stays.

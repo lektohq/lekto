@@ -35,7 +35,15 @@ from lekto.core.domain.identifiers import (
     normalise_identifier,
     seen_by,
 )
-from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, FieldId, SpaceId, TagId
+from lekto.core.domain.ids import (
+    ContactId,
+    DocumentId,
+    DocumentTypeId,
+    FieldId,
+    SpaceId,
+    TagId,
+    UserId,
+)
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import (
@@ -470,7 +478,7 @@ class MasterDataService:
             if fields:
                 await self._fit_fields(uow, item, fields)
             await self._check_title_pattern(uow, item)
-            await self._keep_title_rule(uow, actor, item)
+            await self._keep_title_rule(uow, actor.id, item)
             await queue_rejudge(
                 uow, DOCUMENT_TYPE, item.id, [item.name], self._now(), spared=spared
             )
@@ -535,7 +543,7 @@ class MasterDataService:
                     await uow.fields.update(field)
 
         async def after(uow: UnitOfWork, item: DocumentType) -> None:
-            await self._keep_title_rule(uow, actor, item)
+            await self._keep_title_rule(uow, actor.id, item)
             if renamed:
                 await queue_rejudge(uow, DOCUMENT_TYPE, item.id, [item.name], self._now())
             if held[0] != (item.retention, frozenset(item.group_ids)):
@@ -794,8 +802,8 @@ class MasterDataService:
             if name is not None:
                 await _check_key_free(uow, definition)
                 if definition.key != old_key:
-                    await self._rename_in_patterns(uow, actor, old_key, definition.key)
-                    await self._rename_in_rules(uow, actor, old_key, definition.key)
+                    await self._rename_in_patterns(uow, old_key, definition.key)
+                    await self._rename_in_rules(uow, old_key, definition.key)
                     await self._rename_in_webhooks(uow, old_key, definition.key)
                     await self._rename_in_template_fields(uow, definition, old_key)
             if choices is not None:
@@ -1201,13 +1209,14 @@ class MasterDataService:
             and field_used(self._templates.check(item.title_pattern), key)
         ]
 
-    async def _rename_in_patterns(self, uow: UnitOfWork, actor: Actor, old: str, new: str) -> None:
-        """Title patterns that use `field.<old>` take the new key, and so do their rules."""
+    async def _rename_in_patterns(self, uow: UnitOfWork, old: str, new: str) -> None:
+        """Title patterns that use `field.<old>` take the new key, and so do their rules, each
+        version by the author of the one before (`_keep_title_rule`)."""
         for document_type in await self._patterns_using(uow, old):
             pattern = document_type.title_pattern or ""
             document_type.set_title_pattern(rename_field_key(pattern, old, new))
             await uow.document_types.update(document_type)
-            await self._keep_title_rule(uow, actor, document_type)
+            await self._keep_title_rule(uow, None, document_type)
 
     async def _check_title_pattern(self, uow: UnitOfWork, document_type: DocumentType) -> None:
         """A pattern is a valid template whose fields apply to the type."""
@@ -1234,11 +1243,13 @@ class MasterDataService:
         return unknown_values(self._templates.check(document_type.title_pattern), keys)
 
     async def _keep_title_rule(
-        self, uow: UnitOfWork, actor: Actor, document_type: DocumentType
+        self, uow: UnitOfWork, by: UserId | None, document_type: DocumentType
     ) -> None:
-        """The type's rule as its pattern says: made, given a new version, or deleted. A rule
-        disabled because its pattern wrote what Lekto no longer knows (revision 0099) is on
-        again once the pattern names nothing unknown."""
+        """The type's rule as its pattern says: made, given a new version, or deleted. `by`:
+        who changed the pattern; None for a change the pattern took from another (a field
+        renamed), whose version keeps the author of the one before. A rule disabled because
+        its pattern wrote what Lekto no longer knows (revision 0099) is on again once the
+        pattern names nothing unknown."""
         rule = await _title_rule(uow, document_type.id)
         now = self._now()
         if document_type.title_pattern is None:
@@ -1253,7 +1264,7 @@ class MasterDataService:
                     scope=RuleScope.GLOBAL,
                     space_id=None,
                     definition=definition,
-                    by=actor.id,
+                    by=by,
                     now=now,
                     managed_by=document_type.id,
                 )
@@ -1261,17 +1272,19 @@ class MasterDataService:
             return
         changed = definition_to_json(rule.definition) != definition_to_json(definition)
         if changed:
-            rule.change(definition, actor.id, now)
+            rule.change(definition, rule.current.created_by if by is None else by, now)
         enable = not rule.enabled and not await self._unknown_in_pattern(uow, document_type)
         if enable:
             rule.enable(now)
         if changed or enable:
             await uow.rules.update(rule)
 
-    async def _rename_in_rules(self, uow: UnitOfWork, actor: Actor, old: str, new: str) -> None:
-        """The templates of rules that use `field.<old>` take the new key (a new version)."""
+    async def _rename_in_rules(self, uow: UnitOfWork, old: str, new: str) -> None:
+        """The templates of rules that use `field.<old>` take the new key: a new version by the
+        author of the one before, whose rights the rule keeps acting with."""
         for rule in await self._rules_using(uow, old):
-            rule.change(renamed_field(rule.definition, old, new), actor.id, self._now())
+            by = rule.current.created_by
+            rule.change(renamed_field(rule.definition, old, new), by, self._now())
             await uow.rules.update(rule)
 
     async def _webhooks_using(self, uow: UnitOfWork, key: str) -> list[Webhook]:

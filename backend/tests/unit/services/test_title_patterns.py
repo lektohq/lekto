@@ -9,7 +9,7 @@ from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import Rule, SetTitle
 from lekto.core.domain.users import User
 from tests.unit.services.rules_support import (
@@ -90,6 +90,14 @@ async def test_renaming_a_field_renames_it_in_the_pattern_and_its_rule(world: Wo
         )
     (rule,) = await title_rules(r)
     assert rule.definition.actions == (SetTitle("Lohn {{ field.gesamtbrutto }}"),)
+    # Who maintains fields through a role renames it again: the rule's new version keeps the
+    # author of the pattern.
+    clerk = await world.user("clerk")
+    await world.roles.create(Actor(r.admin.id), "Fields", [TokenRight.MANAGE_FIELDS], [clerk.id])
+    await service.change_field(Actor(clerk.id), gross.id, name="Brutto")
+    (rule,) = await title_rules(r)
+    assert rule.definition.actions == (SetTitle("Lohn {{ field.brutto }}"),)
+    assert (rule.current.number, rule.current.created_by) == (3, r.admin.id)
 
 
 async def test_a_rule_off_for_a_kind_lekto_no_longer_knows_is_on_again_with_a_known_pattern(
