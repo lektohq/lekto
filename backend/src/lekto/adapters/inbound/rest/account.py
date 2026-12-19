@@ -176,14 +176,12 @@ async def me(principal: Authenticated, request: Request, context: Context) -> Me
     session, token = principal.session, principal.api_token
     cookie = request.cookies.get(session_cookie_name(context)) if session else None
     return Me(
-        user=UserOut.of(principal.user),
+        user=UserOut.of(principal.user, roles_from_provider=account.roles_from_provider),
         authenticated_with="session" if session else "token",
         csrf_token=csrf_token(cookie) if cookie else None,
         session_expires_at=session.expires_at if session else None,
         token_scope=(
-            TokenScope.matching(token.rights, admin=principal.user.is_active_admin)
-            if token
-            else None
+            TokenScope.matching(token.rights, held=principal.user.held) if token else None
         ),
         rights=sorted(right for right in TokenRight if principal.may(right)),
         has_password=account.has_password,
@@ -360,9 +358,9 @@ async def renew_recovery_codes(
     responses=problem_responses(401, 403),
 )
 async def list_tokens(principal: SessionPrincipal, context: Context) -> list[TokenOut]:
-    admin = principal.user.is_active_admin
+    held = principal.user.held
     tokens = await context.auth.list_api_tokens(principal.actor)
-    return [TokenOut.of(token, admin=admin) for token in tokens]
+    return [TokenOut.of(token, held=held) for token in tokens]
 
 
 @router.post(
@@ -373,9 +371,12 @@ async def list_tokens(principal: SessionPrincipal, context: Context) -> list[Tok
         "With the rights of a preset (`scope`) or chosen one by one (`rights`); each operation "
         "names the right it needs (`x-right`). `read` allows reading only; `read_write` "
         "everything the caller may do, except managing the own sign-in; `upload` only "
-        "uploading. An admin's `read` and `read_write` carry every admin right. 422 without "
-        "rights, and for admin rights of a user who is no admin. The token is shown only now."
-        + SESSION_ONLY_NOTE
+        "uploading. `read` and `read_write` carry the rights the caller holds beyond the areas: "
+        "an admin's every admin right and every right of a role, another user's those their "
+        "roles give. 422 without rights, for admin rights of a user who is no admin "
+        "(`token_admin_rights`) and for a right of a role the caller does not hold "
+        "(`token_right_not_held`). A token can never do more than its user can now. The token "
+        "is shown only now." + SESSION_ONLY_NOTE
     ),
     response_model=TokenCreated,
     responses=problem_responses(401, 403, 422),
@@ -389,7 +390,7 @@ async def create_token(
         body.chosen(),
         expires_at=None if body.expires_at is None else to_utc(body.expires_at, "expires_at"),
     )
-    return TokenCreated.of(token, admin=principal.user.is_active_admin, token=value)
+    return TokenCreated.of(token, held=principal.user.held, token=value)
 
 
 @router.delete(

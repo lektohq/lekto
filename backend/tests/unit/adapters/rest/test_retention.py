@@ -124,8 +124,7 @@ async def test_the_outlook_counts_the_day_in_the_zone_of_tz() -> None:
 
 async def test_the_outlook_takes_an_admins_token_that_counts_every_user(api: Api) -> None:
     """The outlook counts every user's documents of the type: through a token it needs
-    `admin:count_all` as every other number of all users does, and `admin:manage` as every
-    change of master data does."""
+    `admin:count_all` as every other number of all users does, and nothing more."""
     admin, owner = await api.admin(), await api.user()
     kind = await post(api, "/document-types", {"name": "Rechnung"}, auth(admin))
     document = await upload(api, auth(owner), content=unique_pdf("outlook"))
@@ -151,14 +150,10 @@ async def test_the_outlook_takes_an_admins_token_that_counts_every_user(api: Api
             headers=headers,
         )
 
-    for rights, lacking in (
-        (("admin:manage",), "admin:count_all"),
-        (("admin:count_all",), "admin:manage"),
-    ):
-        refused = await outlook(await token(*rights))
-        assert refused.status_code == 403, (rights, refused.text)
-        assert refused.json()["reason"]["params"] == {"right": lacking}
-    counted = await outlook(await token("admin:manage", "admin:count_all"))
+    refused = await outlook(await token("admin:manage"))
+    assert refused.status_code == 403, refused.text
+    assert refused.json()["reason"]["params"] == {"right": "admin:count_all"}
+    counted = await outlook(await token("admin:count_all"))
     assert counted.status_code == 200, counted.text
     assert counted.json() == {"documents": 1, "expired": 0}
 

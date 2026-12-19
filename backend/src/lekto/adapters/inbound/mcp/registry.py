@@ -5,7 +5,8 @@ could not undo (no moving or reprocessing; the client links to the web UI for th
 tool lays a document in the trash, from which a person restores it until its time is up
 (deleting for good is left to the web UI); the class gives the annotations, `delete` is marked
 destructive, so the client may ask first or leave it out. Every tool names the rights it needs (the
-right of its area, and for a tool for admins an admin right; `.knowledge/plans/token-rights.md`):
+right of its area, and for a tool for admins an admin right, for one of a role its right;
+`.knowledge/plans/token-rights.md`):
 a token sees the tools its rights open, a session every tool its user may use. The list of tools
 is filtered per caller, and a call of a tool the caller does not see is refused with the reason
 (`Visibility`).
@@ -31,7 +32,7 @@ from starlette.requests import Request
 from lekto.adapters.inbound.mcp.names import similar_names
 from lekto.adapters.inbound.schemas import refuse_nul
 from lekto.core.domain.errors import DomainError, SearchUnavailableError
-from lekto.core.domain.rights import ADMIN_RIGHTS, READ_RIGHTS, TokenRight
+from lekto.core.domain.rights import ADMIN_RIGHTS, READ_RIGHTS, ROLE_RIGHTS, TokenRight, holds
 from lekto.core.services.auth import Principal
 
 DOMAINS = (
@@ -96,7 +97,9 @@ def split_name(name: str) -> tuple[str, str] | None:
 class ToolSpec:
     name: str
     tool_class: ToolClass
-    needs: frozenset[TokenRight]  # what the caller's token must carry (an admin right: an admin)
+    # What the caller's token must carry; an admin right needs an admin, a right of a role a
+    # user who holds it.
+    needs: frozenset[TokenRight]
     idempotent: bool = False
     parameters: frozenset[str] = frozenset()  # the arguments it takes (`_parameters`)
 
@@ -124,8 +127,10 @@ class ToolSpec:
                 continue
             if right.for_admins and not principal.user.is_active_admin:
                 return "only admins may use this tool"
+            if right.for_roles and not holds(principal.user.held, right):
+                return f"this needs the right {right.value}, which a role gives"
             rights = principal.rights or frozenset()
-            if self.tool_class is not ToolClass.READ and rights <= READ_RIGHTS | ADMIN_RIGHTS:
+            if self.tool_class is not ToolClass.READ and rights <= READ_RIGHTS | HELD_RIGHTS:
                 return "this API token may only read"
             return f"this API token lacks the right {right.value}"
         return None
@@ -148,6 +153,10 @@ class ToolSpec:
         return None
 
 
+HELD_RIGHTS = ADMIN_RIGHTS | ROLE_RIGHTS
+"""What a user holds beyond the areas; a token with only these and read rights only reads."""
+
+
 def _needs(right: TokenRight, admin: TokenRight | None) -> frozenset[TokenRight]:
     return frozenset({right} if admin is None else {right, admin})
 
@@ -166,7 +175,8 @@ class Tools:
     def read(
         self, name: str, description: str, *, needs: TokenRight, admin: TokenRight | None = None
     ) -> Callable[[Tool], Tool]:
-        """A tool that reads, for a caller with `needs` (and the admin right `admin`)."""
+        """A tool that reads, for a caller with `needs` (and `admin`, an admin right or one of a
+        role)."""
         spec = ToolSpec(name, ToolClass.READ, _needs(needs, admin))
         return self._add(spec, description)
 
@@ -179,7 +189,8 @@ class Tools:
         idempotent: bool,
         admin: TokenRight | None = None,
     ) -> Callable[[Tool], Tool]:
-        """A tool that changes, for a caller with `needs` (and the admin right `admin`)."""
+        """A tool that changes, for a caller with `needs` (and `admin`, an admin right or one of
+        a role)."""
         spec = ToolSpec(name, ToolClass.WRITE, _needs(needs, admin), idempotent=idempotent)
         return self._add(spec, description)
 

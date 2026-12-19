@@ -43,6 +43,7 @@ def _account(account: Account, personal_space: SpaceId | None) -> AccountOut:
         has_password=account.has_password,
         totp_enabled=account.totp_enabled,
         linked_accounts=[LinkOut.of(link) for link in account.external_identities],
+        roles_from_provider=account.roles_from_provider,
     )
 
 
@@ -148,13 +149,14 @@ async def change_profile(
 
 @router.patch(
     "/{id}",
-    summary="Change role or state",
+    summary="Change role, roles or state",
     description=(
         ADMINS_ONLY + " Deactivating ends the user's sessions and blocks their API tokens. "
-        "The last active admin stays an active admin (409). Changing a role, or deactivating an "
-        "admin, needs a session, as for `/auth/*`: an API token only deactivates and "
-        "reactivates users (e.g. a migration). A deleted user: 409 (`user_deleted`), restore "
-        "them first."
+        "The last active admin stays an active admin (409). Changing the role or the roles, or "
+        "deactivating an admin, needs a session, as for `/auth/*`: an API token only "
+        "deactivates and reactivates users (e.g. a migration). Unknown roles: 404. A deleted "
+        "user: 409 (`user_deleted`), restore them first. A user whose roles the identity "
+        "provider gives: 409 (`roles_from_provider`)."
     ),
     response_model=UserOut,
     responses=problem_responses(401, 403, 404, 409, 422),
@@ -164,6 +166,7 @@ async def update_user(id: UUID, body: UserPatch, admin: Authenticated, context: 
         admin.actor,
         UserId(id),
         role=body.role,
+        roles=body.role_ids(),
         active=body.active,
         session=admin.session is not None,
     )

@@ -166,6 +166,7 @@ from lekto.core.services.push import PushService
 from lekto.core.services.relating import RelateNode
 from lekto.core.services.relations import RelationService
 from lekto.core.services.retention import RetentionService
+from lekto.core.services.roles import RoleService
 from lekto.core.services.rules import RuleService
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.dates import DateRules
@@ -428,6 +429,7 @@ def oidc_provider(settings: Settings) -> OidcProvider:
         redirect_uri=redirect_uri(settings),
         scopes=settings.oidc_scopes.split(),
         username_claim=settings.oidc_username_claim,
+        groups_claim=settings.oidc_groups_claim,
     )
 
 
@@ -641,6 +643,7 @@ class Services:
     auth: AuthService
     oidc: OidcService | None  # with a configured provider
     users: UserService
+    roles: RoleService
     profiles: ProfileService
     spaces: SpaceService
     master_data: MasterDataService
@@ -1085,9 +1088,17 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
                 container.cipher,
                 display_name=settings.oidc_display_name,
                 auto_create=settings.oidc_auto_create,
+                groups=settings.provider_groups,
             )
         ),
-        users=UserService(uow, clock, container.password_hasher, rules=change_rules),
+        users=UserService(
+            uow,
+            clock,
+            container.password_hasher,
+            rules=change_rules,
+            groups=settings.provider_groups,
+        ),
+        roles=RoleService(uow, clock, groups=settings.provider_groups),
         profiles=ProfileService(uow, clock),
         spaces=SpaceService(uow, clock),
         master_data=master_data,

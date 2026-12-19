@@ -43,6 +43,7 @@ from lekto.core.services.profiles import ProfileService
 from lekto.core.services.push import PushService
 from lekto.core.services.relations import RelationService
 from lekto.core.services.retention import RetentionService
+from lekto.core.services.roles import RoleService
 from lekto.core.services.rules import RuleService
 from lekto.core.services.rules.dates import DateRules
 from lekto.core.services.rules.retroactive import RuleApplicationService
@@ -75,6 +76,7 @@ class ApiContext:
 
     auth: AuthService
     users: UserService
+    roles: RoleService
     profiles: ProfileService
     spaces: SpaceService
     master_data: MasterDataService

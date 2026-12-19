@@ -20,8 +20,8 @@ HOME_ASSISTANT = [
     "system:read",
     "system:write",
     "admin:count_all",
-    "admin:mailboxes",
-    "admin:private_webhooks",
+    "manage:intake",
+    "manage:private_webhooks",
 ]
 
 

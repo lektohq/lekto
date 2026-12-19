@@ -14,8 +14,8 @@ from tests.unit.test_openapi import CHECKED_IN
 class Excluded(StrEnum):
     ACCOUNT = "one's own account and signing in"
     MANAGING = (
-        "managing Lekto: users, spaces, webhooks, lenses, mailboxes, intake folders and their "
-        "rules, pipeline runs, training, index, the settings"
+        "managing Lekto: users and roles, spaces, webhooks, lenses, mailboxes, intake folders and "
+        "their rules, pipeline runs, training, index, the settings"
     )
     MASTER_DATA = "master data is only read"
     RULES = "rules are only read; made, changed and applied in the web UI"
@@ -274,6 +274,11 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "DELETE /users/{id}/oidc": MANAGING,
     "GET /users/{id}/removal": MANAGING,
     "POST /users/{id}/restore": MANAGING,
+    "GET /roles": MANAGING,
+    "POST /roles": MANAGING,
+    "GET /roles/{id}": MANAGING,
+    "PATCH /roles/{id}": MANAGING,
+    "DELETE /roles/{id}": MANAGING,
     "GET /webhooks": MANAGING,
     "POST /webhooks": MANAGING,
     "GET /webhooks/{id}": MANAGING,
