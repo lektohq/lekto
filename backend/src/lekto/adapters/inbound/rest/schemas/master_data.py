@@ -303,6 +303,10 @@ FromDocument = Annotated[
 
 
 class ContactCreate(NameIn):
+    """A value in `identifiers` that another contact learned or rejected moves here, for who
+    maintains contacts (`manage:contacts`); for who only creates them it is a conflict (409), as
+    one another contact entered by hand."""
+
     model_config = ConfigDict(
         json_schema_extra={"examples": [{"name": "ACME Energy", "aliases": ["ACME Strom"]}]},
     )

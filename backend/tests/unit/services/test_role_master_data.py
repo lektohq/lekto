@@ -4,7 +4,7 @@ stays of what they do not see (`.knowledge/plans/roles-and-proposals.md`)."""
 import pytest
 
 from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.errors import PermissionDeniedError, ValidationError
+from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.master_data import TagScope
@@ -133,3 +133,25 @@ async def test_a_type_comes_with_its_fields_only_from_who_maintains_the_fields(
         Actor(clerk.id), "Invoice", fields={gross.id: False}
     )
     assert made.name == "Invoice"
+
+
+async def test_who_only_creates_contacts_takes_no_identifier_from_another(world: World) -> None:
+    admin, creator = await _maintainer(world, TokenRight.MANAGE_CONTACTS_CREATE)
+    clerk = await world.user("maintainer")
+    await world.roles.create(Actor(admin.id), "Contacts", [TokenRight.MANAGE_CONTACTS], [clerk.id])
+    _, rejected = await _with_hidden(world, admin)
+    acme = (await world.master_data.list_contacts(Actor(admin.id)))[0]
+    number = Identifier(*rejected.key)
+
+    with pytest.raises(ConflictError):
+        await world.master_data.create_contact(Actor(creator.id), "Nord", identifiers=[number])
+    kept = await world.master_data.get_contact(Actor(admin.id), acme.id)
+    assert rejected.key in {item.key for item in kept.identifiers}
+    assert [item.name for item in await world.master_data.list_contacts(Actor(admin.id))] == [
+        "ACME"
+    ]
+
+    # Who maintains contacts takes it over.
+    await world.master_data.create_contact(Actor(clerk.id), "Nord", identifiers=[number])
+    moved = await world.master_data.get_contact(Actor(admin.id), acme.id)
+    assert rejected.key not in {item.key for item in moved.identifiers}

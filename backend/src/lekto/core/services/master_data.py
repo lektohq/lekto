@@ -212,7 +212,8 @@ class MasterDataService:
             item.set_groups(await _groups(uow, group_ids, TagScope.CONTACT))
             item.set_topics(await _topics(uow, topic_ids))
             item.set_identifiers(identifiers)
-            await _check_contact(uow, item)
+            user = await load_actor(uow, actor)
+            await _check_contact(uow, item, claim=user.may(TokenRight.MANAGE_CONTACTS))
 
         async def after(uow: UnitOfWork) -> None:
             await self._logo_for(uow, item, ())
@@ -1577,18 +1578,23 @@ def _keep_hidden(
     return kept, [*rejected, *(item for item in hidden if item.source is IdentifierSource.REJECTED)]
 
 
-async def _check_contact(uow: UnitOfWork, contact: Contact, *, names: bool = True) -> None:
+async def _check_contact(
+    uow: UnitOfWork, contact: Contact, *, names: bool = True, claim: bool = True
+) -> None:
     """`names`: whether its name or aliases changed, which the other contacts' are checked
-    against then."""
+    against then. `claim`: as `_check_contact_identifiers`."""
     if names:
         await _check_contact_names(uow, contact)
-    await _check_contact_identifiers(uow, contact)
+    await _check_contact_identifiers(uow, contact, claim=claim)
 
 
-async def _check_contact_identifiers(uow: UnitOfWork, contact: Contact) -> None:
+async def _check_contact_identifiers(
+    uow: UnitOfWork, contact: Contact, *, claim: bool = True
+) -> None:
     """No identifier of the contact is one another contact entered by hand, or a person's (a
     user's profile). Another contact's learned or rejected one gives way, in `uow`
-    (`claim_identifiers`). A user an identifier names exists and is not deleted; one it names
+    (`claim_identifiers`); with `claim` False (who may only create contacts) it is a conflict
+    too. A user an identifier names exists and is not deleted; one it names
     anew is active, one it named before stays while the user is deactivated (NotFoundError
     otherwise, as the user list)."""
     stored = await uow.contacts.find(contact.id)
@@ -1603,7 +1609,7 @@ async def _check_contact_identifiers(uow: UnitOfWork, contact: Contact) -> None:
         user = await uow.users.find(item.user_id)
         if user is None or user.deleted or not (user.active or (item.key, user.id) in named):
             raise NotFoundError("user", item.user_id)
-    await claim_identifiers(uow, [contact])
+    await claim_identifiers(uow, [contact], claim=claim)
 
 
 async def replace_learned_identifiers(
