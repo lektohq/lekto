@@ -282,9 +282,7 @@ async def test_who_maintains_contacts_corrects_a_number_at_the_contact_too(world
         ReasonCode.RIGHT_MISSING,
         {"right": "manage:contacts"},
     )
-    assert (await kept(world, refused))[(K.CUSTOMER_NUMBER, "12345678")][
-        0
-    ] is not FactState.CORRECTED
+    assert (K.CUSTOMER_NUMBER, "20047719") not in await kept(world, refused)
     document = await with_facts(world, clerk, bank)
     await world.documents.decide_fact(Actor(clerk.id), document.id, correction)
     async with world.uow() as uow:
