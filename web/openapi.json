@@ -39905,7 +39905,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ContactPatch",
-        "description": "Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by\nhand and `rejected_identifiers` the rejected ones. A value another contact learned or\nrejected moves here; one another contact entered by hand is a conflict (409). With\n`version`, only the contact as read changes.",
+        "description": "Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by\nhand and `rejected_identifiers` the rejected ones; for someone who is no admin, those they\ndo not see (`GET /contacts/{id}`) stay. A value another contact learned or rejected moves\nhere; one another contact entered by hand is a conflict (409). With `version`, only the\ncontact as read changes.",
         "examples": [
           {
             "aliases": [

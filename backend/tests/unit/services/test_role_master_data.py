@@ -47,3 +47,38 @@ async def test_what_a_maintainer_changes_comes_back_as_they_see_it(world: World)
     # An admin sees all of them, in the answer too.
     again = await world.master_data.change_contact(Actor(admin.id), acme.id, name="ACME")
     assert len(again.identifiers) == 3
+
+
+async def test_a_maintainer_s_save_keeps_the_identifiers_they_do_not_see(world: World) -> None:
+    admin, clerk = await _maintainer(world)
+    theirs, rejected = await _with_hidden(world, admin)
+    acme = (await world.master_data.list_contacts(Actor(admin.id)))[0]
+    domain = Identifier(IdentifierKind.EMAIL_DOMAIN, "acme.example")
+
+    # As the web sends the dialog: the rows the clerk sees, no rejected ones.
+    await world.master_data.change_contact(
+        Actor(clerk.id), acme.id, identifiers=[domain], rejected_identifiers=[]
+    )
+    kept = await world.master_data.get_contact(Actor(admin.id), acme.id)
+    assert {(item.key, item.source, item.user_id) for item in kept.identifiers} == {
+        (domain.key, IdentifierSource.MANUAL, None),
+        (theirs.key, IdentifierSource.MANUAL, theirs.user_id),
+        (rejected.key, IdentifierSource.REJECTED, None),
+    }
+
+    # Entering a value they cannot see takes the place of the hidden one.
+    await world.master_data.change_contact(
+        Actor(clerk.id), acme.id, identifiers=[domain, Identifier(*rejected.key)]
+    )
+    kept = await world.master_data.get_contact(Actor(admin.id), acme.id)
+    assert {(item.key, item.source) for item in kept.identifiers} == {
+        (domain.key, IdentifierSource.MANUAL),
+        (theirs.key, IdentifierSource.MANUAL),
+        (rejected.key, IdentifierSource.MANUAL),
+    }
+
+    # An admin replaces all of them.
+    await world.master_data.change_contact(
+        Actor(admin.id), acme.id, identifiers=[], rejected_identifiers=[]
+    )
+    assert not (await world.master_data.get_contact(Actor(admin.id), acme.id)).identifiers

@@ -316,9 +316,10 @@ class ContactCreate(NameIn):
 
 class ContactPatch(RequestBody):
     """Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by
-    hand and `rejected_identifiers` the rejected ones. A value another contact learned or
-    rejected moves here; one another contact entered by hand is a conflict (409). With
-    `version`, only the contact as read changes."""
+    hand and `rejected_identifiers` the rejected ones; for someone who is no admin, those they
+    do not see (`GET /contacts/{id}`) stay. A value another contact learned or rejected moves
+    here; one another contact entered by hand is a conflict (409). With `version`, only the
+    contact as read changes."""
 
     model_config = ConfigDict(
         extra="forbid", json_schema_extra={"examples": [{"aliases": ["ACME Strom"]}]}

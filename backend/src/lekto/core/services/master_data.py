@@ -33,8 +33,9 @@ from lekto.core.domain.identifiers import (
     IdentifierSource,
     Key,
     normalise_identifier,
+    seen_by,
 )
-from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, FieldId, TagId
+from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, FieldId, SpaceId, TagId
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import (
@@ -57,6 +58,7 @@ from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.templates import rename_field_key, unknown_values
 from lekto.core.domain.templates import uses_field as field_used
+from lekto.core.domain.users import User
 from lekto.core.domain.validation import name_key, one_line
 from lekto.core.domain.webhooks import BodyFormat, Webhook
 from lekto.core.ports.clock import Clock
@@ -290,7 +292,12 @@ class MasterDataService:
                 entered = identifiers
                 if entered is None:
                     entered = [entry for entry in item.identifiers if entry.source is MANUAL]
-                item.set_identifiers(entered, rejected_identifiers)
+                rejected = rejected_identifiers
+                user = await load_actor(uow, actor)
+                if not user.may(TokenRight.ADMIN_MANAGE):
+                    spaces = await member_spaces(uow, user)
+                    entered, rejected = _keep_hidden(item, user, spaces, entered, rejected)
+                item.set_identifiers(entered, rejected)
             await _check_contact(uow, item, names=name is not None or aliases is not None)
 
         async def after(uow: UnitOfWork, item: Contact) -> None:
@@ -1543,6 +1550,28 @@ async def _title_rule(uow: UnitOfWork, document_type: DocumentTypeId) -> Rule | 
         if rule.managed_by == document_type:
             return rule
     return None
+
+
+def _keep_hidden(
+    contact: Contact,
+    user: User,
+    spaces: frozenset[SpaceId],
+    entered: Collection[Identifier],
+    rejected: Collection[Identifier] | None,
+) -> tuple[list[Identifier], list[Identifier] | None]:
+    """`entered` and `rejected` as `user`, no admin, gives them for `contact` (`spaces`: theirs),
+    with the identifiers of the contact they do not see (`seen_by`) and do not give anew: one
+    entered by hand for another person stays entered, a rejected one stays rejected."""
+    given = {item.key for item in entered} | {item.key for item in rejected or ()}
+    hidden = [
+        item
+        for item in contact.identifiers
+        if item.key not in given and not seen_by(item, user.id, spaces)
+    ]
+    kept = [*entered, *(item for item in hidden if item.source is MANUAL)]
+    if rejected is None:
+        return kept, None
+    return kept, [*rejected, *(item for item in hidden if item.source is IdentifierSource.REJECTED)]
 
 
 async def _check_contact(uow: UnitOfWork, contact: Contact, *, names: bool = True) -> None:

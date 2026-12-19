@@ -5766,9 +5766,10 @@ export interface components {
 		/**
 		 * ContactPatch
 		 * @description Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by
-		 *     hand and `rejected_identifiers` the rejected ones. A value another contact learned or
-		 *     rejected moves here; one another contact entered by hand is a conflict (409). With
-		 *     `version`, only the contact as read changes.
+		 *     hand and `rejected_identifiers` the rejected ones; for someone who is no admin, those they
+		 *     do not see (`GET /contacts/{id}`) stay. A value another contact learned or rejected moves
+		 *     here; one another contact entered by hand is a conflict (409). With `version`, only the
+		 *     contact as read changes.
 		 * @example {
 		 *       "aliases": [
 		 *         "ACME Strom"
