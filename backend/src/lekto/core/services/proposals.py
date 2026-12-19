@@ -38,17 +38,17 @@ from lekto.core.domain.proposals import (
 )
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Action, ReasonCode, because
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, holds
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
 from lekto.core.domain.validation import one_line
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
+    check_right,
     controllable_document,
     load_actor,
     readable_document,
-    require_right,
 )
 from lekto.core.services._jobs import LEASE, JobRunner
 from lekto.core.services._proposals import SETTLE_JOB, changed, payload_settle
@@ -189,11 +189,19 @@ class ProposalService:
 
     async def reject(self, actor: Actor, id: ProposalId, note: str = "") -> ProposalView:
         """The caller, who may create its kind, does not: its proposers see `note` at their
-        documents. ConflictError unless it is open."""
+        documents. ConflictError unless it is open; NotFoundError, as for none, for who neither
+        holds the right of its kind nor reads one of its documents."""
         now = self._clock.now()
         async with self._uow() as uow:
+            user = await load_actor(uow, actor)
             proposal = await uow.proposals.get(id)
-            user = await require_right(uow, actor, proposal.kind.right)
+            hidden = (
+                not holds(user.held, proposal.kind.right)
+                and not (await _view(uow, user, proposal, _Names(uow))).shown
+            )
+            if hidden:
+                raise NotFoundError("proposal", id)
+            check_right(user, proposal.kind.right)
             proposal.reject(user.id, note, now)
             await uow.proposals.update(proposal)
             await uow.outbox.add([changed(proposal, now)])

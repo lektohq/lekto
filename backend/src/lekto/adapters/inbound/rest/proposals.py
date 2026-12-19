@@ -105,7 +105,8 @@ async def propose(body: ProposalCreate, user: CurrentUser, context: Context) -> 
     summary="Reject a proposal",
     description=(
         DECIDERS + " The name is not created; who proposed it sees the `note` at their "
-        "documents. Not open: 409 (`proposal_decided`). Proposed again, it opens again."
+        "documents. Not open: 409 (`proposal_decided`). Proposed again, it opens again. Who "
+        "neither decides nor reads one of its documents gets 404, as for none."
     ),
     response_model=ProposalOut,
     responses=problem_responses(401, 403, 404, 409, 422),

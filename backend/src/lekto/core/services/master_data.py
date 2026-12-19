@@ -1406,7 +1406,8 @@ class MasterDataService:
         async with self._uow() as uow:
             if lock is not None:
                 await uow.lock(lock)
-            check_right(await load_actor(uow, actor), master_data_right(item, create=True))
+            creator = await load_actor(uow, actor)
+            check_right(creator, master_data_right(item, create=True))
             if check is not None:
                 await check(uow)
             if name_free is None:
@@ -1426,6 +1427,7 @@ class MasterDataService:
                     self._now(),
                     chosen=settles.chosen,
                     spared=settles.spared,
+                    creator=creator,
                 )
             await uow.commit()
         return item

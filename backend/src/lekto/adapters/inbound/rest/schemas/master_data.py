@@ -306,8 +306,9 @@ FromProposal = Annotated[
     UUID | None,
     Field(
         description=(
-            "The proposal it is made from (`GET /proposals`), of its kind (422 otherwise), not "
-            "done (409, `proposal_decided`), also under another name: it is done, as the open "
+            "The proposal it is made from (`GET /proposals`), of its kind (422 otherwise; 404 "
+            "for who may not create its kind), not done (409, `proposal_decided`), also under "
+            "another name: it is done, as the open "
             "proposal of the same name regardless of case is anyway, and the worker sets it in "
             "their documents where they hold none of the kind, as a change of who proposed it "
             "there."

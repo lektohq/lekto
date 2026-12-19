@@ -639,7 +639,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Reject a proposal
-		 * @description Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). The name is not created; who proposed it sees the `note` at their documents. Not open: 409 (`proposal_decided`). Proposed again, it opens again.
+		 * @description Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). The name is not created; who proposed it sees the `note` at their documents. Not open: 409 (`proposal_decided`). Proposed again, it opens again. Who neither decides nor reads one of its documents gets 404, as for none.
 		 */
 		post: operations['reject_api_v1_proposals__id__reject_post'];
 		delete?: never;
@@ -5732,7 +5732,7 @@ export interface components {
 			from_document_id?: string | null;
 			/**
 			 * From Proposal Id
-			 * @description The proposal it is made from (`GET /proposals`), of its kind (422 otherwise), not done (409, `proposal_decided`), also under another name: it is done, as the open proposal of the same name regardless of case is anyway, and the worker sets it in their documents where they hold none of the kind, as a change of who proposed it there.
+			 * @description The proposal it is made from (`GET /proposals`), of its kind (422 otherwise; 404 for who may not create its kind), not done (409, `proposal_decided`), also under another name: it is done, as the open proposal of the same name regardless of case is anyway, and the worker sets it in their documents where they hold none of the kind, as a change of who proposed it there.
 			 */
 			from_proposal_id?: string | null;
 		};
@@ -6754,7 +6754,7 @@ export interface components {
 			from_document_id?: string | null;
 			/**
 			 * From Proposal Id
-			 * @description The proposal it is made from (`GET /proposals`), of its kind (422 otherwise), not done (409, `proposal_decided`), also under another name: it is done, as the open proposal of the same name regardless of case is anyway, and the worker sets it in their documents where they hold none of the kind, as a change of who proposed it there.
+			 * @description The proposal it is made from (`GET /proposals`), of its kind (422 otherwise; 404 for who may not create its kind), not done (409, `proposal_decided`), also under another name: it is done, as the open proposal of the same name regardless of case is anyway, and the worker sets it in their documents where they hold none of the kind, as a change of who proposed it there.
 			 */
 			from_proposal_id?: string | null;
 		};

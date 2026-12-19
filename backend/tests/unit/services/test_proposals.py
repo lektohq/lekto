@@ -271,10 +271,14 @@ async def test_a_rejection_tells_its_note_and_a_new_proposal_opens_it_again(worl
     proposed = await world.proposals.propose(Actor(kim.id), document.id, CONTACT, NAME)
     id = proposed.proposal.id
 
-    for who in (kim, clerk):  # who may not create contacts does not decide
-        with pytest.raises(PermissionDeniedError) as refused:
-            await world.proposals.reject(Actor(who.id), id, "No")
-        assert _code(refused) is ReasonCode.RIGHT_MISSING
+    # Who may not create contacts does not decide: the proposer, who reads its document, is
+    # told so; anyone else learns nothing of it, as of none.
+    with pytest.raises(PermissionDeniedError) as refused:
+        await world.proposals.reject(Actor(kim.id), id, "No")
+    assert _code(refused) is ReasonCode.RIGHT_MISSING
+    for unknown in (id, ProposalId(new_id())):
+        with pytest.raises(NotFoundError):
+            await world.proposals.reject(Actor(clerk.id), unknown, "No")
     rejected = await world.proposals.reject(Actor(admin.id), id, "We have it as Muster Stadt.")
     assert rejected.proposal.status is ProposalStatus.REJECTED
     [seen] = await world.proposals.list_proposals(Actor(kim.id), document=document.id)
@@ -328,6 +332,13 @@ async def test_creating_from_a_proposal_checks_it(world: World) -> None:
         await world.master_data.create_contact(
             Actor(admin.id), NAME, from_proposal=ProposalId(new_id())
         )
+    # Who may not create contacts learns nothing of a contact's proposal, as of none.
+    clerk = await world.user("clerk")
+    await world.roles.create(
+        Actor(admin.id), "Types", [TokenRight.MANAGE_DOCUMENT_TYPES_CREATE], [clerk.id]
+    )
+    with pytest.raises(NotFoundError):
+        await world.master_data.create_document_type(Actor(clerk.id), NAME, from_proposal=id)
     # Nothing was created by the refused ones.
     assert [
         contact.name for contact in await world.master_data.list_contacts(Actor(admin.id))

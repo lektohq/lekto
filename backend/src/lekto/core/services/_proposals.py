@@ -6,12 +6,14 @@ one of its kind with its name, are done, and a job sets it in their documents
 from datetime import datetime
 from uuid import UUID
 
-from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.events import ProposalChanged
 from lekto.core.domain.ids import DocumentId, ProposalId, UserId
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.rights import holds
+from lekto.core.domain.users import User
 from lekto.core.ports.unit_of_work import UnitOfWork
 
 SETTLE_JOB = "proposals.settle"
@@ -29,15 +31,19 @@ async def settle_proposals(
     *,
     chosen: ProposalId | None = None,
     spared: DocumentId | None = None,
+    creator: User | None = None,
 ) -> None:
     """`made` of `kind` was created by `user` with `name`: `chosen` (the proposal it is created
     from: NotFoundError if there is none, ValidationError if it is of another kind,
     ConflictError if it is done) and the proposal of the kind with the name are done, and the
-    job sets it in their documents (except `spared`)."""
+    job sets it in their documents (except `spared`). One of another kind is NotFoundError, as
+    none, for a `creator` who does not hold the right of its kind."""
     settled: list[Proposal] = []
     if chosen is not None:
         proposal = await uow.proposals.get(chosen)
         if proposal.kind is not kind:
+            if creator is not None and not holds(creator.held, proposal.kind.right):
+                raise NotFoundError("proposal", chosen)
             raise ValidationError(because(ReasonCode.PROPOSAL_OF_OTHER_KIND, name=proposal.name))
         settled.append(proposal)
     named = await uow.proposals.find_by_name(kind, name)
