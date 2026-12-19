@@ -1,19 +1,26 @@
-"""Users and their profiles."""
+"""Users with their roles, the roles, and the users' profiles."""
 
 from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, delete
+from sqlalchemy import Row, delete, select
 
 from lekto.adapters.outbound.sql import tables as t
-from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
+from lekto.adapters.outbound.sql.repositories import (
+    SqlRepository,
+    Values,
+    rights_column,
+    stored_rights,
+)
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
-from lekto.core.domain.ids import UserId
+from lekto.core.domain.ids import RoleId, UserId
 from lekto.core.domain.profiles import Profile
+from lekto.core.domain.rights import TokenRight
+from lekto.core.domain.roles import CustomRole
 from lekto.core.domain.users import Role, User
 from lekto.core.domain.validation import name_key
-from lekto.core.ports.repository import ProfileRepository, UserRepository
+from lekto.core.ports.repository import ProfileRepository, RoleRepository, UserRepository
 
 
 class SqlUserRepository(SqlRepository[UserId, User], UserRepository):
@@ -41,16 +48,70 @@ class SqlUserRepository(SqlRepository[UserId, User], UserRepository):
             "character_keys": entity.character_keys,
         }
 
-    def _entity(self, row: Row[Any]) -> User:
-        return User(
-            id=UserId(row.id),
-            username=row.username,
-            role=Role(row.role),
+    async def _entities(self, rows: Sequence[Row[Any]]) -> list[User]:
+        ids = [row.id for row in rows]
+        roles: dict[UUID, set[RoleId]] = {id: set() for id in ids}
+        granted: dict[UUID, set[TokenRight]] = {id: set() for id in ids}
+        if ids:
+            given = (
+                select(t.user_roles.c.user_id, t.user_roles.c.role_id, t.roles.c.rights)
+                .join(t.roles, t.roles.c.id == t.user_roles.c.role_id)
+                .where(t.user_roles.c.user_id.in_(ids))
+            )
+            for row in (await self._tx.read(given)).all():
+                roles[row.user_id].add(RoleId(row.role_id))
+                granted[row.user_id] |= stored_rights(row.rights) or frozenset()
+        return [
+            User(
+                id=UserId(row.id),
+                username=row.username,
+                role=Role(row.role),
+                created_at=row.created_at,
+                active=row.active,
+                deleted_at=row.deleted_at,
+                display_name=row.display_name,
+                character_keys=row.character_keys,
+                roles=frozenset(roles[row.id]),
+                granted=frozenset(granted[row.id]),
+                version=row.version,
+            )
+            for row in rows
+        ]
+
+    async def _write_children(self, entity: User) -> None:
+        await self._insert_many(
+            t.user_roles,
+            [{"user_id": entity.id, "role_id": role} for role in sorted(entity.roles)],
+        )
+
+    async def _delete_children(self, ids: list[UUID]) -> None:
+        await self._tx.write(delete(t.user_roles).where(t.user_roles.c.user_id.in_(ids)))
+
+
+class SqlRoleRepository(SqlRepository[RoleId, CustomRole], RoleRepository):
+    kind = "role"
+    table = t.roles
+
+    async def find_by_name(self, name: str) -> CustomRole | None:
+        found = await self._load(t.roles.c.name_key == name_key(name))
+        return found[0] if found else None
+
+    def _values(self, entity: CustomRole) -> Values:
+        return {
+            "id": entity.id,
+            "name": entity.name,
+            "name_key": name_key(entity.name),
+            "rights": rights_column(entity.rights),
+            "created_at": entity.created_at,
+            "version": entity.version,
+        }
+
+    def _entity(self, row: Row[Any]) -> CustomRole:
+        return CustomRole(
+            id=RoleId(row.id),
+            name=row.name,
+            rights=stored_rights(row.rights) or frozenset(),
             created_at=row.created_at,
-            active=row.active,
-            deleted_at=row.deleted_at,
-            display_name=row.display_name,
-            character_keys=row.character_keys,
             version=row.version,
         )
 

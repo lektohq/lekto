@@ -292,17 +292,17 @@ class IdentityRepositoriesContract:
     async def test_api_tokens(self, uow_factory: UnitOfWorkFactory) -> None:
         user, other = await a_user(uow_factory), await a_user(uow_factory)
         first, _ = ApiToken.issue(
-            user_id=user.id, name="cli", rights=TokenScope.READ.rights(admin=False), now=NOW
+            user_id=user.id, name="cli", rights=TokenScope.READ.rights(held=frozenset()), now=NOW
         )
         second, _ = ApiToken.issue(
             user_id=user.id,
             name="mcp",
-            rights=TokenScope.READ_WRITE.rights(admin=False),
+            rights=TokenScope.READ_WRITE.rights(held=frozenset()),
             now=NOW + HOUR,
             expires_at=NOW + 48 * HOUR,
         )
         foreign, _ = ApiToken.issue(
-            user_id=other.id, name="x", rights=TokenScope.READ.rights(admin=False), now=NOW
+            user_id=other.id, name="x", rights=TokenScope.READ.rights(held=frozenset()), now=NOW
         )
         async with uow_factory() as uow:
             for token in (second, first, foreign):

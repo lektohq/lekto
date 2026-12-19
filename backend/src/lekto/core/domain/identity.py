@@ -39,7 +39,7 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rights import ADMIN_RIGHTS, AREA_RIGHTS, READ_RIGHTS, TokenRight
+from lekto.core.domain.rights import AREA_RIGHTS, READ_RIGHTS, TokenRight, holds
 from lekto.core.domain.validation import (
     MAX_URL_LENGTH,
     has_control_characters,
@@ -239,8 +239,9 @@ class TokenScope(StrEnum):
     READ_WRITE = "read_write"
     UPLOAD = "upload"
 
-    def rights(self, *, admin: bool) -> frozenset[TokenRight]:
-        """The rights of this preset; for an admin with every admin right but for uploading."""
+    def rights(self, *, held: frozenset[TokenRight]) -> frozenset[TokenRight]:
+        """The rights of this preset for a user who holds `held` beyond the areas
+        (`User.held`): reading and writing carry them, uploading does not."""
         match self:
             case TokenScope.READ:
                 areas = READ_RIGHTS
@@ -248,22 +249,30 @@ class TokenScope(StrEnum):
                 areas = AREA_RIGHTS
             case TokenScope.UPLOAD:
                 return frozenset({TokenRight.DOCUMENTS_UPLOAD})
-        return areas | ADMIN_RIGHTS if admin else areas
+        return areas | held
 
     @classmethod
-    def matching(cls, rights: frozenset[TokenRight], *, admin: bool) -> TokenScope | None:
-        """The preset whose rights `rights` are, for a user who is an admin or not; None for
-        rights chosen one by one."""
-        return next((scope for scope in cls if scope.rights(admin=admin) == rights), None)
+    def matching(
+        cls, rights: frozenset[TokenRight], *, held: frozenset[TokenRight]
+    ) -> TokenScope | None:
+        """The preset whose rights `rights` are, for a user who holds `held`; None for rights
+        chosen one by one."""
+        return next((scope for scope in cls if scope.rights(held=held) == rights), None)
 
 
-def check_token_rights(rights: frozenset[TokenRight], *, admin: bool) -> frozenset[TokenRight]:
-    """`rights` for a new token of a user who is an admin or not: ValidationError for none, and
-    for an admin right of a user who is no admin."""
+def check_token_rights(
+    rights: frozenset[TokenRight], *, held: frozenset[TokenRight]
+) -> frozenset[TokenRight]:
+    """`rights` for a new token of a user who holds `held` beyond the areas (`User.held`):
+    ValidationError for none, for an admin right of a user who is no admin, and for a right of
+    a role they do not hold."""
     if not rights:
         raise ValidationError(because(ReasonCode.TOKEN_RIGHTS_EMPTY))
-    if not admin and rights & ADMIN_RIGHTS:
+    if any(right.for_admins and right not in held for right in rights):
         raise ValidationError(because(ReasonCode.TOKEN_ADMIN_RIGHTS))
+    for right in sorted(rights):
+        if right.for_roles and not holds(held, right):
+            raise ValidationError(because(ReasonCode.TOKEN_RIGHT_NOT_HELD, right=right.value))
     return rights
 
 
@@ -372,6 +381,21 @@ class OidcIdentity:
     username: str | None = None
     email: str | None = None
     name: str | None = None
+    # The groups the provider names in the claim `ProviderGroups.claim`; None: it names none (no
+    # such claim configured, or the token lacks it), which changes nothing.
+    groups: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
+class ProviderGroups:
+    """How the identity provider's groups give roles (`LEKTO_OIDC_GROUPS_CLAIM`,
+    `LEKTO_OIDC_ADMIN_GROUP`): at every sign-in through it, a user linked to it gets the roles
+    whose names are among their groups (regardless of case), and with `admin_group` the role
+    admin while that group is among them. The provider leads for linked users: Lekto changes
+    neither by hand (`roles_from_provider`)."""
+
+    claim: str
+    admin_group: str | None = None
 
 
 def safe_redirect(target: str | None) -> str:

@@ -111,6 +111,10 @@ class ExternalIdentityRepository(Protocol):
 
     async def list_for(self, user: UserId) -> list[ExternalIdentity]: ...
 
+    async def linked_users(self) -> set[UserId]:
+        """The users with at least one link."""
+        ...
+
     async def remove_for_user(self, user: UserId) -> int: ...
 
 

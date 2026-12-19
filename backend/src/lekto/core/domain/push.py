@@ -20,6 +20,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import ApiTokenId, DocumentId, PushDeviceId, RuleId, UserId
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_int, as_object, as_uuid
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.validation import require_name, require_utc
 
 # The hosts of the push services browsers use, each with its subdomains: Safari (Apple), Chrome
@@ -153,8 +154,12 @@ class PushMessage:
 PENDING_LIMIT = 50
 """Documents that came to wait since the last notification, kept for the next one at most."""
 
-ADMIN_KINDS = frozenset({PushKind.MAILBOX_FAILED, PushKind.FOLDER_FAILED, PushKind.JOB_FAILED})
-"""What only admins are told about."""
+KIND_RIGHTS: Mapping[PushKind, TokenRight] = {
+    PushKind.MAILBOX_FAILED: TokenRight.MANAGE_INTAKE,
+    PushKind.FOLDER_FAILED: TokenRight.MANAGE_INTAKE,
+    PushKind.JOB_FAILED: TokenRight.MANAGE_SYSTEM,
+}
+"""What only those are told about who hold the right: an admin, or a role gives it."""
 
 DEFAULT_KINDS = frozenset(
     {

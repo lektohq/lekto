@@ -54,17 +54,20 @@ class AuthlibOidcProvider(OidcProvider):
         redirect_uri: str,
         scopes: Collection[str],
         username_claim: str,
+        groups_claim: str | None = None,
         transport: httpx2.AsyncBaseTransport | None = None,
         now: Callable[[], float] = time.time,
     ) -> None:
-        """`scopes` and `username_claim` come from the settings. `transport` replaces the
-        network in tests; `now` the clock for token times."""
+        """`scopes`, `username_claim` and `groups_claim` (None: groups are not read) come from
+        the settings. `transport` replaces the network in tests; `now` the clock for token
+        times."""
         self._issuer = issuer
         self._client_id = client_id
         self._client_secret = client_secret
         self._redirect_uri = redirect_uri
         self._scope = " ".join(scopes)
         self._username_claim = username_claim
+        self._groups_claim = groups_claim
         self._transport = transport
         self._now = now
         self._metadata: dict[str, Any] | None = None
@@ -127,6 +130,7 @@ class AuthlibOidcProvider(OidcProvider):
             username=_text(claims.get(self._username_claim)),
             email=_text(claims.get("email")),
             name=_text(claims.get("name")),
+            groups=None if self._groups_claim is None else _groups(claims.get(self._groups_claim)),
         )
 
     # --- ID token -------------------------------------------------------------------------------
@@ -249,3 +253,16 @@ def _number(value: object) -> TypeGuard[int | float]:
 
 def _text(value: object) -> str | None:
     return value if isinstance(value, str) and value.strip() else None
+
+
+def _groups(value: object) -> tuple[str, ...] | None:
+    """The groups a claim lists: a list of names (or one name); None for a claim that is
+    missing or holds something else."""
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return None
+    names = [item.strip() for item in value if isinstance(item, str) and item.strip()]
+    if len(names) != len(value):
+        return None
+    return tuple(names)

@@ -161,12 +161,13 @@ class PrivateTargets(StrEnum):
     itself (`LEKTO_WEBHOOK_PRIVATE_TARGETS`)."""
 
     ALL = "all"
-    ADMINS = "admins"  # the default
+    ADMINS = "admins"  # the default: who holds `manage:private_webhooks`, every admin and roles
     NONE = "none"
 
-    def allow(self, owner_is_admin: bool) -> bool:
-        """Whether a webhook of an owner who is (or is not) an active admin may reach one."""
-        return self is PrivateTargets.ALL or (self is PrivateTargets.ADMINS and owner_is_admin)
+    def allow(self, owner_may: bool) -> bool:
+        """Whether a webhook of an owner who holds `manage:private_webhooks` (or not) may reach
+        one."""
+        return self is PrivateTargets.ALL or (self is PrivateTargets.ADMINS and owner_may)
 
     def refusal(self) -> ReasonCode:
         """Why a webhook is refused such a target."""

@@ -124,6 +124,9 @@ class MemoryExternalIdentityRepository(ExternalIdentityRepository):
         rows = [row for row in self._rows._all() if row.user_id == user]
         return [_copy(row) for row in sorted(rows, key=lambda row: (row.created_at, row.id))]
 
+    async def linked_users(self) -> set[UserId]:
+        return {row.user_id for row in self._rows._all()}
+
     async def remove_for_user(self, user: UserId) -> int:
         return self._rows._remove_rows([row for row in self._rows._all() if row.user_id == user])
 

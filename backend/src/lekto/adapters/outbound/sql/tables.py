@@ -81,6 +81,28 @@ users = Table(
     Column("character_keys", Boolean, nullable=False, server_default=true()),
 )
 
+# The roles an admin makes (`domain.roles`): a name and the rights of roles they give.
+roles = Table(
+    "roles",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("name", Text, nullable=False),
+    Column("name_key", Text, nullable=False, unique=True),
+    Column("rights", json_type(), nullable=False),
+    Column("created_at", UtcDateTime, nullable=False),
+    Column("version", Integer, nullable=False),
+)
+
+# Who has which role (`User.roles`); a deleted role goes from its users at once.
+user_roles = Table(
+    "user_roles",
+    metadata,
+    Column("user_id", Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
+    Column(
+        "role_id", Uuid, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True, index=True
+    ),
+)
+
 # The private part of a user: birth date and e-mail, with their aliases and identifiers.
 user_profiles = Table(
     "user_profiles",
