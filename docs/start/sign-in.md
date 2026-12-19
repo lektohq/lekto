@@ -15,9 +15,10 @@ existing account.
 Admins manage the accounts under **Users**:
 
 - **New user** creates an account, with a **Start password** or none (for single sign-on).
-- **Role**: **Admin** or **User**. An admin manages users, master data and the system; a user
-  works with the documents of their spaces. The last active admin cannot lose the role, be
-  deactivated or deleted.
+- **Roles**: **Admin**, built in, or the roles made under **Users › Roles**. An admin may do
+  everything: users and roles, global rules, every space. A user works with the documents of their
+  spaces, and with a [role](../use/spaces.md#roles) also keeps master data, the intake or the
+  system. The last active admin cannot lose the role, be deactivated or deleted.
 - **Deactivate** keeps the account but lets it do nothing: no sign-in, no API token, no rights.
 - **Reset password** sets a new one and ends the user's sessions; with
   **Also revoke API tokens** their tokens end too.
@@ -32,13 +33,13 @@ Admins manage the accounts under **Users**:
   trash) the name stands as **Jane Doe (deleted)**. Their username and display name stay
   taken.
 - Deactivating or deleting a user pauses the mail and folder rules that take items for them. A
-  mailbox or folder whose fallback takes everything for them takes nothing without a rule from
-  then on and says why, until an admin chooses its fallback again.
+  mailbox or folder whose fallback takes everything for them takes nothing without a rule from then
+  on and says why, until someone who keeps the intake chooses its fallback again.
 - **Deleted** folds the deleted users away at the end of the list. **Restore** brings one back,
-  deactivated and with the role **User**, even if they were an admin (an admin makes them one
-  again, as for any user), with a new, empty personal space and nothing else: no password,
-  profile, spaces, lenses or webhooks. Activate them and set a password as for any user. To give
-  a deleted user's name to someone again, restore that user.
+  deactivated and with the role **User** and no other roles, even if they were an admin (an admin
+  makes them one again, as for any user), with a new, empty personal space and nothing else: no
+  password, profile, spaces, lenses or webhooks. Activate them and set a password as for any user.
+  To give a deleted user's name to someone again, restore that user.
 
 Each person manages their own sign-in in **Settings › Sign-in**: the password, the second
 factor, the link to the identity provider and their sessions.
@@ -87,6 +88,12 @@ creates a user for it, named by the claim `LEKTO_OIDC_USERNAME_CLAIM` (a taken n
 the provider's name and e-mail fill the new profile. With single sign-on Lekto asks no second
 factor of its own: the provider does. **Remove link** needs a password of Lekto, so the person can
 still sign in.
+
+With `LEKTO_OIDC_GROUPS_CLAIM` the provider's groups give the roles of linked users, at every
+sign-in, at creating and at linking: a group gives the role of the same name, regardless of case,
+and with `LEKTO_OIDC_ADMIN_GROUP` its members are admins and the others users. Their roles are
+then changed at the provider and count from the next sign-in; Lekto shows them, marked
+**from the identity provider** ([Roles from the identity provider](../use/spaces.md#roles-from-the-identity-provider)).
 
 ## Profile
 

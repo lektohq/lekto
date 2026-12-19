@@ -22,13 +22,13 @@ pasted preset imports either way.
 
 ## Logos of contacts
 
-With `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true` (off by default) the worker fetches the logos of contacts from their
-own websites: the domains entered among their identifiers (a domain learned from documents only
-once someone takes it over). It goes over HTTPS to public addresses only, also after a redirect
-(at most three), and reads at most 1 MB in 10 seconds per request; a website learns that this
-Lekto fetched its icon. No logo service of a third party is asked, and no proxy of the
-environment is used. Switched off again, fetches still queued end without asking. Logos uploaded
-by an admin need no setting.
+With `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true` (off by default) the worker fetches the
+logos of contacts from their own websites: the domains entered among their identifiers (a domain
+learned from documents only once someone takes it over). It goes over HTTPS to public addresses
+only, also after a redirect (at most three), and reads at most 1 MB in 10 seconds per request; a
+website learns that this Lekto fetched its icon. No logo service of a third party is asked, and no
+proxy of the environment is used. Switched off again, fetches still queued end without asking. Logos
+uploaded by hand need no setting.
 
 ## Notifications
 
@@ -50,11 +50,12 @@ your own network only. `LEKTO_MAIL_TIMEOUT` (30 seconds) bounds connecting and e
 
 The worker delivers webhooks, so it needs network access to their targets, also in your own
 network. A webhook could make the worker send to anything it reaches, and some services answer
-without a password (Ollama, a router's page). So only an admin's webhooks reach addresses that
-are not public (`LEKTO_WEBHOOK_PRIVATE_TARGETS=admins`, the default): the worker resolves the
-target's name, refuses it unless every address is public, and connects to the address it checked.
-Set up the connections to the services of your home as an admin, or set `all` if every user may
-reach them.
+without a password (Ollama, a router's page). So only the webhooks of admins and of users whose
+[role](../use/spaces.md#roles) gives **Private webhook targets** reach addresses that are not
+public (`LEKTO_WEBHOOK_PRIVATE_TARGETS=admins`, the default): the worker resolves the target's
+name, refuses it unless every address is public, and connects to the address it checked. Set up
+the connections to the services of your home as an admin or with such a role, or set `all` if
+every user may reach them.
 
 Lekto follows no redirects of a webhook and ignores the proxy variables of the environment
 (`HTTP_PROXY` and the like): the targets must be reachable directly from the worker. A target that

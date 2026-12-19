@@ -1,11 +1,12 @@
 # The system page
 
-**System** shows how Lekto is doing: whether its workers keep up, how much it files by itself,
-what the classifier has learned and the state of the search index. Every user sees it; a
-document shows there by its title only to those who may read it. Acting on it is for admins:
-trying a job again, **Maintenance**, **Train now**, checking and rebuilding the search index, and
-the tabs **Intake channels** and **Configuration**. Admins also see when a newer Lekto is out
-([Updating](../run/updating.md)).
+**System** shows how Lekto is doing: whether its workers keep up, how much it files by itself, what
+the classifier has learned and the state of the search index. Every user sees it; a document shows
+there by its title only to those who may read it. Acting on it is for admins and the users whose
+[role](spaces.md#roles) gives **System**: trying a job again and seeing why it failed,
+**Maintenance**, **Train now**, checking and rebuilding the search index, and the tab
+**Configuration**. The tab **Intake channels** is for who has **Intake**. Admins alone see when a
+newer Lekto is out ([Updating](../run/updating.md)) and the holders against their decisions.
 
 ## Jobs
 
@@ -16,11 +17,12 @@ by state (**Running**, **Due**, **Planned**, **Failed**, **Done**), and the **Op
 or **Done** jobs, of one **Kind of job** or all, with how long they **Waited** and **Ran**. It
 updates every 5 seconds.
 
-- A job has failed once all its attempts are used up. An admin can **Try again**; for a failed
-  step of the processing, the step runs again at its document and the processing goes on.
+- A job has failed once all its attempts are used up. Who has **System** sees why and can
+  **Try again**; for a failed step of the processing, the step runs again at its document and the
+  processing goes on.
 - Done and failed jobs stay for `LEKTO_CLEANUP_RETENTION`, then Lekto removes them.
 
-**Maintenance** (admins) catches up on the documents already there with what Lekto does by
+**Maintenance** (**System**) catches up on the documents already there with what Lekto does by
 itself for new ones: **Read facts again**, **Find relations again**, **Render missing page
 images** and **Fetch logos**. Each asks first, then queues one job per document (per
 contact for the logos), never twice. The same as commands: [Commands](../run/commands.md).
@@ -53,7 +55,7 @@ at a contact, against what the confirmed documents of that contact show.
   examples held back at training. Beside it the thresholds from which it is sure enough to
   suggest.
 - **Next training**: how many confirmations are still needed until Lekto trains by itself.
-  **Train now** (admins) does not wait.
+  **Train now** (**System**) does not wait.
 - **Accuracy over the models**: for contact and document type, tested at every training.
 - **Hit rate per signal**: for each field, how often each signal suggested what a person then
   decided.
@@ -66,22 +68,22 @@ How many documents are **In the index** and **With meaning**, their sections wit
 embedding model and the size of the index; **Still open**: the index jobs running and waiting,
 and when they will be through; **Time of an indexing**, with and without embedding.
 
-- **Check thoroughly** (admins) compares every document with the index and counts what is
+- **Check thoroughly** (**System**) compares every document with the index and counts what is
   current, missing, outdated, embedded by another model or left over. It changes nothing.
-- **Rebuild** (admins) builds a new index beside the active one and swaps it in. Meanwhile the
+- **Rebuild** (**System**) builds a new index beside the active one and swaps it in. Meanwhile the
   search finds words only; with many documents it takes hours.
 
 The search itself: [Search](search.md).
 
 ## Intake channels
 
-Admins only: the mailboxes and the folders Lekto takes documents from
+For admins and who has **Intake**: the mailboxes and the folders Lekto takes documents from
 ([Mail](adding.md#mail), [Folder](adding.md#folder)).
 
 ## Configuration
 
-Admins only: every setting as Lekto reads it, to check a setup without a shell in the
-container. Nothing can be changed here: the settings come from the environment and the
+For admins and who has **System**: every setting as Lekto reads it, to check a setup without a
+shell in the container. Nothing can be changed here: the settings come from the environment and the
 configuration file ([Configuration](../reference/configuration.md)).
 
 - At the top: the configuration file, if there is one, and where the API and the worker run,

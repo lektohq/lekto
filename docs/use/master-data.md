@@ -1,14 +1,16 @@
 # Contacts, types, fields, tags and topics
 
-The master data say what a document can carry: its contact, its document type, its fields, its
-tags and its topic. Admins keep them under **Master data**, in the tabs **Contacts**,
-**Document types**, **Tags**, **Fields** and **Identifiers**. Everyone else chooses from them
-when they review or edit a document.
+The master data say what a document can carry: its contact, its document type, its fields, its tags
+and its topic. Admins, and users whose [role](spaces.md#roles) gives it, keep them under
+**Master data**, in the tabs **Contacts**, **Document types**, **Tags**, **Fields** and, for admins,
+**Identifiers**. A role may create a kind or also maintain it: change and delete. Who may only
+create a kind opens its entries to view them; their dialog says who may change them. Everyone else
+chooses from them when they review or edit a document.
 
-Each entry shows how many documents carry it, as a link to the list of those documents. Lists
-sort by **Name A–Z** or **Most documents**. An admin's search in a choice at a document
-offers **Create “…” …** when nothing of that kind is found: the full dialog opens with the name
-filled in. An entry can be deleted in its dialog (**Delete “…”**), only while nothing uses it.
+Each entry shows how many documents carry it, as a link to the list of those documents. Lists sort
+by **Name A–Z** or **Most documents**. For who may create the kind, a search in a choice at a
+document offers **Create “…” …** when nothing of that kind is found: the full dialog opens with the
+name filled in. An entry can be deleted in its dialog (**Delete “…”**), only while nothing uses it.
 
 ## Contacts
 
@@ -47,9 +49,9 @@ does not learn it again until **Allow again**. It shows only to the members of t
 documents lie in, and a number found only in documents that surely belong to one user becomes
 theirs.
 
-Other numbers a document shows, an IBAN or a meter number among them, are facts of the document,
-not identifiers of a contact ([Facts and persons](deciding.md#facts-and-persons)). An admin can
-attach an identifier a document shows to a contact from the document's facts.
+Other numbers a document shows, an IBAN or a meter number among them, are facts of the document, not
+identifiers of a contact ([Facts and persons](deciding.md#facts-and-persons)). Who maintains the
+contacts can attach an identifier a document shows to a contact from the document's facts.
 
 ### Open identifiers
 
@@ -85,8 +87,8 @@ A document type says what a document is: an invoice, a pay slip, a policy.
 
 ## Retention
 
-**Retention** in the dialog of a document type, a type group and a document tag (admins) says how
-long their documents are kept: **No period**, a **Period** or **Never**.
+**Retention** in the dialog of a document type, a type group and a document tag (for who maintains
+them) says how long their documents are kept: **No period**, a **Period** or **Never**.
 
 - A **Period** counts from the **Document date**, the day a document was **Added**, or a date field
   (of a period field its start or end), on the day itself or shifted, then to the end of a month,
@@ -127,15 +129,15 @@ period. The step **Fields** reads them ([Fields](deciding.md#fields)).
 A required field must be found and pass its check, or the document waits in the inbox. An
 optional one may stay empty, but a value that does not pass makes the document wait too.
 
-A field of any data type can instead be computed from a template (**From a template**): a due
-date 14 days after the document date, a net amount from the gross, a sum running over a series.
-Lekto then computes it on every document and keeps it current; no person, rule or model sets it
+A field of any data type can instead be computed from a template (**From a template**): a due date
+14 days after the document date, a net amount from the gross, a sum running over a series. Lekto
+then computes it on every document and keeps it current; no person, rule or model sets it
 ([Template fields](../reference/templates.md#template-fields)). The template editor shows besides
-the document's values the **Series** (the document before it) and the **Related documents** by
-type. Saving a field that has values with a template, or with a new one, first says how many of
-them would change, become empty, or had their value from a person; **Switch** then replaces them
-all. Switched back to **Read** or **By hand**, the values stay. **Recompute all** (admins) computes
-the field anew on every document of its types; Lekto does this itself whenever something a
+the document's values the **Series** (the document before it) and the **Related documents** by type.
+Saving a field that has values with a template, or with a new one, first says how many of them would
+change, become empty, or had their value from a person; **Switch** then replaces them all. Switched
+back to **Read** or **By hand**, the values stay. **Recompute all** (for who maintains the fields)
+computes the field anew on every document of its types; Lekto does this itself whenever something a
 template reads changes. Deleting a template field deletes its values, and says how many.
 
 The tab lists the fields in their order. Each row starts with the icon of its data type, in that
@@ -193,8 +195,8 @@ uses it.
 A group says who writes; a topic says what a document is about. The pay slip of the insurer you
 work for lies in the contact group "Insurance" and carries the topic "Work".
 
-- Topics are one catalogue for all contacts. An admin enables them at a contact under
-  **Topics**, or by giving a document of the contact a topic it does not have yet.
+- Topics are one catalogue for all contacts. Who maintains the contacts enables them at a contact
+  under **Topics**, or by giving a document of the contact a topic it does not have yet.
 - A document carries one topic at most, one its contact enables. The field shows only when the
   contact has topics. Another contact keeps the topic only if it enables it too.
 - A topic stays enabled at a contact while documents of the contact carry it.
@@ -229,9 +231,10 @@ origin and brings no updates.
 
 ### Import
 
-**Import** under **Master data** (admins) takes every kind. **New lens**, **New webhook** and
-**New rule** offer **From lekto-presets …** and **Paste YAML …** beside **Create empty**, for
-their own kind ([Lenses](documents.md#lenses), [Webhooks](../connect/webhooks.md#from-a-preset),
+**Import** under **Master data** takes every kind the user may create; replacing one that exists
+needs the right to maintain it. **New lens**, **New webhook** and **New rule** offer
+**From lekto-presets …** and **Paste YAML …** beside **Create empty**, for their own kind
+([Lenses](documents.md#lenses), [Webhooks](../connect/webhooks.md#from-a-preset),
 [Rules](rules.md#from-a-preset)).
 
 1. Choose: **From lekto-presets** lists the presets of one language, yours to begin with, by
@@ -265,8 +268,8 @@ An overwrite works as a change by hand: a new retention period works out the exp
 documents again ([Retention](#retention)), a title pattern becomes the type's rule for new
 documents, and a field's new template works out its values again.
 
-Admins import master data and global rules, the editors of a space its rules, everyone their own
-lenses and webhooks; a token needs the write right of each area
+Who may create master data imports it, admins global rules, the editors of a space its rules,
+everyone their own lenses and webhooks; a token needs the write right of each area
 ([API tokens](../connect/api-tokens.md)). With `LEKTO_PRESETS_ENABLED=false` Lekto never asks
 GitHub, and pasting still works ([Configuration](../reference/configuration.md#presets),
 [Network](../run/network.md#presets)).
