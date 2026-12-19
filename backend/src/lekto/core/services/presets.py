@@ -1121,15 +1121,21 @@ class _Planner:
         self, item: _Planned, place: tuple[RuleScope, SpaceId | None] | None
     ) -> Reason | None:
         """Why the caller may not make or change the thing, as by hand; None: they may. Master
-        data needs the right of a role to create its kind or to maintain it (`_MANAGES`); a
-        rule of a space an editor of the space (`place`: where it goes)."""
+        data needs the right of a role to create its kind or to maintain it (`_MANAGES`), to
+        maintain it also for a new one with what maintaining covers (`_CREATED_LATER`: a
+        retention, a title pattern, a template); a rule of a space an editor of the space
+        (`place`: where it goes)."""
         right = _WRITES[item.thing.kind]
         if not self._user.may(right):
             return because(ReasonCode.TOKEN_LACKS_RIGHT, right=right.value)
         try:
             if item.thing.kind in _MASTER_DATA:
                 create, maintain = _MANAGES[item.thing.kind]
-                check_right(self._user, create if item.target is PresetTarget.CREATE else maintain)
+                maintained = any(
+                    key in item.read.settings for key in _CREATED_LATER.get(item.thing.kind, ())
+                )
+                new = item.target is PresetTarget.CREATE and not maintained
+                check_right(self._user, create if new else maintain)
             elif item.thing.kind is PresetKind.RULE:
                 scope = item.read.settings.get("scope", RuleScope.GLOBAL.value)
                 if scope == RuleScope.GLOBAL.value:

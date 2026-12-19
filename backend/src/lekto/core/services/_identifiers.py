@@ -82,19 +82,14 @@ def as_seen(contact: Contact, user: User, spaces: frozenset[SpaceId]) -> Contact
 
 
 async def claim_identifiers(
-    uow: UnitOfWork,
-    contacts: Sequence[Contact],
-    viewer: User | None = None,
-    *,
-    claim: bool = True,
+    uow: UnitOfWork, contacts: Sequence[Contact], viewer: User | None = None
 ) -> None:
     """The identifiers of `contacts`, changed together, are theirs: none is a person's (a
     user's profile, `of_person`) and none one another contact entered by hand (ConflictError);
-    another contact's learned or rejected one gives way, in `uow`, or with `claim` False (who
-    may not change the other contact) is a conflict too. Those of `contacts` that give way to
-    one another are changed in place, for the caller to store; the others are updated here. A
-    conflict names the other contact, or the person's value, only where `viewer` sees it (None:
-    an admin, who sees everything)."""
+    another contact's learned or rejected one gives way, in `uow`. Those of `contacts` that give
+    way to one another are changed in place, for the caller to store; the others are updated
+    here. A conflict names the other contact, or the person's value, only where `viewer` sees
+    it (None: an admin, who sees everything)."""
     spaces = None
     if viewer is not None and not viewer.may(TokenRight.ADMIN_MANAGE):
         spaces = await member_spaces(uow, viewer)
@@ -123,7 +118,7 @@ async def claim_identifiers(
                 continue
             changed = False
             for theirs in [item for item in other.identifiers if item.key in same]:
-                if theirs.source is IdentifierSource.MANUAL or not claim:
+                if theirs.source is IdentifierSource.MANUAL:
                     if not sees(theirs):
                         raise ConflictError(
                             because(ReasonCode.IDENTIFIER_TAKEN, value=theirs.value)

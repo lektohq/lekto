@@ -5623,9 +5623,8 @@ export interface components {
 		};
 		/**
 		 * ContactCreate
-		 * @description A value in `identifiers` that another contact learned or rejected moves here, for who
-		 *     maintains contacts (`manage:contacts`); for who only creates them it is a conflict (409), as
-		 *     one another contact entered by hand.
+		 * @description `identifiers` and `topic_ids` need the right to maintain contacts (`manage:contacts`;
+		 *     403 without it).
 		 * @example {
 		 *       "aliases": [
 		 *         "ACME Strom"
@@ -6652,7 +6651,7 @@ export interface components {
 			description?: string | null;
 			/**
 			 * Title Pattern
-			 * @description May name the global fields and those in `fields`.
+			 * @description May name the global fields and those in `fields`. Needs the right to maintain types (`manage:document_types`; 403 without it).
 			 */
 			title_pattern?: string | null;
 			/**
@@ -6670,7 +6669,7 @@ export interface components {
 			relation_target: boolean;
 			/**
 			 * Retention
-			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Admins only, as every change of a type.
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Needs the right to maintain types (`manage:document_types`; 403 without it).
 			 */
 			retention?:
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
@@ -7456,6 +7455,8 @@ export interface components {
 		};
 		/**
 		 * FieldCreate
+		 * @description A template field (`assignment: template`) needs the right to maintain fields
+		 *     (`manage:fields`; 403 without it).
 		 * @example {
 		 *       "data_type": "amount",
 		 *       "description": "Gesamtbrutto des Monats, nicht das Grundgehalt",
@@ -15426,7 +15427,7 @@ export interface components {
 			color?: string | null;
 			/**
 			 * Retention
-			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Only a document tag or a type group (`document_type`).
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Only a document tag or a type group (`document_type`), with the right to maintain its kind (`manage:tags`, `manage:document_types`; 403 without it).
 			 */
 			retention?:
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;

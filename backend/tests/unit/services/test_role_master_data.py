@@ -4,10 +4,12 @@ stays of what they do not see (`.knowledge/plans/roles-and-proposals.md`)."""
 import pytest
 
 from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
+from lekto.core.domain.errors import PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
-from lekto.core.domain.master_data import TagScope
+from lekto.core.domain.master_data import Assignment, TagScope
+from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.retention_periods import RetentionPeriod
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
 from tests.builders import incoming
@@ -135,23 +137,67 @@ async def test_a_type_comes_with_its_fields_only_from_who_maintains_the_fields(
     assert made.name == "Invoice"
 
 
-async def test_who_only_creates_contacts_takes_no_identifier_from_another(world: World) -> None:
-    admin, creator = await _maintainer(world, TokenRight.MANAGE_CONTACTS_CREATE)
-    clerk = await world.user("maintainer")
-    await world.roles.create(Actor(admin.id), "Contacts", [TokenRight.MANAGE_CONTACTS], [clerk.id])
-    _, rejected = await _with_hidden(world, admin)
-    acme = (await world.master_data.list_contacts(Actor(admin.id)))[0]
-    number = Identifier(*rejected.key)
+def _missing(error: pytest.ExceptionInfo[PermissionDeniedError], right: TokenRight) -> bool:
+    reason = error.value.reason
+    return reason is not None and (reason.code, reason.params.get("right")) == (
+        ReasonCode.RIGHT_MISSING,
+        right.value,
+    )
 
-    with pytest.raises(ConflictError):
-        await world.master_data.create_contact(Actor(creator.id), "Nord", identifiers=[number])
-    kept = await world.master_data.get_contact(Actor(admin.id), acme.id)
-    assert rejected.key in {item.key for item in kept.identifiers}
-    assert [item.name for item in await world.master_data.list_contacts(Actor(admin.id))] == [
-        "ACME"
+
+async def test_what_maintaining_covers_needs_its_right_also_when_creating(world: World) -> None:
+    admin = await world.user("admin", role=Role.ADMIN)
+    creator = await world.user("creator")
+    await world.roles.create(
+        Actor(admin.id),
+        "Create",
+        [
+            TokenRight.MANAGE_CONTACTS_CREATE,
+            TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
+            TokenRight.MANAGE_TAGS_CREATE,
+            TokenRight.MANAGE_FIELDS_CREATE,
+        ],
+        [creator.id],
+    )
+    work = await world.master_data.create_tag(Actor(admin.id), "Work", scope=TagScope.TOPIC)
+    number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "4711")
+    kept = RetentionPeriod()
+    data = world.master_data
+    me = Actor(creator.id)
+    refused = [
+        (data.create_contact(me, "Nord", identifiers=[number]), TokenRight.MANAGE_CONTACTS),
+        (data.create_contact(me, "Nord", topic_ids=[work.id]), TokenRight.MANAGE_CONTACTS),
+        (
+            data.create_document_type(me, "Payslip", title_pattern="{{ document_date }}"),
+            TokenRight.MANAGE_DOCUMENT_TYPES,
+        ),
+        (
+            data.create_document_type(me, "Payslip", retention=kept),
+            TokenRight.MANAGE_DOCUMENT_TYPES,
+        ),
+        (data.create_tag(me, "Tax", retention=kept), TokenRight.MANAGE_TAGS),
+        (
+            data.create_tag(me, "Old", scope=TagScope.DOCUMENT_TYPE, retention=kept),
+            TokenRight.MANAGE_DOCUMENT_TYPES,
+        ),
+        (
+            data.create_field(
+                me,
+                "Note",
+                FieldType.TEXT,
+                assignment=Assignment.TEMPLATE,
+                template="{{ resubmission_note | default: 'none' }}",
+            ),
+            TokenRight.MANAGE_FIELDS,
+        ),
     ]
-
-    # Who maintains contacts takes it over.
-    await world.master_data.create_contact(Actor(clerk.id), "Nord", identifiers=[number])
-    moved = await world.master_data.get_contact(Actor(admin.id), acme.id)
-    assert rejected.key not in {item.key for item in moved.identifiers}
+    for call, right in refused:
+        with pytest.raises(PermissionDeniedError) as error:
+            await call
+        assert _missing(error, right)
+    assert not await data.list_contacts(Actor(admin.id))
+    # The rest of each they create.
+    assert (await data.create_contact(me, "Nord", aliases=["N"])).aliases == ["N"]
+    await data.create_document_type(me, "Payslip", icon="receipt")
+    await data.create_tag(me, "Tax")
+    await data.create_field(me, "Note", FieldType.TEXT)

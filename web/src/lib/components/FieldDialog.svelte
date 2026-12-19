@@ -36,6 +36,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { FieldBody } from '#lib/preset-drafts.ts';
 	import { readOnlyNote } from '#lib/roles.ts';
+	import { session } from '#lib/session.svelte.ts';
 
 	type DataType = components['schemas']['FieldType'];
 	type Assignment = components['schemas']['Assignment'];
@@ -64,7 +65,8 @@
 	// A field an import makes (`draft`) is edited here before it is made: filled in from its
 	// preset, its name fixed, and what is chosen goes back to the import (`ontake`), not saved.
 	// Who may not maintain the fields sees one without changing it (`readonly`): its fields off,
-	// nothing saves, computes anew, deletes or exports, and a note says who may.
+	// nothing saves, computes anew, deletes or exports, and a note says who may. Who may only
+	// create fields makes one without a template (`origins`).
 	let {
 		open = $bindable(false),
 		initial = null,
@@ -95,6 +97,12 @@
 	let description = $state('');
 	// Read by the model, set by hand only, or computed from `template`.
 	let assignment = $state<Assignment>('auto');
+	// A template field is part of maintaining the fields.
+	const origins = $derived(
+		readonly || session.may('manage:fields')
+			? ORIGINS
+			: ORIGINS.filter((origin) => origin.value !== 'template')
+	);
 	let template = $state('');
 	// A saved template field's: the documents with a value, and those it applies to.
 	let counts = $state<{ valued: number; applies: number } | null>(null);
@@ -393,8 +401,8 @@
 					<InfoHint text={m.field_def_assignment_hint()} about={m.field_def_assignment()} />
 				</div>
 				<!-- Where the value comes from, a choice among three (`ChoiceCard`). -->
-				<div class="grid gap-2 sm:grid-cols-3">
-					{#each ORIGINS as origin (origin.value)}
+				<div class={cn('grid gap-2', origins.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
+					{#each origins as origin (origin.value)}
 						<ChoiceCard name="field-def-assignment" value={origin.value} bind:group={assignment}>
 							<span class="flex items-center gap-1.5 text-sm font-medium">
 								<origin.icon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

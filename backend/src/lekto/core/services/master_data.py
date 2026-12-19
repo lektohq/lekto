@@ -205,15 +205,17 @@ class MasterDataService:
         `change_contact`). The documents waiting for a person that proposed one of its names,
         or whose contact is open and that show one of its identifiers, are judged again
         (`_rejudge`), except `spared`: the document it was made from, which the person
-        reviewing it decides."""
+        reviewing it decides. `identifiers` and `topic_ids` need the right to maintain contacts
+        (`_maintains`)."""
         item = Contact.create(name=name, now=self._now(), aliases=aliases)
 
         async def check(uow: UnitOfWork) -> None:
+            if identifiers or topic_ids:
+                await _maintains(uow, actor, item)
             item.set_groups(await _groups(uow, group_ids, TagScope.CONTACT))
             item.set_topics(await _topics(uow, topic_ids))
             item.set_identifiers(identifiers)
-            user = await load_actor(uow, actor)
-            await _check_contact(uow, item, claim=user.may(TokenRight.MANAGE_CONTACTS))
+            await _check_contact(uow, item)
 
         async def after(uow: UnitOfWork) -> None:
             await self._logo_for(uow, item, ())
@@ -443,7 +445,8 @@ class MasterDataService:
         number (`DocumentType.relation_target`). `retention`: how long its documents are kept
         (`retention_periods`; its base field must hold a date). The documents waiting for a
         person that proposed its name are judged again (`_rejudge`), except `spared` (as
-        `create_contact`)."""
+        `create_contact`). `title_pattern` and `retention` need the right to maintain types
+        (`_maintains`)."""
         item = DocumentType.create(
             name=name,
             now=self._now(),
@@ -456,6 +459,8 @@ class MasterDataService:
         item.set_retention(retention)
 
         async def check(uow: UnitOfWork) -> None:
+            if title_pattern or retention is not None:
+                await _maintains(uow, actor, item)
             if fields:
                 check_right(await load_actor(uow, actor), TokenRight.MANAGE_FIELDS)
             item.set_groups(await _groups(uow, group_ids, TagScope.DOCUMENT_TYPE))
@@ -565,7 +570,7 @@ class MasterDataService:
         is set by hand only (ValidationError for `auto`) and hidden at documents. `icon`: the
         name of a Lucide icon; `color`: one of the palette or `#rrggbb`. `retention`: how long
         the documents with it (a document tag) or of the types in it (a type group) are kept;
-        None: as the tag above it."""
+        None: as the tag above it; it needs the right to maintain the tag's kind (`_maintains`)."""
         tag = Tag.create(
             name=name,
             now=self._now(),
@@ -580,6 +585,8 @@ class MasterDataService:
         tag.set_retention(retention)
 
         async def check(uow: UnitOfWork) -> None:
+            if retention is not None:
+                await _maintains(uow, actor, tag)
             (await tag_tree(uow)).check_parent(tag, parent_id)
             await check_period_field(uow, retention)
 
@@ -719,8 +726,8 @@ class MasterDataService:
         (global), `required_document_type_ids` for those of its types (typed); `description`
         tells the language model what belongs in it; `assignment` whether the model reads it,
         only a person or a rule sets it, or Lekto computes it from `template` (then a job
-        computes it on every document it applies to); `position` where it stands among the
-        fields."""
+        computes it on every document it applies to, which needs the right to maintain fields,
+        `_maintains`); `position` where it stands among the fields."""
         definition = FieldDefinition.create(
             name=name,
             data_type=data_type,
@@ -736,6 +743,8 @@ class MasterDataService:
         )
 
         async def check(uow: UnitOfWork) -> None:
+            if definition.is_computed:
+                await _maintains(uow, actor, definition)
             for document_type in definition.document_type_ids or ():
                 await uow.document_types.get(document_type)
             await _check_key_free(uow, definition)
@@ -1578,23 +1587,25 @@ def _keep_hidden(
     return kept, [*rejected, *(item for item in hidden if item.source is IdentifierSource.REJECTED)]
 
 
-async def _check_contact(
-    uow: UnitOfWork, contact: Contact, *, names: bool = True, claim: bool = True
-) -> None:
+async def _maintains(uow: UnitOfWork, actor: Actor, item: MasterData) -> None:
+    """Who creates `item` with what maintaining its kind covers (a contact's identifiers and
+    topics, a type's title pattern and retention, a tag's retention, a template field) holds
+    the right to maintain it (`master_data_right`, `check_right`)."""
+    check_right(await load_actor(uow, actor), master_data_right(item))
+
+
+async def _check_contact(uow: UnitOfWork, contact: Contact, *, names: bool = True) -> None:
     """`names`: whether its name or aliases changed, which the other contacts' are checked
-    against then. `claim`: as `_check_contact_identifiers`."""
+    against then."""
     if names:
         await _check_contact_names(uow, contact)
-    await _check_contact_identifiers(uow, contact, claim=claim)
+    await _check_contact_identifiers(uow, contact)
 
 
-async def _check_contact_identifiers(
-    uow: UnitOfWork, contact: Contact, *, claim: bool = True
-) -> None:
+async def _check_contact_identifiers(uow: UnitOfWork, contact: Contact) -> None:
     """No identifier of the contact is one another contact entered by hand, or a person's (a
     user's profile). Another contact's learned or rejected one gives way, in `uow`
-    (`claim_identifiers`); with `claim` False (who may only create contacts) it is a conflict
-    too. A user an identifier names exists and is not deleted; one it names
+    (`claim_identifiers`). A user an identifier names exists and is not deleted; one it names
     anew is active, one it named before stays while the user is deactivated (NotFoundError
     otherwise, as the user list)."""
     stored = await uow.contacts.find(contact.id)
@@ -1609,7 +1620,7 @@ async def _check_contact_identifiers(
         user = await uow.users.find(item.user_id)
         if user is None or user.deleted or not (user.active or (item.key, user.id) in named):
             raise NotFoundError("user", item.user_id)
-    await claim_identifiers(uow, [contact], claim=claim)
+    await claim_identifiers(uow, [contact])
 
 
 async def replace_learned_identifiers(

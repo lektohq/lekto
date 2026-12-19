@@ -18,7 +18,7 @@ from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.presets import MAX_THINGS, PresetFile, PresetKind
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.retention_periods import RetentionPeriod
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.rules_json import definition_from_json
 from lekto.core.domain.spaces import SpaceRole
@@ -632,3 +632,23 @@ async def test_a_type_exported_brings_the_fields_its_title_pattern_writes(world:
     )
     text = await presets(world).export(admin, PresetKind.DOCUMENT_TYPE, invoice.id, fields=False)
     assert "name: Invoice number" in text
+
+
+async def test_a_new_tag_with_a_retention_needs_the_right_to_maintain_tags(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    tax = await world.master_data.create_tag(admin, "Tax", retention=RetentionPeriod())
+    plain = await world.master_data.create_tag(admin, "Plain")
+    taxed = await presets(world).export(admin, PresetKind.TAG, tax.id)
+    untaxed = await presets(world).export(admin, PresetKind.TAG, plain.id)
+
+    other = World()
+    other_admin = Actor((await other.user(role=Role.ADMIN)).id)
+    creator = await other.user("creator")
+    await other.roles.create(other_admin, "Tags", [TokenRight.MANAGE_TAGS_CREATE], [creator.id])
+    result = await presets(other).import_(Actor(creator.id), Source(yaml=taxed), [])
+    (refused,) = result.refused
+    assert refused.refused is not None
+    assert refused.refused.code is ReasonCode.RIGHT_MISSING
+    assert refused.refused.params == {"right": TokenRight.MANAGE_TAGS.value}
+    result = await presets(other).import_(Actor(creator.id), Source(yaml=untaxed), [])
+    assert [(thing.name, thing.action) for thing in result.things] == [("Plain", "created")]
