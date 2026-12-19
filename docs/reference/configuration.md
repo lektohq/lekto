@@ -223,7 +223,7 @@ or none, and register `<LEKTO_PUBLIC_URL>/api/v1/auth/oidc/callback` as redirect
 | `LEKTO_OIDC_DISPLAY_NAME` | API | `Single sign-on` | text | The provider's name on the sign-in page |
 | `LEKTO_OIDC_AUTO_CREATE` | API | `false` | `true`, `false` | Create a user at the first sign-in of an unknown provider account |
 | `LEKTO_OIDC_USERNAME_CLAIM` | API | `preferred_username` | text | The ID token claim that names such a user |
-| `LEKTO_OIDC_GROUPS_CLAIM` | API | – | text | The ID token claim that lists a user's groups. Set: at every sign-in through the provider, a linked user gets the [roles](../use/spaces.md#roles) named like their groups (regardless of case), and their roles change only there; a sign-in without the claim leaves them as they are |
+| `LEKTO_OIDC_GROUPS_CLAIM` | API | – | text | The ID token claim that lists a user's groups. Set: at every sign-in through the provider, a linked user gets the [roles](../use/spaces.md#roles) named like their groups (regardless of case), and their roles change only there; a token without the claim names no groups, an overage or a claim without names leaves them as they are ([Single sign-on](../start/sign-in.md#single-sign-on)) |
 | `LEKTO_OIDC_ADMIN_GROUP` | API | – | text | With `LEKTO_OIDC_GROUPS_CLAIM`: the group whose members are admins; the others are users. The last active admin stays one |
 
 ## Webhooks

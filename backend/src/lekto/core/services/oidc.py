@@ -16,7 +16,8 @@ Signing in through the provider asks for no local TOTP code.
 With `ProviderGroups` (`LEKTO_OIDC_GROUPS_CLAIM`) the provider's groups give a linked user their
 roles, at every sign-in, at linking and when the account is created: exactly the roles whose
 names are among the groups (regardless of case), and with an admin group the role admin while
-it is among them. A token without the claim changes nothing (a warning in the log); the last
+it is among them. A token without the claim names no groups; groups the provider sends elsewhere
+(an overage) or a claim that holds no names change nothing (a warning in the log). The last
 active admin stays an admin (a warning too). Taking a group away takes effect at the next
 sign-in through the provider. Signing in is one unit: whether the account may sign in, its
 roles, the session; where the user changes meanwhile time and again, it signs in without the
@@ -246,8 +247,8 @@ class OidcService:
             return user
         id = user.id
         if identity.groups is None:
-            log.warning(
-                "identity provider named no groups; roles unchanged",
+            log.info(
+                "identity provider's groups unread; roles unchanged",
                 extra={"user_id": str(id), "claim": groups.claim},
             )
             return user

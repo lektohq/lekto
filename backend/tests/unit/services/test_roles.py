@@ -168,7 +168,7 @@ async def test_the_identity_provider_s_groups_give_roles_at_sign_in() -> None:
         found = await uow.users.get(clerk.id)
     assert found.roles == {intake.role.id} and found.role is Role.USER
 
-    # A missing claim leaves the roles as they are.
+    # Groups that cannot be read (sent elsewhere, no names) leave the roles as they are.
     await round_trip(service, world, await service.begin(), "sub-clerk")
     async with world.uow() as uow:
         assert (await uow.users.get(clerk.id)).roles == {intake.role.id}

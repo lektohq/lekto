@@ -94,6 +94,10 @@ sign-in, at creating and at linking: a group gives the role of the same name, re
 and with `LEKTO_OIDC_ADMIN_GROUP` its members are admins and the others users. Their roles are
 then changed at the provider and count from the next sign-in; Lekto shows them, marked
 **from the identity provider** ([Roles from the identity provider](../use/spaces.md#roles-from-the-identity-provider)).
+A token without the claim names no groups, as providers leave out an empty one: the user loses
+their roles, and the admin role unless they are the last active admin. Groups the provider sends
+elsewhere because there are too many of them (an overage, `_claim_names` in the token), or a claim
+that holds no names, leave the roles as they are, with a warning in the log.
 
 ## Profile
 
