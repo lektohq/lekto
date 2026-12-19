@@ -4,18 +4,20 @@ way, and Lekto then sets it in the documents of the proposal where they hold non
 proposer's change (`services.proposals`, `.knowledge/plans/roles-and-proposals.md`)."""
 
 from datetime import timedelta
+from typing import Any
 
 import pytest
 
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
+    ConcurrencyError,
     ConflictError,
     NotFoundError,
     PermissionDeniedError,
     ValidationError,
 )
 from lekto.core.domain.events import DocumentUpdated, ProposalChanged
-from lekto.core.domain.ids import ContactId, ProposalId, new_id
+from lekto.core.domain.ids import ContactId, DocumentId, ProposalId, new_id
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.proposals import PROPOSAL_KIND, ProposalKind, ProposalStatus
 from lekto.core.domain.reasons import ReasonCode
@@ -24,6 +26,8 @@ from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services._proposals import SETTLE_JOB
 from lekto.core.services._push_queue import PUSH_DELAY, PUSH_JOB
+from lekto.core.services.documents import MetadataChange
+from lekto.core.services.proposals import ProposalService
 from tests import builders
 from tests.unit.services.support import World
 
@@ -324,6 +328,38 @@ async def test_the_job_leaves_the_trash_lost_access_and_the_document_created_fro
     assert (await _document(world, shared)).contact_id is None
     assert (await _document(world, spared)).contact_id is None
     assert (await _document(world, set_in)).contact_id == made.id
+
+
+async def test_the_job_keeps_a_change_made_while_it_sets_the_name(world: World) -> None:
+    """A tag the proposer adds while the job works out the document's tags stays: the job reads
+    the document again and adds the created one to what it holds then."""
+    admin, kim = await world.user("admin", role=Role.ADMIN), await world.user("kim")
+    document = await _stored(world, kim)
+    await world.proposals.propose(Actor(kim.id), document.id, TAG, "Reise")
+    meanwhile = await world.master_data.create_tag(Actor(admin.id), "Urlaub")
+    made = await world.master_data.create_tag(Actor(admin.id), "Reise")
+
+    documents = world.documents
+    change = documents.change_metadata
+    raced: list[bool] = []
+
+    async def racing(
+        actor: Actor, id: DocumentId, changes: DocumentChanges, **options: Any
+    ) -> MetadataChange:
+        if not raced:  # between the job's reading and its change
+            raced.append(True)
+            await change(Actor(kim.id), id, DocumentChanges(tag_ids=frozenset({meanwhile.id})))
+        return await change(actor, id, changes, **options)
+
+    documents.change_metadata = racing  # type: ignore[method-assign]
+    assert await builders.drain(ProposalService(world.uow, world.clock, documents)) == 1
+    assert (await _document(world, document)).tag_ids == {meanwhile.id, made.id}
+
+    stale = (await _document(world, document)).version - 1
+    with pytest.raises(ConcurrencyError):
+        await change(
+            Actor(kim.id), document.id, DocumentChanges(tag_ids=frozenset()), based_on=stale
+        )
 
 
 async def test_a_purged_document_leaves_its_proposals(world: World) -> None:

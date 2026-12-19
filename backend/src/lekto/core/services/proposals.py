@@ -18,6 +18,7 @@ from uuid import UUID
 from lekto.core.domain.documents import MAX_TAGS, Document, DocumentChanges
 from lekto.core.domain.errors import (
     AuthenticationError,
+    ConcurrencyError,
     ConflictError,
     InvalidTransitionError,
     NotFoundError,
@@ -57,6 +58,8 @@ from lekto.core.services.documents import DocumentService
 log = logging.getLogger(__name__)
 
 _RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
+_ATTEMPTS = 3
+"""Times the job works out what to set in a document that changes meanwhile."""
 
 
 @dataclass(frozen=True)
@@ -192,7 +195,7 @@ class ProposalService:
 
     async def _settle(self, job: Job) -> None:
         """Set what was created in each document of the proposal that holds none, as the
-        change of who proposed it there; one changed meanwhile (a concurrent change) makes the
+        change of who proposed it there; one that keeps changing meanwhile (`_set`) makes the
         job run again, the documents set before keep it."""
         try:
             id, made, spared = payload_settle(job.payload)
@@ -224,31 +227,40 @@ class ProposalService:
     async def _set(self, proposal: Proposal, item: ProposedAt) -> bool:
         """Whether the created name was set in the document of `item`: not where it holds one
         (a tag: where it has it, or no room), is in the trash, or its proposer may no longer
-        change it."""
+        change it. Worked out on the document as it is: one changed meanwhile is read again,
+        `_ATTEMPTS` times, then ConcurrencyError."""
         assert proposal.made_id is not None
-        async with self._uow() as uow:
-            document = await uow.documents.find(item.document_id)
-        if document is None:
-            return False
-        changes = _changes(proposal.kind, proposal.made_id, document)
-        if changes is None:
-            return False
-        try:
-            await self._documents.change_metadata(Actor(item.user_id), document.id, changes)
-        except (
-            AuthenticationError,
-            NotFoundError,
-            PermissionDeniedError,
-            InvalidTransitionError,
-            ValidationError,
-        ) as error:
-            log.info(
-                "proposal not set in a document",
-                extra={"proposal_id": str(proposal.id), "document_id": str(document.id)},
-                exc_info=error,
-            )
-            return False
-        return True
+        for attempt in range(_ATTEMPTS):
+            async with self._uow() as uow:
+                document = await uow.documents.find(item.document_id)
+            if document is None:
+                return False
+            changes = _changes(proposal.kind, proposal.made_id, document)
+            if changes is None:
+                return False
+            try:
+                await self._documents.change_metadata(
+                    Actor(item.user_id), document.id, changes, based_on=document.version
+                )
+            except ConcurrencyError:
+                if attempt + 1 == _ATTEMPTS:
+                    raise
+                continue
+            except (
+                AuthenticationError,
+                NotFoundError,
+                PermissionDeniedError,
+                InvalidTransitionError,
+                ValidationError,
+            ) as error:
+                log.info(
+                    "proposal not set in a document",
+                    extra={"proposal_id": str(proposal.id), "document_id": str(document.id)},
+                    exc_info=error,
+                )
+                return False
+            return True
+        return False
 
 
 def _changes(kind: ProposalKind, made: UUID, document: Document) -> DocumentChanges | None:
