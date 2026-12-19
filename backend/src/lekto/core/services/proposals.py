@@ -71,11 +71,13 @@ class ShownDocument:
 @dataclass(frozen=True)
 class ProposalView:
     """A proposal as the caller sees it: the documents they may read (`shown`), how many others
-    it holds (`hidden`); those in the trash are left out of both."""
+    it holds (`hidden`); those in the trash are left out of both. `proposers`: who proposed it,
+    the first first; for who may not create its kind only those of the documents shown."""
 
     proposal: Proposal
     shown: tuple[ShownDocument, ...]
     hidden: int
+    proposers: tuple[UserId, ...]
 
 
 class ProposalService:
@@ -311,7 +313,9 @@ async def _view(uow: UnitOfWork, user: User, proposal: Proposal) -> ProposalView
             shown.append(ShownDocument(document.id, document.title, item))
         else:
             hidden += 1
-    return ProposalView(proposal, tuple(shown), hidden)
+    told = proposal.documents if user.may(proposal.kind.right) else [i.proposed for i in shown]
+    proposers = tuple(dict.fromkeys(item.user_id for item in told))
+    return ProposalView(proposal, tuple(shown), hidden, proposers)
 
 
 def _latest(view: ProposalView) -> tuple[object, ...]:

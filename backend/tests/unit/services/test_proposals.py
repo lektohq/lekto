@@ -89,10 +89,13 @@ async def test_the_same_name_proposed_twice_is_one_proposal_with_both_documents(
     assert joined.proposal.id == first.proposal.id
     assert joined.proposal.name == NAME
     assert joined.proposal.proposers == {kim.id, jo.id}
-    # Each sees the documents they read, the others as a number.
+    # Each sees the documents they read, the others as a number, and only their proposers;
+    # who decides sees every proposer.
     assert [item.id for item in joined.shown] == [theirs.id] and joined.hidden == 1
+    assert joined.proposers == (jo.id,)
     seen = await world.proposals.list_proposals(Actor(admin.id))
     assert [(view.proposal.id, len(view.shown)) for view in seen] == [(first.proposal.id, 2)]
+    assert seen[0].proposers == (kim.id, jo.id)
 
     # Who may create contacts hears of it once, when it opened; not who creates types alone.
     pushed = await _pushed(world)

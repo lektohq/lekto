@@ -12658,7 +12658,7 @@ export interface components {
 			documents_hidden: number;
 			/**
 			 * Proposed By
-			 * @description Who proposed it, the first first, of every document.
+			 * @description Who proposed it, the first first: of every document for who may create the kind, else of the documents in `documents`.
 			 */
 			proposed_by: string[];
 			/**

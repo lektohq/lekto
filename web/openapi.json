@@ -54710,7 +54710,7 @@
             },
             "type": "array",
             "title": "Proposed By",
-            "description": "Who proposed it, the first first, of every document."
+            "description": "Who proposed it, the first first: of every document for who may create the kind, else of the documents in `documents`."
           },
           "created_at": {
             "type": "string",

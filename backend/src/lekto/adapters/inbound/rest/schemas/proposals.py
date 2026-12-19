@@ -74,7 +74,8 @@ class ProposalOut(BaseModel):
         description="How many more it was proposed for, which the caller may not read."
     )
     proposed_by: list[UUID] = Field(
-        description="Who proposed it, the first first, of every document."
+        description="Who proposed it, the first first: of every document for who may create "
+        "the kind, else of the documents in `documents`."
     )
     created_at: datetime = Field(description="When it was first proposed.")
     proposed_at: datetime = Field(description="When it was last proposed.")
@@ -99,7 +100,7 @@ class ProposalOut(BaseModel):
             status=proposal.status,
             documents=[ProposedDocumentOut.of(item) for item in view.shown],
             documents_hidden=view.hidden,
-            proposed_by=list(dict.fromkeys(item.user_id for item in proposal.documents)),
+            proposed_by=list(view.proposers),
             created_at=proposal.created_at,
             proposed_at=max(times),
             decided_at=proposal.decided_at,
