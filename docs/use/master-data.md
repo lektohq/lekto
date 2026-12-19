@@ -135,7 +135,8 @@ then computes it on every document and keeps it current; no person, rule or mode
 ([Template fields](../reference/templates.md#template-fields)). The template editor shows besides
 the document's values the **Series** (the document before it) and the **Related documents** by type.
 Saving a field that has values with a template, or with a new one, first says how many of them would
-change, become empty, or had their value from a person; **Switch** then replaces them all. Switched
+change, become empty, or had their value from a person (an admin counts all documents, anyone else
+those they may read); **Switch** then replaces them all. Switched
 back to **Read** or **By hand**, the values stay. **Recompute all** (for who maintains the fields)
 computes the field anew on every document of its types; Lekto does this itself whenever something a
 template reads changes. Deleting a template field deletes its values, and says how many.

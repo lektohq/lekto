@@ -867,7 +867,10 @@ class FieldOut(BaseModel):
 
 
 class FieldRecomputeOut(BaseModel):
-    documents: int = Field(description="How many documents the field applies to: the job's.")
+    documents: int = Field(
+        description="How many documents the field applies to, the job's: of all users with "
+        "`admin:count_all`, else those within the caller's reach."
+    )
 
 
 class FieldSwitchIn(RequestBody):
@@ -889,7 +892,10 @@ class FieldSwitchOut(BaseModel):
         }
     )
 
-    documents: int = Field(description="The documents with a value for the field.")
+    documents: int = Field(
+        description="The documents with a value for the field: of all users with "
+        "`admin:count_all`, else those within the caller's reach."
+    )
     checked: int = Field(
         description=f"How many of them were computed: at most {MAX_PREVIEW}; the counts below "
         "are of these."

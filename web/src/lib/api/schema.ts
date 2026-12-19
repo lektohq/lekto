@@ -7624,7 +7624,7 @@ export interface components {
 		FieldRecomputeOut: {
 			/**
 			 * Documents
-			 * @description How many documents the field applies to: the job's.
+			 * @description How many documents the field applies to, the job's: of all users with `admin:count_all`, else those within the caller's reach.
 			 */
 			documents: number;
 		};
@@ -7680,7 +7680,7 @@ export interface components {
 		FieldSwitchOut: {
 			/**
 			 * Documents
-			 * @description The documents with a value for the field.
+			 * @description The documents with a value for the field: of all users with `admin:count_all`, else those within the caller's reach.
 			 */
 			documents: number;
 			/**
