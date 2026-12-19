@@ -464,12 +464,12 @@
 			{
 				document_id: 'd1',
 				title: 'Rechnung Nr. 2026-0315',
-				proposed_by: 'u1',
+				proposed_by: 'sample-sam',
 				proposed_at: '2026-12-18T09:00:00Z'
 			}
 		],
 		documents_hidden: 0,
-		proposed_by: ['u1'],
+		proposed_by: ['sample-sam'],
 		created_at: '2026-12-18T09:00:00Z',
 		proposed_at: '2026-12-18T09:00:00Z',
 		decided_at: null,
@@ -483,7 +483,7 @@
 		name: 'Beispiel Stadtwerke',
 		status: 'rejected',
 		decided_at: '2026-12-19T10:00:00Z',
-		decided_by: 'u2',
+		decided_by: 'sample-kim',
 		note: 'Gibt es schon als Stadtwerke Beispiel GmbH.'
 	};
 
@@ -1229,8 +1229,8 @@
 				/>
 			</Card.Root>
 			<Card.Root size="sm" tone="open" class="flex flex-col gap-3">
-				<ProposalState proposal={PROPOSED} document="d1" users={[]} />
-				<ProposalState proposal={REJECTED} document="d1" users={[]} />
+				<ProposalState proposal={PROPOSED} document="d1" users={SAMPLE_USERS} />
+				<ProposalState proposal={REJECTED} document="d1" users={SAMPLE_USERS} />
 			</Card.Root>
 		</div>
 		<Card.Root as="ul" size="flush" class="max-w-3xl divide-y overflow-hidden">
