@@ -215,7 +215,7 @@ class MasterDataService:
             item.set_groups(await _groups(uow, group_ids, TagScope.CONTACT))
             item.set_topics(await _topics(uow, topic_ids))
             item.set_identifiers(identifiers)
-            await _check_contact(uow, item)
+            await _check_contact(uow, item, actor)
 
         async def after(uow: UnitOfWork) -> None:
             await self._logo_for(uow, item, ())
@@ -301,7 +301,7 @@ class MasterDataService:
                     spaces = await member_spaces(uow, user)
                     entered, rejected = _keep_hidden(item, user, spaces, entered, rejected)
                 item.set_identifiers(entered, rejected)
-            await _check_contact(uow, item, names=name is not None or aliases is not None)
+            await _check_contact(uow, item, actor, names=name is not None or aliases is not None)
 
         async def after(uow: UnitOfWork, item: Contact) -> None:
             await self._logo_for(uow, item, known)
@@ -377,7 +377,7 @@ class MasterDataService:
             _contacts,
             id,
             change,
-            check=lambda uow, item: _check_contact(uow, item, names=False),
+            check=lambda uow, item: _check_contact(uow, item, actor, names=False),
             after=after,
         )
         return await self._seen(actor, changed)
@@ -406,7 +406,7 @@ class MasterDataService:
             _contacts,
             id,
             change,
-            check=lambda uow, item: _check_contact(uow, item, names=False),
+            check=lambda uow, item: _check_contact(uow, item, actor, names=False),
         )
         return await self._seen(actor, changed)
 
@@ -1594,18 +1594,21 @@ async def _maintains(uow: UnitOfWork, actor: Actor, item: MasterData) -> None:
     check_right(await load_actor(uow, actor), master_data_right(item))
 
 
-async def _check_contact(uow: UnitOfWork, contact: Contact, *, names: bool = True) -> None:
+async def _check_contact(
+    uow: UnitOfWork, contact: Contact, actor: Actor, *, names: bool = True
+) -> None:
     """`names`: whether its name or aliases changed, which the other contacts' are checked
-    against then."""
+    against then. A conflict names to `actor` only what they see (`claim_identifiers`)."""
     if names:
         await _check_contact_names(uow, contact)
-    await _check_contact_identifiers(uow, contact)
+    await _check_contact_identifiers(uow, contact, await load_actor(uow, actor))
 
 
-async def _check_contact_identifiers(uow: UnitOfWork, contact: Contact) -> None:
+async def _check_contact_identifiers(uow: UnitOfWork, contact: Contact, viewer: User) -> None:
     """No identifier of the contact is one another contact entered by hand, or a person's (a
     user's profile). Another contact's learned or rejected one gives way, in `uow`
-    (`claim_identifiers`). A user an identifier names exists and is not deleted; one it names
+    (`claim_identifiers`), and a conflict names the other contact, or the person's value, only
+    where `viewer` sees it. A user an identifier names exists and is not deleted; one it names
     anew is active, one it named before stays while the user is deactivated (NotFoundError
     otherwise, as the user list)."""
     stored = await uow.contacts.find(contact.id)
@@ -1620,7 +1623,7 @@ async def _check_contact_identifiers(uow: UnitOfWork, contact: Contact) -> None:
         user = await uow.users.find(item.user_id)
         if user is None or user.deleted or not (user.active or (item.key, user.id) in named):
             raise NotFoundError("user", item.user_id)
-    await claim_identifiers(uow, [contact])
+    await claim_identifiers(uow, [contact], viewer)
 
 
 async def replace_learned_identifiers(

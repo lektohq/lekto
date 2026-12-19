@@ -273,7 +273,7 @@ async def _at_contact(
                 ),
             ]
         )
-    await claim_identifiers(uow, [contact])
+    await claim_identifiers(uow, [contact], user)
     await uow.contacts.update(contact)
     await queue_rejudge(
         uow,

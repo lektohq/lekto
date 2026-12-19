@@ -4,7 +4,7 @@ stays of what they do not see (`.knowledge/plans/roles-and-proposals.md`)."""
 import pytest
 
 from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.errors import PermissionDeniedError, ValidationError
+from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.master_data import Assignment, TagScope
@@ -12,6 +12,7 @@ from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.retention_periods import RetentionPeriod
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
+from lekto.core.services.profiles import ProfileChanges, ProfileService
 from tests.builders import incoming
 from tests.contracts.images import image
 from tests.unit.services.support import World
@@ -201,3 +202,30 @@ async def test_what_maintaining_covers_needs_its_right_also_when_creating(world:
     await data.create_document_type(me, "Payslip", icon="receipt")
     await data.create_tag(me, "Tax")
     await data.create_field(me, "Note", FieldType.TEXT)
+
+
+async def test_a_conflict_names_to_who_maintains_contacts_only_what_they_see(world: World) -> None:
+    """Another person's value, or one a contact holds that the clerk does not see, is only
+    taken for them; an admin hears whose it is."""
+    admin, clerk = await _maintainer(world)
+    erika = await world.user("erika")
+    iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
+    await ProfileService(world.uow, world.clock).update(
+        Actor(erika.id), erika.id, ProfileChanges(identifiers=[iban])
+    )
+    await _with_hidden(world, admin)
+    bakery = await world.master_data.create_contact(Actor(admin.id), "Bakery")
+    hidden = Identifier(IdentifierKind.CUSTOMER_NUMBER, "4711")
+    # Her IBAN as a customer number (`of_person`).
+    account = Identifier(IdentifierKind.CUSTOMER_NUMBER, "DE89370400440532013000")
+    for given, told in (
+        (account, ReasonCode.IDENTIFIER_OF_PERSON),
+        (hidden, ReasonCode.IDENTIFIER_OF_CONTACT),
+    ):
+        with pytest.raises(ConflictError) as refused:
+            await world.master_data.add_identifier(Actor(clerk.id), bakery.id, given)
+        assert refused.value.reason.code is ReasonCode.IDENTIFIER_TAKEN
+        assert "contact" not in refused.value.reason.params
+        with pytest.raises(ConflictError) as refused:
+            await world.master_data.add_identifier(Actor(admin.id), bakery.id, given)
+        assert refused.value.reason.code is told
