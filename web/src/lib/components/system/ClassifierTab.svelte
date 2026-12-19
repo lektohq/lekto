@@ -34,7 +34,7 @@
 	// The tab "Classifier" of the page "System": what the latest model
 	// learned and how well, how far the next training is, how the models got better, and how
 	// often each signal named the value a person decided (web and API, 12 months). Every user
-	// sees it; training on request is for admins (it also trains on its own).
+	// sees it; training on request is for who manages the system (it also trains on its own).
 	type Status = components['schemas']['ClassifierStatusOut'];
 	type Model = components['schemas']['ClassifierModelOut'];
 	type Signals = components['schemas']['SignalsOut'];
@@ -265,7 +265,7 @@
 							</SectionTitle>
 						{/if}
 					</div>
-					{#if session.isAdmin}
+					{#if session.may('manage:system')}
 						<Button onclick={train} {busy}>
 							<RefreshCw aria-hidden="true" />{m.classifier_train()}
 						</Button>

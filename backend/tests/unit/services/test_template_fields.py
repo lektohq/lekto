@@ -24,7 +24,7 @@ from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import TEMPLATE_FIELDS, Lane, Node, NodeRun
 from lekto.core.domain.reasons import ReasonCode
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import (
     AddTags,
     Condition,
@@ -476,6 +476,27 @@ async def test_switching_to_a_template_says_what_changes_then_replaces_the_value
 
 
 # --- master data --------------------------------------------------------------------------------
+
+
+async def test_who_maintains_the_fields_counts_only_documents_within_their_reach(
+    setup: Setup,
+) -> None:
+    clerk = await setup.world.user("clerk")
+    await setup.world.roles.create(setup.admin, "Fields", [TokenRight.MANAGE_FIELDS], [clerk.id])
+    gross = await setup.field("Brutto")
+    note = await setup.field("Notiz")
+    double = await setup.field("Doppelt", "{{ field.brutto | times: 2 }}")
+    await setup.document(fields={gross.id: Decimal(1), note.id: Decimal(1)})
+    await setup.document(owner=clerk, fields={gross.id: Decimal(2), note.id: Decimal(4)})
+    template = "{{ field.brutto | times: 2 }}"
+    service = setup.world.template_fields
+
+    mine = await service.preview_switch(Actor(clerk.id), note.id, template)
+    assert (mine.documents, mine.checked, mine.changed, mine.emptied) == (1, 1, 0, 0)
+    every = await service.preview_switch(setup.admin, note.id, template)
+    assert (every.documents, every.checked, every.changed) == (2, 2, 1)
+    assert await service.recompute(Actor(clerk.id), double.id) == 1
+    assert await service.recompute(setup.admin, double.id) == 2
 
 
 async def test_a_field_a_rule_sets_is_not_switched_to_a_template(setup: Setup) -> None:

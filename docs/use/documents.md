@@ -154,10 +154,10 @@ sees it, who uploaded it, and whether a person decided the space; it is yellow a
 Lekto asks where the document belongs ([Spaces and rights](spaces.md#moving-and-handing-over)).
 
 The tab **Facts** shows the document's facts in one card, each saying what it belongs to: it backs
-the contact, belongs to another contact, or to no contact yet (an admin pins it to one). The
-document's own numbers and those a person added follow, the IBANs of third parties (in the
-bookings of a statement) folded away at the end. Below stand the persons the document names and
-the codes on the pages ([How Lekto decides](deciding.md#facts-and-persons)).
+the contact, belongs to another contact, or to no contact yet (who maintains the contacts pins it to
+one). The document's own numbers and those a person added follow, the IBANs of third parties (in the
+bookings of a statement) folded away at the end. Below stand the persons the document names and the
+codes on the pages ([How Lekto decides](deciding.md#facts-and-persons)).
 
 ### Properties
 

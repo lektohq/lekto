@@ -1,10 +1,10 @@
 """The background jobs on the page "System": how many of each kind stand in each state, the jobs
 themselves, how long the jobs done lately waited and ran, and a failed job queued again.
 
-Every user sees them; what a job names is shown as far as they may see it: a document only if
-they may read it ("a document" otherwise, counted but not named), a job's last error only to
-admins. Only admins queue a failed job again; a failed processing step is tried again at its
-document (`PipelineService.retry`), whose processing goes on from there.
+Every user sees them; what a job names is shown as far as they may see it: a document only if they
+may read it ("a document" otherwise, counted but not named), a job's last error only to who manages
+the system (`manage:system`), who alone queues a failed job again; a failed processing step is tried
+again at its document (`PipelineService.retry`), whose processing goes on from there.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
@@ -20,7 +20,7 @@ from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.ids import ContactId, DocumentId, JobId
 from lekto.core.domain.jobs import FinishedJob, Job, JobState
 from lekto.core.domain.pipeline import Node
-from lekto.core.domain.reasons import Action, ReasonCode, because
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.statistics import median, percentile
 from lekto.core.domain.users import User
@@ -31,7 +31,7 @@ from lekto.core.services._access import (
     DocumentRef,
     ReadableDocuments,
     load_actor,
-    require_admin,
+    require_right,
 )
 from lekto.core.services._jobs import NODE_JOB
 from lekto.core.services._kept import Kept
@@ -78,8 +78,8 @@ class JobsSummary:
 @dataclass(frozen=True)
 class JobView:
     """A job as its viewer may see it: `document` if it names one they may read,
-    `document_hidden` if it names one they may not (or one that is gone); `error` for admins
-    only; `retry` how an admin tries it again, for a failed job."""
+    `document_hidden` if it names one they may not (or one that is gone); `error` only for who
+    manages the system; `retry` how they try it again, for a failed job."""
 
     job: Job
     state: JobState
@@ -200,11 +200,11 @@ class JobsService:
         return await self._kept.get("durations", count)
 
     async def retry(self, actor: Actor, id: JobId) -> JobView:
-        """Admins only: queue the failed job again (`JobQueue.retry`). A failed processing step
+        """`manage:system`: queue the failed job again (`JobQueue.retry`). A failed processing step
         is tried again at its document instead (ConflictError)."""
         now = self._clock.now()
         async with self._uow() as uow:
-            user = await require_admin(uow, actor, Action.RETRY_JOBS)
+            user = await require_right(uow, actor, TokenRight.MANAGE_SYSTEM)
             job = await uow.jobs.get(id)
             if job.kind == NODE_JOB:
                 raise ConflictError(because(ReasonCode.JOB_RETRY_IN_DOCUMENT))
@@ -228,7 +228,7 @@ class _Viewer:
 
     async def _view(self, job: Job, now: datetime) -> JobView:
         state = job.state(now)
-        admin = self._user.may(TokenRight.ADMIN_MANAGE)
+        admin = self._user.may(TokenRight.MANAGE_SYSTEM)
         document, hidden = None, False
         if (document_id := _uuid(job.payload.get("document_id"))) is not None:
             document = await self._documents.ref(DocumentId(document_id))

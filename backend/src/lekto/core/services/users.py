@@ -22,8 +22,13 @@ from lekto.core.domain.errors import (
     PermissionDeniedError,
     ValidationError,
 )
-from lekto.core.domain.identity import Credential, ExternalIdentity, check_new_password
-from lekto.core.domain.ids import DocumentId, SpaceId, UserId
+from lekto.core.domain.identity import (
+    Credential,
+    ExternalIdentity,
+    ProviderGroups,
+    check_new_password,
+)
+from lekto.core.domain.ids import DocumentId, RoleId, SpaceId, UserId
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import Rule
@@ -47,6 +52,7 @@ from lekto.core.services._access import load_actor, require_admin
 from lekto.core.services._moves import check_receiver, move_by_person
 from lekto.core.services._pages import documents_in
 from lekto.core.services.profiles import USER_NAMES_LOCK, check_display_name, check_username
+from lekto.core.services.roles import linked_users
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.references import (
     disable_rules,
@@ -70,6 +76,8 @@ class Account:
     has_password: bool
     totp_enabled: bool
     external_identities: list[ExternalIdentity]
+    roles_from_provider: bool = False
+    """Whether the identity provider gives the user's roles (`ProviderGroups`)."""
 
 
 class UserService:
@@ -80,11 +88,13 @@ class UserService:
         hasher: PasswordHasher | None = None,
         *,
         rules: ChangeRules | None = None,
+        groups: ProviderGroups | None = None,
     ) -> None:
         self._uow = uow
         self._clock = clock
         self._hasher = hasher
         self._rules = rules  # logs the moves of deleting a user, as `DocumentService.move`
+        self._groups = groups  # whether the identity provider gives the linked users' roles
 
     # --- reading --------------------------------------------------------------------------------
 
@@ -95,8 +105,9 @@ class UserService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             users = await uow.users.list_all()
+            linked = await linked_users(uow, self._groups)
         admin = user.may(TokenRight.ADMIN_MANAGE)
-        seen = [SeenUser.of(u, by_admin=admin) for u in users]
+        seen = [SeenUser.of(u, by_admin=admin, from_provider=u.id in linked) for u in users]
         return sorted(seen, key=lambda u: sort_key(u.label))
 
     async def get(self, actor: Actor, id: UserId) -> SeenUser:
@@ -104,9 +115,11 @@ class UserService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             found = await uow.users.find(id)
+            linked = await linked_users(uow, self._groups)
         if found is None:
             raise NotFoundError("user", id)
-        return SeenUser.of(found, by_admin=user.may(TokenRight.ADMIN_MANAGE))
+        admin = user.may(TokenRight.ADMIN_MANAGE)
+        return SeenUser.of(found, by_admin=admin, from_provider=found.id in linked)
 
     async def personal_spaces(self, actor: Actor) -> dict[UserId, SpaceId]:
         """The personal space of every user, by user: where a document is handed over to them
@@ -118,7 +131,7 @@ class UserService:
     async def own_account(self, actor: Actor) -> Account:
         """The caller's own account."""
         async with self._uow() as uow:
-            return await _account(uow, await load_actor(uow, actor))
+            return await _account(uow, await load_actor(uow, actor), self._groups)
 
     async def set_preferences(self, actor: Actor, *, character_keys: bool) -> User:
         """The caller's own preferences of the web UI: whether its shortcuts of a single
@@ -144,7 +157,7 @@ class UserService:
         """Admins only."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
-            return await _account(uow, await uow.users.get(id))
+            return await _account(uow, await uow.users.get(id), self._groups)
 
     # --- changes by admins ----------------------------------------------------------------------
 
@@ -192,10 +205,14 @@ class UserService:
         *,
         role: Role | None = None,
         active: bool | None = None,
+        roles: frozenset[RoleId] | None = None,
         session: bool = True,
     ) -> User:
-        """Admins only; role and state in one transaction. Rights follow the role at once
-        (every request reads the user anew); sessions and tokens stay. Deactivating ends the
+        """Admins only; role, state and roles (exactly `roles`; NotFoundError for one that does
+        not exist) in one transaction. Rights follow the roles at once (every request reads the
+        user anew); sessions and tokens stay. The identity provider alone changes the roles of a
+        user linked to it while its groups give roles, and their role with an admin group
+        (ConflictError `roles_from_provider`). Deactivating ends the
         user's sessions; their API tokens are refused while the account is inactive. The mail
         and folder rules that take items for them pause, and a mailbox or folder whose fallback
         takes everything for them takes nothing without a rule (`rules.references`).
@@ -206,17 +223,24 @@ class UserService:
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
             user = (await uow.users.get(id)).require_undeleted()
-            if not session and (
-                (role is not None and role is not user.role)
-                or (user.is_admin and active is not None and active is not user.active)
-            ):
-                raise PermissionDeniedError(because(ReasonCode.SESSION_NEEDED_ROLE))
             new_role = user.role if role is None else role
             new_active = user.active if active is None else active
-            if (new_role, new_active) != (user.role, user.active):
+            new_roles = user.roles if roles is None else roles
+            if not session and (
+                new_role is not user.role
+                or new_roles != user.roles
+                or (user.is_admin and new_active is not user.active)
+            ):
+                raise PermissionDeniedError(because(ReasonCode.SESSION_NEEDED_ROLE))
+            led = (new_role is not user.role and self._admin_group) or new_roles != user.roles
+            if led and user.id in await linked_users(uow, self._groups):
+                raise ConflictError(because(ReasonCode.ROLES_FROM_PROVIDER, username=user.label))
+            for given in new_roles - user.roles:
+                await uow.roles.get(given)
+            if (new_role, new_active, new_roles) != (user.role, user.active, user.roles):
                 if user.is_active_admin and not (new_active and new_role is Role.ADMIN):
-                    await _keep_an_admin(uow, user)
-                user.role, user.active = new_role, new_active
+                    await keep_an_admin(uow, user)
+                user.role, user.active, user.roles = new_role, new_active, new_roles
                 await uow.users.update(user)
                 if not new_active:
                     await uow.sessions.remove_for_user(id)
@@ -225,9 +249,19 @@ class UserService:
                 await uow.commit()
                 log.info(
                     "account changed",
-                    extra={"user_id": str(id), "role": user.role.value, "active": user.active},
+                    extra={
+                        "user_id": str(id),
+                        "role": user.role.value,
+                        "active": user.active,
+                        "roles": sorted(str(role) for role in user.roles),
+                    },
                 )
         return user
+
+    @property
+    def _admin_group(self) -> bool:
+        """Whether the identity provider gives the role admin by a group."""
+        return self._groups is not None and self._groups.admin_group is not None
 
     async def reset_password(
         self, actor: Actor, id: UserId, password: str, *, revoke_tokens: bool = False
@@ -327,7 +361,7 @@ class UserService:
             admin = await require_admin(uow, actor, Action.MANAGE_USERS)
             user = (await uow.users.get(id)).require_undeleted()
             if user.is_active_admin:
-                await _keep_an_admin(uow, user)
+                await keep_an_admin(uow, user)
             blocking = await _blocking(uow, id)
             spaces = {space.id: space for _, space in blocking}
             unknown = sorted(set(chosen) - set(spaces), key=str)
@@ -561,7 +595,7 @@ async def _move_target(uow: UnitOfWork, id: SpaceId, leaving: set[SpaceId]) -> S
     return target
 
 
-async def _keep_an_admin(uow: UnitOfWork, leaving: User) -> None:
+async def keep_an_admin(uow: UnitOfWork, leaving: User) -> None:
     """ConflictError unless another active admin remains. Writes the remaining ones: a
     concurrent change that relies on them fails its version check."""
     others = [
@@ -575,11 +609,13 @@ async def _keep_an_admin(uow: UnitOfWork, leaving: User) -> None:
         await uow.users.update(other)
 
 
-async def _account(uow: UnitOfWork, user: User) -> Account:
+async def _account(uow: UnitOfWork, user: User, groups: ProviderGroups | None) -> Account:
     credential = await uow.credentials.find(user.id)
+    linked = await uow.external_identities.list_for(user.id)
     return Account(
         user=user,
         has_password=credential is not None and credential.password_hash is not None,
         totp_enabled=credential is not None and credential.totp_enabled,
-        external_identities=await uow.external_identities.list_for(user.id),
+        external_identities=linked,
+        roles_from_provider=groups is not None and bool(linked),
     )

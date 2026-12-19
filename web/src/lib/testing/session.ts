@@ -1,21 +1,31 @@
 import type { components } from '#lib/api/schema.ts';
-import { session } from '#lib/session.svelte.ts';
+import { session, type Right } from '#lib/session.svelte.ts';
+import { ADMIN_RIGHTS, AREA_RIGHTS, ROLE_RIGHTS } from '#lib/token-rights.ts';
 
 type Role = components['schemas']['SessionOut']['user']['role'];
 type Me = components['schemas']['Me'];
 
 /**
  * Signs a user in for a test, as the answer of a sign-in with a password does: John Doe with the
- * role, or the user with this id and name where a test tells users apart. `session.clear()`
- * signs out.
+ * role, or the user with this id and name where a test tells users apart; with the rights
+ * `GET /auth/me` names, an admin all, a user those of the areas and `roles` (rights of roles).
+ * `session.clear()` signs out.
  */
-export function signIn(role: Role = 'user', who: { id?: string; username?: string } = {}): void {
+export function signIn(
+	role: Role = 'user',
+	who: { id?: string; username?: string; roles?: readonly Right[] } = {}
+): void {
 	session.start({
 		user: { id: who.id ?? 'u1', username: who.username ?? 'john', role, active: true },
 		method: 'password',
 		expires_at: '2026-10-18T12:00:00Z',
 		csrf_token: 'token'
 	});
+	session.rights = new Set(
+		role === 'admin'
+			? [...AREA_RIGHTS, ...ROLE_RIGHTS, ...ADMIN_RIGHTS]
+			: [...AREA_RIGHTS, ...(who.roles ?? [])]
+	);
 }
 
 /** The answer of `GET /api/v1/auth/me` for a session with a password: John Doe as a user, no

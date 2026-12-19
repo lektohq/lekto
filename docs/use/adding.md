@@ -31,9 +31,11 @@ in the same space. A stack of separator sheets alone stays as it is and waits in
 
 ## Mail
 
-Lekto fetches mailboxes over IMAP and makes documents of their mails: an admin sets them up under
-**System › Intake channels › Mail** with **New mailbox**, and decides what a mail brings in with
-mail rules under **Rules › Mails**.
+Lekto fetches mailboxes over IMAP and makes documents of their mails: an admin, or a user whose
+[role](spaces.md#roles) gives **Intake**, sets them up under **System › Intake channels › Mail**
+with **New mailbox**, and decides what a mail brings in with mail rules under **Rules › Mails**.
+Whoever has **Intake** decides where all mail goes, also to themselves, and a mailbox they test
+or add reaches any server Lekto's network reaches: give the role only to people you trust.
 
 - **Test connection** signs in and lists the folders; change the server, port, encryption, user
   or password and the result goes, so test again.
@@ -61,9 +63,11 @@ The mail server's certificate, a server of your own and the time limits:
 ## Folder
 
 Lekto reads files from folders in the container and makes documents of them: an admin sets them
-up under **System › Intake channels › Folders** with **New folder**, and decides what a file
-brings in with folder rules under **Rules › Folders**. A scanner that saves to a share, or a
-folder another program fills, brings its files in so.
+up under **System › Intake channels › Folders** with **New folder**, and decides what a file brings
+in with folder rules under **Rules › Folders**. A user whose [role](spaces.md#roles) gives
+**Intake** keeps them and their rules as well, for anyone, but not where a folder is and whether
+Lekto deletes or moves a file it took, which an admin alone sets. A scanner that saves to a share,
+or a folder another program fills, brings its files in so.
 
 - The folder is a **Path in the container**, such as `/inbox`: mount it into the container
   ([The container](../run/container.md#intake-folders)). **Check folder** shows whether the

@@ -286,7 +286,7 @@ class AutomationService:
         """The holders and the open list's recommendations against the decisions at the
         contacts (`domain.holder_evaluation`; admins only)."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            await require_admin(uow, actor, Action.EVALUATE_HOLDERS)
 
         async def count() -> HolderEvaluation:
             async with self._uow() as uow:

@@ -182,7 +182,8 @@ A rule can also ask a webhook and wait for the answer: [Tasks and model calls](t
 ## Targets
 
 A webhook sends over `http` or `https` to any host and port; `https` certificates are always
-checked. Only an admin's webhooks reach addresses that are not public, unless
+checked. Only the webhooks of admins and of users whose [role](../use/spaces.md#roles) gives
+**Private webhook targets** reach addresses that are not public, unless
 `LEKTO_WEBHOOK_PRIVATE_TARGETS=all` ([Network](../run/network.md#webhooks)).
 
 The OpenAPI document describes every request Lekto sends under `webhooks`: the events,

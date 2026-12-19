@@ -40,8 +40,8 @@ from lekto.core.domain.ids import ClassifierModelId, UserId
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.profiles import Person
-from lekto.core.domain.reasons import Action, ReasonCode, because
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.text import shorten
@@ -51,7 +51,7 @@ from lekto.core.ports.clock import Clock
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import load_actor, require_admin
+from lekto.core.services._access import load_actor, require_right
 from lekto.core.services._identifiers import person_identifiers
 from lekto.core.services._jobs import LEASE, JobRunner, Step, reason_of, retrying
 from lekto.core.services._pages import document_pages
@@ -183,10 +183,10 @@ class ClassifierService:
         return due
 
     async def request_training(self, actor: Actor) -> None:
-        """Admins only: queue a training, unless one is queued or running. ConflictError with
+        """`manage:system`: queue a training, unless one is queued or running. ConflictError with
         fewer decisions (confirmed documents, decided spaces) than a first model needs."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.TRAIN_CLASSIFIER)
+            await require_right(uow, actor, TokenRight.MANAGE_SYSTEM)
             confirmed = await uow.documents.count_confirmed()
             if confirmed < self.policy.min_examples:
                 raise ConflictError(

@@ -1,4 +1,5 @@
-"""Users and roles. Passwords, TOTP and tokens belong to identity (`identity.py`), not to the
+"""Users and their built-in roles, admin and user; the roles an admin makes are in `roles.py`.
+Passwords, TOTP and tokens belong to identity (`identity.py`), not to the
 user; what is private about a person (aliases, birth date, e-mail, identifiers) to their
 profile (`profiles.py`).
 
@@ -11,9 +12,9 @@ from enum import StrEnum
 from typing import Self
 
 from lekto.core.domain.errors import ConflictError, ValidationError
-from lekto.core.domain.ids import SpaceId, UserId, new_id
+from lekto.core.domain.ids import RoleId, SpaceId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rights import TokenRight, holds
+from lekto.core.domain.rights import ADMIN_RIGHTS, ROLE_RIGHTS, TokenRight, holds
 from lekto.core.domain.validation import require_name, require_utc
 
 MAX_USERNAME = 150
@@ -23,7 +24,10 @@ MAX_DISPLAY_NAME = 150
 
 
 class Role(StrEnum):
-    ADMIN = "admin"  # all rights: users, master data, every document and space (`permissions`)
+    """The built-in role: an admin holds every right (users, every document and space,
+    `permissions`), a user those of the roles they have (`User.roles`)."""
+
+    ADMIN = "admin"
     USER = "user"
 
 
@@ -42,10 +46,14 @@ class User:
     # Whether the web UI's shortcuts of a single character key act for them; those with a
     # modifier always do. A preference of the account, not of the person.
     character_keys: bool = True
+    # The roles an admin or the identity provider gave them (`roles.CustomRole`).
+    roles: frozenset[RoleId] = frozenset()
     version: int = 1
     # What the user may now as caller: the rights of the API token they act through; None for
-    # every right of their role. Never stored; set by `_access.load_actor` for the caller only.
+    # every right they hold. Never stored; set by `_access.load_actor` for the caller only.
     rights: frozenset[TokenRight] | None = field(default=None, compare=False, repr=False)
+    # The rights their roles give now; never stored, the repository reads them with the user.
+    granted: frozenset[TokenRight] = field(default=frozenset(), compare=False, repr=False)
 
     def __post_init__(self) -> None:
         self.username = require_name(self.username, "username", max_length=MAX_USERNAME)
@@ -68,15 +76,17 @@ class User:
         return self.deleted_at is not None
 
     def delete(self, now: datetime) -> None:
-        """Deleted: inactive, and deleted since `now` (`UserService.delete_user`)."""
+        """Deleted: inactive, without roles, and deleted since `now` (`UserService.delete_user`)."""
         self.active = False
+        self.roles = frozenset()
         self.deleted_at = require_utc(now, "deleted_at")
 
     def restore(self) -> None:
-        """Back, still inactive and with the role `user`, also a deleted admin: an admin
-        activates them and gives the role (`UserService.restore`)."""
+        """Back, still inactive, with the role `user` and no other, also a deleted admin: an
+        admin activates them and gives the roles (`UserService.restore`)."""
         self.deleted_at = None
         self.role = Role.USER
+        self.roles = frozenset()
 
     def require_undeleted(self) -> Self:
         """The user, unless deleted: ConflictError, an admin restores them first."""
@@ -92,21 +102,27 @@ class User:
     def is_active_admin(self) -> bool:
         return self.active and self.is_admin
 
+    @property
+    def held(self) -> frozenset[TokenRight]:
+        """The rights of roles and admin rights the user holds now: an admin every one, another
+        user what their roles give."""
+        return ADMIN_RIGHTS | ROLE_RIGHTS if self.is_admin else self.granted
+
     def may(self, right: TokenRight) -> bool:
         """Whether the user may do what `right` stands for now: active, the right among the
-        rights they act with, and for an admin right an active admin. For a user who is not the
-        caller (no rights set) an admin right is the role alone."""
+        rights they act with, and a right of a role or an admin right among those they hold
+        (`held`). For a user who is not the caller (no rights set) that is what they hold."""
         if not self.active or not holds(self.rights, right):
             return False
-        return not right.for_admins or self.is_admin
+        return not (right.for_admins or right.for_roles) or holds(self.held, right)
 
 
 @dataclass(frozen=True, kw_only=True)
 class SeenUser:
     """A user as the caller may see them (`UserService.list_users`, `get`): everyone the id, the
     names, whether the account is active and when it was deleted, so that history names a
-    deactivated or deleted user too; only an admin also the role and when the account was made
-    (None for others)."""
+    deactivated or deleted user too; only an admin also the roles, whether the identity provider
+    gives them (`ProviderGroups`) and when the account was made (None for others)."""
 
     id: UserId
     username: str
@@ -114,6 +130,8 @@ class SeenUser:
     active: bool = True
     deleted_at: datetime | None = None
     role: Role | None = None
+    roles: frozenset[RoleId] | None = None
+    roles_from_provider: bool | None = None
     created_at: datetime | None = None
 
     @property
@@ -122,7 +140,7 @@ class SeenUser:
         return self.display_name or self.username
 
     @classmethod
-    def of(cls, user: User, *, by_admin: bool) -> Self:
+    def of(cls, user: User, *, by_admin: bool, from_provider: bool = False) -> Self:
         seen = cls(
             id=user.id,
             username=user.username,
@@ -132,7 +150,13 @@ class SeenUser:
         )
         if not by_admin:
             return seen
-        return replace(seen, role=user.role, created_at=user.created_at)
+        return replace(
+            seen,
+            role=user.role,
+            roles=user.roles,
+            roles_from_provider=from_provider,
+            created_at=user.created_at,
+        )
 
 
 def display_name_of(value: str | None) -> str | None:

@@ -34,6 +34,7 @@ IntakeFolderId = NewType("IntakeFolderId", UUID)
 FolderRuleId = NewType("FolderRuleId", UUID)
 FolderRecordId = NewType("FolderRecordId", UUID)
 PushDeviceId = NewType("PushDeviceId", UUID)
+RoleId = NewType("RoleId", UUID)
 
 _TIMESTAMP_BITS = 48
 _RANDOM_BITS = 80

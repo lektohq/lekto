@@ -214,11 +214,15 @@ async def test_a_notification_that_fails_runs_again_later(world: World) -> None:
     assert job.last_error == "RuntimeError: broken"
 
 
-async def test_a_given_up_job_reaches_the_admins_but_not_a_notifications_own(
+async def test_a_given_up_job_reaches_who_manages_the_system_but_not_a_notifications_own(
     world: World,
 ) -> None:
+    """The admins and the users whose role gives `manage:system`."""
     admin = await world.user(role=Role.ADMIN)
     await world.user()
+    system, intake = await world.user(), await world.user()
+    await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM], [system.id])
+    await world.roles.create(Actor(admin.id), "Intake", [TokenRight.MANAGE_INTAKE], [intake.id])
     runner = JobRunner(world.uow, world.clock)
 
     async def give_up(kind: str) -> None:
@@ -238,7 +242,9 @@ async def test_a_given_up_job_reaches_the_admins_but_not_a_notifications_own(
         for j in world.database.jobs.values()
         if j.kind == PUSH_JOB and j.payload.get("kind") == "job_failed"
     ]
-    assert notices == [(str(admin.id), "job_failed", {"kind": "logo"})]
+    assert sorted(notices) == sorted(
+        (str(user.id), "job_failed", {"kind": "logo"}) for user in (admin, system)
+    )
 
 
 async def test_a_notice_names_what_it_is_about(world: World) -> None:

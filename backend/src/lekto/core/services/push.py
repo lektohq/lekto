@@ -35,8 +35,8 @@ from lekto.core.domain.links import (
 )
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.push import (
-    ADMIN_KINDS,
     GIVE_UP_AFTER,
+    KIND_RIGHTS,
     MAX_DEVICES,
     PushDevice,
     PushKind,
@@ -172,7 +172,8 @@ class PushService:
                 if person is not None and kind is PushKind.RULE:
                     await self._forget_notices(uow, preferences, params)
                 return None
-            if kind in ADMIN_KINDS and not person.is_admin:
+            right = KIND_RIGHTS.get(kind)
+            if right is not None and not person.may(right):
                 return None
             if kind is PushKind.RULE:
                 return await self._rule_message(uow, person, preferences, params)

@@ -35,6 +35,8 @@
 	import { formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { FieldBody } from '#lib/preset-drafts.ts';
+	import { readOnlyNote } from '#lib/roles.ts';
+	import { session } from '#lib/session.svelte.ts';
 
 	type DataType = components['schemas']['FieldType'];
 	type Assignment = components['schemas']['Assignment'];
@@ -62,12 +64,16 @@
 	// "Alle neu berechnen", and saving a template asks first with what it would do to the values.
 	// A field an import makes (`draft`) is edited here before it is made: filled in from its
 	// preset, its name fixed, and what is chosen goes back to the import (`ontake`), not saved.
+	// Who may not maintain the fields sees one without changing it (`readonly`): its fields off,
+	// nothing saves, computes anew, deletes or exports, and a note says who may. Who may only
+	// create fields makes one without a template (`origins`).
 	let {
 		open = $bindable(false),
 		initial = null,
 		types,
 		onsaved,
-		draft = null
+		draft = null,
+		readonly = false
 	}: {
 		open?: boolean;
 		initial?: FieldDefinition | null;
@@ -75,6 +81,8 @@
 		onsaved: () => void;
 		/** A field an import makes, and what takes the settings chosen (`initial` is null). */
 		draft?: { field: FieldDefinition; ontake: (body: FieldBody) => void } | null;
+		/** Only shown: the person may not maintain the fields. */
+		readonly?: boolean;
 	} = $props();
 
 	let name = $state('');
@@ -89,6 +97,12 @@
 	let description = $state('');
 	// Read by the model, set by hand only, or computed from `template`.
 	let assignment = $state<Assignment>('auto');
+	// A template field is part of maintaining the fields.
+	const origins = $derived(
+		readonly || session.may('manage:fields')
+			? ORIGINS
+			: ORIGINS.filter((origin) => origin.value !== 'template')
+	);
 	let template = $state('');
 	// A saved template field's: the documents with a value, and those it applies to.
 	let counts = $state<{ valued: number; applies: number } | null>(null);
@@ -325,14 +339,14 @@
 
 <EditorShell
 	bind:open
-	title={initial === null ? m.master_add_field() : m.field_def_edit()}
+	title={initial === null ? m.master_add_field() : readonly ? initial.name : m.field_def_edit()}
 	shortTitle={initial === null ? m.master_add_field() : m.master_field()}
-	description={draft ? m.preset_draft_hint() : undefined}
+	description={readonly ? readOnlyNote('fields') : draft ? m.preset_draft_hint() : undefined}
 	submitLabel={draft ? m.preset_draft_take() : m.save()}
 	disabled={name.trim() === '' || (assignment === 'template' && template.trim() === '')}
-	action={save}
+	action={readonly ? undefined : save}
 	stay={switching}
-	ondelete={initial ? remove : undefined}
+	ondelete={initial && !readonly ? remove : undefined}
 	deleteTitle={m.master_delete({ name: initial?.name ?? '' })}
 	deleteDescription={wasTemplate
 		? valued === 1
@@ -342,199 +356,204 @@
 	{tabs}
 	bind:tab
 	fixed
-	headAction={initial ? exportAction : undefined}
+	headAction={initial && !readonly ? exportAction : undefined}
 >
-	{#if tab === 'general'}
-		<Field.Field>
-			<Field.Label for="field-def-name">{m.field_name()}</Field.Label>
-			<Input
-				id="field-def-name"
-				bind:value={name}
-				maxlength={MASTER_LIMITS.name}
-				required
-				readonly={draft !== null}
-			/>
-			{#if initial}
-				<!-- The key templates use, from the saved name (a new name renames it in templates). -->
-				<div class="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-					<span id="field-def-key-label">{m.field_def_key()}:</span>
-					<code
-						class="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-meta break-all text-foreground"
-						aria-labelledby="field-def-key-label"
-					>
-						{`field.${initial.key}`}
-					</code>
-					<InfoHint text={m.field_def_key_hint()} about={m.field_def_key()} />
-				</div>
-			{/if}
-		</Field.Field>
-		<Field.Field>
-			<HintLabel for="field-def-type" label={m.field_def_type()} hint={m.field_def_hint()} />
-			<Select
-				id="field-def-type"
-				bind:value={dataType as string}
-				disabled={initial !== null}
-				options={FIELD_TYPES.map((type) => ({ value: type, label: fieldTypeLabel(type) }))}
-			/>
-		</Field.Field>
-		<fieldset class="flex flex-col gap-2" aria-labelledby="field-def-assignment-label">
-			<div class="flex items-center gap-1">
-				<span id="field-def-assignment-label" class="text-sm font-medium">
-					{m.field_def_assignment()}
-				</span>
-				<InfoHint text={m.field_def_assignment_hint()} about={m.field_def_assignment()} />
-			</div>
-			<!-- Where the value comes from, a choice among three (`ChoiceCard`). -->
-			<div class="grid gap-2 sm:grid-cols-3">
-				{#each ORIGINS as origin (origin.value)}
-					<ChoiceCard name="field-def-assignment" value={origin.value} bind:group={assignment}>
-						<span class="flex items-center gap-1.5 text-sm font-medium">
-							<origin.icon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-							{origin.label()}
-						</span>
-						<span class="text-meta text-muted-foreground">{origin.line()}</span>
-					</ChoiceCard>
-				{/each}
-			</div>
-		</fieldset>
-		{#if assignment === 'template'}
+	<!-- Only shown, every field of the settings is off; the values stay a list to read. -->
+	<fieldset class="contents" disabled={readonly}>
+		{#if tab === 'general'}
 			<Field.Field>
-				<HintLabel
-					for="field-def-template"
-					label={m.field_def_template_label()}
-					hint={m.field_def_template_hint()}
+				<Field.Label for="field-def-name">{m.field_name()}</Field.Label>
+				<Input
+					id="field-def-name"
+					bind:value={name}
+					maxlength={MASTER_LIMITS.name}
+					required
+					readonly={draft !== null}
 				/>
-				<TemplateInput
-					id="field-def-template"
-					bind:value={template}
-					label={m.field_def_template_label()}
-					maxlength={MAX_TEMPLATE}
-					purpose="field"
-					{target}
-					types={typeKeys}
-					documentTypes={global ? null : scope}
-					documentType={!global && scope.length === 1 ? scope[0] : null}
-					example
+				{#if initial}
+					<!-- The key templates use, from the saved name (a new name renames it in templates). -->
+					<div class="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
+						<span id="field-def-key-label">{m.field_def_key()}:</span>
+						<code
+							class="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-meta break-all text-foreground"
+							aria-labelledby="field-def-key-label"
+						>
+							{`field.${initial.key}`}
+						</code>
+						<InfoHint text={m.field_def_key_hint()} about={m.field_def_key()} />
+					</div>
+				{/if}
+			</Field.Field>
+			<Field.Field>
+				<HintLabel for="field-def-type" label={m.field_def_type()} hint={m.field_def_hint()} />
+				<Select
+					id="field-def-type"
+					bind:value={dataType as string}
+					disabled={initial !== null}
+					options={FIELD_TYPES.map((type) => ({ value: type, label: fieldTypeLabel(type) }))}
 				/>
 			</Field.Field>
-			{#if initial && wasTemplate && !switching}
-				<!-- Saved and unchanged: an admin computes it anew on every document of its types. -->
-				<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-					<Button type="button" variant="outline" onclick={() => (recomputing = true)}>
-						<RefreshCw aria-hidden="true" />
-						{m.field_recompute()}
-					</Button>
-					{#if counts}
-						<span class="text-meta text-muted-foreground">
-							{counts.applies === 1
-								? m.field_recompute_line_one()
-								: m.field_recompute_line({ count: formatNumber(counts.applies) })}
-						</span>
-					{/if}
-				</div>
-			{/if}
-		{:else}
-			<Field.Field>
-				<!-- Read: what the model looks for. By hand: only a note below the field in the form. -->
-				<HintLabel
-					for="field-def-description"
-					label={assignment === 'manual'
-						? m.field_def_description_manual()
-						: m.field_def_description()}
-					hint={assignment === 'manual'
-						? m.field_def_description_manual_hint()
-						: m.field_def_description_hint()}
-					hintId="field-def-description-hint"
-				/>
-				<Textarea
-					id="field-def-description"
-					bind:value={description}
-					rows={3}
-					maxlength={MASTER_LIMITS.description}
-					aria-describedby="field-def-description-hint"
-				/>
-			</Field.Field>
-		{/if}
-		{#if wasTemplate && assignment !== 'template'}
-			<Alert.Root variant="note" role="note">
-				<Alert.Description>
-					{valued === 1
-						? m.field_left_template_one()
-						: m.field_left_template({ count: formatNumber(valued) })}
-				</Alert.Description>
-			</Alert.Root>
-		{/if}
-		<Field.Field>
-			<HintLabel
-				for="field-def-position"
-				label={m.field_def_position()}
-				hint={m.field_def_position_hint()}
-			/>
-			<Input
-				id="field-def-position"
-				type="number"
-				min={MASTER_LIMITS.position.min}
-				max={MASTER_LIMITS.position.max}
-				step={1}
-				bind:value={position}
-				class="w-32"
-			/>
-			<Field.Description>{m.field_def_position_rule()}</Field.Description>
-		</Field.Field>
-		{#if isChoice}
-			<Field.Field>
-				<HintLabel
-					for="field-def-choices"
-					label={m.field_def_choices()}
-					hint={m.field_def_choices_hint()}
-				/>
-				<Textarea id="field-def-choices" bind:value={choices} rows={4} />
-			</Field.Field>
-		{/if}
-	{:else if tab === 'types'}
-		<fieldset class="flex flex-col gap-2" aria-labelledby="field-def-scope-label">
-			<div class="mb-1 flex items-center gap-1">
-				<span id="field-def-scope-label" class="text-sm font-medium">{m.field_def_scope()}</span>
-				<InfoHint text={m.field_def_required_hint()} about={m.field_def_scope()} />
-			</div>
-			<!-- Every type or certain ones, as the kind of a new tag is chosen (`ChoiceCard`). -->
-			<div class="grid gap-2 sm:grid-cols-2">
-				{#each [true, false] as every (every)}
-					<ChoiceCard
-						name="field-def-scope"
-						checked={global === every}
-						onchange={() => (global = every)}
-					>
-						<span class="text-sm font-medium">
-							{every ? m.field_def_scope_global() : m.field_def_scope_some()}
-						</span>
-					</ChoiceCard>
-				{/each}
-			</div>
-			{#if global}
-				<div
-					class={cn(cardVariants({ size: 'sm' }), 'mt-1 flex items-center justify-between gap-3')}
-				>
-					<span id="field-def-required-label" class="text-sm">
-						{m.field_def_required_everywhere()}
+			<fieldset class="flex flex-col gap-2" aria-labelledby="field-def-assignment-label">
+				<div class="flex items-center gap-1">
+					<span id="field-def-assignment-label" class="text-sm font-medium">
+						{m.field_def_assignment()}
 					</span>
-					<Switch bind:checked={required} aria-labelledby="field-def-required-label" />
+					<InfoHint text={m.field_def_assignment_hint()} about={m.field_def_assignment()} />
 				</div>
+				<!-- Where the value comes from, a choice among three (`ChoiceCard`). -->
+				<div class={cn('grid gap-2', origins.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2')}>
+					{#each origins as origin (origin.value)}
+						<ChoiceCard name="field-def-assignment" value={origin.value} bind:group={assignment}>
+							<span class="flex items-center gap-1.5 text-sm font-medium">
+								<origin.icon class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+								{origin.label()}
+							</span>
+							<span class="text-meta text-muted-foreground">{origin.line()}</span>
+						</ChoiceCard>
+					{/each}
+				</div>
+			</fieldset>
+			{#if assignment === 'template'}
+				<Field.Field>
+					<HintLabel
+						for="field-def-template"
+						label={m.field_def_template_label()}
+						hint={m.field_def_template_hint()}
+					/>
+					<TemplateInput
+						id="field-def-template"
+						bind:value={template}
+						label={m.field_def_template_label()}
+						maxlength={MAX_TEMPLATE}
+						purpose="field"
+						{target}
+						types={typeKeys}
+						documentTypes={global ? null : scope}
+						documentType={!global && scope.length === 1 ? scope[0] : null}
+						example
+						{readonly}
+					/>
+				</Field.Field>
+				{#if initial && wasTemplate && !switching && !readonly}
+					<!-- Saved and unchanged: an admin computes it anew on every document of its types. -->
+					<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+						<Button type="button" variant="outline" onclick={() => (recomputing = true)}>
+							<RefreshCw aria-hidden="true" />
+							{m.field_recompute()}
+						</Button>
+						{#if counts}
+							<span class="text-meta text-muted-foreground">
+								{counts.applies === 1
+									? m.field_recompute_line_one()
+									: m.field_recompute_line({ count: formatNumber(counts.applies) })}
+							</span>
+						{/if}
+					</div>
+				{/if}
 			{:else}
-				<AssignmentList
-					assigned={scope.map((id) => ({ id, required: requiredTypes.includes(id) }))}
-					candidates={types}
-					label={m.field_def_scope()}
-					addLabel={m.field_def_add_type()}
-					emptyLabel={m.field_def_no_type()}
-					onchange={(items) => {
-						scope = items.map((item) => item.id);
-						requiredTypes = items.filter((item) => item.required).map((item) => item.id);
-					}}
-				/>
+				<Field.Field>
+					<!-- Read: what the model looks for. By hand: only a note below the field in the form. -->
+					<HintLabel
+						for="field-def-description"
+						label={assignment === 'manual'
+							? m.field_def_description_manual()
+							: m.field_def_description()}
+						hint={assignment === 'manual'
+							? m.field_def_description_manual_hint()
+							: m.field_def_description_hint()}
+						hintId="field-def-description-hint"
+					/>
+					<Textarea
+						id="field-def-description"
+						bind:value={description}
+						rows={3}
+						maxlength={MASTER_LIMITS.description}
+						aria-describedby="field-def-description-hint"
+					/>
+				</Field.Field>
 			{/if}
-		</fieldset>
-	{:else if tab === 'values' && initial?.assignment === 'template'}
+			{#if wasTemplate && assignment !== 'template'}
+				<Alert.Root variant="note" role="note">
+					<Alert.Description>
+						{valued === 1
+							? m.field_left_template_one()
+							: m.field_left_template({ count: formatNumber(valued) })}
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
+			<Field.Field>
+				<HintLabel
+					for="field-def-position"
+					label={m.field_def_position()}
+					hint={m.field_def_position_hint()}
+				/>
+				<Input
+					id="field-def-position"
+					type="number"
+					min={MASTER_LIMITS.position.min}
+					max={MASTER_LIMITS.position.max}
+					step={1}
+					bind:value={position}
+					class="w-32"
+				/>
+				<Field.Description>{m.field_def_position_rule()}</Field.Description>
+			</Field.Field>
+			{#if isChoice}
+				<Field.Field>
+					<HintLabel
+						for="field-def-choices"
+						label={m.field_def_choices()}
+						hint={m.field_def_choices_hint()}
+					/>
+					<Textarea id="field-def-choices" bind:value={choices} rows={4} />
+				</Field.Field>
+			{/if}
+		{:else if tab === 'types'}
+			<fieldset class="flex flex-col gap-2" aria-labelledby="field-def-scope-label">
+				<div class="mb-1 flex items-center gap-1">
+					<span id="field-def-scope-label" class="text-sm font-medium">{m.field_def_scope()}</span>
+					<InfoHint text={m.field_def_required_hint()} about={m.field_def_scope()} />
+				</div>
+				<!-- Every type or certain ones, as the kind of a new tag is chosen (`ChoiceCard`). -->
+				<div class="grid gap-2 sm:grid-cols-2">
+					{#each [true, false] as every (every)}
+						<ChoiceCard
+							name="field-def-scope"
+							checked={global === every}
+							onchange={() => (global = every)}
+						>
+							<span class="text-sm font-medium">
+								{every ? m.field_def_scope_global() : m.field_def_scope_some()}
+							</span>
+						</ChoiceCard>
+					{/each}
+				</div>
+				{#if global}
+					<div
+						class={cn(cardVariants({ size: 'sm' }), 'mt-1 flex items-center justify-between gap-3')}
+					>
+						<span id="field-def-required-label" class="text-sm">
+							{m.field_def_required_everywhere()}
+						</span>
+						<Switch bind:checked={required} aria-labelledby="field-def-required-label" />
+					</div>
+				{:else}
+					<AssignmentList
+						assigned={scope.map((id) => ({ id, required: requiredTypes.includes(id) }))}
+						candidates={types}
+						label={m.field_def_scope()}
+						addLabel={m.field_def_add_type()}
+						emptyLabel={m.field_def_no_type()}
+						onchange={(items) => {
+							scope = items.map((item) => item.id);
+							requiredTypes = items.filter((item) => item.required).map((item) => item.id);
+						}}
+					/>
+				{/if}
+			</fieldset>
+		{/if}
+	</fieldset>
+	{#if tab === 'values' && initial?.assignment === 'template'}
 		<ComputedValuesTab field={initial} {counts} />
 	{:else if tab === 'values' && values && initial}
 		<FieldValuesTab field={initial} {values} />

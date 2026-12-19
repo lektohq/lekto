@@ -42,6 +42,7 @@ from lekto.adapters.outbound.memory.database import (
     PROFILES,
     PUSH_DEVICES,
     PUSH_PREFERENCES,
+    ROLES,
     RULE_APPLICATIONS,
     RULE_DATE_MARKS,
     RULE_VERSIONS,
@@ -84,6 +85,8 @@ REFERENCES: tuple[Reference, ...] = (
     # The users': as the schema's keys; no user row is removed (`UserRepository`), deleting one
     # removes what goes with them (`UserService.delete_user`).
     Reference(PROFILES, USERS, _one(lambda profile: profile.id), _CASCADE),
+    # A removed role goes from its users (`MemoryRoleRepository.remove`).
+    Reference(USERS, ROLES, lambda user: user.roles, _SET_NULL),
     Reference(SPACES, USERS, _one(lambda space: space.personal_of)),
     Reference(SPACES, USERS, lambda space: space.members),
     Reference(CREDENTIALS, USERS, _one(lambda credential: credential.user_id), _CASCADE),

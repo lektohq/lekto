@@ -56,7 +56,7 @@ def principal(
         None
         if scope is None
         else ApiToken.issue(
-            user_id=user.id, name="t", rights=scope.rights(admin=admin), now=builders.NOW
+            user_id=user.id, name="t", rights=scope.rights(held=user.held), now=builders.NOW
         )[0]
     )
     return Principal(user=user, api_token=token)

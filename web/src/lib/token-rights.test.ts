@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
-import { ADMIN_RIGHTS, AREAS } from '#lib/token-rights.ts';
+import { ADMIN_RIGHTS, AREAS, ROLE_RIGHTS } from '#lib/token-rights.ts';
 
 type Right = components['schemas']['TokenRight'];
 
@@ -8,7 +8,8 @@ describe('token rights', () => {
 	it('name every right of the API once', () => {
 		const shown = [
 			...AREAS.flatMap(({ rights }) => rights.map(([right]) => right)),
-			...ADMIN_RIGHTS
+			...ADMIN_RIGHTS,
+			...ROLE_RIGHTS
 		];
 		const every: Record<Right, true> = {
 			'documents:count': true,
@@ -31,9 +32,18 @@ describe('token rights', () => {
 			'system:write': true,
 			'admin:count_all': true,
 			'admin:documents_all': true,
-			'admin:mailboxes': true,
-			'admin:private_webhooks': true,
-			'admin:manage': true
+			'admin:manage': true,
+			'manage:contacts_create': true,
+			'manage:contacts': true,
+			'manage:document_types_create': true,
+			'manage:document_types': true,
+			'manage:tags_create': true,
+			'manage:tags': true,
+			'manage:fields_create': true,
+			'manage:fields': true,
+			'manage:intake': true,
+			'manage:system': true,
+			'manage:private_webhooks': true
 		};
 		expect([...shown].sort()).toEqual(Object.keys(every).sort());
 		expect(new Set(shown).size).toBe(shown.length);

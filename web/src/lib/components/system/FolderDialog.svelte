@@ -31,13 +31,15 @@
 	} from '#lib/intake-folders.ts';
 	import type { UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { session } from '#lib/session.svelte.ts';
 
 	// The dialog of an intake folder in two parts, as a mailbox's:
 	// "Ordner": its name, its path in the container, what becomes of a taken file (deleted, or
 	// moved to a target), where a file goes that Lekto cannot take, and "Ordner prüfen" with a
 	// line for each of these paths; "Einlesen": its subfolders too, how often, and what a file
 	// no rule takes brings in. One save stores both parts. Deleting is in the footer. The
-	// explanations stand behind the info buttons of the labels.
+	// explanations stand behind the info buttons of the labels. Where it is and what becomes
+	// of a taken file only an admin sets (`set_intake_files`): anyone else sees them.
 	let {
 		open = $bindable(false),
 		folder,
@@ -99,6 +101,7 @@
 		}
 	}
 
+	const admin = $derived(session.isAdmin);
 	const fallbacks = $derived(fallbackOptions(users, form.fallback));
 
 	// The latest check: what answers an earlier one, or one the form has left behind, is dropped.
@@ -200,12 +203,22 @@
 				spellcheck={false}
 				placeholder={m.folder_path_placeholder()}
 				class="font-mono"
+				disabled={!admin}
 			/>
+			{#if !admin}
+				<Field.Description>{m.folder_paths_admin_only()}</Field.Description>
+			{/if}
 		</Field.Field>
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<HintLabel for="folder-after" label={m.folder_after()} hint={m.folder_after_hint()} />
-				<Select id="folder-after" bind:value={form.after} options={AFTERS} onchange={forgetCheck} />
+				<Select
+					id="folder-after"
+					bind:value={form.after}
+					options={AFTERS}
+					onchange={forgetCheck}
+					disabled={!admin}
+				/>
 			</Field.Field>
 			{#if form.after === 'move'}
 				<Field.Field>
@@ -222,6 +235,7 @@
 						autocomplete="off"
 						spellcheck={false}
 						class="font-mono"
+						disabled={!admin}
 					/>
 				</Field.Field>
 			{/if}
@@ -240,6 +254,7 @@
 				autocomplete="off"
 				spellcheck={false}
 				class="font-mono"
+				disabled={!admin}
 			/>
 		</Field.Field>
 		<div class="flex flex-wrap items-center gap-3">

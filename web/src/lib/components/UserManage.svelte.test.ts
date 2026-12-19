@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
@@ -7,7 +7,7 @@ import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import UserManage from './UserManage.svelte';
 import { type Routes, fakeApi, masterData, problem } from '#lib/testing/api.ts';
-import { choose, selectedValue } from '#lib/testing/select.ts';
+import type { Role } from '#lib/roles.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
@@ -23,6 +23,32 @@ const account = {
 	totp_enabled: false,
 	linked_accounts: []
 };
+
+const ROLES: Role[] = [
+	{
+		id: 'r1',
+		name: 'Master data',
+		rights: ['manage:contacts'],
+		members: [],
+		created_at: '2026-12-01T09:00:00Z'
+	},
+	{
+		id: 'r2',
+		name: 'Intake',
+		rights: ['manage:intake'],
+		members: [],
+		created_at: '2026-12-01T09:00:00Z'
+	}
+];
+
+/** The menu "+ Rolle" opened. */
+async function openRoleMenu(): Promise<HTMLElement> {
+	await fireEvent.pointerDown(await screen.findByRole('button', { name: m.user_role() }), {
+		button: 0,
+		pointerType: 'mouse'
+	});
+	return screen.findByRole('menu');
+}
 
 const profile = {
 	user_id: 'john',
@@ -65,28 +91,85 @@ afterEach(() => {
 });
 
 describe('UserManage', () => {
-	it('shows the stored role again when the API refuses another', async () => {
+	it('adds and removes roles at once, Admin as the built-in one', async () => {
 		const user = userEvent.setup();
 		const patches: unknown[] = [];
+		let stored: Record<string, unknown> = { ...account, roles: ['r1'] };
 		serve({
+			'GET /api/v1/users/john': () => stored,
 			'PATCH /api/v1/users/john': async (request) => {
-				patches.push(await request.json());
-				return problem(422, { detail: 'no' });
+				const body = await request.json();
+				patches.push(body);
+				stored = { ...stored, ...body };
+				return stored;
 			}
 		});
-		render(UserManage, { open: true, userId: 'john', onchanged: vi.fn() });
-		const role = async () => (await screen.findByLabelText(m.user_role())) as HTMLElement;
-		expect(selectedValue(await role())).toBe('user');
-		await choose(user, await role(), 'admin');
-		await vi.waitFor(() => expect(patches).toEqual([{ role: 'admin' }]));
-		await vi.waitFor(async () => expect(selectedValue(await role())).toBe('user'));
+		render(UserManage, { open: true, userId: 'john', roles: ROLES, onchanged: vi.fn() });
+		const roles = await screen.findByRole('group', { name: m.user_roles() });
+		expect(within(roles).getByText('Master data')).toBeTruthy();
+		expect(screen.getByText(m.user_roles_always())).toBeTruthy();
+
+		const menu = await openRoleMenu();
+		// What each role gives stands below its name.
+		expect(within(menu).getByText(m.role_admin_line())).toBeTruthy();
+		expect(within(menu).queryByText('Master data')).toBeNull();
+		await fireEvent.click(within(menu).getByRole('menuitem', { name: /^Intake/ }));
+		await vi.waitFor(() => expect(patches).toEqual([{ roles: ['r1', 'r2'] }]));
+
+		await user.click(
+			await screen.findByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
+		);
+		await vi.waitFor(() => expect(patches.at(-1)).toEqual({ roles: ['r2'] }));
+
+		await fireEvent.click(
+			within(await openRoleMenu()).getByRole('menuitem', { name: new RegExp(m.role_admin()) })
+		);
+		await vi.waitFor(() => expect(patches.at(-1)).toEqual({ role: 'admin' }));
+		expect(await screen.findByText(m.user_roles_admin_hint())).toBeTruthy();
+		await user.click(
+			await screen.findByRole('button', { name: m.user_role_remove({ name: m.role_admin() }) })
+		);
+		await vi.waitFor(() => expect(patches.at(-1)).toEqual({ role: 'user' }));
+	});
+
+	it('keeps the roles the identity provider gives, and still offers Admin', async () => {
+		serve({
+			'GET /api/v1/users/john': () => ({ ...account, roles: ['r1'], roles_from_provider: true })
+		});
+		render(UserManage, { open: true, userId: 'john', roles: ROLES, onchanged: vi.fn() });
+		const roles = await screen.findByRole('group', { name: m.user_roles() });
+		expect(within(roles).getByText('Master data')).toBeTruthy();
+		expect(within(roles).getByText(m.user_roles_from_provider())).toBeTruthy();
+		expect(
+			screen.queryByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
+		).toBeNull();
+		expect(screen.getByText(new RegExp(m.user_roles_provider_hint()))).toBeTruthy();
+		const menu = await openRoleMenu();
+		expect(within(menu).getAllByRole('menuitem')).toHaveLength(1);
+	});
+
+	it('shows the stored roles again when the API refuses a change', async () => {
+		const user = userEvent.setup();
+		serve({
+			'GET /api/v1/users/john': () => ({ ...account, roles: ['r1'] }),
+			'PATCH /api/v1/users/john': () => problem(409, { detail: 'no' })
+		});
+		render(UserManage, { open: true, userId: 'john', roles: ROLES, onchanged: vi.fn() });
+		await user.click(
+			await screen.findByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
+		);
+		await vi.waitFor(() =>
+			expect(
+				screen.getByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
+			).toBeTruthy()
+		);
 	});
 
 	it('shows the account in parts, each keeping what was typed', async () => {
 		const user = userEvent.setup();
-		render(UserManage, { open: true, userId: 'john', onchanged: vi.fn() });
+		render(UserManage, { open: true, userId: 'john', roles: ROLES, onchanged: vi.fn() });
 		await screen.findByRole('group', { name: 'john' });
-		expect(screen.getByLabelText(m.user_role())).toBeTruthy();
+		expect(screen.getByRole('group', { name: m.user_roles() })).toBeTruthy();
 		const count = await screen.findByRole('button', { name: new RegExp(m.profile_numbers()) });
 		expect(count.textContent).toContain('1');
 
@@ -105,7 +188,7 @@ describe('UserManage', () => {
 	it('is a whole screen on a phone, as every editor, closed with "Fertig"', async () => {
 		phone.override(true);
 		const user = userEvent.setup();
-		const props = $state({ open: true, userId: 'john', onchanged: vi.fn() });
+		const props = $state({ open: true, userId: 'john', roles: ROLES, onchanged: vi.fn() });
 		render(UserManage, props);
 		await screen.findByRole('group', { name: 'john' });
 		const dialog = screen.getByRole('dialog');
@@ -128,7 +211,7 @@ describe('UserManage', () => {
 				linked_accounts: [{ issuer: 'i' }]
 			})
 		});
-		render(UserManage, { open: true, userId: 'john', onchanged: vi.fn() });
+		render(UserManage, { open: true, userId: 'john', roles: ROLES, onchanged: vi.fn() });
 		await user.click(await screen.findByRole('button', { name: m.user_totp_remove() }));
 		const factor = await screen.findByRole('alertdialog', {
 			name: m.user_totp_remove_of({ name: 'john' })
@@ -152,7 +235,7 @@ describe('UserManage', () => {
 
 	it('says before deleting what goes and, below it, what is kept', async () => {
 		const user = userEvent.setup();
-		render(UserManage, { open: true, userId: 'john', onchanged: vi.fn() });
+		render(UserManage, { open: true, userId: 'john', roles: ROLES, onchanged: vi.fn() });
 		await user.click(await screen.findByRole('button', { name: m.user_delete() }));
 		const gone = await screen.findByRole('alertdialog', {
 			name: m.user_delete_named({ name: 'john' })

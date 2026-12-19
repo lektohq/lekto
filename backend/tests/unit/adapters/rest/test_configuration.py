@@ -146,8 +146,9 @@ async def test_a_worker_with_another_threshold_the_api_reads_too_differs(
     assert row["differs"]
 
 
-async def test_only_admins_see_the_settings(api: Api) -> None:
+async def test_only_who_holds_the_system_right_sees_the_settings(api: Api) -> None:
     user = await api.user()
     answer = await api.client.get(URL, headers=auth(user))
     assert answer.status_code == 403
-    assert answer.json()["reason"]["params"]["action"] == "read_configuration"
+    reason = answer.json()["reason"]
+    assert (reason["code"], reason["params"]) == ("right_missing", {"right": "manage:system"})

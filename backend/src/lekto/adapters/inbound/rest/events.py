@@ -6,9 +6,9 @@ classifier, and for a searcher that the meaning of their query is ready
 with `waiting.dispatch_events`) and hands each document event to the open streams of the users
 who may read the document at that moment (one only for its editors, `DocumentEvent.for_editors`:
 who may edit it), and `classifier.trained` to every stream that does not
-follow one document (a token's only with `system:read`); `mailbox.fetched` to those streams of
-the active admins (a token's only with `admin:mailboxes`), `intake_folder.scanned` too (a
-token's only with `admin:manage`). Events are pushed only to connected
+follow one document (a token's only with `system:read`); `mailbox.fetched` and
+`intake_folder.scanned` to those streams of the users who hold `manage:intake` (an admin, or a
+role gives it; a token's only with the right). Events are pushed only to connected
 clients; there is no replay: a client that reconnects fetches the current state. One API
 instance is assumed.
 
@@ -148,10 +148,10 @@ class EventHub:
             self._to_all(event, TokenRight.SYSTEM_READ)
             return
         if isinstance(event, MailboxFetched):
-            await self._to_admins(event, TokenRight.ADMIN_MAILBOXES)
+            await self._to_holders(event, TokenRight.MANAGE_INTAKE)
             return
         if isinstance(event, IntakeFolderScanned):
-            await self._to_admins(event, TokenRight.ADMIN_MANAGE)
+            await self._to_holders(event, TokenRight.MANAGE_INTAKE)
             return
         if not isinstance(event, DocumentEvent):
             return
@@ -183,14 +183,15 @@ class EventHub:
             if listener.user == event.user_id and listener.document is None:
                 listener.offer(event)
 
-    async def _to_admins(self, event: DomainEvent, right: TokenRight) -> None:
-        """To the streams of the active admins with `right` that do not follow one document."""
+    async def _to_holders(self, event: DomainEvent, right: TokenRight) -> None:
+        """To the streams of those who hold `right` now, a right of a role or an admin right,
+        that do not follow one document."""
         listeners = [listener for listener in self._listeners if listener.document is None]
         if not listeners:
             return
-        admins = await self._documents.who_may({listener.actor for listener in listeners}, right)
+        holders = await self._documents.who_may({listener.actor for listener in listeners}, right)
         for listener in listeners:
-            if listener.actor in admins:
+            if listener.actor in holders:
                 listener.offer(event)
 
     def _to_all(self, event: DomainEvent, right: TokenRight) -> None:

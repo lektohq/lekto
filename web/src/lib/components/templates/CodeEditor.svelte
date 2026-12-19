@@ -9,6 +9,7 @@
 
 	// The editor of a template, loaded on first use; until then the text shows coloured. `handle`
 	// edits at the selection (inserting a value, a filter). `large`: the template editor's size.
+	// `readonly`: the text only, coloured, as a disabled field looks; no editor is loaded.
 	let {
 		id,
 		value = $bindable(''),
@@ -24,6 +25,7 @@
 		steps = [],
 		dated = false,
 		others = [],
+		readonly = false,
 		class: className = ''
 	}: {
 		id: string;
@@ -46,6 +48,8 @@
 		dated?: boolean;
 		/** A template field's: what it sees of other documents (`otherNames`). */
 		others?: readonly { name: string; label: string }[];
+		/** Shown, never changed (an editor the person may only read). */
+		readonly?: boolean;
 		class?: string;
 	} = $props();
 
@@ -53,7 +57,7 @@
 
 	$effect(() => {
 		const parent = host;
-		if (!parent) return;
+		if (!parent || readonly) return;
 		let stopped = false;
 		let mounted: EditorHandle | null = null;
 		void import('#lib/templates/codemirror.ts').then(({ mountTemplateEditor }) => {
@@ -98,12 +102,24 @@
 		invalid &&
 			'border-destructive ring-3 ring-destructive/20 focus-within:border-destructive focus-within:ring-destructive/20 dark:border-destructive/50 dark:ring-destructive/40 dark:focus-within:border-destructive/50 dark:focus-within:ring-destructive/40',
 		large ? 'min-h-40' : 'min-h-11',
+		readonly && 'cursor-not-allowed opacity-50',
 		className
 	)}
 	data-slot="template-editor"
 >
 	<div bind:this={host}></div>
-	{#if !handle}
+	{#if readonly}
+		<div
+			{id}
+			class="px-4 py-[0.65rem] text-sm leading-normal"
+			role="textbox"
+			aria-readonly="true"
+			aria-label={label}
+			tabindex="0"
+		>
+			<TemplateText text={value} />
+		</div>
+	{:else if !handle}
 		<div class="px-4 py-[0.65rem] text-sm leading-normal"><TemplateText text={value} /></div>
 	{/if}
 </div>

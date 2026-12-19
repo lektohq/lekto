@@ -131,7 +131,8 @@
 		/** The quotes of the fields marked, to mark in the text. */
 		onquotes?: (quotes: string[]) => void;
 		onreveal: (place: Place) => void;
-		/** An admin's choice enabled the topic at the contact: the master data changed. */
+		/** A choice of who maintains contacts enabled the topic at the contact: the master data
+		 * changed. */
 		onenabled?: () => void;
 		/** What the document shows of its contact, counted; a chip at the contact leads there. */
 		factCounts?: { evidence: number; unknown: number; codes: number } | null;
@@ -211,6 +212,9 @@
 		hasSpace ? [] : unseenHere(review?.nodes ?? [], document.space_id, lookup)
 	);
 	const viewer: Viewer = $derived({ id: session.user?.id, admin: session.isAdmin });
+	// Who may create a contact or a type from the search or from the model's proposal.
+	const createsContacts = $derived(session.may('manage:contacts_create'));
+	const createsTypes = $derived(session.may('manage:document_types_create'));
 	// Confirmed into a space the caller edits (an admin: any), or handed over into another user's
 	// personal space.
 	const spaceChoices = $derived(spaceOptions(lookup.spaces, lookup.users, session.user));
@@ -297,7 +301,7 @@
 		return null;
 	}
 
-	// The topics of the chosen contact, and only those, for admins too: a topic
+	// The topics of the chosen contact, and only those, for everyone: a topic
 	// is enabled at the contact in its dialog, or by creating one here. Another contact keeps the
 	// topic only if it enables it, as the API does.
 	const enabledTopics = $derived(
@@ -366,7 +370,7 @@
 	const typeName = $derived(
 		lookup.documentTypes.find((entry) => entry.id === documentType)?.name ?? null
 	);
-	/** A contact or type an admin makes from the search, in its dialog with `name` filled in
+	/** A contact or type made from the search by who may create it, in its dialog with `name` filled in
 	 * (the lists load again); null when the dialog closed without. Made from this document:
 	 * the others waiting that proposed its name are judged again, this one is the reviewer's. */
 	async function createMasterData(
@@ -377,7 +381,7 @@
 		return made ? { value: made.id, label: made.name } : null;
 	}
 
-	// What an admin made from a name a signal proposed ("„…“ anlegen …" among the candidates):
+	// What the reviewer made from a name a signal proposed ("„…“ anlegen …" among the candidates):
 	// its select and its card show it until the page's lookup, loaded again after the dialog saved,
 	// holds it.
 	let madeHere = $state<Record<'contacts' | 'document-types', SearchOption[]>>({
@@ -426,7 +430,7 @@
 			// Another contact keeps the topic if it enables it and clears it otherwise (the API
 			// does both): only the person's own choice is sent. Another topic; the stored one
 			// cleared where the contact enables it; or the stored one chosen again where it
-			// does not (an admin's choice enables it there).
+			// does not (the choice of who maintains contacts enables it there).
 			const enabled = (id: string) => enabledTopics.includes(id);
 			if (chosen !== null ? chosen !== kept || !enabled(chosen) : kept !== null && enabled(kept)) {
 				next.topic_id = chosen;
@@ -547,7 +551,7 @@
 	async function confirm() {
 		busy = true;
 		formError = null;
-		const enabling = session.isAdmin && enablesTopic;
+		const enabling = session.may('manage:contacts') && enablesTopic;
 		try {
 			const body = buildConfirm();
 			const target = body.accept_suggestions ? spaceSuggestion : (body.space_id ?? null);
@@ -606,7 +610,7 @@
 
 	async function save() {
 		busy = true;
-		const enabling = session.isAdmin && enablesTopic && 'topic_id' in patch;
+		const enabling = session.may('manage:contacts') && enablesTopic && 'topic_id' in patch;
 		try {
 			const result = await unwrap(
 				api.PATCH('/api/v1/documents/{id}', {
@@ -899,7 +903,7 @@
 				onfocus={focus}
 				onjump={jump}
 				onpick={take}
-				oncreate={session.isAdmin ? createProposed : undefined}
+				oncreate={createsContacts ? createProposed : undefined}
 				known={contactOptions}
 				current={contact || null}
 			>
@@ -913,9 +917,9 @@
 						options={contactOptions}
 						placeholder={m.value_unset()}
 						noneLabel={m.value_unset()}
-						searchLabel={session.isAdmin ? m.picker_search_create() : m.assignment_search()}
+						searchLabel={createsContacts ? m.picker_search_create() : m.assignment_search()}
 						onchange={chooseContact}
-						create={session.isAdmin ? (name) => createMasterData('contacts', name) : undefined}
+						create={createsContacts ? (name) => createMasterData('contacts', name) : undefined}
 					/>
 				</div>
 				<GroupChips
@@ -947,8 +951,8 @@
 					onpick={take}
 					current={topic || null}
 				>
-					<!-- An admin creates a topic here, too; saving enables it at the contact. One the
-					     contact does not enable is offered to nobody. -->
+					<!-- Who may create a topic does it here, too; saving enables it at the contact (who
+					     maintains contacts). One the contact does not enable is offered to nobody. -->
 					<TagPicker
 						id="doc-topic"
 						label={m.field_topic()}
@@ -961,12 +965,12 @@
 						offered={(tag) => topicChoices.some((choice) => choice.id === tag.id)}
 						disabled={!editable ||
 							contact === '' ||
-							(topicChoices.length === 0 && !session.isAdmin)}
+							(topicChoices.length === 0 && !session.may('manage:contacts'))}
 						placeholder={contact === '' ? m.topic_no_contact() : m.value_unset()}
-						creating={contact !== ''}
+						creating={contact !== '' && session.may('manage:contacts')}
 						single
 					/>
-					{#if enablesTopic && session.isAdmin}
+					{#if enablesTopic && session.may('manage:contacts')}
 						<p class="mt-1 text-xs text-muted-foreground">{m.topic_enables_hint()}</p>
 					{/if}
 				</FieldShell>
@@ -983,7 +987,7 @@
 				onfocus={focus}
 				onjump={jump}
 				onpick={take}
-				oncreate={session.isAdmin ? createProposed : undefined}
+				oncreate={createsTypes ? createProposed : undefined}
 				known={typeOptions}
 				current={documentType || null}
 			>
@@ -1001,10 +1005,8 @@
 						options={typeOptions}
 						placeholder={m.value_unset()}
 						noneLabel={m.value_unset()}
-						searchLabel={session.isAdmin ? m.picker_search_create() : m.assignment_search()}
-						create={session.isAdmin
-							? (name) => createMasterData('document-types', name)
-							: undefined}
+						searchLabel={createsTypes ? m.picker_search_create() : m.assignment_search()}
+						create={createsTypes ? (name) => createMasterData('document-types', name) : undefined}
 					/>
 				</div>
 				<GroupChips

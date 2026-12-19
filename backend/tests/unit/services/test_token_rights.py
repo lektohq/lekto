@@ -1,7 +1,8 @@
-"""What an admin may beyond a user splits into admin rights, which an admin acting through an API
-token has only as the token carries them (`.knowledge/plans/token-rights.md`): counting every
-user's documents, reaching every space, the mailboxes, managing. Without one the admin acts as a
-user with the same spaces; a user gains nothing from carrying one."""
+"""What an admin may beyond a user splits into admin rights and rights of roles, which an admin
+acting through an API token has only as the token carries them
+(`.knowledge/plans/token-rights.md`): counting every user's documents, reaching every space,
+managing; the intake, master data, the system. Without one the admin acts as a user with the
+same spaces; a user gains nothing from carrying one they do not hold."""
 
 import pytest
 
@@ -23,7 +24,7 @@ from tests.unit.services.support import World
 
 COUNT_ALL = TokenRight.ADMIN_COUNT_ALL
 DOCUMENTS_ALL = TokenRight.ADMIN_DOCUMENTS_ALL
-MAILBOXES = TokenRight.ADMIN_MAILBOXES
+INTAKE = TokenRight.MANAGE_INTAKE
 MANAGE = TokenRight.ADMIN_MANAGE
 
 
@@ -112,16 +113,28 @@ async def test_reaching_every_space_opens_other_users_documents_and_spaces(world
     assert alone.members[admin.id] is SpaceRole.EDIT  # a user is always an editor of theirs
 
 
-async def test_managing_opens_master_data_users_profiles_and_the_migration(world: World) -> None:
+async def test_master_data_needs_the_right_of_its_kind(world: World) -> None:
+    admin = await world.user(role=Role.ADMIN)
+    creator = acting(admin, TokenRight.MANAGE_CONTACTS_CREATE)
+    maintainer = acting(admin, TokenRight.MANAGE_CONTACTS)
+
+    contact = await world.master_data.create_contact(creator, "Muster Bäckerei")
+    with pytest.raises(PermissionDeniedError) as error:
+        await world.master_data.create_contact(acting(admin, MANAGE), "Muster Versicherung")
+    assert _lacks(error, TokenRight.MANAGE_CONTACTS_CREATE)
+    with pytest.raises(PermissionDeniedError) as error:
+        await world.master_data.change_contact(creator, contact.id, name="Muster Bank")
+    assert _lacks(error, TokenRight.MANAGE_CONTACTS)
+    await world.master_data.change_contact(maintainer, contact.id, name="Muster Bank")
+    await world.master_data.create_contact(maintainer, "Muster Versicherung")
+    with pytest.raises(PermissionDeniedError) as error:
+        await world.master_data.create_tag(maintainer, "Steuer")
+    assert _lacks(error, TokenRight.MANAGE_TAGS_CREATE)
+
+
+async def test_managing_opens_users_profiles_and_the_migration(world: World) -> None:
     admin, owner = await world.user(role=Role.ADMIN), await world.user()
     manager, plain = acting(admin, MANAGE), acting(admin)
-
-    contact = await world.master_data.create_contact(manager, "Muster Bäckerei")
-    with pytest.raises(PermissionDeniedError) as error:
-        await world.master_data.create_contact(plain, "Muster Versicherung")
-    assert _lacks(error, MANAGE)
-    with pytest.raises(PermissionDeniedError):
-        await world.master_data.change_contact(plain, contact.id, name="Muster Bank")
 
     seen = {item.id: item for item in await world.users.list_users(manager)}
     assert seen[owner.id].role is Role.USER
@@ -153,24 +166,20 @@ async def test_managing_opens_master_data_users_profiles_and_the_migration(world
         await world.documents.count(plain, persons)
 
 
-async def test_the_mailboxes_right_lists_and_fetches_but_does_not_manage(world: World) -> None:
+async def test_the_intake_right_lists_fetches_and_manages_the_mailboxes(world: World) -> None:
     admin = await world.user(role=Role.ADMIN)
     mailbox = await _mailbox(world, admin)
-    mailboxes, plain = acting(admin, MAILBOXES), acting(admin, MANAGE)
+    intake, plain = acting(admin, INTAKE), acting(admin, MANAGE)
 
-    assert [item.id for item in await world.mailboxes.list_mailboxes(mailboxes)] == [mailbox.id]
-    assert (await world.mailboxes.get(mailboxes, mailbox.id)).id == mailbox.id
-    await world.mail_intake().fetch_now(mailboxes, mailbox.id)
-    with pytest.raises(PermissionDeniedError) as error:
-        await world.mailboxes.delete(mailboxes, mailbox.id)
-    assert _lacks(error, MANAGE)
+    assert [item.id for item in await world.mailboxes.list_mailboxes(intake)] == [mailbox.id]
+    assert (await world.mailboxes.get(intake, mailbox.id)).id == mailbox.id
+    await world.mail_intake().fetch_now(intake, mailbox.id)
+    await world.mailboxes.delete(intake, mailbox.id)
 
-    # Managing is not listing: each is a right of its own.
+    # Managing users is not the intake: each is a right of its own.
     with pytest.raises(PermissionDeniedError) as error:
         await world.mailboxes.list_mailboxes(plain)
-    assert _lacks(error, MAILBOXES)
-    with pytest.raises(PermissionDeniedError):
-        await world.mail_intake().fetch_now(plain, mailbox.id)
+    assert _lacks(error, INTAKE)
 
 
 async def test_managing_shows_every_user_s_webhooks(world: World) -> None:
@@ -187,15 +196,18 @@ async def test_managing_shows_every_user_s_webhooks(world: World) -> None:
         await world.webhooks.get(acting(admin), theirs.id)
 
 
-async def test_a_user_gains_nothing_from_admin_rights(world: World) -> None:
+async def test_a_user_gains_nothing_from_rights_they_do_not_hold(world: World) -> None:
     user = await world.user()
     every = Actor(user.id, frozenset(TokenRight))
     with pytest.raises(PermissionDeniedError) as error:
         await world.documents.count(every, DocumentFilter(), all_users=True)
     reason = error.value.reason
     assert reason is not None and reason.code is ReasonCode.ADMINS_ONLY
-    with pytest.raises(PermissionDeniedError):
+    with pytest.raises(PermissionDeniedError) as error:
         await world.master_data.create_contact(every, "Muster Bäckerei")
+    reason = error.value.reason
+    assert reason is not None and reason.code is ReasonCode.RIGHT_MISSING
+    assert reason.params["right"] == TokenRight.MANAGE_CONTACTS_CREATE.value
 
 
 async def _mailbox(world: World, admin: User) -> Mailbox:

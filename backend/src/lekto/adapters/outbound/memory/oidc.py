@@ -50,6 +50,7 @@ class FakeOidcProvider(OidcProvider):
         username: str | None = None,
         name: str | None = None,
         email: str | None = None,
+        groups: tuple[str, ...] | None = None,
     ) -> str:
         query = query_parameters(url)
         code = secrets.token_urlsafe(16)
@@ -57,7 +58,12 @@ class FakeOidcProvider(OidcProvider):
             challenge=query["code_challenge"],
             nonce=query["nonce"],
             identity=OidcIdentity(
-                issuer=self._issuer, subject=subject, username=username, email=email, name=name
+                issuer=self._issuer,
+                subject=subject,
+                username=username,
+                email=email,
+                name=name,
+                groups=groups,
             ),
         )
         return code

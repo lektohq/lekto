@@ -2,9 +2,11 @@
 (`.knowledge/plans/token-rights.md`).
 
 A right of an area (`documents:read`, `rules:write`, …) opens the operations of that area; the
-inbound adapters check it per operation. An admin right (`admin:…`) opens part of what an admin
-may beyond a user; the core checks it, and it counts only while the user is an active admin. A
-session has every right of its user, and so do the worker, the evaluation and the command line.
+inbound adapters check it per operation. A right of a role (`manage:…`) opens what a user may
+beyond the areas, given by their roles (`roles.py`), an admin each; an admin right (`admin:…`)
+what only an admin may. The core checks both, and they count only while the user holds them.
+A session has every right of its user, and so do the worker, the evaluation and the command
+line; a token those of its rights its user holds.
 """
 
 from dataclasses import dataclass
@@ -32,36 +34,53 @@ class TokenRight(StrEnum):
     PUSH_WRITE = "push:write"
     SYSTEM_READ = "system:read"
     SYSTEM_WRITE = "system:write"
-    # What an admin may beyond a user, each on its own; only for an active admin.
+    # What a role gives (`roles.py`), each on its own; an admin holds every one. Who maintains a
+    # kind of master data (change, delete) may create it too.
+    MANAGE_CONTACTS_CREATE = "manage:contacts_create"
+    MANAGE_CONTACTS = "manage:contacts"  # with their identifiers, logos and topics
+    MANAGE_DOCUMENT_TYPES_CREATE = "manage:document_types_create"
+    MANAGE_DOCUMENT_TYPES = "manage:document_types"  # with title patterns and retention
+    MANAGE_TAGS_CREATE = "manage:tags_create"
+    MANAGE_TAGS = "manage:tags"  # with topics and retention
+    MANAGE_FIELDS_CREATE = "manage:fields_create"
+    MANAGE_FIELDS = "manage:fields"  # with the fields of templates
+    MANAGE_INTAKE = "manage:intake"  # mailboxes, intake folders, their rules, fetching now
+    MANAGE_SYSTEM = "manage:system"  # runs over all documents, index, training, configuration
+    MANAGE_PRIVATE_WEBHOOKS = "manage:private_webhooks"  # a webhook to an address not public
+    # What only an admin may; only for an active admin.
     ADMIN_COUNT_ALL = "admin:count_all"  # count every user's documents (`all_users` of numbers)
     ADMIN_DOCUMENTS_ALL = "admin:documents_all"  # reach every space: read, and change with write
-    ADMIN_MAILBOXES = "admin:mailboxes"  # list the mailboxes and fetch one now
-    ADMIN_PRIVATE_WEBHOOKS = "admin:private_webhooks"  # a webhook to an address that is not public
-    ADMIN_MANAGE = "admin:manage"  # users, master data, global rules, mailboxes, runs of the system
+    ADMIN_MANAGE = "admin:manage"  # users, roles, global rules, migration
 
     @property
     def for_admins(self) -> bool:
         return self in ADMIN_RIGHTS
 
+    @property
+    def for_roles(self) -> bool:
+        return self in ROLE_RIGHTS
+
 
 ADMIN_RIGHTS = frozenset(
-    {
-        TokenRight.ADMIN_COUNT_ALL,
-        TokenRight.ADMIN_DOCUMENTS_ALL,
-        TokenRight.ADMIN_MAILBOXES,
-        TokenRight.ADMIN_PRIVATE_WEBHOOKS,
-        TokenRight.ADMIN_MANAGE,
-    }
+    {TokenRight.ADMIN_COUNT_ALL, TokenRight.ADMIN_DOCUMENTS_ALL, TokenRight.ADMIN_MANAGE}
 )
-AREA_RIGHTS = frozenset(TokenRight) - ADMIN_RIGHTS
+ROLE_RIGHTS = frozenset(right for right in TokenRight if right.value.startswith("manage:"))
+AREA_RIGHTS = frozenset(TokenRight) - ADMIN_RIGHTS - ROLE_RIGHTS
 READ_RIGHTS = frozenset(
     right
     for right in AREA_RIGHTS
     if right.value.endswith(":read") or right is TokenRight.DOCUMENTS_COUNT
 )
 
-_IMPLIED = {TokenRight.DOCUMENTS_COUNT: TokenRight.DOCUMENTS_READ}
-"""A right that another one includes: who may read the documents may count them."""
+_IMPLIED = {
+    TokenRight.DOCUMENTS_COUNT: TokenRight.DOCUMENTS_READ,
+    TokenRight.MANAGE_CONTACTS_CREATE: TokenRight.MANAGE_CONTACTS,
+    TokenRight.MANAGE_DOCUMENT_TYPES_CREATE: TokenRight.MANAGE_DOCUMENT_TYPES,
+    TokenRight.MANAGE_TAGS_CREATE: TokenRight.MANAGE_TAGS,
+    TokenRight.MANAGE_FIELDS_CREATE: TokenRight.MANAGE_FIELDS,
+}
+"""A right that another one includes: who may read the documents may count them; who maintains
+a kind of master data may create it."""
 
 
 def holds(rights: frozenset[TokenRight] | None, right: TokenRight) -> bool:
@@ -82,6 +101,6 @@ class Actor:
     rights: frozenset[TokenRight] | None = None
 
     def may(self, right: TokenRight) -> bool:
-        """Whether the caller's rights include `right`; an admin right counts only for an active
-        admin, which the core checks with the user (`User.may`)."""
+        """Whether the caller's rights include `right`; a right of a role or an admin right
+        counts only while the user holds it, which the core checks with the user (`User.may`)."""
         return holds(self.rights, right)

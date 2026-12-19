@@ -332,6 +332,10 @@ class ReasonCode(StrEnum):
     TOKEN_LACKS_RIGHT = "token_lacks_right"
     TOKEN_RIGHTS_EMPTY = "token_rights_empty"
     TOKEN_ADMIN_RIGHTS = "token_admin_rights"
+    TOKEN_RIGHT_NOT_HELD = "token_right_not_held"
+    RIGHT_MISSING = "right_missing"
+    ROLE_RIGHT_INVALID = "role_right_invalid"
+    ROLES_FROM_PROVIDER = "roles_from_provider"
     PUSH_OFF = "push_off"
     PUSH_ENDPOINT_REFUSED = "push_endpoint_refused"
     PUSH_KEYS_INVALID = "push_keys_invalid"
@@ -429,7 +433,6 @@ class ReasonCode(StrEnum):
     FACT_NOT_FOUND = "fact_not_found"
     FACT_EXISTS = "fact_exists"
     FACT_OF_PERSON = "fact_of_person"
-    FACT_AT_CONTACT_ADMIN = "fact_at_contact_admin"
     FACT_NOT_AT_CONTACT = "fact_not_at_contact"
     NOT_PERSONNEL_NUMBER = "not_personnel_number"
     NOT_DOMAIN = "not_domain"
@@ -1018,6 +1021,14 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.TOKEN_LACKS_RIGHT: "this API token lacks the right {right}",
     ReasonCode.TOKEN_RIGHTS_EMPTY: "an API token needs at least one right",
     ReasonCode.TOKEN_ADMIN_RIGHTS: "only an admin's API token carries admin rights",
+    ReasonCode.TOKEN_RIGHT_NOT_HELD: (
+        "an API token carries only rights its user holds; {right} is not among them"
+    ),
+    ReasonCode.RIGHT_MISSING: "this needs the right {right}, which a role gives",
+    ReasonCode.ROLE_RIGHT_INVALID: "a role cannot give the right {right}",
+    ReasonCode.ROLES_FROM_PROVIDER: (
+        "the identity provider gives the roles of '{username}'; change them there"
+    ),
     ReasonCode.PUSH_OFF: "notifications are off on this server",
     ReasonCode.PUSH_ENDPOINT_REFUSED: "the device's push address is no known push service's",
     ReasonCode.PUSH_KEYS_INVALID: "the device's keys are not valid",
@@ -1168,7 +1179,6 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.FACT_NOT_FOUND: "the document has no fact {kind:identifier_kind} '{value}'",
     ReasonCode.FACT_EXISTS: "the document has the fact {kind:identifier_kind} '{value}' already",
     ReasonCode.FACT_OF_PERSON: "only admins decide the facts that are a person's alone",
-    ReasonCode.FACT_AT_CONTACT_ADMIN: "only admins correct a fact at the contact too",
     ReasonCode.FACT_NOT_AT_CONTACT: (
         "a {kind:identifier_kind} is corrected at the contact only on a document with a "
         "contact, and only for the kinds a contact keeps"
@@ -1290,8 +1300,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.URL_CREDENTIALS: "the URL must not contain a user name or password",
     ReasonCode.URL_FRAGMENT: "the URL must not have a fragment",
     ReasonCode.WEBHOOK_PRIVATE_ADMINS: (
-        "only an admin's webhook may reach an address in the own network; others reach public "
-        "addresses"
+        "only the webhook of an admin or a role with manage:private_webhooks may reach an "
+        "address in the own network; others reach public addresses"
     ),
     ReasonCode.WEBHOOK_PRIVATE_NONE: "no webhook may reach an address in the own network",
     ReasonCode.HEADER_NAME_INVALID: "'{name}' is no valid header name",
@@ -1480,6 +1490,8 @@ class Thing(StrEnum):
     PUSH_DEVICE = "push device"
     PUSH_PREFERENCES = "push preferences"
     RELATION = "relation"
+    ROLE = "role"
+    ROLE_NAME = "role name"
     RULE = "rule"
     RULE_APPLICATION = "rule application"
     RULE_DATE_MARK = "rule date mark"
@@ -1516,22 +1528,16 @@ class Action(StrEnum):
     of the kind `action`, written in English as `ACTIONS` has it."""
 
     MANAGE_USERS = "manage_users"
-    CHANGE_MASTER_DATA = "change_master_data"
+    MANAGE_ROLES = "manage_roles"
+    SET_INTAKE_FILES = "set_intake_files"
+    WORK_OPEN_IDENTIFIERS = "work_open_identifiers"
+    EVALUATE_HOLDERS = "evaluate_holders"
     SEE_ALL_INBOXES = "see_all_inboxes"
     COUNT_ALL_DOCUMENTS = "count_all_documents"
     LIST_ALL_DOCUMENTS = "list_all_documents"
     SEARCH_ALL_DOCUMENTS = "search_all_documents"
     LIST_ALL_RULES = "list_all_rules"
     LIST_ALL_SPACES = "list_all_spaces"
-    TRAIN_CLASSIFIER = "train_classifier"
-    REBUILD_INDEX = "rebuild_index"
-    RETRY_JOBS = "retry_jobs"
-    CHECK_INDEX = "check_index"
-    REPARSE_ALL = "reparse_all"
-    RELATE_ALL = "relate_all"
-    RENDER_PAGES_ALL = "render_pages_all"
-    READ_FACTS_ALL = "read_facts_all"
-    FETCH_LOGOS_ALL = "fetch_logos_all"
     MAKE_GLOBAL_RULES = "make_global_rules"
     CHANGE_GLOBAL_RULES = "change_global_rules"
     MAKE_SPACE_RULES = "make_space_rules"
@@ -1555,29 +1561,20 @@ class Action(StrEnum):
     EDIT_PAGES = "edit_pages"
     RESET_OWN_PASSWORD = "reset_own_password"
     TURN_OFF_OWN_TOTP = "turn_off_own_totp"
-    MANAGE_MAILBOXES = "manage_mailboxes"
-    MANAGE_INTAKE_FOLDERS = "manage_intake_folders"
-    READ_CONFIGURATION = "read_configuration"
 
 
 ACTIONS: Mapping[Action, str] = {
     Action.MANAGE_USERS: "manage users",
-    Action.CHANGE_MASTER_DATA: "change master data",
+    Action.MANAGE_ROLES: "manage roles",
+    Action.SET_INTAKE_FILES: "decide where an intake folder is and what becomes of its files",
+    Action.WORK_OPEN_IDENTIFIERS: "work through the open identifiers of all documents",
+    Action.EVALUATE_HOLDERS: "evaluate the holders of identifiers over all documents",
     Action.SEE_ALL_INBOXES: "see the inboxes of all users",
     Action.COUNT_ALL_DOCUMENTS: "count the documents of all users",
     Action.LIST_ALL_DOCUMENTS: "list the documents of all users",
     Action.SEARCH_ALL_DOCUMENTS: "search the documents of all users",
     Action.LIST_ALL_RULES: "list the rules of all users",
     Action.LIST_ALL_SPACES: "list every user's spaces",
-    Action.TRAIN_CLASSIFIER: "train the classifier",
-    Action.REBUILD_INDEX: "rebuild the search index",
-    Action.RETRY_JOBS: "try failed jobs again",
-    Action.CHECK_INDEX: "check the search index against the documents",
-    Action.REPARSE_ALL: "read the text of all documents again",
-    Action.RELATE_ALL: "find the relations of all documents again",
-    Action.RENDER_PAGES_ALL: "render the missing page images",
-    Action.READ_FACTS_ALL: "read the facts of all documents again",
-    Action.FETCH_LOGOS_ALL: "fetch the missing logos",
     Action.MAKE_GLOBAL_RULES: "make global rules",
     Action.CHANGE_GLOBAL_RULES: "change global rules",
     Action.MAKE_SPACE_RULES: "make the rules of this space",
@@ -1601,9 +1598,6 @@ ACTIONS: Mapping[Action, str] = {
     Action.EDIT_PAGES: "edit the pages of this document",
     Action.RESET_OWN_PASSWORD: "reset their own password here",
     Action.TURN_OFF_OWN_TOTP: "turn off their own TOTP here",
-    Action.MANAGE_MAILBOXES: "manage the mailboxes Lekto fetches from",
-    Action.MANAGE_INTAKE_FOLDERS: "manage the folders Lekto reads from",
-    Action.READ_CONFIGURATION: "read the configuration of the API and the worker",
 }
 
 

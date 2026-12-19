@@ -89,6 +89,7 @@ afterEach(() => {
 	desktop.override(null);
 	localStorage.clear();
 	masterDataDialogs.close();
+	session.clear();
 });
 
 describe('MasterDataList', () => {
@@ -107,6 +108,14 @@ describe('MasterDataList', () => {
 		expect(
 			within(nord).getByRole('link', { name: m.master_documents({ count: '104' }) })
 		).toBeTruthy();
+	});
+
+	it('offers who may create contacts but not maintain them to view one, not to edit it', async () => {
+		signIn('user', { roles: ['manage:contacts_create'] });
+		render(MasterDataList, { kind: 'contacts' });
+		const name = 'Sparkasse Musterstadt';
+		expect(await screen.findByRole('button', { name: m.master_view({ name }) })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.master_edit({ name }) })).toBeNull();
 	});
 
 	it('finds contacts by alias and by an identifier written with spaces', async () => {

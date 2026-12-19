@@ -1519,6 +1519,15 @@ describe('the topic', () => {
 		expect(screen.queryByText(m.create_named({ name: 'Zahnzusatz' }))).toBeNull();
 	});
 
+	it('offers who may create tags but not maintain contacts no topic to create', async () => {
+		signIn('user', { id: OWNER, roles: ['manage:tags_create'] });
+		const bank = { ...filed, contact_id: BANK, topic_id: null } as Document;
+		render(DocumentForm, props({ document: bank, lookup: topics, review: null }));
+		await userEvent.click(topicOpener());
+		await typeInSearch(m.assignment_search(), 'Zahnzusatz');
+		expect(screen.queryByText(m.create_named({ name: 'Zahnzusatz' }))).toBeNull();
+	});
+
 	it('confirms a topic the rules left open, also as none', async () => {
 		const conflict = {
 			document: {},

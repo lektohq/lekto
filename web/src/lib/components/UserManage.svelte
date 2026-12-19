@@ -1,14 +1,18 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	import Plus from '@lucide/svelte/icons/plus';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import Chip from '#lib/components/Chip.svelte';
 	import ProfileForm from '#lib/components/ProfileForm.svelte';
-	import Select from '#lib/components/Select.svelte';
 	import UserDeleteDialog from '#lib/components/UserDeleteDialog.svelte';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
@@ -20,6 +24,7 @@
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import { loadProfile, type Profile, type ProfileData } from '#lib/profile.ts';
+	import { roleSummary, type Role as CustomRole } from '#lib/roles.ts';
 
 	type Account = components['schemas']['AccountOut'];
 	type Role = components['schemas']['Role'];
@@ -33,8 +38,15 @@
 	let {
 		open = $bindable(false),
 		userId,
+		roles,
 		onchanged
-	}: { open?: boolean; userId: string; onchanged: () => void } = $props();
+	}: {
+		open?: boolean;
+		userId: string;
+		/** The roles there are (`GET /roles`): their names, and what can be added. */
+		roles: readonly CustomRole[];
+		onchanged: () => void;
+	} = $props();
 
 	let account = $state<Account | null>(null);
 	let problem = $state<string | null>(null);
@@ -122,21 +134,35 @@
 		}
 	}
 
-	// The role as chosen while it is being saved; refused, the field shows the stored one again.
-	let roleChoice = $state<string | null>(null);
-	const setRole = (role: string) => {
-		roleChoice = role;
-		return run(
+	// The roles: Admin, built in (`role`), and the others (`roles`). Each change is saved at once.
+	// The identity provider gives a linked user's roles while its groups do: shown, not changed;
+	// whether it gives the admins too, only the API knows (409 `roles_from_provider`).
+	const admin = $derived(account?.role === 'admin');
+	const provided = $derived(account?.roles_from_provider === true);
+	const held = $derived(roles.filter((role) => account?.roles?.includes(role.id)));
+	const free = $derived(provided ? [] : roles.filter((role) => !held.includes(role)));
+
+	const setRole = (role: Role) =>
+		run(
+			() =>
+				unwrap(
+					api.PATCH('/api/v1/users/{id}', { params: { path: { id: userId } }, body: { role } })
+				),
+			m.user_saved()
+		);
+
+	const setRoles = (ids: string[]) =>
+		run(
 			() =>
 				unwrap(
 					api.PATCH('/api/v1/users/{id}', {
 						params: { path: { id: userId } },
-						body: { role: role as Role }
+						body: { roles: ids }
 					})
 				),
 			m.user_saved()
-		).finally(() => (roleChoice = null));
-	};
+		);
+	const heldIds = $derived(held.map((role) => role.id));
 
 	const setActive = (active: boolean) =>
 		run(
@@ -193,18 +219,75 @@
 		<LoadProblem {problem} onretry={() => load()} />
 	{:else if account}
 		<div class={['flex flex-col gap-5', part !== 'account' && 'hidden']}>
-			<Field.Field>
-				<Field.Label for="user-role">{m.user_role()}</Field.Label>
-				<Select
-					id="user-role"
-					bind:value={() => roleChoice ?? account?.role ?? 'user', (next) => void setRole(next)}
-					disabled={busy}
-					options={[
-						{ value: 'user', label: m.role_user() },
-						{ value: 'admin', label: m.role_admin() }
-					]}
-				/>
-			</Field.Field>
+			<div class="flex flex-col gap-2">
+				<span id="user-roles" class="text-sm font-medium">{m.user_roles()}</span>
+				<div role="group" aria-labelledby="user-roles" class="flex flex-wrap items-center gap-1.5">
+					{#if admin}
+						<Chip
+							removeLabel={m.user_role_remove({ name: m.role_admin() })}
+							onremove={busy ? undefined : () => void setRole('user')}
+						>
+							{#snippet icon()}
+								<ShieldCheck class="size-4 shrink-0" aria-hidden="true" />
+							{/snippet}
+							{m.role_admin()}
+						</Chip>
+					{/if}
+					{#each held as role (role.id)}
+						<Chip
+							removeLabel={m.user_role_remove({ name: role.name })}
+							onremove={busy || provided
+								? undefined
+								: () => void setRoles(heldIds.filter((id) => id !== role.id))}
+						>
+							{role.name}
+						</Chip>
+					{/each}
+					{#if provided}
+						<Badge variant="muted">{m.user_roles_from_provider()}</Badge>
+					{/if}
+					{#if !admin || free.length > 0}
+						<DropdownMenu.Root>
+							<DropdownMenu.Trigger disabled={busy}>
+								{#snippet child({ props })}
+									<Chip {...props} variant="add">
+										{#snippet icon()}<Plus class="size-4 shrink-0" aria-hidden="true" />{/snippet}
+										{m.user_role()}
+									</Chip>
+								{/snippet}
+							</DropdownMenu.Trigger>
+							<DropdownMenu.Content align="start" class="w-72">
+								{#if !admin}
+									<DropdownMenu.Item onSelect={() => void setRole('admin')}>
+										<span class="flex flex-col gap-0.5">
+											<span>{m.role_admin()}</span>
+											<span class="text-xs text-muted-foreground">{m.role_admin_line()}</span>
+										</span>
+									</DropdownMenu.Item>
+								{/if}
+								{#each free as role (role.id)}
+									<DropdownMenu.Item onSelect={() => void setRoles([...heldIds, role.id])}>
+										<span class="flex flex-col gap-0.5">
+											<span>{role.name}</span>
+											<span class="text-xs text-muted-foreground">{roleSummary(role.rights)}</span>
+										</span>
+									</DropdownMenu.Item>
+								{/each}
+							</DropdownMenu.Content>
+						</DropdownMenu.Root>
+					{/if}
+				</div>
+				<p class="text-xs text-muted-foreground">
+					{#if admin}
+						{m.user_roles_admin_hint()}
+					{:else if held.length === 0}
+						{m.user_roles_none_hint()}
+					{:else}
+						{m.user_roles_always()}
+					{/if}
+					{#if provided}{m.user_roles_provider_hint()}{/if}
+				</p>
+			</div>
 			<div class="flex items-center justify-between gap-3">
 				<span>{account.active ? m.user_active() : m.user_inactive()}</span>
 				<Button variant="outline" {busy} onclick={() => setActive(!account!.active)}>

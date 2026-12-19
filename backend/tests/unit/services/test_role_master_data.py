@@ -1,0 +1,231 @@
+"""Master data maintained through a role, by someone who is no admin: what comes back and what
+stays of what they do not see (`.knowledge/plans/roles-and-proposals.md`)."""
+
+import pytest
+
+from lekto.core.domain.documents import DocumentChanges
+from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
+from lekto.core.domain.fields import FieldType
+from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
+from lekto.core.domain.master_data import Assignment, TagScope
+from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.retention_periods import RetentionPeriod
+from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.users import Role, User
+from lekto.core.services.profiles import ProfileChanges, ProfileService
+from tests.builders import incoming
+from tests.contracts.images import image
+from tests.unit.services.support import World
+
+PNG = image((200, 100))
+
+
+async def _maintainer(world: World, *rights: TokenRight) -> tuple[User, User]:
+    """An admin, and a clerk with a role of `rights` (default: maintaining contacts)."""
+    admin, clerk = await world.user("admin", role=Role.ADMIN), await world.user("clerk")
+    given = list(rights) or [TokenRight.MANAGE_CONTACTS]
+    await world.roles.create(Actor(admin.id), "Master data", given, [clerk.id])
+    return admin, clerk
+
+
+async def _with_hidden(world: World, admin: User) -> tuple[Identifier, Identifier]:
+    """A contact ACME with a customer number of another person and a rejected contract number,
+    which only an admin sees."""
+    other = await world.user("other")
+    theirs = Identifier(IdentifierKind.CUSTOMER_NUMBER, "4711", user_id=other.id)
+    acme = await world.master_data.create_contact(Actor(admin.id), "ACME", identifiers=[theirs])
+    rejected = Identifier(IdentifierKind.CONTRACT_NUMBER, "V-1", IdentifierSource.REJECTED)
+    await world.master_data.reject_identifier(Actor(admin.id), acme.id, rejected.key)
+    return theirs, rejected
+
+
+async def test_what_a_maintainer_changes_comes_back_as_they_see_it(world: World) -> None:
+    admin, clerk = await _maintainer(world)
+    await _with_hidden(world, admin)
+    acme = (await world.master_data.list_contacts(Actor(admin.id)))[0]
+    domain = Identifier(IdentifierKind.EMAIL_DOMAIN, "acme.example")
+
+    renamed = await world.master_data.change_contact(Actor(clerk.id), acme.id, name="ACME Ltd")
+    assert not renamed.identifiers
+    added = await world.master_data.add_identifier(Actor(clerk.id), acme.id, domain)
+    assert [item.key for item in added.identifiers] == [domain.key]
+    with_logo = await world.logos.upload(Actor(clerk.id), acme.id, PNG)
+    assert [item.key for item in with_logo.identifiers] == [domain.key]
+    made = await world.master_data.create_contact(Actor(clerk.id), "Nord", identifiers=[])
+    assert not made.identifiers
+
+    # An admin sees all of them, in the answer too.
+    again = await world.master_data.change_contact(Actor(admin.id), acme.id, name="ACME")
+    assert len(again.identifiers) == 3
+
+
+async def test_a_maintainer_s_save_keeps_the_identifiers_they_do_not_see(world: World) -> None:
+    admin, clerk = await _maintainer(world)
+    theirs, rejected = await _with_hidden(world, admin)
+    acme = (await world.master_data.list_contacts(Actor(admin.id)))[0]
+    domain = Identifier(IdentifierKind.EMAIL_DOMAIN, "acme.example")
+
+    # As the web sends the dialog: the rows the clerk sees, no rejected ones.
+    await world.master_data.change_contact(
+        Actor(clerk.id), acme.id, identifiers=[domain], rejected_identifiers=[]
+    )
+    kept = await world.master_data.get_contact(Actor(admin.id), acme.id)
+    assert {(item.key, item.source, item.user_id) for item in kept.identifiers} == {
+        (domain.key, IdentifierSource.MANUAL, None),
+        (theirs.key, IdentifierSource.MANUAL, theirs.user_id),
+        (rejected.key, IdentifierSource.REJECTED, None),
+    }
+
+    # Entering a value they cannot see takes the place of the hidden one.
+    await world.master_data.change_contact(
+        Actor(clerk.id), acme.id, identifiers=[domain, Identifier(*rejected.key)]
+    )
+    kept = await world.master_data.get_contact(Actor(admin.id), acme.id)
+    assert {(item.key, item.source) for item in kept.identifiers} == {
+        (domain.key, IdentifierSource.MANUAL),
+        (theirs.key, IdentifierSource.MANUAL),
+        (rejected.key, IdentifierSource.MANUAL),
+    }
+
+    # An admin replaces all of them.
+    await world.master_data.change_contact(
+        Actor(admin.id), acme.id, identifiers=[], rejected_identifiers=[]
+    )
+    assert not (await world.master_data.get_contact(Actor(admin.id), acme.id)).identifiers
+
+
+async def test_who_maintains_contacts_enables_a_topic_by_choosing_it(world: World) -> None:
+    admin, clerk = await _maintainer(world)
+    creator = await world.user("creator")
+    await world.roles.create(
+        Actor(admin.id), "New contacts", [TokenRight.MANAGE_CONTACTS_CREATE], [creator.id]
+    )
+    work = await world.master_data.create_tag(Actor(admin.id), "Work", scope=TagScope.TOPIC)
+    nord = await world.master_data.create_contact(Actor(admin.id), "Nord")
+
+    async def choose(user: User) -> None:
+        document = await world.pipeline().receive(
+            Actor(user.id), incoming(f"%PDF-1.7 {user.id}".encode()), filename="x.pdf"
+        )
+        await world.drain()
+        changes = DocumentChanges(contact_id=nord.id, topic_id=work.id)
+        await world.documents.change_metadata(Actor(user.id), document.id, changes)
+
+    with pytest.raises(ValidationError, match="who maintains contacts"):
+        await choose(creator)
+    await choose(clerk)
+    assert (await world.master_data.get_contact(Actor(admin.id), nord.id)).topic_ids == {work.id}
+
+
+async def test_a_type_comes_with_its_fields_only_from_who_maintains_the_fields(
+    world: World,
+) -> None:
+    admin, clerk = await _maintainer(world, TokenRight.MANAGE_DOCUMENT_TYPES)
+    gross = await world.master_data.create_field(
+        Actor(admin.id), "Gross", FieldType.AMOUNT, document_type_ids=[]
+    )
+    with pytest.raises(PermissionDeniedError):
+        await world.master_data.create_document_type(
+            Actor(clerk.id), "Payslip", fields={gross.id: True}
+        )
+    assert not await world.master_data.list_document_types(Actor(admin.id))
+    await world.master_data.create_document_type(Actor(clerk.id), "Payslip", fields={})
+
+    await world.roles.create(Actor(admin.id), "Fields", [TokenRight.MANAGE_FIELDS], [clerk.id])
+    made = await world.master_data.create_document_type(
+        Actor(clerk.id), "Invoice", fields={gross.id: False}
+    )
+    assert made.name == "Invoice"
+
+
+def _missing(error: pytest.ExceptionInfo[PermissionDeniedError], right: TokenRight) -> bool:
+    reason = error.value.reason
+    return reason is not None and (reason.code, reason.params.get("right")) == (
+        ReasonCode.RIGHT_MISSING,
+        right.value,
+    )
+
+
+async def test_what_maintaining_covers_needs_its_right_also_when_creating(world: World) -> None:
+    admin = await world.user("admin", role=Role.ADMIN)
+    creator = await world.user("creator")
+    await world.roles.create(
+        Actor(admin.id),
+        "Create",
+        [
+            TokenRight.MANAGE_CONTACTS_CREATE,
+            TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
+            TokenRight.MANAGE_TAGS_CREATE,
+            TokenRight.MANAGE_FIELDS_CREATE,
+        ],
+        [creator.id],
+    )
+    work = await world.master_data.create_tag(Actor(admin.id), "Work", scope=TagScope.TOPIC)
+    number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "4711")
+    kept = RetentionPeriod()
+    data = world.master_data
+    me = Actor(creator.id)
+    refused = [
+        (data.create_contact(me, "Nord", identifiers=[number]), TokenRight.MANAGE_CONTACTS),
+        (data.create_contact(me, "Nord", topic_ids=[work.id]), TokenRight.MANAGE_CONTACTS),
+        (
+            data.create_document_type(me, "Payslip", title_pattern="{{ document_date }}"),
+            TokenRight.MANAGE_DOCUMENT_TYPES,
+        ),
+        (
+            data.create_document_type(me, "Payslip", retention=kept),
+            TokenRight.MANAGE_DOCUMENT_TYPES,
+        ),
+        (data.create_tag(me, "Tax", retention=kept), TokenRight.MANAGE_TAGS),
+        (
+            data.create_tag(me, "Old", scope=TagScope.DOCUMENT_TYPE, retention=kept),
+            TokenRight.MANAGE_DOCUMENT_TYPES,
+        ),
+        (
+            data.create_field(
+                me,
+                "Note",
+                FieldType.TEXT,
+                assignment=Assignment.TEMPLATE,
+                template="{{ resubmission_note | default: 'none' }}",
+            ),
+            TokenRight.MANAGE_FIELDS,
+        ),
+    ]
+    for call, right in refused:
+        with pytest.raises(PermissionDeniedError) as error:
+            await call
+        assert _missing(error, right)
+    assert not await data.list_contacts(Actor(admin.id))
+    # The rest of each they create.
+    assert (await data.create_contact(me, "Nord", aliases=["N"])).aliases == ["N"]
+    await data.create_document_type(me, "Payslip", icon="receipt")
+    await data.create_tag(me, "Tax")
+    await data.create_field(me, "Note", FieldType.TEXT)
+
+
+async def test_a_conflict_names_to_who_maintains_contacts_only_what_they_see(world: World) -> None:
+    """Another person's value, or one a contact holds that the clerk does not see, is only
+    taken for them; an admin hears whose it is."""
+    admin, clerk = await _maintainer(world)
+    erika = await world.user("erika")
+    iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
+    await ProfileService(world.uow, world.clock).update(
+        Actor(erika.id), erika.id, ProfileChanges(identifiers=[iban])
+    )
+    await _with_hidden(world, admin)
+    bakery = await world.master_data.create_contact(Actor(admin.id), "Bakery")
+    hidden = Identifier(IdentifierKind.CUSTOMER_NUMBER, "4711")
+    # Her IBAN as a customer number (`of_person`).
+    account = Identifier(IdentifierKind.CUSTOMER_NUMBER, "DE89370400440532013000")
+    for given, told in (
+        (account, ReasonCode.IDENTIFIER_OF_PERSON),
+        (hidden, ReasonCode.IDENTIFIER_OF_CONTACT),
+    ):
+        with pytest.raises(ConflictError) as refused:
+            await world.master_data.add_identifier(Actor(clerk.id), bakery.id, given)
+        assert refused.value.reason.code is ReasonCode.IDENTIFIER_TAKEN
+        assert "contact" not in refused.value.reason.params
+        with pytest.raises(ConflictError) as refused:
+            await world.master_data.add_identifier(Actor(admin.id), bakery.id, given)
+        assert refused.value.reason.code is told

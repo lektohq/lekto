@@ -338,6 +338,11 @@ class SqlExternalIdentityRepository(ExternalIdentityRepository):
         )
         return [_external_identity(row) for row in rows]
 
+    async def linked_users(self) -> set[UserId]:
+        table = t.external_identities
+        rows = await self._tx.read(select(table.c.user_id).distinct())
+        return {UserId(row.user_id) for row in rows}
+
     async def remove_for_user(self, user: UserId) -> int:
         table = t.external_identities
         return (await self._tx.write(delete(table).where(table.c.user_id == user))).rowcount

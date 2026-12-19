@@ -131,7 +131,7 @@ class OpenIdentifierService:
         given, with `words` in the value (with or without spaces), as written or in the name
         of a contact or a person, and with `recommended` only those with a recommendation."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            await require_admin(uow, actor, Action.WORK_OPEN_IDENTIFIERS)
             found, names, persons, _ = await _open(uow)
         to_confirm = len([item for item in found if _to_confirm(item)])
         if words is not None and words.strip():
@@ -174,7 +174,7 @@ class OpenIdentifierService:
         """The open identifier of `kind` and `value` (admins) and where it stands in its newest
         documents; NotFoundError if it is not open."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            await require_admin(uow, actor, Action.WORK_OPEN_IDENTIFIERS)
             found, names, persons, _ = await _open(uow)
             item = next((each for each in found if each.key == (kind, value)), None)
             if item is None:
@@ -207,7 +207,7 @@ class OpenIdentifierService:
         if len(decisions) > MAX_DECISIONS:
             raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_DECISIONS))
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            await require_admin(uow, actor, Action.WORK_OPEN_IDENTIFIERS)
             found, _, _, learned = await _open(uow)
         return await self._decide_all(actor, decisions, found, learned, session)
 
@@ -242,7 +242,7 @@ class OpenIdentifierService:
         documents name. One that cannot be done says why. Never rejects. All of them, however
         many."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            await require_admin(uow, actor, Action.WORK_OPEN_IDENTIFIERS)
             found, _, _, learned = await _open(uow)
         decisions = [
             OpenDecision(kind=item.kind, value=item.value, action=OpenAction.CONFIRM)

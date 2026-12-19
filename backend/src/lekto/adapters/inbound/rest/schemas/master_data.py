@@ -303,6 +303,9 @@ FromDocument = Annotated[
 
 
 class ContactCreate(NameIn):
+    """`identifiers` and `topic_ids` need the right to maintain contacts (`manage:contacts`;
+    403 without it)."""
+
     model_config = ConfigDict(
         json_schema_extra={"examples": [{"name": "ACME Energy", "aliases": ["ACME Strom"]}]},
     )
@@ -316,9 +319,10 @@ class ContactCreate(NameIn):
 
 class ContactPatch(RequestBody):
     """Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by
-    hand and `rejected_identifiers` the rejected ones. A value another contact learned or
-    rejected moves here; one another contact entered by hand is a conflict (409). With
-    `version`, only the contact as read changes."""
+    hand and `rejected_identifiers` the rejected ones; for someone who is no admin, those they
+    do not see (`GET /contacts/{id}`) stay. A value another contact learned or rejected moves
+    here; one another contact entered by hand is a conflict (409). With `version`, only the
+    contact as read changes."""
 
     model_config = ConfigDict(
         extra="forbid", json_schema_extra={"examples": [{"aliases": ["ACME Strom"]}]}
@@ -447,7 +451,8 @@ class DocumentTypeCreate(NameIn):
     description: Description | None = None
     title_pattern: TitlePattern | None = Field(
         default=None,
-        description="May name the global fields and those in `fields`.",
+        description="May name the global fields and those in `fields`. Needs the right to "
+        "maintain types (`manage:document_types`; 403 without it).",
     )
     group_ids: TypeGroups = Field(default_factory=list)
     icon: Icon | None = None
@@ -457,13 +462,16 @@ class DocumentTypeCreate(NameIn):
         "or customer number they share; without it such a number connects no documents.",
     )
     retention: RetentionBody | None = Field(
-        default=None, description=RETENTION_HELP + " Admins only, as every change of a type."
+        default=None,
+        description=RETENTION_HELP
+        + " Needs the right to maintain types (`manage:document_types`; 403 without it).",
     )
     fields: list[FieldAssignmentIn] = Field(
         default_factory=list,
         max_length=MAX_TYPE_FIELDS,
         description="The fields of the type besides the global ones, each once, required or "
-        "optional: set with it in one transaction (as `PUT /document-types/{id}/fields`).",
+        "optional: set with it in one transaction (as `PUT /document-types/{id}/fields`, with "
+        "its right `manage:fields`; 403 without it).",
     )
     from_document_id: FromDocument = None
 
@@ -567,7 +575,9 @@ class TagCreate(NameIn):
     color: Color | None = None
     retention: RetentionBody | None = Field(
         default=None,
-        description=RETENTION_HELP + " Only a document tag or a type group (`document_type`).",
+        description=RETENTION_HELP + " Only a document tag or a type group (`document_type`), "
+        "with the right to maintain its kind (`manage:tags`, `manage:document_types`; 403 "
+        "without it).",
     )
 
 
@@ -720,6 +730,9 @@ RequiredTypes = Annotated[
 
 
 class FieldCreate(RequestBody):
+    """A template field (`assignment: template`) needs the right to maintain fields
+    (`manage:fields`; 403 without it)."""
+
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
@@ -861,7 +874,10 @@ class FieldOut(BaseModel):
 
 
 class FieldRecomputeOut(BaseModel):
-    documents: int = Field(description="How many documents the field applies to: the job's.")
+    documents: int = Field(
+        description="How many documents the field applies to, the job's: of all users with "
+        "`admin:count_all`, else those within the caller's reach."
+    )
 
 
 class FieldSwitchIn(RequestBody):
@@ -883,7 +899,10 @@ class FieldSwitchOut(BaseModel):
         }
     )
 
-    documents: int = Field(description="The documents with a value for the field.")
+    documents: int = Field(
+        description="The documents with a value for the field: of all users with "
+        "`admin:count_all`, else those within the caller's reach."
+    )
     checked: int = Field(
         description=f"How many of them were computed: at most {MAX_PREVIEW}; the counts below "
         "are of these."

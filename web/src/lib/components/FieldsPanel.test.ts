@@ -239,6 +239,15 @@ describe('FieldsPanel', () => {
 		});
 	});
 
+	it('offers who may only create fields no template', async () => {
+		signIn('user', { roles: ['manage:fields_create'] });
+		render(WithDialogs, { component: FieldsPanel });
+		masterDataDialogs.open('fields');
+		await screen.findByLabelText(m.field_name());
+		expect(screen.getByRole('radio', { name: new RegExp(m.field_def_manual()) })).toBeTruthy();
+		expect(screen.queryByRole('radio', { name: new RegExp(m.field_def_template()) })).toBeNull();
+	});
+
 	it('makes a field one that is set by hand only', async () => {
 		render(WithDialogs, { component: FieldsPanel });
 		masterDataDialogs.open('fields');
@@ -548,6 +557,33 @@ describe('a field computed from a template', () => {
 		(options as unknown as { action: { onClick: () => void } }).action.onClick();
 		expect(vi.mocked(goto)).toHaveBeenCalledWith('/ui/system?tab=jobs');
 		success.mockRestore();
+	});
+
+	it('shows it to who may only create fields, without changing, computing or deleting it', async () => {
+		signIn('user', { roles: ['manage:fields_create'] });
+		serveTemplates();
+		render(WithDialogs, { component: FieldsPanel });
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.master_view({ name: 'Zahlbar bis' }) })
+		);
+		const dialog = await screen.findByRole('dialog', { name: 'Zahlbar bis' });
+		expect(
+			within(dialog).getByText(m.master_read_only({ kinds: m.role_word_fields() }))
+		).toBeTruthy();
+		expect(within(dialog).getByDisplayValue('Zahlbar bis').closest('fieldset')?.disabled).toBe(
+			true
+		);
+		const template = within(dialog).getByRole('textbox', { name: m.field_def_template_label() });
+		expect(template.textContent).toContain('document_date');
+		for (const action of [
+			m.template_editor_open(),
+			m.field_recompute(),
+			m.save(),
+			m.master_delete({ name: 'Zahlbar bis' }),
+			m.preset_export()
+		]) {
+			expect(within(dialog).queryByRole('button', { name: action })).toBeNull();
+		}
 	});
 
 	it('takes a stored template with spaces around it as unchanged', async () => {

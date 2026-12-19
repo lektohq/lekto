@@ -7,7 +7,7 @@ from uuid import UUID
 
 from lekto.core.domain.ids import UserId
 from lekto.core.domain.json_value import JsonObject
-from lekto.core.domain.push import PushKind
+from lekto.core.domain.push import KIND_RIGHTS, PushKind
 from lekto.core.ports.unit_of_work import UnitOfWork
 
 PUSH_JOB = "push.send"
@@ -55,6 +55,8 @@ async def queue_push(
         )
 
 
-async def active_admins(uow: UnitOfWork) -> list[UserId]:
-    """Whom notifications about mailboxes and jobs go to."""
-    return [user.id for user in await uow.users.list_all() if user.is_active_admin]
+async def holders(uow: UnitOfWork, kind: PushKind) -> list[UserId]:
+    """Whom notifications of `kind`, one about the system (`KIND_RIGHTS`), go to: who holds its
+    right now, an admin or a role gives it."""
+    right = KIND_RIGHTS[kind]
+    return [user.id for user in await uow.users.list_all() if user.may(right)]

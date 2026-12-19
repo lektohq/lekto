@@ -30,6 +30,7 @@ from lekto.core.domain.master_data import Contact, DocumentType, MasterData, Tag
 from lekto.core.domain.pipeline import NodeRun
 from lekto.core.domain.push import PushDevice, PushPreferences
 from lekto.core.domain.relations import Relation
+from lekto.core.domain.roles import CustomRole
 from lekto.core.domain.rules import Rule
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
@@ -128,6 +129,10 @@ def _space_keys(space: Space) -> Iterable[Hashable]:
     return [("name", name_key(space.name))]
 
 
+def _role_keys(role: CustomRole) -> Iterable[Hashable]:
+    return [("name", name_key(role.name))]
+
+
 def _name_keys(item: MasterData) -> Iterable[Hashable]:
     return [("name", name_key(item.name))]
 
@@ -202,6 +207,7 @@ def _classifier_model_keys(model: ClassifierModel) -> Iterable[Hashable]:
 
 
 USERS = Table("user", _user_keys)
+ROLES = Table("role", _role_keys)
 PROFILES = Table("profile", _no_keys)
 SPACES = Table("space", _space_keys)
 CONTACTS = Table("contact", _contact_keys)

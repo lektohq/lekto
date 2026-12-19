@@ -48,6 +48,7 @@ from lekto.adapters.outbound.memory.database import (
     PROFILES,
     PUSH_DEVICES,
     PUSH_PREFERENCES,
+    ROLES,
     RULE_APPLICATIONS,
     RULES,
     SESSIONS,
@@ -130,6 +131,7 @@ from lekto.core.domain.ids import (
     DocumentTypeId,
     FieldId,
     JobId,
+    RoleId,
     SpaceId,
     TagId,
     UserId,
@@ -149,6 +151,7 @@ from lekto.core.domain.profiles import Profile
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.relations import Relation, RelationState, ordered
 from lekto.core.domain.retention_periods import RetentionBasis
+from lekto.core.domain.roles import CustomRole
 from lekto.core.domain.rule_conditions import Facts, FolderOf, MailOf
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.trash import TrashReason
@@ -178,6 +181,7 @@ from lekto.core.ports.repository import (
     InboxCriterion,
     ProcessingLog,
     ProfileRepository,
+    RoleRepository,
     SpaceRepository,
     TagRepository,
     TrashPosition,
@@ -213,6 +217,7 @@ class MemoryUnitOfWork(UnitOfWork):
         self._verdicts: dict[VerdictKey, FieldVerdict] = {}
 
         self.users = MemoryUserRepository(self, USERS)
+        self.roles = MemoryRoleRepository(self, ROLES)
         self.profiles = MemoryProfileRepository(self, PROFILES)
         self.spaces = MemorySpaceRepository(self, SPACES)
         self.contacts = MemoryContactRepository(self, CONTACTS)
@@ -591,9 +596,43 @@ class MemoryTagRepository(MemoryNamedRepository[TagId, Tag], TagRepository):
 
 
 class MemoryUserRepository(MemoryRepository[UserId, User], UserRepository):
+    """Reads with each user what their roles give (`User.granted`), as the SQL adapter does."""
+
+    async def find(self, id: UserId) -> User | None:
+        found = await super().find(id)
+        return None if found is None else self._granted(found)
+
+    async def list_all(self) -> list[User]:
+        return [self._granted(user) for user in await super().list_all()]
+
     async def find_by_username(self, username: str) -> User | None:
         key = name_key(username)
-        return next((_copy(row) for row in self._all() if name_key(row.username) == key), None)
+        found = next((_copy(row) for row in self._all() if name_key(row.username) == key), None)
+        return None if found is None else self._granted(found)
+
+    def _granted(self, user: User) -> User:
+        roles = (self._uow._row(ROLES, id) for id in user.roles)
+        user.granted = frozenset(
+            right for role in roles if role is not None for right in role.rights
+        )
+        return user
+
+
+class MemoryRoleRepository(MemoryRepository[RoleId, CustomRole], RoleRepository):
+    async def find_by_name(self, name: str) -> CustomRole | None:
+        key = name_key(name)
+        return next((_copy(row) for row in self._all() if name_key(row.name) == key), None)
+
+    async def remove(self, id: RoleId) -> None:
+        """Takes the role from its users without a new version of them, as the SQL schema's
+        cascade does."""
+        await self.get(id)
+        for user in self._uow._rows(USERS):
+            if id in user.roles:
+                changed = _copy(user)
+                changed.roles = user.roles - {id}
+                self._uow._write(USERS, user.id, changed)
+        self._uow._write(self._table, id, None)
 
 
 class MemorySpaceRepository(MemoryRepository[SpaceId, Space], SpaceRepository):

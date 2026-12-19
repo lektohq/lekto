@@ -10,45 +10,63 @@ import Webhook from '@lucide/svelte/icons/webhook';
 import Workflow from '@lucide/svelte/icons/workflow';
 import { BASE } from '#lib/base.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
+import { managesMasterData } from '#lib/token-rights.ts';
 
-/** An area of the app. `admin` areas are hidden for other users; the API checks the rights. */
+/** Who reaches an area or presses its key beyond every user: admins alone, or who may create
+ * a kind of master data (a role, and admins). The API checks the rights. */
+export type Access = 'admin' | 'master_data';
+
+/** Whether the signed-in user reaches what `access` guards (none: everyone). */
+export function reaches(access: Access | undefined): boolean {
+	if (access === undefined) return true;
+	if (access === 'admin') return session.isAdmin;
+	return managesMasterData((right) => session.may(right));
+}
+
+/** An area of the app; one with `access` is hidden for those who do not reach it. */
 export interface Section {
 	path: string;
 	label: () => string;
 	icon: Component;
-	admin: boolean;
+	access?: Access;
 	/** The menu's two groups, a line between them (rules and webhooks to the
 	 * work, system last): the work, and administering and running Lekto. Not who may
-	 * see the area: `admin` says that. */
+	 * see the area: `access` says that. */
 	group: 'work' | 'setup';
 }
 
 // The search is the field in the header and in the document view, not an area of its own.
 // The overview is the start page, reached by the logo; what is expected stands there.
 export const SECTIONS: readonly Section[] = [
-	{ path: '/inbox', label: m.nav_inbox, icon: Inbox, admin: false, group: 'work' },
-	{ path: '/documents', label: m.nav_documents, icon: FileText, admin: false, group: 'work' },
-	{ path: '/spaces', label: m.nav_spaces, icon: Archive, admin: false, group: 'work' },
-	{ path: '/rules', label: m.nav_rules, icon: Workflow, admin: false, group: 'work' },
-	{ path: '/webhooks', label: m.nav_webhooks, icon: Webhook, admin: false, group: 'work' },
-	{ path: '/admin/master-data', label: m.nav_master_data, icon: Tags, admin: true, group: 'setup' },
-	{ path: '/admin/users', label: m.nav_users, icon: Users, admin: true, group: 'setup' },
-	// Classifier, search index and jobs for everyone; acting on them is for admins. At the outer
-	// right.
-	{ path: '/system', label: m.nav_system, icon: Activity, admin: false, group: 'setup' }
+	{ path: '/inbox', label: m.nav_inbox, icon: Inbox, group: 'work' },
+	{ path: '/documents', label: m.nav_documents, icon: FileText, group: 'work' },
+	{ path: '/spaces', label: m.nav_spaces, icon: Archive, group: 'work' },
+	{ path: '/rules', label: m.nav_rules, icon: Workflow, group: 'work' },
+	{ path: '/webhooks', label: m.nav_webhooks, icon: Webhook, group: 'work' },
+	{
+		path: '/admin/master-data',
+		label: m.nav_master_data,
+		icon: Tags,
+		access: 'master_data',
+		group: 'setup'
+	},
+	{ path: '/admin/users', label: m.nav_users, icon: Users, access: 'admin', group: 'setup' },
+	// Classifier, search index and jobs for everyone; acting on them is for who manages the
+	// system. At the outer right.
+	{ path: '/system', label: m.nav_system, icon: Activity, group: 'setup' }
 ];
 
 export const SETTINGS: Section = {
 	path: '/settings',
 	label: m.nav_settings,
 	icon: Settings,
-	admin: false,
 	group: 'setup'
 };
 
-/** The areas this user sees: all for admins, the others without the admin areas. */
-export function visibleSections(isAdmin: boolean): Section[] {
-	return SECTIONS.filter((section) => isAdmin || !section.admin);
+/** The areas this user sees: those whose `access` `reach` grants (`reaches`). */
+export function visibleSections(reach: (access: Access) => boolean = reaches): Section[] {
+	return SECTIONS.filter((section) => section.access === undefined || reach(section.access));
 }
 
 export function href(section: Section): string {
