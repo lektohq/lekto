@@ -159,7 +159,8 @@ class ProposalRepository(Repository[ProposalId, Proposal], Protocol):
     document deleted for good leaves its proposals; one that no document holds any more goes."""
 
     async def find_by_name(self, kind: ProposalKind, name: str) -> Proposal | None:
-        """The proposal of `kind` with `name`, regardless of case."""
+        """The proposal of `kind` with `name`, regardless of case and of runs of white space
+        (`proposals.proposal_key`)."""
         ...
 
     async def list_for_document(self, document: DocumentId) -> list[Proposal]:

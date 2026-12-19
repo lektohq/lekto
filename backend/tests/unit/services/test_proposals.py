@@ -181,6 +181,32 @@ async def test_a_name_that_exists_is_not_proposed(world: World) -> None:
     assert proposed.proposal.status is ProposalStatus.OPEN
 
 
+async def test_a_name_is_one_proposal_regardless_of_runs_of_white_space(world: World) -> None:
+    """A proposal keeps its name on one line: the same name with a run of spaces joins it, is
+    caught as existing, and creating it so settles it."""
+    admin = await world.user("admin", role=Role.ADMIN)
+    kim, jo = await world.user("kim"), await world.user("jo")
+    mine, theirs = await _stored(world, kim), await _stored(world, jo)
+    first = await world.proposals.propose(Actor(kim.id), mine.id, CONTACT, "Muster  Verkehr")
+    assert first.proposal.name == "Muster Verkehr"
+    joined = await world.proposals.propose(Actor(jo.id), theirs.id, CONTACT, "muster\tverkehr")
+    assert joined.proposal.id == first.proposal.id
+
+    await world.master_data.create_document_type(Actor(admin.id), "Monats  Karte")
+    with pytest.raises(ConflictError) as refused:
+        await world.proposals.propose(Actor(kim.id), mine.id, TYPE, "Monats  Karte")
+    assert _code(refused) is ReasonCode.NAME_TAKEN
+    await world.master_data.create_contact(Actor(admin.id), "Stadt Werke")
+    with pytest.raises(ConflictError) as refused:
+        await world.proposals.propose(Actor(kim.id), mine.id, CONTACT, "Stadt   Werke")
+    assert _code(refused) is ReasonCode.NAME_OF_CONTACT
+
+    made = await world.master_data.create_contact(Actor(admin.id), "Muster  Verkehr")
+    await builders.drain(world.proposals)
+    assert (await _document(world, mine)).contact_id == made.id
+    assert (await _document(world, theirs)).contact_id == made.id
+
+
 async def test_who_proposes_edits_the_document(world: World) -> None:
     kim, reader = await world.user("kim"), await world.user("reader")
     office = await world.spaces.create(Actor(kim.id), "Office")

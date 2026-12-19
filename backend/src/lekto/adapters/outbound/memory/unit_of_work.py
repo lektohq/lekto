@@ -150,7 +150,7 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.permissions import Reach
 from lekto.core.domain.pipeline import NodeRun
 from lekto.core.domain.profiles import Profile
-from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
+from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus, proposal_key
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.relations import Relation, RelationState, ordered
 from lekto.core.domain.retention_periods import RetentionBasis
@@ -642,7 +642,7 @@ class MemoryRoleRepository(MemoryRepository[RoleId, CustomRole], RoleRepository)
 
 class MemoryProposalRepository(MemoryRepository[ProposalId, Proposal], ProposalRepository):
     async def find_by_name(self, kind: ProposalKind, name: str) -> Proposal | None:
-        key = name_key(name)
+        key = proposal_key(name)
         return next(
             (_copy(row) for row in self._all() if row.kind is kind and row.key == key), None
         )

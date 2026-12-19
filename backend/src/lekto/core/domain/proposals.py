@@ -59,6 +59,12 @@ def proposal_right(params: Mapping[str, object]) -> TokenRight:
         return TokenRight.ADMIN_MANAGE
 
 
+def proposal_key(name: str) -> str:
+    """What makes a name one proposal of its kind: regardless of case and of runs of white space
+    (a proposal keeps its name on one line, `one_line`)."""
+    return name_key(one_line(name))
+
+
 PROPOSAL_KIND = "proposal_kind"
 """Key of the kind in the params of a proposal's notification (`push.PushKind.PROPOSALS`)."""
 
@@ -118,8 +124,8 @@ class Proposal:
 
     @property
     def key(self) -> str:
-        """What makes it one of its kind: its name regardless of case."""
-        return name_key(self.name)
+        """What makes it one of its kind: its name regardless of case (`proposal_key`)."""
+        return proposal_key(self.name)
 
     @property
     def proposers(self) -> frozenset[UserId]:

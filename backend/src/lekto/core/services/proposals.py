@@ -40,6 +40,7 @@ from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
+from lekto.core.domain.validation import one_line
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
@@ -269,21 +270,23 @@ def _changes(kind: ProposalKind, made: UUID, document: Document) -> DocumentChan
 
 async def _check_new(uow: UnitOfWork, kind: ProposalKind, name: str) -> None:
     """ConflictError if `name` is one of `kind` already: a contact's name or alias, a type's
-    name, a document tag's name."""
+    name, a document tag's name; as given or on one line (as the proposal keeps it)."""
+    names = {name.strip(), one_line(name)}
     if kind is ProposalKind.CONTACT:
         for contact in await uow.contacts.list_all():
-            if contact.is_named(name):
+            if any(contact.is_named(each) for each in names):
                 raise ConflictError(
-                    because(ReasonCode.NAME_OF_CONTACT, name=name.strip(), contact=contact.name)
+                    because(ReasonCode.NAME_OF_CONTACT, name=one_line(name), contact=contact.name)
                 )
         return
-    found = (
-        await uow.document_types.find_by_name(name)
-        if kind is ProposalKind.DOCUMENT_TYPE
-        else await uow.tags.find_by_name(name, TagScope.DOCUMENT)
-    )
-    if found is not None:
-        raise ConflictError(because(ReasonCode.NAME_TAKEN, name=found.name))
+    for each in names:
+        found = (
+            await uow.document_types.find_by_name(each)
+            if kind is ProposalKind.DOCUMENT_TYPE
+            else await uow.tags.find_by_name(each, TagScope.DOCUMENT)
+        )
+        if found is not None:
+            raise ConflictError(because(ReasonCode.NAME_TAKEN, name=found.name))
 
 
 async def _deciders(uow: UnitOfWork, kind: ProposalKind, *, but: UserId) -> list[UserId]:

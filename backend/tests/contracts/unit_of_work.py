@@ -776,6 +776,8 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             found = await uow.proposals.find_by_name(ProposalKind.CONTACT, "MUSTER VERKEHR")
             assert found == stored and found is not None and found.version == 2
+            spaced = await uow.proposals.find_by_name(ProposalKind.CONTACT, " muster\t verkehr")
+            assert spaced == found
             assert [item.document_id for item in found.documents] == [first.id, second.id]
             assert await uow.proposals.find_by_name(ProposalKind.TAG, "Muster Verkehr") is None
             assert await uow.proposals.list_for_document(second.id) == [found]

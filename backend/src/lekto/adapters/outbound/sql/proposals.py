@@ -9,8 +9,13 @@ from sqlalchemy import Row, delete, select
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
 from lekto.core.domain.ids import DocumentId, ProposalId, UserId
-from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus, ProposedAt
-from lekto.core.domain.validation import name_key
+from lekto.core.domain.proposals import (
+    Proposal,
+    ProposalKind,
+    ProposalStatus,
+    ProposedAt,
+    proposal_key,
+)
 from lekto.core.ports.repository import ProposalRepository
 
 
@@ -20,7 +25,7 @@ class SqlProposalRepository(SqlRepository[ProposalId, Proposal], ProposalReposit
 
     async def find_by_name(self, kind: ProposalKind, name: str) -> Proposal | None:
         found = await self._load(
-            (t.proposals.c.kind == kind.value) & (t.proposals.c.name_key == name_key(name))
+            (t.proposals.c.kind == kind.value) & (t.proposals.c.name_key == proposal_key(name))
         )
         return found[0] if found else None
 
