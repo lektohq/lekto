@@ -142,9 +142,11 @@ async def test_creating_the_name_sets_it_where_the_field_is_empty(world: World) 
     assert (await _document(world, held)).contact_id == other.id
     updated = [event for event in world.events() if isinstance(event, DocumentUpdated)]
     assert {event.document_id for event in updated} == {empty.id, confirmed.id}
-    # The proposer's change, as by hand: it counts as theirs, the review stays.
+    # The proposer's change, as by hand, but one nobody confirmed yet stays so, its review
+    # open; a confirmed one stays confirmed.
     after = await _document(world, empty)
-    assert after.confirmed_at is not None and after.lane is empty.lane
+    assert after.confirmed_at is None and after.lane is empty.lane
+    assert (await _document(world, confirmed)).confirmed_at is not None
 
 
 async def test_a_type_and_a_tag_are_set_as_a_contact_is(world: World) -> None:

@@ -1306,6 +1306,7 @@ class DocumentService:
         confirm: bool = True,
         via: ViaToken | None = None,
         based_on: int | None = None,
+        keep_unconfirmed: bool = False,
     ) -> MetadataChange:
         """Needs write access. Referenced contact, type, topic, tags and fields must exist; the
         topic is one the contact enables, or an admin's choice enables it there
@@ -1318,7 +1319,10 @@ class DocumentService:
         change neither confirms the document nor counts as a person's decision; the checks and
         the rules are the same. `via`: the API token the caller acts through, kept with the
         verdicts and in the log. `based_on`: the version of the document the change was worked
-        out from; ConcurrencyError if it changed since."""
+        out from; ConcurrencyError if it changed since. `keep_unconfirmed` (the job that sets a
+        created proposal, `services.proposals`): a document not confirmed yet stays so, its
+        review open, and the change counts as no person's decision there; a confirmed one is
+        changed as by hand."""
         if not isinstance(changes.tag_ids, Unset) and len(changes.tag_ids) > MAX_TAGS:
             raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_TAGS))
         # When the document came in is no metadata the rules decide on: changed alone, they
@@ -1345,6 +1349,7 @@ class DocumentService:
                         "only a document taken over from another system (channel "
                         "'migration') is changed without confirming it"
                     )
+            confirming = confirm and not (keep_unconfirmed and document.confirmed_at is None)
             # What the person decided is the change as given; one the checks add (a topic the
             # new contact does not enable, cleared) is none of their decisions.
             given = changes
@@ -1354,8 +1359,9 @@ class DocumentService:
             before = copy.deepcopy(document)
             changed = document.apply_changes(changes, definitions, now)
             by_person = corrected_fields(before, document)
-            # Without `confirm`: the migration's alignment, the source system's values.
-            if confirm and confirms(
+            # Without `confirming`: the migration's alignment, the source system's values, or
+            # a created proposal set where nobody confirmed yet.
+            if confirming and confirms(
                 changed, before.tag_ids, document.tag_ids, await _manual(uow, before, document)
             ):
                 document.mark_confirmed(now)
@@ -1370,7 +1376,7 @@ class DocumentService:
                         now=now,
                         via=via,
                     )
-            elif confirm and CONFIRMING & set(changed):
+            elif confirming and CONFIRMING & set(changed):
                 document.record_decision()  # tags set by hand: no confirmation, but a decision
             # The change rules see the template fields computed; what they change computes
             # them again.

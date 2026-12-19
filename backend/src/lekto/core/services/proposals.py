@@ -5,7 +5,8 @@ the documents it was proposed for (`SETTLE_JOB`, queued by `_proposals.settle_pr
 
 The job sets it where the document holds none of its kind (a tag: where it lacks it), also in a
 confirmed document, as a change of who proposed it there (its history, events and change rules,
-as by hand). A document in the trash, or one they may no longer change, keeps what it has.
+as by hand); one not confirmed yet stays so, its review open. A document in the trash, or one
+they may no longer change, keeps what it has.
 
 Why it is built so: `.knowledge/plans/roles-and-proposals.md`.
 """
@@ -261,7 +262,11 @@ class ProposalService:
                 return False
             try:
                 await self._documents.change_metadata(
-                    Actor(item.user_id), document.id, changes, based_on=document.version
+                    Actor(item.user_id),
+                    document.id,
+                    changes,
+                    based_on=document.version,
+                    keep_unconfirmed=True,
                 )
             except ConcurrencyError:
                 if attempt + 1 == _ATTEMPTS:
