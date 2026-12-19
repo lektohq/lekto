@@ -83,14 +83,23 @@ export function reject(id: string, note: string): Promise<Proposal> {
 	);
 }
 
-/** The proposal of `kind` named `name` (regardless of case) among `proposals`, if any. */
+/** The proposal of `kind` named `name` among `proposals` that waits or was rejected, if any:
+ * regardless of case and of runs of white space, as the API keeps one proposal per name. A done
+ * one is no more of the name: it was created, under it or another. */
 export function proposalNamed(
 	proposals: readonly Proposal[],
 	kind: ProposalKind,
 	name: string
 ): Proposal | undefined {
-	const key = nameKey(name);
-	return proposals.find((item) => item.kind === kind && nameKey(item.name) === key);
+	const key = proposalKey(name);
+	return proposals.find(
+		(item) => item.kind === kind && item.status !== 'done' && proposalKey(item.name) === key
+	);
+}
+
+/** The key a proposal's name is one by: `nameKey` of it on one line, as the API keeps it. */
+export function proposalKey(name: string): string {
+	return nameKey(name.replace(/\s+/g, ' '));
 }
 
 /** The proposal of `kind` that created `value` (done), if any. */

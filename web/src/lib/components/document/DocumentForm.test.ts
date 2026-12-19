@@ -620,10 +620,33 @@ describe('DocumentForm', () => {
 			).toBeNull();
 		});
 
+		it('shows a done proposal no more at the name it was made from', async () => {
+			// Created under another name: the candidate may be proposed again, it waits no more.
+			const done = proposalOf({
+				id: 'p-done',
+				name: 'Muster Netz',
+				status: 'done',
+				decided_by: 'u-admin',
+				decided_at: '2026-12-19T10:00:00Z',
+				made_id: 'c-other'
+			});
+			const other = proposalOf({ id: 'p-other', name: 'Andere Firma', status: 'rejected' });
+			proposalsOfDocument = [done, other];
+			render(DocumentForm, props({ review: unknown }));
+			const card = screen.getByRole('group', { name: m.field_contact() });
+			// Loaded once the rejected one of another name shows.
+			expect(await within(card).findByText(m.proposal_state_rejected())).toBeTruthy();
+			expect(within(card).queryByText(m.proposal_state_open())).toBeNull();
+			expect(
+				within(card).getByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
+			).toBeTruthy();
+		});
+
 		it('shows a rejected proposal with its note, and one made from it as made', async () => {
+			// Its name kept on one line, as the API keeps it, is the candidate's all the same.
 			const rejected = proposalOf({
 				id: 'p-rejected',
-				name: 'Muster Netz',
+				name: 'Muster\tNetz',
 				status: 'rejected',
 				decided_by: 'u-admin',
 				decided_at: '2026-12-19T10:00:00Z',

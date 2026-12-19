@@ -22,6 +22,7 @@
 	import {
 		kindOfField,
 		proposalMade,
+		proposalKey,
 		proposalNamed,
 		proposerAt,
 		type Proposal,
@@ -185,12 +186,12 @@
 	const listed = $derived(
 		new Set(
 			card
-				? candidates.filter((item) => item.value === null).map((item) => nameKey(item.label))
+				? candidates.filter((item) => item.value === null).map((item) => proposalKey(item.label))
 				: []
 		)
 	);
 	const others = $derived(
-		proposals.filter((item) => item.status !== 'done' && !listed.has(nameKey(item.name)))
+		proposals.filter((item) => item.status !== 'done' && !listed.has(proposalKey(item.name)))
 	);
 	// While one waits and the field is empty: the document can be confirmed already.
 	const waiting = $derived(
