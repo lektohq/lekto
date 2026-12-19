@@ -3574,7 +3574,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create an intake folder
-		 * @description A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Needs `manage:intake`, from a role or as an admin (403).
+		 * @description A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['create_intake_folder_api_v1_intake_folders_post'];
 		delete?: never;
@@ -3594,7 +3594,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Check a folder's paths
-		 * @description What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Needs `manage:intake`, from a role or as an admin (403).
+		 * @description What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Other paths or another `after` than those of the folder `folder_id` only for an admin (403 `admins_only`). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['check_intake_folder_api_v1_intake_folders_check_post'];
 		delete?: never;
@@ -3686,7 +3686,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change an intake folder
-		 * @description Checks as when creating; a change counts at the next run, which comes now. Needs `manage:intake`, from a role or as an admin (403).
+		 * @description Checks as when creating; a change counts at the next run, which comes now. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		patch: operations['update_intake_folder_api_v1_intake_folders__id__patch'];
 		trace?: never;
@@ -5687,9 +5687,8 @@ export interface components {
 		};
 		/**
 		 * ContactCreate
-		 * @description A value in `identifiers` that another contact learned or rejected moves here, for who
-		 *     maintains contacts (`manage:contacts`); for who only creates them it is a conflict (409), as
-		 *     one another contact entered by hand.
+		 * @description `identifiers` and `topic_ids` need the right to maintain contacts (`manage:contacts`;
+		 *     403 without it).
 		 * @example {
 		 *       "aliases": [
 		 *         "ACME Strom"
@@ -6721,7 +6720,7 @@ export interface components {
 			description?: string | null;
 			/**
 			 * Title Pattern
-			 * @description May name the global fields and those in `fields`.
+			 * @description May name the global fields and those in `fields`. Needs the right to maintain types (`manage:document_types`; 403 without it).
 			 */
 			title_pattern?: string | null;
 			/**
@@ -6739,7 +6738,7 @@ export interface components {
 			relation_target: boolean;
 			/**
 			 * Retention
-			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Admins only, as every change of a type.
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Needs the right to maintain types (`manage:document_types`; 403 without it).
 			 */
 			retention?:
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
@@ -7530,6 +7529,8 @@ export interface components {
 		};
 		/**
 		 * FieldCreate
+		 * @description A template field (`assignment: template`) needs the right to maintain fields
+		 *     (`manage:fields`; 403 without it).
 		 * @example {
 		 *       "data_type": "amount",
 		 *       "description": "Gesamtbrutto des Monats, nicht das Grundgehalt",
@@ -15663,7 +15664,7 @@ export interface components {
 			color?: string | null;
 			/**
 			 * Retention
-			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Only a document tag or a type group (`document_type`).
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Only a document tag or a type group (`document_type`), with the right to maintain its kind (`manage:tags`, `manage:document_types`; 403 without it).
 			 */
 			retention?:
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;

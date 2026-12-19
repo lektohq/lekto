@@ -4,9 +4,11 @@ The master data say what a document can carry: its contact, its document type, i
 and its topic. Admins, and users whose [role](spaces.md#roles) gives it, keep them under
 **Master data**, in the tabs **Contacts**, **Document types**, **Tags**, **Fields**, for admins
 **Identifiers**, and for who may create a kind **Proposals**. A role may create a kind or also
-maintain it: change and delete. Who may only
-create a kind opens its entries to view them; their dialog says who may change them. Everyone else
-chooses from them when they review or edit a document.
+maintain it: change and delete. Who may only create a kind opens its entries to view them; their
+dialog says who may change them. A new entry from them comes without what maintaining covers,
+which their dialog leaves out: the topics and identifiers of a contact, the title pattern and
+retention of a document type, the retention of a tag, a template field. Everyone else chooses from
+them when they review or edit a document.
 
 Each entry shows how many documents carry it, as a link to the list of those documents. Lists sort
 by **Name A–Z** or **Most documents**. For who may create the kind, a search in a choice at a

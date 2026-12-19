@@ -64,29 +64,20 @@ export function fallbackBody(choice: string): Fallback {
 	};
 }
 
-/** "Nothing", then "everything for <person>" for each active person (and the chosen one); with
- * `only`, that person alone (and the chosen one): who is no admin takes for themselves. */
+/** "Nothing", then "everything for <person>" for each active person (and the chosen one). */
 export function fallbackOptions(
 	users: readonly UserName[],
-	chosen: string,
-	only?: string
+	chosen: string
 ): { value: string; label: string }[] {
 	return [
 		{ value: NOTHING, label: m.mail_fallback_nothing() },
 		...users
 			.filter((user) => user.active || user.id === chosen)
-			.filter((user) => only === undefined || user.id === only || user.id === chosen)
 			.map((user) => ({
 				value: user.id,
 				label: m.mail_fallback_everything({ name: userChoice(user) })
 			}))
 	];
-}
-
-/** Whether a fallback or a rule takes for another person than `viewer` (`chosen` a user's id,
- * `NOTHING` or none): then only an admin changes whom it takes for (`take_for_others`). */
-export function takesForOther(chosen: string, viewer: string | undefined): boolean {
-	return chosen !== NOTHING && chosen !== '' && chosen !== viewer;
 }
 
 /** How many items of a log's counts by outcome have one of `outcomes` (all: every one). */

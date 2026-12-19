@@ -40,7 +40,6 @@ from lekto.core.services._access import (
     DocumentRef,
     ReadableDocuments,
     admin_only,
-    check_takes_for,
     require_right,
 )
 from lekto.core.services._path_patterns import folder_facts
@@ -139,13 +138,13 @@ class IntakeFolderService:
         changes: IntakeFolderChanges | None = None,
     ) -> IntakeFolder:
         """A new folder with the defaults of `IntakeFolder.create`, then `changes`: an admin's,
-        since only an admin sets where a folder is (`SET_INTAKE_PATHS`). ConflictError if it
+        since only an admin sets where a folder is (`SET_INTAKE_FILES`). ConflictError if it
         clashes with another folder (`FOLDER_OVERLAPS`) or has another's name; ValidationError
         if it or a target overlaps Lekto's own data (`FOLDER_OWN_DATA`)."""
         now = self._clock.now()
         async with self._uow() as uow:
             user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
-            admin_only(user, Action.SET_INTAKE_PATHS)
+            admin_only(user, Action.SET_INTAKE_FILES)
             await uow.lock(INTAKE_FOLDERS_LOCK)
             folder = IntakeFolder.create(name=name, path=path, now=now)
             if changes is not None:
@@ -160,18 +159,17 @@ class IntakeFolderService:
     async def change(
         self, actor: Actor, id: IntakeFolderId, changes: IntakeFolderChanges
     ) -> IntakeFolder:
-        """Where it is and where its files go (`_paths`) only an admin changes
-        (`SET_INTAKE_PATHS`), a fallback for another person too (`check_takes_for`)."""
+        """Where it is and what becomes of its files (`_files`) only an admin changes
+        (`SET_INTAKE_FILES`)."""
         now = self._clock.now()
         async with self._uow() as uow:
             user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             await uow.lock(INTAKE_FOLDERS_LOCK)
             folder = await uow.intake_folders.get(id)
-            paths, fallback = _paths(folder), folder.fallback_user_id
+            files = _files(folder)
             folder.change(changes, now=now)
-            if _paths(folder) != paths:
-                admin_only(user, Action.SET_INTAKE_PATHS)
-            check_takes_for(user, fallback, folder.fallback_user_id)
+            if _files(folder) != files:
+                admin_only(user, Action.SET_INTAKE_FILES)
             await _check(uow, folder, self._own)
             await uow.intake_folders.update(folder)
             if folder.enabled:
@@ -207,8 +205,8 @@ class IntakeFolderService:
         folder_id: IntakeFolderId | None = None,
     ) -> list[PathCheck]:
         """What is at a folder's path and its targets (the target files are moved to only with
-        `MOVE`), as the form holds them; other paths than those of `folder_id` only for an
-        admin (`SET_INTAKE_PATHS`). ValidationError for a path that is none or one that
+        `MOVE`), as the form holds them; others than those of `folder_id` (`_files`) only for an
+        admin (`SET_INTAKE_FILES`). ValidationError for a path that is none or one that
         overlaps Lekto's own data; ConflictError if it clashes with another folder than
         `folder_id`, the one being changed."""
         async with self._uow() as uow:
@@ -224,8 +222,8 @@ class IntakeFolderService:
             if folder_id is not None:
                 draft.id = folder_id
             stored = None if folder_id is None else await uow.intake_folders.find(folder_id)
-            if stored is None or _paths(stored) != _paths(draft):
-                admin_only(user, Action.SET_INTAKE_PATHS)
+            if stored is None or _files(stored) != _files(draft):
+                admin_only(user, Action.SET_INTAKE_FILES)
             _check_own(draft, self._own)
             await _check_clash(uow, draft)
         paths = [(PathRole.FOLDER, PurePosixPath(draft.path))]
@@ -302,9 +300,10 @@ class IntakeFolderService:
         return first_match(active, await folder_facts(self._patterns, active, record.facts))
 
 
-def _paths(folder: IntakeFolder) -> tuple[str, str, str]:
-    """Where the folder is and where its files go: what only an admin sets."""
-    return folder.path, folder.move_to, folder.failed_to
+def _files(folder: IntakeFolder) -> tuple[str, AfterTaking, str, str]:
+    """Where the folder is and what becomes of its files (deleted or moved, and where): what
+    only an admin sets, as it acts on the container's file system."""
+    return folder.path, folder.after, folder.move_to, folder.failed_to
 
 
 async def _check(uow: UnitOfWork, folder: IntakeFolder, own: Collection[PurePosixPath]) -> None:

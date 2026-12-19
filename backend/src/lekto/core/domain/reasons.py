@@ -1537,8 +1537,7 @@ class Action(StrEnum):
 
     MANAGE_USERS = "manage_users"
     MANAGE_ROLES = "manage_roles"
-    SET_INTAKE_PATHS = "set_intake_paths"
-    TAKE_FOR_OTHERS = "take_for_others"
+    SET_INTAKE_FILES = "set_intake_files"
     WORK_OPEN_IDENTIFIERS = "work_open_identifiers"
     EVALUATE_HOLDERS = "evaluate_holders"
     SEE_ALL_INBOXES = "see_all_inboxes"
@@ -1575,8 +1574,7 @@ class Action(StrEnum):
 ACTIONS: Mapping[Action, str] = {
     Action.MANAGE_USERS: "manage users",
     Action.MANAGE_ROLES: "manage roles",
-    Action.SET_INTAKE_PATHS: "set where an intake folder is and where its files go",
-    Action.TAKE_FOR_OTHERS: "let the intake take files or mail for another person",
+    Action.SET_INTAKE_FILES: "decide where an intake folder is and what becomes of its files",
     Action.WORK_OPEN_IDENTIFIERS: "work through the open identifiers of all documents",
     Action.EVALUATE_HOLDERS: "evaluate the holders of identifiers over all documents",
     Action.SEE_ALL_INBOXES: "see the inboxes of all users",

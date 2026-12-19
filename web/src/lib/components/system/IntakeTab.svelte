@@ -20,7 +20,7 @@
 	// its lines, the switch that pauses it and the pencil that opens its dialog. Its name opens
 	// its page: what became of each mail or file. The end of a run shows in its row at once
 	// (`mailbox.fetched`, `intake_folder.scanned`). A new folder only an admin makes, since only
-	// an admin sets where it is (`set_intake_paths`).
+	// an admin sets where it is (`set_intake_files`).
 	const mail = new ChannelList(() => unwrap(api.GET('/api/v1/mailboxes')));
 	const folder = new ChannelList(() => unwrap(api.GET('/api/v1/intake-folders')));
 	let mailOpen = $state(false);

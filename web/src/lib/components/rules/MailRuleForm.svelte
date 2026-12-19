@@ -51,7 +51,6 @@
 		users,
 		spaces,
 		types,
-		stored = '',
 		errors = {},
 		busy = false,
 		error = null,
@@ -64,8 +63,6 @@
 		users: UserName[];
 		spaces: Space[];
 		types: DocumentType[];
-		/** Whom the stored rule takes for; none for a new one. */
-		stored?: string;
 		errors?: Record<string, string>;
 		busy?: boolean;
 		error?: string | null;
@@ -226,7 +223,6 @@
 				space={form.shown.includes('space')}
 				{errors}
 				prefix="mail-rule"
-				{stored}
 				onremovespace={() => hide('space')}
 			/>
 		{/if}

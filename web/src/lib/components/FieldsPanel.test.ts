@@ -239,6 +239,15 @@ describe('FieldsPanel', () => {
 		});
 	});
 
+	it('offers who may only create fields no template', async () => {
+		signIn('user', { roles: ['manage:fields_create'] });
+		render(WithDialogs, { component: FieldsPanel });
+		masterDataDialogs.open('fields');
+		await screen.findByLabelText(m.field_name());
+		expect(screen.getByRole('radio', { name: new RegExp(m.field_def_manual()) })).toBeTruthy();
+		expect(screen.queryByRole('radio', { name: new RegExp(m.field_def_template()) })).toBeNull();
+	});
+
 	it('makes a field one that is set by hand only', async () => {
 		render(WithDialogs, { component: FieldsPanel });
 		masterDataDialogs.open('fields');

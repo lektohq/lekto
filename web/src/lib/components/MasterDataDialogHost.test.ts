@@ -259,7 +259,7 @@ describe('who may create but not maintain', () => {
 		}
 	});
 
-	it('creates one as who maintains them does', async () => {
+	it('creates a contact without what maintaining covers: its topics and identifiers', async () => {
 		signIn('user', { roles: ['manage:contacts_create'] });
 		render(WithDialogs);
 		masterDataDialogs.open('contacts');
@@ -267,6 +267,20 @@ describe('who may create but not maintain', () => {
 		expect(within(dialog).getByRole('button', { name: m.create() })).toBeTruthy();
 		expect(within(dialog).getByRole('textbox', { name: m.field_name() })).toBeTruthy();
 		expect(within(dialog).getByLabelText(m.field_name()).closest('fieldset')?.disabled).toBe(false);
+		expect(within(dialog).queryByText(m.master_topics())).toBeNull();
+		expect(
+			within(dialog).queryByRole('button', { name: new RegExp(m.master_identifiers()) })
+		).toBeNull();
+	});
+
+	it('creates a document type without its title pattern and retention', async () => {
+		signIn('user', { roles: ['manage:document_types_create'] });
+		render(WithDialogs);
+		masterDataDialogs.open('document-types');
+		const dialog = await screen.findByRole('dialog', { name: m.master_add_type() });
+		expect(within(dialog).getByRole('button', { name: m.create() })).toBeTruthy();
+		expect(within(dialog).queryByText(m.master_title_pattern())).toBeNull();
+		expect(within(dialog).queryByText(m.retention_section())).toBeNull();
 	});
 
 	it('changes a tag with the right to maintain the tags', async () => {

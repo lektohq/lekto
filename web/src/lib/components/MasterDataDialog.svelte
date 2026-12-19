@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
-	import { managed, tagKind } from '#lib/token-rights.ts';
+	import { managed, tagKind, type ManagedKind } from '#lib/token-rights.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
 	import { untrack, type Snippet } from 'svelte';
@@ -73,7 +73,9 @@
 	// deleted from here (`ondelete`). A type or tag an import makes (`draft`) is edited here
 	// before it is made: filled in from its preset, its name fixed, nothing saved. Who may not
 	// maintain its kind sees an item that exists without changing it (`readonly`): its fields
-	// off, nothing saves, deletes or exports, and a note says who may.
+	// off, nothing saves, deletes or exports, and a note says who may. Who may only create its
+	// kind makes a new one without what maintaining covers (`createOnly`): a contact's topics and
+	// identifiers, a type's title pattern and retention, a tag's retention.
 	let {
 		open = $bindable(false),
 		title,
@@ -165,6 +167,14 @@
 	);
 	const isGroup = $derived(kind === 'contact' || kind === 'document_type');
 	const isTopic = $derived(kind === 'topic');
+	const managedKind = $derived<ManagedKind>(
+		extra === 'aliases'
+			? 'contacts'
+			: extra === 'description'
+				? 'document_types'
+				: tagKind(kind ?? 'document')
+	);
+	const createOnly = $derived(!readonly && !session.may(managed(managedKind, 'maintain')));
 	// Who may change it, said where it is only shown.
 	const note = $derived(
 		readonly
@@ -266,7 +276,7 @@
 	});
 	const tabs = $derived.by(() => {
 		const general = { value: 'general', label: m.master_tab_general() };
-		if (extra === 'aliases') {
+		if (extra === 'aliases' && !createOnly) {
 			return [
 				general,
 				{
@@ -342,13 +352,13 @@
 			await onsubmit({
 				name: name.trim(),
 				aliases,
-				...changesOf(identifiers, topicIds),
+				...changesOf(createOnly ? [] : identifiers, topicIds),
 				description: description.trim() || null,
-				title_pattern: titlePattern.trim() || null,
+				title_pattern: createOnly ? null : titlePattern.trim() || null,
 				relation_target: relationTarget,
 				fields: extra === 'description' && fields && assignsFields ? assigned : null,
 				group_ids: groupIds,
-				topic_ids: topicIds,
+				topic_ids: createOnly ? [] : topicIds,
 				parent_id: parentId || null,
 				assignment: manual ? 'manual' : 'auto',
 				shown,
@@ -356,7 +366,7 @@
 				icon,
 				color,
 				scope: kind,
-				...(retentionChanged ? { retention } : {})
+				...(retentionChanged && !createOnly ? { retention } : {})
 			});
 		} catch (problem) {
 			const refused = refusedRow(problem, identifiers);
@@ -543,7 +553,7 @@
 								: m.tag_preview_document()}
 					</span>
 				</div>
-				{#if keeps}{@render retentionSection()}{/if}
+				{#if keeps && !createOnly}{@render retentionSection()}{/if}
 			{/if}
 			{#if groupScope !== null}
 				<Field.Field>
@@ -569,24 +579,26 @@
 				</Field.Field>
 			{/if}
 			{#if extra === 'aliases'}
-				<Field.Field>
-					<HintLabel
-						id="{uid}-topics-label"
-						label={m.master_topics()}
-						hint={m.master_contact_topics_hint()}
-					/>
-					<TagPicker
-						id="{uid}-topics"
-						label={m.master_topics()}
-						labelledby="{uid}-topics-label"
-						title={m.master_topics()}
-						scope="topic"
-						{tags}
-						selected={topicIds}
-						onchange={(next) => (topicIds = next)}
-						oncreated={ontagcreated}
-					/>
-				</Field.Field>
+				{#if !createOnly}
+					<Field.Field>
+						<HintLabel
+							id="{uid}-topics-label"
+							label={m.master_topics()}
+							hint={m.master_contact_topics_hint()}
+						/>
+						<TagPicker
+							id="{uid}-topics"
+							label={m.master_topics()}
+							labelledby="{uid}-topics-label"
+							title={m.master_topics()}
+							scope="topic"
+							{tags}
+							selected={topicIds}
+							onchange={(next) => (topicIds = next)}
+							oncreated={ontagcreated}
+						/>
+					</Field.Field>
+				{/if}
 				<Field.Field>
 					<HintLabel
 						id="{uid}-aliases-label"
@@ -620,32 +632,34 @@
 						aria-describedby="{uid}-description-hint"
 					/>
 				</Field.Field>
-				<Field.Field>
-					<HintLabel
-						for="{uid}-title-pattern"
-						label={m.master_title_pattern()}
-						hint={m.master_title_pattern_hint()}
-					/>
-					<TemplateInput
-						id="{uid}-title-pattern"
-						bind:value={titlePattern}
-						label={m.master_title_pattern()}
-						maxlength={MASTER_LIMITS.titlePattern}
-						documentType={initial?.id ?? null}
-						extraFields={initial ? [] : assigned.map((item) => item.id)}
-						{readonly}
-					/>
-					{#if ruleHref}
-						<a
-							href={ruleHref}
-							class="inline-flex items-center gap-1 self-start text-sm text-brand hover:underline"
-							onclick={() => (open = false)}
-						>
-							<Workflow class="size-3.5" aria-hidden="true" />
-							{m.master_title_rule()}
-						</a>
-					{/if}
-				</Field.Field>
+				{#if !createOnly}
+					<Field.Field>
+						<HintLabel
+							for="{uid}-title-pattern"
+							label={m.master_title_pattern()}
+							hint={m.master_title_pattern_hint()}
+						/>
+						<TemplateInput
+							id="{uid}-title-pattern"
+							bind:value={titlePattern}
+							label={m.master_title_pattern()}
+							maxlength={MASTER_LIMITS.titlePattern}
+							documentType={initial?.id ?? null}
+							extraFields={initial ? [] : assigned.map((item) => item.id)}
+							{readonly}
+						/>
+						{#if ruleHref}
+							<a
+								href={ruleHref}
+								class="inline-flex items-center gap-1 self-start text-sm text-brand hover:underline"
+								onclick={() => (open = false)}
+							>
+								<Workflow class="size-3.5" aria-hidden="true" />
+								{m.master_title_rule()}
+							</a>
+						{/if}
+					</Field.Field>
+				{/if}
 				<div class="flex items-center gap-1">
 					<Choice
 						bind:checked={relationTarget}
@@ -660,7 +674,7 @@
 						id="{uid}-relation-target-hint"
 					/>
 				</div>
-				{@render retentionSection()}
+				{#if !createOnly}{@render retentionSection()}{/if}
 			{/if}
 		{/if}
 		{#if part === 'identifiers'}

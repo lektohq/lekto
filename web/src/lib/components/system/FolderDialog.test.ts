@@ -172,27 +172,21 @@ describe('FolderDialog', () => {
 			signIn('user', { id: 'erika', username: 'erika', roles: ['manage:intake'] });
 		});
 
-		it('shows the paths without changing them, and offers them alone as the fallback', async () => {
+		it('shows the paths and what becomes of a file without changing them, and offers anyone as the fallback', async () => {
 			render(FolderDialog, { open: true, folder: STORED, onsaved: vi.fn(), ondeleted: vi.fn() });
 			const path = (await screen.findByLabelText(m.folder_path())) as HTMLInputElement;
 			expect(path.disabled).toBe(true);
 			expect((screen.getByLabelText(m.folder_failed_to()) as HTMLInputElement).disabled).toBe(true);
+			expect((screen.getByLabelText(m.folder_after()) as HTMLButtonElement).disabled).toBe(true);
 			expect(screen.getByText(m.folder_paths_admin_only())).toBeTruthy();
 			const fallback = screen.getByLabelText(m.mail_fallback()) as HTMLButtonElement;
 			expect(fallback.disabled).toBe(false);
 			await settled();
 			expect((await optionsOf(fallback)).map((option) => option.value)).toEqual([
 				'nothing',
-				'erika'
+				'erika',
+				'max'
 			]);
-		});
-
-		it('leaves a fallback for another person to an admin', async () => {
-			const theirs = folderOf({ name: 'Scanner', fallback: 'everything', fallback_user_id: 'max' });
-			render(FolderDialog, { open: true, folder: theirs, onsaved: vi.fn(), ondeleted: vi.fn() });
-			const fallback = (await screen.findByLabelText(m.mail_fallback())) as HTMLButtonElement;
-			expect(fallback.disabled).toBe(true);
-			expect(screen.getByText(m.intake_takes_for_admin_only())).toBeTruthy();
 		});
 	});
 });

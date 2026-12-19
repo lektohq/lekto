@@ -9,7 +9,6 @@ import {
 	intervalOptions,
 	NOTHING,
 	outcomeCount,
-	takesForOther,
 	toneOf
 } from './intake-channels.ts';
 
@@ -56,27 +55,6 @@ describe('an intake channel', () => {
 			'u1',
 			'u2'
 		]);
-	});
-
-	it('offers who is no admin themselves alone, and leaves another person to an admin', () => {
-		const users = [
-			userOf({ id: 'u1', username: 'erika', active: true }),
-			userOf({ id: 'u2', username: 'max', active: true }),
-			userOf({ id: 'u3', username: 'jane', active: true })
-		];
-		expect(fallbackOptions(users, NOTHING, 'u1').map((option) => option.value)).toEqual([
-			NOTHING,
-			'u1'
-		]);
-		expect(fallbackOptions(users, 'u2', 'u1').map((option) => option.value)).toEqual([
-			NOTHING,
-			'u1',
-			'u2'
-		]);
-		expect(takesForOther('u2', 'u1')).toBe(true);
-		expect(takesForOther('u1', 'u1')).toBe(false);
-		expect(takesForOther(NOTHING, 'u1')).toBe(false);
-		expect(takesForOther('', 'u1')).toBe(false);
 	});
 
 	it('counts a log by outcome, all of them without a choice', () => {

@@ -114,7 +114,6 @@
 			mailboxes={lookup.mailboxes}
 			users={lookup.users}
 			spaces={lookup.spaces}
-			stored={rule?.user_id ?? ''}
 			types={lookup.types}
 			errors={saving.errors}
 			busy={saving.busy}

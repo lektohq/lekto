@@ -317,9 +317,8 @@ FromProposal = Annotated[
 
 
 class ContactCreate(NameIn):
-    """A value in `identifiers` that another contact learned or rejected moves here, for who
-    maintains contacts (`manage:contacts`); for who only creates them it is a conflict (409), as
-    one another contact entered by hand."""
+    """`identifiers` and `topic_ids` need the right to maintain contacts (`manage:contacts`;
+    403 without it)."""
 
     model_config = ConfigDict(
         json_schema_extra={"examples": [{"name": "ACME Energy", "aliases": ["ACME Strom"]}]},
@@ -467,7 +466,8 @@ class DocumentTypeCreate(NameIn):
     description: Description | None = None
     title_pattern: TitlePattern | None = Field(
         default=None,
-        description="May name the global fields and those in `fields`.",
+        description="May name the global fields and those in `fields`. Needs the right to "
+        "maintain types (`manage:document_types`; 403 without it).",
     )
     group_ids: TypeGroups = Field(default_factory=list)
     icon: Icon | None = None
@@ -477,7 +477,9 @@ class DocumentTypeCreate(NameIn):
         "or customer number they share; without it such a number connects no documents.",
     )
     retention: RetentionBody | None = Field(
-        default=None, description=RETENTION_HELP + " Admins only, as every change of a type."
+        default=None,
+        description=RETENTION_HELP
+        + " Needs the right to maintain types (`manage:document_types`; 403 without it).",
     )
     fields: list[FieldAssignmentIn] = Field(
         default_factory=list,
@@ -589,7 +591,9 @@ class TagCreate(NameIn):
     color: Color | None = None
     retention: RetentionBody | None = Field(
         default=None,
-        description=RETENTION_HELP + " Only a document tag or a type group (`document_type`).",
+        description=RETENTION_HELP + " Only a document tag or a type group (`document_type`), "
+        "with the right to maintain its kind (`manage:tags`, `manage:document_types`; 403 "
+        "without it).",
     )
     from_proposal_id: FromProposal = Field(
         default=None, description="Only for a document tag (422 otherwise)."
@@ -745,6 +749,9 @@ RequiredTypes = Annotated[
 
 
 class FieldCreate(RequestBody):
+    """A template field (`assignment: template`) needs the right to maintain fields
+    (`manage:fields`; 403 without it)."""
+
     model_config = ConfigDict(
         json_schema_extra={
             "examples": [
