@@ -433,10 +433,11 @@ class MasterDataService:
         spared: DocumentId | None = None,
     ) -> DocumentType:
         """`fields`: the fields that belong to it besides the global ones, each required (True)
-        or optional, as `assign_fields` sets them, in the same transaction (all or
-        nothing). `title_pattern` (a template, `domain.templates`) may name them and the global
-        fields; it is carried out by a rule of the type (`rules.title_rule`). `group_ids`: type
-        groups (tags of scope `document_type`). `icon`: the name of a Lucide icon.
+        or optional, as `assign_fields` sets them (with its right, `manage:fields`), in the same
+        transaction (all or nothing). `title_pattern` (a template, `domain.templates`) may name
+        them and the global fields; it is carried out by a rule of the type
+        (`rules.title_rule`). `group_ids`: type groups (tags of scope `document_type`). `icon`:
+        the name of a Lucide icon.
         `relation_target`: documents refer to those of the type by a contract or customer
         number (`DocumentType.relation_target`). `retention`: how long its documents are kept
         (`retention_periods`; its base field must hold a date). The documents waiting for a
@@ -454,6 +455,8 @@ class MasterDataService:
         item.set_retention(retention)
 
         async def check(uow: UnitOfWork) -> None:
+            if fields:
+                check_right(await load_actor(uow, actor), TokenRight.MANAGE_FIELDS)
             item.set_groups(await _groups(uow, group_ids, TagScope.DOCUMENT_TYPE))
             await check_period_field(uow, retention)
 

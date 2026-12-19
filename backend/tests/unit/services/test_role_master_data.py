@@ -4,7 +4,8 @@ stays of what they do not see (`.knowledge/plans/roles-and-proposals.md`)."""
 import pytest
 
 from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.errors import PermissionDeniedError, ValidationError
+from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.rights import Actor, TokenRight
@@ -111,3 +112,24 @@ async def test_who_maintains_contacts_enables_a_topic_by_choosing_it(world: Worl
         await choose(creator)
     await choose(clerk)
     assert (await world.master_data.get_contact(Actor(admin.id), nord.id)).topic_ids == {work.id}
+
+
+async def test_a_type_comes_with_its_fields_only_from_who_maintains_the_fields(
+    world: World,
+) -> None:
+    admin, clerk = await _maintainer(world, TokenRight.MANAGE_DOCUMENT_TYPES)
+    gross = await world.master_data.create_field(
+        Actor(admin.id), "Gross", FieldType.AMOUNT, document_type_ids=[]
+    )
+    with pytest.raises(PermissionDeniedError):
+        await world.master_data.create_document_type(
+            Actor(clerk.id), "Payslip", fields={gross.id: True}
+        )
+    assert not await world.master_data.list_document_types(Actor(admin.id))
+    await world.master_data.create_document_type(Actor(clerk.id), "Payslip", fields={})
+
+    await world.roles.create(Actor(admin.id), "Fields", [TokenRight.MANAGE_FIELDS], [clerk.id])
+    made = await world.master_data.create_document_type(
+        Actor(clerk.id), "Invoice", fields={gross.id: False}
+    )
+    assert made.name == "Invoice"

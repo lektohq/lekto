@@ -286,6 +286,35 @@ describe('who may create but not maintain', () => {
 	});
 });
 
+describe('who maintains the types but not the fields', () => {
+	it('sees the fields of a type and saves it without them', async () => {
+		signIn('user', { roles: ['manage:document_types'] });
+		serve({ [`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({ id: PAYSLIP }) });
+		const user = userEvent.setup();
+		render(WithDialogs);
+		masterDataDialogs.open('document-types', PAYSLIP);
+		const dialog = await screen.findByRole('dialog', {
+			name: m.master_edit({ name: 'Lohnabrechnung' })
+		});
+		await user.click(
+			within(dialog).getByRole('button', { name: new RegExp(m.master_type_fields()) })
+		);
+		const note = m.master_read_only({ kinds: m.role_word_fields() });
+		expect(within(dialog).getByText(note)).toBeTruthy();
+		const list = within(dialog).getByRole('group', { name: m.master_type_fields() });
+		expect(list.closest('fieldset')?.disabled).toBe(true);
+		await user.click(within(dialog).getByRole('button', { name: m.save() }));
+		await waitFor(() =>
+			expect(fetchMock.mock.calls.some(([r]) => r.method === 'PATCH')).toBe(true)
+		);
+		const sent = fetchMock.mock.calls
+			.map(([request]) => request)
+			.filter((request) => request.method !== 'GET' && !request.url.endsWith('/templates/preview'))
+			.map((request) => `${request.method} ${new URL(request.url).pathname}`);
+		expect(sent).toEqual([`PATCH /api/v1/document-types/${PAYSLIP}`]);
+	});
+});
+
 describe('saving', () => {
 	it('creates a document type with its fields in one request', async () => {
 		// A type and its fields are all or nothing; no second request.

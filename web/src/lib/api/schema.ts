@@ -6673,7 +6673,7 @@ export interface components {
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
 			/**
 			 * Fields
-			 * @description The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`).
+			 * @description The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`, with its right `manage:fields`; 403 without it).
 			 */
 			fields?: components['schemas']['FieldAssignmentIn'][];
 			/**

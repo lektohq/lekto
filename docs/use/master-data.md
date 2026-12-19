@@ -82,7 +82,7 @@ A document type says what a document is: an invoice, a pay slip, a policy.
   customer, meter or personnel number or licence plate refer to documents of this type
   ([Relations](relations.md#how-lekto-finds-relations)).
 - **Fields**: the fields of the type, each **Required** or optional. Fields for all types stand
-  below.
+  below. Only who maintains the fields assigns them; to anyone else the tab only shows them.
 - **Retention**: how long its documents are kept ([Retention](#retention)).
 
 ## Retention

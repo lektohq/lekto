@@ -464,7 +464,8 @@ class DocumentTypeCreate(NameIn):
         default_factory=list,
         max_length=MAX_TYPE_FIELDS,
         description="The fields of the type besides the global ones, each once, required or "
-        "optional: set with it in one transaction (as `PUT /document-types/{id}/fields`).",
+        "optional: set with it in one transaction (as `PUT /document-types/{id}/fields`, with "
+        "its right `manage:fields`; 403 without it).",
     )
     from_document_id: FromDocument = None
 
