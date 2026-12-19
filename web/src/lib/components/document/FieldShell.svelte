@@ -193,13 +193,14 @@
 	const others = $derived(
 		proposals.filter((item) => item.status !== 'done' && !listed.has(proposalKey(item.name)))
 	);
-	// While one waits and the field is empty: the document can be confirmed already.
+	// While one waits and the field is empty: the document can be confirmed already; for a type
+	// better once it exists, whose fields Lekto then reads in a document still waiting.
 	const waiting = $derived(
 		card && (current ?? null) === null && proposals.some((item) => item.status === 'open')
 	);
 	const CONFIRM_NOW: Record<ProposalKind, () => string> = {
 		contact: m.proposal_confirm_now_contact,
-		document_type: m.proposal_confirm_now_document_type,
+		document_type: m.proposal_wait_document_type,
 		tag: m.proposal_confirm_now_tag
 	};
 

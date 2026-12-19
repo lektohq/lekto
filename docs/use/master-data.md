@@ -219,7 +219,9 @@ refused.
 
 The document then shows the name as **proposed**, with who proposed it and when. **Confirm**
 need not wait: once the name is created, Lekto sets it in the document where the field is still
-empty, confirmed documents too; a tag it adds.
+empty, confirmed documents too; a tag it adds. For a document type the field advises to wait:
+only in a document not confirmed yet does Lekto read the fields of the created type, a
+confirmed one gets the type alone.
 
 Who may create the kind finds the open proposals under **Master data › Proposals**, by kind,
 with who proposed them, the first of their documents they may read and how many more. A tile on

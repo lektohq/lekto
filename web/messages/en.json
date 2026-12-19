@@ -1204,7 +1204,7 @@
 	"proposal_made_mine": "Created by {name} from your proposal",
 	"proposal_made": "Created by {name} from a proposal",
 	"proposal_confirm_now_contact": "You can confirm now: once the contact is created, Lekto sets it here while the field is empty.",
-	"proposal_confirm_now_document_type": "You can confirm now: once the document type is created, Lekto sets it here while the field is empty.",
+	"proposal_wait_document_type": "Better wait to confirm: once the document type is created, Lekto sets it here and reads its fields; confirmed before, the document gets the type only.",
 	"proposal_confirm_now_tag": "You can confirm now: once the tag is created, Lekto adds it here.",
 	"propose_title_contact": "Propose a contact",
 	"propose_title_document_type": "Propose a document type",

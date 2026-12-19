@@ -620,6 +620,19 @@ describe('DocumentForm', () => {
 			).toBeNull();
 		});
 
+		it('advises to wait with confirming while a proposed type waits', async () => {
+			// Its fields are read once it is created, in a document not confirmed yet.
+			proposalsOfDocument = [
+				proposalOf({ id: 'p-type', kind: 'document_type', name: 'Fahrkarte', status: 'open' })
+			];
+			const type = { ...unknown, open: [{ ...unknown.open[0], reason: 'document_type' }] };
+			const untyped = { ...documentOf('review'), document_type_id: null };
+			render(DocumentForm, props({ review: type, document: untyped }));
+			const card = screen.getByRole('group', { name: m.field_document_type() });
+			expect(await within(card).findByText(m.proposal_wait_document_type())).toBeTruthy();
+			expect(within(card).queryByText(m.proposal_confirm_now_contact())).toBeNull();
+		});
+
 		it('shows a done proposal no more at the name it was made from', async () => {
 			// Created under another name: the candidate may be proposed again, it waits no more.
 			const done = proposalOf({

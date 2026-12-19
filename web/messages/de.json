@@ -1204,7 +1204,7 @@
 	"proposal_made_mine": "Angelegt von {name} aus Deinem Vorschlag",
 	"proposal_made": "Angelegt von {name} aus einem Vorschlag",
 	"proposal_confirm_now_contact": "Bestätigen geht schon jetzt: ist der Kontakt angelegt, setzt Lekto ihn hier ein, solange das Feld leer ist.",
-	"proposal_confirm_now_document_type": "Bestätigen geht schon jetzt: ist der Dokumenttyp angelegt, setzt Lekto ihn hier ein, solange das Feld leer ist.",
+	"proposal_wait_document_type": "Mit dem Bestätigen besser warten: ist der Dokumenttyp angelegt, setzt Lekto ihn hier ein und liest seine Felder; vorher bestätigt, bekommt das Dokument nur den Typ.",
 	"proposal_confirm_now_tag": "Bestätigen geht schon jetzt: ist der Tag angelegt, setzt Lekto ihn hier dazu.",
 	"propose_title_contact": "Kontakt vorschlagen",
 	"propose_title_document_type": "Dokumenttyp vorschlagen",
