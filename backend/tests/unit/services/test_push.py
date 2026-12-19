@@ -308,6 +308,12 @@ async def test_a_proposal_is_told_to_who_may_still_create_its_kind(world: World)
     assert fare.proposal.status.value == "open"
     assert {message.url for message in messages} == {"/ui/admin/master-data?tab=proposals"}
     assert {message.params["by"] for message in messages} == {kim.label}
+    # Neither replaces the other, on the device or at the push service.
+    assert {message.tag for message in messages} == {
+        f"lekto-proposal-{message.params['proposal_id']}" for message in messages
+    }
+    assert len({message.tag for message in messages}) == 2
+    assert {message.topic for message in messages} == {None}
     assert len(sender.sent) == 2  # the admin's alone
 
 

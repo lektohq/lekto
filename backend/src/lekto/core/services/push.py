@@ -402,8 +402,9 @@ class PushService:
 async def _proposal_message(
     uow: UnitOfWork, links: Links, person: User, params: JsonObject
 ) -> PushMessage | None:
-    """A new proposal, with how many documents it holds by now (`documents`); None for who may
-    no longer create its kind, or once it is decided or gone meanwhile."""
+    """A new proposal, with how many documents it holds by now (`documents`), each in its own
+    notification; None for who may no longer create its kind, or once it is decided or gone
+    meanwhile."""
     if not person.may(proposal_right(params)):
         return None
     try:
@@ -412,12 +413,18 @@ async def _proposal_message(
         return None
     if proposal is None or proposal.status is not ProposalStatus.OPEN:
         return None
-    return _notice(links, PushKind.PROPOSALS, {**params, "documents": len(proposal.documents)})
+    # Its own notification: a later proposal neither replaces it on the device nor at the push
+    # service (no topic).
+    return PushMessage(
+        kind=PushKind.PROPOSALS,
+        params={**params, "documents": len(proposal.documents)},
+        url=links.ui(PROPOSALS),
+        tag=f"lekto-proposal-{proposal.id}",
+    )
 
 
 def _notice(links: Links, kind: PushKind, params: JsonObject) -> PushMessage:
-    """A notification about one thing: a mailbox, an intake folder, a webhook, jobs, a
-    proposal."""
+    """A notification about one thing: a mailbox, an intake folder, a webhook, jobs."""
     match kind:
         case PushKind.MAILBOX_FAILED:
             path = MAILBOX.format(id=params.get("mailbox_id", ""))
@@ -427,8 +434,6 @@ def _notice(links: Links, kind: PushKind, params: JsonObject) -> PushMessage:
             path = WEBHOOK.format(id=params.get("webhook_id", ""))
         case PushKind.JOB_FAILED:
             path = JOBS
-        case PushKind.PROPOSALS:
-            path = PROPOSALS
         case _:
             path = HOME
     return PushMessage(
