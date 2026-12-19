@@ -1,0 +1,49 @@
+"""Master data maintained through a role, by someone who is no admin: what comes back and what
+stays of what they do not see (`.knowledge/plans/roles-and-proposals.md`)."""
+
+from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
+from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.users import Role, User
+from tests.contracts.images import image
+from tests.unit.services.support import World
+
+PNG = image((200, 100))
+
+
+async def _maintainer(world: World, *rights: TokenRight) -> tuple[User, User]:
+    """An admin, and a clerk with a role of `rights` (default: maintaining contacts)."""
+    admin, clerk = await world.user("admin", role=Role.ADMIN), await world.user("clerk")
+    given = list(rights) or [TokenRight.MANAGE_CONTACTS]
+    await world.roles.create(Actor(admin.id), "Master data", given, [clerk.id])
+    return admin, clerk
+
+
+async def _with_hidden(world: World, admin: User) -> tuple[Identifier, Identifier]:
+    """A contact ACME with a customer number of another person and a rejected contract number,
+    which only an admin sees."""
+    other = await world.user("other")
+    theirs = Identifier(IdentifierKind.CUSTOMER_NUMBER, "4711", user_id=other.id)
+    acme = await world.master_data.create_contact(Actor(admin.id), "ACME", identifiers=[theirs])
+    rejected = Identifier(IdentifierKind.CONTRACT_NUMBER, "V-1", IdentifierSource.REJECTED)
+    await world.master_data.reject_identifier(Actor(admin.id), acme.id, rejected.key)
+    return theirs, rejected
+
+
+async def test_what_a_maintainer_changes_comes_back_as_they_see_it(world: World) -> None:
+    admin, clerk = await _maintainer(world)
+    await _with_hidden(world, admin)
+    acme = (await world.master_data.list_contacts(Actor(admin.id)))[0]
+    domain = Identifier(IdentifierKind.EMAIL_DOMAIN, "acme.example")
+
+    renamed = await world.master_data.change_contact(Actor(clerk.id), acme.id, name="ACME Ltd")
+    assert not renamed.identifiers
+    added = await world.master_data.add_identifier(Actor(clerk.id), acme.id, domain)
+    assert [item.key for item in added.identifiers] == [domain.key]
+    with_logo = await world.logos.upload(Actor(clerk.id), acme.id, PNG)
+    assert [item.key for item in with_logo.identifiers] == [domain.key]
+    made = await world.master_data.create_contact(Actor(clerk.id), "Nord", identifiers=[])
+    assert not made.identifiers
+
+    # An admin sees all of them, in the answer too.
+    again = await world.master_data.change_contact(Actor(admin.id), acme.id, name="ACME")
+    assert len(again.identifiers) == 3

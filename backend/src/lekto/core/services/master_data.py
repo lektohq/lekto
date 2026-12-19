@@ -72,7 +72,7 @@ from lekto.core.services._access import (
     master_data_right,
     require_right,
 )
-from lekto.core.services._identifiers import as_seen, claim_identifiers, member_spaces
+from lekto.core.services._identifiers import as_seen, claim_identifiers, member_spaces, seen
 from lekto.core.services._jobs import LEASE, JobRunner
 from lekto.core.services._rejudge import new_identifiers, queue_rejudge
 from lekto.core.services._tags import tag_tree
@@ -224,7 +224,9 @@ class MasterDataService:
                 spared=spared,
             )
 
-        return await self._create(actor, _contacts, item, check, after=after)
+        return await self._seen(
+            actor, await self._create(actor, _contacts, item, check, after=after)
+        )
 
     async def change_contact(
         self,
@@ -303,7 +305,7 @@ class MasterDataService:
                 identifiers=new_identifiers(held, item.identifiers),
             )
 
-        return await self._change(
+        changed = await self._change(
             actor,
             _contacts,
             id,
@@ -314,6 +316,7 @@ class MasterDataService:
             indexed=lambda item: (item.name, item.group_ids),
             lock=None if topic_ids is None else contact_topics_lock(id),
         )
+        return await self._seen(actor, changed)
 
     async def add_identifier(
         self,
@@ -359,7 +362,7 @@ class MasterDataService:
                 spared=spared,
             )
 
-        return await self._change(
+        changed = await self._change(
             actor,
             _contacts,
             id,
@@ -367,6 +370,7 @@ class MasterDataService:
             check=lambda uow, item: _check_contact(uow, item, names=False),
             after=after,
         )
+        return await self._seen(actor, changed)
 
     async def reject_identifier(self, actor: Actor, id: ContactId, key: Key) -> Contact:
         """Reject one identifier at the contact (`manage:contacts`): one it learned no longer
@@ -387,13 +391,20 @@ class MasterDataService:
             ]
             item.set_identifiers(manual, [*rejected, dropped])
 
-        return await self._change(
+        changed = await self._change(
             actor,
             _contacts,
             id,
             change,
             check=lambda uow, item: _check_contact(uow, item, names=False),
         )
+        return await self._seen(actor, changed)
+
+    async def _seen(self, actor: Actor, contact: Contact) -> Contact:
+        """`contact` with the identifiers the caller sees (`as_seen`), as `get_contact` gives
+        it."""
+        async with self._uow() as uow:
+            return await seen(uow, await load_actor(uow, actor), contact)
 
     async def _logo_for(self, uow: UnitOfWork, contact: Contact, known: Collection[str]) -> None:
         """With fetching on: the contact's logo is fetched for a domain beyond `known`."""

@@ -48,6 +48,7 @@ from lekto.core.ports.logos import LogoFetcher
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor, require_right
+from lekto.core.services._identifiers import seen
 from lekto.core.services._jobs import LEASE, JobRunner, retrying
 from lekto.core.services.objects import logo_key
 
@@ -121,14 +122,15 @@ class LogoService:
         async def store() -> Contact:
             async with self._uow() as uow:
                 await uow.lock(logo_lock(id))
-                await require_right(uow, actor, TokenRight.MANAGE_CONTACTS)
+                user = await require_right(uow, actor, TokenRight.MANAGE_CONTACTS)
                 contact = await uow.contacts.get(id)
                 logo = ContactLogo(source=LogoSource.UPLOADED, stored_at=self._clock.now())
                 contact.set_logo(logo)
                 await uow.contacts.update(contact)
                 await self._store.put(logo_key(id), image, content_type=LOGO_TYPE)
+                shown = await seen(uow, user, contact)
                 await uow.commit()
-            return contact
+            return shown
 
         return await retrying(store, attempts=_COMMIT_ATTEMPTS)
 

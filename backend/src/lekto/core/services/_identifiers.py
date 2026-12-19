@@ -63,6 +63,13 @@ async def knows(uow: UnitOfWork, user: User, kind: IdentifierKind, value: str) -
     return any(item.key == key for item in seen.identifiers)
 
 
+async def seen(uow: UnitOfWork, user: User, contact: Contact) -> Contact:
+    """`contact` as `user` sees it (`as_seen`), with their spaces read from `uow`."""
+    if user.may(TokenRight.ADMIN_MANAGE):
+        return contact
+    return as_seen(contact, user, await member_spaces(uow, user))
+
+
 def as_seen(contact: Contact, user: User, spaces: frozenset[SpaceId]) -> Contact:
     """`contact` as `user` sees it (`spaces`: those they are a member of): everything for an
     admin, else only the identifiers `seen_by` them."""
