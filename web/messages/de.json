@@ -2754,7 +2754,6 @@
 	"reason_fact_not_found": "das Dokument hat keinen Fakt {kind} „{value}“",
 	"reason_fact_exists": "das Dokument hat den Fakt {kind} „{value}“ schon",
 	"reason_fact_of_person": "nur Admins entscheiden über Fakten, die allein einer Person gehören",
-	"reason_fact_at_contact_admin": "nur Admins korrigieren einen Fakt auch beim Kontakt",
 	"reason_fact_not_at_contact": "{kind} wird nur bei einem Dokument mit Kontakt und nur bei Arten, die ein Kontakt führt, auch beim Kontakt korrigiert",
 	"identifier_user": "Gehört zu",
 	"identifier_user_none": "Niemandem",

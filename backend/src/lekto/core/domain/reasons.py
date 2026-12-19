@@ -435,7 +435,6 @@ class ReasonCode(StrEnum):
     FACT_NOT_FOUND = "fact_not_found"
     FACT_EXISTS = "fact_exists"
     FACT_OF_PERSON = "fact_of_person"
-    FACT_AT_CONTACT_ADMIN = "fact_at_contact_admin"
     FACT_NOT_AT_CONTACT = "fact_not_at_contact"
     NOT_PERSONNEL_NUMBER = "not_personnel_number"
     NOT_DOMAIN = "not_domain"
@@ -1184,7 +1183,6 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.FACT_NOT_FOUND: "the document has no fact {kind:identifier_kind} '{value}'",
     ReasonCode.FACT_EXISTS: "the document has the fact {kind:identifier_kind} '{value}' already",
     ReasonCode.FACT_OF_PERSON: "only admins decide the facts that are a person's alone",
-    ReasonCode.FACT_AT_CONTACT_ADMIN: "only admins correct a fact at the contact too",
     ReasonCode.FACT_NOT_AT_CONTACT: (
         "a {kind:identifier_kind} is corrected at the contact only on a document with a "
         "contact, and only for the kinds a contact keeps"

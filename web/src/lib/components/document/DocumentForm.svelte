@@ -1044,7 +1044,7 @@
 							contact === '' ||
 							(topicChoices.length === 0 && !session.may('manage:contacts'))}
 						placeholder={contact === '' ? m.topic_no_contact() : m.value_unset()}
-						creating={contact !== ''}
+						creating={contact !== '' && session.may('manage:contacts')}
 						single
 					/>
 					{#if enablesTopic && session.may('manage:contacts')}

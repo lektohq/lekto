@@ -1174,10 +1174,12 @@ class Rule:
         scope: RuleScope,
         space_id: SpaceId | None,
         definition: RuleDefinition,
-        by: UserId,
+        by: UserId | None,
         now: datetime,
         managed_by: DocumentTypeId | None = None,
     ) -> Self:
+        """`by`: its author; None for one no person made (the rule of a title pattern a field's
+        new name gave)."""
         check_conditions_kept(definition)
         id = RuleId(new_id())
         return cls(
@@ -1214,14 +1216,14 @@ class Rule:
     def change(
         self,
         definition: RuleDefinition,
-        by: UserId,
+        by: UserId | None,
         now: datetime,
         *,
         scope: RuleScope | None = None,
         space_id: SpaceId | None = None,
     ) -> RuleVersion:
-        """A new version with `definition`; with `scope`, the rule moves: into the space
-        `space_id` or, global, into none (the rule of a title pattern stays global)."""
+        """A new version with `definition`, by `by`; with `scope`, the rule moves: into the
+        space `space_id` or, global, into none (the rule of a title pattern stays global)."""
         self._check_not_deleted()
         check_conditions_kept(definition)
         if scope is not None:

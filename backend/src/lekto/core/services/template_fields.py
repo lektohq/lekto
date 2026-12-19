@@ -389,12 +389,11 @@ def _of_types(definition: FieldDefinition) -> DocumentFilter:
 async def _within_reach[V](
     uow: UnitOfWork, user: UserId, values: Mapping[DocumentId, V]
 ) -> dict[DocumentId, V]:
-    """`values` of the documents within `user`'s reach, in their order."""
+    """`values` of the documents within `user`'s reach, in their order: their ids checked by
+    the database (`matching_ids`), however many, without reading the documents."""
     if not values:
         return {}
-    hexes = frozenset(item.hex for item in values)
-    readable = await uow.documents.query_visible(user, DocumentFilter(ids=hexes), limit=len(hexes))
-    kept = {document.id for document in readable}
+    kept = await uow.documents.matching_ids(DocumentFilter(), user, values.keys())
     return {id: value for id, value in values.items() if id in kept}
 
 

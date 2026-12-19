@@ -422,9 +422,9 @@ class FactDecisionIn(RequestBody):
     at_contact: bool = Field(
         default=False,
         description=(
-            "`correct`, for admins: correct the value at the document's contact too (the old "
-            "one goes from its identifiers, the new one is entered by hand); only for the kinds "
-            "a contact keeps."
+            "`correct`, with `manage:contacts`: correct the value at the document's contact "
+            "too (the old one goes from its identifiers, the new one is entered by hand); only "
+            "for the kinds a contact keeps."
         ),
     )
 

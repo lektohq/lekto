@@ -59,7 +59,7 @@ from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import controllable_document, load_actor
+from lekto.core.services._access import check_right, controllable_document, load_actor
 from lekto.core.services._first_runs import keep_verdict
 from lekto.core.services._identifiers import claim_identifiers
 from lekto.core.services._rejudge import new_identifiers, queue_rejudge
@@ -110,7 +110,7 @@ async def decide_fact(
     verdict); if it changed the facts, `after` runs.
     NotFoundError if the caller may not read it, or it has no fact of that kind and value;
     PermissionDeniedError if they only read it, for a person's kind if they are no admin, and
-    for `at_contact` if they are no admin;
+    for `at_contact` without the right to maintain contacts;
     ConflictError for adding a fact it has, and while it has no text; ValidationError for a
     value that is none of the kind, a decision without what it needs, and `at_contact` without
     a contact or for a kind that is no contact's."""
@@ -218,9 +218,9 @@ async def _at_contact(
     """The correction of `old` at the document's contact: its value there gives way to the
     corrected one, entered by hand with the old one's topic and user. If that counts for the
     contact now and did not before, the documents waiting for a person whose contact is open
-    and that show it are judged again (`_rejudge`), except this one."""
-    if not user.may(TokenRight.ADMIN_MANAGE):
-        raise PermissionDeniedError(because(ReasonCode.FACT_AT_CONTACT_ADMIN))
+    and that show it are judged again (`_rejudge`), except this one. Needs the right to
+    maintain contacts (`check_right`)."""
+    check_right(user, TokenRight.MANAGE_CONTACTS)
     if document.contact_id is None or old.kind not in CONTACT_KINDS:
         raise ValidationError(because(ReasonCode.FACT_NOT_AT_CONTACT, kind=old.kind.value))
     new = next((fact for fact in changes if fact.state is FactState.CORRECTED), None)
@@ -273,7 +273,7 @@ async def _at_contact(
                 ),
             ]
         )
-    await claim_identifiers(uow, [contact])
+    await claim_identifiers(uow, [contact], user)
     await uow.contacts.update(contact)
     await queue_rejudge(
         uow,

@@ -85,7 +85,8 @@ and for [API tokens](../connect/api-tokens.md) alike.
 [notifications](notifications.md) of failed mailboxes, folders or jobs, as admins do.
 
 **Intake** is a right of trust: whoever has it decides where all incoming mail and files go, also
-to themselves, and so can get documents meant for others. Give it only to people you trust.
+to themselves, and so can get documents meant for others. Testing or adding a mailbox reaches any
+server Lekto's network reaches, also in your own network. Give it only to people you trust.
 
 Admins alone manage users and roles, global rules, the migration and the private data of
 persons, see the open identifiers and the counts of all users, and reach every space.
