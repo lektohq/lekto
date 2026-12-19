@@ -5,8 +5,9 @@ the documents it was proposed for (`SETTLE_JOB`, queued by `_proposals.settle_pr
 
 The job sets it where the document holds none of its kind (a tag: where it lacks it), also in a
 confirmed document, as a change of who proposed it there (its history, events and change rules,
-as by hand); one not confirmed yet stays so, its review open. A document in the trash, or one
-they may no longer change, keeps what it has.
+as by hand); one not confirmed yet stays so, its review open. A created document type in a
+document that waits for a person has its fields read then, as a type corrected in the review
+does. A document in the trash, or one they may no longer change, keeps what it has.
 
 Why it is built so: `.knowledge/plans/roles-and-proposals.md`.
 """
@@ -30,6 +31,7 @@ from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, Proposa
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.master_data import Contact, TagScope
 from lekto.core.domain.permissions import can_read_document
+from lekto.core.domain.pipeline import Node, Outcome, ProcessingStatus
 from lekto.core.domain.proposals import (
     PROPOSAL_KIND,
     Proposal,
@@ -51,10 +53,11 @@ from lekto.core.services._access import (
     load_actor,
     readable_document,
 )
-from lekto.core.services._jobs import LEASE, JobRunner
+from lekto.core.services._jobs import LEASE, STORE_ATTEMPTS, JobRunner, enqueue_nodes, retrying
 from lekto.core.services._proposals import SETTLE_JOB, changed, payload_settle
 from lekto.core.services._push_queue import queue_push
 from lekto.core.services.documents import DocumentService
+from lekto.core.services.tasks.settling import cancel_tasks
 
 log = logging.getLogger(__name__)
 
@@ -285,8 +288,46 @@ class ProposalService:
                     exc_info=error,
                 )
                 return False
+            if proposal.kind is ProposalKind.DOCUMENT_TYPE:
+                await self._read_fields(document.id)
             return True
         return False
+
+    async def _read_fields(self, id: DocumentId) -> None:
+        """The type just set in a document that waits for a person (`_waits`): Lekto reads its
+        fields, as a type corrected in the review does. Processing runs again from `fields`,
+        and the document waits again with what was read. Any other document is left as it
+        is."""
+
+        async def attempt() -> None:
+            async with self._uow() as uow:
+                document = await uow.documents.find(id)
+                if document is None or not _waits(document):
+                    return
+                now = self._clock.now()
+                try:
+                    document.reprocess_from(Node.FIELDS, now)
+                except InvalidTransitionError:
+                    return
+                await cancel_tasks(uow, document.id, now)
+                await uow.documents.update(document)
+                await enqueue_nodes(uow, document, document.processing.due(), now)
+                await uow.outbox.add(document.pull_events())
+                await uow.commit()
+            log.info("fields read again for a type set", extra={"document_id": str(id)})
+
+        await retrying(attempt, attempts=STORE_ATTEMPTS, backoff=True)
+
+
+def _waits(document: Document) -> bool:
+    """Whether `document` waits for a person: nobody confirmed it, it is not being processed
+    (in the review, or failed), and it has a text to read fields from."""
+    processing = document.processing
+    return (
+        document.confirmed_at is None
+        and processing.status in (ProcessingStatus.REVIEW, ProcessingStatus.FAILED)
+        and processing.outcome(Node.PARSE) in (Outcome.OK, Outcome.UNCERTAIN)
+    )
 
 
 def _changes(kind: ProposalKind, made: UUID, document: Document) -> DocumentChanges | None:

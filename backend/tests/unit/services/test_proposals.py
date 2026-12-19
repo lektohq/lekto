@@ -17,8 +17,9 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.events import DocumentUpdated, ProposalChanged
-from lekto.core.domain.ids import ContactId, DocumentId, ProposalId, new_id
+from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, ProposalId, new_id
 from lekto.core.domain.master_data import TagScope
+from lekto.core.domain.pipeline import Node, NodeResult, Outcome, ProcessingStatus
 from lekto.core.domain.proposals import PROPOSAL_KIND, ProposalKind, ProposalStatus
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
@@ -167,6 +168,55 @@ async def test_a_type_and_a_tag_are_set_as_a_contact_is(world: World) -> None:
     after = await _document(world, document)
     assert after.document_type_id == kind.id and after.tag_ids == {tag.id}
     assert await world.proposals.list_proposals(Actor(admin.id)) == []
+
+
+class _Unsure:
+    """The judge: unsure of every document, which then waits for a person."""
+
+    async def run(self, document: Document) -> NodeResult:
+        return builders.UNCERTAIN
+
+
+class _Fields:
+    """The fields node: reads nothing; notes the type of each document it reads for."""
+
+    def __init__(self) -> None:
+        self.types: list[DocumentTypeId | None] = []
+
+    async def run(self, document: Document) -> NodeResult:
+        self.types.append(document.document_type_id)
+        return NodeResult(outcome=Outcome.OK, model_version="fake-llm 1", output={})
+
+
+async def test_a_type_set_in_a_waiting_document_has_its_fields_read(world: World) -> None:
+    admin = await world.user("admin", role=Role.ADMIN)
+    kim = await world.user("kim")
+    fields = _Fields()
+    pipeline = world.pipeline({Node.JUDGE: _Unsure(), Node.FIELDS: fields})
+    waiting = await pipeline.receive(
+        Actor(kim.id), builders.incoming(b"%PDF-1.7\n%1\n%%EOF\n"), filename="ticket.pdf"
+    )
+    await world.drain(pipeline)
+    assert (await _document(world, waiting)).processing.status is ProcessingStatus.REVIEW
+    confirmed = await _stored(world, kim)
+    await world.documents.change_metadata(
+        Actor(kim.id), confirmed.id, DocumentChanges(document_date=builders.NOW.date())
+    )
+    for document in (waiting, confirmed):
+        await world.proposals.propose(Actor(kim.id), document.id, TYPE, "Fahrkarte")
+    read = len(fields.types)
+
+    kind = await world.master_data.create_document_type(Actor(admin.id), "Fahrkarte")
+    assert await builders.drain(world.proposals) == 1
+    await world.drain(pipeline)
+    # The waiting one: its fields are read for the type, and it waits again, unconfirmed.
+    assert fields.types[read:] == [kind.id]
+    after = await _document(world, waiting)
+    assert after.document_type_id == kind.id and after.confirmed_at is None
+    assert after.processing.status is ProcessingStatus.REVIEW
+    # The confirmed one: the type is set, nothing is processed again.
+    done = await _document(world, confirmed)
+    assert done.document_type_id == kind.id and done.processing.run == confirmed.processing.run
 
 
 async def test_a_name_that_exists_is_not_proposed(world: World) -> None:
