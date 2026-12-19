@@ -1,9 +1,9 @@
 """Setting up the folder rules of the intake folders (`.knowledge/plans/intake-folder.md`).
 
-Folder rules are global and only admins see and change them, as the folders. A rule's person
-must be active, its space one the person files into; `FolderIntakeService` pauses a rule whose
-one is gone by the time a file needs it. A dry run shows what a rule would do with the folder's
-latest files and those still waiting for a rule.
+Folder rules are global and only who manages the intake (`manage:intake`) sees and changes them, as
+the folders. A rule's person must be active, its space one the person files into;
+`FolderIntakeService` pauses a rule whose one is gone by the time a file needs it. A dry run shows
+what a rule would do with the folder's latest files and those still waiting for a rule.
 """
 
 from dataclasses import dataclass
@@ -13,12 +13,12 @@ from lekto.core.domain.folder_intake import FolderRecord
 from lekto.core.domain.folder_rules import FolderRule, FolderRuleChanges, first_match
 from lekto.core.domain.ids import FolderRuleId, IntakeFolderId, UserId
 from lekto.core.domain.intake import Decider, Fallback
-from lekto.core.domain.reasons import Action, ReasonCode
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import require_admin
+from lekto.core.services._access import require_right
 from lekto.core.services._path_patterns import folder_facts
 from lekto.core.services.folder_intake import folder_rule_unfit, schedule_scan
 
@@ -52,12 +52,12 @@ class FolderRuleService:
     async def list_rules(self, actor: Actor) -> list[FolderRule]:
         """Every folder rule, by folder, priority and name."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_INTAKE_FOLDERS)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             return await uow.folder_rules.list_all()
 
     async def get(self, actor: Actor, id: FolderRuleId) -> FolderRule:
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_INTAKE_FOLDERS)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             return await uow.folder_rules.get(id)
 
     async def create(
@@ -68,7 +68,7 @@ class FolderRuleService:
         changes: FolderRuleChanges,
     ) -> FolderRule:
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_INTAKE_FOLDERS)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             await uow.intake_folders.get(folder)
             rule = FolderRule.create(
                 folder_id=folder, user_id=user_id, changes=changes, now=self._clock.now()
@@ -84,7 +84,7 @@ class FolderRuleService:
         self, actor: Actor, id: FolderRuleId, changes: FolderRuleChanges
     ) -> FolderRule:
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_INTAKE_FOLDERS)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             rule = await uow.folder_rules.get(id)
             was_on = rule.enabled
             rule.change(changes, now=self._clock.now())
@@ -97,7 +97,7 @@ class FolderRuleService:
 
     async def delete(self, actor: Actor, id: FolderRuleId) -> None:
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_INTAKE_FOLDERS)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             await uow.folder_rules.remove(id)
             await uow.commit()
 
@@ -122,7 +122,7 @@ class FolderRuleService:
         records keep them, the latest first; reads only. The rule counts as active.
         ValidationError if it is no valid rule."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_INTAKE_FOLDERS)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             stored = await uow.intake_folders.get(folder)
             draft = FolderRule.create(
                 folder_id=stored.id, user_id=user_id, changes=changes, now=self._clock.now()

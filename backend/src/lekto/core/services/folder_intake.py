@@ -1,25 +1,24 @@
-"""Reading intake folders: a job per folder that lists its files, takes those that stand still
-and plans the next run (`.knowledge/plans/intake-folder.md`).
+"""Reading intake folders: a job per folder that lists its files, takes those that stand still and
+plans the next run (`.knowledge/plans/intake-folder.md`).
 
 Each folder has one job (`scan_key`): it runs, then queues the next after the folder's interval;
 "Jetzt einlesen" brings the waiting one forward (`IntakeFolderService.scan_now`). A run lists the
-folder's files (with its subfolders where it reads them; hidden and temporary files and the
-folder's own targets left out). A file seen the first time, or changed since, is noted
-(`FolderSighting`) and looked at again once `STABLE_AFTER` has passed: the next run comes then,
-not only after the interval. A file that stands still is taken, at most `MAX_PER_RUN` a run;
-with more, the next run comes at once.
+folder's files (with its subfolders where it reads them; hidden and temporary files and the folder's
+own targets left out). A file seen the first time, or changed since, is noted (`FolderSighting`) and
+looked at again once `STABLE_AFTER` has passed: the next run comes then, not only after the
+interval. A file that stands still is taken, at most `MAX_PER_RUN` a run; with more, the next run
+comes at once.
 
 What a file brings in, the first folder rule that matches decides, else the folder's fallback:
 nothing (the file stays and is asked again at every run), or everything for one person into their
 personal space. A file becomes a document through `PipelineService.receive` with the channel
-`folder`, its origin kept beside it; one Lekto has already counts as known. Then it is deleted
-or moved, as the folder says; a file Lekto cannot take (too large, of a type it does not read,
-not readable) is moved to the folder's `failed_to`. A file that could not be deleted or moved
-is tried again at the next run. A failure of the folder (missing, not readable) ends the run and
-shows at the folder; the admins hear of it once, of every file Lekto could not take, and of
-every file it could not delete or move the first time it failed (`after_failed_at`), not at
-each run that tries again.
-"""
+`folder`, its origin kept beside it; one Lekto has already counts as known. Then it is deleted or
+moved, as the folder says; a file Lekto cannot take (too large, of a type it does not read, not
+readable) is moved to the folder's `failed_to`. A file that could not be deleted or moved is tried
+again at the next run. A failure of the folder (missing, not readable) ends the run and shows at the
+folder; who holds `manage:intake` hears of it once, of every file Lekto could not take, and of every
+file it could not delete or move the first time it failed (`after_failed_at`), not at each run that
+tries again."""
 
 import asyncio
 import logging
@@ -63,7 +62,7 @@ from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor, readable_document
 from lekto.core.services._jobs import JobRunner, retrying
 from lekto.core.services._path_patterns import folder_facts
-from lekto.core.services._push_queue import active_admins, queue_push
+from lekto.core.services._push_queue import holders, queue_push
 from lekto.core.services.pipeline import IncomingFile, PipelineService
 
 log = logging.getLogger(__name__)
@@ -232,14 +231,14 @@ class FolderIntakeService:
                         )
                     )
                     await uow.intake_folders.update(folder)
-                    # Failing now, after it worked: the admins hear of it once, not at every run
-                    # that fails again. A file it could not take they hear of at each run, one it
-                    # could not delete or move only the first time (`_after`).
+                    # Failing now, after it worked: who holds `manage:intake` hears of it once, not
+                    # at every run that fails again. A file it could not take they hear of at each
+                    # run, one it could not delete or move only the first time (`_after`).
                     if (error is not None and status.error is None) or count.file_failed:
                         await queue_push(
                             uow,
                             now,
-                            await active_admins(uow),
+                            await holders(uow, PushKind.FOLDER_FAILED),
                             PushKind.FOLDER_FAILED,
                             {
                                 "folder_id": str(folder.id),

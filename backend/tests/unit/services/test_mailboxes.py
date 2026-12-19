@@ -58,7 +58,8 @@ async def test_only_admins_see_and_change_mailboxes(world: World) -> None:
     mailbox = await _create(world, admin)
     with pytest.raises(PermissionDeniedError) as caught:
         await world.mailboxes.list_mailboxes(Actor(user.id))
-    assert caught.value.reason.code is ReasonCode.ADMINS_ONLY
+    assert caught.value.reason.code is ReasonCode.RIGHT_MISSING
+    assert caught.value.reason.params == {"right": "manage:intake"}
     for attempt in (
         world.mailboxes.get(Actor(user.id), mailbox.id),
         world.mailboxes.change(Actor(user.id), mailbox.id, MailboxChanges(name="mine")),

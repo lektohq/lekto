@@ -1245,10 +1245,10 @@ class DocumentService:
             return readers
 
     async def who_may(self, candidates: Collection[Actor], right: TokenRight) -> set[Actor]:
-        """Those of `candidates` who may `right`, an admin right, with their rights: who hears of
-        every document event (SSE, `admin:documents_all`), also of a deletion, whose stored
-        readers name only those who had it within reach, and of a fetched mailbox
-        (`admin:mailboxes`)."""
+        """Those of `candidates` who may `right`, an admin right or one of a role, with their
+        rights: who hears of every document event (SSE, `admin:documents_all`), also of a
+        deletion, whose stored readers name only those who had it within reach, and of a fetched
+        mailbox or a scanned folder (`manage:intake`)."""
         if not candidates:
             return set()
         async with self._uow() as uow:

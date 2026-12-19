@@ -427,7 +427,7 @@ lenses:
     plan = await presets(world).preview(user, Source(yaml=text))
     found = {thing.name: thing for thing in plan.things}
     assert found["Invoice"].refused is not None
-    assert found["Invoice"].refused.code is ReasonCode.ADMINS_ONLY
+    assert found["Invoice"].refused.code is ReasonCode.RIGHT_MISSING
     assert found["To pay"].refused is not None
     assert found["To pay"].refused.code is ReasonCode.PRESET_UNASSIGNED
     assert found["Due ones"].refused is None

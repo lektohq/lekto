@@ -1,9 +1,9 @@
 """Setting up the mailboxes Lekto fetches from (`.knowledge/decisions/2026-11-04-mail.md`).
 
-Only admins see and change mailboxes (System, Intake channels, Mail). The
-password is encrypted at once, bound to the mailbox, and never shown again; a change without a
-password keeps the stored one. Testing a connection signs in with what the form holds (for a
-mailbox being changed, the stored password unless a new one is given) and lists the folders.
+Only who manages the intake (`manage:intake`) sees and changes mailboxes (System, Intake channels,
+Mail). The password is encrypted at once, bound to the mailbox, and never shown again; a change
+without a password keeps the stored one. Testing a connection signs in with what the form holds (for
+a mailbox being changed, the stored password unless a new one is given) and lists the folders.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
@@ -23,7 +23,7 @@ from lekto.core.domain.mail import (
 )
 from lekto.core.domain.mail_intake import MailOutcome, MailRecord
 from lekto.core.domain.mail_rules import MailRule, first_match, record_facts
-from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.sorting import sort_key
 from lekto.core.ports.clock import Clock
@@ -31,7 +31,7 @@ from lekto.core.ports.identity import DecryptionError, SecretCipher
 from lekto.core.ports.mail_server import MailServer, MailServerError
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import DocumentRef, ReadableDocuments, require_admin
+from lekto.core.services._access import DocumentRef, ReadableDocuments, require_right
 from lekto.core.services.mail_intake import schedule_fetch
 
 MAX_PASSWORD = 1000
@@ -93,13 +93,13 @@ class MailboxService:
         """By name, as every list sorts names (`sort_key`): `Ärzte` beside `Arzt`, in every
         database alike."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_MAILBOXES, TokenRight.ADMIN_MAILBOXES)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             mailboxes = await uow.mailboxes.list_all()
         return sorted(mailboxes, key=lambda mailbox: (sort_key(mailbox.name), str(mailbox.id)))
 
     async def get(self, actor: Actor, id: MailboxId) -> Mailbox:
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_MAILBOXES, TokenRight.ADMIN_MAILBOXES)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             return await uow.mailboxes.get(id)
 
     async def create(
@@ -119,7 +119,7 @@ class MailboxService:
         _check_password(password)
         now = self._clock.now()
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_MAILBOXES)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             mailbox = Mailbox.create(
                 name=name,
                 host=host,
@@ -152,7 +152,7 @@ class MailboxService:
             _check_password(password)
         now = self._clock.now()
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_MAILBOXES)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             mailbox = await uow.mailboxes.get(id)
             before = _target(mailbox.host, mailbox.port, mailbox.security, mailbox.username)
             mailbox.change(changes, now=now)
@@ -170,7 +170,7 @@ class MailboxService:
 
     async def delete(self, actor: Actor, id: MailboxId) -> None:
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_MAILBOXES)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             await uow.mailboxes.remove(id)
             await uow.commit()
 
@@ -188,7 +188,7 @@ class MailboxService:
         """Sign in and list the folders. Without `password`, the stored one of `mailbox_id`
         (ValidationError if neither is given)."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_MAILBOXES)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             stored = None if mailbox_id is None else await uow.mailboxes.get(mailbox_id)
         if password is None:
             if stored is None:
@@ -229,10 +229,10 @@ class MailboxService:
         limit: int = PAGE_SIZE,
     ) -> MailsPage:
         """The mails the mailbox fetched, the latest first, `offset` in; only `outcomes` and
-        those `rule` took where given (admins). NotFoundError for no such mailbox."""
+        those `rule` took where given (`manage:intake`). NotFoundError for no such mailbox."""
         limit = max(1, min(limit, PAGE_LIMIT))
         async with self._uow() as uow:
-            user = await require_admin(uow, actor, Action.MANAGE_MAILBOXES)
+            user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             mailbox = await uow.mailboxes.get(id)
             records = await uow.mail_records.page(
                 mailbox.id, outcomes=outcomes, rule=rule, offset=max(0, offset), limit=limit
@@ -262,9 +262,10 @@ class MailboxService:
         self, actor: Actor, id: MailboxId, *, rule: MailRuleId | None = None
     ) -> MailSummary:
         """How many of the mailbox's mails by outcome (of those `rule` took, if given), its
-        rules, and how many waiting mails each active rule takes at the next fetch (admins)."""
+        rules, and how many waiting mails each active rule takes at the next fetch
+        (`manage:intake`)."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_MAILBOXES)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             mailbox = await uow.mailboxes.get(id)
             counts = await uow.mail_records.counts(mailbox.id, rule=rule)
             rules = await uow.mail_rules.of_mailbox(mailbox.id)

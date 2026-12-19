@@ -13,6 +13,13 @@ The flow (Authorization Code with PKCE):
 
 Signing in through the provider asks for no local TOTP code.
 
+With `ProviderGroups` (`LEKTO_OIDC_GROUPS_CLAIM`) the provider's groups give a linked user their
+roles, at every sign-in, at linking and when the account is created: exactly the roles whose
+names are among the groups (regardless of case), and with an admin group the role admin while
+it is among them. A token without the claim changes nothing (a warning in the log); the last
+active admin stays an admin (a warning too). Taking a group away takes effect at the next
+sign-in through the provider.
+
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
@@ -25,20 +32,28 @@ from uuid import UUID
 
 from lekto.core.domain.encoding import base64url, from_base64url
 from lekto.core.domain.errors import AuthenticationError, ConflictError
-from lekto.core.domain.identity import ExternalIdentity, LoginMethod, safe_redirect, same_secret
+from lekto.core.domain.identity import (
+    ExternalIdentity,
+    LoginMethod,
+    OidcIdentity,
+    ProviderGroups,
+    safe_redirect,
+    same_secret,
+)
 from lekto.core.domain.ids import SessionId, UserId
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role
+from lekto.core.domain.validation import name_key
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import DecryptionError, OidcProvider, SecretCipher
-from lekto.core.ports.unit_of_work import UnitOfWorkFactory
+from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor
 
 # Signing in through a provider composes the sign-in and the account use cases.
 from lekto.core.services.auth import AuthService, SignedIn
 from lekto.core.services.profiles import new_profile_hints
-from lekto.core.services.users import add_user
+from lekto.core.services.users import add_user, keep_an_admin
 
 log = logging.getLogger(__name__)
 
@@ -84,6 +99,7 @@ class OidcService:
         *,
         display_name: str,
         auto_create: bool = False,
+        groups: ProviderGroups | None = None,
     ) -> None:
         self._uow = uow
         self._clock = clock
@@ -92,6 +108,7 @@ class OidcService:
         self._cipher = cipher
         self.display_name = display_name
         self.auto_create = auto_create
+        self._groups = groups
 
     async def begin(self, redirect_to: str | None = None) -> OidcStart:
         """Start signing in; afterwards the browser goes to `redirect_to` (a path here)."""
@@ -149,7 +166,8 @@ class OidcService:
                             now=now,
                         )
                     )
-                    await uow.commit()
+                await self._take_groups(uow, caller, identity)
+                await uow.commit()
             log.info("identity provider linked", extra={"user_id": str(caller)})
             return OidcOutcome(signed_in=None, redirect_to=flow.redirect_to)
 
@@ -157,6 +175,8 @@ class OidcService:
             link = await uow.external_identities.find(identity.issuer, identity.subject)
             if link is not None:
                 user_id = link.user_id
+                await self._take_groups(uow, user_id, identity)
+                await uow.commit()
             elif self.auto_create and identity.username:
                 user = await add_user(uow, identity.username, Role.USER, now)
                 await new_profile_hints(uow, user, identity.name, identity.email)
@@ -165,6 +185,7 @@ class OidcService:
                         issuer=identity.issuer, subject=identity.subject, user_id=user.id, now=now
                     )
                 )
+                await self._take_groups(uow, user.id, identity)
                 await uow.commit()
                 user_id = user.id
                 log.info("user created at first sign-in", extra={"user_id": str(user.id)})
@@ -191,6 +212,49 @@ class OidcService:
         async with self._uow() as uow:
             await load_actor(uow, actor)
             return await uow.external_identities.list_for(actor.id)
+
+    async def _take_groups(self, uow: UnitOfWork, id: UserId, identity: OidcIdentity) -> None:
+        """The roles of the user `id` as the provider's groups give them (`ProviderGroups`)."""
+        groups = self._groups
+        if groups is None:
+            return
+        if identity.groups is None:
+            log.warning(
+                "identity provider named no groups; roles unchanged",
+                extra={"user_id": str(id), "claim": groups.claim},
+            )
+            return
+        user = await uow.users.get(id)
+        if user.deleted:
+            return
+        named = {name_key(group) for group in identity.groups}
+        roles = frozenset(
+            role.id for role in await uow.roles.list_all() if name_key(role.name) in named
+        )
+        role = user.role
+        if groups.admin_group is not None:
+            role = Role.ADMIN if name_key(groups.admin_group) in named else Role.USER
+        if user.is_active_admin and role is not Role.ADMIN:
+            try:
+                await keep_an_admin(uow, user)
+            except ConflictError:
+                log.warning(
+                    "the last active admin stays an admin despite their groups",
+                    extra={"user_id": str(id)},
+                )
+                role = Role.ADMIN
+        if (role, roles) == (user.role, user.roles):
+            return
+        user.role, user.roles = role, roles
+        await uow.users.update(user)
+        log.info(
+            "roles from the identity provider",
+            extra={
+                "user_id": str(id),
+                "role": role.value,
+                "roles": sorted(str(item) for item in roles),
+            },
+        )
 
     async def _begin(self, flow: _Flow) -> OidcStart:
         url = await self._provider.authorization_url(

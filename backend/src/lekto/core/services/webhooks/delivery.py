@@ -76,7 +76,7 @@ from lekto.core.domain.links import Links
 from lekto.core.domain.permissions import edits_in_reach, in_reach
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.tasks import Task, TaskKind, TaskStatus
 from lekto.core.domain.templates import RULE
 from lekto.core.domain.webhooks import (
@@ -274,7 +274,9 @@ class WebhookDeliveryService:
         """Whether the webhook may reach an address that is not public: by its owner, as
         `LEKTO_WEBHOOK_PRIVATE_TARGETS` says, at the time of sending."""
         owner = await uow.users.find(webhook.owner_id)
-        return self._policy.private_targets.allow(owner is not None and owner.is_active_admin)
+        return self._policy.private_targets.allow(
+            owner is not None and owner.may(TokenRight.MANAGE_PRIVATE_WEBHOOKS)
+        )
 
     async def send_test(self, actor: Actor, id: WebhookId) -> WebhookDelivery:
         """Owner or admin: send a `webhook.test` request now, once, and return the log row. Works

@@ -1,4 +1,5 @@
-"""Contacts, document types, tags and field definitions: changing them (admins) and reading them.
+"""Contacts, document types, tags and field definitions: changing them (with a right of a role,
+`master_data_right`) and reading them.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-master-data.md`.
 """
@@ -47,9 +48,9 @@ from lekto.core.domain.master_data import (
     TagScope,
 )
 from lekto.core.domain.names import match_key, related
-from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.retention_periods import RetentionPeriod, held_by
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import References, Rule, RuleScope, SetField, title_rule
 from lekto.core.domain.rules_json import definition_to_json
 from lekto.core.domain.sorting import sort_key
@@ -64,10 +65,12 @@ from lekto.core.ports.repository import DocumentFilter, DocumentPosition, NamedR
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
+    check_right,
     contact_topics_lock,
     field_definitions,
     load_actor,
-    require_admin,
+    master_data_right,
+    require_right,
 )
 from lekto.core.services._identifiers import as_seen, claim_identifiers, member_spaces
 from lekto.core.services._jobs import LEASE, JobRunner
@@ -140,7 +143,8 @@ def _fields(uow: UnitOfWork) -> NamedRepository[FieldId, FieldDefinition]:
 
 
 class MasterDataService:
-    """Contacts, document types, tags and field definitions. Changes are admin-only."""
+    """Contacts, document types, tags and field definitions. Changes need a right of a role:
+    creating a kind, or maintaining it (`master_data_right`)."""
 
     job_kinds = (NORMALISE_JOB,)
     """The kinds of jobs `run_next_job` runs."""
@@ -319,13 +323,13 @@ class MasterDataService:
         *,
         spared: DocumentId | None = None,
     ) -> Contact:
-        """Enter one identifier by hand for the contact (admins), from a document that shows
-        it, with its topic (one the contact enables, ValidationError otherwise) or none; the
-        others stay as they are. One the contact learned or rejected is then entered; one
-        another contact learned or rejected moves here; one another contact has entered is a
-        conflict. If it did not count for the contact before, the documents waiting for a
-        person whose contact is open and that show it are judged again (`_rejudge`), except
-        `spared`: the document it was given from, which the person reviewing it decides."""
+        """Enter one identifier by hand for the contact (`manage:contacts`), from a document that
+        shows it, with its topic (one the contact enables, ValidationError otherwise) or none; the
+        others stay as they are. One the contact learned or rejected is then entered; one another
+        contact learned or rejected moves here; one another contact has entered is a conflict. If it
+        did not count for the contact before, the documents waiting for a person whose contact is
+        open and that show it are judged again (`_rejudge`), except `spared`: the document it was
+        given from, which the person reviewing it decides."""
         entered = Identifier(
             identifier.kind, identifier.value, MANUAL, identifier.topic_id, identifier.user_id
         )
@@ -365,9 +369,9 @@ class MasterDataService:
         )
 
     async def reject_identifier(self, actor: Actor, id: ContactId, key: Key) -> Contact:
-        """Reject one identifier at the contact (admins): one it learned no longer counts, one
-        no contact has is noted there; training learns neither again. The others stay as they
-        are. One the contact entered by hand is a conflict (change the contact instead); one
+        """Reject one identifier at the contact (`manage:contacts`): one it learned no longer
+        counts, one no contact has is noted there; training learns neither again. The others stay as
+        they are. One the contact entered by hand is a conflict (change the contact instead); one
         another contact learned or rejected moves here, one it entered is a conflict."""
         kind, value = key
         dropped = Identifier(kind, value, IdentifierSource.REJECTED)
@@ -575,16 +579,15 @@ class MasterDataService:
         closed: bool | None = None,
         retention: RetentionPeriod | Unset | None = UNSET,
     ) -> Tag:
-        """Admins only. `None` (name, assignment, shown, closed) or UNSET (parent, icon, colour)
-        leaves it as it is; a `parent_id` of None makes it a top-level tag, an `icon` or
-        `color` of None removes it. `closed` closes a document tag (now; one closed already
-        keeps when) or opens it again (`Tag.closed_at`). The scope never changes. A new name
-        or parent queues the refresh of the search index of the documents concerned. A new
-        parent of a document tag or a group queues
-        normalising what carries the tag and one now above it (`NORMALISE_JOB`,
-        `normalise_tagged`). `retention` (UNSET: as it is) sets or removes the period of a
-        document tag or a type group; another period or parent computes the retention dates
-        of its documents anew (`retention.queue_source`)."""
+        """Who maintains tags of its scope (`master_data_right`). `None` (name, assignment, shown,
+        closed) or UNSET (parent, icon, colour) leaves it as it is; a `parent_id` of None makes it a
+        top-level tag, an `icon` or `color` of None removes it. `closed` closes a document tag (now;
+        one closed already keeps when) or opens it again (`Tag.closed_at`). The scope never changes.
+        A new name or parent queues the refresh of the search index of the documents concerned. A
+        new parent of a document tag or a group queues normalising what carries the tag and one now
+        above it (`NORMALISE_JOB`, `normalise_tagged`). `retention` (UNSET: as it is) sets or
+        removes the period of a document tag or a type group; another period or parent computes the
+        retention dates of its documents anew (`retention.queue_source`)."""
         parents: list[TagId | None] = []
         held: list[RetentionPeriod | None] = []
 
@@ -736,17 +739,16 @@ class MasterDataService:
         template: str | Unset | None = UNSET,
         position: int | None = None,
     ) -> FieldDefinition:
-        """Admins only. Description (None or empty removes it; UNSET leaves it); whether the
-        model reads it, a person or a rule sets it or Lekto computes it (`assignment`; None
-        leaves it) and from what (`template`; UNSET leaves it): switched to a template, or
-        with a new template or scope, a job computes it anew on every document it applies to,
-        empty ones too (not while a rule sets it: ConflictError); switched back, its values
-        stay as they are; where it stands (`position`; None leaves it); name (title patterns
-        and templates that use it follow); choices (adding is free, removing only what no
-        document uses); scope (`None`: global; widening is free,
-        narrowing only while no document outside the new scope has a value; the types it is
-        required for narrow with it); required (global) or the types it is required for. The
-        data type never changes. ConflictError if values are in use."""
+        """With `manage:fields`. Description (None or empty removes it; UNSET leaves it); whether
+        the model reads it, a person or a rule sets it or Lekto computes it (`assignment`; None
+        leaves it) and from what (`template`; UNSET leaves it): switched to a template, or with a
+        new template or scope, a job computes it anew on every document it applies to, empty ones
+        too (not while a rule sets it: ConflictError); switched back, its values stay as they are;
+        where it stands (`position`; None leaves it); name (title patterns and templates that use it
+        follow); choices (adding is free, removing only what no document uses); scope (`None`:
+        global; widening is free, narrowing only while no document outside the new scope has a
+        value; the types it is required for narrow with it); required (global) or the types it is
+        required for. The data type never changes. ConflictError if values are in use."""
         old_keys: list[str] = []
         old_scopes: list[frozenset[DocumentTypeId] | None] = []
 
@@ -834,13 +836,13 @@ class MasterDataService:
     async def assign_fields(
         self, actor: Actor, id: DocumentTypeId, fields: Mapping[FieldId, bool]
     ) -> list[FieldDefinition]:
-        """Admins only. The fields of a document type, from the type: exactly `fields` belong
-        to it besides the global ones, each required (True) or optional. A field taken off
-        narrows its scope as `change_field` does: ConflictError while documents of the type
-        have a value for it or the type's title pattern uses it; ValidationError for a field
-        of no other type or a global one. One transaction; returns the fields that changed."""
+        """With `manage:fields`. The fields of a document type, from the type: exactly `fields`
+        belong to it besides the global ones, each required (True) or optional. A field taken off
+        narrows its scope as `change_field` does: ConflictError while documents of the type have a
+        value for it or the type's title pattern uses it; ValidationError for a field of no other
+        type or a global one. One transaction; returns the fields that changed."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
             document_type = await uow.document_types.get(id)
             changed = await self._fit_fields(uow, document_type, fields)
             await uow.commit()
@@ -971,7 +973,7 @@ class MasterDataService:
     async def get_field(self, actor: Actor, id: FieldId) -> FieldDefinition:
         return await self._get(actor, _fields, id)
 
-    # --- deleting (admins; only what no document uses) -------------------------------------------
+    # --- deleting (who maintains the kind; only what no document uses) ---------------------------
 
     async def delete_contact(self, actor: Actor, id: ContactId) -> None:
         """Not while a document has it; its logo goes with it."""
@@ -1280,11 +1282,12 @@ class MasterDataService:
         before: Callable[[UnitOfWork], Awaitable[None]] | None = None,
     ) -> None:
         """Only what no document uses; rules that refer to it are disabled. `before`: what
-        goes with it, before it goes."""
+        goes with it, before it goes. Who maintains its kind (`master_data_right`)."""
         kind, select = referenced
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            user = await load_actor(uow, actor)
             item = await repository(uow).get(id)
+            check_right(user, master_data_right(item))
             if await used(uow):
                 raise ConflictError(because(ReasonCode.IN_USE, name=item.name))
             if before is not None:
@@ -1314,11 +1317,12 @@ class MasterDataService:
     ) -> E:
         """`after`: what follows from the new item, in the same unit of work. `lock`: a name
         the unit locks before it reads. `name_free`: the check that no other item has the name
-        (None: `_check_name_free`, unique per kind)."""
+        (None: `_check_name_free`, unique per kind). Who may create its kind
+        (`master_data_right`)."""
         async with self._uow() as uow:
             if lock is not None:
                 await uow.lock(lock)
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            check_right(await load_actor(uow, actor), master_data_right(item, create=True))
             if check is not None:
                 await check(uow)
             if name_free is None:
@@ -1349,12 +1353,13 @@ class MasterDataService:
         part of the change that reads the unit of work. `after`: what follows from the change,
         in the same unit of work. `index_as`: the kind whose documents' search index is brought
         up to date when what the index holds of it (`indexed`: the name) changed. `lock`: a
-        name the unit locks before it reads."""
+        name the unit locks before it reads. Who maintains its kind (`master_data_right`)."""
         async with self._uow() as uow:
             if lock is not None:
                 await uow.lock(lock)
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            user = await load_actor(uow, actor)
             item = await repository(uow).get(id)
+            check_right(user, master_data_right(item))
             before = indexed(item)
             change(item)
             if name_free is None:

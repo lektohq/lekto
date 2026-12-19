@@ -40,14 +40,14 @@ from lekto.core.domain.ids import ContactId
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import Contact
-from lekto.core.domain.reasons import Action, ReasonCode, because
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.images import ImageNormaliser
 from lekto.core.ports.logos import LogoFetcher
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import load_actor, require_admin
+from lekto.core.services._access import load_actor, require_right
 from lekto.core.services._jobs import LEASE, JobRunner, retrying
 from lekto.core.services.objects import logo_key
 
@@ -105,12 +105,12 @@ class LogoService:
         return self._fetcher is not None
 
     async def upload(self, actor: Actor, id: ContactId, data: bytes) -> Contact:
-        """Admins only. `data`, a PNG, JPEG or WebP image of at most `LOGO_MAX_SIZE` bytes,
+        """`manage:contacts`. `data`, a PNG, JPEG or WebP image of at most `LOGO_MAX_SIZE` bytes,
         becomes the contact's logo, in place of any other; a fetched one never replaces it.
         UnsupportedMediaTypeError for another kind (SVG too), ValidationError if it is too
         large, ImageError if it cannot be read."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            await require_right(uow, actor, TokenRight.MANAGE_CONTACTS)
             await uow.contacts.get(id)
         if len(data) > LOGO_MAX_SIZE:
             raise ValidationError(f"a logo is at most {LOGO_MAX_SIZE} bytes")
@@ -121,7 +121,7 @@ class LogoService:
         async def store() -> Contact:
             async with self._uow() as uow:
                 await uow.lock(logo_lock(id))
-                await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+                await require_right(uow, actor, TokenRight.MANAGE_CONTACTS)
                 contact = await uow.contacts.get(id)
                 logo = ContactLogo(source=LogoSource.UPLOADED, stored_at=self._clock.now())
                 contact.set_logo(logo)
@@ -133,13 +133,13 @@ class LogoService:
         return await retrying(store, attempts=_COMMIT_ATTEMPTS)
 
     async def remove(self, actor: Actor, id: ContactId) -> Contact:
-        """Admins only: the contact shows its initials again; a failed fetch noted is
+        """`manage:contacts`: the contact shows its initials again; a failed fetch noted is
         forgotten."""
 
         async def drop() -> Contact:
             async with self._uow() as uow:
                 await uow.lock(logo_lock(id))
-                await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+                await require_right(uow, actor, TokenRight.MANAGE_CONTACTS)
                 contact = await uow.contacts.get(id)
                 if contact.logo is None and contact.logo_failure is None:
                     return contact
@@ -163,12 +163,12 @@ class LogoService:
     # --- fetching ---------------------------------------------------------------------------
 
     async def request_fetch(self, actor: Actor, id: ContactId) -> None:
-        """Admins only: fetch the contact's logo from its website now, trying its domains in
+        """`manage:contacts`: fetch the contact's logo from its website now, trying its domains in
         turn, also one whose fetch failed before; a logo found replaces a fetched one.
         LogoFetchDisabledError without fetching; ConflictError while it has an uploaded logo;
         ValidationError without a domain entered among its identifiers."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            await require_right(uow, actor, TokenRight.MANAGE_CONTACTS)
             if self._fetcher is None:
                 raise LogoFetchDisabledError("Lekto does not fetch logos")
             contact = await uow.contacts.get(id)
@@ -182,9 +182,9 @@ class LogoService:
             await uow.commit()
 
     async def request_fetch_all(self, actor: Actor) -> int:
-        """Admins only: `request_all`."""
+        """`manage:system`: `request_all`."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.FETCH_LOGOS_ALL)
+            await require_right(uow, actor, TokenRight.MANAGE_SYSTEM)
         return await self.request_all()
 
     async def request_all(self) -> int:

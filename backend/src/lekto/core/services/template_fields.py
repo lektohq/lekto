@@ -33,14 +33,14 @@ from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import TEMPLATE_FIELDS, NodeRun
-from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.reasons import Reason, ReasonCode, because
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.template_fields import CAUSE, CHANGED, EMPTY, SOURCE, VALUES, Cause
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import field_definitions, load_actor, require_admin
+from lekto.core.services._access import field_definitions, load_actor, require_right
 from lekto.core.services._jobs import LEASE, JobRunner, payload_document
 from lekto.core.services._pages import document_pages
 from lekto.core.services._template_fields import (
@@ -134,11 +134,11 @@ class TemplateFieldsService:
     # --- the admins' actions -------------------------------------------------------------------
 
     async def recompute(self, actor: Actor, id: FieldId) -> int:
-        """Admins only: compute the template field anew on every document it applies to, by
+        """`manage:fields`: compute the template field anew on every document it applies to, by
         job (`RECOMPUTE_JOB`); how many documents that are. ValidationError for a field that is
         not computed."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
             definition = await uow.fields.get(id)
             if not definition.is_computed:
                 raise ValidationError(
@@ -150,11 +150,11 @@ class TemplateFieldsService:
         return count
 
     async def preview_switch(self, actor: Actor, id: FieldId, template: str) -> SwitchPreview:
-        """Admins only: what switching the field to `template` would change in the values it
+        """`manage:fields`: what switching the field to `template` would change in the values it
         has (`SwitchPreview`), nothing stored. ValidationError for a template the field cannot
         have (as `MasterDataService.change_field` checks it)."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
+            await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
             definitions = dict(await field_definitions(uow))
             current = definitions.get(id)
             if current is None:

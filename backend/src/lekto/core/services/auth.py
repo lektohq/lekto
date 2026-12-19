@@ -142,9 +142,9 @@ class Principal:
         return Actor(self.user.id, self.rights)
 
     def may(self, right: TokenRight) -> bool:
-        """Whether the caller's rights include `right` (an admin right also needs an active
-        admin, `User.may`)."""
-        return holds(self.rights, right) and (not right.for_admins or self.user.is_active_admin)
+        """Whether the caller's rights include `right` (a right of a role or an admin right
+        also needs the user to hold it now, `User.may`)."""
+        return holds(self.rights, right) and self.user.may(right)
 
     @property
     def only_uploads(self) -> bool:
@@ -527,18 +527,19 @@ class AuthService:
         *,
         expires_at: datetime | None = None,
     ) -> tuple[ApiToken, str]:
-        """A new token with `rights`, or the rights of a preset for the caller (an admin's with
-        the admin rights); the second value is the token itself, shown only now. ValidationError
-        for no rights, and for admin rights of a user who is no admin."""
+        """A new token with `rights`, or the rights of a preset for the caller (with the rights
+        they hold beyond the areas, `User.held`); the second value is the token itself, shown
+        only now. ValidationError for no rights, and for an admin right or a right of a role the
+        caller does not hold (`check_token_rights`)."""
         now = self._clock.now()
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            admin = user.is_active_admin
-            chosen = rights.rights(admin=admin) if isinstance(rights, TokenScope) else rights
+            held = user.held if user.active else frozenset()
+            chosen = rights.rights(held=held) if isinstance(rights, TokenScope) else rights
             api_token, token = ApiToken.issue(
                 user_id=actor.id,
                 name=name,
-                rights=check_token_rights(chosen, admin=admin),
+                rights=check_token_rights(chosen, held=held),
                 now=now,
                 expires_at=expires_at,
             )

@@ -57,7 +57,7 @@ from lekto.core.domain.tag_tree import TagTree
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import DocumentFilter, DocumentPosition
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import admin_only, require_admin
+from lekto.core.services._access import require_admin
 from lekto.core.services._jobs import LEASE, JobRunner, document_payload, payload_document
 
 log = logging.getLogger(__name__)
@@ -303,12 +303,11 @@ class RetentionService:
         tag: TagId | None = None,
     ) -> Outlook:
         """What `period` at the type or the tag would mean for its documents today (`Outlook`).
-        Admins only; it counts every user's documents, so a token needs `admin:count_all`
-        besides `admin:manage`. NotFoundError for a type or tag that does not exist,
-        ValidationError for a tag that takes no period or a base field that holds no date."""
+        Admins only: it counts every user's documents (`admin:count_all`). NotFoundError for a
+        type or tag that does not exist, ValidationError for a tag that takes no period or a
+        base field that holds no date."""
         async with self._uow() as uow:
-            user = await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
-            admin_only(user, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL)
+            await require_admin(uow, actor, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL)
             await check_period_field(uow, period)
             retainer = (await Retainer.load(uow, self._zone)).with_period(
                 period, document_type=document_type, tag=tag

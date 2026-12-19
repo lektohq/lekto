@@ -1,4 +1,4 @@
-"""The configuration of the API and the worker, for admins
+"""The configuration of the API and the worker, for who manages the system (`manage:system`)
 (`.knowledge/decisions/2026-12-07-settings-page.md`).
 
 The composition hands in the service's own view of its settings. The worker keeps it in the
@@ -10,11 +10,10 @@ configuration file only.
 from dataclasses import replace
 
 from lekto.core.domain.configuration import ConfigurationOverview, ConfigurationView, side_by_side
-from lekto.core.domain.reasons import Action
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
-from lekto.core.services._access import require_admin
+from lekto.core.services._access import require_right
 from lekto.core.services.rules.dates import DATES_JOB
 
 
@@ -33,9 +32,9 @@ class ConfigurationService:
 
     async def overview(self, actor: Actor) -> ConfigurationOverview:
         """This service's settings (the API's) beside the worker's, with the last and the next
-        run of the rules by date. Only admins."""
+        run of the rules by date. `manage:system`."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.READ_CONFIGURATION)
+            await require_right(uow, actor, TokenRight.MANAGE_SYSTEM)
             worker = await uow.instance.worker_configuration()
             last = await uow.instance.date_run()
             next_run = await uow.jobs.next_due(kinds=[DATES_JOB])

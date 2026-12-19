@@ -659,7 +659,7 @@ async def test_a_webhook_created_through_a_token_goes_with_the_token(world: Worl
     """Revoking the token deletes the webhooks created through it, the others stay
     (`.knowledge/plans/token-rights.md`)."""
     admin = await world.user(role=Role.ADMIN)
-    rights = frozenset({TokenRight.WEBHOOKS_WRITE, TokenRight.ADMIN_PRIVATE_WEBHOOKS})
+    rights = frozenset({TokenRight.WEBHOOKS_WRITE, TokenRight.MANAGE_PRIVATE_WEBHOOKS})
     token, _ = await world.auth.create_api_token(Actor(admin.id), "Home Assistant", rights)
     created = await world.webhooks.create(
         Actor(admin.id, rights),
@@ -680,7 +680,7 @@ async def test_a_webhook_created_through_a_token_goes_with_the_token(world: Worl
 
 async def test_a_token_needs_its_right_for_an_address_in_the_own_network(world: World) -> None:
     """An admin's token reaches an address that is not public only with
-    `admin:private_webhooks`, on creating and on changing the address."""
+    `manage:private_webhooks`, on creating and on changing the address."""
     admin = await world.user(role=Role.ADMIN)
     url = "http://127.0.0.1:8123/api/webhook/lekto"
     writes = frozenset({TokenRight.WEBHOOKS_WRITE})
@@ -690,5 +690,5 @@ async def test_a_token_needs_its_right_for_an_address_in_the_own_network(world: 
     public = await world.webhooks.create(without, name="x", url=URL, event_types=["*"])
     with pytest.raises(ValidationError):
         await world.webhooks.update(without, public.webhook.id, url=url)
-    allowed = Actor(admin.id, writes | {TokenRight.ADMIN_PRIVATE_WEBHOOKS})
+    allowed = Actor(admin.id, writes | {TokenRight.MANAGE_PRIVATE_WEBHOOKS})
     await world.webhooks.update(allowed, public.webhook.id, url=url)

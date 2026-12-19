@@ -39,7 +39,7 @@ from lekto.core.domain.identifiers import IdentifierKind, matches
 from lekto.core.domain.identifiers.visibility import seen_by
 from lekto.core.domain.ids import ContactId, DocumentId, FieldId, SpaceId, UserId
 from lekto.core.domain.json_value import JsonValue
-from lekto.core.domain.master_data import Contact, TagScope
+from lekto.core.domain.master_data import Contact, DocumentType, MasterData, Tag, TagScope
 from lekto.core.domain.permissions import (
     can_edit_document,
     can_read_document,
@@ -50,7 +50,7 @@ from lekto.core.domain.permissions import (
 )
 from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
-from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rights import Actor, TokenRight, holds
 from lekto.core.domain.rules import Condition, ConditionField, RuleDefinition
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
@@ -123,6 +123,41 @@ async def require_admin(
     """The caller, if they may `right` (`admin_only`)."""
     user = await load_actor(uow, actor)
     admin_only(user, action, right)
+    return user
+
+
+def master_data_right(item: MasterData, *, create: bool = False) -> TokenRight:
+    """The right of a role to maintain the kind of master data `item` is of, with `create` to
+    create it: a contact group goes with the contacts, a type group with the document types, a
+    topic with the tags."""
+    match item:
+        case Contact() | Tag(scope=TagScope.CONTACT):
+            pair = (TokenRight.MANAGE_CONTACTS_CREATE, TokenRight.MANAGE_CONTACTS)
+        case DocumentType() | Tag(scope=TagScope.DOCUMENT_TYPE):
+            pair = (TokenRight.MANAGE_DOCUMENT_TYPES_CREATE, TokenRight.MANAGE_DOCUMENT_TYPES)
+        case Tag():
+            pair = (TokenRight.MANAGE_TAGS_CREATE, TokenRight.MANAGE_TAGS)
+        case FieldDefinition():
+            pair = (TokenRight.MANAGE_FIELDS_CREATE, TokenRight.MANAGE_FIELDS)
+        case _:
+            raise TypeError(f"no master data: {item!r}")
+    return pair[0] if create else pair[1]
+
+
+def check_right(user: User, right: TokenRight) -> None:
+    """PermissionDeniedError unless `user` may `right`, a right of a role: "this needs the
+    right" for one who does not hold it (no role gives it, and no admin), "this API token lacks
+    the right" for one acting through a token without it."""
+    if not user.active or not holds(user.held, right):
+        raise PermissionDeniedError(because(ReasonCode.RIGHT_MISSING, right=right.value))
+    if not user.may(right):
+        raise PermissionDeniedError(because(ReasonCode.TOKEN_LACKS_RIGHT, right=right.value))
+
+
+async def require_right(uow: UnitOfWork, actor: Actor, right: TokenRight) -> User:
+    """The caller, if they may `right`, a right of a role (`check_right`)."""
+    user = await load_actor(uow, actor)
+    check_right(user, right)
     return user
 
 

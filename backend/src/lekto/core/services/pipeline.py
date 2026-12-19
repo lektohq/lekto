@@ -95,7 +95,7 @@ from lekto.core.services._access import (
     field_definitions,
     first_version,
     load_actor,
-    require_admin,
+    require_right,
     trash_twin,
     visible_space,
 )
@@ -962,27 +962,27 @@ class PipelineService:
         return await self._queue_each(CATCH_UP_JOB, catch_up)
 
     async def request_reparse(self, actor: Actor) -> int:
-        """Admins only: `reparse`."""
+        """`manage:system`: `reparse`."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.REPARSE_ALL)
+            await require_right(uow, actor, TokenRight.MANAGE_SYSTEM)
         return await self.reparse()
 
     async def request_render_pages(self, actor: Actor) -> int:
-        """Admins only: `catch_up(Node.PAGES)` (the command `render-pages`)."""
+        """`manage:system`: `catch_up(Node.PAGES)` (the command `render-pages`)."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.RENDER_PAGES_ALL)
+            await require_right(uow, actor, TokenRight.MANAGE_SYSTEM)
         return await self.catch_up(Node.PAGES)
 
     async def request_read_facts(self, actor: Actor) -> int:
-        """Admins only: `request_facts` (the command `read-facts`)."""
+        """`manage:system`: `request_facts` (the command `read-facts`)."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.READ_FACTS_ALL)
+            await require_right(uow, actor, TokenRight.MANAGE_SYSTEM)
         return await self.request_facts()
 
     async def request_relate(self, actor: Actor) -> int:
-        """Admins only: `request_relations` (the command `relate`)."""
+        """`manage:system`: `request_relations` (the command `relate`)."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.RELATE_ALL)
+            await require_right(uow, actor, TokenRight.MANAGE_SYSTEM)
         return await self.request_relations()
 
     async def reparse(self) -> int:
