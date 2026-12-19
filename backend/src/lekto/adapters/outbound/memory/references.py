@@ -40,6 +40,7 @@ from lekto.adapters.outbound.memory.database import (
     MAIL_RULES,
     MAILBOXES,
     PROFILES,
+    PROPOSALS,
     PUSH_DEVICES,
     PUSH_PREFERENCES,
     ROLES,
@@ -135,6 +136,12 @@ REFERENCES: tuple[Reference, ...] = (
     Reference(MAIL_ORIGINS, DOCUMENTS, _one(lambda origin: origin.document_id), _CASCADE),
     Reference(FOLDER_ORIGINS, DOCUMENTS, _one(lambda origin: origin.document_id), _CASCADE),
     Reference(DATE_EVENT_MARKS, DOCUMENTS, _one(lambda row: row.mark.document_id), _CASCADE),
+    # A document deleted for good goes from its proposals (`MemoryDocumentRepository.remove`).
+    Reference(
+        PROPOSALS, DOCUMENTS, lambda row: (item.document_id for item in row.documents), _SET_NULL
+    ),
+    Reference(PROPOSALS, USERS, lambda row: (item.user_id for item in row.documents)),
+    Reference(PROPOSALS, USERS, _one(lambda row: row.decided_by)),
     # The rules', mailboxes', intake folders' and webhooks'.
     Reference(RULES, SPACES, _one(lambda rule: rule.space_id), _CASCADE),
     Reference(RULE_VERSIONS, RULES, _one(lambda row: row.item.rule_id), _CASCADE),

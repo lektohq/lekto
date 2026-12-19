@@ -16,6 +16,7 @@ from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import RuleId, new_id
 from lekto.core.domain.jobs import Job, JobStatus
 from lekto.core.domain.pipeline import Node
+from lekto.core.domain.proposals import ProposalKind
 from lekto.core.domain.push import PushDevice, PushKind, PushMessage
 from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor, TokenRight
@@ -269,6 +270,45 @@ async def test_a_notice_names_what_it_is_about(world: World) -> None:
         {"mailbox_id": "m-1", "name": "Rechnungen"},
         "/ui/system/mailboxes/m-1",
     )
+
+
+async def test_a_proposal_is_told_to_who_may_still_create_its_kind(world: World) -> None:
+    """Each proposal its own notification, with the page of the proposals; who lost the right
+    to create the kind meanwhile is not told."""
+    sender = FakePushSender()
+    service = push(world, sender)
+    admin, clerk, kim = await world.user(role=Role.ADMIN), await world.user(), await world.user()
+    role = await world.roles.create(
+        Actor(admin.id), "Types", [TokenRight.MANAGE_DOCUMENT_TYPES_CREATE], [clerk.id]
+    )
+    for user in (admin, clerk):
+        await with_device(world, service, user)
+    space = await world.personal_space(kim)
+    document = builders.run_pipeline(builders.document(kim, space))
+    async with world.uow() as uow:
+        await uow.documents.add(document)
+        await uow.commit()
+    other = builders.run_pipeline(builders.document(kim, space))
+    async with world.uow() as uow:
+        await uow.documents.add(other)
+        await uow.commit()
+    ticket = ProposalKind.DOCUMENT_TYPE, "Ticket"
+    await world.proposals.propose(Actor(kim.id), document.id, *ticket)
+    await world.proposals.propose(Actor(kim.id), other.id, *ticket)
+    fare = await world.proposals.propose(Actor(kim.id), document.id, ProposalKind.TAG, "Fare")
+    gone = await world.proposals.propose(Actor(kim.id), document.id, ProposalKind.TAG, "Gone")
+    await world.proposals.reject(Actor(admin.id), gone.proposal.id, "")
+    await world.roles.change(Actor(admin.id), role.role.id, members=[])
+    messages = await told(world, service, sender)
+    # Counted when it is sent; one decided meanwhile is not told.
+    assert sorted((str(item.params["name"]), item.params["documents"]) for item in messages) == [
+        ("Fare", 1),
+        ("Ticket", 2),
+    ]
+    assert fare.proposal.status.value == "open"
+    assert {message.url for message in messages} == {"/ui/admin/master-data?tab=proposals"}
+    assert {message.params["by"] for message in messages} == {kim.label}
+    assert len(sender.sent) == 2  # the admin's alone
 
 
 async def test_a_device_registered_through_a_token_goes_with_the_token(world: World) -> None:

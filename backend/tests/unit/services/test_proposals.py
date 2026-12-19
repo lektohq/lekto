@@ -1,0 +1,332 @@
+"""Who may not create a contact, document type or document tag proposes its name for a document;
+who may create the kind sees the proposals, rejects one with a note or creates the name, by any
+way, and Lekto then sets it in the documents of the proposal where they hold none, as their
+proposer's change (`services.proposals`, `.knowledge/plans/roles-and-proposals.md`)."""
+
+from datetime import timedelta
+
+import pytest
+
+from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.errors import (
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
+from lekto.core.domain.events import DocumentUpdated, ProposalChanged
+from lekto.core.domain.ids import ContactId, ProposalId, new_id
+from lekto.core.domain.master_data import TagScope
+from lekto.core.domain.proposals import PROPOSAL_KIND, ProposalKind, ProposalStatus
+from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.spaces import Space, SpaceRole
+from lekto.core.domain.users import Role, User
+from lekto.core.services._proposals import SETTLE_JOB
+from lekto.core.services._push_queue import PUSH_DELAY, PUSH_JOB
+from tests import builders
+from tests.unit.services.support import World
+
+CONTACT, TYPE, TAG = ProposalKind.CONTACT, ProposalKind.DOCUMENT_TYPE, ProposalKind.TAG
+NAME = "Muster Verkehrsbetriebe"
+
+
+def _code(error: pytest.ExceptionInfo[Exception]) -> ReasonCode | None:
+    reason = getattr(error.value, "reason", None)
+    return None if reason is None else reason.code
+
+
+async def _stored(
+    world: World, owner: User, *, space: Space | None = None, contact: ContactId | None = None
+) -> Document:
+    """A processed document of `owner` (in their personal space unless `space` says)."""
+    document = builders.run_pipeline(
+        builders.document(owner, space or await world.personal_space(owner))
+    )
+    document.contact_id = contact
+    async with world.uow() as uow:
+        await uow.documents.add(document)
+        await uow.commit()
+    return document
+
+
+async def _document(world: World, document: Document) -> Document:
+    async with world.uow() as uow:
+        return await uow.documents.get(document.id)
+
+
+async def _pushed(world: World) -> list[tuple[str, dict[str, object]]]:
+    """Who is told of which proposal (`user_id`, `params`), in the order queued."""
+    jobs = await builders.queued_jobs(
+        world.uow, PUSH_JOB, now=world.clock.now() + PUSH_DELAY + timedelta(seconds=1)
+    )
+    return [
+        (str(job.payload["user_id"]), dict(job.payload["params"]))  # type: ignore[arg-type]
+        for job in jobs
+        if job.payload["kind"] == "proposals"
+    ]
+
+
+async def _deciders(world: World) -> tuple[User, User]:
+    """An admin, and a clerk who may create document types alone (a role gives it)."""
+    admin, clerk = await world.user("admin", role=Role.ADMIN), await world.user("clerk")
+    await world.roles.create(
+        Actor(admin.id), "Types", [TokenRight.MANAGE_DOCUMENT_TYPES_CREATE], [clerk.id]
+    )
+    return admin, clerk
+
+
+async def test_the_same_name_proposed_twice_is_one_proposal_with_both_documents(
+    world: World,
+) -> None:
+    admin, clerk = await _deciders(world)
+    kim, jo = await world.user("kim"), await world.user("jo")
+    mine, theirs = await _stored(world, kim), await _stored(world, jo)
+
+    first = await world.proposals.propose(Actor(kim.id), mine.id, CONTACT, f"  {NAME} ")
+    world.clock.advance(timedelta(minutes=5))
+    joined = await world.proposals.propose(Actor(jo.id), theirs.id, CONTACT, NAME.upper())
+    assert joined.proposal.id == first.proposal.id
+    assert joined.proposal.name == NAME
+    assert joined.proposal.proposers == {kim.id, jo.id}
+    # Each sees the documents they read, the others as a number.
+    assert [item.id for item in joined.shown] == [theirs.id] and joined.hidden == 1
+    seen = await world.proposals.list_proposals(Actor(admin.id))
+    assert [(view.proposal.id, len(view.shown)) for view in seen] == [(first.proposal.id, 2)]
+
+    # Who may create contacts hears of it once, when it opened; not who creates types alone.
+    pushed = await _pushed(world)
+    assert [user for user, _ in pushed] == [str(admin.id)]
+    assert pushed[0][1] == {
+        PROPOSAL_KIND: "contact",
+        "proposal_id": str(first.proposal.id),
+        "name": NAME,
+        "by": kim.label,
+    }
+    assert await world.proposals.list_proposals(Actor(clerk.id)) == []
+    events = [event for event in world.events() if isinstance(event, ProposalChanged)]
+    assert [event.proposers for event in events] == [
+        (kim.id,),
+        tuple(sorted({kim.id, jo.id})),
+    ]
+
+
+async def test_creating_the_name_sets_it_where_the_field_is_empty(world: World) -> None:
+    admin = await world.user("admin", role=Role.ADMIN)
+    kim, jo = await world.user("kim"), await world.user("jo")
+    other = await world.master_data.create_contact(Actor(admin.id), "Muster Stadt")
+    empty, confirmed = await _stored(world, kim), await _stored(world, jo)
+    await world.documents.change_metadata(
+        Actor(jo.id), confirmed.id, DocumentChanges(document_date=builders.NOW.date())
+    )
+    held = await _stored(world, kim, contact=other.id)
+    for owner, document in ((kim, empty), (jo, confirmed), (kim, held)):
+        await world.proposals.propose(Actor(owner.id), document.id, CONTACT, NAME)
+    assert (await _document(world, confirmed)).confirmed_at is not None
+    world.database.outbox.clear()
+
+    made = await world.master_data.create_contact(Actor(admin.id), NAME.lower())
+    [view] = await world.proposals.list_proposals(Actor(admin.id), status=ProposalStatus.DONE)
+    assert (view.proposal.made_id, view.proposal.decided_by) == (made.id, admin.id)
+    assert await builders.drain(world.proposals) == 1
+
+    assert (await _document(world, empty)).contact_id == made.id
+    assert (await _document(world, confirmed)).contact_id == made.id  # also a confirmed one
+    assert (await _document(world, held)).contact_id == other.id
+    updated = [event for event in world.events() if isinstance(event, DocumentUpdated)]
+    assert {event.document_id for event in updated} == {empty.id, confirmed.id}
+    # The proposer's change, as by hand: it counts as theirs, the review stays.
+    after = await _document(world, empty)
+    assert after.confirmed_at is not None and after.lane is empty.lane
+
+
+async def test_a_type_and_a_tag_are_set_as_a_contact_is(world: World) -> None:
+    admin, clerk = await _deciders(world)
+    kim = await world.user("kim")
+    document = await _stored(world, kim)
+    typed = await world.proposals.propose(Actor(kim.id), document.id, TYPE, "Fahrkarte")
+    await world.proposals.propose(Actor(kim.id), document.id, TAG, "Reise")
+    assert [view.proposal.id for view in await world.proposals.list_proposals(Actor(clerk.id))] == [
+        typed.proposal.id
+    ]
+
+    kind = await world.master_data.create_document_type(
+        Actor(clerk.id), "Fahrkarte", from_proposal=typed.proposal.id
+    )
+    tag = await world.master_data.create_tag(Actor(admin.id), "Reise")
+    await builders.drain(world.proposals)
+    after = await _document(world, document)
+    assert after.document_type_id == kind.id and after.tag_ids == {tag.id}
+    assert await world.proposals.list_proposals(Actor(admin.id)) == []
+
+
+async def test_a_name_that_exists_is_not_proposed(world: World) -> None:
+    admin = await world.user("admin", role=Role.ADMIN)
+    kim = await world.user("kim")
+    document = await _stored(world, kim)
+    await world.master_data.create_contact(Actor(admin.id), "Muster Stadt", aliases=["Stadt"])
+    await world.master_data.create_document_type(Actor(admin.id), "Rechnung")
+    await world.master_data.create_tag(Actor(admin.id), "Reise")
+    await world.master_data.create_tag(Actor(admin.id), "Energie", scope=TagScope.TOPIC)
+    for kind, name, code in (
+        (CONTACT, "stadt", ReasonCode.NAME_OF_CONTACT),
+        (TYPE, "RECHNUNG", ReasonCode.NAME_TAKEN),
+        (TAG, "reise", ReasonCode.NAME_TAKEN),
+    ):
+        with pytest.raises(ConflictError) as refused:
+            await world.proposals.propose(Actor(kim.id), document.id, kind, name)
+        assert _code(refused) is code
+    # A topic of the name is no document tag.
+    proposed = await world.proposals.propose(Actor(kim.id), document.id, TAG, "Energie")
+    assert proposed.proposal.status is ProposalStatus.OPEN
+
+
+async def test_who_proposes_edits_the_document(world: World) -> None:
+    kim, reader = await world.user("kim"), await world.user("reader")
+    office = await world.spaces.create(Actor(kim.id), "Office")
+    await world.spaces.set_member(Actor(kim.id), office.id, reader.id, SpaceRole.READ)
+    document = await _stored(world, kim, space=office)
+    with pytest.raises(PermissionDeniedError):
+        await world.proposals.propose(Actor(reader.id), document.id, CONTACT, NAME)
+    stranger = await world.user("stranger")
+    with pytest.raises(NotFoundError):
+        await world.proposals.propose(Actor(stranger.id), document.id, CONTACT, NAME)
+
+    proposed = await world.proposals.propose(Actor(kim.id), document.id, CONTACT, NAME)
+    # Who reads the document sees its proposals; anybody else does not learn of them.
+    of_it = await world.proposals.list_proposals(Actor(reader.id), document=document.id)
+    assert [view.proposal.id for view in of_it] == [proposed.proposal.id]
+    assert (await world.proposals.get(Actor(reader.id), proposed.proposal.id)).shown
+    with pytest.raises(NotFoundError):
+        await world.proposals.get(Actor(stranger.id), proposed.proposal.id)
+    with pytest.raises(NotFoundError):
+        await world.proposals.list_proposals(Actor(stranger.id), document=document.id)
+
+
+async def test_a_rejection_tells_its_note_and_a_new_proposal_opens_it_again(world: World) -> None:
+    admin, clerk = await _deciders(world)
+    kim = await world.user("kim")
+    document = await _stored(world, kim)
+    proposed = await world.proposals.propose(Actor(kim.id), document.id, CONTACT, NAME)
+    id = proposed.proposal.id
+
+    for who in (kim, clerk):  # who may not create contacts does not decide
+        with pytest.raises(PermissionDeniedError) as refused:
+            await world.proposals.reject(Actor(who.id), id, "No")
+        assert _code(refused) is ReasonCode.RIGHT_MISSING
+    rejected = await world.proposals.reject(Actor(admin.id), id, "We have it as Muster Stadt.")
+    assert rejected.proposal.status is ProposalStatus.REJECTED
+    [seen] = await world.proposals.list_proposals(Actor(kim.id), document=document.id)
+    assert seen.proposal.note == "We have it as Muster Stadt."
+    assert seen.proposal.decided_by == admin.id
+    assert await world.proposals.list_proposals(Actor(admin.id)) == []
+    with pytest.raises(ConflictError) as decided:
+        await world.proposals.reject(Actor(admin.id), id, "")
+    assert _code(decided) is ReasonCode.PROPOSAL_DECIDED
+
+    other = await _stored(world, kim)
+    again = await world.proposals.propose(Actor(kim.id), other.id, CONTACT, NAME)
+    assert again.proposal.id == id
+    assert (again.proposal.status, again.proposal.note) == (ProposalStatus.OPEN, "")
+    assert len(await _pushed(world)) == 1  # the same notification about it takes it in
+
+
+async def test_creating_from_a_proposal_checks_it(world: World) -> None:
+    admin = await world.user("admin", role=Role.ADMIN)
+    kim = await world.user("kim")
+    document = await _stored(world, kim)
+    proposed = await world.proposals.propose(Actor(kim.id), document.id, CONTACT, NAME)
+    id = proposed.proposal.id
+    with pytest.raises(ValidationError) as refused:
+        await world.master_data.create_document_type(Actor(admin.id), NAME, from_proposal=id)
+    assert _code(refused) is ReasonCode.PROPOSAL_OF_OTHER_KIND
+    with pytest.raises(ValidationError) as refused:
+        await world.master_data.create_tag(
+            Actor(admin.id), NAME, scope=TagScope.TOPIC, from_proposal=id
+        )
+    assert _code(refused) is ReasonCode.PROPOSAL_OF_OTHER_KIND
+    with pytest.raises(NotFoundError):
+        await world.master_data.create_contact(
+            Actor(admin.id), NAME, from_proposal=ProposalId(new_id())
+        )
+    # Nothing was created by the refused ones.
+    assert [
+        contact.name for contact in await world.master_data.list_contacts(Actor(admin.id))
+    ] == []
+
+    # Under another name, the proposal is still done; a second creation from it is refused.
+    await world.proposals.reject(Actor(admin.id), id, "Spelt otherwise")
+    made = await world.master_data.create_contact(
+        Actor(admin.id), "Muster Verkehrsbetriebe AG", from_proposal=id
+    )
+    with pytest.raises(ConflictError) as decided:
+        await world.master_data.create_contact(Actor(admin.id), "Other", from_proposal=id)
+    assert _code(decided) is ReasonCode.PROPOSAL_DECIDED
+    await builders.drain(world.proposals)
+    assert (await _document(world, document)).contact_id == made.id
+
+
+async def test_the_job_leaves_the_trash_lost_access_and_the_document_created_from(
+    world: World,
+) -> None:
+    admin = await world.user("admin", role=Role.ADMIN)
+    owner, kim = await world.user("owner"), await world.user("kim")
+    office = await world.spaces.create(Actor(owner.id), "Office")
+    await world.spaces.set_member(Actor(owner.id), office.id, kim.id, SpaceRole.EDIT)
+    trashed, shared = await _stored(world, kim), await _stored(world, owner, space=office)
+    spared, set_in = await _stored(world, kim), await _stored(world, kim)
+    for document in (trashed, shared, spared, set_in):
+        proposed = await world.proposals.propose(Actor(kim.id), document.id, CONTACT, NAME)
+    await world.documents.delete(Actor(kim.id), trashed.id)
+    await world.spaces.remove_member(Actor(owner.id), office.id, kim.id)
+    # Out of the trash and the space, they are out of what Kim sees of the proposal.
+    view = await world.proposals.get(Actor(kim.id), proposed.proposal.id)
+    assert [item.id for item in view.shown] == [spared.id, set_in.id] and view.hidden == 1
+
+    made = await world.master_data.create_contact(
+        Actor(admin.id), NAME, spared=spared.id, from_proposal=proposed.proposal.id
+    )
+    [job] = await builders.queued_jobs(world.uow, SETTLE_JOB, now=world.clock.now())
+    assert job.payload["spared"] == str(spared.id)
+    await builders.drain(world.proposals)
+    async with world.uow() as uow:
+        in_trash = await uow.documents.find_in_trash(trashed.id)
+    assert in_trash is not None and in_trash.contact_id is None
+    assert (await _document(world, shared)).contact_id is None
+    assert (await _document(world, spared)).contact_id is None
+    assert (await _document(world, set_in)).contact_id == made.id
+
+
+async def test_a_purged_document_leaves_its_proposals(world: World) -> None:
+    admin = await world.user("admin", role=Role.ADMIN)
+    kim = await world.user("kim")
+    gone, kept = await _stored(world, kim), await _stored(world, kim)
+    for document in (gone, kept):
+        proposed = await world.proposals.propose(Actor(kim.id), document.id, CONTACT, NAME)
+    await world.delete_for_good(Actor(kim.id), gone.id)
+    view = await world.proposals.get(Actor(admin.id), proposed.proposal.id)
+    assert [item.document_id for item in view.proposal.documents] == [kept.id]
+
+
+async def test_only_who_may_create_the_kind_lists_and_hears(world: World) -> None:
+    admin, clerk = await _deciders(world)
+    kim, nobody = await world.user("kim"), await world.user("nobody")
+    document = await _stored(world, kim)
+    await world.proposals.propose(Actor(kim.id), document.id, CONTACT, NAME)
+    typed = await world.proposals.propose(Actor(kim.id), document.id, TYPE, "Fahrkarte")
+    assert await world.proposals.list_proposals(Actor(nobody.id)) == []
+    assert [view.proposal.id for view in await world.proposals.list_proposals(Actor(clerk.id))] == [
+        typed.proposal.id
+    ]
+    with pytest.raises(NotFoundError):
+        await world.proposals.get(Actor(nobody.id), typed.proposal.id)
+    told = {(user, params[PROPOSAL_KIND]) for user, params in await _pushed(world)}
+    assert told == {
+        (str(admin.id), "contact"),
+        (str(admin.id), "document_type"),
+        (str(clerk.id), "document_type"),
+    }
+    # Who may create the kind and proposes it anyway is not told of their own proposal.
+    tagged = await world.proposals.propose(Actor(admin.id), document.id, TAG, "Reise")
+    assert tagged.proposal.status is ProposalStatus.OPEN
+    assert not [user for user, params in await _pushed(world) if params[PROPOSAL_KIND] == "tag"]

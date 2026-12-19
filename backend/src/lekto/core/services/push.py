@@ -13,11 +13,12 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 import logging
 from dataclasses import replace
 from datetime import timedelta
+from uuid import UUID
 
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
 from lekto.core.domain.events import DomainEvent, ReviewRequired
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import PushDeviceId, RuleId, UserId, new_id
+from lekto.core.domain.ids import ProposalId, PushDeviceId, RuleId, UserId, new_id
 from lekto.core.domain.inbox import InboxTab
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject, as_uuid
@@ -30,10 +31,12 @@ from lekto.core.domain.links import (
     JOBS,
     MAILBOX,
     NOTIFICATIONS,
+    PROPOSALS,
     WEBHOOK,
     Links,
 )
 from lekto.core.domain.pipeline import Lane
+from lekto.core.domain.proposals import ProposalStatus, proposal_right
 from lekto.core.domain.push import (
     GIVE_UP_AFTER,
     KIND_RIGHTS,
@@ -175,6 +178,8 @@ class PushService:
             right = KIND_RIGHTS.get(kind)
             if right is not None and not person.may(right):
                 return None
+            if kind is PushKind.PROPOSALS:
+                return await _proposal_message(uow, self._links, person, params)
             if kind is PushKind.RULE:
                 return await self._rule_message(uow, person, preferences, params)
             if kind is not PushKind.WAITING:
@@ -394,8 +399,25 @@ class PushService:
         return device
 
 
+async def _proposal_message(
+    uow: UnitOfWork, links: Links, person: User, params: JsonObject
+) -> PushMessage | None:
+    """A new proposal, with how many documents it holds by now (`documents`); None for who may
+    no longer create its kind, or once it is decided or gone meanwhile."""
+    if not person.may(proposal_right(params)):
+        return None
+    try:
+        proposal = await uow.proposals.find(ProposalId(UUID(str(params.get("proposal_id")))))
+    except ValueError:
+        return None
+    if proposal is None or proposal.status is not ProposalStatus.OPEN:
+        return None
+    return _notice(links, PushKind.PROPOSALS, {**params, "documents": len(proposal.documents)})
+
+
 def _notice(links: Links, kind: PushKind, params: JsonObject) -> PushMessage:
-    """A notification about one thing: a mailbox, an intake folder, a webhook, jobs."""
+    """A notification about one thing: a mailbox, an intake folder, a webhook, jobs, a
+    proposal."""
     match kind:
         case PushKind.MAILBOX_FAILED:
             path = MAILBOX.format(id=params.get("mailbox_id", ""))
@@ -405,6 +427,8 @@ def _notice(links: Links, kind: PushKind, params: JsonObject) -> PushMessage:
             path = WEBHOOK.format(id=params.get("webhook_id", ""))
         case PushKind.JOB_FAILED:
             path = JOBS
+        case PushKind.PROPOSALS:
+            path = PROPOSALS
         case _:
             path = HOME
     return PushMessage(

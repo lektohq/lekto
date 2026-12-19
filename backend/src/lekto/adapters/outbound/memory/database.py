@@ -28,6 +28,7 @@ from lekto.core.domain.mail_intake import MailOrigin, MailRecord
 from lekto.core.domain.mail_rules import MailRule
 from lekto.core.domain.master_data import Contact, DocumentType, MasterData, Tag
 from lekto.core.domain.pipeline import NodeRun
+from lekto.core.domain.proposals import Proposal
 from lekto.core.domain.push import PushDevice, PushPreferences
 from lekto.core.domain.relations import Relation
 from lekto.core.domain.roles import CustomRole
@@ -133,6 +134,10 @@ def _role_keys(role: CustomRole) -> Iterable[Hashable]:
     return [("name", name_key(role.name))]
 
 
+def _proposal_keys(proposal: Proposal) -> Iterable[Hashable]:
+    return [("name", proposal.kind, proposal.key)]
+
+
 def _name_keys(item: MasterData) -> Iterable[Hashable]:
     return [("name", name_key(item.name))]
 
@@ -208,6 +213,7 @@ def _classifier_model_keys(model: ClassifierModel) -> Iterable[Hashable]:
 
 USERS = Table("user", _user_keys)
 ROLES = Table("role", _role_keys)
+PROPOSALS = Table("proposal", _proposal_keys)
 PROFILES = Table("profile", _no_keys)
 SPACES = Table("space", _space_keys)
 CONTACTS = Table("contact", _contact_keys)

@@ -584,6 +584,70 @@ export interface paths {
 		patch: operations['change_role_api_v1_roles__id__patch'];
 		trace?: never;
 	};
+	'/api/v1/proposals': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List proposals
+		 * @description Without `document_id`: the proposals of the kinds the caller may create (none if they may create none), open ones unless `status` says. With `document_id`, for who reads the document: its proposals, of every status unless `status` says, with a rejection's note. Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). The latest proposed first; a document's title only where the caller may read it.
+		 */
+		get: operations['list_proposals_api_v1_proposals_get'];
+		put?: never;
+		/**
+		 * Propose a name
+		 * @description Proposes `name` as a new contact, document type or document tag for a document the caller edits (403 if they only read it), for who may not create it. One proposal per kind and name regardless of case: the caller joins the one there is, which opens again if it was rejected. A name of the kind that exists (of a contact, an alias too): 409. Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). They hear of a proposal that opens (notification `proposals`). Creating the name, by any way (`POST /contacts`, `/document-types`, `/tags` with `from_proposal_id` or the same name regardless of case, a preset's import), makes it `done`: Lekto then sets it in its documents where they hold none of the kind (a tag: where they lack it), also in confirmed ones, as a change of who proposed it there, with its history, events and change rules; a document in the trash, or one they may no longer change, keeps what it has.
+		 */
+		post: operations['propose_api_v1_proposals_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/proposals/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * A proposal
+		 * @description For who may create its kind, or who reads one of its documents; 404 else.
+		 */
+		get: operations['get_proposal_api_v1_proposals__id__get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/proposals/{id}/reject': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Reject a proposal
+		 * @description Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). The name is not created; who proposed it sees the `note` at their documents. Not open: 409 (`proposal_decided`). Proposed again, it opens again.
+		 */
+		post: operations['reject_api_v1_proposals__id__reject_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/contacts': {
 		parameters: {
 			query?: never;
@@ -2882,7 +2946,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.hidden`, `document.unhidden`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review, `document.date_reached` of the date `resubmission` and `document.updated` of a changed resubmission reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.hidden`, `document.unhidden`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review, `document.date_reached` of the date `resubmission` and `document.updated` of a changed resubmission reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; who holds `manage:intake` gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended; who may create a kind of master data, and who proposed the name, get `proposal.changed` (with the `proposal_id` and the `proposal_kind`) when a name was proposed, or its proposal rejected or created (`GET /proposals`). A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -5664,6 +5728,11 @@ export interface components {
 			 * @description The document it is made from, in its review: the documents waiting for a person that proposed its name, or (a contact's) show one of its identifiers while their contact is open, are judged again (the worker processes them again from the judge, without asking the language model), except this one, which the person reviewing it decides.
 			 */
 			from_document_id?: string | null;
+			/**
+			 * From Proposal Id
+			 * @description The proposal it is made from (`GET /proposals`), of its kind (422 otherwise), not done (409, `proposal_decided`), also under another name: it is done, as the open proposal of the same name regardless of case is anyway, and the worker sets it in their documents where they hold none of the kind, as a change of who proposed it there.
+			 */
+			from_proposal_id?: string | null;
 		};
 		/**
 		 * ContactNumberIn
@@ -6680,6 +6749,11 @@ export interface components {
 			 * @description The document it is made from, in its review: the documents waiting for a person that proposed its name, or (a contact's) show one of its identifiers while their contact is open, are judged again (the worker processes them again from the judge, without asking the language model), except this one, which the person reviewing it decides.
 			 */
 			from_document_id?: string | null;
+			/**
+			 * From Proposal Id
+			 * @description The proposal it is made from (`GET /proposals`), of its kind (422 otherwise), not done (409, `proposal_decided`), also under another name: it is done, as the open proposal of the same name regardless of case is anyway, and the worker sets it in their documents where they hold none of the kind, as a change of who proposed it there.
+			 */
+			from_proposal_id?: string | null;
 		};
 		/** DocumentTypeOut */
 		DocumentTypeOut: {
@@ -12511,6 +12585,135 @@ export interface components {
 		 */
 		ProgressStatus: 'queued' | 'running' | 'done' | 'failed';
 		/**
+		 * ProposalCreate
+		 * @example {
+		 *       "document_id": "01999d5e-2222-7c1e-b6a3-2f4d5e6f7a8b",
+		 *       "kind": "contact",
+		 *       "name": "Example Utilities"
+		 *     }
+		 */
+		ProposalCreate: {
+			kind: components['schemas']['ProposalKind'];
+			/** Name */
+			name: string;
+			/**
+			 * Document Id
+			 * Format: uuid
+			 * @description The document it is proposed for, which the caller edits: Lekto sets the name there once it is created, where the document holds none of the kind.
+			 */
+			document_id: string;
+		};
+		/**
+		 * ProposalKind
+		 * @description What a name is proposed as. A tag is a document tag: a topic must be enabled at a
+		 *     contact, a group is set at contacts and types, not at documents.
+		 * @enum {string}
+		 */
+		ProposalKind: 'contact' | 'document_type' | 'tag';
+		/**
+		 * ProposalOut
+		 * @example {
+		 *       "created_at": "2026-12-18T09:00:00Z",
+		 *       "documents": [
+		 *         {
+		 *           "document_id": "01999d5e-2222-7c1e-b6a3-2f4d5e6f7a8b",
+		 *           "proposed_at": "2026-12-18T09:00:00Z",
+		 *           "proposed_by": "01999d5e-1111-7c1e-b6a3-2f4d5e6f7a8b",
+		 *           "title": "Electricity January"
+		 *         }
+		 *       ],
+		 *       "documents_hidden": 1,
+		 *       "id": "01999d5e-8888-7c1e-b6a3-2f4d5e6f7a8b",
+		 *       "kind": "contact",
+		 *       "name": "Example Utilities",
+		 *       "note": "",
+		 *       "proposed_at": "2026-12-18T09:00:00Z",
+		 *       "proposed_by": [
+		 *         "01999d5e-1111-7c1e-b6a3-2f4d5e6f7a8b"
+		 *       ],
+		 *       "status": "open"
+		 *     }
+		 */
+		ProposalOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** @description A contact, a document type or a document tag. */
+			kind: components['schemas']['ProposalKind'];
+			/** Name */
+			name: string;
+			/** @description `open`, `rejected` (with its `note`) or `done`: it was created (`made_id`). */
+			status: components['schemas']['ProposalStatus'];
+			/**
+			 * Documents
+			 * @description The documents it was proposed for that the caller may read, the first proposed first; none in the trash.
+			 */
+			documents: components['schemas']['ProposedDocumentOut'][];
+			/**
+			 * Documents Hidden
+			 * @description How many more it was proposed for, which the caller may not read.
+			 */
+			documents_hidden: number;
+			/**
+			 * Proposed By
+			 * @description Who proposed it, the first first, of every document.
+			 */
+			proposed_by: string[];
+			/**
+			 * Created At
+			 * Format: date-time
+			 * @description When it was first proposed.
+			 */
+			created_at: string;
+			/**
+			 * Proposed At
+			 * Format: date-time
+			 * @description When it was last proposed.
+			 */
+			proposed_at: string;
+			/**
+			 * Decided At
+			 * @description When it was rejected or created.
+			 */
+			decided_at: string | null;
+			/**
+			 * Decided By
+			 * @description Who rejected or created it (null: created by none, as a preset's import of another's).
+			 */
+			decided_by: string | null;
+			/**
+			 * Note
+			 * @description Of a rejection: why; empty otherwise.
+			 */
+			note: string;
+			/**
+			 * Made Id
+			 * @description Done: the contact, document type or tag created from it.
+			 */
+			made_id: string | null;
+		};
+		/**
+		 * ProposalReject
+		 * @example {
+		 *       "note": "We have it as “Example Utilities Ltd”."
+		 *     }
+		 */
+		ProposalReject: {
+			/**
+			 * Note
+			 * @description Why, for who proposed it: they see it at their documents.
+			 * @default
+			 */
+			note: string;
+		};
+		/**
+		 * ProposalStatus
+		 * @enum {string}
+		 */
+		ProposalStatus: 'open' | 'rejected' | 'done';
+		/**
 		 * ProposeContext
 		 * @description `signal_llm`'s request (`external.propose`): the context to propose the document's
 		 *     metadata from, and to read its facts (the numbers and references it shows, with their
@@ -12581,6 +12784,30 @@ export interface components {
 			answer_schema: {
 				[key: string]: unknown;
 			};
+		};
+		/**
+		 * ProposedDocumentOut
+		 * @description A document the name was proposed for, which the caller may read.
+		 */
+		ProposedDocumentOut: {
+			/**
+			 * Document Id
+			 * Format: uuid
+			 */
+			document_id: string;
+			/** Title */
+			title: string;
+			/**
+			 * Proposed By
+			 * Format: uuid
+			 * @description Who proposed it there (`GET /users`).
+			 */
+			proposed_by: string;
+			/**
+			 * Proposed At
+			 * Format: date-time
+			 */
+			proposed_at: string;
 		};
 		/**
 		 * PushDeviceIn
@@ -12674,7 +12901,13 @@ export interface components {
 			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) and `folder_failed` (an intake folder fails to read), with `manage:system` `job_failed` (a job was given up). An admin holds both, a role may give them.
 			 */
 			kinds: (
-				'waiting' | 'mailbox_failed' | 'folder_failed' | 'webhook_disabled' | 'job_failed' | 'rule'
+				| 'waiting'
+				| 'mailbox_failed'
+				| 'folder_failed'
+				| 'webhook_disabled'
+				| 'job_failed'
+				| 'rule'
+				| 'proposals'
 			)[];
 			/**
 			 * Titles
@@ -13061,6 +13294,8 @@ export interface components {
 			| 'right_missing'
 			| 'role_right_invalid'
 			| 'roles_from_provider'
+			| 'proposal_decided'
+			| 'proposal_of_other_kind'
 			| 'push_off'
 			| 'push_endpoint_refused'
 			| 'push_keys_invalid'
@@ -15426,6 +15661,11 @@ export interface components {
 			 */
 			retention?:
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
+			/**
+			 * From Proposal Id
+			 * @description Only for a document tag (422 otherwise).
+			 */
+			from_proposal_id?: string | null;
 		};
 		/**
 		 * TagOut
@@ -16590,7 +16830,8 @@ export interface components {
 		 *     `occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and
 		 *     `examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the
 		 *     mails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the
-		 *     `files` it took in; `search.meaning_ready`: the `query`; `document.date_reached`: the
+		 *     `files` it took in; `proposal.changed`: the `proposal_id` and its `proposal_kind`;
+		 *     `search.meaning_ready`: the `query`; `document.date_reached`: the
 		 *     `date` of the document that reached its day (`document_date`, `field.<key>`,
 		 *     `field.<key>.start` or `.end`) and the `day`: today, the day of the run before for a date set
 		 *     to it after that run, or a past day the daily run makes up for; once per document, date and
@@ -16614,7 +16855,7 @@ export interface components {
 			occurred_at: string;
 			/**
 			 * Document Id
-			 * @description The document; absent from `classifier.trained`, `mailbox.fetched`, `intake_folder.scanned` and `search.meaning_ready`.
+			 * @description The document; absent from `classifier.trained`, `mailbox.fetched`, `intake_folder.scanned`, `proposal.changed` and `search.meaning_ready`.
 			 * @default null
 			 */
 			document_id: string | null;
@@ -20799,6 +21040,510 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['RoleOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_proposals_api_v1_proposals_get: {
+		parameters: {
+			query?: {
+				/** @description The proposals made for this document. */
+				document_id?: string | null;
+				status?: components['schemas']['ProposalStatus'] | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	propose_api_v1_proposals_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ProposalCreate'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_proposal_api_v1_proposals__id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	reject_api_v1_proposals__id__reject_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ProposalReject'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalOut'];
 				};
 			};
 			/** @description Unauthorized */

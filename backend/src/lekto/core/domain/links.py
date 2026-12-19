@@ -24,6 +24,7 @@ MAILBOX = "/system/mailboxes/{id}"
 INTAKE_FOLDER = "/system/folders/{id}"
 WEBHOOK = "/webhooks/{id}"
 JOBS = "/system?tab=jobs"
+PROPOSALS = "/admin/master-data?tab=proposals"
 
 
 @dataclass(frozen=True)

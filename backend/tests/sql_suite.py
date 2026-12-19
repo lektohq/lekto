@@ -63,6 +63,7 @@ from lekto.core.domain.master_data import Contact
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.profiles import Profile
+from lekto.core.domain.proposals import ProposalStatus
 from lekto.core.domain.push import PushPreferences
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import ADMIN_RIGHTS, ROLE_RIGHTS, Actor, TokenRight
@@ -157,6 +158,8 @@ STAYING_WITH_A_DELETED_USER = {
     ("documents", "uploaded_by"): "history: who uploaded the document",
     ("document_versions", "created_by"): "history: who made the version",
     ("document_relations", "decided_by"): "history: who decided the relation",
+    ("proposals", "decided_by"): "history: who rejected or created the proposal",
+    ("proposal_documents", "user_id"): "who proposed the name there: its setting skips them",
 }
 """The foreign keys on `users.id` whose rows stay when the user is deleted, and why."""
 
@@ -5856,6 +5859,49 @@ class MigrationSuite:
         }
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == schema
+
+    async def test_revision_0108_keeps_proposals_and_tells_of_them_and_back(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0108: tables for proposals and their documents, none made; the kind
+        `proposals` is on for whoever saved preferences with a kind on. The downgrade drops the
+        tables, and the kind."""
+        await migrate(empty_database, "0107")
+        async with empty_database.reading() as connection:
+            before = await connection.run_sync(_schema)
+        user, silent = new_id(), new_id()
+        preferences = t.push_preferences
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(user)),
+                (t.users, {**_user(silent), "username": "b", "username_key": "b"}),
+                *(
+                    (
+                        preferences,
+                        {"user_id": id, "kinds": kinds, "titles": True, "pending": []}
+                        | {"notices": [], "version": 1},
+                    )
+                    for id, kinds in ((user, ["waiting", "rule"]), (silent, []))
+                ),
+            ],
+        )
+
+        async def kinds() -> dict[UUID, list[str]]:
+            async with empty_database.reading() as connection:
+                rows = await _read_all(
+                    connection, select(preferences.c.user_id, preferences.c.kinds)
+                )
+            return {row[0]: row[1] for row in rows}
+
+        await migrate(empty_database, "0108")
+        assert await kinds() == {user: ["proposals", "rule", "waiting"], silent: []}
+        async with SqlUnitOfWorkFactory(empty_database)() as uow:
+            assert await uow.proposals.list_by_status(ProposalStatus.OPEN) == []
+        await downgrade(empty_database, "0107")
+        assert await kinds() == {user: ["rule", "waiting"], silent: []}
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == before
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database

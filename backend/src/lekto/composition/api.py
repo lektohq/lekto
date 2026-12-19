@@ -77,6 +77,7 @@ def api_context(container: Container, settings: Settings, services: Services) ->
         auth=services.auth,
         users=services.users,
         roles=services.roles,
+        proposals=services.proposals,
         profiles=services.profiles,
         spaces=services.spaces,
         master_data=services.master_data,

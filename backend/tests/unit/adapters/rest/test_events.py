@@ -26,9 +26,10 @@ from lekto.core.domain.events import (
     DocumentUpdated,
     DomainEvent,
     MailboxFetched,
+    ProposalChanged,
     ReviewRequired,
 )
-from lekto.core.domain.ids import DocumentId, MailboxId, RuleId, UserId, new_id
+from lekto.core.domain.ids import DocumentId, MailboxId, ProposalId, RuleId, UserId, new_id
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.reasons import written
 from lekto.core.domain.resubmission import Resubmission
@@ -139,6 +140,36 @@ async def test_the_end_of_a_fetch_reaches_the_admins_only(api: Api) -> None:
         await until(lambda: streams[admin.id].types() == ["mailbox.fetched", "classifier.trained"])
         event = streams[admin.id].events[0]
         assert (event["mailbox_id"], event["mails"], event["later"]) == (str(mailbox), 3, 1)
+        close_event_streams(api.app)
+        await asyncio.wait_for(asyncio.gather(*tasks), timeout=5)
+
+
+async def test_a_changed_proposal_reaches_who_decides_and_who_proposed_it(api: Api) -> None:
+    """Who may create its kind, and its proposers, hear of it; with the kind, without who."""
+    admin, kim, other = await api.admin(), await api.user("kim"), await api.user("other")
+    proposal = ProposalId(new_id())
+    async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
+        streams, tasks = await listening(client, (admin, kim, other))
+        async with api.container.unit_of_work() as uow:
+            await uow.outbox.add(
+                [
+                    ProposalChanged(
+                        occurred_at=NOW,
+                        proposal_id=proposal,
+                        proposal_kind="contact",
+                        proposers=(kim.id,),
+                    ),
+                    ClassifierTrained(occurred_at=NOW, number=5, examples=9),
+                ]
+            )
+            await uow.commit()
+        await until(lambda: streams[other.id].types() == ["classifier.trained"])
+        heard = ["proposal.changed", "classifier.trained"]
+        await until(lambda: streams[admin.id].types() == heard)
+        await until(lambda: streams[kim.id].types() == heard)
+        event = streams[kim.id].events[0]
+        assert (event["proposal_id"], event["proposal_kind"]) == (str(proposal), "contact")
+        assert "proposers" not in event
         close_event_streams(api.app)
         await asyncio.wait_for(asyncio.gather(*tasks), timeout=5)
 

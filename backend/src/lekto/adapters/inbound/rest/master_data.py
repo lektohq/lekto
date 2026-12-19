@@ -52,7 +52,15 @@ from lekto.adapters.inbound.rest.schemas.retention import (
 from lekto.adapters.inbound.rest.upload import read_upload, upload_body
 from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.identifiers import Identifier
-from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, FieldId, TagId, UserId
+from lekto.core.domain.ids import (
+    ContactId,
+    DocumentId,
+    DocumentTypeId,
+    FieldId,
+    ProposalId,
+    TagId,
+    UserId,
+)
 from lekto.core.domain.master_data import MasterData, TagScope
 from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.rights import Actor, TokenRight
@@ -234,10 +242,13 @@ def _identifier(item: IdentifierIn, *, rejected: bool = False) -> Identifier:
 def _spared(given: dict[str, Any]) -> dict[str, Any]:
     """The document a new contact or type, or an identifier entered by hand, is made from
     (`from_document_id`) as the one their judging again spares (`spared`,
-    `services._rejudge`)."""
+    `services._rejudge`); the proposal it is made from (`from_proposal_id`)."""
     made_from = given.pop("from_document_id", None)
     if made_from is not None:
         given["spared"] = DocumentId(made_from)
+    proposal = given.pop("from_proposal_id", None)
+    if proposal is not None:
+        given["from_proposal"] = ProposalId(proposal)
     return given
 
 
@@ -508,6 +519,7 @@ async def create_tag(body: TagCreate, user: CurrentUser, context: Context) -> Ta
         icon=body.icon,
         color=body.color,
         retention=None if body.retention is None else period_domain(body.retention),
+        from_proposal=None if body.from_proposal_id is None else ProposalId(body.from_proposal_id),
     )
     return TagOut.of(tag, await _tree(context, user))
 

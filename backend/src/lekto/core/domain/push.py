@@ -121,6 +121,7 @@ class PushKind(StrEnum):
     WEBHOOK_DISABLED = "webhook_disabled"
     JOB_FAILED = "job_failed"
     RULE = "rule"  # a rule notifies the person (`rules.Notify`), in its own words
+    PROPOSALS = "proposals"  # a name was proposed that the person may create
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -169,6 +170,7 @@ DEFAULT_KINDS = frozenset(
         PushKind.FOLDER_FAILED,
         PushKind.WEBHOOK_DISABLED,
         PushKind.JOB_FAILED,
+        PushKind.PROPOSALS,
     }
 )
 

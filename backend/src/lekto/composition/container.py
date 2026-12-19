@@ -162,6 +162,7 @@ from lekto.core.services.open_identifiers import OpenIdentifierService
 from lekto.core.services.pipeline import NodeExecutor, PipelineService
 from lekto.core.services.presets import PresetService, PresetServices
 from lekto.core.services.profiles import ProfileService
+from lekto.core.services.proposals import ProposalService
 from lekto.core.services.push import PushService
 from lekto.core.services.relating import RelateNode
 from lekto.core.services.relations import RelationService
@@ -644,6 +645,7 @@ class Services:
     oidc: OidcService | None  # with a configured provider
     users: UserService
     roles: RoleService
+    proposals: ProposalService
     profiles: ProfileService
     spaces: SpaceService
     master_data: MasterDataService
@@ -1099,6 +1101,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             groups=settings.provider_groups,
         ),
         roles=RoleService(uow, clock, groups=settings.provider_groups),
+        proposals=ProposalService(uow, clock, documents),
         profiles=ProfileService(uow, clock),
         spaces=SpaceService(uow, clock),
         master_data=master_data,

@@ -8,7 +8,8 @@ who may read the document at that moment (one only for its editors, `DocumentEve
 who may edit it), and `classifier.trained` to every stream that does not
 follow one document (a token's only with `system:read`); `mailbox.fetched` and
 `intake_folder.scanned` to those streams of the users who hold `manage:intake` (an admin, or a
-role gives it; a token's only with the right). Events are pushed only to connected
+role gives it; a token's only with the right); `proposal.changed` to those of who may create the
+proposal's kind and of its proposers. Events are pushed only to connected
 clients; there is no replay: a client that reconnects fetches the current state. One API
 instance is assumed.
 
@@ -23,7 +24,7 @@ import asyncio
 import dataclasses
 import logging
 from collections import Counter
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Any
@@ -39,9 +40,11 @@ from lekto.core.domain.events import (
     DomainEvent,
     IntakeFolderScanned,
     MailboxFetched,
+    ProposalChanged,
     SearchMeaningReady,
 )
 from lekto.core.domain.ids import DocumentId, UserId
+from lekto.core.domain.proposals import PROPOSAL_KIND, proposal_right
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.services.documents import DocumentService
@@ -153,6 +156,11 @@ class EventHub:
         if isinstance(event, IntakeFolderScanned):
             await self._to_holders(event, TokenRight.MANAGE_INTAKE)
             return
+        if isinstance(event, ProposalChanged):
+            await self._to_holders(
+                event, proposal_right({PROPOSAL_KIND: event.proposal_kind}), also=event.proposers
+            )
+            return
         if not isinstance(event, DocumentEvent):
             return
         listeners = [
@@ -183,15 +191,17 @@ class EventHub:
             if listener.user == event.user_id and listener.document is None:
                 listener.offer(event)
 
-    async def _to_holders(self, event: DomainEvent, right: TokenRight) -> None:
+    async def _to_holders(
+        self, event: DomainEvent, right: TokenRight, *, also: Collection[UserId] = ()
+    ) -> None:
         """To the streams of those who hold `right` now, a right of a role or an admin right,
-        that do not follow one document."""
+        and of the users `also`, that do not follow one document."""
         listeners = [listener for listener in self._listeners if listener.document is None]
         if not listeners:
             return
         holders = await self._documents.who_may({listener.actor for listener in listeners}, right)
         for listener in listeners:
-            if listener.actor in holders:
+            if listener.actor in holders or listener.user in also:
                 listener.offer(event)
 
     def _to_all(self, event: DomainEvent, right: TokenRight) -> None:
@@ -251,7 +261,7 @@ def message(event: DomainEvent) -> dict[str, Any]:
     fields = {
         field.name: getattr(event, field.name)
         for field in dataclasses.fields(event)
-        if field.name not in ("readers", "user_id", "related", "review")
+        if field.name not in ("readers", "user_id", "related", "review", "proposers")
     }
     payload: dict[str, Any] = jsonable_encoder({"type": event.type, **fields})
     return payload

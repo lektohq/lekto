@@ -302,6 +302,20 @@ FromDocument = Annotated[
 ]
 
 
+FromProposal = Annotated[
+    UUID | None,
+    Field(
+        description=(
+            "The proposal it is made from (`GET /proposals`), of its kind (422 otherwise), not "
+            "done (409, `proposal_decided`), also under another name: it is done, as the open "
+            "proposal of the same name regardless of case is anyway, and the worker sets it in "
+            "their documents where they hold none of the kind, as a change of who proposed it "
+            "there."
+        ),
+    ),
+]
+
+
 class ContactCreate(NameIn):
     model_config = ConfigDict(
         json_schema_extra={"examples": [{"name": "ACME Energy", "aliases": ["ACME Strom"]}]},
@@ -312,6 +326,7 @@ class ContactCreate(NameIn):
     group_ids: ContactGroups = Field(default_factory=list)
     topic_ids: ContactTopics = Field(default_factory=list)
     from_document_id: FromDocument = None
+    from_proposal_id: FromProposal = None
 
 
 class ContactPatch(RequestBody):
@@ -466,6 +481,7 @@ class DocumentTypeCreate(NameIn):
         "optional: set with it in one transaction (as `PUT /document-types/{id}/fields`).",
     )
     from_document_id: FromDocument = None
+    from_proposal_id: FromProposal = None
 
     @field_validator("fields")
     @classmethod
@@ -568,6 +584,9 @@ class TagCreate(NameIn):
     retention: RetentionBody | None = Field(
         default=None,
         description=RETENTION_HELP + " Only a document tag or a type group (`document_type`).",
+    )
+    from_proposal_id: FromProposal = Field(
+        default=None, description="Only for a document tag (422 otherwise)."
     )
 
 

@@ -15,6 +15,7 @@ from lekto.core.domain.ids import (
     EventId,
     IntakeFolderId,
     MailboxId,
+    ProposalId,
     SpaceId,
     UserId,
     new_id,
@@ -271,6 +272,19 @@ class IntakeFolderScanned(DomainEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class ProposalChanged(DomainEvent):
+    """A name was proposed, or a proposal was rejected or created (`domain.proposals`): the
+    lists of proposals and the documents' reviews show it anew. `proposal_kind`: contact,
+    document_type or tag. For the event streams of who decides it (who may create the kind) and
+    of its `proposers` (internal, not sent on); not for webhooks."""
+
+    type: ClassVar[str] = "proposal.changed"
+    proposal_id: ProposalId
+    proposal_kind: str
+    proposers: tuple[UserId, ...] = ()
+
+
+@dataclass(frozen=True, kw_only=True)
 class SearchMeaningReady(DomainEvent):
     """The meaning of a query that a search of `user_id` had to do without (it was not ready in
     time) is ready now: a search for it again takes the meaning into account. Not stored, for
@@ -310,4 +324,5 @@ EVENT_TYPES: dict[str, type[DomainEvent]] = {
     ClassifierTrained.type: ClassifierTrained,
     MailboxFetched.type: MailboxFetched,
     IntakeFolderScanned.type: IntakeFolderScanned,
+    ProposalChanged.type: ProposalChanged,
 }

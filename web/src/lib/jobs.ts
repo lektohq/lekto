@@ -23,6 +23,7 @@ const KINDS: Record<string, () => string> = {
 	'pipeline.facts': m.job_kind_pipeline_facts,
 	'pipeline.relate': m.job_kind_pipeline_relate,
 	'pipeline.rejudge': m.job_kind_pipeline_rejudge,
+	'proposals.settle': m.job_kind_proposals_settle,
 	'fields.compute': m.job_kind_fields_compute,
 	'fields.follow': m.job_kind_fields_follow,
 	'fields.recompute': m.job_kind_fields_recompute,

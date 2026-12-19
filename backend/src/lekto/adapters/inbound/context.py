@@ -40,6 +40,7 @@ from lekto.core.services.open_identifiers import OpenIdentifierService
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.presets import PresetService
 from lekto.core.services.profiles import ProfileService
+from lekto.core.services.proposals import ProposalService
 from lekto.core.services.push import PushService
 from lekto.core.services.relations import RelationService
 from lekto.core.services.retention import RetentionService
@@ -77,6 +78,7 @@ class ApiContext:
     auth: AuthService
     users: UserService
     roles: RoleService
+    proposals: ProposalService
     profiles: ProfileService
     spaces: SpaceService
     master_data: MasterDataService

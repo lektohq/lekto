@@ -145,6 +145,7 @@ async def test_what_a_person_is_told_about(api: Api) -> None:
             "folder_failed",
             "job_failed",
             "mailbox_failed",
+            "proposals",
             "rule",
             "waiting",
             "webhook_disabled",

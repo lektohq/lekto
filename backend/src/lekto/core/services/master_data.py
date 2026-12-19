@@ -34,7 +34,14 @@ from lekto.core.domain.identifiers import (
     Key,
     normalise_identifier,
 )
-from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, FieldId, TagId
+from lekto.core.domain.ids import (
+    ContactId,
+    DocumentId,
+    DocumentTypeId,
+    FieldId,
+    ProposalId,
+    TagId,
+)
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import (
@@ -48,6 +55,7 @@ from lekto.core.domain.master_data import (
     TagScope,
 )
 from lekto.core.domain.names import match_key, related
+from lekto.core.domain.proposals import ProposalKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.retention_periods import RetentionPeriod, held_by
 from lekto.core.domain.rights import Actor, TokenRight
@@ -74,6 +82,7 @@ from lekto.core.services._access import (
 )
 from lekto.core.services._identifiers import as_seen, claim_identifiers, member_spaces
 from lekto.core.services._jobs import LEASE, JobRunner
+from lekto.core.services._proposals import settle_proposals
 from lekto.core.services._rejudge import new_identifiers, queue_rejudge
 from lekto.core.services._tags import tag_tree
 from lekto.core.services._template_fields import (
@@ -124,6 +133,16 @@ class TagMembers:
 
     contacts: Mapping[TagId, int]
     document_types: Mapping[TagId, int]
+
+
+@dataclass(frozen=True)
+class Settles:
+    """The proposals a new item settles: of `kind` with its name, and `chosen`, the one it is
+    made from; `spared` the document it is made from (`_proposals.settle_proposals`)."""
+
+    kind: ProposalKind
+    chosen: ProposalId | None
+    spared: DocumentId | None
 
 
 def _contacts(uow: UnitOfWork) -> NamedRepository[ContactId, Contact]:
@@ -197,13 +216,15 @@ class MasterDataService:
         topic_ids: Collection[TagId] = (),
         *,
         spared: DocumentId | None = None,
+        from_proposal: ProposalId | None = None,
     ) -> Contact:
         """`identifiers`: entered by hand, each pointing to one of `topic_ids` or none;
         `group_ids`: contact groups; `topic_ids`: the topics it enables (see
         `change_contact`). The documents waiting for a person that proposed one of its names,
         or whose contact is open and that show one of its identifiers, are judged again
         (`_rejudge`), except `spared`: the document it was made from, which the person
-        reviewing it decides."""
+        reviewing it decides. The proposal it is made from (`from_proposal`) and the one of
+        its name are done, and it is set in their documents (`_proposals`)."""
         item = Contact.create(name=name, now=self._now(), aliases=aliases)
 
         async def check(uow: UnitOfWork) -> None:
@@ -224,7 +245,14 @@ class MasterDataService:
                 spared=spared,
             )
 
-        return await self._create(actor, _contacts, item, check, after=after)
+        return await self._create(
+            actor,
+            _contacts,
+            item,
+            check,
+            after=after,
+            settles=Settles(ProposalKind.CONTACT, from_proposal, spared),
+        )
 
     async def change_contact(
         self,
@@ -413,6 +441,7 @@ class MasterDataService:
         *,
         retention: RetentionPeriod | None = None,
         spared: DocumentId | None = None,
+        from_proposal: ProposalId | None = None,
     ) -> DocumentType:
         """`fields`: the fields that belong to it besides the global ones, each required (True)
         or optional, as `assign_fields` sets them, in the same transaction (all or
@@ -422,8 +451,8 @@ class MasterDataService:
         `relation_target`: documents refer to those of the type by a contract or customer
         number (`DocumentType.relation_target`). `retention`: how long its documents are kept
         (`retention_periods`; its base field must hold a date). The documents waiting for a
-        person that proposed its name are judged again (`_rejudge`), except `spared` (as
-        `create_contact`)."""
+        person that proposed its name are judged again (`_rejudge`), except `spared`; the
+        proposal it is made from and the one of its name are done (as `create_contact`)."""
         item = DocumentType.create(
             name=name,
             now=self._now(),
@@ -448,7 +477,14 @@ class MasterDataService:
                 uow, DOCUMENT_TYPE, item.id, [item.name], self._now(), spared=spared
             )
 
-        return await self._create(actor, _document_types, item, check, after=after)
+        return await self._create(
+            actor,
+            _document_types,
+            item,
+            check,
+            after=after,
+            settles=Settles(ProposalKind.DOCUMENT_TYPE, from_proposal, spared),
+        )
 
     async def change_document_type(
         self,
@@ -537,13 +573,18 @@ class MasterDataService:
         icon: str | None = None,
         color: str | None = None,
         retention: RetentionPeriod | None = None,
+        from_proposal: ProposalId | None = None,
     ) -> Tag:
         """A tag of `scope` (fixed from now on), under `parent_id` (a tag of the same scope;
         at most five levels). `assignment` and `shown` follow the scope unless given: a group
         is set by hand only (ValidationError for `auto`) and hidden at documents. `icon`: the
         name of a Lucide icon; `color`: one of the palette or `#rrggbb`. `retention`: how long
         the documents with it (a document tag) or of the types in it (a type group) are kept;
-        None: as the tag above it."""
+        None: as the tag above it. A document tag settles the proposal it is made from and the
+        one of its name (as `create_contact`); another scope is made from none (ValidationError
+        for `from_proposal`)."""
+        if from_proposal is not None and scope is not TagScope.DOCUMENT:
+            raise ValidationError(because(ReasonCode.PROPOSAL_OF_OTHER_KIND, name=name.strip()))
         tag = Tag.create(
             name=name,
             now=self._now(),
@@ -562,7 +603,15 @@ class MasterDataService:
             await check_period_field(uow, retention)
 
         return await self._create(
-            actor, _tags, tag, check, lock=TAG_TREE_LOCK, name_free=_check_tag_name_free
+            actor,
+            _tags,
+            tag,
+            check,
+            lock=TAG_TREE_LOCK,
+            name_free=_check_tag_name_free,
+            settles=Settles(ProposalKind.TAG, from_proposal, None)
+            if scope is TagScope.DOCUMENT
+            else None,
         )
 
     async def change_tag(
@@ -1314,11 +1363,12 @@ class MasterDataService:
         after: Callable[[UnitOfWork], Awaitable[None]] | None = None,
         lock: str | None = None,
         name_free: NameCheck[E] | None = None,
+        settles: Settles | None = None,
     ) -> E:
         """`after`: what follows from the new item, in the same unit of work. `lock`: a name
         the unit locks before it reads. `name_free`: the check that no other item has the name
-        (None: `_check_name_free`, unique per kind). Who may create its kind
-        (`master_data_right`)."""
+        (None: `_check_name_free`, unique per kind). `settles`: the proposals it settles
+        (`_proposals.settle_proposals`). Who may create its kind (`master_data_right`)."""
         async with self._uow() as uow:
             if lock is not None:
                 await uow.lock(lock)
@@ -1332,6 +1382,17 @@ class MasterDataService:
             await repository(uow).add(item)
             if after is not None:
                 await after(uow)
+            if settles is not None:
+                await settle_proposals(
+                    uow,
+                    settles.kind,
+                    item.id,
+                    item.name,
+                    actor.id,
+                    self._now(),
+                    chosen=settles.chosen,
+                    spared=settles.spared,
+                )
             await uow.commit()
         return item
 
