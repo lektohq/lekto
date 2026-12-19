@@ -4,7 +4,10 @@ once; a user linked to the identity provider gets the roles its groups name
 
 import pytest
 
+from lekto.adapters.outbound.memory.unit_of_work import MemoryUserRepository
 from lekto.core.domain.errors import (
+    AuthenticationError,
+    ConcurrencyError,
     ConflictError,
     NotFoundError,
     PermissionDeniedError,
@@ -15,6 +18,7 @@ from lekto.core.domain.ids import RoleId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
+from lekto.core.services.auth import AuthService
 from tests.builders import PASSWORD
 from tests.unit.services.support import World
 from tests.unit.services.test_oidc import link, round_trip
@@ -217,3 +221,57 @@ async def test_a_new_or_newly_linked_account_takes_its_groups() -> None:
     await round_trip(service, world, start, "sub-admin", caller=admin, groups=("Intake",))
     async with world.uow() as uow:
         assert (await uow.users.get(admin.id)).roles == {intake.role.id}
+
+
+async def test_a_refused_sign_in_takes_no_groups() -> None:
+    world = World(groups=GROUPS)
+    admin, clerk = await world.user("admin", role=Role.ADMIN), await world.user("clerk")
+    await world.roles.create(Actor(admin.id), "Intake", [TokenRight.MANAGE_INTAKE])
+    await link(world, clerk, "sub-clerk")
+    await world.users.update(Actor(admin.id), clerk.id, active=False)
+    service = world.oidc()
+    with pytest.raises(AuthenticationError):
+        await round_trip(
+            service, world, await service.begin(), "sub-clerk", groups=("Intake", "lekto-admins")
+        )
+    async with world.uow() as uow:
+        found = await uow.users.get(clerk.id)
+    assert found.roles == frozenset() and found.role is Role.USER
+
+
+async def test_the_groups_and_the_session_are_one_unit(monkeypatch: pytest.MonkeyPatch) -> None:
+    world = World(groups=GROUPS)
+    admin, clerk = await world.user("admin", role=Role.ADMIN), await world.user("clerk")
+    await world.roles.create(Actor(admin.id), "Intake", [TokenRight.MANAGE_INTAKE])
+    await link(world, clerk, "sub-clerk")
+    service = world.oidc()
+
+    async def broken(*_: object) -> None:
+        raise RuntimeError("the session store failed")
+
+    monkeypatch.setattr(AuthService, "start_session", broken)
+    with pytest.raises(RuntimeError):
+        await round_trip(service, world, await service.begin(), "sub-clerk", groups=("Intake",))
+    async with world.uow() as uow:
+        assert (await uow.users.get(clerk.id)).roles == frozenset()
+
+
+async def test_a_user_changed_meanwhile_signs_in_without_their_groups(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    world = World(groups=GROUPS)
+    admin, clerk = await world.user("admin", role=Role.ADMIN), await world.user("clerk")
+    await world.roles.create(Actor(admin.id), "Intake", [TokenRight.MANAGE_INTAKE])
+    await link(world, clerk, "sub-clerk")
+    service = world.oidc()
+
+    async def changed(*_: object) -> None:
+        raise ConcurrencyError("the user was changed concurrently")
+
+    monkeypatch.setattr(MemoryUserRepository, "update", changed)
+    outcome = await round_trip(
+        service, world, await service.begin(), "sub-clerk", groups=("Intake",)
+    )
+    assert outcome.signed_in is not None
+    assert outcome.signed_in.user.roles == frozenset()
+    await world.auth.authenticate_session(outcome.signed_in.token)

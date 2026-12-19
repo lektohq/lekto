@@ -18,7 +18,9 @@ roles, at every sign-in, at linking and when the account is created: exactly the
 names are among the groups (regardless of case), and with an admin group the role admin while
 it is among them. A token without the claim changes nothing (a warning in the log); the last
 active admin stays an admin (a warning too). Taking a group away takes effect at the next
-sign-in through the provider.
+sign-in through the provider. Signing in is one unit: whether the account may sign in, its
+roles, the session; where the user changes meanwhile time and again, it signs in without the
+groups.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
@@ -31,7 +33,7 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from lekto.core.domain.encoding import base64url, from_base64url
-from lekto.core.domain.errors import AuthenticationError, ConflictError
+from lekto.core.domain.errors import AuthenticationError, ConcurrencyError, ConflictError
 from lekto.core.domain.identity import (
     ExternalIdentity,
     LoginMethod,
@@ -43,15 +45,16 @@ from lekto.core.domain.identity import (
 from lekto.core.domain.ids import SessionId, UserId
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.users import Role
+from lekto.core.domain.users import Role, User
 from lekto.core.domain.validation import name_key
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import DecryptionError, OidcProvider, SecretCipher
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor
+from lekto.core.services._jobs import CONFLICT_ATTEMPTS, retrying
 
 # Signing in through a provider composes the sign-in and the account use cases.
-from lekto.core.services.auth import AuthService, SignedIn
+from lekto.core.services.auth import AuthService, SignedIn, may_sign_in
 from lekto.core.services.profiles import new_profile_hints
 from lekto.core.services.users import add_user, keep_an_admin
 
@@ -153,7 +156,7 @@ class OidcService:
             if caller != flow.link_user:
                 raise AuthenticationError(because(ReasonCode.OIDC_RELINK))
             async with self._uow() as uow:
-                await load_actor(uow, Actor(caller))
+                user = await load_actor(uow, Actor(caller))
                 existing = await uow.external_identities.find(identity.issuer, identity.subject)
                 if existing is not None and existing.user_id != caller:
                     raise ConflictError(because(ReasonCode.OIDC_LINKED_ELSEWHERE))
@@ -166,17 +169,38 @@ class OidcService:
                             now=now,
                         )
                     )
-                await self._take_groups(uow, caller, identity)
+                await self._take_groups(uow, user, identity)
                 await uow.commit()
             log.info("identity provider linked", extra={"user_id": str(caller)})
             return OidcOutcome(signed_in=None, redirect_to=flow.redirect_to)
 
+        try:
+            signed_in = await retrying(
+                lambda: self._sign_in(identity, current_session, groups=True),
+                attempts=CONFLICT_ATTEMPTS,
+            )
+        except ConcurrencyError:
+            # The user changed meanwhile, time and again: the sign-in goes on without the groups.
+            log.warning("the roles from the identity provider could not be stored; roles unchanged")
+            signed_in = await self._sign_in(identity, current_session, groups=False)
+        log.info(
+            "signed in",
+            extra={"user_id": str(signed_in.user.id), "method": LoginMethod.OIDC.value},
+        )
+        return OidcOutcome(signed_in=signed_in, redirect_to=flow.redirect_to)
+
+    async def _sign_in(
+        self, identity: OidcIdentity, current_session: SessionId | None, *, groups: bool
+    ) -> SignedIn:
+        """Signing in as one unit: the account linked to `identity` (or a new one, with
+        `auto_create`), once it may sign in its roles from the groups (with `groups`), the end of
+        `current_session` and the new session."""
+        now = self._clock.now()
+        created = False
         async with self._uow() as uow:
             link = await uow.external_identities.find(identity.issuer, identity.subject)
             if link is not None:
-                user_id = link.user_id
-                await self._take_groups(uow, user_id, identity)
-                await uow.commit()
+                user = may_sign_in(await uow.users.find(link.user_id))
             elif self.auto_create and identity.username:
                 user = await add_user(uow, identity.username, Role.USER, now)
                 await new_profile_hints(uow, user, identity.name, identity.email)
@@ -185,16 +209,18 @@ class OidcService:
                         issuer=identity.issuer, subject=identity.subject, user_id=user.id, now=now
                     )
                 )
-                await self._take_groups(uow, user.id, identity)
-                await uow.commit()
-                user_id = user.id
-                log.info("user created at first sign-in", extra={"user_id": str(user.id)})
+                created = True
             else:
                 raise AuthenticationError(because(ReasonCode.OIDC_NO_ACCOUNT))
-        if current_session is not None:
-            await self._auth.logout(current_session)
-        signed_in = await self._auth.sign_in(user_id, LoginMethod.OIDC)
-        return OidcOutcome(signed_in=signed_in, redirect_to=flow.redirect_to)
+            if groups:
+                user = await self._take_groups(uow, user, identity)
+            if current_session is not None:
+                await uow.sessions.remove(current_session)
+            signed_in = await self._auth.start_session(uow, user, LoginMethod.OIDC)
+            await uow.commit()
+        if created:
+            log.info("user created at first sign-in", extra={"user_id": str(user.id)})
+        return signed_in
 
     async def unlink(self, actor: Actor) -> int:
         """Remove the caller's links to the provider. ConflictError if the caller has no
@@ -213,20 +239,20 @@ class OidcService:
             await load_actor(uow, actor)
             return await uow.external_identities.list_for(actor.id)
 
-    async def _take_groups(self, uow: UnitOfWork, id: UserId, identity: OidcIdentity) -> None:
-        """The roles of the user `id` as the provider's groups give them (`ProviderGroups`)."""
+    async def _take_groups(self, uow: UnitOfWork, user: User, identity: OidcIdentity) -> User:
+        """`user` with the roles the provider's groups give (`ProviderGroups`), as stored."""
         groups = self._groups
         if groups is None:
-            return
+            return user
+        id = user.id
         if identity.groups is None:
             log.warning(
                 "identity provider named no groups; roles unchanged",
                 extra={"user_id": str(id), "claim": groups.claim},
             )
-            return
-        user = await uow.users.get(id)
+            return user
         if user.deleted:
-            return
+            return user
         named = {name_key(group) for group in identity.groups}
         roles = frozenset(
             role.id for role in await uow.roles.list_all() if name_key(role.name) in named
@@ -244,7 +270,7 @@ class OidcService:
                 )
                 role = Role.ADMIN
         if (role, roles) == (user.role, user.roles):
-            return
+            return user
         user.role, user.roles = role, roles
         await uow.users.update(user)
         log.info(
@@ -255,6 +281,7 @@ class OidcService:
                 "roles": sorted(str(item) for item in roles),
             },
         )
+        return await uow.users.get(id)
 
     async def _begin(self, flow: _Flow) -> OidcStart:
         url = await self._provider.authorization_url(
