@@ -39,7 +39,7 @@ from lekto.core.domain.identifiers import IdentifierKind, matches
 from lekto.core.domain.identifiers.visibility import seen_by
 from lekto.core.domain.ids import ContactId, DocumentId, FieldId, SpaceId, UserId
 from lekto.core.domain.json_value import JsonValue
-from lekto.core.domain.master_data import Contact, TagScope
+from lekto.core.domain.master_data import Contact, DocumentType, MasterData, Tag, TagScope
 from lekto.core.domain.permissions import (
     can_edit_document,
     can_read_document,
@@ -50,7 +50,7 @@ from lekto.core.domain.permissions import (
 )
 from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
-from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rights import Actor, TokenRight, holds
 from lekto.core.domain.rules import Condition, ConditionField, RuleDefinition
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
@@ -123,6 +123,41 @@ async def require_admin(
     """The caller, if they may `right` (`admin_only`)."""
     user = await load_actor(uow, actor)
     admin_only(user, action, right)
+    return user
+
+
+def master_data_right(item: MasterData, *, create: bool = False) -> TokenRight:
+    """The right of a role to maintain the kind of master data `item` is of, with `create` to
+    create it: a contact group goes with the contacts, a type group with the document types, a
+    topic with the tags."""
+    match item:
+        case Contact() | Tag(scope=TagScope.CONTACT):
+            pair = (TokenRight.MANAGE_CONTACTS_CREATE, TokenRight.MANAGE_CONTACTS)
+        case DocumentType() | Tag(scope=TagScope.DOCUMENT_TYPE):
+            pair = (TokenRight.MANAGE_DOCUMENT_TYPES_CREATE, TokenRight.MANAGE_DOCUMENT_TYPES)
+        case Tag():
+            pair = (TokenRight.MANAGE_TAGS_CREATE, TokenRight.MANAGE_TAGS)
+        case FieldDefinition():
+            pair = (TokenRight.MANAGE_FIELDS_CREATE, TokenRight.MANAGE_FIELDS)
+        case _:
+            raise TypeError(f"no master data: {item!r}")
+    return pair[0] if create else pair[1]
+
+
+def check_right(user: User, right: TokenRight) -> None:
+    """PermissionDeniedError unless `user` may `right`, a right of a role: "this needs the
+    right" for one who does not hold it (no role gives it, and no admin), "this API token lacks
+    the right" for one acting through a token without it."""
+    if not user.active or not holds(user.held, right):
+        raise PermissionDeniedError(because(ReasonCode.RIGHT_MISSING, right=right.value))
+    if not user.may(right):
+        raise PermissionDeniedError(because(ReasonCode.TOKEN_LACKS_RIGHT, right=right.value))
+
+
+async def require_right(uow: UnitOfWork, actor: Actor, right: TokenRight) -> User:
+    """The caller, if they may `right`, a right of a role (`check_right`)."""
+    user = await load_actor(uow, actor)
+    check_right(user, right)
     return user
 
 
@@ -288,8 +323,9 @@ async def checked_changes(
     the contact after the change enables.
 
     A contact given that does not enable the document's topic clears the topic. A topic given
-    that the contact does not enable is enabled at the contact, in `uow`, if `actor` is an
-    active admin; otherwise, and for a topic without a contact, it is a ValidationError. A
+    that the contact does not enable is enabled at the contact, in `uow`, if `actor` may
+    maintain contacts (`manage:contacts`); otherwise, and for a topic without a contact, it is a
+    ValidationError. A
     topic the document keeps or gets is checked under `contact_topics_lock`: the unit must
     not have written yet.
     NotFoundError if a contact, type, tag or topic it refers to does not exist,
@@ -354,14 +390,14 @@ async def _fitted_topic(
         return changes
     if not topic_given:
         return replace(changes, topic_id=None)  # the new contact does not enable it
-    if actor is not None and actor.may(TokenRight.ADMIN_MANAGE):
+    if actor is not None and actor.may(TokenRight.MANAGE_CONTACTS):
         contact.enable_topic(topic_id)
         await uow.contacts.update(contact)
         return changes
     topic = await uow.tags.get(topic_id)
     raise ValidationError(
-        f"'{contact.name}' does not enable the topic '{topic.name}' (an admin enables it at "
-        "the contact, or by choosing it)"
+        f"'{contact.name}' does not enable the topic '{topic.name}' (who maintains contacts "
+        "enables it at the contact, or by choosing it)"
     )
 
 

@@ -1,6 +1,9 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import Check from '@lucide/svelte/icons/check';
+	import Lock from '@lucide/svelte/icons/lock';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
+	import { page } from '$app/state';
 	import { PROFILE_LIMITS } from '#lib/profile.ts';
 	import Plus from '@lucide/svelte/icons/plus';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -14,6 +17,8 @@
 	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import EditButton from '#lib/components/EditButton.svelte';
+	import RoleDialog from '#lib/components/RoleDialog.svelte';
+	import TabBar from '#lib/components/TabBar.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import UserManage from '#lib/components/UserManage.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -26,6 +31,7 @@
 	import { userLabel } from '#lib/masterdata.svelte.ts';
 	import { home } from '#lib/navigation.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { roleNames, roleSummary, type Role as CustomRole } from '#lib/roles.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import Loading from '#lib/components/Loading.svelte';
@@ -35,6 +41,11 @@
 	type Role = components['schemas']['Role'];
 
 	let users = $state<User[] | null>(null);
+	let roles = $state<CustomRole[]>([]);
+	// The users, or the roles (`?tab=roles`).
+	const tab = $derived(page.url.searchParams.get('tab') === 'roles' ? 'roles' : 'users');
+	// The role in its dialog: one to change, or `null` for a new one; closed, `undefined`.
+	let editing = $state<CustomRole | null | undefined>(undefined);
 	let problem = $state<string | null>(null);
 	let managing = $state<string | null>(null);
 	let restoring = $state<User | null>(null);
@@ -52,6 +63,15 @@
 	);
 	// A deleted user's name without "(gelöscht)": the badge says it here.
 	const plainName = (user: User) => user.display_name ?? user.username;
+	const admins = $derived(kept.filter((user) => user.role === 'admin').length);
+	const membersCount = (count: number) =>
+		count === 1 ? m.role_members_count_one() : m.role_members_count({ count: formatNumber(count) });
+	// What a user is: an admin, or a user with the names of their roles.
+	const roleLine = (user: User) => {
+		if (user.role === 'admin') return m.role_admin();
+		const names = roleNames(roles, user.roles ?? []);
+		return names.length > 0 ? names.join(', ') : m.role_user();
+	};
 	let creating = $state(false);
 	let username = $state('');
 	let displayName = $state('');
@@ -60,7 +80,10 @@
 
 	async function load() {
 		try {
-			users = await unwrap(api.GET('/api/v1/users'));
+			[users, roles] = await Promise.all([
+				unwrap(api.GET('/api/v1/users')),
+				unwrap(api.GET('/api/v1/roles'))
+			]);
 			problem = null;
 		} catch (failure) {
 			problem = describeError(failure);
@@ -91,6 +114,16 @@
 			})
 		);
 		toast.success(m.user_created());
+		await load();
+	}
+
+	async function roleSaved(_saved: CustomRole, created: boolean) {
+		toast.success(created ? m.role_created() : m.role_saved());
+		await load();
+	}
+
+	async function roleDeleted() {
+		toast.success(m.role_deleted());
 		await load();
 	}
 
@@ -130,7 +163,12 @@
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.nav_users()}>
 		{#snippet actions()}
-			{#if session.isAdmin}
+			{#if session.isAdmin && tab === 'roles'}
+				<Button onclick={() => (editing = null)}>
+					<Plus aria-hidden="true" />
+					{m.role_new()}
+				</Button>
+			{:else if session.isAdmin}
 				<Button onclick={openCreate}>
 					<Plus aria-hidden="true" />
 					{m.user_new()}
@@ -149,93 +187,143 @@
 	{:else if !users}
 		<Loading />
 	{:else}
-		<ul class="flex flex-col gap-2">
-			{#each kept as user (user.id)}
-				<!-- The name opens the account's editor and takes the whole row; the pencil stands
-				above it (web/DESIGN.md, "Lists"). -->
-				<Card.Root as="li" size="row" class="relative flex flex-wrap items-center gap-3">
-					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<span class="flex flex-wrap items-center gap-2">
-							<button
-								bind:this={names[user.id]}
-								type="button"
-								class="truncate text-left font-medium after:absolute after:inset-0 hover:underline"
-								onclick={() => (managing = user.id)}
-							>
-								{userLabel(user)}
-							</button>
-							<Badge variant={user.active ? 'green' : 'muted'}>
-								{#if user.active}<Check aria-hidden="true" />{/if}
-								{user.active ? m.user_active() : m.user_inactive()}
-							</Badge>
-						</span>
-						<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
-						<span class="text-sm break-words text-muted-foreground">
-							{[
-								userLabel(user) === user.username ? null : user.username,
-								user.role === 'admin' ? m.role_admin() : m.role_user(),
-								user.created_at ? m.user_created_on({ date: formatDate(user.created_at) }) : null
-							]
-								.filter(Boolean)
-								.join(' · ')}
-						</span>
-					</div>
-					<EditButton
-						class="relative z-10"
-						label={m.user_manage_named({ name: userLabel(user) })}
-						onclick={() => (managing = user.id)}
-					/>
-				</Card.Root>
-			{/each}
-		</ul>
-		{#if deleted.length > 0}
-			<!-- Below a column of cards, not at the end of one: without the line above
-			(web/DESIGN.md, "The deleted users"). -->
-			<FoldedGroup
-				bind:open={deletedOpen}
-				class="border-t-0"
-				count={m.users_deleted_count({ count: formatNumber(deleted.length) })}
-				hint={m.users_deleted_hint()}
-			>
-				<ul class="flex flex-col gap-2 pt-2">
-					{#each deleted as user (user.id)}
-						<!-- No editor: restoring is all there is to do. -->
-						<Card.Root as="li" size="row" class="flex flex-wrap items-center gap-3 bg-surface">
+		<TabBar
+			label={m.nav_users()}
+			tabs={[
+				{ key: 'users', href: '?tab=users', label: m.nav_users(), count: kept.length },
+				{ key: 'roles', href: '?tab=roles', label: m.user_roles(), count: roles.length + 1 }
+			]}
+			current={tab}
+		/>
+		{#if tab === 'roles'}
+			<div class="flex flex-col gap-3">
+				<ul class="flex flex-col gap-2">
+					<!-- Admin, built in: nobody changes it; who has it, each user's dialog says. -->
+					<Card.Root as="li" size="row" class="flex items-center gap-3">
+						<ShieldCheck class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+						<div class="flex min-w-0 flex-1 flex-col gap-1">
+							<span class="flex flex-wrap items-center gap-2">
+								<span class="truncate font-medium">{m.role_admin()}</span>
+								<Badge variant="muted"><Lock aria-hidden="true" />{m.role_builtin()}</Badge>
+							</span>
+							<span class="text-sm break-words text-muted-foreground">
+								{m.role_admin_line()} · {membersCount(admins)}
+							</span>
+						</div>
+					</Card.Root>
+					{#each roles as role (role.id)}
+						<Card.Root as="li" size="row" class="relative flex flex-wrap items-center gap-3">
 							<div class="flex min-w-0 flex-1 flex-col gap-1">
-								<span class="flex flex-wrap items-center gap-2">
-									<span class="truncate font-medium">{plainName(user)}</span>
-									<Badge variant="muted">
-										{m.user_deleted_badge()}
-									</Badge>
-								</span>
-								<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
+								<button
+									type="button"
+									class="truncate text-left font-medium after:absolute after:inset-0 hover:underline"
+									onclick={() => (editing = role)}
+								>
+									{role.name}
+								</button>
 								<span class="text-sm break-words text-muted-foreground">
-									{[
-										plainName(user) === user.username ? null : user.username,
-										user.role === 'admin' ? m.role_admin() : m.role_user(),
-										user.deleted_at
-											? m.user_deleted_on({ date: formatDate(user.deleted_at) })
-											: null
-									]
-										.filter(Boolean)
-										.join(' · ')}
+									{roleSummary(role.rights)} · {membersCount(role.members.length)}
 								</span>
 							</div>
-							<!-- On a phone only the icon, its name for a screen reader (as in the trash). -->
-							<Button
-								variant="outline"
-								size="sm-phone-icon"
-								class="shrink-0"
-								aria-label={m.user_restore_named({ name: plainName(user) })}
-								onclick={() => askRestore(user)}
-							>
-								<RotateCcw aria-hidden="true" />
-								<span class="max-sm:sr-only">{m.user_restore()}</span>
-							</Button>
+							<EditButton
+								class="relative z-10"
+								label={m.role_edit_named({ name: role.name })}
+								onclick={() => (editing = role)}
+							/>
 						</Card.Root>
 					{/each}
 				</ul>
-			</FoldedGroup>
+				<p class="text-sm text-muted-foreground">{m.roles_without()}</p>
+			</div>
+		{:else}
+			<ul class="flex flex-col gap-2">
+				{#each kept as user (user.id)}
+					<!-- The name opens the account's editor and takes the whole row; the pencil stands
+				above it (web/DESIGN.md, "Lists"). -->
+					<Card.Root as="li" size="row" class="relative flex flex-wrap items-center gap-3">
+						<div class="flex min-w-0 flex-1 flex-col gap-1">
+							<span class="flex flex-wrap items-center gap-2">
+								<button
+									bind:this={names[user.id]}
+									type="button"
+									class="truncate text-left font-medium after:absolute after:inset-0 hover:underline"
+									onclick={() => (managing = user.id)}
+								>
+									{userLabel(user)}
+								</button>
+								<Badge variant={user.active ? 'green' : 'muted'}>
+									{#if user.active}<Check aria-hidden="true" />{/if}
+									{user.active ? m.user_active() : m.user_inactive()}
+								</Badge>
+							</span>
+							<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
+							<span class="text-sm break-words text-muted-foreground">
+								{[
+									userLabel(user) === user.username ? null : user.username,
+									roleLine(user),
+									user.created_at ? m.user_created_on({ date: formatDate(user.created_at) }) : null
+								]
+									.filter(Boolean)
+									.join(' · ')}
+							</span>
+						</div>
+						<EditButton
+							class="relative z-10"
+							label={m.user_manage_named({ name: userLabel(user) })}
+							onclick={() => (managing = user.id)}
+						/>
+					</Card.Root>
+				{/each}
+			</ul>
+			{#if deleted.length > 0}
+				<!-- Below a column of cards, not at the end of one: without the line above
+			(web/DESIGN.md, "The deleted users"). -->
+				<FoldedGroup
+					bind:open={deletedOpen}
+					class="border-t-0"
+					count={m.users_deleted_count({ count: formatNumber(deleted.length) })}
+					hint={m.users_deleted_hint()}
+				>
+					<ul class="flex flex-col gap-2 pt-2">
+						{#each deleted as user (user.id)}
+							<!-- No editor: restoring is all there is to do. -->
+							<Card.Root as="li" size="row" class="flex flex-wrap items-center gap-3 bg-surface">
+								<div class="flex min-w-0 flex-1 flex-col gap-1">
+									<span class="flex flex-wrap items-center gap-2">
+										<span class="truncate font-medium">{plainName(user)}</span>
+										<Badge variant="muted">
+											{m.user_deleted_badge()}
+										</Badge>
+									</span>
+									<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
+									<span class="text-sm break-words text-muted-foreground">
+										{[
+											plainName(user) === user.username ? null : user.username,
+											roleLine(user),
+											user.deleted_at
+												? m.user_deleted_on({ date: formatDate(user.deleted_at) })
+												: null
+										]
+											.filter(Boolean)
+											.join(' · ')}
+									</span>
+								</div>
+								<!-- On a phone only the icon, its name for a screen reader (as in the trash). -->
+								<Button
+									variant="outline"
+									size="sm-phone-icon"
+									class="shrink-0"
+									aria-label={m.user_restore_named({ name: plainName(user) })}
+									onclick={() => askRestore(user)}
+								>
+									<RotateCcw aria-hidden="true" />
+									<span class="max-sm:sr-only">{m.user_restore()}</span>
+								</Button>
+							</Card.Root>
+						{/each}
+					</ul>
+				</FoldedGroup>
+			{/if}
 		{/if}
 	{/if}
 </div>
@@ -301,6 +389,17 @@
 	<UserManage
 		bind:open={() => managing !== null, (open) => !open && (managing = null)}
 		userId={managing}
+		{roles}
 		onchanged={load}
+	/>
+{/if}
+
+{#if editing !== undefined}
+	<RoleDialog
+		bind:open={() => editing !== undefined, (open) => !open && (editing = undefined)}
+		role={editing}
+		users={users ?? []}
+		onsaved={roleSaved}
+		ondeleted={roleDeleted}
 	/>
 {/if}

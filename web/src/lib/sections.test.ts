@@ -3,15 +3,23 @@ import { href, isCurrent, SECTIONS, visibleSections } from './sections.ts';
 
 describe('visibleSections', () => {
 	it('hides the admin areas from users', () => {
-		const paths = visibleSections(false).map((section) => section.path);
+		const paths = visibleSections(() => false).map((section) => section.path);
 		expect(paths).not.toContain('/admin/users');
 		expect(paths).not.toContain('/admin/master-data');
 		expect(paths).toContain('/documents');
 		expect(paths).toContain('/system');
 	});
 
+	it('shows the master data to whom a role lets work on them, the users to admins', () => {
+		const paths = visibleSections((access) => access === 'master_data').map(
+			(section) => section.path
+		);
+		expect(paths).toContain('/admin/master-data');
+		expect(paths).not.toContain('/admin/users');
+	});
+
 	it('shows everything to admins', () => {
-		expect(visibleSections(true)).toEqual(SECTIONS);
+		expect(visibleSections(() => true)).toEqual(SECTIONS);
 	});
 });
 
@@ -26,7 +34,7 @@ describe('SECTIONS', () => {
 	it('groups the work before setting up and running, for everyone', () => {
 		const groups = SECTIONS.map((section) => section.group);
 		expect(groups).toEqual(['work', 'work', 'work', 'work', 'work', 'setup', 'setup', 'setup']);
-		expect(visibleSections(false).map((section) => section.group)).toContain('setup');
+		expect(visibleSections(() => false).map((section) => section.group)).toContain('setup');
 	});
 });
 

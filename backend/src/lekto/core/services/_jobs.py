@@ -26,7 +26,7 @@ from lekto.core.domain.pipeline import Node
 from lekto.core.domain.push import PushKind
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._push_queue import PUSH_JOB, active_admins, queue_push
+from lekto.core.services._push_queue import PUSH_JOB, holders, queue_push
 
 log = logging.getLogger(__name__)
 
@@ -262,9 +262,8 @@ async def _backoff(attempt: int) -> None:
 
 
 async def _tell_admins(uow: UnitOfWork, job: Job, now: datetime) -> None:
-    """A job was given up: the admins hear of it (the jobs of the system page), within the
-    quiet once for any number. Not of a notification's own job."""
+    """A job was given up: who holds `manage:system` hears of it (the jobs of the system page),
+    within the quiet once for any number. Not of a notification's own job."""
     if job.kind != PUSH_JOB:
-        await queue_push(
-            uow, now, await active_admins(uow), PushKind.JOB_FAILED, {"kind": job.kind}
-        )
+        kind = PushKind.JOB_FAILED
+        await queue_push(uow, now, await holders(uow, kind), kind, {"kind": job.kind})

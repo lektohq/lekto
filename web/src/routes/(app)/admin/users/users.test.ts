@@ -8,7 +8,21 @@ import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, masterData, problem } from '#lib/testing/api.ts';
+import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { roleSummary, type Role } from '#lib/roles.ts';
 import Page from './+page.svelte';
+
+vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
+
+const ROLES: Role[] = [
+	{
+		id: 'r1',
+		name: 'Master data',
+		rights: ['manage:contacts', 'manage:fields_create'],
+		members: ['u2'],
+		created_at: '2026-12-01T09:00:00Z'
+	}
+];
 
 const USERS = [
 	{
@@ -19,15 +33,25 @@ const USERS = [
 		active: true,
 		created_at: '2026-10-01T08:00:00Z'
 	},
-	{ id: 'u2', username: 'john', display_name: null, role: 'user', active: false, created_at: null }
+	{
+		id: 'u2',
+		username: 'john',
+		display_name: null,
+		role: 'user',
+		roles: ['r1'],
+		active: false,
+		created_at: null
+	}
 ];
 
 beforeEach(() => {
+	goTo('/ui/admin/users');
 	signIn('admin', { username: 'erika' });
 	vi.stubGlobal(
 		'fetch',
 		fakeApi({
 			...masterData(),
+			'GET /api/v1/roles': () => ROLES,
 			'GET /api/v1/users': () => USERS,
 			'GET /api/v1/users/u2/profile': () => ({
 				user_id: 'u2',
@@ -67,6 +91,13 @@ describe('the users', () => {
 		expect(await screen.findByRole('dialog')).toBeTruthy();
 	});
 
+	it('name the roles of a user who is no admin', async () => {
+		render(Page);
+		const rows = await screen.findAllByRole('listitem');
+		expect(within(rows[1]).getByText('Master data')).toBeTruthy();
+		expect(rows[1].textContent).not.toContain(m.role_user());
+	});
+
 	it('wrap the line below the name rather than cut the role and the date away', async () => {
 		render(Page);
 		const rows = await screen.findAllByRole('listitem');
@@ -93,6 +124,7 @@ describe('the deleted users', () => {
 		let restored = false;
 		const api = fakeApi({
 			...masterData(),
+			'GET /api/v1/roles': () => ROLES,
 			'GET /api/v1/users': () =>
 				restored ? [...USERS, { ...MUSTERMANN, deleted_at: null }] : [...USERS, MUSTERMANN],
 			'POST /api/v1/users/u3/restore': () => {
@@ -144,7 +176,11 @@ describe('the deleted users', () => {
 		};
 		vi.stubGlobal(
 			'fetch',
-			fakeApi({ ...masterData(), 'GET /api/v1/users': () => [...USERS, johndoe, MUSTERMANN] })
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/roles': () => ROLES,
+				'GET /api/v1/users': () => [...USERS, johndoe, MUSTERMANN]
+			})
 		);
 		render(Page);
 		await userEvent.click(
@@ -166,7 +202,11 @@ describe('the deleted users', () => {
 	it('leave the room on a phone to the name, the role and the date', async () => {
 		vi.stubGlobal(
 			'fetch',
-			fakeApi({ ...masterData(), 'GET /api/v1/users': () => [...USERS, MUSTERMANN] })
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/roles': () => ROLES,
+				'GET /api/v1/users': () => [...USERS, MUSTERMANN]
+			})
 		);
 		render(Page);
 		await userEvent.click(
@@ -195,6 +235,7 @@ describe('the deleted users', () => {
 		let restoredElsewhere = false;
 		const api = fakeApi({
 			...masterData(),
+			'GET /api/v1/roles': () => ROLES,
 			'GET /api/v1/users': () =>
 				restoredElsewhere
 					? [...USERS, { ...MUSTERMANN, deleted_at: null }]
@@ -230,6 +271,7 @@ describe('the deleted users', () => {
 			'fetch',
 			fakeApi({
 				...masterData(),
+				'GET /api/v1/roles': () => ROLES,
 				'GET /api/v1/users': () =>
 					restored ? [...USERS, { ...MUSTERMANN, deleted_at: null }] : [...USERS, MUSTERMANN],
 				'POST /api/v1/users/u3/restore': () => {
@@ -250,5 +292,102 @@ describe('the deleted users', () => {
 		const name = await screen.findByRole('button', { name: 'Mustermann' });
 		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
 		await waitFor(() => expect(document.activeElement).toBe(name));
+	});
+});
+
+describe('the roles', () => {
+	it('start with Admin, built in, then each role with what it gives and who has it', async () => {
+		goTo('/ui/admin/users?tab=roles');
+		render(Page);
+		expect(await screen.findByRole('button', { name: m.role_new() })).toBeTruthy();
+		const rows = await screen.findAllByRole('listitem');
+		expect(rows).toHaveLength(2);
+		expect(within(rows[0]).getByText(m.role_builtin())).toBeTruthy();
+		expect(rows[0].textContent).toContain(m.role_members_count_one());
+		expect(within(rows[0]).queryByRole('button')).toBeNull();
+		expect(within(rows[1]).getByRole('button', { name: 'Master data' })).toBeTruthy();
+		expect(rows[1].textContent).toContain(
+			`${roleSummary(ROLES[0].rights)} · ${m.role_members_count_one()}`
+		);
+		expect(screen.getByText(m.roles_without())).toBeTruthy();
+	});
+
+	it('are made in a dialog: a level per kind, the operation, the members', async () => {
+		const user = userEvent.setup();
+		const posted: unknown[] = [];
+		goTo('/ui/admin/users?tab=roles');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/roles': () => ROLES,
+				'GET /api/v1/users': () => [USERS[0], { ...USERS[1], active: true }],
+				'POST /api/v1/roles': async (request) => {
+					const body = await request.json();
+					posted.push(body);
+					return { id: 'r2', created_at: '2026-12-18T09:00:00Z', ...body };
+				}
+			})
+		);
+		render(Page);
+		await user.click(await screen.findByRole('button', { name: m.role_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.field_name()), 'Intake');
+		const types = within(dialog).getByRole('group', { name: m.role_kind_document_types() });
+		await user.click(within(types).getByRole('button', { name: m.role_level_create() }));
+		const contacts = within(dialog).getByRole('group', { name: m.role_kind_contacts() });
+		await user.click(within(contacts).getByRole('button', { name: m.role_level_maintain() }));
+		await user.click(within(dialog).getByRole('switch', { name: m.role_op_intake() }));
+		const members = within(dialog).getByRole('group', { name: m.role_members() });
+		await user.click(within(members).getByRole('checkbox', { name: 'john' }));
+		expect(within(dialog).getByText(m.role_admins_only())).toBeTruthy();
+		// "Anlegen" names a level too: the form's own button saves.
+		await user.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+		await waitFor(() =>
+			expect(posted).toEqual([
+				{
+					name: 'Intake',
+					rights: ['manage:contacts', 'manage:document_types_create', 'manage:intake'],
+					members: ['u2']
+				}
+			])
+		);
+	});
+
+	it('show the members the identity provider gives without letting them change', async () => {
+		const user = userEvent.setup();
+		const patched: unknown[] = [];
+		goTo('/ui/admin/users?tab=roles');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/roles': () => ROLES,
+				'GET /api/v1/users': () => [USERS[0], { ...USERS[1], roles_from_provider: true }],
+				'PATCH /api/v1/roles/r1': async (request) => {
+					const body = await request.json();
+					patched.push(body);
+					return { ...ROLES[0], ...body };
+				}
+			})
+		);
+		render(Page);
+		await user.click(await screen.findByRole('button', { name: 'Master data' }));
+		const dialog = await screen.findByRole('dialog');
+		expect(within(dialog).getByText('john')).toBeTruthy();
+		expect(within(dialog).queryByRole('checkbox', { name: 'john' })).toBeNull();
+		expect(
+			within(dialog).getByText(m.role_members_provider({ group: '“Master data”' }))
+		).toBeTruthy();
+		await user.click(within(dialog).getByRole('button', { name: m.save() }));
+		await waitFor(() =>
+			expect(patched).toEqual([
+				{
+					name: 'Master data',
+					rights: ['manage:contacts', 'manage:fields_create'],
+					members: ['u2']
+				}
+			])
+		);
 	});
 });

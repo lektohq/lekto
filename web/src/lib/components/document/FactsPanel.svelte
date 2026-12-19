@@ -52,6 +52,7 @@
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import { ofScope, pathLabel } from '#lib/tags.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -60,11 +61,11 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 
 	// The facts beside the text: what supports the document's contact, what speaks of other
-	// contacts, the identifiers of no contact (admins attach them, with a topic of the contact,
-	// the document's by default), and the codes on the pages. Hovering or focusing an entry
-	// marks it in the text and on the pages; a click keeps the mark. A contact named here
-	// shows its logo, and for admins it opens its editor, also the other
-	// contacts whose documents show an identifier.
+	// contacts, the identifiers of no contact (who maintains contacts attaches them, with a topic
+	// of the contact, the document's by default), and the codes on the pages. Hovering or
+	// focusing an entry marks it in the text and on the pages; a click keeps the mark. A contact
+	// named here shows its logo, and for who maintains contacts it opens its editor, also the
+	// other contacts whose documents show an identifier.
 	let {
 		facts,
 		documentId,
@@ -80,7 +81,7 @@
 		lookup: Lookup | null;
 		/** The document's topic: an identifier attached points to it, if the contact has it. */
 		topicId?: string | null;
-		/** Admins attach identifiers. */
+		/** Admins add facts of the kinds of persons. */
 		admin: boolean;
 		/** The spans to mark in the text and on the pages under `label`, none to mark nothing;
 		 * `reveal` after a click. */
@@ -264,9 +265,11 @@
 		}
 	}
 
-	// The contact an admin corrects a contact's kind of fact at too: the document's.
+	// Who maintains contacts attaches identifiers, opens a contact's editor and corrects a
+	// contact's kind of fact at the document's contact too.
+	const maintains = $derived(session.may('manage:contacts'));
 	const correctAt = (kind: KeptFact['kind']) =>
-		admin && facts.contact_id && identifierKinds().includes(kind)
+		maintains && facts.contact_id && identifierKinds().includes(kind)
 			? contactName(facts.contact_id)
 			: null;
 	const decidedId = (fact: KeptFact) => `decided:${fact.kind}:${fact.value}`;
@@ -283,8 +286,8 @@
 
 {#snippet contactLink(id: string)}
 	{@const contact = contactOf(id)}
-	{#if admin}
-		<!-- Admins change the contact right here: its dialog opens over the page. -->
+	{#if maintains}
+		<!-- Who maintains contacts changes the contact right here: its dialog opens over the page. -->
 		<button
 			type="button"
 			class="inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 font-medium text-foreground underline-offset-2 hover:underline"
@@ -441,7 +444,7 @@
 			{#if identifier && facts.editable && identifier.kept}
 				{@render decideButton(id, identifier)}
 			{/if}
-			{#if identifier && !identifier.contact_id && !identifier.rejected_at && admin && identifier.state !== 'rejected'}
+			{#if identifier && !identifier.contact_id && !identifier.rejected_at && maintains && identifier.state !== 'rejected'}
 				<!-- Only the pin, its label as the hint. -->
 				<IconButton
 					variant="outline"
@@ -614,7 +617,7 @@
 		{@render more('unknown', groups.unknown.length)}
 		{#if groups.unknown.length > 0}
 			<p class="px-2.5 pb-1 text-xs text-muted-foreground">
-				{admin ? m.facts_unknown_hint() : m.facts_attach_admins()}
+				{maintains ? m.facts_unknown_hint() : m.facts_attach_admins()}
 			</p>
 		{/if}
 		{#each firstOf('numbers', facts.numbers ?? []) as number (numberId(number))}

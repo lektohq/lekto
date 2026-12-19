@@ -3,7 +3,7 @@
   "info": {
     "title": "Lekto DMS API",
     "description": "Lekto is a headless document management system; this API is the only way in.\n\nErrors are problem details (RFC 9457, `application/problem+json`).\n\nAuthentication: a session cookie from `POST /auth/login` (web UI; changing requests also send\nthe header `X-CSRF-Token`) or a personal API token as `Authorization: Bearer lekto_…`. Every\nendpoint needs one of them (401 without), except health, the sign-in endpoints (`POST\n/auth/login` and, below `/auth/oidc`, information, start and callback) and the answer to a task\n(`/external/tasks/{id}/result`, with the task's own token).\n\nAn API token carries rights: the read and write right of each area (`documents`,\n`master_data`, `rules`, `spaces`, `webhooks`, `lenses`, `push`, `system`), `documents:upload`,\n`documents:count` (the numbers alone), and for an admin's token the admin rights one by one\n(`admin:count_all`, `admin:documents_all`, `admin:mailboxes`, `admin:private_webhooks`,\n`admin:manage`), which count only while the user is an active admin. Each operation names the\nright it needs as `x-right` (`any`: every token; `session`: no token); without it a token gets\n403 (`token_lacks_right`). The presets `read`, `read_write` and `upload` give a token the rights\nit had as a scope (`POST /auth/tokens`).\n\nA session is needed, and a token gets 403, for the own account (profile, password, sessions,\nTOTP, API tokens, provider links) and, for admins, for creating a user with a password or the\nrole admin, resetting a user's sign-in and deleting a user. Documents and spaces the caller may\nnot see are \"not found\" (404), the same as ones that do not exist.\n\nThe same services are available to AI clients over MCP (Streamable HTTP, stateless) at\n`/api/v1/mcp`, with the same API tokens as bearer; it is not part of this OpenAPI document.\nTools are named `<area>_<verb>` (such as `documents_search` or `inbox_confirm`); each needs the\nright of its area, a tool for admins also an admin right. `tools/list` names the tools the\ncaller may use.\n",
-    "version": "0.22",
+    "version": "0.23",
     "x-lekto-version": "0.0.0.dev0"
   },
   "paths": {
@@ -1743,7 +1743,7 @@
           "auth"
         ],
         "summary": "Create an API token",
-        "description": "With the rights of a preset (`scope`) or chosen one by one (`rights`); each operation names the right it needs (`x-right`). `read` allows reading only; `read_write` everything the caller may do, except managing the own sign-in; `upload` only uploading. An admin's `read` and `read_write` carry every admin right. 422 without rights, and for admin rights of a user who is no admin. The token is shown only now. Needs a session; API tokens are refused (403).",
+        "description": "With the rights of a preset (`scope`) or chosen one by one (`rights`); each operation names the right it needs (`x-right`). `read` allows reading only; `read_write` everything the caller may do, except managing the own sign-in; `upload` only uploading. `read` and `read_write` carry the rights the caller holds beyond the areas: an admin's every admin right and every right of a role, another user's those their roles give. 422 without rights, for admin rights of a user who is no admin (`token_admin_rights`) and for a right of a role the caller does not hold (`token_right_not_held`). A token can never do more than its user can now. The token is shown only now. Needs a session; API tokens are refused (403).",
         "operationId": "create_token_api_v1_auth_tokens_post",
         "requestBody": {
           "content": {
@@ -2597,8 +2597,8 @@
         "tags": [
           "users"
         ],
-        "summary": "Change role or state",
-        "description": "Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing a role, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). A deleted user: 409 (`user_deleted`), restore them first.",
+        "summary": "Change role, roles or state",
+        "description": "Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing the role or the roles, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). Unknown roles: 404. A deleted user: 409 (`user_deleted`), restore them first. A user whose roles the identity provider gives: 409 (`roles_from_provider`).",
         "operationId": "update_user_api_v1_users__id__patch",
         "parameters": [
           {
@@ -3821,6 +3821,631 @@
                   "title": "Conflict",
                   "status": 409,
                   "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/roles": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "summary": "List roles",
+        "description": "Admins only. Every role with its rights and members, by name.",
+        "operationId": "list_roles_api_v1_roles_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RoleOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Roles Api V1 Roles Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "roles"
+        ],
+        "summary": "Make a role",
+        "description": "Admins only. Its members get its rights at once. An unknown member: 404; a deleted one: 409. With `LEKTO_OIDC_GROUPS_CLAIM`, a user linked to the identity provider gets the roles named like their groups at every sign-in; changing their roles here: 409 (`roles_from_provider`). Needs a session; API tokens are refused (403).",
+        "operationId": "create_role_api_v1_roles_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/roles/{id}": {
+      "get": {
+        "tags": [
+          "roles"
+        ],
+        "summary": "A role",
+        "description": "Admins only.",
+        "operationId": "get_role_api_v1_roles__id__get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "roles"
+        ],
+        "summary": "Change a role",
+        "description": "Admins only. What is given changes; `members` are exactly the users who have it from now on. Rights follow at once, for sessions and API tokens alike. With `LEKTO_OIDC_GROUPS_CLAIM`, a user linked to the identity provider gets the roles named like their groups at every sign-in; changing their roles here: 409 (`roles_from_provider`). Needs a session; API tokens are refused (403).",
+        "operationId": "change_role_api_v1_roles__id__patch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RolePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoleOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "session",
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "roles"
+        ],
+        "summary": "Delete a role",
+        "description": "Admins only. Its members lose its rights at once; a group of that name at the identity provider gives nothing any more. Needs a session; API tokens are refused (403).",
+        "operationId": "delete_role_api_v1_roles__id__delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
                 }
               }
             }
@@ -31673,7 +32298,7 @@
           "intake folders"
         ],
         "summary": "Create an intake folder",
-        "description": "A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Only admins (403).",
+        "description": "A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Only admins (403).",
         "operationId": "create_intake_folder_api_v1_intake_folders_post",
         "requestBody": {
           "content": {
@@ -31810,7 +32435,7 @@
           "intake folders"
         ],
         "summary": "Check a folder's paths",
-        "description": "What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Only admins (403).",
+        "description": "What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Other paths or another `after` than those of the folder `folder_id` only for an admin (403 `admins_only`). Only admins (403).",
         "operationId": "check_intake_folder_api_v1_intake_folders_check_post",
         "requestBody": {
           "content": {
@@ -32523,7 +33148,7 @@
           "intake folders"
         ],
         "summary": "Change an intake folder",
-        "description": "Checks as when creating; a change counts at the next run, which comes now. Only admins (403).",
+        "description": "Checks as when creating; a change counts at the next run, which comes now. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Only admins (403).",
         "operationId": "update_intake_folder_api_v1_intake_folders__id__patch",
         "parameters": [
           {
@@ -36239,6 +36864,34 @@
               }
             ]
           },
+          "roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roles",
+            "description": "The roles the user has (`GET /roles`); for admins and the user themself."
+          },
+          "roles_from_provider": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roles From Provider",
+            "description": "True: the identity provider gives the user's roles (`LEKTO_OIDC_GROUPS_CLAIM`), so they change there, not here (409 `roles_from_provider`); for admins in `GET /users` and `GET /users/{id}`, and in `GET /auth/me`."
+          },
           "active": {
             "type": "boolean",
             "title": "Active",
@@ -38914,6 +39567,7 @@
           "name"
         ],
         "title": "ContactCreate",
+        "description": "`identifiers` and `topic_ids` need the right to maintain contacts (`manage:contacts`;\n403 without it).",
         "examples": [
           {
             "aliases": [
@@ -39252,7 +39906,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ContactPatch",
-        "description": "Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by\nhand and `rejected_identifiers` the rejected ones. A value another contact learned or\nrejected moves here; one another contact entered by hand is a conflict (409). With\n`version`, only the contact as read changes.",
+        "description": "Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by\nhand and `rejected_identifiers` the rejected ones; for someone who is no admin, those they\ndo not see (`GET /contacts/{id}`) stay. A value another contact learned or rejected moves\nhere; one another contact entered by hand is a conflict (409). With `version`, only the\ncontact as read changes.",
         "examples": [
           {
             "aliases": [
@@ -41042,7 +41696,7 @@
               }
             ],
             "title": "Title Pattern",
-            "description": "May name the global fields and those in `fields`."
+            "description": "May name the global fields and those in `fields`. Needs the right to maintain types (`manage:document_types`; 403 without it)."
           },
           "group_ids": {
             "items": {
@@ -41103,7 +41757,7 @@
               }
             ],
             "title": "Retention",
-            "description": "How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Admins only, as every change of a type."
+            "description": "How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Needs the right to maintain types (`manage:document_types`; 403 without it)."
           },
           "fields": {
             "items": {
@@ -41112,7 +41766,7 @@
             "type": "array",
             "maxItems": 500,
             "title": "Fields",
-            "description": "The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`)."
+            "description": "The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`, with its right `manage:fields`; 403 without it)."
           },
           "from_document_id": {
             "anyOf": [
@@ -42727,6 +43381,7 @@
           "data_type"
         ],
         "title": "FieldCreate",
+        "description": "A template field (`assignment: template`) needs the right to maintain fields\n(`manage:fields`; 403 without it).",
         "examples": [
           {
             "data_type": "amount",
@@ -43040,7 +43695,7 @@
           "documents": {
             "type": "integer",
             "title": "Documents",
-            "description": "How many documents the field applies to: the job's."
+            "description": "How many documents the field applies to, the job's: of all users with `admin:count_all`, else those within the caller's reach."
           }
         },
         "type": "object",
@@ -43121,7 +43776,7 @@
           "documents": {
             "type": "integer",
             "title": "Documents",
-            "description": "The documents with a value for the field."
+            "description": "The documents with a value for the field: of all users with `admin:count_all`, else those within the caller's reach."
           },
           "checked": {
             "type": "integer",
@@ -50669,7 +51324,7 @@
             },
             "type": "array",
             "title": "Rights",
-            "description": "What the caller may: with an API token its rights (an admin right only while the user is an active admin), with a session every right of the user."
+            "description": "What the caller may: with an API token its rights the user holds now (an admin right only while the user is an active admin, a right of a role while a role gives it), with a session every right of the user."
           },
           "has_password": {
             "type": "boolean",
@@ -50760,6 +51415,8 @@
               "created_at": "2026-01-10T09:00:00Z",
               "id": "01999d5e-1111-7c1e-b6a3-2f4d5e6f7a8b",
               "role": "user",
+              "roles": [],
+              "roles_from_provider": false,
               "username": "alice"
             }
           }
@@ -53613,7 +54270,7 @@
             "type": "array",
             "maxItems": 6,
             "title": "Kinds",
-            "description": "What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch), `folder_failed` (an intake folder fails to read) and `job_failed` (a job was given up)."
+            "description": "What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) and `folder_failed` (an intake folder fails to read), with `manage:system` `job_failed` (a job was given up). An admin holds both, a role may give them."
           },
           "titles": {
             "type": "boolean",
@@ -54061,6 +54718,10 @@
           "token_lacks_right",
           "token_rights_empty",
           "token_admin_rights",
+          "token_right_not_held",
+          "right_missing",
+          "role_right_invalid",
+          "roles_from_provider",
           "push_off",
           "push_endpoint_refused",
           "push_keys_invalid",
@@ -55237,7 +55898,172 @@
           "admin",
           "user"
         ],
-        "title": "Role"
+        "title": "Role",
+        "description": "The built-in role: an admin holds every right (users, every document and space,\n`permissions`), a user those of the roles they have (`User.roles`)."
+      },
+      "RoleCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "description": "Unique regardless of case (409). With `LEKTO_OIDC_GROUPS_CLAIM`, the group at the identity provider of the same name gives it."
+          },
+          "rights": {
+            "items": {
+              "$ref": "#/components/schemas/TokenRight"
+            },
+            "type": "array",
+            "maxItems": 11,
+            "title": "Rights",
+            "description": "The rights of roles (`manage:…`), each on its own: creating a kind of master data (`manage:contacts_create`, `manage:document_types_create`, `manage:tags_create`, `manage:fields_create`), maintaining it, which includes creating (`manage:contacts` with identifiers, logos and topics at the contact, `manage:document_types`, `manage:tags`, `manage:fields`), the intake (`manage:intake`: mailboxes, folders, their rules), the system (`manage:system`: runs over all documents, index, training, settings) and a webhook to an address that is not public (`manage:private_webhooks`). Another right: 422 (`role_right_invalid`)."
+          },
+          "members": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "title": "Members",
+            "description": "The users who have it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "RoleCreate",
+        "examples": [
+          {
+            "members": [],
+            "name": "Master data",
+            "rights": [
+              "manage:contacts"
+            ]
+          }
+        ]
+      },
+      "RoleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "rights": {
+            "items": {
+              "$ref": "#/components/schemas/TokenRight"
+            },
+            "type": "array",
+            "title": "Rights",
+            "description": "The rights of roles (`manage:…`), each on its own: creating a kind of master data (`manage:contacts_create`, `manage:document_types_create`, `manage:tags_create`, `manage:fields_create`), maintaining it, which includes creating (`manage:contacts` with identifiers, logos and topics at the contact, `manage:document_types`, `manage:tags`, `manage:fields`), the intake (`manage:intake`: mailboxes, folders, their rules), the system (`manage:system`: runs over all documents, index, training, settings) and a webhook to an address that is not public (`manage:private_webhooks`). Another right: 422 (`role_right_invalid`)."
+          },
+          "members": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "title": "Members",
+            "description": "The users who have the role."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "rights",
+          "members",
+          "created_at"
+        ],
+        "title": "RoleOut",
+        "examples": [
+          {
+            "created_at": "2026-12-18T09:00:00Z",
+            "id": "01999d5e-7777-7c1e-b6a3-2f4d5e6f7a8b",
+            "members": [
+              "01999d5e-1111-7c1e-b6a3-2f4d5e6f7a8b"
+            ],
+            "name": "Master data",
+            "rights": [
+              "manage:contacts",
+              "manage:tags_create"
+            ]
+          }
+        ]
+      },
+      "RolePatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "rights": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/TokenRight"
+                },
+                "type": "array",
+                "maxItems": 11
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rights",
+            "description": "The rights of roles (`manage:…`), each on its own: creating a kind of master data (`manage:contacts_create`, `manage:document_types_create`, `manage:tags_create`, `manage:fields_create`), maintaining it, which includes creating (`manage:contacts` with identifiers, logos and topics at the contact, `manage:document_types`, `manage:tags`, `manage:fields`), the intake (`manage:intake`: mailboxes, folders, their rules), the system (`manage:system`: runs over all documents, index, training, settings) and a webhook to an address that is not public (`manage:private_webhooks`). Another right: 422 (`role_right_invalid`)."
+          },
+          "members": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Members",
+            "description": "Exactly these users have it from now on."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RolePatch",
+        "examples": [
+          {
+            "rights": [
+              "manage:contacts",
+              "manage:intake"
+            ]
+          }
+        ]
       },
       "RuleApplicationOut": {
         "properties": {
@@ -58539,7 +59365,7 @@
               }
             ],
             "title": "Retention",
-            "description": "How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Only a document tag or a type group (`document_type`)."
+            "description": "How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Only a document tag or a type group (`document_type`), with the right to maintain its kind (`manage:tags`, `manage:document_types`; 403 without it)."
           }
         },
         "additionalProperties": false,
@@ -59285,7 +60111,7 @@
                 "type": "null"
               }
             ],
-            "description": "A preset of rights: `read`, `read_write` (for an admin with every admin right) or `upload`. Either this or `rights`."
+            "description": "A preset of rights: `read`, `read_write` (both with the rights the caller holds beyond the areas: an admin's admin rights, the rights of their roles) or `upload`. Either this or `rights`."
           },
           "rights": {
             "anyOf": [
@@ -59294,14 +60120,14 @@
                   "$ref": "#/components/schemas/TokenRight"
                 },
                 "type": "array",
-                "maxItems": 23
+                "maxItems": 32
               },
               {
                 "type": "null"
               }
             ],
             "title": "Rights",
-            "description": "The rights one by one; admin rights only for an admin. Either this or `scope`."
+            "description": "The rights one by one; admin rights only for an admin, a right of a role (`manage:…`) only for who holds it. Either this or `scope`."
           },
           "expires_at": {
             "anyOf": [
@@ -59536,10 +60362,19 @@
           "push:write",
           "system:read",
           "system:write",
+          "manage:contacts_create",
+          "manage:contacts",
+          "manage:document_types_create",
+          "manage:document_types",
+          "manage:tags_create",
+          "manage:tags",
+          "manage:fields_create",
+          "manage:fields",
+          "manage:intake",
+          "manage:system",
+          "manage:private_webhooks",
           "admin:count_all",
           "admin:documents_all",
-          "admin:mailboxes",
-          "admin:private_webhooks",
           "admin:manage"
         ],
         "title": "TokenRight"
@@ -59869,6 +60704,34 @@
               }
             ]
           },
+          "roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roles",
+            "description": "The roles the user has (`GET /roles`); for admins and the user themself."
+          },
+          "roles_from_provider": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roles From Provider",
+            "description": "True: the identity provider gives the user's roles (`LEKTO_OIDC_GROUPS_CLAIM`), so they change there, not here (409 `roles_from_provider`); for admins in `GET /users` and `GET /users/{id}`, and in `GET /auth/me`."
+          },
           "active": {
             "type": "boolean",
             "title": "Active",
@@ -59907,7 +60770,7 @@
           "active"
         ],
         "title": "UserOut",
-        "description": "A user. Others than admins see neither `role` nor `created_at`."
+        "description": "A user. Others than admins see neither `role`, `roles` nor `created_at`."
       },
       "UserPatch": {
         "properties": {
@@ -59920,6 +60783,23 @@
                 "type": "null"
               }
             ]
+          },
+          "roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "type": "array",
+                "maxItems": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roles",
+            "description": "Exactly these roles (`GET /roles`) from now on. Not for a user whose roles the identity provider gives (409 `roles_from_provider`)."
           },
           "active": {
             "anyOf": [
@@ -59940,7 +60820,8 @@
         "examples": [
           {
             "active": true,
-            "role": "admin"
+            "role": "user",
+            "roles": []
           }
         ]
       },
@@ -61989,6 +62870,18 @@
     },
     "token_rights_empty": {},
     "token_admin_rights": {},
+    "token_right_not_held": {
+      "right": "text"
+    },
+    "right_missing": {
+      "right": "text"
+    },
+    "role_right_invalid": {
+      "right": "text"
+    },
+    "roles_from_provider": {
+      "username": "text"
+    },
     "push_off": {},
     "push_endpoint_refused": {},
     "push_keys_invalid": {},
@@ -62591,15 +63484,13 @@
   "x-actions": [
     "change_document",
     "change_global_rules",
-    "change_master_data",
     "change_unconfirmed",
-    "check_index",
     "control_processing",
     "count_all_documents",
     "decide_facts",
     "delete_document",
     "edit_pages",
-    "fetch_logos_all",
+    "evaluate_holders",
     "give_upload_metadata",
     "hide_document",
     "list_all_documents",
@@ -62607,31 +63498,24 @@
     "list_all_spaces",
     "make_global_rules",
     "make_space_rules",
-    "manage_intake_folders",
-    "manage_mailboxes",
+    "manage_roles",
     "manage_users",
     "move_document",
     "purge_document",
-    "read_configuration",
     "read_exchanges",
-    "read_facts_all",
     "read_processing_log",
-    "rebuild_index",
-    "relate_all",
     "relate_documents",
-    "render_pages_all",
-    "reparse_all",
     "reset_own_password",
     "restore_document",
     "resubmit_document",
-    "retry_jobs",
     "review_document",
     "search_all_documents",
     "see_all_inboxes",
-    "train_classifier",
+    "set_intake_files",
     "turn_off_own_totp",
     "upload_as_migration",
-    "upload_for_others"
+    "upload_for_others",
+    "work_open_identifiers"
   ],
   "x-things": [
     "API token",
@@ -62691,6 +63575,8 @@
     "push device",
     "push preferences",
     "relation",
+    "role",
+    "role name",
     "rule",
     "rule application",
     "rule date mark",

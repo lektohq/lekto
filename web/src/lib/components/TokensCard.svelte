@@ -32,9 +32,11 @@
 	import {
 		ADMIN_RIGHTS,
 		AREAS,
+		ROLE_RIGHTS,
 		type AdminRight,
 		type Area,
 		type Right,
+		type RoleRight,
 		type Verb
 	} from '#lib/token-rights.ts';
 
@@ -135,10 +137,23 @@
 	const ADMIN_LABELS: Record<AdminRight, () => string> = {
 		'admin:count_all': m.token_right_admin_count_all,
 		'admin:documents_all': m.token_right_admin_documents_all,
-		'admin:mailboxes': m.token_right_admin_mailboxes,
-		'admin:private_webhooks': m.token_right_admin_private_webhooks,
 		'admin:manage': m.token_right_admin_manage
 	};
+	const ROLE_LABELS: Record<RoleRight, () => string> = {
+		'manage:contacts_create': m.token_right_manage_contacts_create,
+		'manage:contacts': m.token_right_manage_contacts,
+		'manage:document_types_create': m.token_right_manage_document_types_create,
+		'manage:document_types': m.token_right_manage_document_types,
+		'manage:tags_create': m.token_right_manage_tags_create,
+		'manage:tags': m.token_right_manage_tags,
+		'manage:fields_create': m.token_right_manage_fields_create,
+		'manage:fields': m.token_right_manage_fields,
+		'manage:intake': m.token_right_manage_intake,
+		'manage:system': m.token_right_manage_system,
+		'manage:private_webhooks': m.token_right_manage_private_webhooks
+	};
+	// The rights of roles a token can carry: those the user holds now (an admin all).
+	const roleRights = $derived(ROLE_RIGHTS.filter((right) => session.may(right)));
 
 	function used(token: Token): string {
 		return token.last_used_at ? formatMoment(token.last_used_at) : m.token_never_used();
@@ -227,7 +242,8 @@
 		<Field.Description>{m.token_scope_hint()}</Field.Description>
 	</Field.Field>
 	{#if scope === 'own'}
-		<!-- The rights one by one, by area; the admin rights only for an admin. -->
+		<!-- The rights one by one, by area; the admin rights only for an admin, the rights of roles
+		     those the user holds. -->
 		<fieldset class="flex flex-col gap-3">
 			<legend class="mb-2 text-sm font-medium">{m.token_rights()}</legend>
 			{#each AREAS as { area, rights: own } (area)}
@@ -250,6 +266,15 @@
 					<Choice value={right} bind:group={rights}>{ADMIN_LABELS[right]()}</Choice>
 				{/each}
 				<p class="text-sm text-muted-foreground">{m.token_admin_rights_hint()}</p>
+			</fieldset>
+		{/if}
+		{#if roleRights.length > 0}
+			<fieldset class="flex flex-col gap-2">
+				<legend class="mb-2 text-sm font-medium">{m.token_role_rights()}</legend>
+				{#each roleRights as right (right)}
+					<Choice value={right} bind:group={rights}>{ROLE_LABELS[right]()}</Choice>
+				{/each}
+				<p class="text-sm text-muted-foreground">{m.token_role_rights_hint()}</p>
 			</fieldset>
 		{/if}
 	{/if}
@@ -319,6 +344,17 @@
 					{/each}
 				</Card.Root>
 				<p class="text-sm text-muted-foreground">{m.token_admin_rights_hint()}</p>
+			</section>
+		{/if}
+		{#if roleRights.length > 0}
+			<section class="flex flex-col gap-2" aria-labelledby="token-role-rights">
+				<h3 id="token-role-rights" class="text-sm font-medium">{m.token_role_rights()}</h3>
+				<Card.Root as="ul" size="sm" class="flex flex-col gap-1.5 text-sm">
+					{#each roleRights as right (right)}
+						<li>{@render mark(held.has(right), ROLE_LABELS[right]())}</li>
+					{/each}
+				</Card.Root>
+				<p class="text-sm text-muted-foreground">{m.token_role_rights_hint()}</p>
 			</section>
 		{/if}
 	</EditorShell>

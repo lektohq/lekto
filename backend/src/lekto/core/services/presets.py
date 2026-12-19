@@ -70,7 +70,7 @@ from lekto.core.ports.preset_source import PresetSource, PresetSourceError
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.ports.yaml_text import YamlText
-from lekto.core.services._access import admin_only, load_actor
+from lekto.core.services._access import admin_only, check_right, load_actor, master_data_right
 from lekto.core.services._shared_unit import shared
 from lekto.core.services.lenses import LensService
 from lekto.core.services.master_data import TAG_TREE_LOCK, MasterDataService
@@ -90,6 +90,22 @@ _MASTER_DATA = frozenset(
         PresetKind.FIELD,
     }
 )
+_MANAGES: Mapping[PresetKind, tuple[TokenRight, TokenRight]] = {
+    PresetKind.TAG: (TokenRight.MANAGE_TAGS_CREATE, TokenRight.MANAGE_TAGS),
+    PresetKind.TOPIC: (TokenRight.MANAGE_TAGS_CREATE, TokenRight.MANAGE_TAGS),
+    PresetKind.CONTACT_GROUP: (TokenRight.MANAGE_CONTACTS_CREATE, TokenRight.MANAGE_CONTACTS),
+    PresetKind.DOCUMENT_TYPE_GROUP: (
+        TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
+        TokenRight.MANAGE_DOCUMENT_TYPES,
+    ),
+    PresetKind.DOCUMENT_TYPE: (
+        TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
+        TokenRight.MANAGE_DOCUMENT_TYPES,
+    ),
+    PresetKind.FIELD: (TokenRight.MANAGE_FIELDS_CREATE, TokenRight.MANAGE_FIELDS),
+}
+"""The rights of roles to create and to maintain each kind of master data, as
+`master_data_right` has them."""
 _WRITES: Mapping[PresetKind, TokenRight] = {
     **dict.fromkeys(_MASTER_DATA, TokenRight.MASTER_DATA_WRITE),
     PresetKind.RULE: TokenRight.RULES_WRITE,
@@ -627,10 +643,10 @@ def _found(item: Any) -> _Found | None:
 async def _exportable(uow: UnitOfWork, user: User, kind: PresetKind, id: UUID) -> Any:
     """The thing to export, if the user may change it."""
     if kind in _MASTER_DATA:
-        admin_only(user, Action.CHANGE_MASTER_DATA)
         found = await _Here(uow, user).get(kind, id)
         if found is None:
             raise NotFoundError(kind.thing.value, id)
+        check_right(user, master_data_right(found.item))
         return found.item
     match kind:
         case PresetKind.RULE:
@@ -1104,14 +1120,22 @@ class _Planner:
     async def _not_allowed(
         self, item: _Planned, place: tuple[RuleScope, SpaceId | None] | None
     ) -> Reason | None:
-        """Why the caller may not make or change the thing, as by hand; None: they may. A rule
-        of a space needs an editor of the space (`place`: where it goes)."""
+        """Why the caller may not make or change the thing, as by hand; None: they may. Master
+        data needs the right of a role to create its kind or to maintain it (`_MANAGES`), to
+        maintain it also for a new one with what maintaining covers (`_CREATED_LATER`: a
+        retention, a title pattern, a template); a rule of a space an editor of the space
+        (`place`: where it goes)."""
         right = _WRITES[item.thing.kind]
         if not self._user.may(right):
             return because(ReasonCode.TOKEN_LACKS_RIGHT, right=right.value)
         try:
             if item.thing.kind in _MASTER_DATA:
-                admin_only(self._user, Action.CHANGE_MASTER_DATA)
+                create, maintain = _MANAGES[item.thing.kind]
+                maintained = any(
+                    key in item.read.settings for key in _CREATED_LATER.get(item.thing.kind, ())
+                )
+                new = item.target is PresetTarget.CREATE and not maintained
+                check_right(self._user, create if new else maintain)
             elif item.thing.kind is PresetKind.RULE:
                 scope = item.read.settings.get("scope", RuleScope.GLOBAL.value)
                 if scope == RuleScope.GLOBAL.value:

@@ -11,8 +11,8 @@ created. Every request sends it as `Authorization: Bearer lekto_…`.
 
 | Scope | Rights |
 | --- | --- |
-| **Read** (`read`) | reading in every area, and the numbers; for an admin also every admin right |
-| **Read and write** (`read_write`) | reading and changing in every area, uploading; for an admin also every admin right |
+| **Read** (`read`) | reading in every area, and the numbers; also the rights of the user's roles, and for an admin every admin right |
+| **Read and write** (`read_write`) | reading and changing in every area, uploading; also the rights of the user's roles, and for an admin every admin right |
 | **Upload only** (`upload`) | only `POST /api/v1/documents`; it reads nothing, not even who it is ([shortcut](../use/shortcut.md)) |
 
 Choose **Own rights** to pick the rights one by one.
@@ -30,7 +30,7 @@ Each area has a right to read and one to change (`…:read`, `…:write`).
 | `webhooks` | your own webhooks and their deliveries |
 | `lenses` | your saved views |
 | `push` | the devices and settings of notifications |
-| `system` | jobs, the search index, the classifier, processing; runs of them; mailboxes, intake folders and their rules; users (most of it for admins only) |
+| `system` | jobs, the search index, the classifier, processing; runs of them; mailboxes, intake folders and their rules; users and roles (much of it needs a right of a role or an admin right) |
 
 Each operation of the REST API names the right it needs as `x-right` in the OpenAPI document
 (`/api/v1/openapi.json`): a right, `any` (every token, such as `GET /auth/me`) or `session`
@@ -44,6 +44,28 @@ would make or change needs the write right of its area (`master_data:write` for 
 fields, `rules:write`, `webhooks:write`, `lenses:write`). A thing the token lacks the right for
 is left out with `token_lacks_right`, the rest is imported.
 
+## Rights of roles
+
+A [role](../use/spaces.md#roles) gives its users rights beyond their spaces (`manage:…`), each
+together with the right of its area: changing a contact takes `manage:contacts` and
+`master_data:write`. A token gets only those its user holds when it is created
+(`token_right_not_held`), and they count only while the user still holds them: a right the user
+lost since is refused with `right_missing`. An admin holds them all.
+
+| Right | What it allows |
+| --- | --- |
+| `manage:contacts_create` | creating contacts and contact groups |
+| `manage:contacts` | also changing and deleting them, with their identifiers, logos and topics |
+| `manage:document_types_create` | creating document types and type groups |
+| `manage:document_types` | also changing and deleting them, with their title patterns and retention |
+| `manage:tags_create` | creating tags and topics |
+| `manage:tags` | also changing and deleting them, with their retention |
+| `manage:fields_create` | creating fields |
+| `manage:fields` | also changing and deleting them, recomputing a template field, choosing the fields of a template |
+| `manage:intake` | mailboxes, intake folders and their rules; fetching a mailbox now (`GET /mailboxes`, `POST /mailboxes/{id}/fetch`, with `system:read` and `system:write`). A new folder, a folder's paths and whether Lekto deletes or moves a taken file take `admin:manage`. It routes all incoming mail and files, also to its own user |
+| `manage:system` | runs over all documents, rebuilding and checking the search index, training, the configuration, trying a failed job again and reading its error |
+| `manage:private_webhooks` | saving a webhook at an address that is not public (`LEKTO_WEBHOOK_PRIVATE_TARGETS`) |
+
 ## Admin rights
 
 What an admin may beyond a user is split into rights of its own, for an admin's token only. They
@@ -52,16 +74,14 @@ the same spaces.
 
 | Right | What it allows |
 | --- | --- |
-| `admin:count_all` | the numbers of every user's documents: `all_users` at `GET /inbox/summary`, `GET /documents/count`, `GET /documents/trash/count`, the facets and the counts of master data; with `admin:manage`, the outlook of a retention period (`POST /document-types/{id}/retention-outlook`, `POST /tags/{id}/retention-outlook`) |
+| `admin:count_all` | the numbers of every user's documents: `all_users` at `GET /inbox/summary`, `GET /documents/count`, `GET /documents/trash/count`, the facets and the counts of master data, and the outlook of a retention period (`POST /document-types/{id}/retention-outlook`, `POST /tags/{id}/retention-outlook`) |
 | `admin:documents_all` | reaching every space: reading every document (changing it, with `documents:write`), `all_users` at lists, search and the sums of fields (`GET /documents/sums`), events of every document |
-| `admin:mailboxes` | listing the mailboxes and fetching one now (`GET /mailboxes`, `POST /mailboxes/{id}/fetch`, with `system:read` and `system:write`) |
-| `admin:private_webhooks` | saving a webhook at an address that is not public (`LEKTO_WEBHOOK_PRIVATE_TARGETS`) |
-| `admin:manage` | everything else of an admin: users, master data, global rules, mailboxes, intake folders and their rules, runs, the facts and profiles of persons |
+| `admin:manage` | everything else of an admin: users and roles, global rules, the open identifiers and the holders against decisions, the migration, the facts and profiles of persons, where intake folders are and what becomes of their files |
 
 A token for Home Assistant that counts the whole household, reads its user's documents, uploads,
 fetches the mailboxes and keeps its own webhook at Home Assistant's address takes:
 `documents:read`, `documents:upload`, `webhooks:read`, `webhooks:write`, `system:read`,
-`system:write`, `admin:count_all`, `admin:mailboxes`, `admin:private_webhooks`.
+`system:write`, `admin:count_all`, `manage:intake`, `manage:private_webhooks`.
 
 ## Revoking
 

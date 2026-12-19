@@ -44,6 +44,7 @@ from lekto.adapters.outbound.webpush.sender import private_key_of as vapid_key_o
 from lekto.composition.config_file import read_config_file
 from lekto.composition.errors import ConfigurationError
 from lekto.core.domain.dates import UTC_ZONE
+from lekto.core.domain.identity import ProviderGroups
 from lekto.core.domain.trash import DEFAULT_DAYS as DEFAULT_TRASH_DAYS
 from lekto.core.services.documents import TEXT_MAX
 from lekto.core.services.rules.retroactive import MAX_APPLY_DOCUMENTS
@@ -68,9 +69,10 @@ type Source = Literal["environment", "file", "default"]
 API_ONLY = frozenset({
     "admin_password", "admin_username", "api_forwarded_allow_ips", "api_host",
     "api_max_request_size", "api_max_text", "api_max_upload_size", "api_port",
-    "embedding_query_prefix", "mcp_enabled", "oidc_auto_create", "oidc_client_id",
-    "oidc_client_secret", "oidc_display_name", "oidc_issuer", "oidc_scopes", "oidc_username_claim",
-    "presets_enabled", "search_embed_timeout", "search_min_meaning_score", "search_semantic_ratio",
+    "embedding_query_prefix", "mcp_enabled", "oidc_admin_group", "oidc_auto_create",
+    "oidc_client_id", "oidc_client_secret", "oidc_display_name", "oidc_groups_claim",
+    "oidc_issuer", "oidc_scopes", "oidc_username_claim", "presets_enabled",
+    "search_embed_timeout", "search_min_meaning_score", "search_semantic_ratio",
     "session_cookie_secure", "session_idle_timeout", "session_max_age", "ui_dir",
     "ui_shortcut_url", "webhook_max_per_user", "webhook_secret_grace",
 })  # fmt: skip
@@ -313,6 +315,11 @@ class Settings(BaseSettings):
     oidc_auto_create: bool = False
     # The ID token claim that names a new account.
     oidc_username_claim: str = "preferred_username"
+    # The ID token claim that lists the user's groups at the provider (`groups`); unset: they
+    # give no roles. Set, a linked user has at each sign-in the roles named as their groups.
+    oidc_groups_claim: str | None = None
+    # With the claim: the group whose members are admins; unset: the role admin is set by hand.
+    oidc_admin_group: str | None = None
 
     # Webhooks: how many a user may have; how long a renewed secret's predecessor still signs.
     webhook_max_per_user: Annotated[int, Field(ge=1, le=1000)] = 20
@@ -662,7 +669,19 @@ class Settings(BaseSettings):
             problems.append(f"{_named('oidc_scopes')}: must contain 'openid'")
         if self.public_url is None:
             problems.append(f"{_named('public_url')} is required with OIDC (for the redirect URI)")
+        if self.oidc_admin_group is not None and self.oidc_groups_claim is None:
+            problems.append(
+                f"{_named('oidc_admin_group')} needs {_named('oidc_groups_claim')}: the claim "
+                "that names the groups"
+            )
         return problems
+
+    @property
+    def provider_groups(self) -> ProviderGroups | None:
+        """How the provider's groups give roles; None without OIDC or without the claim."""
+        if not self.oidc_enabled or self.oidc_groups_claim is None:
+            return None
+        return ProviderGroups(self.oidc_groups_claim, self.oidc_admin_group)
 
     @classmethod
     def settings_customise_sources(

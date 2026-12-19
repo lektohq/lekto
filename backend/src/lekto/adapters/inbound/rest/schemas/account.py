@@ -56,7 +56,7 @@ class LoginRequest(RequestBody):
 
 
 class UserOut(BaseModel):
-    """A user. Others than admins see neither `role` nor `created_at`."""
+    """A user. Others than admins see neither `role`, `roles` nor `created_at`."""
 
     id: UUID
     username: str = Field(examples=["alice"])
@@ -72,6 +72,18 @@ class UserOut(BaseModel):
         ),
     )
     role: Role | None = None
+    roles: list[UUID] | None = Field(
+        default=None,
+        description="The roles the user has (`GET /roles`); for admins and the user themself.",
+    )
+    roles_from_provider: bool | None = Field(
+        default=None,
+        description=(
+            "True: the identity provider gives the user's roles (`LEKTO_OIDC_GROUPS_CLAIM`), "
+            "so they change there, not here (409 `roles_from_provider`); for admins in "
+            "`GET /users` and `GET /users/{id}`, and in `GET /auth/me`."
+        ),
+    )
     active: bool = Field(
         description=(
             "False: the account is deactivated or deleted; it signs in to nothing and is offered "
@@ -96,6 +108,8 @@ class UserOut(BaseModel):
             display_name=user.display_name,
             personal_space_id=personal_space,
             role=user.role,
+            roles=None if user.roles is None else sorted(user.roles),
+            roles_from_provider=user.roles_from_provider,
             active=user.active,
             deleted_at=user.deleted_at,
             created_at=user.created_at,
@@ -109,6 +123,7 @@ class UserOut(BaseModel):
             display_name=user.display_name,
             personal_space_id=personal_space,
             role=user.role,
+            roles=sorted(user.roles),
             active=user.active,
             deleted_at=user.deleted_at,
             created_at=user.created_at,
@@ -164,6 +179,8 @@ class Me(BaseModel):
                         "id": "01999d5e-1111-7c1e-b6a3-2f4d5e6f7a8b",
                         "username": "alice",
                         "role": "user",
+                        "roles": [],
+                        "roles_from_provider": False,
                         "active": True,
                         "created_at": "2026-01-10T09:00:00Z",
                     },
@@ -194,8 +211,9 @@ class Me(BaseModel):
         "by one."
     )
     rights: list[TokenRight] = Field(
-        description="What the caller may: with an API token its rights (an admin right only while "
-        "the user is an active admin), with a session every right of the user."
+        description="What the caller may: with an API token its rights the user holds now (an "
+        "admin right only while the user is an active admin, a right of a role while a role "
+        "gives it), with a session every right of the user."
     )
     has_password: bool
     totp_enabled: bool
@@ -294,14 +312,15 @@ class TokenCreate(RequestBody):
     name: str = Field(min_length=1, max_length=MAX_TOKEN_NAME, examples=["scanner"])
     scope: TokenScope | None = Field(
         default=None,
-        description="A preset of rights: `read`, `read_write` (for an admin with every admin "
-        "right) or `upload`. Either this or `rights`.",
+        description="A preset of rights: `read`, `read_write` (both with the rights the caller "
+        "holds beyond the areas: an admin's admin rights, the rights of their roles) or "
+        "`upload`. Either this or `rights`.",
     )
     rights: list[TokenRight] | None = Field(
         default=None,
         max_length=len(TokenRight),
-        description="The rights one by one; admin rights only for an admin. Either this or "
-        "`scope`.",
+        description="The rights one by one; admin rights only for an admin, a right of a role "
+        "(`manage:…`) only for who holds it. Either this or `scope`.",
     )
     expires_at: AwareDatetime | None = None
 
@@ -344,12 +363,12 @@ class TokenOut(BaseModel):
     last_used_at: datetime | None
 
     @classmethod
-    def of(cls, token: ApiToken, /, *, admin: bool, **more: Any) -> Self:
-        """`token` of a user who is an admin or not (whose presets carry the admin rights)."""
+    def of(cls, token: ApiToken, /, *, held: frozenset[TokenRight], **more: Any) -> Self:
+        """`token` of a user who holds `held` beyond the areas (whose presets carry them)."""
         return cls(
             id=token.id,
             name=token.name,
-            scope=TokenScope.matching(token.rights, admin=admin),
+            scope=TokenScope.matching(token.rights, held=held),
             rights=sorted(token.rights),
             created_at=token.created_at,
             expires_at=token.expires_at,

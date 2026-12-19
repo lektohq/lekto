@@ -146,7 +146,7 @@
 			{/if}
 		</dl>
 		<p class="text-meta text-muted-foreground">{m.computed_info_hint()}</p>
-		{#if session.isAdmin}
+		{#if session.may('manage:fields')}
 			<Button
 				variant="link"
 				class="h-auto self-start p-0"

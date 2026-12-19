@@ -1,8 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi, noContent } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
+import { signIn } from '#lib/testing/session.ts';
 import IntakeTab from './IntakeTab.svelte';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 
@@ -32,6 +34,7 @@ const FOLDER = folderOf({
 
 describe('IntakeTab', () => {
 	beforeEach(() => {
+		signIn('admin');
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
@@ -41,6 +44,10 @@ describe('IntakeTab', () => {
 		);
 	});
 
+	afterEach(() => {
+		session.clear();
+	});
+
 	it('shows the folders beside the mailboxes, with a file that could not be taken', async () => {
 		render(IntakeTab);
 		expect(await screen.findByText('Scanner')).toBeTruthy();
@@ -48,6 +55,14 @@ describe('IntakeTab', () => {
 		expect(screen.getByText(/scan\.pdf/)).toBeTruthy();
 		expect(screen.getByRole('link', { name: m.folder_open({ name: 'Scanner' }) })).toBeTruthy();
 		expect(screen.getByRole('button', { name: m.folder_new() })).toBeTruthy();
+	});
+
+	it('offers who manages the intake and is no admin a new mailbox, no new folder', async () => {
+		signIn('user', { roles: ['manage:intake'] });
+		render(IntakeTab);
+		expect(await screen.findByText('Scanner')).toBeTruthy();
+		expect(screen.getByRole('button', { name: m.mailbox_new() })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.folder_new() })).toBeNull();
 	});
 
 	it('shows a mail left out because it was too large', async () => {

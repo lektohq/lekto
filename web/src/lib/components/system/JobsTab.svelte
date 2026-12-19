@@ -49,9 +49,9 @@
 
 	// The tab "Jobs" of the page "System": whether a worker takes jobs, how many stand where,
 	// and the jobs as a table, the open ones in the order the workers take them (what runs next
-	// on top), the failed ones (admins try them again) and the done ones with how long each
+	// on top), the failed ones (who manages the system tries them again) and the done ones with how long each
 	// waited and ran, by state and kind; below the done ones, how long each kind takes. Beside the
-	// kinds admins open the maintenance. It asks again every five seconds while the page is in
+	// kinds who manages the system opens the maintenance. It asks again every five seconds while the page is in
 	// view, the durations every minute; no events.
 	type View = 'open' | 'failed' | 'done';
 	type Durations = components['schemas']['JobDurationsOut'];
@@ -279,7 +279,7 @@
 					onchange={choose}
 					options={kindOptions}
 				/>
-				{#if session.isAdmin}
+				{#if session.may('manage:system')}
 					<Button variant="outline" onclick={() => (maintaining = true)}>
 						<Wrench aria-hidden="true" />{m.maintenance_title()}
 					</Button>
@@ -463,7 +463,7 @@
 			</Card.Root>
 		{/if}
 
-		{#if session.isAdmin}
+		{#if session.may('manage:system')}
 			<MaintenanceDialog bind:open={maintaining} {summary} onqueued={refresh} />
 		{/if}
 	{/if}

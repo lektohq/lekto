@@ -36,7 +36,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 
-	// The tab "Konfiguration" of the page "System", for admins (web/DESIGN.md, "System page"): what
+	// The tab "Konfiguration" of the page "System", for who manages the system (web/DESIGN.md, "System page"): what
 	// differs in the worker first, then the settings set, by where they come from, or all of them
 	// by section, narrowed by the chips of the sections; a search goes through all of them, as
 	// "Alle" shows them, until it is emptied again; a row is the name over its value on a

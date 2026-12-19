@@ -130,9 +130,9 @@ class PushPreferencesBody(RequestBody):
         description=(
             "What the caller is told about: `waiting` (documents wait in their inbox), `rule` "
             "(a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks "
-            "was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch), "
-            "`folder_failed` (an intake folder fails to read) and `job_failed` (a job was given "
-            "up)."
+            "was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) "
+            "and `folder_failed` (an intake folder fails to read), with `manage:system` "
+            "`job_failed` (a job was given up). An admin holds both, a role may give them."
         ),
     )
     titles: bool = Field(

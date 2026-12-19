@@ -12,11 +12,15 @@ import { setSessionHooks } from '#lib/api/fetch.ts';
 import type { components } from '#lib/api/schema.ts';
 
 export type User = components['schemas']['UserOut'];
+export type Right = components['schemas']['TokenRight'];
 type SessionOut = components['schemas']['SessionOut'];
 type Me = components['schemas']['Me'];
 
 class Session {
 	user = $state<User | null>(null);
+	/** What the user may (`Me.rights`): the rights of their areas, and those of admins or of their
+	 * roles (`manage:…`); from `GET /auth/me`, none until it is known. */
+	rights = $state<ReadonlySet<Right>>(new Set());
 	/** The version of Lekto that answers, from `GET /auth/me`; shown in the account's menu. */
 	version = $state<string | null>(null);
 	/** The link of the shortcut for iPhone, iPad and Mac (`LEKTO_UI_SHORTCUT_URL`); null: the server
@@ -44,6 +48,12 @@ class Session {
 		return this.user?.role === 'admin';
 	}
 
+	/** Whether the user may `right`: an admin everything, another user what their roles give. The
+	 * API checks every call; this only keeps the UI from offering what it would refuse. */
+	may(right: Right): boolean {
+		return this.rights.has(right);
+	}
+
 	get csrfToken(): string | null {
 		return this.#csrf;
 	}
@@ -59,6 +69,7 @@ class Session {
 		const { data, error, response } = await api.GET('/api/v1/auth/me');
 		if (data) {
 			if (JSON.stringify(this.user) !== JSON.stringify(data.user)) this.user = data.user;
+			if ([...this.rights].join() !== data.rights.join()) this.rights = new Set(data.rights);
 			this.#known = data.user.id;
 			this.#csrf = data.csrf_token;
 			this.version = data.lekto_version;
@@ -82,6 +93,7 @@ class Session {
 
 	clear(): void {
 		this.user = null;
+		this.rights = new Set();
 		this.version = null;
 		this.shortcutUrl = null;
 		this.characterKeys = true;

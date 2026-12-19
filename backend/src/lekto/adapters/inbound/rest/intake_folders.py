@@ -38,6 +38,11 @@ CHECKS = (
     "that name (regardless of case), or the folder clashes with another: one lies in the "
     "other, or a target of one in the other."
 )
+FILES = (
+    "Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, "
+    "`after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 "
+    "`admins_only`)."
+)
 
 
 @router.get(
@@ -55,7 +60,7 @@ async def list_intake_folders(user: CurrentUser, context: Context) -> list[Intak
     "",
     status_code=201,
     summary="Create an intake folder",
-    description=f"A worker reads it from then on. {CHECKS} {WHO}",
+    description=f"A worker reads it from then on. {CHECKS} {FILES} {WHO}",
     response_model=IntakeFolderOut,
     responses=problem_responses(401, 403, 409, 422),
 )
@@ -76,7 +81,8 @@ async def create_intake_folder(
         "them: whether a folder is there, whether Lekto may read and write in it, how many "
         "files and folders lie directly in it (`move_to` only with `after: move`). A missing "
         "target Lekto makes when it first moves a file there. 422 for a path that is none; 409 "
-        f"if the folder would clash with another than `folder_id`. {WHO}"
+        "if the folder would clash with another than `folder_id`. Other paths or another "
+        f"`after` than those of the folder `folder_id` only for an admin (403 `admins_only`). {WHO}"
     ),
     response_model=list[PathCheckOut],
     responses=problem_responses(401, 403, 409, 422),
@@ -180,7 +186,9 @@ async def get_intake_folder(id: UUID, user: CurrentUser, context: Context) -> In
 @router.patch(
     "/{id}",
     summary="Change an intake folder",
-    description=f"Checks as when creating; a change counts at the next run, which comes now. {WHO}",
+    description=(
+        f"Checks as when creating; a change counts at the next run, which comes now. {FILES} {WHO}"
+    ),
     response_model=IntakeFolderOut,
     responses=problem_responses(401, 403, 404, 409, 422),
 )

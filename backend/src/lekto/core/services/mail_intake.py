@@ -75,7 +75,7 @@ from lekto.core.domain.mail_rules import (
 )
 from lekto.core.domain.mail_traits import MailMarks
 from lekto.core.domain.push import PushKind
-from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import DecryptionError, SecretCipher
@@ -87,9 +87,9 @@ from lekto.core.ports.mail_server import (
     MailSession,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import load_actor, readable_document, require_admin
+from lekto.core.services._access import load_actor, readable_document, require_right
 from lekto.core.services._jobs import JobRunner, retrying
-from lekto.core.services._push_queue import active_admins, queue_push
+from lekto.core.services._push_queue import holders, queue_push
 from lekto.core.services.pipeline import IncomingFile, PipelineService
 
 log = logging.getLogger(__name__)
@@ -175,9 +175,10 @@ class MailIntakeService:
             await uow.commit()
 
     async def fetch_now(self, actor: Actor, id: MailboxId) -> None:
-        """Fetch the mailbox as soon as a worker can (admins). ValidationError if it is paused."""
+        """Fetch the mailbox as soon as a worker can (`manage:intake`). ValidationError if it is
+        paused."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.MANAGE_MAILBOXES, TokenRight.ADMIN_MAILBOXES)
+            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             mailbox = await uow.mailboxes.get(id)
             if not mailbox.enabled:
                 raise ValidationError(because(ReasonCode.MAILBOX_PAUSED))
@@ -275,12 +276,12 @@ class MailIntakeService:
                     )
                     await uow.mailboxes.update(mailbox)
                     if error is not None and status.error is None:
-                        # Failing now, after it worked: the admins hear of it once, not at
-                        # every fetch that fails again.
+                        # Failing now, after it worked: who holds `manage:intake` hears of it
+                        # once, not at every fetch that fails again.
                         await queue_push(
                             uow,
                             now,
-                            await active_admins(uow),
+                            await holders(uow, PushKind.MAILBOX_FAILED),
                             PushKind.MAILBOX_FAILED,
                             {"mailbox_id": str(mailbox.id), "name": mailbox.name},
                         )

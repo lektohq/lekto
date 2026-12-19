@@ -27,9 +27,9 @@ Under **When** you choose what you are notified about; everything is on until yo
 | **Documents wait for you** | the editors of the space | a document comes to wait in your inbox, yellow, red, or put up for review by a rule: how many wait, how many are new since the last notification, up to three titles |
 | **A rule notifies you** | the persons the rule names, or the editors of the space | a rule with **Notify** holds for a document: one document with the rule's title and text, several of the same rule as the rule's name with how many and the titles of the three newest ([Rules](rules.md#notifications)) |
 | **A webhook was paused** | its owner | Lekto paused one of your webhooks because it failed too often ([Webhooks](../connect/webhooks.md)) |
-| **A mailbox reports an error** | admins | Lekto cannot fetch the mails of a mailbox; once, until it works again |
-| **A folder reports an error** | admins | Lekto cannot read an intake folder, once until it works again; could not take one of its files; or could not delete or move one, once for that file |
-| **A job gave up** | admins | a job failed after its last attempt; **System › Jobs** shows which ([The system page](system.md#jobs)) |
+| **A mailbox reports an error** | admins, and who has the role right **Intake** | Lekto cannot fetch the mails of a mailbox; once, until it works again |
+| **A folder reports an error** | admins, and who has the role right **Intake** | Lekto cannot read an intake folder, once until it works again; could not take one of its files; or could not delete or move one, once for that file |
+| **A job gave up** | admins, and who has the role right **System** | a job failed after its last attempt; **System › Jobs** shows which ([The system page](system.md#jobs)) |
 
 Lekto waits a minute of quiet after what caused a notification, then sends one for all of it,
 for a rule one for each rule. A document that no longer waits by then causes none, and the

@@ -16,7 +16,7 @@
 	// A row of a master data list. On a phone the whole row is a button that opens the editor:
 	// its usage as a bare number (the last of `usage`) and a chevron, no other buttons. Wider,
 	// the usage links to where it is listed and a pencil, in a column of its own behind a line,
-	// opens the editor. `before` stands
+	// opens the editor (an eye, `viewing`, where it opens only to be read). `before` stands
 	// outside the button (a tree's chevron), `lead` before the content (avatar, icon). With
 	// `columns` (contacts, types, fields) its parts line up from row to row: every row as high as one of
 	// two lines (64 px on a desktop, 68 narrower, 72 on a phone), the usage in a column of one
@@ -24,6 +24,7 @@
 	let {
 		onopen,
 		editLabel,
+		viewing = false,
 		usage = [],
 		before,
 		lead,
@@ -33,6 +34,8 @@
 	}: {
 		onopen: () => void;
 		editLabel: string;
+		/** The person may not change the item: its editor only shows it. */
+		viewing?: boolean;
 		usage?: Usage[];
 		before?: Snippet;
 		lead?: Snippet;
@@ -93,6 +96,6 @@
 				{/each}
 			</span>
 		{/if}
-		<EditButton label={editLabel} onclick={onopen} />
+		<EditButton label={editLabel} {viewing} onclick={onopen} />
 	</li>
 {/if}

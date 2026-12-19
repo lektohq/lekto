@@ -134,7 +134,7 @@
 
 	{#if problem}
 		<LoadProblem {problem} onretry={loader.onretry}>
-			{#if rule?.managed_by_document_type_id && session.isAdmin}
+			{#if rule?.managed_by_document_type_id && session.may('manage:document_types')}
 				{@const type = rule.managed_by_document_type_id}
 				<!-- The pattern is changed at its type: the way there. -->
 				<Button

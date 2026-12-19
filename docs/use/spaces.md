@@ -56,6 +56,45 @@ see it ("Suggested: Household (visible to Jane)"), and a click confirms and move
 
 ## Admins
 
-Admins manage users, master data and the system, and their rights reach into every space. They
-still work as a user with their own spaces: with **Include all users** in the user menu, the
+Admins manage users, roles, master data and the system, and their rights reach into every space.
+They still work as a user with their own spaces: with **Include all users** in the user menu, the
 documents, inbox, rules and counts of all users show, not only those of their spaces.
+
+## Roles
+
+A role lets users do part of what admins do, without reaching into spaces that are not theirs.
+Admins make roles under **Users › Roles**, choose what each gives and who has it; a user
+can have several roles and gets what any of them gives. A change counts at once, for the web UI
+and for [API tokens](../connect/api-tokens.md) alike.
+
+| In the role | Right | Lets its users |
+| --- | --- | --- |
+| **Contacts**: **Create** | `manage:contacts_create` | create contacts |
+| **Contacts**: **Maintain** | `manage:contacts` | also change and delete contacts, with their identifiers, logos and topics, and contact groups |
+| **Document types**: **Create** | `manage:document_types_create` | create document types |
+| **Document types**: **Maintain** | `manage:document_types` | also change and delete them, with their title patterns and retention, and type groups |
+| **Tags and topics**: **Create** | `manage:tags_create` | create tags and topics |
+| **Tags and topics**: **Maintain** | `manage:tags` | also change and delete them, with their retention |
+| **Fields**: **Create** | `manage:fields_create` | create fields |
+| **Fields**: **Maintain** | `manage:fields` | also change and delete them, and choose the fields of a template |
+| **Intake** | `manage:intake` | keep [mailboxes and intake folders](adding.md#mail) with their rules, for anyone, and fetch them; where a folder is and what becomes of its files stay an admin's |
+| **System** | `manage:system` | run steps over all documents, rebuild the search index, train, try failed [jobs](system.md#jobs) again and see their errors, and see the [configuration](system.md#configuration) |
+| **Private webhook targets** | `manage:private_webhooks` | send [webhooks](../connect/webhooks.md) to addresses that are not public |
+
+**Maintain** includes **Create**. Who has the role **Intake** or **System** gets the
+[notifications](notifications.md) of failed mailboxes, folders or jobs, as admins do.
+
+**Intake** is a right of trust: whoever has it decides where all incoming mail and files go, also
+to themselves, and so can get documents meant for others. Give it only to people you trust.
+
+Admins alone manage users and roles, global rules, the migration and the private data of
+persons, see the open identifiers and the counts of all users, and reach every space.
+
+### Roles from the identity provider
+
+With [`LEKTO_OIDC_GROUPS_CLAIM`](../reference/configuration.md), a user linked to the
+[identity provider](../start/sign-in.md) gets, at every sign-in, the roles named like their
+groups there, regardless of case. Their roles are then changed at the provider alone; Lekto shows
+them without letting them change. With `LEKTO_OIDC_ADMIN_GROUP`, the members of that group are
+admins and the others users. A token without the claim names no groups; one whose groups Lekto
+cannot read leaves the roles as they are; the last active admin stays one.

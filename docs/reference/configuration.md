@@ -223,6 +223,8 @@ or none, and register `<LEKTO_PUBLIC_URL>/api/v1/auth/oidc/callback` as redirect
 | `LEKTO_OIDC_DISPLAY_NAME` | API | `Single sign-on` | text | The provider's name on the sign-in page |
 | `LEKTO_OIDC_AUTO_CREATE` | API | `false` | `true`, `false` | Create a user at the first sign-in of an unknown provider account |
 | `LEKTO_OIDC_USERNAME_CLAIM` | API | `preferred_username` | text | The ID token claim that names such a user |
+| `LEKTO_OIDC_GROUPS_CLAIM` | API | – | text | The ID token claim that lists a user's groups. Set: at every sign-in through the provider, a linked user gets the [roles](../use/spaces.md#roles) named like their groups (regardless of case), and their roles change only there; a token without the claim names no groups, an overage or a claim without names leaves them as they are ([Single sign-on](../start/sign-in.md#single-sign-on)) |
+| `LEKTO_OIDC_ADMIN_GROUP` | API | – | text | With `LEKTO_OIDC_GROUPS_CLAIM`: the group whose members are admins; the others are users. The last active admin stays one |
 
 ## Webhooks
 
@@ -235,7 +237,7 @@ or none, and register `<LEKTO_PUBLIC_URL>/api/v1/auth/oidc/callback` as redirect
 | `LEKTO_WEBHOOK_RETRY_DELAY` | Worker | `30` | duration | Before the second attempt, doubling after, at most an hour |
 | `LEKTO_WEBHOOK_DISABLE_AFTER` | Worker | `20` | 1–10,000 | Deliveries given up in a row until a webhook is switched off |
 | `LEKTO_WEBHOOK_CONCURRENCY` | Worker | `4` | 1–64 | Deliveries at the same time |
-| `LEKTO_WEBHOOK_PRIVATE_TARGETS` | both | `admins` | `all`, `admins`, `none` | Whose webhooks may reach addresses that are not public: the own network, the machine itself. `admins`: only an admin's; others reach public addresses. The API refuses such an address when a webhook is saved, the worker when it sends (after resolving the name); a refused delivery is dropped |
+| `LEKTO_WEBHOOK_PRIVATE_TARGETS` | both | `admins` | `all`, `admins`, `none` | Whose webhooks may reach addresses that are not public: the own network, the machine itself. `admins`: only those of admins and of users whose [role](../use/spaces.md#roles) gives `manage:private_webhooks`; others reach public addresses. The API refuses such an address when a webhook is saved, the worker when it sends (after resolving the name); a refused delivery is dropped |
 
 ## MCP
 

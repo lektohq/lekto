@@ -81,6 +81,29 @@ async def test_another_username_claim(idp: SimulatedIdp) -> None:
     assert identity.username == "a@example.org"
 
 
+async def test_the_groups_claim(idp: SimulatedIdp, caplog: pytest.LogCaptureFixture) -> None:
+    provider = provider_for(idp, groups_claim="groups")
+    assert (await sign_in(provider, idp, groups=["Intake", " Staff "])).groups == (
+        "Intake",
+        "Staff",
+    )
+    assert (await sign_in(provider, idp, groups="Intake")).groups == ("Intake",)
+    # A provider leaves out an empty claim: no groups.
+    assert (await sign_in(provider, idp)).groups == ()
+    assert (await sign_in(provider, idp, groups=[])).groups == ()
+    assert not caplog.records
+    # Groups sent elsewhere (an overage) or a claim with something else: unread, with a warning.
+    overage = {"_claim_names": {"groups": "src1"}, "_claim_sources": {"src1": {"endpoint": "x"}}}
+    assert (await sign_in(provider, idp, **overage)).groups is None
+    assert "overage" in caplog.text
+    caplog.clear()
+    for other in ({"names": ["Intake"]}, ["Intake", 7], None):
+        assert (await sign_in(provider, idp, groups=other)).groups is None
+    assert len([r for r in caplog.records if "holds no names" in r.getMessage()]) == 3
+    # Without the setting, no groups are read.
+    assert (await sign_in(provider_for(idp), idp, groups=["Intake"])).groups is None
+
+
 async def test_discovery_and_keys_are_fetched_once(
     oidc_provider: AuthlibOidcProvider, idp: SimulatedIdp
 ) -> None:

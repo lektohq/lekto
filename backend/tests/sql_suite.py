@@ -65,7 +65,8 @@ from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.push import PushPreferences
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rights import ADMIN_RIGHTS, ROLE_RIGHTS, Actor, TokenRight
+from lekto.core.domain.roles import CustomRole
 from lekto.core.domain.rules import ForceReview, RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.templates import WEBHOOK_NAMES, TemplateValue, unknown_values
@@ -145,6 +146,7 @@ GOING_WITH_A_DELETED_USER = frozenset(
         ("user_declined_identifiers", "user_id"),
         ("user_identifiers", "user_id"),
         ("user_profiles", "user_id"),
+        ("user_roles", "user_id"),
         ("webhooks", "owner_id"),
     }
 )
@@ -686,6 +688,11 @@ class SqlAdapterSuite(ServicesOverPersistence):
                 a_folder(fallback=Fallback.EVERYTHING, fallback_user_id=erika.id)
             )
             await uow.inbox.mark_seen(erika.id, document.id, NOW)
+            role = CustomRole.create(name="Contacts", rights=[TokenRight.MANAGE_CONTACTS], now=NOW)
+            await uow.roles.add(role)
+            member = await uow.users.get(erika.id)
+            member.roles = frozenset({role.id})
+            await uow.users.update(member)
             await uow.bulk_operations.add(
                 BulkOperation.create(
                     user_id=erika.id,
@@ -5758,6 +5765,96 @@ class MigrationSuite:
         assert contact.version == 5
         assert contact.aliases == [alias for alias, stays in aliases["nord"] if stays]
 
+    async def test_revision_0107_makes_room_for_roles_and_renames_the_rights_and_back(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0107: tables for roles and who has them, none made; stored rights may what
+        they may now: `admin:mailboxes` and `admin:private_webhooks` become rights of roles, one
+        with `admin:manage` gets every right of a role but `manage:private_webhooks`; none
+        (every right) stays none. The downgrade takes the rights of roles out again and drops
+        the tables."""
+        await migrate(empty_database, "0106")
+        async with empty_database.reading() as connection:
+            schema = await connection.run_sync(_schema)
+        user = new_id()
+        stored = {
+            new_id(): ["documents:read", "admin:mailboxes"],
+            new_id(): ["admin:private_webhooks", "webhooks:write"],
+            new_id(): ["admin:manage", "master_data:write"],
+            new_id(): ["documents:upload"],
+        }
+        operation = new_id()
+        operations = sa.table(
+            "bulk_operations",
+            sa.column("id", sa.Uuid()),
+            sa.column("user_id", sa.Uuid()),
+            sa.column("action", json_type()),
+            sa.column("status", sa.Text()),
+            sa.column("documents", json_type()),
+            sa.column("position", sa.Integer()),
+            sa.column("changed", sa.Integer()),
+            sa.column("unchanged", sa.Integer()),
+            sa.column("skipped", json_type()),
+            sa.column("rights", json_type()),
+            sa.column("created_at", UtcDateTime()),
+            sa.column("version", sa.Integer()),
+        )
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(user)),
+                *(
+                    (
+                        t.api_tokens,
+                        {"id": id, "user_id": user, "name": id.hex, "rights": rights}
+                        | {"token_hash": id.hex},
+                    )
+                    for id, rights in stored.items()
+                ),
+                (
+                    operations,
+                    {"id": operation, "user_id": user, "action": {}, "status": "done"}
+                    | {"documents": [], "position": 0, "changed": 0, "unchanged": 0}
+                    | {"skipped": [], "rights": None, "created_at": NOW, "version": 1},
+                ),
+            ],
+        )
+
+        async def rights() -> tuple[dict[UUID, list[str]], Any]:
+            async with empty_database.reading() as connection:
+                tokens = dict(
+                    await _read_all(connection, sa.select(t.api_tokens.c.id, t.api_tokens.c.rights))
+                )
+                bulk = await _read_all(connection, sa.select(operations.c.rights))
+            return tokens, bulk
+
+        await migrate(empty_database, "0107")
+        tokens, bulk = await rights()
+        managed = sorted(
+            right.value for right in ROLE_RIGHTS if right is not TokenRight.MANAGE_PRIVATE_WEBHOOKS
+        )
+        ids = list(stored)
+        assert tokens == {
+            ids[0]: ["documents:read", "manage:intake"],
+            ids[1]: ["manage:private_webhooks", "webhooks:write"],
+            ids[2]: sorted(["admin:manage", "master_data:write", *managed]),
+            ids[3]: ["documents:upload"],
+        }
+        assert bulk == [(None,)]
+        async with SqlUnitOfWorkFactory(empty_database)() as uow:
+            assert await uow.roles.list_all() == []
+            assert (await uow.users.get(UserId(user))).roles == frozenset()
+        await downgrade(empty_database, "0106")
+        tokens, bulk = await rights()
+        assert tokens == {
+            ids[0]: ["admin:mailboxes", "documents:read"],
+            ids[1]: ["admin:private_webhooks", "webhooks:write"],
+            ids[2]: ["admin:mailboxes", "admin:manage", "master_data:write"],
+            ids[3]: ["documents:upload"],
+        }
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == schema
+
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
     ) -> None:
@@ -6282,9 +6379,10 @@ class MigrationSuite:
                 }
             )
         for (owner, scope), id in scopes.items():
-            assert frozenset(TokenRight(item) for item in rights[id]) == scope.rights(
-                admin=owner == admin
-            ), scope
+            held = ADMIN_RIGHTS | ROLE_RIGHTS if owner == admin else frozenset()
+            assert frozenset(TokenRight(item) for item in rights[id]) == scope.rights(held=held), (
+                scope
+            )
         assert "scope" not in columns["api_tokens"]
         assert "rights" in columns["bulk_operations"] & columns["rule_applications"]
         await downgrade(empty_database, "0080")

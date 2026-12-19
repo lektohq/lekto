@@ -10,7 +10,7 @@ from lekto.adapters.inbound.rest.schemas.account import LinkOut, Password, UserO
 from lekto.adapters.inbound.rest.schemas.common import each_once
 from lekto.adapters.inbound.schemas import RequestBody
 from lekto.core.domain.identity import PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH
-from lekto.core.domain.ids import SpaceId, UserId
+from lekto.core.domain.ids import RoleId, SpaceId, UserId
 from lekto.core.domain.users import MAX_DISPLAY_NAME, MAX_USERNAME, Role, Settle, Settlement
 from lekto.core.domain.validation import MAX_REFERENCES
 
@@ -40,13 +40,29 @@ class UserCreate(RequestBody):
 
 class UserPatch(RequestBody):
     model_config = ConfigDict(
-        json_schema_extra={"examples": [{"role": "admin", "active": True}]},
+        json_schema_extra={"examples": [{"role": "user", "roles": [], "active": True}]},
     )
 
     role: Role | None = None
+    roles: list[UUID] | None = Field(
+        default=None,
+        max_length=MAX_REFERENCES,
+        description=(
+            "Exactly these roles (`GET /roles`) from now on. Not for a user whose roles the "
+            "identity provider gives (409 `roles_from_provider`)."
+        ),
+    )
     active: bool | None = Field(
         default=None, description="false ends the user's sessions and blocks their tokens."
     )
+
+    @field_validator("roles")
+    @classmethod
+    def _each_role_once(cls, roles: list[UUID] | None) -> list[UUID] | None:
+        return None if roles is None else each_once(roles, lambda role: role, "role")
+
+    def role_ids(self) -> frozenset[RoleId] | None:
+        return None if self.roles is None else frozenset(RoleId(role) for role in self.roles)
 
 
 class PasswordReset(RequestBody):

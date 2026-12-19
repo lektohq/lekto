@@ -31,7 +31,7 @@ into the index. A job is idempotent and may be repeated.
   scratch next to the active one and swaps it in without an outage of the search.
 - An index job reports how many sections it embedded (`Job.result`, `{"sections": n}`), so the
   page "System" tells the jobs that embedded from those that only wrote the words (`status`).
-  `check` compares like the reconciliation but only counts (admins).
+  `check` compares like the reconciliation but only counts (`manage:system`).
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-search.md`.
 """
@@ -72,8 +72,7 @@ from lekto.core.domain.jobs import OPEN_STATES, FinishedJob, Job, JobState, Retr
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.periods import Period, PeriodKind
 from lekto.core.domain.pipeline import SIGNALS
-from lekto.core.domain.reasons import Action
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.search import LAYOUT, EmbeddingStamp, IndexDocument, IndexState
 from lekto.core.domain.statistics import median, percentile
 from lekto.core.domain.vocabulary import MONTH_NAMES, WEEK_ABBREVIATION
@@ -83,7 +82,7 @@ from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.repository import DocumentFilter, field_dates
 from lekto.core.ports.search_index import IndexStats, SearchIndex
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import load_actor, require_admin
+from lekto.core.services._access import load_actor, require_right
 from lekto.core.services._jobs import (
     JobRunner,
     document_payload,
@@ -359,9 +358,9 @@ class IndexingService:
             await uow.commit()
 
     async def request_rebuild(self, actor: Actor) -> None:
-        """Admins only: queue a rebuild of the index, unless one is queued or running."""
+        """`manage:system`: queue a rebuild of the index, unless one is queued or running."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.REBUILD_INDEX)
+            await require_right(uow, actor, TokenRight.MANAGE_SYSTEM)
             await uow.jobs.enqueue(REBUILD_JOB, {}, run_at=self._clock.now(), dedup_key=REBUILD_JOB)
             await uow.commit()
 
@@ -698,10 +697,10 @@ class IndexingService:
         )
 
     async def check(self, actor: Actor) -> IndexCheck:
-        """Admins only: compare the index with the database (`compare`) and count; nothing is
+        """`manage:system`: compare the index with the database (`compare`) and count; nothing is
         queued or removed (the next reconciliation does that)."""
         async with self._uow() as uow:
-            await require_admin(uow, actor, Action.CHECK_INDEX)
+            await require_right(uow, actor, TokenRight.MANAGE_SYSTEM)
         started = self._clock.now()
         comparison = await self.compare()
         return IndexCheck(comparison, self._clock.now() - started)

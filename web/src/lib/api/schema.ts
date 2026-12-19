@@ -303,7 +303,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create an API token
-		 * @description With the rights of a preset (`scope`) or chosen one by one (`rights`); each operation names the right it needs (`x-right`). `read` allows reading only; `read_write` everything the caller may do, except managing the own sign-in; `upload` only uploading. An admin's `read` and `read_write` carry every admin right. 422 without rights, and for admin rights of a user who is no admin. The token is shown only now. Needs a session; API tokens are refused (403).
+		 * @description With the rights of a preset (`scope`) or chosen one by one (`rights`); each operation names the right it needs (`x-right`). `read` allows reading only; `read_write` everything the caller may do, except managing the own sign-in; `upload` only uploading. `read` and `read_write` carry the rights the caller holds beyond the areas: an admin's every admin right and every right of a role, another user's those their roles give. 422 without rights, for admin rights of a user who is no admin (`token_admin_rights`) and for a right of a role the caller does not hold (`token_right_not_held`). A token can never do more than its user can now. The token is shown only now. Needs a session; API tokens are refused (403).
 		 */
 		post: operations['create_token_api_v1_auth_tokens_post'];
 		delete?: never;
@@ -402,8 +402,8 @@ export interface paths {
 		options?: never;
 		head?: never;
 		/**
-		 * Change role or state
-		 * @description Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing a role, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). A deleted user: 409 (`user_deleted`), restore them first.
+		 * Change role, roles or state
+		 * @description Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing the role or the roles, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). Unknown roles: 404. A deleted user: 409 (`user_deleted`), restore them first. A user whose roles the identity provider gives: 409 (`roles_from_provider`).
 		 */
 		patch: operations['update_user_api_v1_users__id__patch'];
 		trace?: never;
@@ -530,6 +530,58 @@ export interface paths {
 		options?: never;
 		head?: never;
 		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/roles': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List roles
+		 * @description Admins only. Every role with its rights and members, by name.
+		 */
+		get: operations['list_roles_api_v1_roles_get'];
+		put?: never;
+		/**
+		 * Make a role
+		 * @description Admins only. Its members get its rights at once. An unknown member: 404; a deleted one: 409. With `LEKTO_OIDC_GROUPS_CLAIM`, a user linked to the identity provider gets the roles named like their groups at every sign-in; changing their roles here: 409 (`roles_from_provider`). Needs a session; API tokens are refused (403).
+		 */
+		post: operations['create_role_api_v1_roles_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/roles/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * A role
+		 * @description Admins only.
+		 */
+		get: operations['get_role_api_v1_roles__id__get'];
+		put?: never;
+		post?: never;
+		/**
+		 * Delete a role
+		 * @description Admins only. Its members lose its rights at once; a group of that name at the identity provider gives nothing any more. Needs a session; API tokens are refused (403).
+		 */
+		delete: operations['delete_role_api_v1_roles__id__delete'];
+		options?: never;
+		head?: never;
+		/**
+		 * Change a role
+		 * @description Admins only. What is given changes; `members` are exactly the users who have it from now on. Rights follow at once, for sessions and API tokens alike. With `LEKTO_OIDC_GROUPS_CLAIM`, a user linked to the identity provider gets the roles named like their groups at every sign-in; changing their roles here: 409 (`roles_from_provider`). Needs a session; API tokens are refused (403).
+		 */
+		patch: operations['change_role_api_v1_roles__id__patch'];
 		trace?: never;
 	};
 	'/api/v1/contacts': {
@@ -3458,7 +3510,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create an intake folder
-		 * @description A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Only admins (403).
+		 * @description A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Only admins (403).
 		 */
 		post: operations['create_intake_folder_api_v1_intake_folders_post'];
 		delete?: never;
@@ -3478,7 +3530,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Check a folder's paths
-		 * @description What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Only admins (403).
+		 * @description What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Other paths or another `after` than those of the folder `folder_id` only for an admin (403 `admins_only`). Only admins (403).
 		 */
 		post: operations['check_intake_folder_api_v1_intake_folders_check_post'];
 		delete?: never;
@@ -3570,7 +3622,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change an intake folder
-		 * @description Checks as when creating; a change counts at the next run, which comes now. Only admins (403).
+		 * @description Checks as when creating; a change counts at the next run, which comes now. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Only admins (403).
 		 */
 		patch: operations['update_intake_folder_api_v1_intake_folders__id__patch'];
 		trace?: never;
@@ -4165,6 +4217,16 @@ export interface components {
 			 */
 			personal_space_id?: string | null;
 			role?: components['schemas']['Role'] | null;
+			/**
+			 * Roles
+			 * @description The roles the user has (`GET /roles`); for admins and the user themself.
+			 */
+			roles?: string[] | null;
+			/**
+			 * Roles From Provider
+			 * @description True: the identity provider gives the user's roles (`LEKTO_OIDC_GROUPS_CLAIM`), so they change there, not here (409 `roles_from_provider`); for admins in `GET /users` and `GET /users/{id}`, and in `GET /auth/me`.
+			 */
+			roles_from_provider?: boolean | null;
 			/**
 			 * Active
 			 * @description False: the account is deactivated or deleted; it signs in to nothing and is offered for no choice (a member, a hand-over).
@@ -5561,6 +5623,8 @@ export interface components {
 		};
 		/**
 		 * ContactCreate
+		 * @description `identifiers` and `topic_ids` need the right to maintain contacts (`manage:contacts`;
+		 *     403 without it).
 		 * @example {
 		 *       "aliases": [
 		 *         "ACME Strom"
@@ -5704,9 +5768,10 @@ export interface components {
 		/**
 		 * ContactPatch
 		 * @description Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by
-		 *     hand and `rejected_identifiers` the rejected ones. A value another contact learned or
-		 *     rejected moves here; one another contact entered by hand is a conflict (409). With
-		 *     `version`, only the contact as read changes.
+		 *     hand and `rejected_identifiers` the rejected ones; for someone who is no admin, those they
+		 *     do not see (`GET /contacts/{id}`) stay. A value another contact learned or rejected moves
+		 *     here; one another contact entered by hand is a conflict (409). With `version`, only the
+		 *     contact as read changes.
 		 * @example {
 		 *       "aliases": [
 		 *         "ACME Strom"
@@ -6586,7 +6651,7 @@ export interface components {
 			description?: string | null;
 			/**
 			 * Title Pattern
-			 * @description May name the global fields and those in `fields`.
+			 * @description May name the global fields and those in `fields`. Needs the right to maintain types (`manage:document_types`; 403 without it).
 			 */
 			title_pattern?: string | null;
 			/**
@@ -6604,13 +6669,13 @@ export interface components {
 			relation_target: boolean;
 			/**
 			 * Retention
-			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Admins only, as every change of a type.
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Needs the right to maintain types (`manage:document_types`; 403 without it).
 			 */
 			retention?:
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
 			/**
 			 * Fields
-			 * @description The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`).
+			 * @description The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`, with its right `manage:fields`; 403 without it).
 			 */
 			fields?: components['schemas']['FieldAssignmentIn'][];
 			/**
@@ -7390,6 +7455,8 @@ export interface components {
 		};
 		/**
 		 * FieldCreate
+		 * @description A template field (`assignment: template`) needs the right to maintain fields
+		 *     (`manage:fields`; 403 without it).
 		 * @example {
 		 *       "data_type": "amount",
 		 *       "description": "Gesamtbrutto des Monats, nicht das Grundgehalt",
@@ -7558,7 +7625,7 @@ export interface components {
 		FieldRecomputeOut: {
 			/**
 			 * Documents
-			 * @description How many documents the field applies to: the job's.
+			 * @description How many documents the field applies to, the job's: of all users with `admin:count_all`, else those within the caller's reach.
 			 */
 			documents: number;
 		};
@@ -7614,7 +7681,7 @@ export interface components {
 		FieldSwitchOut: {
 			/**
 			 * Documents
-			 * @description The documents with a value for the field.
+			 * @description The documents with a value for the field: of all users with `admin:count_all`, else those within the caller's reach.
 			 */
 			documents: number;
 			/**
@@ -11007,6 +11074,8 @@ export interface components {
 		 *         "created_at": "2026-01-10T09:00:00Z",
 		 *         "id": "01999d5e-1111-7c1e-b6a3-2f4d5e6f7a8b",
 		 *         "role": "user",
+		 *         "roles": [],
+		 *         "roles_from_provider": false,
 		 *         "username": "alice"
 		 *       }
 		 *     }
@@ -11029,7 +11098,7 @@ export interface components {
 			token_scope: components['schemas']['TokenScope'] | null;
 			/**
 			 * Rights
-			 * @description What the caller may: with an API token its rights (an admin right only while the user is an active admin), with a session every right of the user.
+			 * @description What the caller may: with an API token its rights the user holds now (an admin right only while the user is an active admin, a right of a role while a role gives it), with a session every right of the user.
 			 */
 			rights: components['schemas']['TokenRight'][];
 			/** Has Password */
@@ -12607,7 +12676,7 @@ export interface components {
 		PushPreferencesBody: {
 			/**
 			 * Kinds
-			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch), `folder_failed` (an intake folder fails to read) and `job_failed` (a job was given up).
+			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) and `folder_failed` (an intake folder fails to read), with `manage:system` `job_failed` (a job was given up). An admin holds both, a role may give them.
 			 */
 			kinds: (
 				'waiting' | 'mailbox_failed' | 'folder_failed' | 'webhook_disabled' | 'job_failed' | 'rule'
@@ -12993,6 +13062,10 @@ export interface components {
 			| 'token_lacks_right'
 			| 'token_rights_empty'
 			| 'token_admin_rights'
+			| 'token_right_not_held'
+			| 'right_missing'
+			| 'role_right_invalid'
+			| 'roles_from_provider'
 			| 'push_off'
 			| 'push_endpoint_refused'
 			| 'push_keys_invalid'
@@ -13720,9 +13793,100 @@ export interface components {
 		};
 		/**
 		 * Role
+		 * @description The built-in role: an admin holds every right (users, every document and space,
+		 *     `permissions`), a user those of the roles they have (`User.roles`).
 		 * @enum {string}
 		 */
 		Role: 'admin' | 'user';
+		/**
+		 * RoleCreate
+		 * @example {
+		 *       "members": [],
+		 *       "name": "Master data",
+		 *       "rights": [
+		 *         "manage:contacts"
+		 *       ]
+		 *     }
+		 */
+		RoleCreate: {
+			/**
+			 * Name
+			 * @description Unique regardless of case (409). With `LEKTO_OIDC_GROUPS_CLAIM`, the group at the identity provider of the same name gives it.
+			 */
+			name: string;
+			/**
+			 * Rights
+			 * @description The rights of roles (`manage:…`), each on its own: creating a kind of master data (`manage:contacts_create`, `manage:document_types_create`, `manage:tags_create`, `manage:fields_create`), maintaining it, which includes creating (`manage:contacts` with identifiers, logos and topics at the contact, `manage:document_types`, `manage:tags`, `manage:fields`), the intake (`manage:intake`: mailboxes, folders, their rules), the system (`manage:system`: runs over all documents, index, training, settings) and a webhook to an address that is not public (`manage:private_webhooks`). Another right: 422 (`role_right_invalid`).
+			 */
+			rights?: components['schemas']['TokenRight'][];
+			/**
+			 * Members
+			 * @description The users who have it.
+			 */
+			members?: string[];
+		};
+		/**
+		 * RoleOut
+		 * @example {
+		 *       "created_at": "2026-12-18T09:00:00Z",
+		 *       "id": "01999d5e-7777-7c1e-b6a3-2f4d5e6f7a8b",
+		 *       "members": [
+		 *         "01999d5e-1111-7c1e-b6a3-2f4d5e6f7a8b"
+		 *       ],
+		 *       "name": "Master data",
+		 *       "rights": [
+		 *         "manage:contacts",
+		 *         "manage:tags_create"
+		 *       ]
+		 *     }
+		 */
+		RoleOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/**
+			 * Rights
+			 * @description The rights of roles (`manage:…`), each on its own: creating a kind of master data (`manage:contacts_create`, `manage:document_types_create`, `manage:tags_create`, `manage:fields_create`), maintaining it, which includes creating (`manage:contacts` with identifiers, logos and topics at the contact, `manage:document_types`, `manage:tags`, `manage:fields`), the intake (`manage:intake`: mailboxes, folders, their rules), the system (`manage:system`: runs over all documents, index, training, settings) and a webhook to an address that is not public (`manage:private_webhooks`). Another right: 422 (`role_right_invalid`).
+			 */
+			rights: components['schemas']['TokenRight'][];
+			/**
+			 * Members
+			 * @description The users who have the role.
+			 */
+			members: string[];
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+		};
+		/**
+		 * RolePatch
+		 * @example {
+		 *       "rights": [
+		 *         "manage:contacts",
+		 *         "manage:intake"
+		 *       ]
+		 *     }
+		 */
+		RolePatch: {
+			/** Name */
+			name?: string | null;
+			/**
+			 * Rights
+			 * @description The rights of roles (`manage:…`), each on its own: creating a kind of master data (`manage:contacts_create`, `manage:document_types_create`, `manage:tags_create`, `manage:fields_create`), maintaining it, which includes creating (`manage:contacts` with identifiers, logos and topics at the contact, `manage:document_types`, `manage:tags`, `manage:fields`), the intake (`manage:intake`: mailboxes, folders, their rules), the system (`manage:system`: runs over all documents, index, training, settings) and a webhook to an address that is not public (`manage:private_webhooks`). Another right: 422 (`role_right_invalid`).
+			 */
+			rights?: components['schemas']['TokenRight'][] | null;
+			/**
+			 * Members
+			 * @description Exactly these users have it from now on.
+			 */
+			members?: string[] | null;
+		};
 		/** RuleApplicationOut */
 		RuleApplicationOut: {
 			/**
@@ -15263,7 +15427,7 @@ export interface components {
 			color?: string | null;
 			/**
 			 * Retention
-			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Only a document tag or a type group (`document_type`).
+			 * @description How long its documents are kept: from a date of the document (`base` `document_date`, `added` or `field`: a date field, or the start or end of a period field), shifted and to the end of a month, quarter or year as the trigger `date` of a rule, or for good (`never`). Of all periods that hold for a document the latest wins, for good above all; a date a person set holds over every period. A document gets its retention date once it is done (green, out of processing). Null: none; a tag or type group without one takes the one above it. Only a document tag or a type group (`document_type`), with the right to maintain its kind (`manage:tags`, `manage:document_types`; 403 without it).
 			 */
 			retention?:
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
@@ -15615,11 +15779,11 @@ export interface components {
 			 * @example scanner
 			 */
 			name: string;
-			/** @description A preset of rights: `read`, `read_write` (for an admin with every admin right) or `upload`. Either this or `rights`. */
+			/** @description A preset of rights: `read`, `read_write` (both with the rights the caller holds beyond the areas: an admin's admin rights, the rights of their roles) or `upload`. Either this or `rights`. */
 			scope?: components['schemas']['TokenScope'] | null;
 			/**
 			 * Rights
-			 * @description The rights one by one; admin rights only for an admin. Either this or `scope`.
+			 * @description The rights one by one; admin rights only for an admin, a right of a role (`manage:…`) only for who holds it. Either this or `scope`.
 			 */
 			rights?: components['schemas']['TokenRight'][] | null;
 			/** Expires At */
@@ -15727,10 +15891,19 @@ export interface components {
 			| 'push:write'
 			| 'system:read'
 			| 'system:write'
+			| 'manage:contacts_create'
+			| 'manage:contacts'
+			| 'manage:document_types_create'
+			| 'manage:document_types'
+			| 'manage:tags_create'
+			| 'manage:tags'
+			| 'manage:fields_create'
+			| 'manage:fields'
+			| 'manage:intake'
+			| 'manage:system'
+			| 'manage:private_webhooks'
 			| 'admin:count_all'
 			| 'admin:documents_all'
-			| 'admin:mailboxes'
-			| 'admin:private_webhooks'
 			| 'admin:manage';
 		/**
 		 * TokenScope
@@ -15888,7 +16061,7 @@ export interface components {
 		};
 		/**
 		 * UserOut
-		 * @description A user. Others than admins see neither `role` nor `created_at`.
+		 * @description A user. Others than admins see neither `role`, `roles` nor `created_at`.
 		 */
 		UserOut: {
 			/**
@@ -15913,6 +16086,16 @@ export interface components {
 			personal_space_id?: string | null;
 			role?: components['schemas']['Role'] | null;
 			/**
+			 * Roles
+			 * @description The roles the user has (`GET /roles`); for admins and the user themself.
+			 */
+			roles?: string[] | null;
+			/**
+			 * Roles From Provider
+			 * @description True: the identity provider gives the user's roles (`LEKTO_OIDC_GROUPS_CLAIM`), so they change there, not here (409 `roles_from_provider`); for admins in `GET /users` and `GET /users/{id}`, and in `GET /auth/me`.
+			 */
+			roles_from_provider?: boolean | null;
+			/**
 			 * Active
 			 * @description False: the account is deactivated or deleted; it signs in to nothing and is offered for no choice (a member, a hand-over).
 			 */
@@ -15929,11 +16112,17 @@ export interface components {
 		 * UserPatch
 		 * @example {
 		 *       "active": true,
-		 *       "role": "admin"
+		 *       "role": "user",
+		 *       "roles": []
 		 *     }
 		 */
 		UserPatch: {
 			role?: components['schemas']['Role'] | null;
+			/**
+			 * Roles
+			 * @description Exactly these roles (`GET /roles`) from now on. Not for a user whose roles the identity provider gives (409 `roles_from_provider`).
+			 */
+			roles?: string[] | null;
 			/**
 			 * Active
 			 * @description false ends the user's sessions and blocks their tokens.
@@ -20126,6 +20315,577 @@ export interface operations {
 					 *       "title": "Conflict",
 					 *       "status": 409,
 					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_roles_api_v1_roles_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RoleOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_role_api_v1_roles_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RoleCreate'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RoleOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_role_api_v1_roles__id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RoleOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	delete_role_api_v1_roles__id__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	change_role_api_v1_roles__id__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['RolePatch'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['RoleOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

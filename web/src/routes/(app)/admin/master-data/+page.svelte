@@ -16,7 +16,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { MASTER_TABS as TABS, masterTabOf, type MasterTab as Tab } from '#lib/master-tabs.ts';
+	import { MASTER_TABS, masterTabOf, type MasterTab as Tab } from '#lib/master-tabs.ts';
+	import { rightOf, TAG_KINDS, type SimpleKind, type TagKind } from '#lib/masterdata-api.ts';
+	import { managesMasterData } from '#lib/token-rights.ts';
 	import { kindFilter } from '#lib/tag-kinds.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
@@ -33,12 +35,33 @@
 	} from '#lib/master-pages.ts';
 
 	// Five tabs: contacts, document types, every kind of tag, fields, and the identifiers no
-	// person has confirmed. The tab stands in the URL (an unknown one is the first); the API
-	// refuses everyone but admins. Each tab has its own search (in the state of the page); all
-	// but the identifiers add with the button level with the title (on a phone an icon button).
+	// person has confirmed (admins). The tab stands in the URL (an unknown one is the first). The
+	// page is for who may create a kind of master data (a role, and admins): a kind is added by
+	// who may create it, with the button level with the title (on a phone an icon button), and
+	// imported likewise. Each tab has its own search (in the state of the page).
 	// The contacts and the types sort beside the search: by name or by most documents, in the
 	// URL and remembered per list.
-	const tab = $derived(masterTabOf(page.url.searchParams));
+	const tabs = $derived(MASTER_TABS.filter((value) => value !== 'identifiers' || session.isAdmin));
+	const tab = $derived.by(() => {
+		const wanted = masterTabOf(page.url.searchParams);
+		return tabs.includes(wanted) ? wanted : tabs[0];
+	});
+	const allowed = $derived(managesMasterData((right) => session.may(right)));
+	const ADD_KIND: Record<Exclude<Tab, 'identifiers' | 'tags'>, SimpleKind | 'fields'> = {
+		contacts: 'contacts',
+		'document-types': 'document-types',
+		fields: 'fields'
+	};
+	// The tags tab adds a tag of the kind it shows, else of any kind the user may create.
+	const adds = $derived.by(() => {
+		if (tab === 'identifiers') return false;
+		if (tab !== 'tags') return session.may(rightOf(ADD_KIND[tab], 'create'));
+		const shown = kindFilter(page.url.searchParams);
+		if (shown) return session.may(rightOf(shown, 'create'));
+		return (Object.keys(TAG_KINDS) as TagKind[]).some((kind) =>
+			session.may(rightOf(kind, 'create'))
+		);
+	});
 	const sorted = $derived<SortedList | null>(
 		tab === 'contacts' || tab === 'document-types' ? tab : null
 	);
@@ -99,23 +122,23 @@
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.nav_master_data()}>
 		{#snippet actions()}
-			{#if session.isAdmin && phone.current}
+			{#if allowed && phone.current}
 				<IconButton label={m.preset_import()} variant="outline" onclick={() => (importing = true)}>
 					<Import aria-hidden="true" />
 				</IconButton>
-			{:else if session.isAdmin}
+			{:else if allowed}
 				<Button variant="outline" onclick={() => (importing = true)}>
 					<Import aria-hidden="true" />
 					{m.preset_import()}
 				</Button>
 			{/if}
-			{#if tab === 'identifiers'}
+			{#if tab === 'identifiers' || !adds}
 				<!-- Identifiers are confirmed, not created here. -->
-			{:else if session.isAdmin && phone.current}
+			{:else if phone.current}
 				<IconButton label={ADD[tab]()} variant="default" onclick={add}>
 					<Plus aria-hidden="true" />
 				</IconButton>
-			{:else if session.isAdmin}
+			{:else}
 				<Button onclick={add}>
 					<Plus aria-hidden="true" />
 					{ADD[tab]()}
@@ -124,9 +147,9 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if !session.isAdmin}
+	{#if !allowed}
 		<!-- No retry; the way back is the overview. -->
-		<LoadProblem problem={m.admin_only()}>
+		<LoadProblem problem={m.master_data_no_right()}>
 			<Button variant="outline" href={home()}>{m.error_home()}</Button>
 		</LoadProblem>
 	{:else}
@@ -135,7 +158,7 @@
 			     faded (web/DESIGN.md, "Tabs and switches"). -->
 			<TabBar
 				label={m.nav_master_data()}
-				tabs={TABS.map((value) => ({
+				tabs={tabs.map((value) => ({
 					key: value,
 					href: `?tab=${value}`,
 					label:
@@ -178,7 +201,7 @@
 	{/if}
 </div>
 
-{#if session.isAdmin}
+{#if allowed}
 	<PresetImportDialog
 		bind:open={importing}
 		title={m.preset_import_title()}

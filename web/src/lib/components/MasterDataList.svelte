@@ -22,7 +22,8 @@
 	import { sortItems, type MasterSort } from '#lib/master-pages.ts';
 	import { contactMatches, typeMatches } from '#lib/master-search.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
-	import { type Item, KINDS } from '#lib/masterdata-api.ts';
+	import { type Item, KINDS, rightOf } from '#lib/masterdata-api.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import type { FieldDefinition, Tag, TagScope } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
@@ -47,6 +48,8 @@
 		sort = 'name'
 	}: { kind: 'contacts' | 'document-types'; query?: string; sort?: MasterSort } = $props();
 	const ops = $derived(KINDS[kind]);
+	// Who may not maintain the kind opens an item to see it, not to change it.
+	const viewing = $derived(!session.may(rightOf(kind, 'maintain')));
 
 	let items = $state<Item[] | null>(null);
 	let tags = $state<Tag[]>([]);
@@ -245,7 +248,10 @@
 						<MasterRow
 							columns
 							onopen={() => masterDataDialogs.open(kind, item)}
-							editLabel={m.master_edit({ name: item.name })}
+							editLabel={viewing
+								? m.master_view({ name: item.name })
+								: m.master_edit({ name: item.name })}
+							{viewing}
 							usage={[
 								{ count: item.document_count, href: `${BASE}/documents?${ops.filter}=${item.id}` }
 							]}

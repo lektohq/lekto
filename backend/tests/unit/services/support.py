@@ -31,6 +31,7 @@ from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.editing import EditPart, PagePick
 from lekto.core.domain.events import DomainEvent
+from lekto.core.domain.identity import ProviderGroups
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
 from lekto.core.domain.links import Links
 from lekto.core.domain.master_data import Contact, DocumentType
@@ -62,6 +63,7 @@ from lekto.core.services.oidc import OidcService
 from lekto.core.services.open_identifiers import OpenIdentifierService
 from lekto.core.services.pipeline import NodeExecutor, PipelineService
 from lekto.core.services.retention import RetentionService
+from lekto.core.services.roles import RoleService
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from lekto.core.services.spaces import SpaceService
 from lekto.core.services.tasks.desk import TaskDesk
@@ -141,6 +143,8 @@ class World:
     images: FakeImageNormaliser = field(default_factory=FakeImageNormaliser)
     composer: FakePageComposer = field(default_factory=FakePageComposer)
     normalise_batch: int = NORMALISE_BATCH
+    groups: ProviderGroups | None = None
+    """Set: the identity provider's groups give roles."""
 
     @property
     def uow(self) -> MemoryUnitOfWorkFactory:
@@ -148,7 +152,11 @@ class World:
 
     @property
     def users(self) -> UserService:
-        return UserService(self.uow, self.clock, self.hasher)
+        return UserService(self.uow, self.clock, self.hasher, groups=self.groups)
+
+    @property
+    def roles(self) -> RoleService:
+        return RoleService(self.uow, self.clock, groups=self.groups)
 
     @property
     def auth(self) -> AuthService:
@@ -170,6 +178,7 @@ class World:
             self.cipher,
             display_name="Test IdP",
             auto_create=auto_create,
+            groups=self.groups,
         )
 
     @property

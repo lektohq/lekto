@@ -8,6 +8,8 @@ import type { IdentifierIn, IdentifierOut } from '#lib/identifiers.ts';
 import type { Contact, MasterData, Tag, TagScope } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Period } from '#lib/resubmission.ts';
+import type { Right } from '#lib/session.svelte.ts';
+import { managed, tagKind, type ManagedKind } from '#lib/token-rights.ts';
 
 /** What the API takes of master data (`tests/api-limits.test.ts` holds them to `openapi.json`). */
 export const MASTER_LIMITS = {
@@ -297,4 +299,17 @@ function tagOps(
 			),
 		remove: (id) => unwrap(api.DELETE('/api/v1/tags/{id}', path(id)))
 	};
+}
+
+/** The kind of master data a role gives `kind` with (`token-rights.ts`): a tag by its scope. */
+export function managedKindOf(kind: SimpleKind | 'fields'): ManagedKind {
+	if (kind === 'contacts') return 'contacts';
+	if (kind === 'document-types') return 'document_types';
+	if (kind === 'fields') return 'fields';
+	return tagKind(TAG_KINDS[kind]);
+}
+
+/** The right to create (`create`) or maintain master data of `kind`. */
+export function rightOf(kind: SimpleKind | 'fields', step: 'create' | 'maintain'): Right {
+	return managed(managedKindOf(kind), step);
 }

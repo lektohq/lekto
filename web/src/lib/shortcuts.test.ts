@@ -55,14 +55,17 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 	it('act for admins only where they are the admins', () => {
 		signIn('user');
 		expect(acts(SHORTCUTS.goMasterData)).toBe(false);
-		expect(shortcutsOf('everywhere', false)).not.toContain(SHORTCUTS.goUsers);
+		expect(shortcutsOf('everywhere')).not.toContain(SHORTCUTS.goUsers);
+		signIn('user', { roles: ['manage:tags_create'] });
+		expect(acts(SHORTCUTS.goMasterData)).toBe(true);
+		expect(acts(SHORTCUTS.goUsers)).toBe(false);
 		signIn('admin');
 		expect(acts(SHORTCUTS.goMasterData)).toBe(true);
-		expect(shortcutsOf('everywhere', true)).toContain(SHORTCUTS.goUsers);
+		expect(shortcutsOf('everywhere')).toContain(SHORTCUTS.goUsers);
 	});
 
 	it('of one list stand only with that list, and with every list where none is asked', () => {
-		const lists = (page?: 'documents' | 'inbox') => shortcutsOf('lists', false, page);
+		const lists = (page?: 'documents' | 'inbox') => shortcutsOf('lists', () => false, page);
 		expect(lists('inbox')).not.toContain(SHORTCUTS.listChoose);
 		expect(lists('inbox')).toContain(SHORTCUTS.inboxSeen);
 		expect(lists('documents')).not.toContain(SHORTCUTS.inboxTabs);

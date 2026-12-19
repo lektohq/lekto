@@ -78,8 +78,8 @@ export async function loadRuleLookup(): Promise<Lookup> {
 	const [lookup, webhooks, mailboxes, folders] = await Promise.all([
 		loadLookup(),
 		unwrap(api.GET('/api/v1/webhooks')),
-		session.isAdmin ? unwrap(api.GET('/api/v1/mailboxes')) : Promise.resolve([]),
-		session.isAdmin ? unwrap(api.GET('/api/v1/intake-folders')) : Promise.resolve([])
+		session.may('manage:intake') ? unwrap(api.GET('/api/v1/mailboxes')) : Promise.resolve([]),
+		session.may('manage:intake') ? unwrap(api.GET('/api/v1/intake-folders')) : Promise.resolve([])
 	]);
 	return {
 		...lookup,

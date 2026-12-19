@@ -278,15 +278,15 @@ class WebhookService:
     def _check_target(self, webhook: Webhook, owner: User | None, caller: User) -> None:
         """ValidationError if the URL names an address that is not public (`localhost`,
         `192.168.…`) and the owner's webhooks may not reach one, or the caller saves it
-        through a token without `admin:private_webhooks`. A name is checked when the request is
-        sent, after resolving it, by the owner alone."""
+        without `manage:private_webhooks`. A name is checked when the request is sent, after
+        resolving it, by the owner alone."""
         targets = self._policy.private_targets
-        admin = (
+        allowed = (
             owner is not None
-            and owner.is_active_admin
-            and caller.may(TokenRight.ADMIN_PRIVATE_WEBHOOKS)
+            and owner.may(TokenRight.MANAGE_PRIVATE_WEBHOOKS)
+            and caller.may(TokenRight.MANAGE_PRIVATE_WEBHOOKS)
         )
-        if names_private_address(webhook.url) and not targets.allow(admin):
+        if names_private_address(webhook.url) and not targets.allow(allowed):
             raise ValidationError(because(targets.refusal()))
 
     async def delete(self, actor: Actor, id: WebhookId) -> None:

@@ -7,7 +7,8 @@ Common rules for every adapter:
 - `add` keeps the entity's version; `update` succeeds only if the stored version equals the
   entity's version, then increments both. Otherwise it raises ConcurrencyError (at the latest on
   commit).
-- Uniqueness (raises ConflictError at the latest on commit): usernames; display names of
+- Uniqueness (raises ConflictError at the latest on commit): usernames; names of roles; display
+  names of
   users (that none is another user's username the services check under a lock); names of the
   spaces that are nobody's personal one; one personal space per user; names of contacts,
   document types and field definitions, and of tags per scope; the original (SHA-256).
@@ -62,6 +63,7 @@ from lekto.core.domain.ids import (
     MailboxId,
     MailRecordId,
     MailRuleId,
+    RoleId,
     RuleApplicationId,
     RuleId,
     SpaceId,
@@ -86,6 +88,7 @@ from lekto.core.domain.pipeline import Lane, Node, NodeRun
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.relations import Relation
 from lekto.core.domain.retention_periods import RetentionBasis
+from lekto.core.domain.roles import CustomRole
 from lekto.core.domain.rule_conditions import Facts, holds
 from lekto.core.domain.rules import (
     Condition,
@@ -133,6 +136,19 @@ class UserRepository(Repository[UserId, User], Protocol):
 
     async def find_by_username(self, username: str) -> User | None:
         """Case-insensitive lookup."""
+        ...
+
+
+class RoleRepository(Repository[RoleId, CustomRole], Protocol):
+    """The roles an admin makes; a user's are `User.roles`, and the user repository reads what
+    they give (`User.granted`)."""
+
+    async def find_by_name(self, name: str) -> CustomRole | None:
+        """Case-insensitive lookup."""
+        ...
+
+    async def remove(self, id: RoleId) -> None:
+        """Delete it, and take it from its users; NotFoundError if missing."""
         ...
 
 

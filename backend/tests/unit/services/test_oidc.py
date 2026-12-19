@@ -37,8 +37,9 @@ async def round_trip(
     *,
     username: str | None = None,
     caller: User | None = None,
+    groups: tuple[str, ...] | None = None,
 ) -> OidcOutcome:
-    code = world.idp.consent(start.url, subject, username=username)
+    code = world.idp.consent(start.url, subject, username=username, groups=groups)
     return await service.complete(
         start.flow,
         state=state_of(start),

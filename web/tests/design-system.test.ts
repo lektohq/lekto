@@ -774,13 +774,13 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('shows the jobs first on the page "System", the maintenance as their dialog for admins', () => {
+	it('shows the jobs first on the page "System", the maintenance as their dialog for who manages the system', () => {
 		// DESIGN.md, "System page".
 		expect(scripts['/src/lib/system.ts']).toMatch(
 			/SYSTEM_TABS = \[\s*'jobs',\s*'automation',\s*'classifier',\s*'search',\s*'intake',\s*'configuration'\s*\]/
 		);
 		expect(sources['/src/lib/components/system/JobsTab.svelte']).toMatch(
-			/\{#if session\.isAdmin\}\s*<MaintenanceDialog\b/
+			/\{#if session\.may\('manage:system'\)\}\s*<MaintenanceDialog\b/
 		);
 		expect(Object.keys(sources).some((path) => path.endsWith('/MaintenanceTab.svelte'))).toBe(
 			false

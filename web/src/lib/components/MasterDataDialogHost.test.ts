@@ -236,6 +236,99 @@ describe('MasterDataDialogHost', () => {
 	});
 });
 
+describe('who may create but not maintain', () => {
+	it('sees a document type without changing, deleting or exporting it', async () => {
+		signIn('user', { roles: ['manage:document_types_create'] });
+		render(WithDialogs);
+		masterDataDialogs.open('document-types', PAYSLIP);
+		const dialog = await screen.findByRole('dialog', { name: 'Lohnabrechnung' });
+		const note = m.master_read_only({ kinds: m.role_word_document_types() });
+		expect(within(dialog).getByText(note)).toBeTruthy();
+		const name = within(dialog).getByDisplayValue('Lohnabrechnung');
+		expect(name.closest('fieldset')?.disabled).toBe(true);
+		// The title pattern as text, without its editor.
+		const pattern = within(dialog).getByRole('textbox', { name: m.master_title_pattern() });
+		expect(pattern.getAttribute('aria-readonly')).toBe('true');
+		expect(within(dialog).queryByRole('button', { name: m.template_editor_open() })).toBeNull();
+		for (const action of [
+			m.save(),
+			m.master_delete({ name: 'Lohnabrechnung' }),
+			m.preset_export()
+		]) {
+			expect(within(dialog).queryByRole('button', { name: action })).toBeNull();
+		}
+	});
+
+	it('creates a contact without what maintaining covers: its topics and identifiers', async () => {
+		signIn('user', { roles: ['manage:contacts_create'] });
+		render(WithDialogs);
+		masterDataDialogs.open('contacts');
+		const dialog = await screen.findByRole('dialog', { name: m.master_add_contact() });
+		expect(within(dialog).getByRole('button', { name: m.create() })).toBeTruthy();
+		expect(within(dialog).getByRole('textbox', { name: m.field_name() })).toBeTruthy();
+		expect(within(dialog).getByLabelText(m.field_name()).closest('fieldset')?.disabled).toBe(false);
+		expect(within(dialog).queryByText(m.master_topics())).toBeNull();
+		expect(
+			within(dialog).queryByRole('button', { name: new RegExp(m.master_identifiers()) })
+		).toBeNull();
+	});
+
+	it('creates a document type without its title pattern and retention', async () => {
+		signIn('user', { roles: ['manage:document_types_create'] });
+		render(WithDialogs);
+		masterDataDialogs.open('document-types');
+		const dialog = await screen.findByRole('dialog', { name: m.master_add_type() });
+		expect(within(dialog).getByRole('button', { name: m.create() })).toBeTruthy();
+		expect(within(dialog).queryByText(m.master_title_pattern())).toBeNull();
+		expect(within(dialog).queryByText(m.retention_section())).toBeNull();
+	});
+
+	it('changes a tag with the right to maintain the tags', async () => {
+		signIn('user', { roles: ['manage:tags'] });
+		render(WithDialogs);
+		masterDataDialogs.open('tags', TAGS[1] as Item);
+		expect(await screen.findByRole('button', { name: m.save() })).toBeTruthy();
+	});
+
+	it('sees a group of contacts with the right to maintain the tags, which do not hold it', async () => {
+		signIn('user', { roles: ['manage:tags', 'manage:contacts_create'] });
+		render(WithDialogs);
+		masterDataDialogs.open('contact-groups', TAGS[3] as Item);
+		const note = m.master_read_only({ kinds: m.role_word_contacts() });
+		expect(await screen.findByText(note)).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.save() })).toBeNull();
+	});
+});
+
+describe('who maintains the types but not the fields', () => {
+	it('sees the fields of a type and saves it without them', async () => {
+		signIn('user', { roles: ['manage:document_types'] });
+		serve({ [`PATCH /api/v1/document-types/${PAYSLIP}`]: () => ({ id: PAYSLIP }) });
+		const user = userEvent.setup();
+		render(WithDialogs);
+		masterDataDialogs.open('document-types', PAYSLIP);
+		const dialog = await screen.findByRole('dialog', {
+			name: m.master_edit({ name: 'Lohnabrechnung' })
+		});
+		await user.click(
+			within(dialog).getByRole('button', { name: new RegExp(m.master_type_fields()) })
+		);
+		const note = m.master_read_only({ kinds: m.role_word_fields() });
+		expect(within(dialog).getByText(note)).toBeTruthy();
+		const list = within(dialog).getByRole('group', { name: m.master_type_fields() });
+		expect(list.closest('fieldset')?.disabled).toBe(true);
+		await user.click(within(dialog).getByRole('button', { name: m.save() }));
+		await waitFor(() =>
+			expect(fetchMock.mock.calls.some(([r]) => r.method === 'PATCH')).toBe(true)
+		);
+		const sent = fetchMock.mock.calls
+			.map(([request]) => request)
+			.filter((request) => request.method !== 'GET' && !request.url.endsWith('/templates/preview'))
+			.map((request) => `${request.method} ${new URL(request.url).pathname}`);
+		expect(sent).toEqual([`PATCH /api/v1/document-types/${PAYSLIP}`]);
+	});
+});
+
 describe('saving', () => {
 	it('creates a document type with its fields in one request', async () => {
 		// A type and its fields are all or nothing; no second request.

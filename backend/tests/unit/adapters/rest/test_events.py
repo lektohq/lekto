@@ -354,7 +354,7 @@ async def test_a_relation_reaches_only_who_reads_both_documents() -> None:
 
 async def test_a_token_hears_what_its_rights_open(api: Api) -> None:
     """A stream through a token hears of another user's documents only with
-    `admin:documents_all`, of a fetched mailbox only with `admin:mailboxes`, of a training only
+    `admin:documents_all`, of a fetched mailbox only with `manage:intake`, of a training only
     with `system:read` (`.knowledge/plans/token-rights.md`)."""
     admin, owner = await api.admin(), await api.user()
     hub = EventHub(api.services.documents)
@@ -362,7 +362,7 @@ async def test_a_token_hears_what_its_rights_open(api: Api) -> None:
     uploaded = await api.client.post(f"{PREFIX}/documents", files=files, headers=auth(owner))
     document = DocumentId(UUID(uploaded.json()["id"]))
     reading = frozenset({TokenRight.DOCUMENTS_READ})
-    every = reading | {TokenRight.ADMIN_DOCUMENTS_ALL, TokenRight.ADMIN_MAILBOXES}
+    every = reading | {TokenRight.ADMIN_DOCUMENTS_ALL, TokenRight.MANAGE_INTAKE}
     every |= {TokenRight.SYSTEM_READ}
     async with (
         hub.listen(Actor(admin.id, reading)) as narrow,
