@@ -41,4 +41,5 @@ inbox.
 
 A notification may show on a locked screen: under **Locked screen**, switch off
 **Show the documents' titles**, and it names only how many; a rule's notification then names
-neither the rule nor its words.
+neither the rule nor its words, and one of a proposal its kind only, neither the name nor who
+proposed it.

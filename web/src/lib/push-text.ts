@@ -111,13 +111,21 @@ export function pushText(payload: PushPayload): PushText {
 				? KIND[text(params.proposal_kind)]({}, options)
 				: '';
 			const documents = Math.max(1, count(params.documents));
+			const name = text(params.name);
 			const by = text(params.by);
+			const counted = formatNumber(documents);
+			// Without the documents' titles on a locked screen: neither the name nor who proposed it.
 			return {
-				title: m.push_proposal_title({ kind, name: text(params.name) }, options),
-				body:
-					documents === 1
+				title: name
+					? m.push_proposal_title({ kind, name }, options)
+					: m.push_proposal_title_unnamed({ kind }, options),
+				body: by
+					? documents === 1
 						? m.push_proposal_body_one({ by }, options)
-						: m.push_proposal_body({ by, count: formatNumber(documents) }, options)
+						: m.push_proposal_body({ by, count: counted }, options)
+					: documents === 1
+						? m.push_proposal_body_unnamed_one({}, options)
+						: m.push_proposal_body_unnamed({ count: counted }, options)
 			};
 		}
 		default:

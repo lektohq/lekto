@@ -97,6 +97,17 @@ describe('the words of a notification', () => {
 			pushText(payload('proposals', { ...params, proposal_kind: 'document_type' }, 'en')).title
 		).toBe('New proposal: Document type “Muster Verkehrsbetriebe”');
 	});
+
+	it('words a proposal without the titles on a locked screen: its kind and how many', () => {
+		expect(pushText(payload('proposals', { proposal_kind: 'contact', documents: 3 }))).toEqual({
+			title: 'Neuer Vorschlag: Kontakt',
+			body: 'An 3 Dokumenten'
+		});
+		expect(pushText(payload('proposals', { proposal_kind: 'tag' }, 'en'))).toEqual({
+			title: 'New proposal: Tag',
+			body: 'For one document'
+		});
+	});
 });
 
 describe('the data of a push', () => {
