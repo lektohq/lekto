@@ -43,6 +43,7 @@ from lekto.core.domain.documents import (
     confirms,
 )
 from lekto.core.domain.errors import (
+    ConcurrencyError,
     ConflictError,
     NotFoundError,
     UnprocessableDocumentError,
@@ -1304,6 +1305,7 @@ class DocumentService:
         dry_run: bool = False,
         confirm: bool = True,
         via: ViaToken | None = None,
+        based_on: int | None = None,
     ) -> MetadataChange:
         """Needs write access. Referenced contact, type, topic, tags and fields must exist; the
         topic is one the contact enables, or an admin's choice enables it there
@@ -1315,7 +1317,8 @@ class DocumentService:
         document taken over from another system: the migration aligns it with its source), the
         change neither confirms the document nor counts as a person's decision; the checks and
         the rules are the same. `via`: the API token the caller acts through, kept with the
-        verdicts and in the log."""
+        verdicts and in the log. `based_on`: the version of the document the change was worked
+        out from; ConcurrencyError if it changed since."""
         if not isinstance(changes.tag_ids, Unset) and len(changes.tag_ids) > MAX_TAGS:
             raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_TAGS))
         # When the document came in is no metadata the rules decide on: changed alone, they
@@ -1333,6 +1336,8 @@ class DocumentService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             document, _ = await controllable_document(uow, user, id, Action.CHANGE_DOCUMENT)
+            if based_on is not None and document.version != based_on:
+                raise ConcurrencyError(f"document {id} was changed concurrently")
             if not confirm:
                 admin_only(user, Action.CHANGE_UNCONFIRMED)
                 if document.channel is not Channel.MIGRATION:

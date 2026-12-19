@@ -536,7 +536,8 @@ with every lane mark:
 | `green`, `yellow`, `red`, `running` | Lane and state ("Erledigt", "Prüfen", "Eingreifen", "In Verarbeitung"; "Aktiv"); with icon |
 | `yellow` without icon               | A caveat that matters: "Unsigniert"                                                        |
 | `green`, `muted` without icon       | A recommendation ("Übernehmen empfohlen" `green`, "Verwerfen empfohlen" `muted`)           |
-| `note`                              | Neutral information with meaning ("Persönlich", scope, kind)                               |
+| `note`                              | Neutral information with meaning ("Persönlich", scope, kind); with `Clock` "vorgeschlagen" |
+| `red` without icon                  | A proposal rejected: "verworfen"                                                           |
 | `primary`, `note`, `muted`          | The source of a setting: Umgebung (it wins), Datei, Standard                               |
 | `muted`                             | Plain facts ("+3", counts, "Pausiert", "Deaktiviert", "Gelöscht", read only)               |
 | `primary`                           | What is marked as chosen: the current version, a suggestion                                |
@@ -568,7 +569,7 @@ Two components that **look different on purpose**:
   form/facts, the period of the automation, which decisions the system page counts ("Entschieden"),
   language and appearance in the phone's sheet, the grouping of a lens; the
   parts of a long dialog under its title: a contact's, an account's), which
-  part of a list shows (the open identifiers by source, the identifiers at contacts by source, the tags by kind, the jobs by state, the
+  part of a list shows (the open identifiers by source, the identifiers at contacts by source, the tags by kind, the proposals by kind, the jobs by state, the
   deliveries by outcome; with counts), and in a form a choice among two or
   three short options that changes what follows (a webhook's trigger and body; the date of a
   rule: on the day, before or after, its unit, the end of which period). A grey bar with
@@ -1110,8 +1111,8 @@ share what opens them (`DocumentLink`) and what they name (`documentParts`).
 ### Overview tiles
 
 The overview (`/`) shows what waits for someone as tiles in a grid: two to a row below `lg`,
-also on the phone, three from `lg` when there are three; an odd last tile takes the whole row
-below `lg`. A tile is a `Card` (`md`): an icon and its
+also on the phone, three from `lg` when there are three, four two by two; an odd last tile takes
+the whole row below `lg`. A tile is a `Card` (`md`): an icon and its
 `Card.Title` (the place's name), the big number (`text-figure`, `tabular-nums`) with what it
 counts (the jobs' tile: the badge "Alles läuft" or "Kein Worker nimmt Jobs" while none failed),
 badges in their tones where there are any (icon and word for a lane, a failed kind), and at its
@@ -1130,6 +1131,11 @@ stands above it (`relative z-10`).
 
 "Kennungen" (the suggestions alone, no to-do) is a tile for admins, also with none ("0
 vorgeschlagen", like "0 offen"). The page asks for its counts.
+
+"Vorschläge" (`MessageSquarePlus`) is a tile for who may create a kind of master data: the open
+proposals of the kinds they create ("3 offen", also "0 offen"), a `muted` badge per kind with any
+("2 Kontakte", "1 Dokumenttyp"), and "Zu den Vorschlägen". It loads again when a proposal
+changes.
 
 ### Filter bar
 
@@ -1476,14 +1482,27 @@ may create its kind, the offer "„Muster Verkehrsbetriebe“ anlegen …" with 
 opens the dialog of its kind over the document with the name filled in
 (`masterDataDialogs.create`, as `CreateOffer` in a picker), and what the dialog makes is chosen
 in the field, as a click on a candidate; the document is confirmed as always. Closing the
-dialog without making changes nothing. The line "Gibt es noch nicht: …" is then left out.
-Others, who may not make master data, see the name with "neu" and that
-line.
+dialog without making changes nothing. The check's name stands among the candidates also where
+they do not list it, once.
+
+Who edits the document but may not create the kind (a document tag too) gets the offer
+"„Muster Verkehrsbetriebe“ vorschlagen …" with `Send` in its place, in the same link style; a
+picker's search offers the same where nothing is found (`CreateOffer` with `proposes`). It
+opens "Kontakt vorschlagen" (`ProposeDialog`, `sm`): the name filled in, to be changed, and
+what happens to it. The candidate then says where its proposal stands (`ProposalState`): a
+`note` badge with `Clock` "vorgeschlagen" and under it, in `text-xs` muted, "Von Dir am
+18.12.2026 · wartet, bis jemand ihn anlegt; dann steht er hier im Feld." (or who proposed it);
+rejected, a `red` badge "verworfen", who rejected it and when, and the note in a box
+(`rounded-lg bg-muted`), or "ohne Notiz". A proposal of the document that is no candidate (made
+from a picker) stands below the candidates in the same form. While one is open, a line below
+says that confirming need not wait ("Bestätigen geht schon jetzt: …"). Made from a proposal,
+the name is a candidate like any other, with "Angelegt von Sam Beispiel aus Deinem Vorschlag"
+under it. Who may neither create nor edit sees the name with "neu".
 
 A proposed name that is a contact or type by now (made from the offer, or elsewhere since; names
 compared regardless of case and surrounding spaces, as the API compares them) is that one in the
-card, for everybody: a link like any candidate, no offer to make it again, no "neu" and no
-"Gibt es noch nicht". The reason that called it new ("„…“ ist kein Kontakt …", "ein neuer Typ
+card, for everybody: a link like any candidate, no offer to make or propose it again, no "neu".
+The reason that called it new ("„…“ ist kein Kontakt …", "ein neuer Typ
 „…“ wird vorgeschlagen") reads "„Muster Verkehrsbetriebe“ ist jetzt ein Kontakt" (or "… ein
 Dokumenttyp") instead.
 
@@ -1797,17 +1816,27 @@ A–Z", the API's order, or "Meiste Dokumente"; on a phone its icon), in the lin
 remembered per list in the browser (`master-pages.ts`). The fields keep their order (below) and
 offer no sort.
 
-| Tab       | Filter row                                                                                                |
-| --------- | --------------------------------------------------------------------------------------------------------- |
-| Kontakte  | the chip of the group or topic a link from the Tags tab names (removable)                                 |
-| Typen     | the chip of the group a link from the Tags tab names (removable)                                          |
-| Tags      | a `Segmented` of the kinds with counts                                                                    |
-| Felder    | a `Segmented` of the data types with counts and its `InfoHint` (what a filled and an outlined type mean)  |
-| Kennungen | a `Segmented` of the sources with counts and its `InfoHint`; the kind (`Select`), "Empfohlene übernehmen" |
+| Tab        | Filter row                                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------------------------------- |
+| Kontakte   | the chip of the group or topic a link from the Tags tab names (removable)                                   |
+| Typen      | the chip of the group a link from the Tags tab names (removable)                                            |
+| Tags       | a `Segmented` of the kinds with counts                                                                      |
+| Felder     | a `Segmented` of the data types with counts and its `InfoHint` (what a filled and an outlined type mean)    |
+| Kennungen  | a `Segmented` of the sources with counts and its `InfoHint`; the kind (`Select`), "Empfohlene übernehmen"   |
+| Vorschläge | a `Segmented` of the kinds the user creates with counts and its `InfoHint`, where they create more than one |
 
-The lists are rows in one card (`MasterRow`), the tags one card per kind; the open identifiers a
-table on a desktop (see [Lists](#lists)). Their rows on a phone are `MasterRow`s or built as they
-are.
+The lists are rows in one card (`MasterRow`), the tags one card per kind; the open identifiers
+and the proposals a table on a desktop (see [Lists](#lists)). Their rows on a phone are
+`MasterRow`s or built as they are.
+
+**Proposals** ("Vorschläge", for who may create a kind; the tab's name with the number open): a
+row per name, the latest first: the name, its kind, who proposed it and when, the first
+document they may read (`BeamTitle`) and how many more ("1 weiteres, nicht in Deinen Spaces").
+"Anlegen …" (`outline`, `Plus`) opens the dialog of the kind with the name; once made, Lekto
+sets it in the documents. "Verwerfen" (`ghost`) asks for a note to who proposed it
+(`RejectProposalDialog`, destructive, a counter to 500). On a phone a row holds the name, "Kontakt
+· Kim Beispiel · 2 Dokumente" and the two buttons sharing its width. A line below the list
+says what "Anlegen …" does.
 
 **Pages**: the contacts, the types and the fields show a page at a time
 (`MasterPages`): 25 rows, `Pagination` below with 25, 50 and 100 (remembered per list), the page

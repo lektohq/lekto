@@ -9,6 +9,7 @@ import type {
 	Tag,
 	UserName
 } from '#lib/masterdata.svelte.ts';
+import type { Proposal } from '#lib/proposals.ts';
 
 /** What a test gives of a thing: its id, and what it is about. */
 type Given<T extends { id: string }> = Pick<T, 'id'> & Partial<T>;
@@ -125,5 +126,33 @@ export function lookupOf(
 		spaces: (spaces ?? []).map(spaceOf),
 		users: (users ?? []).map(userOf),
 		...rest
+	};
+}
+
+/** An open proposal of a contact for one document, made by `u2`; who decides it may read it. */
+export function proposalOf(overrides: Partial<Proposal> = {}): Proposal {
+	return {
+		id: 'proposal-1',
+		kind: 'contact',
+		name: 'Muster Verkehrsbetriebe',
+		status: 'open',
+		documents: [
+			{
+				document_id: 'd1',
+				title: 'Rechnung Nr. 2026-0315',
+				proposed_by: 'u2',
+				proposed_at: '2026-12-18T09:00:00Z'
+			}
+		],
+		documents_hidden: 0,
+		proposed_by: ['u2'],
+		created_at: '2026-12-18T09:00:00Z',
+		proposed_at: '2026-12-18T09:00:00Z',
+		decided_at: null,
+		decided_by: null,
+		note: '',
+		made_id: null,
+		exists: null,
+		...overrides
 	};
 }

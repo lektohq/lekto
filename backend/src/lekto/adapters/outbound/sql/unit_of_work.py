@@ -60,6 +60,7 @@ from lekto.adapters.outbound.sql.master_data import (
     SqlTagRepository,
 )
 from lekto.adapters.outbound.sql.processing_facts import SqlProcessingFacts
+from lekto.adapters.outbound.sql.proposals import SqlProposalRepository
 from lekto.adapters.outbound.sql.push import (
     SqlPushDeviceRepository,
     SqlPushPreferencesRepository,
@@ -127,6 +128,7 @@ class SqlUnitOfWork(UnitOfWork):
         self._locked = False
         self.users = SqlUserRepository(self._tx)
         self.roles = SqlRoleRepository(self._tx)
+        self.proposals = SqlProposalRepository(self._tx)
         self.profiles = SqlProfileRepository(self._tx)
         self.spaces = SqlSpaceRepository(self._tx)
         self.contacts = SqlContactRepository(self._tx)

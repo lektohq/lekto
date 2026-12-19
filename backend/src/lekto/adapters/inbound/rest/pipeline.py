@@ -5,7 +5,7 @@ from fastapi import APIRouter
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.params import ADMINS_ONLY
+from lekto.adapters.inbound.rest.params import needs
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.pipeline import (
     GraphNodeOut,
@@ -61,7 +61,8 @@ async def pipeline(context: Context) -> PipelineOut:  # PROTECTED: signed in
     status_code=202,
     summary="Read the text of every document again",
     description=(
-        ADMINS_ONLY + " After an update of the parser: the worker reads the text of every "
+        needs(TokenRight.MANAGE_SYSTEM)
+        + " After an update of the parser: the worker reads the text of every "
         "document again whose text "
         "was read in its current run and that is not being processed. Nodes, lane and metadata "
         "stay as they are; the processing log gets the new reading (`input.reparse`), the "
@@ -81,7 +82,8 @@ async def reparse(user: CurrentUser, context: Context) -> QueuedOut:
     status_code=202,
     summary="Find the relations of every document again",
     description=(
-        ADMINS_ONLY + " The worker relates every document that is not being processed with the "
+        needs(TokenRight.MANAGE_SYSTEM)
+        + " The worker relates every document that is not being processed with the "
         "documents it refers to and those that refer to it: for documents from before the "
         "node `relate`, and after a document type became a relation target. Relations a "
         "person set or rejected stay. A document queued already is not queued twice."
@@ -98,7 +100,8 @@ async def relate(user: CurrentUser, context: Context) -> QueuedOut:
     status_code=202,
     summary="Render the missing page images",
     description=(
-        ADMINS_ONLY + " The worker renders the page images of every document from before the "
+        needs(TokenRight.MANAGE_SYSTEM)
+        + " The worker renders the page images of every document from before the "
         "node `pages` existed (its `pages` node is skipped in its current run). A document "
         "queued already is not queued twice."
     ),
@@ -114,7 +117,8 @@ async def render_pages(user: CurrentUser, context: Context) -> QueuedOut:
     status_code=202,
     summary="Read the facts of every document again",
     description=(
-        ADMINS_ONLY + " The worker reads the facts of every document whose text was read and "
+        needs(TokenRight.MANAGE_SYSTEM)
+        + " The worker reads the facts of every document whose text was read and "
         "that is not being processed again: the codes on its pages and the identifiers its "
         "text shows, with whose an IBAN, an e-mail domain or a customer number in a booking "
         "is. For documents from before an update that reads facts differently. A document "

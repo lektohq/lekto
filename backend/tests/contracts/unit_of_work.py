@@ -74,6 +74,7 @@ from lekto.core.domain.pipeline import (
 )
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.progress import ProgressStatus
+from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
 from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.releases import Release, UpdateCheck
@@ -747,6 +748,77 @@ class UnitOfWorkContract:
             with pytest.raises(ConflictError):
                 await uow.contacts.add(Contact.create(name="stadtwerke", now=NOW))
                 await uow.commit()
+
+    async def test_proposals_keep_their_documents_one_per_kind_and_name(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        owner, space = await owner_with_space(uow_factory)
+        first, second = builders.processed(owner, space), builders.processed(owner, space)
+        proposal = Proposal.create(
+            kind=ProposalKind.CONTACT,
+            name="Muster Verkehr",
+            document=first.id,
+            user=owner.id,
+            now=NOW,
+        )
+        async with uow_factory() as uow:
+            for document in (first, second):
+                await uow.documents.add(document)
+            await uow.proposals.add(proposal)
+            await uow.commit()
+        async with uow_factory() as uow:
+            stored = await uow.proposals.get(proposal.id)
+            assert stored == proposal
+            stored.propose(second.id, owner.id, NOW + timedelta(hours=1))
+            stored.reject(owner.id, "Spelt otherwise", NOW + timedelta(hours=2))
+            await uow.proposals.update(stored)
+            await uow.commit()
+        async with uow_factory() as uow:
+            found = await uow.proposals.find_by_name(ProposalKind.CONTACT, "MUSTER VERKEHR")
+            assert found == stored and found is not None and found.version == 2
+            spaced = await uow.proposals.find_by_name(ProposalKind.CONTACT, " muster\t verkehr")
+            assert spaced == found
+            assert [item.document_id for item in found.documents] == [first.id, second.id]
+            assert await uow.proposals.find_by_name(ProposalKind.TAG, "Muster Verkehr") is None
+            assert await uow.proposals.list_for_document(second.id) == [found]
+            assert await uow.proposals.list_by_status(ProposalStatus.REJECTED) == [found]
+            assert await uow.proposals.list_by_status(ProposalStatus.OPEN) == []
+            # The same name of another kind is another proposal; of the same kind a conflict.
+            await uow.proposals.add(
+                Proposal.create(
+                    kind=ProposalKind.TAG,
+                    name="Muster Verkehr",
+                    document=first.id,
+                    user=owner.id,
+                    now=NOW,
+                )
+            )
+            with pytest.raises(ConflictError):
+                await uow.proposals.add(
+                    Proposal.create(
+                        kind=ProposalKind.CONTACT,
+                        name="muster verkehr",
+                        document=first.id,
+                        user=owner.id,
+                        now=NOW,
+                    )
+                )
+                await uow.commit()
+        # A document removed for good leaves its proposals; they stay.
+        async with uow_factory() as uow:
+            await uow.documents.remove(first.id)
+            await uow.commit()
+        async with uow_factory() as uow:
+            kept = await uow.proposals.get(proposal.id)
+            assert [item.document_id for item in kept.documents] == [second.id]
+            assert await uow.proposals.list_for_document(first.id) == []
+            await uow.proposals.remove(proposal.id)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.proposals.find(proposal.id) is None
+            assert await uow.proposals.list_for_document(second.id) == []
+            with pytest.raises(NotFoundError):
+                await uow.proposals.remove(proposal.id)
 
     async def test_tags_keep_scope_parent_assignment_and_display(
         self, uow_factory: UnitOfWorkFactory

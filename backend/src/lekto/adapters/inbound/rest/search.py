@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, Response
 from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, area, right
 from lekto.adapters.inbound.rest.context import Context, Indexing, Search
 from lekto.adapters.inbound.rest.documents import DocumentSort, order_of
-from lekto.adapters.inbound.rest.params import ADMINS_ONLY, AllDocuments, Filter, InInbox
+from lekto.adapters.inbound.rest.params import AllDocuments, Filter, InInbox, needs
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.documents import ListedDocument
 from lekto.adapters.inbound.rest.schemas.search import (
@@ -150,7 +150,8 @@ async def warm_search(user: CurrentUser, search: Search) -> None:
     status_code=202,
     summary="Rebuild the search index",
     description=(
-        ADMINS_ONLY + " Builds a new index from the database and the stored files next to the "
+        needs(TokenRight.MANAGE_SYSTEM)
+        + " Builds a new index from the database and the stored files next to the "
         "active one and swaps it in when it is complete; the search keeps working meanwhile. "
         "Runs in the background and may take long; a rebuild that is queued or running is not "
         "queued twice."
@@ -184,7 +185,8 @@ async def search_status(user: CurrentUser, indexing: Indexing) -> SearchStatusOu
     "/search/check",
     summary="Check the search index",
     description=(
-        ADMINS_ONLY + " Compares every document in the database with the index and counts "
+        needs(TokenRight.MANAGE_SYSTEM)
+        + " Compares every document in the database with the index and counts "
         "what is current, missing, stale and left over; nothing is queued or removed (the "
         "next reconciliation does that). Reads the whole index: seconds for some thousand "
         "documents."

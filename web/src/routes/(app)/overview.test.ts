@@ -11,6 +11,8 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { jobsSummaryOf } from '#lib/testing/system.ts';
+import { proposalOf } from '#lib/testing/master-data.ts';
+import type { Proposal } from '#lib/proposals.ts';
 
 type Expected = components['schemas']['ExpectedOut'];
 
@@ -41,11 +43,12 @@ const JOBS = jobsSummaryOf(
 	}
 );
 
-function routes(expected: Expected[] = [], suggested = 2) {
+function routes(expected: Expected[] = [], suggested = 2, proposals: Proposal[] = []) {
 	return fakeApi({
 		'GET /api/v1/expected': () => expected,
 		'GET /api/v1/jobs/summary': () => JOBS,
-		'GET /api/v1/identifiers/open/summary': () => ({ learned: 31, suggested })
+		'GET /api/v1/identifiers/open/summary': () => ({ learned: 31, suggested }),
+		'GET /api/v1/proposals': () => proposals
 	});
 }
 
@@ -135,7 +138,41 @@ describe('Übersicht', () => {
 		const identifiers = screen.getByRole('region', { name: m.master_identifiers() });
 		expect(await within(identifiers).findByText('0')).toBeTruthy();
 		expect(identifiers.textContent).toContain(m.overview_identifiers_suggestions());
+		// With the proposals four tiles, two by two.
+		expect(screen.getByRole('region', { name: m.master_proposals() })).toBeTruthy();
+		expect(container.querySelector('.lg\\:grid-cols-3')).toBeNull();
+	});
+
+	it('shows the open proposals by kind to who may create a kind of them', async () => {
+		signIn('user', { roles: ['manage:contacts_create'] });
+		vi.stubGlobal(
+			'fetch',
+			routes([], 0, [
+				proposalOf(),
+				proposalOf({ id: 'p2', name: 'Beispiel Stadtwerke' }),
+				proposalOf({ id: 'p3', kind: 'document_type', name: 'Nebenkostenabrechnung' })
+			])
+		);
+		const { container } = render(Page);
+		const tile = screen.getByRole('region', { name: m.master_proposals() });
+		expect(await within(tile).findByText('3')).toBeTruthy();
+		expect(tile.textContent).toContain(m.overview_proposals_open());
+		expect(tile.textContent).toContain(m.proposals_count_contacts({ count: '2' }));
+		expect(tile.textContent).toContain(m.proposals_count_types_one());
+		expect(tile.textContent).not.toContain(m.proposals_tags());
+		expect(
+			within(tile).getByRole('link', { name: m.overview_proposals_go() }).getAttribute('href')
+		).toBe('/ui/admin/master-data?tab=proposals');
+		// The inbox, the proposals and the jobs: three in a row.
+		expect(screen.queryByRole('region', { name: m.master_identifiers() })).toBeNull();
 		expect(container.querySelector('.lg\\:grid-cols-3')).toBeTruthy();
+	});
+
+	it('shows no proposals to who may create none', () => {
+		signIn('user');
+		vi.stubGlobal('fetch', routes());
+		render(Page);
+		expect(screen.queryByRole('region', { name: m.master_proposals() })).toBeNull();
 	});
 
 	it('breaks a tile’s title with a hyphen where it is too long, never off', () => {

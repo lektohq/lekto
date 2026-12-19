@@ -46,6 +46,7 @@ from lekto.adapters.outbound.memory.database import (
     MAIL_RULES,
     MAILBOXES,
     PROFILES,
+    PROPOSALS,
     PUSH_DEVICES,
     PUSH_PREFERENCES,
     ROLES,
@@ -131,6 +132,7 @@ from lekto.core.domain.ids import (
     DocumentTypeId,
     FieldId,
     JobId,
+    ProposalId,
     RoleId,
     SpaceId,
     TagId,
@@ -148,6 +150,7 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.permissions import Reach
 from lekto.core.domain.pipeline import NodeRun
 from lekto.core.domain.profiles import Profile
+from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus, proposal_key
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.relations import Relation, RelationState, ordered
 from lekto.core.domain.retention_periods import RetentionBasis
@@ -181,6 +184,7 @@ from lekto.core.ports.repository import (
     InboxCriterion,
     ProcessingLog,
     ProfileRepository,
+    ProposalRepository,
     RoleRepository,
     SpaceRepository,
     TagRepository,
@@ -218,6 +222,7 @@ class MemoryUnitOfWork(UnitOfWork):
 
         self.users = MemoryUserRepository(self, USERS)
         self.roles = MemoryRoleRepository(self, ROLES)
+        self.proposals = MemoryProposalRepository(self, PROPOSALS)
         self.profiles = MemoryProfileRepository(self, PROFILES)
         self.spaces = MemorySpaceRepository(self, SPACES)
         self.contacts = MemoryContactRepository(self, CONTACTS)
@@ -635,6 +640,20 @@ class MemoryRoleRepository(MemoryRepository[RoleId, CustomRole], RoleRepository)
         self._uow._write(self._table, id, None)
 
 
+class MemoryProposalRepository(MemoryRepository[ProposalId, Proposal], ProposalRepository):
+    async def find_by_name(self, kind: ProposalKind, name: str) -> Proposal | None:
+        key = proposal_key(name)
+        return next(
+            (_copy(row) for row in self._all() if row.kind is kind and row.key == key), None
+        )
+
+    async def list_for_document(self, document: DocumentId) -> list[Proposal]:
+        return [_copy(row) for row in self._all() if row.at(document) is not None]
+
+    async def list_by_status(self, status: ProposalStatus) -> list[Proposal]:
+        return [_copy(row) for row in self._all() if row.status is status]
+
+
 class MemorySpaceRepository(MemoryRepository[SpaceId, Space], SpaceRepository):
     async def get_personal(self, user: UserId) -> Space:
         for row in self._all():
@@ -677,6 +696,12 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
         for row in self._uow._rows(DOCUMENT_VERSIONS):
             if row.version.document_id == id:
                 self._uow._write(DOCUMENT_VERSIONS, row.id, _REMOVED)
+        # Out of its proposals without a new version of them, as the schema's cascade does.
+        for proposal in self._uow._rows(PROPOSALS):
+            if proposal.at(id) is not None:
+                kept = _copy(proposal)
+                kept.documents = tuple(item for item in kept.documents if item.document_id != id)
+                self._uow._write(PROPOSALS, proposal.id, kept)
 
     def _all(self) -> list[Document]:
         """The documents in use: what every lookup sees unless it asks for the trash."""

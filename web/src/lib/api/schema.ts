@@ -584,6 +584,70 @@ export interface paths {
 		patch: operations['change_role_api_v1_roles__id__patch'];
 		trace?: never;
 	};
+	'/api/v1/proposals': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List proposals
+		 * @description Without `document_id`: the proposals of the kinds the caller may create (none if they may create none), open ones unless `status` says. With `document_id`, for who reads the document: its proposals, of every status unless `status` says, with a rejection's note. Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). The latest proposed first; a document's title only where the caller may read it.
+		 */
+		get: operations['list_proposals_api_v1_proposals_get'];
+		put?: never;
+		/**
+		 * Propose a name
+		 * @description Proposes `name` as a new contact, document type or document tag for a document the caller edits (403 if they only read it), for who may not create it. One proposal per kind and name regardless of case: the caller joins the one there is, which opens again if it was rejected. A name of the kind that exists (of a contact, an alias too): 409. Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). They hear of a proposal that opens (notification `proposals`). Creating the name, by any way (`POST /contacts`, `/document-types`, `/tags` with `from_proposal_id` or the same name regardless of case, a preset's import), makes it `done`: Lekto then sets it in its documents where they hold none of the kind (a tag: where they lack it), also in confirmed ones, as a change of who proposed it there, with its history, events and change rules; a document in the trash, or one they may no longer change, keeps what it has.
+		 */
+		post: operations['propose_api_v1_proposals_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/proposals/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * A proposal
+		 * @description For who may create its kind, or who reads one of its documents; 404 else.
+		 */
+		get: operations['get_proposal_api_v1_proposals__id__get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/proposals/{id}/reject': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Reject a proposal
+		 * @description Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). The name is not created; who proposed it sees the `note` at their documents. Not open: 409 (`proposal_decided`). Proposed again, it opens again.
+		 */
+		post: operations['reject_api_v1_proposals__id__reject_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/contacts': {
 		parameters: {
 			query?: never;
@@ -599,7 +663,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create a contact
-		 * @description Admins only. Names are unique regardless of case. A group in `group_ids` (a topic in `topic_ids`) that does not exist is `404`, one of another scope `422`.
+		 * @description Needs `manage:contacts_create`, from a role or as an admin (403). Names are unique regardless of case. A group in `group_ids` (a topic in `topic_ids`) that does not exist is `404`, one of another scope `422`.
 		 */
 		post: operations['create_contact_api_v1_contacts_post'];
 		delete?: never;
@@ -621,14 +685,14 @@ export interface paths {
 		post?: never;
 		/**
 		 * Delete a contact
-		 * @description Admins only. Only while no document uses it (409).
+		 * @description Needs `manage:contacts`, from a role or as an admin (403). Only while no document uses it (409).
 		 */
 		delete: operations['delete_contact_api_v1_contacts__id__delete'];
 		options?: never;
 		head?: never;
 		/**
 		 * Change a contact
-		 * @description Admins only. A group in `group_ids` (a topic in `topic_ids`) that does not exist is `404`, one of another scope `422`.
+		 * @description Needs `manage:contacts`, from a role or as an admin (403). A group in `group_ids` (a topic in `topic_ids`) that does not exist is `404`, one of another scope `422`.
 		 */
 		patch: operations['change_contact_api_v1_contacts__id__patch'];
 		trace?: never;
@@ -644,7 +708,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Fetch the missing logos
-		 * @description Admins only. Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET /pipeline` tells, `logo_fetch`). The worker fetches the logo of every contact without one that has a domain entered among its identifiers (a learned one only once taken over) whose fetch has not failed (one that failed is tried again at the contact, `POST /contacts/{id}/logo/fetch`). A contact queued already is not queued twice.
+		 * @description Needs `manage:contacts`, from a role or as an admin (403). Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET /pipeline` tells, `logo_fetch`). The worker fetches the logo of every contact without one that has a domain entered among its identifiers (a learned one only once taken over) whose fetch has not failed (one that failed is tried again at the contact, `POST /contacts/{id}/logo/fetch`). A contact queued already is not queued twice.
 		 */
 		post: operations['fetch_logos_api_v1_contacts_logos_fetch_post'];
 		delete?: never;
@@ -664,7 +728,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Attach an identifier to a contact
-		 * @description Admins only. Enters one identifier by hand (as found on a document, see `GET /documents/{id}/facts`), with a topic the contact enables (422 otherwise) or none; the contact's other identifiers stay as they are. One the contact learned or rejected is then entered by hand; one another contact learned or rejected moves here; 409 if another contact has it entered by hand. If it did not count for the contact before, the documents waiting for a person whose contact is open and that show it are judged again (the worker processes them again from the judge, without asking the language model), except `from_document_id`; other documents use it from their next processing on.
+		 * @description Needs `manage:contacts`, from a role or as an admin (403). Enters one identifier by hand (as found on a document, see `GET /documents/{id}/facts`), with a topic the contact enables (422 otherwise) or none; the contact's other identifiers stay as they are. One the contact learned or rejected is then entered by hand; one another contact learned or rejected moves here; 409 if another contact has it entered by hand. If it did not count for the contact before, the documents waiting for a person whose contact is open and that show it are judged again (the worker processes them again from the judge, without asking the language model), except `from_document_id`; other documents use it from their next processing on.
 		 */
 		post: operations['attach_identifier_api_v1_contacts__id__identifiers_post'];
 		delete?: never;
@@ -687,13 +751,13 @@ export interface paths {
 		get: operations['get_logo_api_v1_contacts__id__logo_get'];
 		/**
 		 * Upload a contact's logo
-		 * @description Admins only. One part `file`: a PNG, JPEG or WebP image of at most 1 MiB (413 otherwise); another kind, SVG among them, is 415, an image that cannot be read 422. Lekto keeps it scaled to fit 128 px as WebP, in place of any other logo; a fetched one never replaces it.
+		 * @description Needs `manage:contacts`, from a role or as an admin (403). One part `file`: a PNG, JPEG or WebP image of at most 1 MiB (413 otherwise); another kind, SVG among them, is 415, an image that cannot be read 422. Lekto keeps it scaled to fit 128 px as WebP, in place of any other logo; a fetched one never replaces it.
 		 */
 		put: operations['upload_logo_api_v1_contacts__id__logo_put'];
 		post?: never;
 		/**
 		 * Remove a contact's logo
-		 * @description Admins only. The contact shows its initials again.
+		 * @description Needs `manage:contacts`, from a role or as an admin (403). The contact shows its initials again.
 		 */
 		delete: operations['remove_logo_api_v1_contacts__id__logo_delete'];
 		options?: never;
@@ -712,7 +776,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Fetch a contact's logo from its website
-		 * @description Admins only. Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET /pipeline` tells, `logo_fetch`). The worker asks the website at each of the contact's entered domains in turn (a learned one only once taken over) for its icon (HTTPS to public addresses only), also one whose fetch failed before, and stores the first that fits in place of a fetched logo; `ContactOut.logo` or `logo_failure` tell the outcome. 409 while the contact has an uploaded logo (it is never replaced), 422 without a domain entered among its identifiers.
+		 * @description Needs `manage:contacts`, from a role or as an admin (403). Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET /pipeline` tells, `logo_fetch`). The worker asks the website at each of the contact's entered domains in turn (a learned one only once taken over) for its icon (HTTPS to public addresses only), also one whose fetch failed before, and stores the first that fits in place of a fetched logo; `ContactOut.logo` or `logo_failure` tell the outcome. 409 while the contact has an uploaded logo (it is never replaced), 422 without a domain entered among its identifiers.
 		 */
 		post: operations['fetch_logo_api_v1_contacts__id__logo_fetch_post'];
 		delete?: never;
@@ -736,7 +800,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create a document type
-		 * @description Admins only. Names are unique regardless of case. A group in `group_ids` (a topic in `topic_ids`) that does not exist is `404`, one of another scope `422`.
+		 * @description Needs `manage:document_types_create`, from a role or as an admin (403). Names are unique regardless of case. A group in `group_ids` (a topic in `topic_ids`) that does not exist is `404`, one of another scope `422`.
 		 */
 		post: operations['create_document_type_api_v1_document_types_post'];
 		delete?: never;
@@ -758,14 +822,14 @@ export interface paths {
 		post?: never;
 		/**
 		 * Delete a document type
-		 * @description Admins only. Only while no document uses it (409).
+		 * @description Needs `manage:document_types`, from a role or as an admin (403). Only while no document uses it (409).
 		 */
 		delete: operations['delete_document_type_api_v1_document_types__id__delete'];
 		options?: never;
 		head?: never;
 		/**
 		 * Change a document type
-		 * @description Admins only. A group in `group_ids` (a topic in `topic_ids`) that does not exist is `404`, one of another scope `422`.
+		 * @description Needs `manage:document_types`, from a role or as an admin (403). A group in `group_ids` (a topic in `topic_ids`) that does not exist is `404`, one of another scope `422`.
 		 */
 		patch: operations['change_document_type_api_v1_document_types__id__patch'];
 		trace?: never;
@@ -800,7 +864,7 @@ export interface paths {
 		get?: never;
 		/**
 		 * Set the fields of a document type
-		 * @description Admins only. Exactly these fields belong to the type besides the global ones, each required or optional; in one transaction. A field taken off is no longer for the type: 409 while documents of the type have a value for it or the type's title pattern uses it; 422 for a field of no other type, or a global one. Returns the fields of the type, global ones aside.
+		 * @description Needs `manage:fields`, from a role or as an admin (403). Exactly these fields belong to the type besides the global ones, each required or optional; in one transaction. A field taken off is no longer for the type: 409 while documents of the type have a value for it or the type's title pattern uses it; 422 for a field of no other type, or a global one. Returns the fields of the type, global ones aside.
 		 */
 		put: operations['assign_fields_api_v1_document_types__id__fields_put'];
 		post?: never;
@@ -845,7 +909,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create a tag
-		 * @description Admins only. Names are unique per scope, regardless of case.
+		 * @description Needs the right of its scope, from a role or as an admin (403): `manage:tags_create` for a document tag or topic, `manage:contacts_create` for a contact group, `manage:document_types_create` for a type group. Names are unique per scope, regardless of case.
 		 */
 		post: operations['create_tag_api_v1_tags_post'];
 		delete?: never;
@@ -867,14 +931,14 @@ export interface paths {
 		post?: never;
 		/**
 		 * Delete a tag
-		 * @description Admins only. Only a tag without tags below it that nothing uses: no document carries it (as a tag or its topic), no contact or document type is in it, no contact enables it as a topic, no rule refers to it (409).
+		 * @description Needs the right of its scope, from a role or as an admin (403): `manage:tags` for a document tag or topic, `manage:contacts` for a contact group, `manage:document_types` for a type group. Only a tag without tags below it that nothing uses: no document carries it (as a tag or its topic), no contact or document type is in it, no contact enables it as a topic, no rule refers to it (409).
 		 */
 		delete: operations['delete_tag_api_v1_tags__id__delete'];
 		options?: never;
 		head?: never;
 		/**
 		 * Change a tag
-		 * @description Admins only. Name, parent (of the same scope, not below the tag itself; at most five levels), assignment, whether documents show it, icon and colour; `closed` closes a document tag or opens it again. The scope stays. A new name or parent brings the search index of the documents concerned up to date. After a new parent, a job leaves documents (for a group: contacts or document types) that carry the tag and one now above it only the one below; a topic needs none.
+		 * @description Needs the right of its scope, from a role or as an admin (403): `manage:tags` for a document tag or topic, `manage:contacts` for a contact group, `manage:document_types` for a type group. Name, parent (of the same scope, not below the tag itself; at most five levels), assignment, whether documents show it, icon and colour; `closed` closes a document tag or opens it again. The scope stays. A new name or parent brings the search index of the documents concerned up to date. After a new parent, a job leaves documents (for a group: contacts or document types) that carry the tag and one now above it only the one below; a topic needs none.
 		 */
 		patch: operations['change_tag_api_v1_tags__id__patch'];
 		trace?: never;
@@ -934,7 +998,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create a field definition
-		 * @description Admins only. Global (`document_type_ids` null) or for some document types; `choice` needs `choices`.
+		 * @description Needs `manage:fields_create`, from a role or as an admin (403). Global (`document_type_ids` null) or for some document types; `choice` needs `choices`.
 		 */
 		post: operations['create_field_api_v1_fields_post'];
 		delete?: never;
@@ -956,14 +1020,14 @@ export interface paths {
 		post?: never;
 		/**
 		 * Delete a field definition
-		 * @description Admins only. Only while no document has a value for it (409), and no template field reads it (409); a field computed from a template goes with its values.
+		 * @description Needs `manage:fields`, from a role or as an admin (403). Only while no document has a value for it (409), and no template field reads it (409); a field computed from a template goes with its values.
 		 */
 		delete: operations['delete_field_api_v1_fields__id__delete'];
 		options?: never;
 		head?: never;
 		/**
 		 * Change a field definition
-		 * @description Admins only. Name, description, choices, scope, who sets it (with its template) and position; the data type stays. Values documents use are never changed: removing a used choice or narrowing the scope past documents with values is a conflict (409). A field computed from a template is computed anew on the documents (`template`).
+		 * @description Needs `manage:fields`, from a role or as an admin (403). Name, description, choices, scope, who sets it (with its template) and position; the data type stays. Values documents use are never changed: removing a used choice or narrowing the scope past documents with values is a conflict (409). A field computed from a template is computed anew on the documents (`template`).
 		 */
 		patch: operations['change_field_api_v1_fields__id__patch'];
 		trace?: never;
@@ -1019,7 +1083,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Compute a template field anew
-		 * @description Admins only. A job computes the field from its template on every document it applies to; no rule runs, a changed value sends `document.updated`. Lekto does this itself when what a template reads changes. 422 for a field not computed from a template.
+		 * @description Needs `manage:fields`, from a role or as an admin (403). A job computes the field from its template on every document it applies to; no rule runs, a changed value sends `document.updated`. Lekto does this itself when what a template reads changes. 422 for a field not computed from a template.
 		 */
 		post: operations['recompute_field_api_v1_fields__id__recompute_post'];
 		delete?: never;
@@ -1039,7 +1103,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * What computing a field from a template would change
-		 * @description Admins only. Before switching a field to a template, or changing its template: of the documents with a value, how many would change, become empty or had their value from a person. Nothing is stored. 422 for a template the field cannot have (as `PATCH` checks it).
+		 * @description Needs `manage:fields`, from a role or as an admin (403). Before switching a field to a template, or changing its template: of the documents with a value, how many would change, become empty or had their value from a person. Nothing is stored. 422 for a template the field cannot have (as `PATCH` checks it).
 		 */
 		post: operations['preview_field_switch_api_v1_fields__id__switch_preview_post'];
 		delete?: never;
@@ -1668,7 +1732,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Rebuild the search index
-		 * @description Admins only. Builds a new index from the database and the stored files next to the active one and swaps it in when it is complete; the search keeps working meanwhile. Runs in the background and may take long; a rebuild that is queued or running is not queued twice.
+		 * @description Needs `manage:system`, from a role or as an admin (403). Builds a new index from the database and the stored files next to the active one and swaps it in when it is complete; the search keeps working meanwhile. Runs in the background and may take long; a rebuild that is queued or running is not queued twice.
 		 */
 		post: operations['reindex_api_v1_search_reindex_post'];
 		delete?: never;
@@ -1708,7 +1772,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Check the search index
-		 * @description Admins only. Compares every document in the database with the index and counts what is current, missing, stale and left over; nothing is queued or removed (the next reconciliation does that). Reads the whole index: seconds for some thousand documents.
+		 * @description Needs `manage:system`, from a role or as an admin (403). Compares every document in the database with the index and counts what is current, missing, stale and left over; nothing is queued or removed (the next reconciliation does that). Reads the whole index: seconds for some thousand documents.
 		 */
 		post: operations['check_index_api_v1_search_check_post'];
 		delete?: never;
@@ -1828,7 +1892,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Train the classifier
-		 * @description Admins only. Trains a new model in the background (it also happens on its own after enough confirmations); one that is queued or running is not queued twice. 409 with fewer confirmed documents or decided spaces than the first model needs, 503 without a classifier.
+		 * @description Needs `manage:system`, from a role or as an admin (403). Trains a new model in the background (it also happens on its own after enough confirmations); one that is queued or running is not queued twice. 409 with fewer confirmed documents or decided spaces than the first model needs, 503 without a classifier.
 		 */
 		post: operations['train_api_v1_classifier_train_post'];
 		delete?: never;
@@ -2804,7 +2868,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Read the text of every document again
-		 * @description Admins only. After an update of the parser: the worker reads the text of every document again whose text was read in its current run and that is not being processed. Nodes, lane and metadata stay as they are; the processing log gets the new reading (`input.reparse`), the search index takes up the new text (with embeddings, one per document). Train the classifier afterwards (`POST /classifier/train`). A document queued already is not queued twice.
+		 * @description Needs `manage:system`, from a role or as an admin (403). After an update of the parser: the worker reads the text of every document again whose text was read in its current run and that is not being processed. Nodes, lane and metadata stay as they are; the processing log gets the new reading (`input.reparse`), the search index takes up the new text (with embeddings, one per document). Train the classifier afterwards (`POST /classifier/train`). A document queued already is not queued twice.
 		 */
 		post: operations['reparse_api_v1_pipeline_reparse_post'];
 		delete?: never;
@@ -2824,7 +2888,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Find the relations of every document again
-		 * @description Admins only. The worker relates every document that is not being processed with the documents it refers to and those that refer to it: for documents from before the node `relate`, and after a document type became a relation target. Relations a person set or rejected stay. A document queued already is not queued twice.
+		 * @description Needs `manage:system`, from a role or as an admin (403). The worker relates every document that is not being processed with the documents it refers to and those that refer to it: for documents from before the node `relate`, and after a document type became a relation target. Relations a person set or rejected stay. A document queued already is not queued twice.
 		 */
 		post: operations['relate_api_v1_pipeline_relate_post'];
 		delete?: never;
@@ -2844,7 +2908,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Render the missing page images
-		 * @description Admins only. The worker renders the page images of every document from before the node `pages` existed (its `pages` node is skipped in its current run). A document queued already is not queued twice.
+		 * @description Needs `manage:system`, from a role or as an admin (403). The worker renders the page images of every document from before the node `pages` existed (its `pages` node is skipped in its current run). A document queued already is not queued twice.
 		 */
 		post: operations['render_pages_api_v1_pipeline_render_pages_post'];
 		delete?: never;
@@ -2864,7 +2928,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Read the facts of every document again
-		 * @description Admins only. The worker reads the facts of every document whose text was read and that is not being processed again: the codes on its pages and the identifiers its text shows, with whose an IBAN, an e-mail domain or a customer number in a booking is. For documents from before an update that reads facts differently. A document queued already is not queued twice.
+		 * @description Needs `manage:system`, from a role or as an admin (403). The worker reads the facts of every document whose text was read and that is not being processed again: the codes on its pages and the identifiers its text shows, with whose an IBAN, an e-mail domain or a customer number in a booking is. For documents from before an update that reads facts differently. A document queued already is not queued twice.
 		 */
 		post: operations['read_facts_api_v1_pipeline_read_facts_post'];
 		delete?: never;
@@ -2882,7 +2946,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.hidden`, `document.unhidden`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review, `document.date_reached` of the date `resubmission` and `document.updated` of a changed resubmission reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.hidden`, `document.unhidden`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review, `document.date_reached` of the date `resubmission` and `document.updated` of a changed resubmission reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; who holds `manage:intake` gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended; who may create a kind of master data, and who proposed the name, get `proposal.changed` (with the `proposal_id` and the `proposal_kind`) when a name was proposed, or its proposal rejected or created (`GET /proposals`). A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -3300,13 +3364,13 @@ export interface paths {
 		};
 		/**
 		 * List mailboxes
-		 * @description All mailboxes by name, with the status of their fetches. Only admins (403).
+		 * @description All mailboxes by name, with the status of their fetches. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['list_mailboxes_api_v1_mailboxes_get'];
 		put?: never;
 		/**
 		 * Create a mailbox
-		 * @description The password is stored encrypted and never shown again. The person of the fallback must be an active user, the type of the mail text a document type; a day with `since_date`, a person with `everything` (422). 409: a mailbox has that name (regardless of case). Only admins (403).
+		 * @description The password is stored encrypted and never shown again. The person of the fallback must be an active user, the type of the mail text a document type; a day with `since_date`, a person with `everything` (422). 409: a mailbox has that name (regardless of case). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['create_mailbox_api_v1_mailboxes_post'];
 		delete?: never;
@@ -3326,7 +3390,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Test a connection
-		 * @description Signs in and lists the account's folders (`INBOX` first), for picking them. A failure is an answer too (`ok` false, `error` says why: unreachable, no secure connection, user name or password refused, the server's error). Without `password`, the stored one of `mailbox_id` (422 if neither is given). Only admins (403).
+		 * @description Signs in and lists the account's folders (`INBOX` first), for picking them. A failure is an answer too (`ok` false, `error` says why: unreachable, no secure connection, user name or password refused, the server's error). Without `password`, the stored one of `mailbox_id` (422 if neither is given). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['test_connection_api_v1_mailboxes_test_post'];
 		delete?: never;
@@ -3346,7 +3410,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Fetch a mailbox now
-		 * @description Brings the mailbox's next fetch forward to now; a worker does it. A fetch running already plans the next itself. 422 if the mailbox is paused. Only admins (403).
+		 * @description Brings the mailbox's next fetch forward to now; a worker does it. A fetch running already plans the next itself. 422 if the mailbox is paused. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['fetch_mailbox_api_v1_mailboxes__id__fetch_post'];
 		delete?: never;
@@ -3364,7 +3428,7 @@ export interface paths {
 		};
 		/**
 		 * The mails a mailbox fetched
-		 * @description Newest fetch first: what became of each mail, the rule that took it (afterwards, `later`), its documents as far as the caller may read them and its steps on the server; for a mail no rule took yet the rule that takes it at the next fetch. `outcome` and `rule_id` narrow the log; `GET /mailboxes/{id}/mails/summary` counts it by outcome. Only admins (403).
+		 * @description Newest fetch first: what became of each mail, the rule that took it (afterwards, `later`), its documents as far as the caller may read them and its steps on the server; for a mail no rule took yet the rule that takes it at the next fetch. `outcome` and `rule_id` narrow the log; `GET /mailboxes/{id}/mails/summary` counts it by outcome. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['list_mails_api_v1_mailboxes__id__mails_get'];
 		put?: never;
@@ -3384,7 +3448,7 @@ export interface paths {
 		};
 		/**
 		 * What the log of a mailbox holds
-		 * @description How many mails by outcome (of those `rule_id` took, if given), the mailbox's rules, and how many mails no rule took yet each active rule takes at the next fetch. Only admins (403).
+		 * @description How many mails by outcome (of those `rule_id` took, if given), the mailbox's rules, and how many mails no rule took yet each active rule takes at the next fetch. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['mail_summary_api_v1_mailboxes__id__mails_summary_get'];
 		put?: never;
@@ -3404,21 +3468,21 @@ export interface paths {
 		};
 		/**
 		 * A mailbox
-		 * @description Only admins (403).
+		 * @description Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['get_mailbox_api_v1_mailboxes__id__get'];
 		put?: never;
 		post?: never;
 		/**
 		 * Delete a mailbox
-		 * @description What it brought in stays. Only admins (403).
+		 * @description What it brought in stays. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		delete: operations['delete_mailbox_api_v1_mailboxes__id__delete'];
 		options?: never;
 		head?: never;
 		/**
 		 * Change a mailbox
-		 * @description Checks as when creating; without `password` the stored one stays. Only admins (403).
+		 * @description Checks as when creating; without `password` the stored one stays. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		patch: operations['update_mailbox_api_v1_mailboxes__id__patch'];
 		trace?: never;
@@ -3432,13 +3496,13 @@ export interface paths {
 		};
 		/**
 		 * List mail rules
-		 * @description Every mail rule, by mailbox, priority and name. Of a mailbox's active rules the first that matches a mail decides, by priority (higher first, as with document rules), the same priority by name; a mail no rule takes goes by the mailbox's fallback. Only admins (403).
+		 * @description Every mail rule, by mailbox, priority and name. Of a mailbox's active rules the first that matches a mail decides, by priority (higher first, as with document rules), the same priority by name; a mail no rule takes goes by the mailbox's fallback. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['list_mail_rules_api_v1_mail_rules_get'];
 		put?: never;
 		/**
 		 * Create a mail rule
-		 * @description Of a mailbox's active rules the first that matches a mail decides, by priority (higher first, as with document rules), the same priority by name; a mail no rule takes goes by the mailbox's fallback. The person must be active, the space one they file into, the type one that exists; a person is needed unless the rule takes nothing, a folder with `move` (422). Only admins (403).
+		 * @description Of a mailbox's active rules the first that matches a mail decides, by priority (higher first, as with document rules), the same priority by name; a mail no rule takes goes by the mailbox's fallback. The person must be active, the space one they file into, the type one that exists; a person is needed unless the rule takes nothing, a folder with `move` (422). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['create_mail_rule_api_v1_mail_rules_post'];
 		delete?: never;
@@ -3458,7 +3522,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Dry run of a mail rule
-		 * @description What a rule (saved or not; with `rule_id` in place of the stored one) would do with the mailbox's latest 50 mails and every mail still waiting for a rule (`waiting`), as Lekto recorded them when it fetched them, the latest first: whether its conditions hold and who would decide each, this rule, another before it, or the mailbox's fallback. A waiting mail goes to its rule at the next fetch. Reads only; the mail server is not asked. Only admins (403).
+		 * @description What a rule (saved or not; with `rule_id` in place of the stored one) would do with the mailbox's latest 50 mails and every mail still waiting for a rule (`waiting`), as Lekto recorded them when it fetched them, the latest first: whether its conditions hold and who would decide each, this rule, another before it, or the mailbox's fallback. A waiting mail goes to its rule at the next fetch. Reads only; the mail server is not asked. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['dry_run_mail_rule_api_v1_mail_rules_dry_run_post'];
 		delete?: never;
@@ -3476,21 +3540,21 @@ export interface paths {
 		};
 		/**
 		 * A mail rule
-		 * @description Only admins (403).
+		 * @description Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['get_mail_rule_api_v1_mail_rules__id__get'];
 		put?: never;
 		post?: never;
 		/**
 		 * Delete a mail rule
-		 * @description Only admins (403).
+		 * @description Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		delete: operations['delete_mail_rule_api_v1_mail_rules__id__delete'];
 		options?: never;
 		head?: never;
 		/**
 		 * Change a mail rule
-		 * @description Checks as when creating. Switching a rule on brings its mailbox's next fetch forward to now, which gives it the mails waiting for a rule. Only admins (403).
+		 * @description Checks as when creating. Switching a rule on brings its mailbox's next fetch forward to now, which gives it the mails waiting for a rule. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		patch: operations['update_mail_rule_api_v1_mail_rules__id__patch'];
 		trace?: never;
@@ -3504,13 +3568,13 @@ export interface paths {
 		};
 		/**
 		 * List intake folders
-		 * @description All intake folders by name, with the status of their runs. Only admins (403).
+		 * @description All intake folders by name, with the status of their runs. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['list_intake_folders_api_v1_intake_folders_get'];
 		put?: never;
 		/**
 		 * Create an intake folder
-		 * @description A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Only admins (403).
+		 * @description A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['create_intake_folder_api_v1_intake_folders_post'];
 		delete?: never;
@@ -3530,7 +3594,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Check a folder's paths
-		 * @description What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Other paths or another `after` than those of the folder `folder_id` only for an admin (403 `admins_only`). Only admins (403).
+		 * @description What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Other paths or another `after` than those of the folder `folder_id` only for an admin (403 `admins_only`). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['check_intake_folder_api_v1_intake_folders_check_post'];
 		delete?: never;
@@ -3550,7 +3614,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Read an intake folder now
-		 * @description Brings the folder's next run forward to now; a worker does it. A file seen for the first time is taken at a later run, once it stands still. 422 if the folder is paused. Only admins (403).
+		 * @description Brings the folder's next run forward to now; a worker does it. A file seen for the first time is taken at a later run, once it stands still. 422 if the folder is paused. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['scan_intake_folder_api_v1_intake_folders__id__scan_post'];
 		delete?: never;
@@ -3568,7 +3632,7 @@ export interface paths {
 		};
 		/**
 		 * The files an intake folder brought
-		 * @description Latest first: what became of each file, the rule that took it (afterwards, `later`), its document as far as the caller may read it and where the file went; for a file no rule took yet the rule that takes it at the next run. `outcome` and `rule_id` narrow the log; `GET /intake-folders/{id}/files/summary` counts it by outcome. Only admins (403).
+		 * @description Latest first: what became of each file, the rule that took it (afterwards, `later`), its document as far as the caller may read it and where the file went; for a file no rule took yet the rule that takes it at the next run. `outcome` and `rule_id` narrow the log; `GET /intake-folders/{id}/files/summary` counts it by outcome. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['list_folder_files_api_v1_intake_folders__id__files_get'];
 		put?: never;
@@ -3588,7 +3652,7 @@ export interface paths {
 		};
 		/**
 		 * What the log of an intake folder holds
-		 * @description How many files by outcome (of those `rule_id` took, if given), the folder's rules, and how many files no rule took yet each active rule takes at the next run. Only admins (403).
+		 * @description How many files by outcome (of those `rule_id` took, if given), the folder's rules, and how many files no rule took yet each active rule takes at the next run. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['folder_file_summary_api_v1_intake_folders__id__files_summary_get'];
 		put?: never;
@@ -3608,21 +3672,21 @@ export interface paths {
 		};
 		/**
 		 * An intake folder
-		 * @description Only admins (403).
+		 * @description Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['get_intake_folder_api_v1_intake_folders__id__get'];
 		put?: never;
 		post?: never;
 		/**
 		 * Delete an intake folder
-		 * @description With its rules and log. The files in the folder stay, the documents too. Only admins (403).
+		 * @description With its rules and log. The files in the folder stay, the documents too. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		delete: operations['delete_intake_folder_api_v1_intake_folders__id__delete'];
 		options?: never;
 		head?: never;
 		/**
 		 * Change an intake folder
-		 * @description Checks as when creating; a change counts at the next run, which comes now. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Only admins (403).
+		 * @description Checks as when creating; a change counts at the next run, which comes now. Where a folder is, its targets and whether Lekto deletes or moves a taken file (`path`, `after`, `move_to`, `failed_to`) only an admin sets, a new folder so too (403 `admins_only`). Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		patch: operations['update_intake_folder_api_v1_intake_folders__id__patch'];
 		trace?: never;
@@ -3636,13 +3700,13 @@ export interface paths {
 		};
 		/**
 		 * List folder rules
-		 * @description Every folder rule, by folder, priority and name. Of a folder's active rules the first that matches a file decides, by priority (higher first, as with document rules), the same priority by name; a file no rule takes goes by the folder's fallback. Only admins (403).
+		 * @description Every folder rule, by folder, priority and name. Of a folder's active rules the first that matches a file decides, by priority (higher first, as with document rules), the same priority by name; a file no rule takes goes by the folder's fallback. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['list_folder_rules_api_v1_folder_rules_get'];
 		put?: never;
 		/**
 		 * Create a folder rule
-		 * @description Of a folder's active rules the first that matches a file decides, by priority (higher first, as with document rules), the same priority by name; a file no rule takes goes by the folder's fallback. The person must be active, the space one they file into (422). A new active rule brings its folder's next run forward to now, which gives it the files waiting for a rule. Only admins (403).
+		 * @description Of a folder's active rules the first that matches a file decides, by priority (higher first, as with document rules), the same priority by name; a file no rule takes goes by the folder's fallback. The person must be active, the space one they file into (422). A new active rule brings its folder's next run forward to now, which gives it the files waiting for a rule. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['create_folder_rule_api_v1_folder_rules_post'];
 		delete?: never;
@@ -3662,7 +3726,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Dry run of a folder rule
-		 * @description What a rule (saved or not; with `rule_id` in place of the stored one) would do with the folder's latest 50 files and every file still waiting for a rule (`waiting`), as Lekto recorded them, the latest first: whether its conditions hold and who would decide each, this rule, another before it, or the folder's fallback. A waiting file goes to its rule at the next run. Reads only. Only admins (403).
+		 * @description What a rule (saved or not; with `rule_id` in place of the stored one) would do with the folder's latest 50 files and every file still waiting for a rule (`waiting`), as Lekto recorded them, the latest first: whether its conditions hold and who would decide each, this rule, another before it, or the folder's fallback. A waiting file goes to its rule at the next run. Reads only. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		post: operations['dry_run_folder_rule_api_v1_folder_rules_dry_run_post'];
 		delete?: never;
@@ -3680,21 +3744,21 @@ export interface paths {
 		};
 		/**
 		 * A folder rule
-		 * @description Only admins (403).
+		 * @description Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		get: operations['get_folder_rule_api_v1_folder_rules__id__get'];
 		put?: never;
 		post?: never;
 		/**
 		 * Delete a folder rule
-		 * @description Only admins (403).
+		 * @description Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		delete: operations['delete_folder_rule_api_v1_folder_rules__id__delete'];
 		options?: never;
 		head?: never;
 		/**
 		 * Change a folder rule
-		 * @description Checks as when creating. Switching a rule on brings its folder's next run forward to now, which gives it the files waiting for a rule. Only admins (403).
+		 * @description Checks as when creating. Switching a rule on brings its folder's next run forward to now, which gives it the files waiting for a rule. Needs `manage:intake`, from a role or as an admin (403).
 		 */
 		patch: operations['update_folder_rule_api_v1_folder_rules__id__patch'];
 		trace?: never;
@@ -3832,7 +3896,7 @@ export interface paths {
 		};
 		/**
 		 * List jobs
-		 * @description The jobs in the given states (without `state`: the open ones, running, due and planned), of one kind if given: running ones first, longest running first; then due and planned ones by when they are due; then failed and done ones, latest first. Every user sees the jobs; a job names a document only to those who may read it, and its error only to admins.
+		 * @description The jobs in the given states (without `state`: the open ones, running, due and planned), of one kind if given: running ones first, longest running first; then due and planned ones by when they are due; then failed and done ones, latest first. Every user sees the jobs; a job names a document only to those who may read it, and its error only to who may retry it (`manage:system`).
 		 */
 		get: operations['list_jobs_api_v1_jobs_get'];
 		put?: never;
@@ -3874,7 +3938,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Try a failed job again
-		 * @description Admins only. Queues the failed job again, due now, without its attempts; its last error stays until it runs. 409 if it did not fail, if the same work is queued or running already, or for a failed processing step: that one is repeated at its document (`POST /documents/{id}/retry`).
+		 * @description Needs `manage:system`, from a role or as an admin (403). Queues the failed job again, due now, without its attempts; its last error stays until it runs. 409 if it did not fail, if the same work is queued or running already, or for a failed processing step: that one is repeated at its document (`POST /documents/{id}/retry`).
 		 */
 		post: operations['retry_api_v1_jobs__id__retry_post'];
 		delete?: never;
@@ -3972,7 +4036,7 @@ export interface paths {
 		};
 		/**
 		 * The settings of the API and the worker
-		 * @description Every setting as the API that answers reads it, beside the worker's as it kept it at its start: the value as text (a secret only whether it is set, and its file), where it came from (environment, configuration file or default), the default, section and role. `differs` marks where the worker's is not the API's. Read only: the settings come from the environment and the configuration file. Only admins (403).
+		 * @description Every setting as the API that answers reads it, beside the worker's as it kept it at its start: the value as text (a secret only whether it is set, and its file), where it came from (environment, configuration file or default), the default, section and role. `differs` marks where the worker's is not the API's. Read only: the settings come from the environment and the configuration file. Needs `manage:system`, from a role or as an admin (403).
 		 */
 		get: operations['configuration_api_v1_configuration_get'];
 		put?: never;
@@ -5666,6 +5730,11 @@ export interface components {
 			 * @description The document it is made from, in its review: the documents waiting for a person that proposed its name, or (a contact's) show one of its identifiers while their contact is open, are judged again (the worker processes them again from the judge, without asking the language model), except this one, which the person reviewing it decides.
 			 */
 			from_document_id?: string | null;
+			/**
+			 * From Proposal Id
+			 * @description The proposal it is made from (`GET /proposals`), of its kind (422 otherwise), not done (409, `proposal_decided`), also under another name: it is done, as the open proposal of the same name regardless of case is anyway, and the worker sets it in their documents where they hold none of the kind, as a change of who proposed it there.
+			 */
+			from_proposal_id?: string | null;
 		};
 		/**
 		 * ContactNumberIn
@@ -6683,6 +6752,11 @@ export interface components {
 			 * @description The document it is made from, in its review: the documents waiting for a person that proposed its name, or (a contact's) show one of its identifiers while their contact is open, are judged again (the worker processes them again from the judge, without asking the language model), except this one, which the person reviewing it decides.
 			 */
 			from_document_id?: string | null;
+			/**
+			 * From Proposal Id
+			 * @description The proposal it is made from (`GET /proposals`), of its kind (422 otherwise), not done (409, `proposal_decided`), also under another name: it is done, as the open proposal of the same name regardless of case is anyway, and the worker sets it in their documents where they hold none of the kind, as a change of who proposed it there.
+			 */
+			from_proposal_id?: string | null;
 		};
 		/** DocumentTypeOut */
 		DocumentTypeOut: {
@@ -12516,6 +12590,137 @@ export interface components {
 		 */
 		ProgressStatus: 'queued' | 'running' | 'done' | 'failed';
 		/**
+		 * ProposalCreate
+		 * @example {
+		 *       "document_id": "01999d5e-2222-7c1e-b6a3-2f4d5e6f7a8b",
+		 *       "kind": "contact",
+		 *       "name": "Example Utilities"
+		 *     }
+		 */
+		ProposalCreate: {
+			kind: components['schemas']['ProposalKind'];
+			/** Name */
+			name: string;
+			/**
+			 * Document Id
+			 * Format: uuid
+			 * @description The document it is proposed for, which the caller edits: Lekto sets the name there once it is created, where the document holds none of the kind.
+			 */
+			document_id: string;
+		};
+		/**
+		 * ProposalKind
+		 * @description What a name is proposed as. A tag is a document tag: a topic must be enabled at a
+		 *     contact, a group is set at contacts and types, not at documents.
+		 * @enum {string}
+		 */
+		ProposalKind: 'contact' | 'document_type' | 'tag';
+		/**
+		 * ProposalOut
+		 * @example {
+		 *       "created_at": "2026-12-18T09:00:00Z",
+		 *       "documents": [
+		 *         {
+		 *           "document_id": "01999d5e-2222-7c1e-b6a3-2f4d5e6f7a8b",
+		 *           "proposed_at": "2026-12-18T09:00:00Z",
+		 *           "proposed_by": "01999d5e-1111-7c1e-b6a3-2f4d5e6f7a8b",
+		 *           "title": "Electricity January"
+		 *         }
+		 *       ],
+		 *       "documents_hidden": 1,
+		 *       "id": "01999d5e-8888-7c1e-b6a3-2f4d5e6f7a8b",
+		 *       "kind": "contact",
+		 *       "name": "Example Utilities",
+		 *       "note": "",
+		 *       "proposed_at": "2026-12-18T09:00:00Z",
+		 *       "proposed_by": [
+		 *         "01999d5e-1111-7c1e-b6a3-2f4d5e6f7a8b"
+		 *       ],
+		 *       "status": "open"
+		 *     }
+		 */
+		ProposalOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** @description A contact, a document type or a document tag. */
+			kind: components['schemas']['ProposalKind'];
+			/** Name */
+			name: string;
+			/** @description `open`, `rejected` (with its `note`) or `done`: it was created (`made_id`). */
+			status: components['schemas']['ProposalStatus'];
+			/**
+			 * Documents
+			 * @description The documents it was proposed for that the caller may read, the first proposed first; none in the trash.
+			 */
+			documents: components['schemas']['ProposedDocumentOut'][];
+			/**
+			 * Documents Hidden
+			 * @description How many more it was proposed for, which the caller may not read.
+			 */
+			documents_hidden: number;
+			/**
+			 * Proposed By
+			 * @description Who proposed it, the first first: of every document for who may create the kind, else of the documents in `documents`.
+			 */
+			proposed_by: string[];
+			/**
+			 * Created At
+			 * Format: date-time
+			 * @description When it was first proposed.
+			 */
+			created_at: string;
+			/**
+			 * Proposed At
+			 * Format: date-time
+			 * @description When it was last proposed.
+			 */
+			proposed_at: string;
+			/**
+			 * Decided At
+			 * @description When it was rejected or created.
+			 */
+			decided_at: string | null;
+			/**
+			 * Decided By
+			 * @description Who rejected or created it (null: created by none, as a preset's import of another's).
+			 */
+			decided_by: string | null;
+			/**
+			 * Note
+			 * @description Of a rejection: why; empty otherwise.
+			 */
+			note: string;
+			/**
+			 * Made Id
+			 * @description Done: the contact, document type or tag created from it.
+			 */
+			made_id: string | null;
+			/** @description Not done: the contact, document type or document tag of its kind the name is already (a contact's alias, or one renamed to it): then it is not created (409), only rejected; null otherwise. */
+			exists: components['schemas']['NamedOut'] | null;
+		};
+		/**
+		 * ProposalReject
+		 * @example {
+		 *       "note": "We have it as “Example Utilities Ltd”."
+		 *     }
+		 */
+		ProposalReject: {
+			/**
+			 * Note
+			 * @description Why, for who proposed it: they see it at their documents.
+			 * @default
+			 */
+			note: string;
+		};
+		/**
+		 * ProposalStatus
+		 * @enum {string}
+		 */
+		ProposalStatus: 'open' | 'rejected' | 'done';
+		/**
 		 * ProposeContext
 		 * @description `signal_llm`'s request (`external.propose`): the context to propose the document's
 		 *     metadata from, and to read its facts (the numbers and references it shows, with their
@@ -12586,6 +12791,30 @@ export interface components {
 			answer_schema: {
 				[key: string]: unknown;
 			};
+		};
+		/**
+		 * ProposedDocumentOut
+		 * @description A document the name was proposed for, which the caller may read.
+		 */
+		ProposedDocumentOut: {
+			/**
+			 * Document Id
+			 * Format: uuid
+			 */
+			document_id: string;
+			/** Title */
+			title: string;
+			/**
+			 * Proposed By
+			 * Format: uuid
+			 * @description Who proposed it there (`GET /users`).
+			 */
+			proposed_by: string;
+			/**
+			 * Proposed At
+			 * Format: date-time
+			 */
+			proposed_at: string;
 		};
 		/**
 		 * PushDeviceIn
@@ -12679,7 +12908,13 @@ export interface components {
 			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) and `folder_failed` (an intake folder fails to read), with `manage:system` `job_failed` (a job was given up). An admin holds both, a role may give them.
 			 */
 			kinds: (
-				'waiting' | 'mailbox_failed' | 'folder_failed' | 'webhook_disabled' | 'job_failed' | 'rule'
+				| 'waiting'
+				| 'mailbox_failed'
+				| 'folder_failed'
+				| 'webhook_disabled'
+				| 'job_failed'
+				| 'rule'
+				| 'proposals'
 			)[];
 			/**
 			 * Titles
@@ -13066,6 +13301,8 @@ export interface components {
 			| 'right_missing'
 			| 'role_right_invalid'
 			| 'roles_from_provider'
+			| 'proposal_decided'
+			| 'proposal_of_other_kind'
 			| 'push_off'
 			| 'push_endpoint_refused'
 			| 'push_keys_invalid'
@@ -15431,6 +15668,11 @@ export interface components {
 			 */
 			retention?:
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
+			/**
+			 * From Proposal Id
+			 * @description Only for a document tag (422 otherwise).
+			 */
+			from_proposal_id?: string | null;
 		};
 		/**
 		 * TagOut
@@ -16595,7 +16837,8 @@ export interface components {
 		 *     `occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and
 		 *     `examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the
 		 *     mails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the
-		 *     `files` it took in; `search.meaning_ready`: the `query`; `document.date_reached`: the
+		 *     `files` it took in; `proposal.changed`: the `proposal_id` and its `proposal_kind`;
+		 *     `search.meaning_ready`: the `query`; `document.date_reached`: the
 		 *     `date` of the document that reached its day (`document_date`, `field.<key>`,
 		 *     `field.<key>.start` or `.end`) and the `day`: today, the day of the run before for a date set
 		 *     to it after that run, or a past day the daily run makes up for; once per document, date and
@@ -16619,7 +16862,7 @@ export interface components {
 			occurred_at: string;
 			/**
 			 * Document Id
-			 * @description The document; absent from `classifier.trained`, `mailbox.fetched`, `intake_folder.scanned` and `search.meaning_ready`.
+			 * @description The document; absent from `classifier.trained`, `mailbox.fetched`, `intake_folder.scanned`, `proposal.changed` and `search.meaning_ready`.
 			 * @default null
 			 */
 			document_id: string | null;
@@ -20804,6 +21047,510 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['RoleOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_proposals_api_v1_proposals_get: {
+		parameters: {
+			query?: {
+				/** @description The proposals made for this document. */
+				document_id?: string | null;
+				status?: components['schemas']['ProposalStatus'] | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	propose_api_v1_proposals_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ProposalCreate'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_proposal_api_v1_proposals__id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	reject_api_v1_proposals__id__reject_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ProposalReject'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ProposalOut'];
 				};
 			};
 			/** @description Unauthorized */

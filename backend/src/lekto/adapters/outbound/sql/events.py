@@ -14,6 +14,7 @@ from lekto.core.domain.ids import (
     EventId,
     IntakeFolderId,
     MailboxId,
+    ProposalId,
     SpaceId,
     UserId,
 )
@@ -63,6 +64,12 @@ _FIELDS: dict[str, tuple[Callable[[Any], JsonValue], Callable[[Any], object]]] =
     "later": (int, int),
     "folder_id": (str, lambda value: IntakeFolderId(UUID(value))),
     "files": (int, int),
+    "proposal_id": (str, lambda value: ProposalId(UUID(value))),
+    "proposal_kind": (str, str),
+    "proposers": (
+        lambda proposers: [str(proposer) for proposer in proposers],
+        lambda value: tuple(UserId(UUID(proposer)) for proposer in value),
+    ),
     "reason": (str, str),
     "date": (str, str),
     "day": (lambda day: day.isoformat(), date.fromisoformat),

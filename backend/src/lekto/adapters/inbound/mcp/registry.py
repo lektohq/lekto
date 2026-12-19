@@ -44,6 +44,7 @@ DOMAINS = (
     "fields",
     "tags",
     "identifiers",
+    "proposals",
     "rules",
     "expected",
     "lenses",
@@ -73,6 +74,7 @@ VERBS = (
     "resubmit",
     "hide",
     "keep",
+    "propose",
 )
 MAX_NAME = 40
 """Characters of a name at most."""

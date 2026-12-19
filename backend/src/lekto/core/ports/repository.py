@@ -63,6 +63,7 @@ from lekto.core.domain.ids import (
     MailboxId,
     MailRecordId,
     MailRuleId,
+    ProposalId,
     RoleId,
     RuleApplicationId,
     RuleId,
@@ -86,6 +87,7 @@ from lekto.core.domain.open_identifiers import Sighting
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane, Node, NodeRun
 from lekto.core.domain.profiles import Profile
+from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
 from lekto.core.domain.relations import Relation
 from lekto.core.domain.retention_periods import RetentionBasis
 from lekto.core.domain.roles import CustomRole
@@ -149,6 +151,29 @@ class RoleRepository(Repository[RoleId, CustomRole], Protocol):
 
     async def remove(self, id: RoleId) -> None:
         """Delete it, and take it from its users; NotFoundError if missing."""
+        ...
+
+
+class ProposalRepository(Repository[ProposalId, Proposal], Protocol):
+    """The names proposed for master data (`domain.proposals`), one per kind and name. A
+    document deleted for good leaves its proposals (`_trash.purge_document` takes it out of
+    them first, as a change of each)."""
+
+    async def find_by_name(self, kind: ProposalKind, name: str) -> Proposal | None:
+        """The proposal of `kind` with `name`, regardless of case and of runs of white space
+        (`proposals.proposal_key`)."""
+        ...
+
+    async def list_for_document(self, document: DocumentId) -> list[Proposal]:
+        """The proposals made for `document`, in no particular order."""
+        ...
+
+    async def list_by_status(self, status: ProposalStatus) -> list[Proposal]:
+        """The proposals with `status`, in no particular order."""
+        ...
+
+    async def remove(self, id: ProposalId) -> None:
+        """Delete it with its documents; NotFoundError if missing."""
         ...
 
 

@@ -104,7 +104,10 @@ as they happen: a document came in, a step of its processing ran, its lane chang
 changed, hidden, shown again or deleted. Of a green document a rule put up for review,
 `document.review_required` and `document.confirmed` reach only who may edit it, and so do
 `document.date_reached` of a resubmission and `document.updated` of a changed resubmission.
-`?document_id=` follows one document. The events are thin: fetch the document for its state.
+`?document_id=` follows one document. Who may create a kind of master data, and who proposed
+it, also gets `proposal.changed` when a proposal of that kind is made, joined, rejected or
+created ([Proposals](../use/master-data.md#proposals)). The events are thin: fetch the document
+for its state.
 There is no replay: after reconnecting, fetch the current state. The stream starts with the
 comment `: ready`; every event after it arrives, and one from a moment before may still follow. A
 stream whose token is revoked or whose session ends stops within 5 seconds. For a service that is

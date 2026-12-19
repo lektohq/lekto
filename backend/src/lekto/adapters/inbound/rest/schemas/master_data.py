@@ -302,6 +302,20 @@ FromDocument = Annotated[
 ]
 
 
+FromProposal = Annotated[
+    UUID | None,
+    Field(
+        description=(
+            "The proposal it is made from (`GET /proposals`), of its kind (422 otherwise), not "
+            "done (409, `proposal_decided`), also under another name: it is done, as the open "
+            "proposal of the same name regardless of case is anyway, and the worker sets it in "
+            "their documents where they hold none of the kind, as a change of who proposed it "
+            "there."
+        ),
+    ),
+]
+
+
 class ContactCreate(NameIn):
     """`identifiers` and `topic_ids` need the right to maintain contacts (`manage:contacts`;
     403 without it)."""
@@ -315,6 +329,7 @@ class ContactCreate(NameIn):
     group_ids: ContactGroups = Field(default_factory=list)
     topic_ids: ContactTopics = Field(default_factory=list)
     from_document_id: FromDocument = None
+    from_proposal_id: FromProposal = None
 
 
 class ContactPatch(RequestBody):
@@ -474,6 +489,7 @@ class DocumentTypeCreate(NameIn):
         "its right `manage:fields`; 403 without it).",
     )
     from_document_id: FromDocument = None
+    from_proposal_id: FromProposal = None
 
     @field_validator("fields")
     @classmethod
@@ -578,6 +594,9 @@ class TagCreate(NameIn):
         description=RETENTION_HELP + " Only a document tag or a type group (`document_type`), "
         "with the right to maintain its kind (`manage:tags`, `manage:document_types`; 403 "
         "without it).",
+    )
+    from_proposal_id: FromProposal = Field(
+        default=None, description="Only for a document tag (422 otherwise)."
     )
 
 
