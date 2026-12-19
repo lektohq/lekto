@@ -28,7 +28,7 @@ from lekto.core.domain.events import (
     LaneChanged,
 )
 from lekto.core.domain.fields import FieldDefinition
-from lekto.core.domain.ids import DocumentId, FieldId, SpaceId
+from lekto.core.domain.ids import DocumentId, FieldId, SpaceId, UserId
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import Assignment
@@ -135,26 +135,28 @@ class TemplateFieldsService:
 
     async def recompute(self, actor: Actor, id: FieldId) -> int:
         """`manage:fields`: compute the template field anew on every document it applies to, by
-        job (`RECOMPUTE_JOB`); how many documents that are. ValidationError for a field that is
-        not computed."""
+        job (`RECOMPUTE_JOB`); how many documents that are, of all users with `admin:count_all`,
+        else within the caller's reach. ValidationError for a field that is not computed."""
         async with self._uow() as uow:
-            await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
+            user = await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
             definition = await uow.fields.get(id)
             if not definition.is_computed:
                 raise ValidationError(
                     because(ReasonCode.TEMPLATE_ONLY_FOR_TEMPLATE_FIELDS, name=definition.name)
                 )
-            count = await uow.documents.count(_of_types(definition), None)
+            counted = None if user.may(TokenRight.ADMIN_COUNT_ALL) else user.id
+            count = await uow.documents.count(_of_types(definition), counted)
             await queue_recompute(uow, self._clock.now(), field=id, cause=Cause.RECOMPUTE)
             await uow.commit()
         return count
 
     async def preview_switch(self, actor: Actor, id: FieldId, template: str) -> SwitchPreview:
         """`manage:fields`: what switching the field to `template` would change in the values it
-        has (`SwitchPreview`), nothing stored. ValidationError for a template the field cannot
-        have (as `MasterDataService.change_field` checks it)."""
+        has (`SwitchPreview`), nothing stored: in the documents of all users with
+        `admin:count_all`, else in those within the caller's reach. ValidationError for a
+        template the field cannot have (as `MasterDataService.change_field` checks it)."""
         async with self._uow() as uow:
-            await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
+            user = await require_right(uow, actor, TokenRight.MANAGE_FIELDS)
             definitions = dict(await field_definitions(uow))
             current = definitions.get(id)
             if current is None:
@@ -163,6 +165,8 @@ class TemplateFieldsService:
             definitions[id] = switched
             await check_templates(uow, self._templates, definitions, switched)
             values = await uow.documents.field_values(id)
+            if not user.may(TokenRight.ADMIN_COUNT_ALL):
+                values = await _within_reach(uow, user.id, values)
             documents = await uow.documents.find_many(list(values)[:MAX_PREVIEW])
             changed = emptied = by_person = 0
             for document in documents.values():
@@ -380,6 +384,18 @@ class TemplateFieldsService:
 def _of_types(definition: FieldDefinition) -> DocumentFilter:
     types = definition.document_type_ids
     return DocumentFilter(document_types=None if types is None else frozenset(types))
+
+
+async def _within_reach[V](
+    uow: UnitOfWork, user: UserId, values: Mapping[DocumentId, V]
+) -> dict[DocumentId, V]:
+    """`values` of the documents within `user`'s reach, in their order."""
+    if not values:
+        return {}
+    hexes = frozenset(item.hex for item in values)
+    readable = await uow.documents.query_visible(user, DocumentFilter(ids=hexes), limit=len(hexes))
+    kept = {document.id for document in readable}
+    return {id: value for id, value in values.items() if id in kept}
 
 
 def _wanted(

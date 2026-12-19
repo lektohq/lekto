@@ -18,7 +18,7 @@ from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import require_right
+from lekto.core.services._access import check_takes_for, require_right
 from lekto.core.services._path_patterns import folder_facts
 from lekto.core.services.folder_intake import folder_rule_unfit, schedule_scan
 
@@ -67,12 +67,14 @@ class FolderRuleService:
         user_id: UserId,
         changes: FolderRuleChanges,
     ) -> FolderRule:
+        """A rule for another person only from an admin (`check_takes_for`)."""
         async with self._uow() as uow:
-            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
+            user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             await uow.intake_folders.get(folder)
             rule = FolderRule.create(
                 folder_id=folder, user_id=user_id, changes=changes, now=self._clock.now()
             )
+            check_takes_for(user, None, rule.user_id)
             await _check(uow, rule)
             await uow.folder_rules.add(rule)
             if rule.enabled:
@@ -83,11 +85,14 @@ class FolderRuleService:
     async def change(
         self, actor: Actor, id: FolderRuleId, changes: FolderRuleChanges
     ) -> FolderRule:
+        """Whom it takes for only an admin sets to another person, or changes from one
+        (`check_takes_for`)."""
         async with self._uow() as uow:
-            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
+            user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             rule = await uow.folder_rules.get(id)
-            was_on = rule.enabled
+            was_on, person = rule.enabled, rule.user_id
             rule.change(changes, now=self._clock.now())
+            check_takes_for(user, person, rule.user_id)
             await _check(uow, rule)
             await uow.folder_rules.update(rule)
             if rule.enabled and not was_on:

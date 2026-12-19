@@ -77,7 +77,7 @@ and for [API tokens](../connect/api-tokens.md) alike.
 | **Tags and topics**: **Maintain** | `manage:tags` | also change and delete them, with their retention |
 | **Fields**: **Create** | `manage:fields_create` | create fields |
 | **Fields**: **Maintain** | `manage:fields` | also change and delete them, and choose the fields of a template |
-| **Intake** | `manage:intake` | keep [mailboxes and intake folders](adding.md#mail) with their rules, and fetch them |
+| **Intake** | `manage:intake` | keep [mailboxes and intake folders](adding.md#mail) with their rules, and fetch them; the paths of a folder, and taking for another person, stay an admin's |
 | **System** | `manage:system` | run steps over all documents, rebuild the search index, train, try failed [jobs](system.md#jobs) again and see their errors, and see the [configuration](system.md#configuration) |
 | **Private webhook targets** | `manage:private_webhooks` | send [webhooks](../connect/webhooks.md) to addresses that are not public |
 
@@ -93,5 +93,5 @@ With [`LEKTO_OIDC_GROUPS_CLAIM`](../reference/configuration.md), a user linked t
 [identity provider](../start/sign-in.md) gets, at every sign-in, the roles named like their
 groups there, regardless of case. Their roles are then changed at the provider alone; Lekto shows
 them without letting them change. With `LEKTO_OIDC_ADMIN_GROUP`, the members of that group are
-admins and the others users. A sign-in that names no groups leaves the roles as they are, and
-the last active admin stays one.
+admins and the others users. A token without the claim names no groups; one whose groups Lekto
+cannot read leaves the roles as they are; the last active admin stays one.

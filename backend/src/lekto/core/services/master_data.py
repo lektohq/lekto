@@ -33,6 +33,7 @@ from lekto.core.domain.identifiers import (
     IdentifierSource,
     Key,
     normalise_identifier,
+    seen_by,
 )
 from lekto.core.domain.ids import (
     ContactId,
@@ -40,6 +41,7 @@ from lekto.core.domain.ids import (
     DocumentTypeId,
     FieldId,
     ProposalId,
+    SpaceId,
     TagId,
 )
 from lekto.core.domain.jobs import Job, RetryPolicy
@@ -65,6 +67,7 @@ from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.templates import rename_field_key, unknown_values
 from lekto.core.domain.templates import uses_field as field_used
+from lekto.core.domain.users import User
 from lekto.core.domain.validation import name_key, one_line
 from lekto.core.domain.webhooks import BodyFormat, Webhook
 from lekto.core.ports.clock import Clock
@@ -80,7 +83,7 @@ from lekto.core.services._access import (
     master_data_right,
     require_right,
 )
-from lekto.core.services._identifiers import as_seen, claim_identifiers, member_spaces
+from lekto.core.services._identifiers import as_seen, claim_identifiers, member_spaces, seen
 from lekto.core.services._jobs import LEASE, JobRunner
 from lekto.core.services._proposals import settle_proposals
 from lekto.core.services._rejudge import new_identifiers, queue_rejudge
@@ -231,7 +234,8 @@ class MasterDataService:
             item.set_groups(await _groups(uow, group_ids, TagScope.CONTACT))
             item.set_topics(await _topics(uow, topic_ids))
             item.set_identifiers(identifiers)
-            await _check_contact(uow, item)
+            user = await load_actor(uow, actor)
+            await _check_contact(uow, item, claim=user.may(TokenRight.MANAGE_CONTACTS))
 
         async def after(uow: UnitOfWork) -> None:
             await self._logo_for(uow, item, ())
@@ -245,13 +249,16 @@ class MasterDataService:
                 spared=spared,
             )
 
-        return await self._create(
+        return await self._seen(
             actor,
-            _contacts,
-            item,
-            check,
-            after=after,
-            settles=Settles(ProposalKind.CONTACT, from_proposal, spared),
+            await self._create(
+                actor,
+                _contacts,
+                item,
+                check,
+                after=after,
+                settles=Settles(ProposalKind.CONTACT, from_proposal, spared),
+            ),
         )
 
     async def change_contact(
@@ -316,7 +323,12 @@ class MasterDataService:
                 entered = identifiers
                 if entered is None:
                     entered = [entry for entry in item.identifiers if entry.source is MANUAL]
-                item.set_identifiers(entered, rejected_identifiers)
+                rejected = rejected_identifiers
+                user = await load_actor(uow, actor)
+                if not user.may(TokenRight.ADMIN_MANAGE):
+                    spaces = await member_spaces(uow, user)
+                    entered, rejected = _keep_hidden(item, user, spaces, entered, rejected)
+                item.set_identifiers(entered, rejected)
             await _check_contact(uow, item, names=name is not None or aliases is not None)
 
         async def after(uow: UnitOfWork, item: Contact) -> None:
@@ -331,7 +343,7 @@ class MasterDataService:
                 identifiers=new_identifiers(held, item.identifiers),
             )
 
-        return await self._change(
+        changed = await self._change(
             actor,
             _contacts,
             id,
@@ -342,6 +354,7 @@ class MasterDataService:
             indexed=lambda item: (item.name, item.group_ids),
             lock=None if topic_ids is None else contact_topics_lock(id),
         )
+        return await self._seen(actor, changed)
 
     async def add_identifier(
         self,
@@ -387,7 +400,7 @@ class MasterDataService:
                 spared=spared,
             )
 
-        return await self._change(
+        changed = await self._change(
             actor,
             _contacts,
             id,
@@ -395,6 +408,7 @@ class MasterDataService:
             check=lambda uow, item: _check_contact(uow, item, names=False),
             after=after,
         )
+        return await self._seen(actor, changed)
 
     async def reject_identifier(self, actor: Actor, id: ContactId, key: Key) -> Contact:
         """Reject one identifier at the contact (`manage:contacts`): one it learned no longer
@@ -415,13 +429,20 @@ class MasterDataService:
             ]
             item.set_identifiers(manual, [*rejected, dropped])
 
-        return await self._change(
+        changed = await self._change(
             actor,
             _contacts,
             id,
             change,
             check=lambda uow, item: _check_contact(uow, item, names=False),
         )
+        return await self._seen(actor, changed)
+
+    async def _seen(self, actor: Actor, contact: Contact) -> Contact:
+        """`contact` with the identifiers the caller sees (`as_seen`), as `get_contact` gives
+        it."""
+        async with self._uow() as uow:
+            return await seen(uow, await load_actor(uow, actor), contact)
 
     async def _logo_for(self, uow: UnitOfWork, contact: Contact, known: Collection[str]) -> None:
         """With fetching on: the contact's logo is fetched for a domain beyond `known`."""
@@ -444,10 +465,11 @@ class MasterDataService:
         from_proposal: ProposalId | None = None,
     ) -> DocumentType:
         """`fields`: the fields that belong to it besides the global ones, each required (True)
-        or optional, as `assign_fields` sets them, in the same transaction (all or
-        nothing). `title_pattern` (a template, `domain.templates`) may name them and the global
-        fields; it is carried out by a rule of the type (`rules.title_rule`). `group_ids`: type
-        groups (tags of scope `document_type`). `icon`: the name of a Lucide icon.
+        or optional, as `assign_fields` sets them (with its right, `manage:fields`), in the same
+        transaction (all or nothing). `title_pattern` (a template, `domain.templates`) may name
+        them and the global fields; it is carried out by a rule of the type
+        (`rules.title_rule`). `group_ids`: type groups (tags of scope `document_type`). `icon`:
+        the name of a Lucide icon.
         `relation_target`: documents refer to those of the type by a contract or customer
         number (`DocumentType.relation_target`). `retention`: how long its documents are kept
         (`retention_periods`; its base field must hold a date). The documents waiting for a
@@ -465,6 +487,8 @@ class MasterDataService:
         item.set_retention(retention)
 
         async def check(uow: UnitOfWork) -> None:
+            if fields:
+                check_right(await load_actor(uow, actor), TokenRight.MANAGE_FIELDS)
             item.set_groups(await _groups(uow, group_ids, TagScope.DOCUMENT_TYPE))
             await check_period_field(uow, retention)
 
@@ -1595,18 +1619,45 @@ async def _title_rule(uow: UnitOfWork, document_type: DocumentTypeId) -> Rule | 
     return None
 
 
-async def _check_contact(uow: UnitOfWork, contact: Contact, *, names: bool = True) -> None:
+def _keep_hidden(
+    contact: Contact,
+    user: User,
+    spaces: frozenset[SpaceId],
+    entered: Collection[Identifier],
+    rejected: Collection[Identifier] | None,
+) -> tuple[list[Identifier], list[Identifier] | None]:
+    """`entered` and `rejected` as `user`, no admin, gives them for `contact` (`spaces`: theirs),
+    with the identifiers of the contact they do not see (`seen_by`) and do not give anew: one
+    entered by hand for another person stays entered, a rejected one stays rejected."""
+    given = {item.key for item in entered} | {item.key for item in rejected or ()}
+    hidden = [
+        item
+        for item in contact.identifiers
+        if item.key not in given and not seen_by(item, user.id, spaces)
+    ]
+    kept = [*entered, *(item for item in hidden if item.source is MANUAL)]
+    if rejected is None:
+        return kept, None
+    return kept, [*rejected, *(item for item in hidden if item.source is IdentifierSource.REJECTED)]
+
+
+async def _check_contact(
+    uow: UnitOfWork, contact: Contact, *, names: bool = True, claim: bool = True
+) -> None:
     """`names`: whether its name or aliases changed, which the other contacts' are checked
-    against then."""
+    against then. `claim`: as `_check_contact_identifiers`."""
     if names:
         await _check_contact_names(uow, contact)
-    await _check_contact_identifiers(uow, contact)
+    await _check_contact_identifiers(uow, contact, claim=claim)
 
 
-async def _check_contact_identifiers(uow: UnitOfWork, contact: Contact) -> None:
+async def _check_contact_identifiers(
+    uow: UnitOfWork, contact: Contact, *, claim: bool = True
+) -> None:
     """No identifier of the contact is one another contact entered by hand, or a person's (a
     user's profile). Another contact's learned or rejected one gives way, in `uow`
-    (`claim_identifiers`). A user an identifier names exists and is not deleted; one it names
+    (`claim_identifiers`); with `claim` False (who may only create contacts) it is a conflict
+    too. A user an identifier names exists and is not deleted; one it names
     anew is active, one it named before stays while the user is deactivated (NotFoundError
     otherwise, as the user list)."""
     stored = await uow.contacts.find(contact.id)
@@ -1621,7 +1672,7 @@ async def _check_contact_identifiers(uow: UnitOfWork, contact: Contact) -> None:
         user = await uow.users.find(item.user_id)
         if user is None or user.deleted or not (user.active or (item.key, user.id) in named):
             raise NotFoundError("user", item.user_id)
-    await claim_identifiers(uow, [contact])
+    await claim_identifiers(uow, [contact], claim=claim)
 
 
 async def replace_learned_identifiers(

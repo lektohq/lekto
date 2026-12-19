@@ -5687,6 +5687,9 @@ export interface components {
 		};
 		/**
 		 * ContactCreate
+		 * @description A value in `identifiers` that another contact learned or rejected moves here, for who
+		 *     maintains contacts (`manage:contacts`); for who only creates them it is a conflict (409), as
+		 *     one another contact entered by hand.
 		 * @example {
 		 *       "aliases": [
 		 *         "ACME Strom"
@@ -5835,9 +5838,10 @@ export interface components {
 		/**
 		 * ContactPatch
 		 * @description Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by
-		 *     hand and `rejected_identifiers` the rejected ones. A value another contact learned or
-		 *     rejected moves here; one another contact entered by hand is a conflict (409). With
-		 *     `version`, only the contact as read changes.
+		 *     hand and `rejected_identifiers` the rejected ones; for someone who is no admin, those they
+		 *     do not see (`GET /contacts/{id}`) stay. A value another contact learned or rejected moves
+		 *     here; one another contact entered by hand is a conflict (409). With `version`, only the
+		 *     contact as read changes.
 		 * @example {
 		 *       "aliases": [
 		 *         "ACME Strom"
@@ -6741,7 +6745,7 @@ export interface components {
 				(components['schemas']['DateTriggerSchema'] | components['schemas']['KeptForGood']) | null;
 			/**
 			 * Fields
-			 * @description The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`).
+			 * @description The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`, with its right `manage:fields`; 403 without it).
 			 */
 			fields?: components['schemas']['FieldAssignmentIn'][];
 			/**
@@ -7694,7 +7698,7 @@ export interface components {
 		FieldRecomputeOut: {
 			/**
 			 * Documents
-			 * @description How many documents the field applies to: the job's.
+			 * @description How many documents the field applies to, the job's: of all users with `admin:count_all`, else those within the caller's reach.
 			 */
 			documents: number;
 		};
@@ -7750,7 +7754,7 @@ export interface components {
 		FieldSwitchOut: {
 			/**
 			 * Documents
-			 * @description The documents with a value for the field.
+			 * @description The documents with a value for the field: of all users with `admin:count_all`, else those within the caller's reach.
 			 */
 			documents: number;
 			/**

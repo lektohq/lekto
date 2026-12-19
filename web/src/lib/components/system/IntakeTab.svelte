@@ -11,6 +11,7 @@
 	import * as folders from '#lib/intake-folders.ts';
 	import * as mailboxes from '#lib/mailboxes.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { session } from '#lib/session.svelte.ts';
 	import { switchFolder, switchMailbox } from '#lib/rules/switch.ts';
 
 	// The tab "Eingangskanäle" of the page "System", for who manages the intake: the ways documents come in
@@ -18,7 +19,8 @@
 	// fetches from and the folders it reads files from, one row each with the state of its runs,
 	// its lines, the switch that pauses it and the pencil that opens its dialog. Its name opens
 	// its page: what became of each mail or file. The end of a run shows in its row at once
-	// (`mailbox.fetched`, `intake_folder.scanned`).
+	// (`mailbox.fetched`, `intake_folder.scanned`). A new folder only an admin makes, since only
+	// an admin sets where it is (`set_intake_paths`).
 	const mail = new ChannelList(() => unwrap(api.GET('/api/v1/mailboxes')));
 	const folder = new ChannelList(() => unwrap(api.GET('/api/v1/intake-folders')));
 	let mailOpen = $state(false);
@@ -108,10 +110,12 @@
 		busy={folder.busy}
 		row={folderRow}
 		onretry={folder.load}
-		oncreate={() => {
-			folderEditing = null;
-			folderOpen = true;
-		}}
+		oncreate={session.isAdmin
+			? () => {
+					folderEditing = null;
+					folderOpen = true;
+				}
+			: undefined}
 		onswitch={(item, enabled) => void folder.switch(item.id, () => switchFolder(item.id, enabled))}
 		onedit={(item) => {
 			folderEditing = item;

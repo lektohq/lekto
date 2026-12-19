@@ -317,6 +317,10 @@ FromProposal = Annotated[
 
 
 class ContactCreate(NameIn):
+    """A value in `identifiers` that another contact learned or rejected moves here, for who
+    maintains contacts (`manage:contacts`); for who only creates them it is a conflict (409), as
+    one another contact entered by hand."""
+
     model_config = ConfigDict(
         json_schema_extra={"examples": [{"name": "ACME Energy", "aliases": ["ACME Strom"]}]},
     )
@@ -331,9 +335,10 @@ class ContactCreate(NameIn):
 
 class ContactPatch(RequestBody):
     """Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by
-    hand and `rejected_identifiers` the rejected ones. A value another contact learned or
-    rejected moves here; one another contact entered by hand is a conflict (409). With
-    `version`, only the contact as read changes."""
+    hand and `rejected_identifiers` the rejected ones; for someone who is no admin, those they
+    do not see (`GET /contacts/{id}`) stay. A value another contact learned or rejected moves
+    here; one another contact entered by hand is a conflict (409). With `version`, only the
+    contact as read changes."""
 
     model_config = ConfigDict(
         extra="forbid", json_schema_extra={"examples": [{"aliases": ["ACME Strom"]}]}
@@ -478,7 +483,8 @@ class DocumentTypeCreate(NameIn):
         default_factory=list,
         max_length=MAX_TYPE_FIELDS,
         description="The fields of the type besides the global ones, each once, required or "
-        "optional: set with it in one transaction (as `PUT /document-types/{id}/fields`).",
+        "optional: set with it in one transaction (as `PUT /document-types/{id}/fields`, with "
+        "its right `manage:fields`; 403 without it).",
     )
     from_document_id: FromDocument = None
     from_proposal_id: FromProposal = None
@@ -880,7 +886,10 @@ class FieldOut(BaseModel):
 
 
 class FieldRecomputeOut(BaseModel):
-    documents: int = Field(description="How many documents the field applies to: the job's.")
+    documents: int = Field(
+        description="How many documents the field applies to, the job's: of all users with "
+        "`admin:count_all`, else those within the caller's reach."
+    )
 
 
 class FieldSwitchIn(RequestBody):
@@ -902,7 +911,10 @@ class FieldSwitchOut(BaseModel):
         }
     )
 
-    documents: int = Field(description="The documents with a value for the field.")
+    documents: int = Field(
+        description="The documents with a value for the field: of all users with "
+        "`admin:count_all`, else those within the caller's reach."
+    )
     checked: int = Field(
         description=f"How many of them were computed: at most {MAX_PREVIEW}; the counts below "
         "are of these."

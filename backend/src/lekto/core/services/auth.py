@@ -296,17 +296,10 @@ class AuthService:
         log.info("signed in", extra={"user_id": str(user.id), "method": "password"})
         return signed_in
 
-    async def sign_in(self, user_id: UserId, method: LoginMethod) -> SignedIn:
-        """Start a session for a user authenticated elsewhere (identity provider)."""
-        now = self._clock.now()
-        async with self._uow() as uow:
-            user = await uow.users.find(user_id)
-            if user is None or not user.active:
-                raise AuthenticationError(because(ReasonCode.ACCOUNT_INACTIVE))
-            signed_in = await self._start_session(uow, user, method, now)
-            await uow.commit()
-        log.info("signed in", extra={"user_id": str(user.id), "method": method.value})
-        return signed_in
+    async def start_session(self, uow: UnitOfWork, user: User, method: LoginMethod) -> SignedIn:
+        """A session for `user`, authenticated elsewhere (identity provider) and allowed to sign
+        in (`may_sign_in`), in the caller's unit of work, which commits it."""
+        return await self._start_session(uow, user, method, self._clock.now())
 
     async def logout(self, session: SessionId) -> None:
         async with self._uow() as uow:
@@ -626,6 +619,14 @@ class AuthService:
                     reserved.append((key, source_rule))
             await uow.commit()
         return reserved, source_blocked
+
+
+def may_sign_in(user: User | None) -> User:
+    """`user` if the account may sign in: it is there and active. AuthenticationError
+    otherwise (`ACCOUNT_INACTIVE`)."""
+    if user is None or not user.active:
+        raise AuthenticationError(because(ReasonCode.ACCOUNT_INACTIVE))
+    return user
 
 
 def _throttles(

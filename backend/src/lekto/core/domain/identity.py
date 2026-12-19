@@ -381,8 +381,9 @@ class OidcIdentity:
     username: str | None = None
     email: str | None = None
     name: str | None = None
-    # The groups the provider names in the claim `ProviderGroups.claim`; None: it names none (no
-    # such claim configured, or the token lacks it), which changes nothing.
+    # The groups the provider names in the claim `ProviderGroups.claim` (none where the token
+    # lacks it); None: no such claim configured, or groups that cannot be read (sent elsewhere,
+    # or no names), which changes nothing.
     groups: tuple[str, ...] | None = None
 
 

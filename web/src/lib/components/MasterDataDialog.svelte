@@ -238,6 +238,8 @@
 	const parentLabel = $derived(
 		isGroup ? m.tag_parent_group() : isTopic ? m.topic_parent() : m.tag_parent()
 	);
+	// A type's fields are assigned by who may maintain fields; to anyone else they are only shown.
+	const assignsFields = $derived(session.may('manage:fields'));
 	const typed = $derived((fields ?? []).filter((field) => field.document_type_ids !== null));
 	const everywhere = $derived((fields ?? []).filter((field) => field.document_type_ids === null));
 	// A contact and a document type are long: their identifiers or fields stand in a tab of
@@ -344,7 +346,7 @@
 				description: description.trim() || null,
 				title_pattern: titlePattern.trim() || null,
 				relation_target: relationTarget,
-				fields: extra === 'description' && fields ? assigned : null,
+				fields: extra === 'description' && fields && assignsFields ? assigned : null,
 				group_ids: groupIds,
 				topic_ids: topicIds,
 				parent_id: parentId || null,
@@ -673,18 +675,23 @@
 		{:else if part === 'fields'}
 			{#if fields}
 				<Field.Field>
-					<AssignmentList
-						{assigned}
-						candidates={typed.map((field) => ({
-							id: field.id,
-							name: field.name,
-							hint: `field.${field.key}`
-						}))}
-						label={m.master_type_fields()}
-						addLabel={m.master_type_add_field()}
-						emptyLabel={m.master_type_no_fields()}
-						onchange={(items) => (assigned = items)}
-					/>
+					{#if !assignsFields && !readonly}
+						<p class="text-sm text-muted-foreground">{readOnlyNote('fields')}</p>
+					{/if}
+					<fieldset class="contents" disabled={!assignsFields}>
+						<AssignmentList
+							{assigned}
+							candidates={typed.map((field) => ({
+								id: field.id,
+								name: field.name,
+								hint: `field.${field.key}`
+							}))}
+							label={m.master_type_fields()}
+							addLabel={m.master_type_add_field()}
+							emptyLabel={m.master_type_no_fields()}
+							onchange={(items) => (assigned = items)}
+						/>
+					</fieldset>
 					{#if everywhere.length > 0}
 						<Field.Description>
 							{m.master_type_global_fields({

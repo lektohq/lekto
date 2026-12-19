@@ -60,7 +60,8 @@
 		busy: string | null;
 		row: (channel: T) => ChannelRow;
 		onretry: () => void;
-		oncreate: () => void;
+		/** Without it, no button for a new one (who may not make one). */
+		oncreate?: () => void;
 		onswitch: (channel: T, enabled: boolean) => void;
 		onedit: (channel: T) => void;
 	} = $props();
@@ -69,10 +70,12 @@
 <section class="flex flex-col gap-3" aria-labelledby={id}>
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<SectionTitle size="card" {id} tip={{ name: title, text: info }}>{title}</SectionTitle>
-		<Button onclick={oncreate}>
-			<Plus aria-hidden="true" />
-			{newLabel}
-		</Button>
+		{#if oncreate}
+			<Button onclick={oncreate}>
+				<Plus aria-hidden="true" />
+				{newLabel}
+			</Button>
+		{/if}
 	</div>
 
 	{#if problem}

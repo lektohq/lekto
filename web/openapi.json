@@ -40171,6 +40171,7 @@
           "name"
         ],
         "title": "ContactCreate",
+        "description": "A value in `identifiers` that another contact learned or rejected moves here, for who\nmaintains contacts (`manage:contacts`); for who only creates them it is a conflict (409), as\none another contact entered by hand.",
         "examples": [
           {
             "aliases": [
@@ -40509,7 +40510,7 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ContactPatch",
-        "description": "Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by\nhand and `rejected_identifiers` the rejected ones. A value another contact learned or\nrejected moves here; one another contact entered by hand is a conflict (409). With\n`version`, only the contact as read changes.",
+        "description": "Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by\nhand and `rejected_identifiers` the rejected ones; for someone who is no admin, those they\ndo not see (`GET /contacts/{id}`) stay. A value another contact learned or rejected moves\nhere; one another contact entered by hand is a conflict (409). With `version`, only the\ncontact as read changes.",
         "examples": [
           {
             "aliases": [
@@ -42369,7 +42370,7 @@
             "type": "array",
             "maxItems": 500,
             "title": "Fields",
-            "description": "The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`)."
+            "description": "The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`, with its right `manage:fields`; 403 without it)."
           },
           "from_document_id": {
             "anyOf": [
@@ -44310,7 +44311,7 @@
           "documents": {
             "type": "integer",
             "title": "Documents",
-            "description": "How many documents the field applies to: the job's."
+            "description": "How many documents the field applies to, the job's: of all users with `admin:count_all`, else those within the caller's reach."
           }
         },
         "type": "object",
@@ -44391,7 +44392,7 @@
           "documents": {
             "type": "integer",
             "title": "Documents",
-            "description": "The documents with a value for the field."
+            "description": "The documents with a value for the field: of all users with `admin:count_all`, else those within the caller's reach."
           },
           "checked": {
             "type": "integer",
@@ -64404,6 +64405,8 @@
     "review_document",
     "search_all_documents",
     "see_all_inboxes",
+    "set_intake_paths",
+    "take_for_others",
     "turn_off_own_totp",
     "upload_as_migration",
     "upload_for_others",
