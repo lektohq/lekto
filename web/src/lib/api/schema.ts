@@ -7148,7 +7148,7 @@ export interface components {
 			new_value?: string | null;
 			/**
 			 * At Contact
-			 * @description `correct`, for admins: correct the value at the document's contact too (the old one goes from its identifiers, the new one is entered by hand); only for the kinds a contact keeps.
+			 * @description `correct`, with `manage:contacts`: correct the value at the document's contact too (the old one goes from its identifiers, the new one is entered by hand); only for the kinds a contact keeps.
 			 * @default false
 			 */
 			at_contact: boolean;
@@ -13160,7 +13160,6 @@ export interface components {
 			| 'fact_not_found'
 			| 'fact_exists'
 			| 'fact_of_person'
-			| 'fact_at_contact_admin'
 			| 'fact_not_at_contact'
 			| 'not_personnel_number'
 			| 'not_domain'

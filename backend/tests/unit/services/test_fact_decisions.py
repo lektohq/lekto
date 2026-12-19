@@ -25,7 +25,8 @@ from lekto.core.domain.first_runs import FACTS, Verdict
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.identifiers.visibility import seen_by
 from lekto.core.domain.master_data import Contact
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob
@@ -256,6 +257,42 @@ async def test_an_admin_corrects_a_number_at_the_contact_too(world: World) -> No
             document.id,
             decide(FactAction.CORRECT, K.INVOICE_NUMBER, "M77", new_value="M-1", at_contact=True),
         )
+
+
+async def test_who_maintains_contacts_corrects_a_number_at_the_contact_too(world: World) -> None:
+    """A role that maintains contacts corrects at the contact; one that only creates them is
+    refused with the right it lacks, and the document keeps its fact as it was."""
+    bank = Contact.create(
+        name="Bank", now=builders.NOW, identifiers=[Identifier(K.CUSTOMER_NUMBER, "12345678")]
+    )
+    await contacts(world, bank)
+    admin = await world.user(role=Role.ADMIN)
+    clerk, helper = await world.user("clerk"), await world.user("helper")
+    await world.roles.create(Actor(admin.id), "Contacts", [TokenRight.MANAGE_CONTACTS], [clerk.id])
+    await world.roles.create(
+        Actor(admin.id), "New contacts", [TokenRight.MANAGE_CONTACTS_CREATE], [helper.id]
+    )
+    correction = decide(
+        FactAction.CORRECT, K.CUSTOMER_NUMBER, "12345678", new_value="20047719", at_contact=True
+    )
+    refused = await with_facts(world, helper, bank)
+    with pytest.raises(PermissionDeniedError) as error:
+        await world.documents.decide_fact(Actor(helper.id), refused.id, correction)
+    assert (error.value.reason.code, error.value.reason.params) == (
+        ReasonCode.RIGHT_MISSING,
+        {"right": "manage:contacts"},
+    )
+    assert (await kept(world, refused))[(K.CUSTOMER_NUMBER, "12345678")][
+        0
+    ] is not FactState.CORRECTED
+    document = await with_facts(world, clerk, bank)
+    await world.documents.decide_fact(Actor(clerk.id), document.id, correction)
+    async with world.uow() as uow:
+        identifiers = (await uow.contacts.get(bank.id)).identifiers
+    assert sorted((item.value, item.source) for item in identifiers) == [
+        ("12345678", IdentifierSource.REJECTED),
+        ("20047719", IdentifierSource.MANUAL),
+    ]
 
 
 async def test_a_learned_number_corrected_at_the_contact_stays_learned_where_it_was(

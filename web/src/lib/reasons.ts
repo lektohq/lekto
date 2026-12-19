@@ -484,7 +484,6 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	fact_not_found: entry(m.reason_fact_not_found, { kind: 'identifier_kind' }),
 	fact_exists: entry(m.reason_fact_exists, { kind: 'identifier_kind' }),
 	fact_of_person: entry(m.reason_fact_of_person),
-	fact_at_contact_admin: entry(m.reason_fact_at_contact_admin),
 	fact_not_at_contact: entry(m.reason_fact_not_at_contact, { kind: 'identifier_kind' }),
 	not_personnel_number: entry(m.reason_not_personnel_number, {
 		min: 'number',

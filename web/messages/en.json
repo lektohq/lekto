@@ -2679,7 +2679,6 @@
 	"reason_fact_not_found": "the document has no fact {kind} “{value}”",
 	"reason_fact_exists": "the document has the fact {kind} “{value}” already",
 	"reason_fact_of_person": "only admins decide the facts that are a person’s alone",
-	"reason_fact_at_contact_admin": "only admins correct a fact at the contact too",
 	"reason_fact_not_at_contact": "a {kind} is corrected at the contact only on a document with a contact, and only for the kinds a contact keeps",
 	"identifier_user": "Belongs to",
 	"identifier_user_none": "Nobody",
