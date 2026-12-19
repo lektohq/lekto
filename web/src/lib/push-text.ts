@@ -113,7 +113,6 @@ export function pushText(payload: PushPayload): PushText {
 			const documents = Math.max(1, count(params.documents));
 			const name = text(params.name);
 			const by = text(params.by);
-			const counted = formatNumber(documents);
 			// Without the documents' titles on a locked screen: neither the name nor who proposed it.
 			return {
 				title: name
@@ -122,10 +121,10 @@ export function pushText(payload: PushPayload): PushText {
 				body: by
 					? documents === 1
 						? m.push_proposal_body_one({ by }, options)
-						: m.push_proposal_body({ by, count: counted }, options)
+						: m.push_proposal_body({ by, count: formatNumber(documents) }, options)
 					: documents === 1
 						? m.push_proposal_body_unnamed_one({}, options)
-						: m.push_proposal_body_unnamed({ count: counted }, options)
+						: m.push_proposal_body_unnamed({ count: formatNumber(documents) }, options)
 			};
 		}
 		default:
