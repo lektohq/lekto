@@ -14,6 +14,7 @@ from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.domain.users import User
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import cached_space
+from lekto.core.services._proposals import changed
 from lekto.core.services.objects import REMOVE_FILES_JOB, RemoveFiles
 from lekto.core.services.tasks.settling import cancel_tasks
 
@@ -40,11 +41,18 @@ async def put_in_trash(
 
 async def purge_document(uow: UnitOfWork, document: Document, now: datetime) -> None:
     """Delete `document` for good, in use or in the trash: its deletion is recorded for those
-    who may read it, its tasks end, and the removal of its files is queued (derivatives, and
-    the originals of all its versions unless another document, also one in the trash, has the
-    same file)."""
+    who may read it, its tasks end, it leaves the names proposed for it (an open proposal left
+    without documents goes), and the removal of its files is queued (derivatives, and the
+    originals of all its versions unless another document, also one in the trash, has the same
+    file)."""
     document.delete(now, await readers(uow, document))
     await cancel_tasks(uow, document.id, now)
+    for proposal in await uow.proposals.list_for_document(document.id):
+        if proposal.leave(document.id):
+            await uow.proposals.remove(proposal.id)
+        else:
+            await uow.proposals.update(proposal)
+        await uow.outbox.add([changed(proposal, now)])
     # The originals of its earlier versions go with it, as its current one.
     earlier = tuple(
         version.sha256

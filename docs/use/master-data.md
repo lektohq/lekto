@@ -232,6 +232,8 @@ the **Overview** counts them, and a notification tells of a new one
   their documents, with who rejected it, when, and the note. Proposing the name again opens it
   anew.
 
+An open proposal whose documents were all deleted for good goes with them.
+
 Clients propose with `POST /api/v1/proposals` and decide with `GET /api/v1/proposals`,
 `POST /api/v1/proposals/{id}/reject` and `from_proposal_id` when creating; over MCP,
 `documents_propose` and `proposals_list` ([MCP](../connect/mcp.md)).

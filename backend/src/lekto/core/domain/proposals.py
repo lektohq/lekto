@@ -155,6 +155,13 @@ class Proposal:
             )
         return opened
 
+    def leave(self, document: DocumentId) -> bool:
+        """`document` went for good: it is out of the proposal. Whether the proposal goes with
+        it: an open one that holds no document any more (a decided one stays, as it was
+        decided)."""
+        self.documents = tuple(item for item in self.documents if item.document_id != document)
+        return self.status is ProposalStatus.OPEN and not self.documents
+
     def reject(self, user: UserId, note: str, now: datetime) -> None:
         """`user` does not create it; its proposers see `note`. ConflictError unless open."""
         self._require_open()

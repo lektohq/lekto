@@ -7,17 +7,21 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 import asyncio
 from datetime import date
 
+import pytest
+
 from lekto.adapters.outbound.memory import ManualClock, MemoryObjectStore
 from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
-from lekto.core.domain.errors import DuplicateDocumentError
+from lekto.core.domain.errors import ConcurrencyError, DuplicateDocumentError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.pipeline import NODES, Lane, Node
+from lekto.core.domain.proposals import Proposal, ProposalKind
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
+from lekto.core.services._trash import purge_document
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.profiles import ContactNumber, ProfileChanges, ProfileService
@@ -282,3 +286,44 @@ class ServicesOverPersistence:
         assert (shown.aliases, shown.identifiers, shown.declined) == ([], [], [])
         await profiles.update(Actor(admin.id), erika.id, ProfileChanges(aliases=["Erika M."]))
         assert (await profiles.get(Actor(admin.id), erika.id)).profile.aliases == ["Erika M."]
+
+    async def test_a_purged_document_leaves_its_proposals_as_a_change_of_them(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """Deleting a document for good takes it out of its proposals: one read before cannot
+        be stored with it any more; an open one it leaves without documents goes, a rejected
+        one stays."""
+        owner, space = await owner_with_space(uow_factory)
+        gone, kept = builders.processed(owner, space), builders.processed(owner, space)
+
+        def proposal(kind: ProposalKind, name: str) -> Proposal:
+            return Proposal.create(kind=kind, name=name, document=gone.id, user=owner.id, now=NOW)
+
+        shared, alone = (
+            proposal(ProposalKind.CONTACT, "Muster"),
+            proposal(ProposalKind.TAG, "Reise"),
+        )
+        rejected = proposal(ProposalKind.DOCUMENT_TYPE, "Fahrkarte")
+        shared.propose(kept.id, owner.id, NOW)
+        rejected.reject(owner.id, "", NOW)
+        async with uow_factory() as uow:
+            for document in (gone, kept):
+                await uow.documents.add(document)
+            for item in (shared, alone, rejected):
+                await uow.proposals.add(item)
+            await uow.commit()
+        async with uow_factory() as uow:
+            stale = await uow.proposals.get(shared.id)
+        async with uow_factory() as uow:
+            await purge_document(uow, await uow.documents.get(gone.id), NOW)
+            await uow.commit()
+        async with uow_factory() as uow:
+            after = await uow.proposals.get(shared.id)
+            assert [item.document_id for item in after.documents] == [kept.id]
+            assert await uow.proposals.find(alone.id) is None
+            assert (await uow.proposals.get(rejected.id)).documents == ()
+        stale.reject(owner.id, "", NOW)
+        with pytest.raises(ConcurrencyError):
+            async with uow_factory() as uow:
+                await uow.proposals.update(stale)
+                await uow.commit()

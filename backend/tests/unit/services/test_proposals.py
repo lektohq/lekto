@@ -363,14 +363,23 @@ async def test_the_job_keeps_a_change_made_while_it_sets_the_name(world: World) 
 
 
 async def test_a_purged_document_leaves_its_proposals(world: World) -> None:
+    """An open proposal whose documents all went for good goes too, out of the lists."""
     admin = await world.user("admin", role=Role.ADMIN)
     kim = await world.user("kim")
     gone, kept = await _stored(world, kim), await _stored(world, kim)
     for document in (gone, kept):
         proposed = await world.proposals.propose(Actor(kim.id), document.id, CONTACT, NAME)
+    alone = await world.proposals.propose(Actor(kim.id), gone.id, TYPE, "Ticket")
+    world.database.outbox.clear()
     await world.delete_for_good(Actor(kim.id), gone.id)
     view = await world.proposals.get(Actor(admin.id), proposed.proposal.id)
     assert [item.document_id for item in view.proposal.documents] == [kept.id]
+    with pytest.raises(NotFoundError):
+        await world.proposals.get(Actor(admin.id), alone.proposal.id)
+    listed = await world.proposals.list_proposals(Actor(admin.id))
+    assert [item.proposal.id for item in listed] == [proposed.proposal.id]
+    events = [event for event in world.events() if isinstance(event, ProposalChanged)]
+    assert {event.proposal_id for event in events} == {proposed.proposal.id, alone.proposal.id}
 
 
 async def test_only_who_may_create_the_kind_lists_and_hears(world: World) -> None:

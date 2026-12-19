@@ -156,7 +156,8 @@ class RoleRepository(Repository[RoleId, CustomRole], Protocol):
 
 class ProposalRepository(Repository[ProposalId, Proposal], Protocol):
     """The names proposed for master data (`domain.proposals`), one per kind and name. A
-    document deleted for good leaves its proposals; one that no document holds any more goes."""
+    document deleted for good leaves its proposals (`_trash.purge_document` takes it out of
+    them first, as a change of each)."""
 
     async def find_by_name(self, kind: ProposalKind, name: str) -> Proposal | None:
         """The proposal of `kind` with `name`, regardless of case and of runs of white space
