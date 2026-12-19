@@ -6,6 +6,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { reaches } from '#lib/sections.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 	import {
@@ -20,7 +21,7 @@
 	import { cn } from '#lib/utils.ts';
 
 	// Every shortcut of the web UI by area (web/DESIGN.md, "Keyboard shortcuts"), the page's own
-	// areas first and marked, with only what acts on the page; the admins' only for admins.
+	// areas first and marked, with only what acts on the page; an admin's only for who reaches it.
 	// Below, whether the shortcuts of a single key are on, and the way to the switch. With them
 	// off those stand muted: they do nothing.
 
@@ -52,7 +53,7 @@
 
 	/** What the dialog lists of `area`: of the page's own, only what acts on the page. */
 	function listed(area: ShortcutArea): Shortcut[] {
-		return shortcutsOf(area, session.isAdmin, own.includes(area) ? shown.list : null);
+		return shortcutsOf(area, reaches, own.includes(area) ? shown.list : null);
 	}
 
 	/** The ways to press a shortcut as rows of keys: a long run of alternatives (the tabs 1 to 6)

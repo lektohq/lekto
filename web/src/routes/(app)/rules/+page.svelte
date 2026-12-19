@@ -53,12 +53,13 @@
 
 	type Rule = components['schemas']['RuleOut'];
 
-	// The rules of the documents, and for admins the rules of the intake channels beside them:
-	// a `Segmented` "Dokumente | Mails | Ordner" with their counts; the choice stands in the URL.
+	// The rules of the documents, and for who manages the intake the rules of the intake channels
+	// beside them: a `Segmented` "Dokumente | Mails | Ordner" with their counts; the choice
+	// stands in the URL.
 	const CHANNEL_KINDS = ['mail', 'folder'] as const;
 	const kind = $derived.by(() => {
 		const wanted = page.url.searchParams.get('kind');
-		return session.isAdmin && CHANNEL_KINDS.some((each) => each === wanted)
+		return session.may('manage:intake') && CHANNEL_KINDS.some((each) => each === wanted)
 			? (wanted as (typeof CHANNEL_KINDS)[number])
 			: 'documents';
 	});
@@ -72,7 +73,7 @@
 	const nextChannels = latest();
 
 	async function loadChannels() {
-		if (!session.isAdmin) return;
+		if (!session.may('manage:intake')) return;
 		const current = nextChannels();
 		try {
 			const found = await Promise.all([
@@ -94,7 +95,7 @@
 	}
 
 	$effect(() => {
-		void session.isAdmin;
+		void session.may('manage:intake');
 		untrack(() => void loadChannels());
 	});
 
@@ -172,7 +173,7 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if session.isAdmin}
+	{#if session.may('manage:intake')}
 		<Segmented
 			label={m.rules_kind()}
 			value={kind}

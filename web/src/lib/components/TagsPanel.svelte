@@ -33,7 +33,8 @@
 	import { describeError } from '#lib/errors.ts';
 	import { latest } from '#lib/latest.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
-	import { KINDS, TAG_KINDS } from '#lib/masterdata-api.ts';
+	import { KINDS, rightOf, TAG_KINDS } from '#lib/masterdata-api.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import type { DocumentType, Tag } from '#lib/masterdata.svelte.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { scope } from '#lib/scope.svelte.ts';
@@ -272,15 +273,17 @@
 					<span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">
 						{#if !phone.current}{SECTIONS[kind].about()}{/if}
 					</span>
-					<IconButton
-						label={KINDS[kind].add()}
-						variant="outline"
-						size="sm"
-						class="shrink-0 text-brand"
-						onclick={() => masterDataDialogs.open(kind)}
-					>
-						<Plus aria-hidden="true" />
-					</IconButton>
+					{#if session.may(rightOf(kind, 'create'))}
+						<IconButton
+							label={KINDS[kind].add()}
+							variant="outline"
+							size="sm"
+							class="shrink-0 text-brand"
+							onclick={() => masterDataDialogs.open(kind)}
+						>
+							<Plus aria-hidden="true" />
+						</IconButton>
+					{/if}
 				</div>
 				{#if open}
 					{#if rows.length === 0}
@@ -290,9 +293,13 @@
 					{:else}
 						<ul id="tags-{kind}-list" class="divide-y border-t" aria-label={title}>
 							{#each rows as { tag, depth, hasChildren } (tag.id)}
+								{@const viewing = !session.may(rightOf(kind, 'maintain'))}
 								<MasterRow
 									onopen={() => masterDataDialogs.open(kind, tag)}
-									editLabel={m.master_edit({ name: tag.name })}
+									editLabel={viewing
+										? m.master_view({ name: tag.name })
+										: m.master_edit({ name: tag.name })}
+									{viewing}
 									usage={usage(kind, tag)}
 								>
 									{#snippet before()}

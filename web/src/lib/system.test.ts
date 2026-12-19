@@ -1,20 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { monthLabel, systemTab, systemTabs } from './system.ts';
 
+const all = () => true;
+const none = () => false;
+
 describe('the tab of the page "System"', () => {
 	it('is the one the URL names, else the first', () => {
-		expect(systemTab(new URLSearchParams('tab=jobs'), true)).toBe('jobs');
-		expect(systemTab(new URLSearchParams('tab=search'), true)).toBe('search');
-		expect(systemTab(new URLSearchParams(''), true)).toBe('jobs');
-		expect(systemTab(new URLSearchParams('tab=classifier'), true)).toBe('classifier');
-		expect(systemTab(new URLSearchParams('tab=nonsense'), true)).toBe('jobs');
-		expect(systemTab(new URLSearchParams('tab=maintenance'), true)).toBe('jobs');
-		expect(systemTab(new URLSearchParams('tab=intake'), true)).toBe('intake');
-		expect(systemTab(new URLSearchParams('tab=intake'), false)).toBe('jobs');
+		expect(systemTab(new URLSearchParams('tab=jobs'), all)).toBe('jobs');
+		expect(systemTab(new URLSearchParams('tab=search'), all)).toBe('search');
+		expect(systemTab(new URLSearchParams(''), all)).toBe('jobs');
+		expect(systemTab(new URLSearchParams('tab=classifier'), all)).toBe('classifier');
+		expect(systemTab(new URLSearchParams('tab=nonsense'), all)).toBe('jobs');
+		expect(systemTab(new URLSearchParams('tab=maintenance'), all)).toBe('jobs');
+		expect(systemTab(new URLSearchParams('tab=intake'), all)).toBe('intake');
+		expect(systemTab(new URLSearchParams('tab=intake'), none)).toBe('jobs');
 	});
 
-	it('keeps the intake channels and the configuration to admins', () => {
-		expect(systemTabs(true)).toEqual([
+	it('keeps the intake channels and the configuration to who manages them', () => {
+		expect(systemTabs(all)).toEqual([
 			'jobs',
 			'automation',
 			'classifier',
@@ -22,8 +25,10 @@ describe('the tab of the page "System"', () => {
 			'intake',
 			'configuration'
 		]);
-		expect(systemTabs(false)).toEqual(['jobs', 'automation', 'classifier', 'search']);
-		expect(systemTab(new URLSearchParams('tab=configuration'), false)).toBe('jobs');
+		expect(systemTabs(none)).toEqual(['jobs', 'automation', 'classifier', 'search']);
+		expect(systemTabs((right) => right === 'manage:intake')).toContain('intake');
+		expect(systemTabs((right) => right === 'manage:intake')).not.toContain('configuration');
+		expect(systemTab(new URLSearchParams('tab=configuration'), none)).toBe('jobs');
 	});
 });
 

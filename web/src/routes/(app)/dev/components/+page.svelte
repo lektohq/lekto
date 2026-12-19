@@ -140,6 +140,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import FieldDialog from '#lib/components/FieldDialog.svelte';
 	import MasterDataDialog from '#lib/components/MasterDataDialog.svelte';
+	import RoleDialog from '#lib/components/RoleDialog.svelte';
 	import PresetCatalog from '#lib/components/presets/PresetCatalog.svelte';
 	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
 	import PresetExportDialog from '#lib/components/presets/PresetExportDialog.svelte';
@@ -517,6 +518,20 @@
 	// The conditions of the filters, edited as a rule's; a lens among them.
 	let conditionFilters = $state<Filters>(NO_FILTERS);
 	const SAMPLE_LENSES = [{ id: 'sample-lens', name: 'Erledigt' }];
+	// A role and who could have it: one member chosen here, one the identity provider gives.
+	const SAMPLE_ROLE = {
+		id: 'sample-role',
+		name: 'Stammdaten',
+		rights: ['manage:contacts', 'manage:document_types', 'manage:fields_create', 'manage:intake'],
+		members: ['sample-sam', 'sample-jo'],
+		created_at: '2026-12-01T09:00:00Z'
+	} satisfies components['schemas']['RoleOut'];
+	const SAMPLE_USERS: components['schemas']['UserOut'][] = [
+		{ id: 'sample-sam', username: 'sam', role: 'user', active: true },
+		{ id: 'sample-jo', username: 'jo', role: 'user', active: true, roles_from_provider: true },
+		{ id: 'sample-kim', username: 'kim', role: 'user', active: true }
+	];
+	let editingRole = $state(false);
 	const lensCondition = $state<FilterNode>({
 		...newCondition('field'),
 		field: 'lens',
@@ -1406,6 +1421,16 @@
 				{/snippet}
 				<p class="text-sm">{m.dev_sample_dialog_text()}</p>
 			</EditorShell>
+			<Button variant="outline" onclick={() => (editingRole = true)}>
+				{SAMPLE_ROLE.name}
+			</Button>
+			<RoleDialog
+				bind:open={editingRole}
+				role={SAMPLE_ROLE}
+				users={SAMPLE_USERS}
+				onsaved={() => {}}
+				ondeleted={() => {}}
+			/>
 			<Button variant="outline" onclick={() => (removing = true)}>
 				{m.dev_sample_destructive()}
 			</Button>

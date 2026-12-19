@@ -9,15 +9,16 @@
 	import SearchTab from '#lib/components/system/SearchTab.svelte';
 	import TabBar from '#lib/components/TabBar.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import { session } from '#lib/session.svelte.ts';
+	import { session, type Right } from '#lib/session.svelte.ts';
 	import { systemTab, systemTabs, type SystemTab } from '#lib/system.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 
 	// The page "System": what Lekto does by itself, for every user; acting on it (training,
-	// trying jobs again, the maintenance) is for admins, and so are the tabs of the intake channels
-	// and the configuration.
+	// trying jobs again, the maintenance) and the configuration are for who manages the system
+	// (`manage:system`), the tab of the intake channels for who manages the intake.
 	// The jobs come first, the maintenance is their dialog. The tab stands in the URL.
-	const tab = $derived(systemTab(page.url.searchParams, session.isAdmin));
+	const may = (right: Right) => session.may(right);
+	const tab = $derived(systemTab(page.url.searchParams, may));
 	const LABELS: Record<SystemTab, () => string> = {
 		jobs: m.system_tab_jobs,
 		automation: m.system_tab_automation,
@@ -35,7 +36,7 @@
 	<UpdateNotice />
 	<TabBar
 		label={m.system_tabs()}
-		tabs={systemTabs(session.isAdmin).map((value) => ({
+		tabs={systemTabs(may).map((value) => ({
 			key: value,
 			href: `?tab=${value}`,
 			label: LABELS[value]()

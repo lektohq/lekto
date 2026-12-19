@@ -428,4 +428,5 @@ the building blocks.
 | `SpaceDialog`           | Create or change a space                                                          | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `SpaceMembers`          | Who is in a space                                                                 | [Lists](DESIGN.md#lists)                                     |
 | `UserManage`            | Everything an admin does with one account                                         | [Settings](DESIGN.md#settings)                               |
+| `RoleDialog`            | A role: what it gives beyond the spaces, and who has it                           | [Settings](DESIGN.md#settings)                               |
 | `UserDeleteDialog`      | Deleting a user and deciding on their spaces                                      | [Destructive actions](DESIGN.md#destructive-actions)         |

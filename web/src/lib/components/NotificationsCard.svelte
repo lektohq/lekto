@@ -30,7 +30,7 @@
 		watchPermission,
 		type UnblockStep
 	} from '#lib/push-device.ts';
-	import { session } from '#lib/session.svelte.ts';
+	import { session, type Right } from '#lib/session.svelte.ts';
 
 	// Settings › Benachrichtigungen (web/DESIGN.md, "App"): this device (switch on, test, switch
 	// off; on an iPhone in Safari the way into the app instead), what the person is told about,
@@ -51,15 +51,17 @@
 	let removing = $state<Device | null>(null);
 
 	const here = $derived(devices?.find((device) => device.endpoint === endpoint) ?? null);
-	const KINDS: { kind: Kind; label: () => string; admin: boolean }[] = [
-		{ kind: 'waiting', label: m.notifications_kind_waiting, admin: false },
-		{ kind: 'rule', label: m.notifications_kind_rule, admin: false },
-		{ kind: 'webhook_disabled', label: m.notifications_kind_webhook_disabled, admin: false },
-		{ kind: 'mailbox_failed', label: m.notifications_kind_mailbox_failed, admin: true },
-		{ kind: 'folder_failed', label: m.notifications_kind_folder_failed, admin: true },
-		{ kind: 'job_failed', label: m.notifications_kind_job_failed, admin: true }
+	// A failed mailbox or folder reaches who manages the intake, a failed job who manages the
+	// system (`right`); the others everyone.
+	const KINDS: { kind: Kind; label: () => string; right?: Right }[] = [
+		{ kind: 'waiting', label: m.notifications_kind_waiting },
+		{ kind: 'rule', label: m.notifications_kind_rule },
+		{ kind: 'webhook_disabled', label: m.notifications_kind_webhook_disabled },
+		{ kind: 'mailbox_failed', label: m.notifications_kind_mailbox_failed, right: 'manage:intake' },
+		{ kind: 'folder_failed', label: m.notifications_kind_folder_failed, right: 'manage:intake' },
+		{ kind: 'job_failed', label: m.notifications_kind_job_failed, right: 'manage:system' }
 	];
-	const shown = $derived(KINDS.filter((item) => !item.admin || session.isAdmin));
+	const shown = $derived(KINDS.filter((item) => !item.right || session.may(item.right)));
 	// Where to allow them again, for this browser (a Dock app has settings of its own).
 	const UNBLOCK: Record<UnblockStep, () => string> = {
 		'ios-app': m.notifications_unblock_ios_app,

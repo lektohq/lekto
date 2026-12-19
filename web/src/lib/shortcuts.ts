@@ -11,6 +11,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 import { m } from '#lib/paraglide/messages.js';
+import { reaches, type Access } from '#lib/sections.ts';
 import { session } from '#lib/session.svelte.ts';
 
 /** Where a shortcut acts; the dialog lists them in these groups. */
@@ -26,8 +27,9 @@ export interface Shortcut {
 	label: () => string;
 	/** Acts in this list alone; without one, in every list of its area. */
 	page?: ShortcutPage;
-	/** Only for admins: others neither see it in the dialog nor can press it. */
-	admin?: boolean;
+	/** Only for those who reach it (`reaches`): others neither see it in the dialog nor can press
+	 * it. */
+	access?: Access;
 	/** Acts only while its element has the focus (the page view): no switch turns it off. */
 	focused?: boolean;
 	/** Acts again while its key is held (`KeyboardEvent.repeat`): it moves through a list. Any
@@ -51,8 +53,13 @@ export const SHORTCUTS = {
 	goSpaces: { keys: go('s'), area: 'everywhere', label: m.nav_spaces },
 	goRules: { keys: go('r'), area: 'everywhere', label: m.nav_rules },
 	goWebhooks: { keys: go('w'), area: 'everywhere', label: m.nav_webhooks },
-	goMasterData: { keys: go('m'), area: 'everywhere', label: m.nav_master_data, admin: true },
-	goUsers: { keys: go('u'), area: 'everywhere', label: m.nav_users, admin: true },
+	goMasterData: {
+		keys: go('m'),
+		area: 'everywhere',
+		label: m.nav_master_data,
+		access: 'master_data'
+	},
+	goUsers: { keys: go('u'), area: 'everywhere', label: m.nav_users, access: 'admin' },
 	listNext: { keys: one('j'), area: 'lists', label: m.keys_list_next, repeats: true },
 	listPrevious: { keys: one('k'), area: 'lists', label: m.keys_list_previous, repeats: true },
 	listOpen: { keys: one('enter'), area: 'lists', label: m.keys_list_open },
@@ -117,10 +124,10 @@ export function switchable(shortcut: Shortcut): boolean {
 	return isCharacterShortcut(shortcut) && !shortcut.focused;
 }
 
-/** Whether `shortcut` acts for this user now: an admin's only for admins, character keys only
- * while the user has them on. */
+/** Whether `shortcut` acts for this user now: one with `access` only for who reaches it,
+ * character keys only while the user has them on. */
 export function acts(shortcut: Shortcut): boolean {
-	if (shortcut.admin && !session.isAdmin) return false;
+	if (!reaches(shortcut.access)) return false;
 	return session.characterKeys || !switchable(shortcut);
 }
 
@@ -233,13 +240,13 @@ function ariaKey(key: string): string {
  * those that act there. */
 export function shortcutsOf(
 	area: ShortcutArea,
-	isAdmin: boolean,
+	reach: (access: Access) => boolean = reaches,
 	page: ShortcutPage | null = null
 ): Shortcut[] {
 	return Object.values(SHORTCUTS as Record<string, Shortcut>).filter(
 		(shortcut) =>
 			shortcut.area === area &&
-			(!shortcut.admin || isAdmin) &&
+			(shortcut.access === undefined || reach(shortcut.access)) &&
 			(page === null || shortcut.page === undefined || shortcut.page === page)
 	);
 }

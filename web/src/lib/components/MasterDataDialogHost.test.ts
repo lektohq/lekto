@@ -236,6 +236,56 @@ describe('MasterDataDialogHost', () => {
 	});
 });
 
+describe('who may create but not maintain', () => {
+	it('sees a document type without changing, deleting or exporting it', async () => {
+		signIn('user', { roles: ['manage:document_types_create'] });
+		render(WithDialogs);
+		masterDataDialogs.open('document-types', PAYSLIP);
+		const dialog = await screen.findByRole('dialog', { name: 'Lohnabrechnung' });
+		const note = m.master_read_only({ kinds: m.role_word_document_types() });
+		expect(within(dialog).getByText(note)).toBeTruthy();
+		const name = within(dialog).getByDisplayValue('Lohnabrechnung');
+		expect(name.closest('fieldset')?.disabled).toBe(true);
+		// The title pattern as text, without its editor.
+		const pattern = within(dialog).getByRole('textbox', { name: m.master_title_pattern() });
+		expect(pattern.getAttribute('aria-readonly')).toBe('true');
+		expect(within(dialog).queryByRole('button', { name: m.template_editor_open() })).toBeNull();
+		for (const action of [
+			m.save(),
+			m.master_delete({ name: 'Lohnabrechnung' }),
+			m.preset_export()
+		]) {
+			expect(within(dialog).queryByRole('button', { name: action })).toBeNull();
+		}
+	});
+
+	it('creates one as who maintains them does', async () => {
+		signIn('user', { roles: ['manage:contacts_create'] });
+		render(WithDialogs);
+		masterDataDialogs.open('contacts');
+		const dialog = await screen.findByRole('dialog', { name: m.master_add_contact() });
+		expect(within(dialog).getByRole('button', { name: m.create() })).toBeTruthy();
+		expect(within(dialog).getByRole('textbox', { name: m.field_name() })).toBeTruthy();
+		expect(within(dialog).getByLabelText(m.field_name()).closest('fieldset')?.disabled).toBe(false);
+	});
+
+	it('changes a tag with the right to maintain the tags', async () => {
+		signIn('user', { roles: ['manage:tags'] });
+		render(WithDialogs);
+		masterDataDialogs.open('tags', TAGS[1] as Item);
+		expect(await screen.findByRole('button', { name: m.save() })).toBeTruthy();
+	});
+
+	it('sees a group of contacts with the right to maintain the tags, which do not hold it', async () => {
+		signIn('user', { roles: ['manage:tags', 'manage:contacts_create'] });
+		render(WithDialogs);
+		masterDataDialogs.open('contact-groups', TAGS[3] as Item);
+		const note = m.master_read_only({ kinds: m.role_word_contacts() });
+		expect(await screen.findByText(note)).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.save() })).toBeNull();
+	});
+});
+
 describe('saving', () => {
 	it('creates a document type with its fields in one request', async () => {
 		// A type and its fields are all or nothing; no second request.

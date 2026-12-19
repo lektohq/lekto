@@ -36,7 +36,8 @@
 	// (`trigger.*`). With `example` a line under it shows what the template gives with the
 	// newest document of the types, or that the rule does not reach it by its date; with the
 	// `sample` of that trigger (the document it reaches next) that document is the one shown, in
-	// the line and as the editor's first reference.
+	// the line and as the editor's first reference. `readonly`: the text only, without the
+	// template editor.
 	let {
 		id,
 		value = $bindable(''),
@@ -53,7 +54,8 @@
 		target = null,
 		types = [],
 		documentTypes = null,
-		example = false
+		example = false,
+		readonly = false
 	}: {
 		id: string;
 		value?: string;
@@ -82,6 +84,8 @@
 		documentTypes?: readonly string[] | null;
 		/** Show under it what the template gives with the newest document of the types. */
 		example?: boolean;
+		/** Shown, never changed (an editor the person may only read). */
+		readonly?: boolean;
 	} = $props();
 
 	let loaded = $state<FieldDefinition[]>([]);
@@ -216,11 +220,18 @@
 			{steps}
 			dated={date !== null}
 			{others}
+			{readonly}
 			class="min-w-0 flex-1"
 		/>
-		<IconButton class="shrink-0" label={m.template_editor_open()} onclick={() => (editing = true)}>
-			<Braces aria-hidden="true" />
-		</IconButton>
+		{#if !readonly}
+			<IconButton
+				class="shrink-0"
+				label={m.template_editor_open()}
+				onclick={() => (editing = true)}
+			>
+				<Braces aria-hidden="true" />
+			</IconButton>
+		{/if}
 	</div>
 	<p class="text-sm text-destructive" class:hidden={!error} aria-live="polite">
 		{error ?? ''}

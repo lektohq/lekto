@@ -59,7 +59,7 @@
 
 	// The menu in two groups with a line between them: the work, then
 	// administering and running Lekto, the system at the outer right.
-	const sections = $derived(visibleSections(session.isAdmin));
+	const sections = $derived(visibleSections());
 	const workSections = $derived(sections.filter((section) => section.group === 'work'));
 	const setupSections = $derived(sections.filter((section) => section.group === 'setup'));
 	const username = $derived(session.user ? userLabel(session.user) : '');

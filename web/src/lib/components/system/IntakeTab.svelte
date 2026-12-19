@@ -13,7 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { switchFolder, switchMailbox } from '#lib/rules/switch.ts';
 
-	// The tab "Eingangskanäle" of the page "System", for admins: the ways documents come in
+	// The tab "Eingangskanäle" of the page "System", for who manages the intake: the ways documents come in
 	// besides the web UI and the API, one section each (`ChannelSection`): the mailboxes Lekto
 	// fetches from and the folders it reads files from, one row each with the state of its runs,
 	// its lines, the switch that pauses it and the pencil that opens its dialog. Its name opens

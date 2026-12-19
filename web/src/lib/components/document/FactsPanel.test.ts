@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { session } from '#lib/session.svelte.ts';
+import { signIn } from '#lib/testing/session.ts';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import { contactOf, lookupOf, tagOf } from '#lib/testing/master-data.ts';
 import type { Facts } from '#lib/facts.ts';
@@ -122,6 +124,7 @@ function props(overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+	signIn('admin');
 	// Every change succeeds; the panel reloads through `onchanged`.
 	fetchMock = fakeApi({
 		[`POST /api/v1/contacts/${UTILITY}/identifiers`]: () => contactOf({ id: UTILITY }),
@@ -129,6 +132,10 @@ beforeEach(() => {
 		'POST /api/v1/documents/doc-1/facts/decisions': () => FACTS
 	});
 	vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+	session.clear();
 });
 
 /** The name of the button that pins any value as a number, in the messages' words. */
@@ -439,7 +446,15 @@ describe('FactsPanel', () => {
 		open.mockRestore();
 	});
 
-	it('offers nothing to attach to those who are no admins', () => {
+	it('offers attaching to who maintains the contacts by a role', () => {
+		signIn('user', { roles: ['manage:contacts'] });
+		render(FactsPanel, props({ admin: false }));
+		expect(screen.getAllByRole('button', { name: pinAny }).length).toBeGreaterThan(0);
+		expect(screen.queryByText(m.facts_attach_admins())).toBeNull();
+	});
+
+	it('offers nothing to attach to those who do not maintain the contacts', () => {
+		signIn('user', { roles: ['manage:contacts_create'] });
 		render(FactsPanel, props({ admin: false }));
 		expect(within(backing()[0]).queryByRole('button')).toBeNull();
 		expect(screen.queryAllByRole('button', { name: pinAny })).toHaveLength(0);

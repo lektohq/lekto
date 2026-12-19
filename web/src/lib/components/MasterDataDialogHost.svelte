@@ -18,19 +18,28 @@
 		type Item,
 		KINDS,
 		kindOfScope,
+		rightOf,
 		type SimpleKind,
 		TAG_KINDS,
 		type Values
 	} from '#lib/masterdata-api.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { session } from '#lib/session.svelte.ts';
 
 	// The dialogs that add and change master data, for every page (`masterDataDialogs.open`):
 	// contacts, document types, tags of each scope (a new one of any: its kind comes first) and
 	// fields. A document type's dialog links the rule of its title pattern, unless it was opened
 	// from that rule. What a picker makes opens in a dialog over the page or the first
-	// (`masterDataDialogs.create`, `MasterDataCreate`).
+	// (`masterDataDialogs.create`, `MasterDataCreate`). Who may create of a kind but not maintain
+	// it sees an item that exists without changing it (`viewing`).
 	const request = $derived(masterDataDialogs.request);
 	const anyTag = $derived(request?.kind === 'any-tag');
+	const viewing = $derived(
+		request !== null &&
+			request.kind !== 'any-tag' &&
+			request.item !== null &&
+			!session.may(rightOf(request.kind, 'maintain'))
+	);
 	const simple = $derived(
 		request && request.kind !== 'fields' && request.kind !== 'any-tag'
 			? (request.kind as SimpleKind)
@@ -210,7 +219,7 @@
 {#if simple}
 	<MasterDataDialog
 		bind:open={() => ready && request !== null, (value) => !value && masterDataDialogs.close()}
-		title={item ? m.master_edit({ name: item.name }) : KINDS[simple].add()}
+		title={item ? (viewing ? item.name : m.master_edit({ name: item.name })) : KINDS[simple].add()}
 		shortTitle={item ? NOUN[simple]() : KINDS[simple].add()}
 		extra={KINDS[simple].extra}
 		initial={item}
@@ -226,6 +235,7 @@
 		ondelete={remove}
 		deleteDescription={DELETE_HINT[simple]()}
 		headAction={item && simple !== 'contacts' ? exportAction : undefined}
+		readonly={viewing}
 	/>
 {:else if anyTag}
 	<MasterDataDialog
@@ -243,6 +253,7 @@
 		initial={field}
 		{types}
 		onsaved={() => masterDataDialogs.saved()}
+		readonly={viewing}
 	/>
 {/if}
 

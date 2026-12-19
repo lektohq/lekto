@@ -381,6 +381,10 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	token_lacks_right: entry(m.reason_token_lacks_right),
 	token_rights_empty: entry(m.reason_token_rights_empty),
 	token_admin_rights: entry(m.reason_token_admin_rights),
+	token_right_not_held: entry(m.reason_token_right_not_held),
+	right_missing: entry(m.reason_right_missing),
+	role_right_invalid: entry(m.reason_role_right_invalid),
+	roles_from_provider: entry(m.reason_roles_from_provider),
 	push_off: entry(m.reason_push_off),
 	push_endpoint_refused: entry(m.reason_push_endpoint_refused),
 	push_keys_invalid: entry(m.reason_push_keys_invalid),
@@ -674,6 +678,8 @@ export const THINGS: Record<string, () => string> = {
 	'space name': m.thing_space_name,
 	'webhook name': m.thing_webhook_name,
 	username: m.thing_username,
+	role: m.thing_role,
+	'role name': m.thing_role_name,
 	'token name': m.thing_token_name,
 	'rule name': m.thing_rule_name,
 	'lens name': m.thing_lens_name,
@@ -714,22 +720,15 @@ export const THINGS: Record<string, () => string> = {
 /** What only some may do (the kind `action`, the API's `Action`), in the user's language. */
 export const ACTIONS: Record<string, () => string> = {
 	manage_users: m.action_manage_users,
-	change_master_data: m.action_change_master_data,
+	manage_roles: m.action_manage_roles,
+	work_open_identifiers: m.action_work_open_identifiers,
+	evaluate_holders: m.action_evaluate_holders,
 	see_all_inboxes: m.action_see_all_inboxes,
 	count_all_documents: m.action_count_all_documents,
 	list_all_documents: m.action_list_all_documents,
 	search_all_documents: m.action_search_all_documents,
 	list_all_rules: m.action_list_all_rules,
 	list_all_spaces: m.action_list_all_spaces,
-	train_classifier: m.action_train_classifier,
-	rebuild_index: m.action_rebuild_index,
-	retry_jobs: m.action_retry_jobs,
-	check_index: m.action_check_index,
-	reparse_all: m.action_reparse_all,
-	relate_all: m.action_relate_all,
-	render_pages_all: m.action_render_pages_all,
-	read_facts_all: m.action_read_facts_all,
-	fetch_logos_all: m.action_fetch_logos_all,
 	make_global_rules: m.action_make_global_rules,
 	change_global_rules: m.action_change_global_rules,
 	make_space_rules: m.action_make_space_rules,
@@ -752,10 +751,7 @@ export const ACTIONS: Record<string, () => string> = {
 	resubmit_document: m.action_resubmit_document,
 	hide_document: m.action_hide_document,
 	reset_own_password: m.action_reset_own_password,
-	turn_off_own_totp: m.action_turn_off_own_totp,
-	manage_mailboxes: m.action_manage_mailboxes,
-	manage_intake_folders: m.action_manage_intake_folders,
-	read_configuration: m.action_read_configuration
+	turn_off_own_totp: m.action_turn_off_own_totp
 };
 
 /** A value the API sends with its type (`typed_value` of the core): a number, an amount, a date

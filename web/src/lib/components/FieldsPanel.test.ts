@@ -550,6 +550,33 @@ describe('a field computed from a template', () => {
 		success.mockRestore();
 	});
 
+	it('shows it to who may only create fields, without changing, computing or deleting it', async () => {
+		signIn('user', { roles: ['manage:fields_create'] });
+		serveTemplates();
+		render(WithDialogs, { component: FieldsPanel });
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.master_view({ name: 'Zahlbar bis' }) })
+		);
+		const dialog = await screen.findByRole('dialog', { name: 'Zahlbar bis' });
+		expect(
+			within(dialog).getByText(m.master_read_only({ kinds: m.role_word_fields() }))
+		).toBeTruthy();
+		expect(within(dialog).getByDisplayValue('Zahlbar bis').closest('fieldset')?.disabled).toBe(
+			true
+		);
+		const template = within(dialog).getByRole('textbox', { name: m.field_def_template_label() });
+		expect(template.textContent).toContain('document_date');
+		for (const action of [
+			m.template_editor_open(),
+			m.field_recompute(),
+			m.save(),
+			m.master_delete({ name: 'Zahlbar bis' }),
+			m.preset_export()
+		]) {
+			expect(within(dialog).queryByRole('button', { name: action })).toBeNull();
+		}
+	});
+
 	it('takes a stored template with spaces around it as unchanged', async () => {
 		serveTemplates([...FIELDS, { ...due, template: `${TEMPLATE}\n` }]);
 		const dialog = await edit('Zahlbar bis');

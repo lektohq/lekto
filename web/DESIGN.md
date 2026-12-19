@@ -197,7 +197,8 @@ phone the page scrolls.
 
 - **Menu:** two groups divided by a line. _Work_: Posteingang · Dokumente · Spaces · Regeln ·
   Webhooks. _Administration and operation_: Stammdaten · Nutzer · System, the system at
-  the outer right. The rights stay (master data and users for admins only).
+  the outer right. The rights stay: master data for who may create a kind of it (a role, see
+  [Settings](#settings)), users for admins only.
 - **From `lg` (1024 px):** the menu stands in the header. Below `xl` (1280 px) the second group
   goes behind "Mehr" (a dropdown), from `xl` it stands in the header too.
 - **Below `lg`:** a sheet from the right, 320 px wide. Its button is the rightmost item of the
@@ -304,7 +305,8 @@ stands last, behind a line (`design-system.test.ts` checks it). A choice from ma
 searching is no menu: it is a `PickerShell` (see [Dialogs, sheets, editors](#dialogs-sheets-editors)).
 
 **Pen:** in every list whose entries have an editor, `EditButton` is the last column behind a
-divider.
+divider. Where the editor only shows the entry (`viewing`: the person may not change it) it is an
+eye, named "„…“ ansehen".
 
 ### Fields
 
@@ -340,7 +342,7 @@ divider.
   `design-system.test.ts` enforces it. Without `noneLabel` where a value must be chosen (a rule's
   contact or type). A `PickerShell`: a popover on desktop; on the phone a sheet from the bottom
   named by its `title` ("Kontakt wählen"), with a close button and rows of 48 px; a choice closes
-  it. Admins can create from the search (`CreateOffer`).
+  it. Who may create the kind (admins, a role) can create from the search (`CreateOffer`).
 - **`SearchField`**: every search input, in pickers, lists and pages alike; no other `type="search"`.
   The header search and the document search are `SearchField`s inside a form, with their end (the
   key `/` as `ShortcutKeys`, the × that clears) in the snippet `end`. As high as every field
@@ -877,6 +879,12 @@ list pages the same way (see [Lists](#lists)).
   has another word, `deleteLabel` gives it ("Widerrufen" of an API token). An `EditorShell`
   without an action of its own but with `ondelete` (something nobody changes, only removes: an
   API token) has a footer on desktop too: deleting at its start, "Fertig" (`default`) at its end.
+- **Only to read:** who may create a kind of master data but not maintain it opens an entry that
+  exists to read it (`MasterDataDialog`, `FieldDialog` with `readonly`): the title is its name,
+  the description says who may change it ("Nur zum Ansehen: ändern darf, wer Kontakte pflegt"),
+  the fields stand in a `fieldset disabled`, a template shows as its text (`TemplateInput`
+  `readonly`), and nothing saves, deletes, exports or computes anew: no form, no footer, "Fertig"
+  in the phone's bar, as an `EditorShell` without `action`. A field's values stay a list to read.
 - **An action in the head:** `EditorShell` `headAction` stands left of the X, an `IconButton`
   only ("Exportieren", see [Presets](#presets)); on the phone beside the tabs, or alone at the
   end of a row without them.
@@ -1386,21 +1394,37 @@ linking an account came back with an error the sign-in), the last with its count
   Rechte: n", a `ChevronRight`; nothing else in the row. Its dialog (`EditorShell` without
   `action`, `md`, the token's name as title, that a token does not change as description) shows
   created, used and expiry, then its rights in the arrangement of choosing them, each a `Check`
-  (`primary`) or a `Minus` (muted) with its word, the admin rights apart for an admin;
+  (`primary`) or a `Minus` (muted) with its word, the rights of roles and, for an admin, the
+  admin rights apart;
   "Widerrufen" deletes it (`ondelete`, `deleteLabel`). A new token takes a preset or "Eigene
   Rechte" in its `Select`; with the latter one `fieldset` per area follows, its name as the legend
   and a `Choice` per right beside each other ("Lesen", "Ändern"; the documents also "Nur zählen"
-  and "Hochladen"), and for an admin the admin rights apart, one `Choice` each, with the line
-  that they count only while the user is an admin (`.knowledge/plans/token-rights.md`).
+  and "Hochladen"), then apart "Rechte von Rollen", the rights of roles the user holds, and for
+  an admin the admin rights, one `Choice` each, with the line that they count only while the
+  user holds them (`.knowledge/plans/token-rights.md`).
 - **Kennungen bei Kontakten:** the identifiers at contacts, grouped by contact ("Lists").
 
 A tab with a form saves only its own part, and guards it ("Saving and leaving").
 
 The account dialog of the user management has the same parts for one account, a `Segmented`
-under its title: Konto (role, active, password, second factor, single sign-on, delete) · Profil ·
+under its title: Konto (roles, active, password, second factor, single sign-on, delete) · Profil ·
 Kennungen bei Kontakten, the last with its count. Each part keeps what was typed while another
 shows. Its frame is `EditorShell` without an action of its own, so on a phone it takes the whole
-screen like every editor.
+screen like every editor. Its "Rollen" are chips that save at once: "Admin" (`ShieldCheck`) and
+each role, each with its ✕, then "+ Rolle" (`add`), a menu of the roles left, what each gives
+below its name. The roles the identity provider gives have no ✕ and the badge "vom
+Identitätsanbieter"; a line below says what follows from the roles.
+
+The page "Nutzer" has a `TabBar` Nutzer · Rollen (`?tab=roles`) with their counts; the button
+in the head makes what the tab shows ("Neuer Nutzer", "Neue Rolle"). A user's line names
+"Admin", their roles, or "Nutzer". The roles are cards in a column ("Lists"): first "Admin",
+built in (`ShieldCheck`, the badge "eingebaut" with `Lock`, no editor), then each role with what
+it gives in one line ("Kontakte und Typen pflegen · Felder anlegen · Eingang") and its members;
+below them what a user without a role does. A role's dialog (`RoleDialog`, `EditorShell`)
+holds its name; under "Stammdaten" a row per kind with a `Segmented` Nichts · Anlegen · Pflegen;
+under "Betrieb" a `SwitchRow` per right; the members (`MultiPicker`; those the identity provider
+gives as chips without ✕, with the line that they change there); and an `Alert` (`Lock`) of what
+admins alone may. Deleting is in the footer.
 
 ### Inbox
 
@@ -1438,8 +1462,8 @@ that are set (`ComputedBadge`: `Badge` `note` with `Braces`): its label in the d
 row in the template editor. In the form its value stands locked (`ComputedField`: the look of a
 disabled input with `Lock` at its end, no description); a click opens a popover (on a phone a
 `PhoneSheet`, both `PickerShell`) with its template, the values it read, when and why Lekto last
-computed it (from the document's log, for those who may read it) and, for an admin, "Feld
-ändern". A choice of fields to set (a rule's "Feld setzen", "Feld setzen" for many) leaves them
+computed it (from the document's log, for those who may read it) and, for who maintains the
+fields (`manage:fields`), "Feld ändern". A choice of fields to set (a rule's "Feld setzen", "Feld setzen" for many) leaves them
 out and names them in one line ("Ohne „Netto“: Lekto rechnet sie aus ihrem Template.").
 
 ### What the signals propose
@@ -1447,8 +1471,8 @@ out and names them in one line ("Ohne „Netto“: Lekto rechnet sie aus ihrem T
 An open field of a document (its card in "Angaben") lists what the signals proposed
 (`CandidateList`), best first, each with what the signals said (`CandidateSources`). A value
 that exists is a link: a click takes it into the field. A name the language model read that
-Lekto does not know yet (a contact or a document type, `new_name` of the check) is, for an
-admin, the offer "„Muster Verkehrsbetriebe“ anlegen …" with a `Plus`, in the same link style: it
+Lekto does not know yet (a contact or a document type, `new_name` of the check) is, for who
+may create its kind, the offer "„Muster Verkehrsbetriebe“ anlegen …" with a `Plus`, in the same link style: it
 opens the dialog of its kind over the document with the name filled in
 (`masterDataDialogs.create`, as `CreateOffer` in a picker), and what the dialog makes is chosen
 in the field, as a click on a candidate; the document is confirmed as always. Closing the
@@ -1496,10 +1520,11 @@ closed one counts as closed.
 ### System page
 
 The page "System" shows its tabs in this order: Jobs · Automatisierung · Klassifikator ·
-Suchindex · Eingangskanäle · Konfiguration (the last two for admins only, see below); without
+Suchindex · Eingangskanäle · Konfiguration (the last two for who keeps the intake,
+`manage:intake`, and who manages the system, `manage:system`; see below); without
 `?tab=` it shows the jobs. The maintenance, the actions that catch up over the existing documents
 ("Fakten neu lesen", "Bezüge neu suchen", "Seitenbilder nachholen", "Logos holen", in this
-order), is no tab: beside the kinds of the jobs an admin opens "Wartung" (`outline`, `Wrench`), a
+order), is no tab: beside the kinds of the jobs who manages the system opens "Wartung" (`outline`, `Wrench`), a
 dialog (`lg`) with the rows (the name with its `InfoTip`, how many jobs wait, "Einreihen", which
 asks first in a `ConfirmDialog` over it), on a phone a `PhoneSheet` (`fit`). While Lekto does not
 fetch logos, "Logos holen" says why instead of the count, its button disabled. Others see no button.
@@ -1562,8 +1587,8 @@ line.
 
 ### Intake channels
 
-The page "System" has a tab "Eingangskanäle" for admins only; other users do
-not see it. It holds one section per kind of channel, Mail and Ordner, both `ChannelSection`: its
+The page "System" has a tab "Eingangskanäle" for who keeps the intake (`manage:intake`: admins
+and a role); other users do not see it. It holds one section per kind of channel, Mail and Ordner, both `ChannelSection`: its
 title with an `InfoTip`, "Neues Postfach" or "Neuer Ordner" (`default`) at its end, then the
 channels as cards in a column (see [Lists](#lists)). A mailbox and a folder are the same parts
 with words of their own: the row, the head of the page (`ChannelHead`), the state of the runs
@@ -1597,7 +1622,7 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   Dokumente (their count, a link that opens them in the Beam; those the viewer may not read as "+n
   nicht sichtbar") · Auf dem Server (the steps done; a refused one in `lane-yellow-foreground` with
   the server's reason). Pages as the deliveries'. Live: the end of each fetch of the mailbox
-  (`mailbox.fetched`, admins only) loads its head, the note and the shown page of the log anew, as
+  (`mailbox.fetched`, for who keeps the intake) loads its head, the note and the shown page of the log anew, as
   does the list of the intake channels; after a break of the event stream both load anew.
 - **The dialog** (`EditorShell`, `lg`, one height) has two parts under its title, a `Segmented`
   "Verbindung · Abruf"; one save stores both.
@@ -1646,7 +1671,7 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   A relation of the documents of one mail says "aus derselben Mail" with the subject.
 
 - **Mail rules and folder rules** (no special case beside the document rules): the
-  page "Regeln" has for admins a `Segmented` "Dokumente | Mails | Ordner" with counts above its
+  page "Regeln" has for who keeps the intake a `Segmented` "Dokumente | Mails | Ordner" with counts above its
   list (`?kind=mail`, `?kind=folder`); others see the document rules alone. Both kinds of channel
   are one `ChannelRulesList`; a folder's are those of a mailbox in its words ("Ordner „…“",
   "Ordner ansehen", "Am Ordner ändern"). Mails: one section per mailbox, its title
@@ -1710,8 +1735,9 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   ("beim nächsten Einlesen"; rows: the file's name; subfolder · read · type).
 - **Mail and folder conditions in document rules**: the subject choice of a condition offers
   each source once, "Mail" and "Ordner"; a second `Select` beside it, where "Feld" has its field
-  and "Fakt" its kind, chooses the part: "Postfach" (admins only) and a mail's fields (see "A
-  mail's fields"), "Absender" first; "Eingangsordner" (admins only), "Unterordner" (first) and
+  and "Fakt" its kind, chooses the part: "Postfach" (for who keeps the intake) and a mail's
+  fields (see "A mail's fields"), "Absender" first; "Eingangsordner" (for who keeps the intake),
+  "Unterordner" (first) and
   "Dateiname". A rule's text keeps "Mail: Absender …", "Ordner: Unterordner …"; a document no
   mail brought matches no mail condition (but "Mail: Postfach" "fehlt"), nor does one taken
   before Lekto kept a mail's importance and marks; one from no folder matches no folder
@@ -1851,7 +1877,7 @@ Things from a preset (lekto-presets, or YAML pasted) come in through one dialog,
 `presets/PresetImportDialog`: an `EditorShell` `xl` of two steps that saves nothing before
 "Übernehmen".
 
-- **Entries:** where things are made. On the page "Stammdaten" admins find "Importieren"
+- **Entries:** where things are made. On the page "Stammdaten" who works on it finds "Importieren"
   (`outline`, `Import`; an `IconButton` on the phone) before the add button, for every kind. The
   "+" of the lenses, "Neuer Webhook ▾" and "Neue Regel ▾" (`PresetNewMenu`) open a menu: "Leer
   anlegen", "Aus lekto-presets …", "YAML einfügen …". There the dialog takes only that kind.
@@ -2010,7 +2036,7 @@ key of its own; the sequences start with `G`.
 - **Which keys:** what changes data takes ⌘ (Ctrl elsewhere) with Enter, or opens a dialog that
   asks first (R, P, #); M marks a new document seen, which "Als neu markieren" undoes. Going to an area
   is G, then its English initial (H overview, I inbox, D documents, S spaces, R rules, W webhooks;
-  M master data and U users for admins); the second key counts for 1.5 s, Esc lets go of G, and
+  M master data for who reaches it, U users for admins); the second key counts for 1.5 s, Esc lets go of G, and
   any key after G is taken. One key has one meaning wherever it acts (`shortcuts.test.ts`).
 - **Where they act:** `isShortcut` for a key of one character, `isNamedShortcut` for Esc, Enter and
   ⌘↵ (`lib/key-shortcut.ts`): not while one types (⌘↵ yes), also in a shadow root (the template
@@ -2034,8 +2060,8 @@ key of its own; the sequences start with `G`.
   after "Einstellungen") and the settings open it. In the phone's layout (`phone`, by width) neither
   the menu of its sheet nor the settings show the entry or the card with the switch; a tablet keeps
   them. The page's areas first, marked "Diese Seite", with only the keys that act on the page (a
-  shortcut's `page`: X and F in the documents, 1 to 6 and M in the inbox); the admins' keys only for
-  admins; with the switch off those of one key stand muted. Its list takes the focus as it opens, so
+  shortcut's `page`: X and F in the documents, 1 to 6 and M in the inbox); the keys of an area
+  only for who reaches it; with the switch off those of one key stand muted. Its list takes the focus as it opens, so
   that the keys scroll it. Its footer says whether they are on, with the way to the switch, and
   "Fertig".
 - **Hints in place**, only where the shortcut acts now and never on a device one touches
@@ -2119,7 +2145,8 @@ worker, and Lekto works as a website.
     apart from Safari's; Chrome and Edge through the symbol in the address bar; macOS's own
     leave; then reload.
   - _Wann_: a switch per kind, taking effect at once: documents wait, a webhook was switched off,
-    for admins a mailbox fails and a job gave up.
+    for who keeps the intake a mailbox or a folder fails, for who manages the system a job gave
+    up.
   - _Sperrbildschirm_: "Titel der Dokumente zeigen" (on), else only how many.
   - _Geräte_: name, "dieses Gerät", when last delivered, removed through a trash button and a
     confirmation, as the tokens are.
@@ -2407,7 +2434,7 @@ LayerChart stand here without one.
     a pair of arrows back and forth only as `Stepper`, `Pagination` or in `DateInput`
     ("Stepper"); what is disabled greyed only at `opacity-50`, by a variant as by a condition on
     `disabled` ("Components"); the jobs first on the page "System", the maintenance a dialog of
-    theirs for admins, no tab ("System page"); every handler asks for a shortcut of
+    theirs for who manages the system, no tab ("System page"); every handler asks for a shortcut of
     `lib/shortcuts.ts`, never for a key of its own nor only for its first, and compares no key
     itself outside the widgets with keys of their own ("Keyboard shortcuts"); every component
     once in `COMPONENTS.md`, no line there without its component, each with a section of this

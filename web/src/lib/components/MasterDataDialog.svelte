@@ -1,5 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
+	import { managed, tagKind } from '#lib/token-rights.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
 	import { untrack, type Snippet } from 'svelte';
 	import Workflow from '@lucide/svelte/icons/workflow';
@@ -31,6 +33,7 @@
 	import { changesOf, type IdentifierRow, refusedRow, rowsOf } from '#lib/identifiers.ts';
 	import { latest } from '#lib/latest.ts';
 	import { type Extra, type Item, MASTER_LIMITS, type Values } from '#lib/masterdata-api.ts';
+	import { readOnlyNote } from '#lib/roles.ts';
 	import type {
 		Contact,
 		FieldDefinition,
@@ -48,13 +51,16 @@
 
 	type Outlook = components['schemas']['RetentionOutlookOut'];
 
-	/** The kinds of tag a new one can be, each with an example. */
-	const KIND_CARDS: { scope: TagScope; title: () => string; example: () => string }[] = [
+	/** The kinds of tag a new one can be, each with an example; offered those the user may create. */
+	const EVERY_KIND: { scope: TagScope; title: () => string; example: () => string }[] = [
 		{ scope: 'document', title: m.tag_kind_document, example: m.tag_kind_document_example },
 		{ scope: 'contact', title: m.tag_kind_contact, example: m.tag_kind_contact_example },
 		{ scope: 'document_type', title: m.tag_kind_type, example: m.tag_kind_type_example },
 		{ scope: 'topic', title: m.tag_kind_topic, example: m.tag_kind_topic_example }
 	];
+	const KIND_CARDS = $derived(
+		EVERY_KIND.filter((card) => session.may(managed(tagKind(card.scope), 'create')))
+	);
 
 	// Create or change a contact (name, logo, aliases, groups, topics, identifiers with their
 	// topic), a document type (name, icon, description, title pattern, fields, groups) or a tag
@@ -65,7 +71,9 @@
 	// API decides what is valid; its answer (e.g. 409 for a taken name) shows above the body. A
 	// contact's logo is saved apart, at once (`ContactLogoEditor`). An item that exists can be
 	// deleted from here (`ondelete`). A type or tag an import makes (`draft`) is edited here
-	// before it is made: filled in from its preset, its name fixed, nothing saved.
+	// before it is made: filled in from its preset, its name fixed, nothing saved. Who may not
+	// maintain its kind sees an item that exists without changing it (`readonly`): its fields
+	// off, nothing saves, deletes or exports, and a note says who may.
 	let {
 		open = $bindable(false),
 		title,
@@ -86,7 +94,8 @@
 		ondelete,
 		deleteDescription = '',
 		headAction,
-		draft = null
+		draft = null,
+		readonly = false
 	}: {
 		open?: boolean;
 		title: string;
@@ -123,6 +132,8 @@
 		headAction?: Snippet;
 		/** A type or tag an import makes, filled in from its preset (`initial` is null). */
 		draft?: Item | null;
+		/** Only shown: the person may not maintain its kind. */
+		readonly?: boolean;
 	} = $props();
 	// What the form starts from: the item, or the draft of one.
 	const base = $derived(initial ?? draft);
@@ -154,6 +165,22 @@
 	);
 	const isGroup = $derived(kind === 'contact' || kind === 'document_type');
 	const isTopic = $derived(kind === 'topic');
+	// Who may change it, said where it is only shown.
+	const note = $derived(
+		readonly
+			? readOnlyNote(
+					extra === 'aliases'
+						? 'contacts'
+						: extra === 'description'
+							? 'document_types'
+							: kind === 'contact'
+								? 'contacts'
+								: kind === 'document_type'
+									? 'document_types'
+									: 'tags'
+				)
+			: undefined
+	);
 	// Closing is for a document tag that exists.
 	const closable = $derived(kind === 'document' && initial !== null);
 	// Closed with the tag above it (a branch closes with its tag): the switch stands on and
@@ -358,313 +385,317 @@
 	bind:open
 	{title}
 	{shortTitle}
-	description={draft ? m.preset_draft_hint() : undefined}
+	description={note ?? (draft ? m.preset_draft_hint() : undefined)}
 	{submitLabel}
 	disabled={name.trim() === '' || (extra === 'tag' && kind === null) || periodProblem !== null}
-	action={submit}
-	ondelete={initial && ondelete ? ondelete : undefined}
+	action={readonly ? undefined : submit}
+	ondelete={!readonly && initial && ondelete ? ondelete : undefined}
 	deleteTitle={m.master_delete({ name: initial?.name ?? '' })}
 	{deleteDescription}
 	{tabs}
 	bind:tab
 	class={tabs ? TALL : undefined}
-	{headAction}
+	headAction={readonly ? undefined : headAction}
 >
-	{#if part === 'general'}
-		{#if extra === 'tag' && chooseScope}
-			<fieldset class="flex flex-col gap-2" aria-labelledby="{uid}-kind-label">
-				<div class="mb-2 flex items-center gap-1">
-					<span id="{uid}-kind-label" class="text-sm font-medium">{m.tag_kind()}</span>
-					<InfoHint text={m.tag_kind_hint()} about={m.tag_kind()} />
-				</div>
-				<div class="grid gap-2 sm:grid-cols-2">
-					{#each KIND_CARDS as card (card.scope)}
-						<ChoiceCard
-							name="{uid}-kind"
-							value={card.scope}
-							checked={kind === card.scope}
-							onchange={() => chooseKind(card.scope)}
-						>
-							<span class="text-sm font-medium">{card.title()}</span>
-							<span class="text-sm text-muted-foreground">{card.example()}</span>
-						</ChoiceCard>
-					{/each}
-				</div>
-			</fieldset>
-		{/if}
-		{#if extra !== 'tag' || kind !== null}
-			{#if extra === 'aliases' && phone.current}
-				<!-- On a phone the logo stands beside the name, what to do with it below. -->
-				{#if initial}
-					<ContactLogoEditor contact={initial as Contact} {fetching} onchanged={onlogo}>
-						{#snippet beside()}{@render nameField()}{/snippet}
-					</ContactLogoEditor>
-				{:else}
-					<div class="flex flex-col gap-2" data-logo-beside>
-						<div class="flex items-center gap-3">
-							<ContactAvatar contact={{ name }} size="xl" />
-							<div class="min-w-0 flex-1">{@render nameField()}</div>
-						</div>
-						<p class="pl-17 text-xs text-muted-foreground">{m.logo_after_create()}</p>
+	<!-- Only shown, every field of it is off. -->
+	<fieldset class="contents" disabled={readonly}>
+		{#if part === 'general'}
+			{#if extra === 'tag' && chooseScope}
+				<fieldset class="flex flex-col gap-2" aria-labelledby="{uid}-kind-label">
+					<div class="mb-2 flex items-center gap-1">
+						<span id="{uid}-kind-label" class="text-sm font-medium">{m.tag_kind()}</span>
+						<InfoHint text={m.tag_kind_hint()} about={m.tag_kind()} />
 					</div>
-				{/if}
-			{:else}
-				{@render nameField()}
+					<div class="grid gap-2 sm:grid-cols-2">
+						{#each KIND_CARDS as card (card.scope)}
+							<ChoiceCard
+								name="{uid}-kind"
+								value={card.scope}
+								checked={kind === card.scope}
+								onchange={() => chooseKind(card.scope)}
+							>
+								<span class="text-sm font-medium">{card.title()}</span>
+								<span class="text-sm text-muted-foreground">{card.example()}</span>
+							</ChoiceCard>
+						{/each}
+					</div>
+				</fieldset>
 			{/if}
-		{/if}
-		{#if extra === 'aliases' && !phone.current}
-			<Field.Field>
-				<Field.Label id="{uid}-logo-label">{m.logo_title()}</Field.Label>
-				{#if initial}
-					<ContactLogoEditor
-						contact={initial as Contact}
-						{fetching}
-						onchanged={onlogo}
-						labelledby="{uid}-logo-label"
-					/>
+			{#if extra !== 'tag' || kind !== null}
+				{#if extra === 'aliases' && phone.current}
+					<!-- On a phone the logo stands beside the name, what to do with it below. -->
+					{#if initial}
+						<ContactLogoEditor contact={initial as Contact} {fetching} onchanged={onlogo}>
+							{#snippet beside()}{@render nameField()}{/snippet}
+						</ContactLogoEditor>
+					{:else}
+						<div class="flex flex-col gap-2" data-logo-beside>
+							<div class="flex items-center gap-3">
+								<ContactAvatar contact={{ name }} size="xl" />
+								<div class="min-w-0 flex-1">{@render nameField()}</div>
+							</div>
+							<p class="pl-17 text-xs text-muted-foreground">{m.logo_after_create()}</p>
+						</div>
+					{/if}
 				{:else}
-					<Field.Description>{m.logo_after_create()}</Field.Description>
+					{@render nameField()}
 				{/if}
-			</Field.Field>
-		{/if}
-		{#if extra === 'description'}{@render iconField()}{/if}
-		{#if extra === 'tag' && kind !== null}
-			<Field.Field>
-				<Field.Label id="{uid}-parent-label">{parentLabel}</Field.Label>
-				<!-- One tag of its scope, as a topic is chosen (`single`); none: the top level. -->
-				<TagPicker
-					id="{uid}-parent"
-					label={parentLabel}
-					labelledby="{uid}-parent-label"
-					title={parentLabel}
-					scope={kind}
-					{tags}
-					selected={parentId === '' ? [] : [parentId]}
-					onchange={(next) => (parentId = next[0] ?? '')}
-					offered={(tag) => !notParents.has(tag.id)}
-					creating={false}
-					single
-				/>
-			</Field.Field>
-			{@render iconField()}
-			<Field.Field>
-				<Field.Label id="{uid}-color-label">{m.master_color()}</Field.Label>
-				<ColorPicker id="{uid}-color" bind:value={color} />
-			</Field.Field>
-			<!-- Settings that stay, as switch rows; they take effect with "Speichern". -->
-			{#if !isGroup}
+			{/if}
+			{#if extra === 'aliases' && !phone.current}
+				<Field.Field>
+					<Field.Label id="{uid}-logo-label">{m.logo_title()}</Field.Label>
+					{#if initial}
+						<ContactLogoEditor
+							contact={initial as Contact}
+							{fetching}
+							onchanged={onlogo}
+							labelledby="{uid}-logo-label"
+						/>
+					{:else}
+						<Field.Description>{m.logo_after_create()}</Field.Description>
+					{/if}
+				</Field.Field>
+			{/if}
+			{#if extra === 'description'}{@render iconField()}{/if}
+			{#if extra === 'tag' && kind !== null}
+				<Field.Field>
+					<Field.Label id="{uid}-parent-label">{parentLabel}</Field.Label>
+					<!-- One tag of its scope, as a topic is chosen (`single`); none: the top level. -->
+					<TagPicker
+						id="{uid}-parent"
+						label={parentLabel}
+						labelledby="{uid}-parent-label"
+						title={parentLabel}
+						scope={kind}
+						{tags}
+						selected={parentId === '' ? [] : [parentId]}
+						onchange={(next) => (parentId = next[0] ?? '')}
+						offered={(tag) => !notParents.has(tag.id)}
+						creating={false}
+						single
+					/>
+				</Field.Field>
+				{@render iconField()}
+				<Field.Field>
+					<Field.Label id="{uid}-color-label">{m.master_color()}</Field.Label>
+					<ColorPicker id="{uid}-color" bind:value={color} />
+				</Field.Field>
+				<!-- Settings that stay, as switch rows; they take effect with "Speichern". -->
+				{#if !isGroup}
+					<SwitchRow
+						bind:checked={manual}
+						label={m.tag_assignment_manual()}
+						line={resting
+							? m.tag_closed_assignment()
+							: isTopic
+								? m.topic_manual_line()
+								: m.tag_manual_line()}
+						hint={isTopic ? m.topic_assignment_hint() : m.tag_assignment_hint()}
+						disabled={resting}
+					/>
+				{/if}
 				<SwitchRow
-					bind:checked={manual}
-					label={m.tag_assignment_manual()}
-					line={resting
-						? m.tag_closed_assignment()
+					bind:checked={shown}
+					label={m.tag_shown()}
+					line={isGroup
+						? m.tag_group_shown_line()
 						: isTopic
-							? m.topic_manual_line()
-							: m.tag_manual_line()}
-					hint={isTopic ? m.topic_assignment_hint() : m.tag_assignment_hint()}
-					disabled={resting}
+							? m.topic_shown_line()
+							: m.tag_shown_line()}
+					hint={isGroup
+						? m.tag_group_shown_hint()
+						: isTopic
+							? m.topic_shown_hint()
+							: m.tag_shown_hint()}
 				/>
-			{/if}
-			<SwitchRow
-				bind:checked={shown}
-				label={m.tag_shown()}
-				line={isGroup
-					? m.tag_group_shown_line()
-					: isTopic
-						? m.topic_shown_line()
-						: m.tag_shown_line()}
-				hint={isGroup
-					? m.tag_group_shown_hint()
-					: isTopic
-						? m.topic_shown_hint()
-						: m.tag_shown_hint()}
-			/>
-			{#if closable}
-				<SwitchRow
-					bind:checked={() => closed || closedWithParent, (next) => (closed = next)}
-					label={m.tag_closed()}
-					line={closedWithParent ? m.tag_closed_with_parent_line() : m.tag_closed_line()}
-					hint={m.tag_closed_hint()}
-					disabled={closedWithParent}
-				/>
-			{/if}
-			<div
-				class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-muted/60 px-3 py-2.5 text-sm text-muted-foreground"
-			>
-				{m.master_color_preview()}
-				<TagChip
-					tag={{
-						id: initial?.id ?? 'new',
-						name: name.trim() || m.field_name(),
-						path: [name.trim() || m.field_name()],
-						icon,
-						color
-					}}
-					topic={isTopic}
-					group={isGroup}
-					size="md"
-				/>
-				<span class="text-xs">
-					{isTopic
-						? m.tag_preview_topic()
-						: isGroup
-							? m.tag_preview_group()
-							: m.tag_preview_document()}
-				</span>
-			</div>
-			{#if keeps}{@render retentionSection()}{/if}
-		{/if}
-		{#if groupScope !== null}
-			<Field.Field>
-				<HintLabel
-					id="{uid}-groups-label"
-					label={m.master_groups()}
-					hint={groupScope === 'contact'
-						? m.master_contact_groups_hint()
-						: m.master_type_groups_hint()}
-				/>
-				<TagPicker
-					id="{uid}-groups"
-					label={m.master_groups()}
-					labelledby="{uid}-groups-label"
-					title={groupScope === 'contact' ? m.master_contact_groups() : m.master_type_groups()}
-					scope={groupScope}
-					{tags}
-					selected={groupIds}
-					onchange={(next) => (groupIds = next)}
-					oncreated={ontagcreated}
-					creating={draft === null}
-				/>
-			</Field.Field>
-		{/if}
-		{#if extra === 'aliases'}
-			<Field.Field>
-				<HintLabel
-					id="{uid}-topics-label"
-					label={m.master_topics()}
-					hint={m.master_contact_topics_hint()}
-				/>
-				<TagPicker
-					id="{uid}-topics"
-					label={m.master_topics()}
-					labelledby="{uid}-topics-label"
-					title={m.master_topics()}
-					scope="topic"
-					{tags}
-					selected={topicIds}
-					onchange={(next) => (topicIds = next)}
-					oncreated={ontagcreated}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<HintLabel
-					id="{uid}-aliases-label"
-					label={m.master_aliases()}
-					hint={m.master_aliases_hint()}
-					hintId="{uid}-aliases-hint"
-				/>
-				<ChipInput
-					bind:values={aliases}
-					labelledby="{uid}-aliases-label"
-					describedby="{uid}-aliases-hint"
-					addLabel={m.alias_add()}
-					inputLabel={m.alias_input()}
-					maxlength={MASTER_LIMITS.alias}
-					max={MASTER_LIMITS.aliases}
-				/>
-			</Field.Field>
-		{:else if extra === 'description'}
-			<Field.Field>
-				<HintLabel
-					for="{uid}-description"
-					label={m.master_description()}
-					hint={m.master_description_hint()}
-					hintId="{uid}-description-hint"
-				/>
-				<Textarea
-					id="{uid}-description"
-					bind:value={description}
-					rows={3}
-					maxlength={MASTER_LIMITS.description}
-					aria-describedby="{uid}-description-hint"
-				/>
-			</Field.Field>
-			<Field.Field>
-				<HintLabel
-					for="{uid}-title-pattern"
-					label={m.master_title_pattern()}
-					hint={m.master_title_pattern_hint()}
-				/>
-				<TemplateInput
-					id="{uid}-title-pattern"
-					bind:value={titlePattern}
-					label={m.master_title_pattern()}
-					maxlength={MASTER_LIMITS.titlePattern}
-					documentType={initial?.id ?? null}
-					extraFields={initial ? [] : assigned.map((item) => item.id)}
-				/>
-				{#if ruleHref}
-					<a
-						href={ruleHref}
-						class="inline-flex items-center gap-1 self-start text-sm text-brand hover:underline"
-						onclick={() => (open = false)}
-					>
-						<Workflow class="size-3.5" aria-hidden="true" />
-						{m.master_title_rule()}
-					</a>
+				{#if closable}
+					<SwitchRow
+						bind:checked={() => closed || closedWithParent, (next) => (closed = next)}
+						label={m.tag_closed()}
+						line={closedWithParent ? m.tag_closed_with_parent_line() : m.tag_closed_line()}
+						hint={m.tag_closed_hint()}
+						disabled={closedWithParent}
+					/>
 				{/if}
-			</Field.Field>
-			<div class="flex items-center gap-1">
-				<Choice
-					bind:checked={relationTarget}
-					aria-describedby="{uid}-relation-target-hint"
-					class="font-medium"
+				<div
+					class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-muted/60 px-3 py-2.5 text-sm text-muted-foreground"
 				>
-					{m.master_relation_target()}
-				</Choice>
-				<InfoHint
-					text={m.master_relation_target_hint()}
-					about={m.master_relation_target()}
-					id="{uid}-relation-target-hint"
-				/>
-			</div>
-			{@render retentionSection()}
+					{m.master_color_preview()}
+					<TagChip
+						tag={{
+							id: initial?.id ?? 'new',
+							name: name.trim() || m.field_name(),
+							path: [name.trim() || m.field_name()],
+							icon,
+							color
+						}}
+						topic={isTopic}
+						group={isGroup}
+						size="md"
+					/>
+					<span class="text-xs">
+						{isTopic
+							? m.tag_preview_topic()
+							: isGroup
+								? m.tag_preview_group()
+								: m.tag_preview_document()}
+					</span>
+				</div>
+				{#if keeps}{@render retentionSection()}{/if}
+			{/if}
+			{#if groupScope !== null}
+				<Field.Field>
+					<HintLabel
+						id="{uid}-groups-label"
+						label={m.master_groups()}
+						hint={groupScope === 'contact'
+							? m.master_contact_groups_hint()
+							: m.master_type_groups_hint()}
+					/>
+					<TagPicker
+						id="{uid}-groups"
+						label={m.master_groups()}
+						labelledby="{uid}-groups-label"
+						title={groupScope === 'contact' ? m.master_contact_groups() : m.master_type_groups()}
+						scope={groupScope}
+						{tags}
+						selected={groupIds}
+						onchange={(next) => (groupIds = next)}
+						oncreated={ontagcreated}
+						creating={draft === null}
+					/>
+				</Field.Field>
+			{/if}
+			{#if extra === 'aliases'}
+				<Field.Field>
+					<HintLabel
+						id="{uid}-topics-label"
+						label={m.master_topics()}
+						hint={m.master_contact_topics_hint()}
+					/>
+					<TagPicker
+						id="{uid}-topics"
+						label={m.master_topics()}
+						labelledby="{uid}-topics-label"
+						title={m.master_topics()}
+						scope="topic"
+						{tags}
+						selected={topicIds}
+						onchange={(next) => (topicIds = next)}
+						oncreated={ontagcreated}
+					/>
+				</Field.Field>
+				<Field.Field>
+					<HintLabel
+						id="{uid}-aliases-label"
+						label={m.master_aliases()}
+						hint={m.master_aliases_hint()}
+						hintId="{uid}-aliases-hint"
+					/>
+					<ChipInput
+						bind:values={aliases}
+						labelledby="{uid}-aliases-label"
+						describedby="{uid}-aliases-hint"
+						addLabel={m.alias_add()}
+						inputLabel={m.alias_input()}
+						maxlength={MASTER_LIMITS.alias}
+						max={MASTER_LIMITS.aliases}
+					/>
+				</Field.Field>
+			{:else if extra === 'description'}
+				<Field.Field>
+					<HintLabel
+						for="{uid}-description"
+						label={m.master_description()}
+						hint={m.master_description_hint()}
+						hintId="{uid}-description-hint"
+					/>
+					<Textarea
+						id="{uid}-description"
+						bind:value={description}
+						rows={3}
+						maxlength={MASTER_LIMITS.description}
+						aria-describedby="{uid}-description-hint"
+					/>
+				</Field.Field>
+				<Field.Field>
+					<HintLabel
+						for="{uid}-title-pattern"
+						label={m.master_title_pattern()}
+						hint={m.master_title_pattern_hint()}
+					/>
+					<TemplateInput
+						id="{uid}-title-pattern"
+						bind:value={titlePattern}
+						label={m.master_title_pattern()}
+						maxlength={MASTER_LIMITS.titlePattern}
+						documentType={initial?.id ?? null}
+						extraFields={initial ? [] : assigned.map((item) => item.id)}
+						{readonly}
+					/>
+					{#if ruleHref}
+						<a
+							href={ruleHref}
+							class="inline-flex items-center gap-1 self-start text-sm text-brand hover:underline"
+							onclick={() => (open = false)}
+						>
+							<Workflow class="size-3.5" aria-hidden="true" />
+							{m.master_title_rule()}
+						</a>
+					{/if}
+				</Field.Field>
+				<div class="flex items-center gap-1">
+					<Choice
+						bind:checked={relationTarget}
+						aria-describedby="{uid}-relation-target-hint"
+						class="font-medium"
+					>
+						{m.master_relation_target()}
+					</Choice>
+					<InfoHint
+						text={m.master_relation_target_hint()}
+						about={m.master_relation_target()}
+						id="{uid}-relation-target-hint"
+					/>
+				</div>
+				{@render retentionSection()}
+			{/if}
 		{/if}
-	{/if}
-	{#if part === 'identifiers'}
-		<IdentifiersEditor
-			bind:rows={identifiers}
-			bind:opened={openedIdentifier}
-			topics={enabledTopics}
-			errors={identifierErrors}
-			hint={m.master_identifiers_hint()}
-			{users}
-		/>
-	{:else if part === 'fields'}
-		{#if fields}
-			<Field.Field>
-				<AssignmentList
-					{assigned}
-					candidates={typed.map((field) => ({
-						id: field.id,
-						name: field.name,
-						hint: `field.${field.key}`
-					}))}
-					label={m.master_type_fields()}
-					addLabel={m.master_type_add_field()}
-					emptyLabel={m.master_type_no_fields()}
-					onchange={(items) => (assigned = items)}
-				/>
-				{#if everywhere.length > 0}
-					<Field.Description>
-						{m.master_type_global_fields({
-							fields: everywhere.map((field) => field.name).join(', ')
-						})}
-					</Field.Description>
-				{/if}
-			</Field.Field>
+		{#if part === 'identifiers'}
+			<IdentifiersEditor
+				bind:rows={identifiers}
+				bind:opened={openedIdentifier}
+				topics={enabledTopics}
+				errors={identifierErrors}
+				hint={m.master_identifiers_hint()}
+				{users}
+			/>
+		{:else if part === 'fields'}
+			{#if fields}
+				<Field.Field>
+					<AssignmentList
+						{assigned}
+						candidates={typed.map((field) => ({
+							id: field.id,
+							name: field.name,
+							hint: `field.${field.key}`
+						}))}
+						label={m.master_type_fields()}
+						addLabel={m.master_type_add_field()}
+						emptyLabel={m.master_type_no_fields()}
+						onchange={(items) => (assigned = items)}
+					/>
+					{#if everywhere.length > 0}
+						<Field.Description>
+							{m.master_type_global_fields({
+								fields: everywhere.map((field) => field.name).join(', ')
+							})}
+						</Field.Description>
+					{/if}
+				</Field.Field>
+			{/if}
 		{/if}
-	{/if}
+	</fieldset>
 </EditorShell>
 
 {#snippet iconField()}

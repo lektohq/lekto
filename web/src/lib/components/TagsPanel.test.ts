@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { session } from '#lib/session.svelte.ts';
+import { signIn } from '#lib/testing/session.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -52,6 +54,7 @@ const TAGS = [
 ];
 
 beforeEach(() => {
+	signIn('admin');
 	testPage.url = new URL('http://lekto/ui/admin/master-data?tab=tags');
 	vi.mocked(goto).mockReset();
 	localStorage.clear();
@@ -72,6 +75,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	session.clear();
 	phone.override(null);
 	masterDataDialogs.close();
 });

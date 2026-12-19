@@ -25,6 +25,7 @@
 	import { fieldMatches } from '#lib/master-search.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { type Item, KINDS } from '#lib/masterdata-api.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
@@ -40,6 +41,8 @@
 	// narrower all of it in the line under the name; on a phone the first type and what belongs in
 	// it. The key templates use stands in the editor.
 	let { query = '' }: { query?: string } = $props();
+	// Who may not maintain the fields opens one to see it, not to change it.
+	const viewing = $derived(!session.may('manage:fields'));
 
 	let fields = $state<FieldDefinition[] | null>(null);
 	let types = $state<Item[]>([]);
@@ -188,7 +191,10 @@
 						<MasterRow
 							columns
 							onopen={() => masterDataDialogs.open('fields', field)}
-							editLabel={m.master_edit({ name: field.name })}
+							editLabel={viewing
+								? m.master_view({ name: field.name })
+								: m.master_edit({ name: field.name })}
+							{viewing}
 							usage={[{ count: field.document_count, href: `${BASE}/documents?field=${field.id}` }]}
 						>
 							{#snippet lead()}

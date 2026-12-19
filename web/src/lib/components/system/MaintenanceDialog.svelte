@@ -16,7 +16,7 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// The maintenance (a dialog of the tab "Jobs" for admins, a sheet from the bottom on a
+	// The maintenance (a dialog of the tab "Jobs" for who manages the system, a sheet from the bottom on a
 	// phone): what Lekto does by itself for new documents, caught up
 	// on over the existing ones, one row each: name, the why and how behind the info button, how
 	// many jobs of its kind wait or run (from the tab's `summary`, which it asks every five
