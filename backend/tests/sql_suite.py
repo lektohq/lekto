@@ -5770,8 +5770,9 @@ class MigrationSuite:
     ) -> None:
         """Revision 0107: tables for roles and who has them, none made; stored rights may what
         they may now: `admin:mailboxes` and `admin:private_webhooks` become rights of roles, one
-        with `admin:manage` gets every right of a role; none (every right) stays none. The
-        downgrade takes the rights of roles out again and drops the tables."""
+        with `admin:manage` gets every right of a role but `manage:private_webhooks`; none
+        (every right) stays none. The downgrade takes the rights of roles out again and drops
+        the tables."""
         await migrate(empty_database, "0106")
         async with empty_database.reading() as connection:
             schema = await connection.run_sync(_schema)
@@ -5829,12 +5830,14 @@ class MigrationSuite:
 
         await migrate(empty_database, "0107")
         tokens, bulk = await rights()
-        everything = sorted(right.value for right in ROLE_RIGHTS)
+        managed = sorted(
+            right.value for right in ROLE_RIGHTS if right is not TokenRight.MANAGE_PRIVATE_WEBHOOKS
+        )
         ids = list(stored)
         assert tokens == {
             ids[0]: ["documents:read", "manage:intake"],
             ids[1]: ["manage:private_webhooks", "webhooks:write"],
-            ids[2]: sorted(["admin:manage", "master_data:write", *everything]),
+            ids[2]: sorted(["admin:manage", "master_data:write", *managed]),
             ids[3]: ["documents:upload"],
         }
         assert bulk == [(None,)]
@@ -5846,12 +5849,7 @@ class MigrationSuite:
         assert tokens == {
             ids[0]: ["admin:mailboxes", "documents:read"],
             ids[1]: ["admin:private_webhooks", "webhooks:write"],
-            ids[2]: [
-                "admin:mailboxes",
-                "admin:manage",
-                "admin:private_webhooks",
-                "master_data:write",
-            ],
+            ids[2]: ["admin:mailboxes", "admin:manage", "master_data:write"],
             ids[3]: ["documents:upload"],
         }
         async with empty_database.reading() as connection:

@@ -10,9 +10,10 @@ may, an admin everything.
 
 The rights stored with an API token, a bulk operation and a rule application (none: every right
 of the user) change so that each may what it may now: `admin:mailboxes` becomes
-`manage:intake`, `admin:private_webhooks` becomes `manage:private_webhooks`, and one with
-`admin:manage` gets every right of a role besides, for what `admin:manage` opened before
-(master data, the intake, the runs of the system).
+`manage:intake` (which may change the intake too), `admin:private_webhooks` becomes
+`manage:private_webhooks`, and one with `admin:manage` gets every other right of a role
+besides, for what `admin:manage` opened before (master data, the intake, the runs of the
+system); a webhook to an address that is not public stays with `admin:private_webhooks` alone.
 
 The downgrade takes the rights of roles out again: `manage:intake` becomes `admin:mailboxes`,
 `manage:private_webhooks` `admin:private_webhooks`, the others go; it drops both tables.
@@ -49,13 +50,15 @@ _RENAMED = {
     "admin:mailboxes": "manage:intake",
     "admin:private_webhooks": "manage:private_webhooks",
 }
+# What `admin:manage` opened before: every right of a role but the one of its own.
+_MANAGED = set(_ROLE_RIGHTS) - {"manage:private_webhooks"}
 _TABLES = ("api_tokens", "bulk_operations", "rule_applications")
 
 
 def _upgraded(rights: list[str]) -> list[str]:
     new = {_RENAMED.get(right, right) for right in rights}
     if "admin:manage" in new:
-        new |= set(_ROLE_RIGHTS)
+        new |= _MANAGED
     return sorted(new)
 
 
