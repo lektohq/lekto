@@ -138,14 +138,21 @@ export interface KindOps {
 	list(options?: ListOptions): Promise<Item[]>;
 	get(id: string): Promise<Item>;
 	/** `made.fromDocument`: made from that document's review (contacts, types), which judging
-	 * again what proposed its name spares. */
-	create(values: Values, made?: { fromDocument: string | null }): Promise<Item>;
+	 * again what proposed its name spares; `made.fromProposal`: made from that proposal
+	 * (contacts, types, document tags), which it settles. */
+	create(values: Values, made?: Made): Promise<Item>;
 	/** `version`: the one read, for the kinds that check it (contacts). */
 	change(id: string, values: Values, version?: number): Promise<unknown>;
 	remove(id: string): Promise<unknown>;
 }
 
 const path = (id: string) => ({ params: { path: { id } } });
+
+/** What a new item is made from: a document's review, a proposal. */
+export interface Made {
+	fromDocument?: string | null;
+	fromProposal?: string | null;
+}
 
 export const KINDS: Record<SimpleKind, KindOps> = {
 	contacts: {
@@ -164,7 +171,8 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 						identifiers,
 						group_ids,
 						topic_ids,
-						from_document_id: made?.fromDocument ?? null
+						from_document_id: made?.fromDocument ?? null,
+						from_proposal_id: made?.fromProposal ?? null
 					}
 				})
 			),
@@ -204,7 +212,8 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 						icon,
 						retention: retention ?? null,
 						fields: (fields ?? []).map(({ id, required }) => ({ field_id: id, required })),
-						from_document_id: made?.fromDocument ?? null
+						from_document_id: made?.fromDocument ?? null,
+						from_proposal_id: made?.fromProposal ?? null
 					}
 				})
 			),
@@ -266,7 +275,8 @@ function tagOps(
 				})
 			),
 		get: (id) => unwrap(api.GET('/api/v1/tags/{id}', path(id))),
-		create: ({ name, parent_id, assignment, shown, icon, color, retention }) =>
+		// A document tag may settle a proposal; no other scope is proposed.
+		create: ({ name, parent_id, assignment, shown, icon, color, retention }, made) =>
 			unwrap(
 				api.POST('/api/v1/tags', {
 					body: {
@@ -277,7 +287,10 @@ function tagOps(
 						icon,
 						color,
 						...assigned(assignment),
-						...kept(retention)
+						...kept(retention),
+						...(scope === 'document' && made?.fromProposal
+							? { from_proposal_id: made.fromProposal }
+							: {})
 					}
 				})
 			),

@@ -100,6 +100,26 @@ export function pushText(payload: PushPayload): PushText {
 				title: m.push_job_failed_title({}, options),
 				body: m.push_job_failed_body({}, options)
 			};
+		case 'proposals': {
+			// A new proposal: its kind and name, who proposed it, and for how many documents by now.
+			const KIND: Record<string, (inputs: object, options: { locale: Locale }) => string> = {
+				contact: m.proposal_kind_contact,
+				document_type: m.proposal_kind_document_type,
+				tag: m.proposal_kind_tag
+			};
+			const kind = Object.hasOwn(KIND, text(params.proposal_kind))
+				? KIND[text(params.proposal_kind)]({}, options)
+				: '';
+			const documents = Math.max(1, count(params.documents));
+			const by = text(params.by);
+			return {
+				title: m.push_proposal_title({ kind, name: text(params.name) }, options),
+				body:
+					documents === 1
+						? m.push_proposal_body_one({ by }, options)
+						: m.push_proposal_body({ by, count: formatNumber(documents) }, options)
+			};
+		}
 		default:
 			return { title: m.push_test_title({}, options), body: m.push_test_body({}, options) };
 	}

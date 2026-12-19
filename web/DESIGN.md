@@ -536,7 +536,8 @@ with every lane mark:
 | `green`, `yellow`, `red`, `running` | Lane and state ("Erledigt", "Prüfen", "Eingreifen", "In Verarbeitung"; "Aktiv"); with icon |
 | `yellow` without icon               | A caveat that matters: "Unsigniert"                                                        |
 | `green`, `muted` without icon       | A recommendation ("Übernehmen empfohlen" `green`, "Verwerfen empfohlen" `muted`)           |
-| `note`                              | Neutral information with meaning ("Persönlich", scope, kind)                               |
+| `note`                              | Neutral information with meaning ("Persönlich", scope, kind); with `Clock` "vorgeschlagen" |
+| `red` without icon                  | A proposal rejected: "verworfen"                                                           |
 | `primary`, `note`, `muted`          | The source of a setting: Umgebung (it wins), Datei, Standard                               |
 | `muted`                             | Plain facts ("+3", counts, "Pausiert", "Deaktiviert", "Gelöscht", read only)               |
 | `primary`                           | What is marked as chosen: the current version, a suggestion                                |
@@ -1476,14 +1477,27 @@ may create its kind, the offer "„Muster Verkehrsbetriebe“ anlegen …" with 
 opens the dialog of its kind over the document with the name filled in
 (`masterDataDialogs.create`, as `CreateOffer` in a picker), and what the dialog makes is chosen
 in the field, as a click on a candidate; the document is confirmed as always. Closing the
-dialog without making changes nothing. The line "Gibt es noch nicht: …" is then left out.
-Others, who may not make master data, see the name with "neu" and that
-line.
+dialog without making changes nothing. The check's name stands among the candidates also where
+they do not list it, once.
+
+Who edits the document but may not create the kind (a document tag too) gets the offer
+"„Muster Verkehrsbetriebe“ vorschlagen …" with `Send` in its place, in the same link style; a
+picker's search offers the same where nothing is found (`CreateOffer` with `proposes`). It
+opens "Kontakt vorschlagen" (`ProposeDialog`, `sm`): the name filled in, to be changed, and
+what happens to it. The candidate then says where its proposal stands (`ProposalState`): a
+`note` badge with `Clock` "vorgeschlagen" and under it, in `text-xs` muted, "Von Dir am
+18.12.2026 · wartet, bis jemand ihn anlegt; dann steht er hier im Feld." (or who proposed it);
+rejected, a `red` badge "verworfen", who rejected it and when, and the note in a box
+(`rounded-lg bg-muted`), or "ohne Notiz". A proposal of the document that is no candidate (made
+from a picker) stands below the candidates in the same form. While one is open, a line below
+says that confirming need not wait ("Bestätigen geht schon jetzt: …"). Made from a proposal,
+the name is a candidate like any other, with "Angelegt von Sam Beispiel aus Deinem Vorschlag"
+under it. Who may neither create nor edit sees the name with "neu".
 
 A proposed name that is a contact or type by now (made from the offer, or elsewhere since; names
 compared regardless of case and surrounding spaces, as the API compares them) is that one in the
-card, for everybody: a link like any candidate, no offer to make it again, no "neu" and no
-"Gibt es noch nicht". The reason that called it new ("„…“ ist kein Kontakt …", "ein neuer Typ
+card, for everybody: a link like any candidate, no offer to make or propose it again, no "neu".
+The reason that called it new ("„…“ ist kein Kontakt …", "ein neuer Typ
 „…“ wird vorgeschlagen") reads "„Muster Verkehrsbetriebe“ ist jetzt ein Kontakt" (or "… ein
 Dokumenttyp") instead.
 

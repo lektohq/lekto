@@ -9,7 +9,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Shapes from '@lucide/svelte/icons/shapes';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
-	import { onDestroy, untrack, type Snippet } from 'svelte';
+	import { onDestroy, onMount, untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { goto } from '$app/navigation';
 	import { api } from '#lib/api/client.ts';
@@ -23,6 +23,7 @@
 	import FieldShell from '#lib/components/document/FieldShell.svelte';
 	import FilingBox from '#lib/components/document/FilingBox.svelte';
 	import PaneHead from '#lib/components/document/PaneHead.svelte';
+	import ProposeDialog from '#lib/components/document/ProposeDialog.svelte';
 	import SearchSelect, { type SearchOption } from '#lib/components/SearchSelect.svelte';
 	import GroupChips from '#lib/components/GroupChips.svelte';
 	import FieldValueInput from '#lib/components/FieldValueInput.svelte';
@@ -71,6 +72,13 @@
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { isAtWork } from '#lib/pipeline.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
+	import { events } from '#lib/events.svelte.ts';
+	import {
+		documentProposals,
+		kindOfField,
+		type Proposal,
+		type ProposalKind
+	} from '#lib/proposals.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { labelled, reasonsText } from '#lib/reasons.ts';
 	import { phone } from '#lib/phone.svelte.ts';
@@ -212,9 +220,13 @@
 		hasSpace ? [] : unseenHere(review?.nodes ?? [], document.space_id, lookup)
 	);
 	const viewer: Viewer = $derived({ id: session.user?.id, admin: session.isAdmin });
-	// Who may create a contact or a type from the search or from the model's proposal.
+	// Who may create a contact or a type from the search or from the model's proposal; who edits
+	// the document but may not, proposes its name instead (`proposals.ts`).
 	const createsContacts = $derived(session.may('manage:contacts_create'));
 	const createsTypes = $derived(session.may('manage:document_types_create'));
+	const proposesContacts = $derived(editable && !createsContacts);
+	const proposesTypes = $derived(editable && !createsTypes);
+	const proposesTags = $derived(editable && !session.may('manage:tags_create'));
 	// Confirmed into a space the caller edits (an admin: any), or handed over into another user's
 	// personal space.
 	const spaceChoices = $derived(spaceOptions(lookup.spaces, lookup.users, session.user));
@@ -663,6 +675,59 @@
 	let unpin: ReturnType<typeof setTimeout> | undefined;
 	onDestroy(() => clearTimeout(unpin));
 
+	// The names proposed for this document, for who edits it: again when it is another, when one
+	// of them changed and after a break of the stream. One created meanwhile is master data the
+	// page loads again.
+	let proposals = $state<Proposal[]>([]);
+	async function loadProposals(id: string) {
+		if (!editable) return;
+		try {
+			const found = await documentProposals(id);
+			if (id !== document.id) return;
+			const done = (item: Proposal) =>
+				item.status === 'done' &&
+				proposals.some((before) => before.id === item.id && before.status !== 'done');
+			const made = found.some(done);
+			proposals = found;
+			if (made) masterDataDialogs.saved();
+		} catch {
+			// What is proposed only shows; the form works without it.
+		}
+	}
+	$effect(() => {
+		const id = document.id;
+		void events.generation;
+		untrack(() => void loadProposals(id));
+	});
+	onMount(() => events.on('proposal.changed', () => void loadProposals(document.id)));
+	const proposalsOf = (kind: ProposalKind) => proposals.filter((item) => item.kind === kind);
+
+	// "„…“ vorschlagen …": its dialog with the name filled in; what it proposes stands at the
+	// field at once. A search that proposed gets nothing to choose (null) once it closes.
+	let proposing = $state<{ kind: ProposalKind; name: string } | null>(null);
+	let proposeOpen = $state(false);
+	let proposeClosed: (() => void) | null = null;
+	function proposeNamed(kind: ProposalKind, name: string): Promise<null> {
+		proposeClosed?.();
+		proposing = { kind, name };
+		proposeOpen = true;
+		return new Promise((resolve) => (proposeClosed = () => resolve(null)));
+	}
+	$effect(() => {
+		if (proposeOpen) return;
+		untrack(() => {
+			proposeClosed?.();
+			proposeClosed = null;
+		});
+	});
+	function proposeFor(key: string, name: string) {
+		const kind = kindOfField(key);
+		if (kind) void proposeNamed(kind, name);
+	}
+	function proposed(proposal: Proposal) {
+		proposals = [...proposals.filter((item) => item.id !== proposal.id), proposal];
+	}
+
 	function fieldOf(key: string): FieldDefinition | undefined {
 		const id = fieldId(key);
 		return id === null ? undefined : lookup.fields.find((field) => field.id === id);
@@ -904,6 +969,9 @@
 				onjump={jump}
 				onpick={take}
 				oncreate={createsContacts ? createProposed : undefined}
+				onpropose={proposesContacts ? proposeFor : undefined}
+				proposals={proposalsOf('contact')}
+				document={document.id}
 				known={contactOptions}
 				current={contact || null}
 			>
@@ -917,9 +985,18 @@
 						options={contactOptions}
 						placeholder={m.value_unset()}
 						noneLabel={m.value_unset()}
-						searchLabel={createsContacts ? m.picker_search_create() : m.assignment_search()}
+						searchLabel={createsContacts
+							? m.picker_search_create()
+							: proposesContacts
+								? m.picker_search_propose()
+								: m.assignment_search()}
 						onchange={chooseContact}
-						create={createsContacts ? (name) => createMasterData('contacts', name) : undefined}
+						create={createsContacts
+							? (name) => createMasterData('contacts', name)
+							: proposesContacts
+								? (name) => proposeNamed('contact', name)
+								: undefined}
+						proposes={proposesContacts}
 					/>
 				</div>
 				<GroupChips
@@ -988,6 +1065,9 @@
 				onjump={jump}
 				onpick={take}
 				oncreate={createsTypes ? createProposed : undefined}
+				onpropose={proposesTypes ? proposeFor : undefined}
+				proposals={proposalsOf('document_type')}
+				document={document.id}
 				known={typeOptions}
 				current={documentType || null}
 			>
@@ -1005,8 +1085,17 @@
 						options={typeOptions}
 						placeholder={m.value_unset()}
 						noneLabel={m.value_unset()}
-						searchLabel={createsTypes ? m.picker_search_create() : m.assignment_search()}
-						create={createsTypes ? (name) => createMasterData('document-types', name) : undefined}
+						searchLabel={createsTypes
+							? m.picker_search_create()
+							: proposesTypes
+								? m.picker_search_propose()
+								: m.assignment_search()}
+						create={createsTypes
+							? (name) => createMasterData('document-types', name)
+							: proposesTypes
+								? (name) => proposeNamed('document_type', name)
+								: undefined}
+						proposes={proposesTypes}
 					/>
 				</div>
 				<GroupChips
@@ -1026,6 +1115,8 @@
 				active={focused === 'tags' || pinned === 'tags'}
 				onfocus={focus}
 				onjump={jump}
+				proposals={proposalsOf('tag')}
+				document={document.id}
 			>
 				<!-- A tag set below another replaces it, as the API keeps them; tags above one set
 				are not offered. -->
@@ -1040,6 +1131,7 @@
 					onchange={(next) => (tags = normalise(lookup.tags, next))}
 					offered={(tag) => !tagsAbove.has(tag.id)}
 					disabled={!editable}
+					onpropose={proposesTags ? (name) => void proposeNamed('tag', name) : undefined}
 				/>
 			</FieldShell>
 		</FieldGroup>
@@ -1194,6 +1286,16 @@
 		{/if}
 	</div>
 </form>
+
+{#if proposing}
+	<ProposeDialog
+		bind:open={proposeOpen}
+		kind={proposing.kind}
+		name={proposing.name}
+		document={document.id}
+		onproposed={proposed}
+	/>
+{/if}
 
 <ChangeDialog
 	bind:open={() => preview !== null, (open) => !open && (preview = null)}

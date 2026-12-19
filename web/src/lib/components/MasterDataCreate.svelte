@@ -50,7 +50,10 @@
 
 	async function submit(values: Values) {
 		// A document type comes with its fields, in the same request.
-		const made = await KINDS[request.kind].create(values, { fromDocument: request.fromDocument });
+		const made = await KINDS[request.kind].create(values, {
+			fromDocument: request.fromDocument,
+			fromProposal: request.fromProposal
+		});
 		masterDataDialogs.saved();
 		masterDataDialogs.finish(made, request);
 	}

@@ -245,6 +245,7 @@ const NOT_IN_STYLE_GUIDE = [
 	'PickerShell',
 	'ProcessingBand',
 	'ProcessingGraph',
+	'ProposeDialog',
 	'ReferencePicker',
 	'RuleApplyBar',
 	'RuleEffectChange',

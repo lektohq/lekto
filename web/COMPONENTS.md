@@ -253,6 +253,8 @@ the building blocks.
 | `document/FieldShell`         | One field with what backs it, or what waits for a decision           | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
 | `document/ComputedField`      | A template field in the form: locked, a click shows from what        | [Computed fields](DESIGN.md#computed-fields)                                       |
 | `document/CandidateList`      | The values the signals proposed for an open field                    | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
+| `document/ProposalState`      | Where a name proposed for the document stands: open or rejected      | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
+| `document/ProposeDialog`      | "Kontakt vorschlagen": a new name for who may create it              | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
 | `document/CandidateSources`   | What each signal said about a value, as chips                        | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
 | `document/SourceChip`         | Where a quote stands; a click shows the passage                      | [Chips](DESIGN.md#chips)                                                           |
 | `document/SourcesInfo`        | Where a checked value comes from, behind an info icon                | [Help and tooltips](DESIGN.md#help-and-tooltips)                                   |

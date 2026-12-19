@@ -22,12 +22,13 @@ export interface MasterDataRequest {
 }
 
 /** Something to make with its details over the page or dialog a picker is in: of `kind`,
- * named `name` for a start, from the document `fromDocument` (its review), if any; `resolve`
- * gets what was made, or null. */
+ * named `name` for a start, from the document `fromDocument` (its review) or the proposal
+ * `fromProposal`, if any; `resolve` gets what was made, or null. */
 export interface CreateRequest {
 	kind: SimpleKind;
 	name: string;
 	fromDocument: string | null;
+	fromProposal: string | null;
 	resolve: (item: Item | null) => void;
 }
 
@@ -58,15 +59,20 @@ class MasterDataDialogs {
 	/** A dialog of `kind` over the current one, the name filled in: what it made, or null
 	 * once it closes without. Made from a document's review (`fromDocument`), the documents
 	 * waiting that proposed its name are judged again, all but that one, which its reviewer
-	 * decides. */
+	 * decides. Made from a proposal (`fromProposal`), it is done, and Lekto sets what was made in
+	 * the proposal's documents. */
 	create(
 		kind: SimpleKind,
 		name: string,
-		options: { fromDocument?: string } = {}
+		options: { fromDocument?: string; fromProposal?: string } = {}
 	): Promise<Item | null> {
 		return new Promise((resolve) => {
 			const fromDocument = options.fromDocument ?? null;
-			this.nested = [...this.nested, { kind, name: name.trim(), fromDocument, resolve }];
+			const fromProposal = options.fromProposal ?? null;
+			this.nested = [
+				...this.nested,
+				{ kind, name: name.trim(), fromDocument, fromProposal, resolve }
+			];
 		});
 	}
 

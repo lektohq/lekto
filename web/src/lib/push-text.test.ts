@@ -80,6 +80,23 @@ describe('the words of a notification', () => {
 		expect(pushText(payload('test', {})).title).toBe('Benachrichtigungen funktionieren');
 		expect(pushText(payload('something new', {})).title).toBe('Benachrichtigungen funktionieren');
 	});
+
+	it('words a new proposal: its kind and name, who proposed it and for how many documents', () => {
+		const params = {
+			proposal_kind: 'contact',
+			name: 'Muster Verkehrsbetriebe',
+			by: 'Kim Beispiel'
+		};
+		expect(pushText(payload('proposals', { ...params, documents: 2 }))).toEqual({
+			title: 'Neuer Vorschlag: Kontakt „Muster Verkehrsbetriebe“',
+			body: 'Kim Beispiel, an 2 Dokumenten'
+		});
+		// Without a count, one document.
+		expect(pushText(payload('proposals', params)).body).toBe('Kim Beispiel, an einem Dokument');
+		expect(
+			pushText(payload('proposals', { ...params, proposal_kind: 'document_type' }, 'en')).title
+		).toBe('New proposal: Document type “Muster Verkehrsbetriebe”');
+	});
 });
 
 describe('the data of a push', () => {

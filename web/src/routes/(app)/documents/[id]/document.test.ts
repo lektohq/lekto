@@ -92,6 +92,7 @@ function serve(current: () => Document, routes: Parameters<typeof fakeApi>[0] = 
 			meaning_search: false
 		}),
 		'GET /api/v1/inbox/summary': () => summaryOf(),
+		'GET /api/v1/proposals': () => [],
 		...routes
 	});
 	vi.stubGlobal('fetch', api);
