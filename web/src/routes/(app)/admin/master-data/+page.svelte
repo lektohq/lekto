@@ -7,10 +7,15 @@
 	import FieldsPanel from '#lib/components/FieldsPanel.svelte';
 	import IdentifiersPanel from '#lib/components/IdentifiersPanel.svelte';
 	import MasterDataList from '#lib/components/MasterDataList.svelte';
+	import ProposalsPanel from '#lib/components/ProposalsPanel.svelte';
 	import TabBar from '#lib/components/TabBar.svelte';
 	import TagsPanel from '#lib/components/TagsPanel.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
+	import { events } from '#lib/events.svelte.ts';
+	import { latest } from '#lib/latest.ts';
+	import { decidedKinds, listProposals } from '#lib/proposals.ts';
+	import { onMount } from 'svelte';
 	import { home } from '#lib/navigation.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -34,27 +39,56 @@
 		type SortedList
 	} from '#lib/master-pages.ts';
 
-	// Five tabs: contacts, document types, every kind of tag, fields, and the identifiers no
-	// person has confirmed (admins). The tab stands in the URL (an unknown one is the first). The
+	// Six tabs: contacts, document types, every kind of tag, fields, the identifiers no person
+	// has confirmed (admins), and the names proposed (who may create a kind, with how many are
+	// open). The tab stands in the URL (an unknown one is the first). The
 	// page is for who may create a kind of master data (a role, and admins): a kind is added by
 	// who may create it, with the button level with the title (on a phone an icon button), and
 	// imported likewise. Each tab has its own search (in the state of the page).
 	// The contacts and the types sort beside the search: by name or by most documents, in the
 	// URL and remembered per list.
-	const tabs = $derived(MASTER_TABS.filter((value) => value !== 'identifiers' || session.isAdmin));
+	const decides = $derived(decidedKinds((right) => session.may(right)).length > 0);
+	const tabs = $derived(
+		MASTER_TABS.filter(
+			(value) => (value !== 'identifiers' || session.isAdmin) && (value !== 'proposals' || decides)
+		)
+	);
+	// How many proposals are open, beside the tab's name: again after a dialog saved, a
+	// proposal changed, or a reconnect.
+	let proposals = $state(0);
+	const newestCount = latest();
+	async function countProposals() {
+		const current = newestCount();
+		if (!decides) return;
+		try {
+			const open = await listProposals();
+			if (current()) proposals = open.length;
+		} catch {
+			// Without it the tab stands without a number.
+		}
+	}
+	$effect(() => {
+		void masterDataDialogs.changed;
+		void events.generation;
+		void countProposals();
+	});
+	onMount(() => events.on('proposal.changed', () => void countProposals()));
 	const tab = $derived.by(() => {
 		const wanted = masterTabOf(page.url.searchParams);
 		return tabs.includes(wanted) ? wanted : tabs[0];
 	});
 	const allowed = $derived(managesMasterData((right) => session.may(right)));
-	const ADD_KIND: Record<Exclude<Tab, 'identifiers' | 'tags'>, SimpleKind | 'fields'> = {
+	const ADD_KIND: Record<
+		Exclude<Tab, 'identifiers' | 'proposals' | 'tags'>,
+		SimpleKind | 'fields'
+	> = {
 		contacts: 'contacts',
 		'document-types': 'document-types',
 		fields: 'fields'
 	};
 	// The tags tab adds a tag of the kind it shows, else of any kind the user may create.
 	const adds = $derived.by(() => {
-		if (tab === 'identifiers') return false;
+		if (tab === 'identifiers' || tab === 'proposals') return false;
 		if (tab !== 'tags') return session.may(rightOf(ADD_KIND[tab], 'create'));
 		const shown = kindFilter(page.url.searchParams);
 		if (shown) return session.may(rightOf(shown, 'create'));
@@ -83,9 +117,10 @@
 		'document-types': '',
 		tags: '',
 		fields: '',
-		identifiers: ''
+		identifiers: '',
+		proposals: ''
 	});
-	const ADD: Record<Exclude<Tab, 'identifiers'>, () => string> = {
+	const ADD: Record<Exclude<Tab, 'identifiers' | 'proposals'>, () => string> = {
 		contacts: m.master_add_contact,
 		'document-types': m.master_add_type,
 		tags: m.master_add_tag,
@@ -96,14 +131,16 @@
 		'document-types': m.master_search_types,
 		tags: m.master_search_tags,
 		fields: m.master_search_fields,
-		identifiers: m.master_search_identifiers
+		identifiers: m.master_search_identifiers,
+		proposals: m.master_search_proposals
 	};
 	const LABEL: Record<Tab, () => string> = {
 		contacts: m.master_contacts,
 		'document-types': m.master_types,
 		tags: m.master_tags,
 		fields: m.master_fields,
-		identifiers: m.master_identifiers
+		identifiers: m.master_identifiers,
+		proposals: m.master_proposals
 	};
 
 	// "Importieren": presets of every kind (web/DESIGN.md, "Presets").
@@ -111,7 +148,7 @@
 
 	/** A new item of the tab; on the Tags tab of the kind it shows, else the kind comes first. */
 	function add() {
-		if (tab === 'identifiers') return;
+		if (tab === 'identifiers' || tab === 'proposals') return;
 		if (tab === 'tags') masterDataDialogs.open(kindFilter(page.url.searchParams) ?? 'any-tag');
 		else masterDataDialogs.open(tab);
 	}
@@ -132,8 +169,8 @@
 					{m.preset_import()}
 				</Button>
 			{/if}
-			{#if tab === 'identifiers' || !adds}
-				<!-- Identifiers are confirmed, not created here. -->
+			{#if tab === 'identifiers' || tab === 'proposals' || !adds}
+				<!-- Identifiers are confirmed, proposals created from their row, not here. -->
 			{:else if phone.current}
 				<IconButton label={ADD[tab]()} variant="default" onclick={add}>
 					<Plus aria-hidden="true" />
@@ -162,7 +199,8 @@
 					key: value,
 					href: `?tab=${value}`,
 					label:
-						value === 'document-types' && phone.current ? m.master_types_short() : LABEL[value]()
+						value === 'document-types' && phone.current ? m.master_types_short() : LABEL[value](),
+					count: value === 'proposals' ? proposals : undefined
 				}))}
 				current={tab}
 			/>
@@ -190,6 +228,8 @@
 						<FieldsPanel query={queries.fields} />
 					{:else if tab === 'identifiers'}
 						<IdentifiersPanel query={queries.identifiers} />
+					{:else if tab === 'proposals'}
+						<ProposalsPanel query={queries.proposals} />
 					{:else if tab === 'tags'}
 						<TagsPanel query={queries.tags} />
 					{:else}

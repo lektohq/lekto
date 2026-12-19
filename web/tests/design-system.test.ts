@@ -247,6 +247,7 @@ const NOT_IN_STYLE_GUIDE = [
 	'ProcessingGraph',
 	'ProposeDialog',
 	'ReferencePicker',
+	'RejectProposalDialog',
 	'RuleApplyBar',
 	'RuleEffectChange',
 	'RuleHeader',

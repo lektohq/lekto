@@ -233,6 +233,7 @@ the building blocks.
 | `overview/InboxTile`       | The inbox on the overview                                     | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/SystemTile`      | The jobs on the overview                                      | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/IdentifiersTile` | The suggestions among the open identifiers (admins)           | [Overview tiles](DESIGN.md#overview-tiles) |
+| `overview/ProposalsTile`   | The open proposals, by kind (who may create a kind)           | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/ExpectedSection` | The documents expected next                                   | [Overview tiles](DESIGN.md#overview-tiles) |
 
 ### Document view
@@ -322,6 +323,8 @@ the building blocks.
 | `VerdictBar`           | What people made of a field's read values, as one bar                   | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `TagsPanel`            | Every kind of tag in one place                                          | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `IdentifiersPanel`     | The tab "Kennungen": identifiers no person has                          | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `ProposalsPanel`       | The tab "Vorschläge": names proposed by who may not create them         | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `RejectProposalDialog` | Rejecting a proposal, with a note for who proposed it                   | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `IdentifiersEditor`    | Identifiers, one line each under their kind (a contact's, a user's own) | [Lists](DESIGN.md#lists)                                     |
 | `OpenIdentifierDialog` | An open identifier opened from the list                                 | [Lists](DESIGN.md#lists)                                     |
 | `AssignmentList`       | What belongs to an item, out of many: rows and a search to add          | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |

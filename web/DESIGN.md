@@ -569,7 +569,7 @@ Two components that **look different on purpose**:
   form/facts, the period of the automation, which decisions the system page counts ("Entschieden"),
   language and appearance in the phone's sheet, the grouping of a lens; the
   parts of a long dialog under its title: a contact's, an account's), which
-  part of a list shows (the open identifiers by source, the identifiers at contacts by source, the tags by kind, the jobs by state, the
+  part of a list shows (the open identifiers by source, the identifiers at contacts by source, the tags by kind, the proposals by kind, the jobs by state, the
   deliveries by outcome; with counts), and in a form a choice among two or
   three short options that changes what follows (a webhook's trigger and body; the date of a
   rule: on the day, before or after, its unit, the end of which period). A grey bar with
@@ -1111,8 +1111,8 @@ share what opens them (`DocumentLink`) and what they name (`documentParts`).
 ### Overview tiles
 
 The overview (`/`) shows what waits for someone as tiles in a grid: two to a row below `lg`,
-also on the phone, three from `lg` when there are three; an odd last tile takes the whole row
-below `lg`. A tile is a `Card` (`md`): an icon and its
+also on the phone, three from `lg` when there are three, four two by two; an odd last tile takes
+the whole row below `lg`. A tile is a `Card` (`md`): an icon and its
 `Card.Title` (the place's name), the big number (`text-figure`, `tabular-nums`) with what it
 counts (the jobs' tile: the badge "Alles läuft" or "Kein Worker nimmt Jobs" while none failed),
 badges in their tones where there are any (icon and word for a lane, a failed kind), and at its
@@ -1131,6 +1131,11 @@ stands above it (`relative z-10`).
 
 "Kennungen" (the suggestions alone, no to-do) is a tile for admins, also with none ("0
 vorgeschlagen", like "0 offen"). The page asks for its counts.
+
+"Vorschläge" (`MessageSquarePlus`) is a tile for who may create a kind of master data: the open
+proposals of the kinds they create ("3 offen", also "0 offen"), a `muted` badge per kind with any
+("2 Kontakte", "1 Dokumenttyp"), and "Zu den Vorschlägen". It loads again when a proposal
+changes.
 
 ### Filter bar
 
@@ -1811,17 +1816,27 @@ A–Z", the API's order, or "Meiste Dokumente"; on a phone its icon), in the lin
 remembered per list in the browser (`master-pages.ts`). The fields keep their order (below) and
 offer no sort.
 
-| Tab       | Filter row                                                                                                |
-| --------- | --------------------------------------------------------------------------------------------------------- |
-| Kontakte  | the chip of the group or topic a link from the Tags tab names (removable)                                 |
-| Typen     | the chip of the group a link from the Tags tab names (removable)                                          |
-| Tags      | a `Segmented` of the kinds with counts                                                                    |
-| Felder    | a `Segmented` of the data types with counts and its `InfoHint` (what a filled and an outlined type mean)  |
-| Kennungen | a `Segmented` of the sources with counts and its `InfoHint`; the kind (`Select`), "Empfohlene übernehmen" |
+| Tab        | Filter row                                                                                                  |
+| ---------- | ----------------------------------------------------------------------------------------------------------- |
+| Kontakte   | the chip of the group or topic a link from the Tags tab names (removable)                                   |
+| Typen      | the chip of the group a link from the Tags tab names (removable)                                            |
+| Tags       | a `Segmented` of the kinds with counts                                                                      |
+| Felder     | a `Segmented` of the data types with counts and its `InfoHint` (what a filled and an outlined type mean)    |
+| Kennungen  | a `Segmented` of the sources with counts and its `InfoHint`; the kind (`Select`), "Empfohlene übernehmen"   |
+| Vorschläge | a `Segmented` of the kinds the user creates with counts and its `InfoHint`, where they create more than one |
 
-The lists are rows in one card (`MasterRow`), the tags one card per kind; the open identifiers a
-table on a desktop (see [Lists](#lists)). Their rows on a phone are `MasterRow`s or built as they
-are.
+The lists are rows in one card (`MasterRow`), the tags one card per kind; the open identifiers
+and the proposals a table on a desktop (see [Lists](#lists)). Their rows on a phone are
+`MasterRow`s or built as they are.
+
+**Proposals** ("Vorschläge", for who may create a kind; the tab's name with the number open): a
+row per name, the latest first: the name, its kind, who proposed it and when, the first
+document they may read (`BeamTitle`) and how many more ("1 weiteres, nicht in Deinen Spaces").
+"Anlegen …" (`outline`, `Plus`) opens the dialog of the kind with the name; once made, Lekto
+sets it in the documents. "Verwerfen" (`ghost`) asks for a note to who proposed it
+(`RejectProposalDialog`, destructive, a counter to 500). On a phone a row holds the name, "Kontakt
+· Kim Beispiel · 2 Dokumente" and the two buttons sharing its width. A line below the list
+says what "Anlegen …" does.
 
 **Pages**: the contacts, the types and the fields show a page at a time
 (`MasterPages`): 25 rows, `Pagination` below with 25, 50 and 100 (remembered per list), the page
