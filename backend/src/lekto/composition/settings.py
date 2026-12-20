@@ -760,6 +760,12 @@ class Settings(BaseSettings):
         }
 
 
+def _given(environ: Mapping[str, str]) -> dict[str, str]:
+    """The variables of `environ` that are set, by their upper-case names: a blank one counts as
+    not set."""
+    return {key.upper(): value for key, value in environ.items() if value.strip()}
+
+
 class _EnvironmentSource(EnvSettingsSource):
     """The environment's variables, those that are blank left out: they count as not set."""
 
@@ -778,7 +784,7 @@ class _SecretFileSource(PydanticBaseSettingsSource):
         raise NotImplementedError  # unused: __call__ handles all fields at once
 
     def __call__(self) -> dict[str, Any]:
-        environ = {key.upper(): value for key, value in os.environ.items() if value.strip()}
+        environ = _given(os.environ)
         values: dict[str, Any] = {}
         for name in secret_fields(self.settings_cls):
             variable = _env(name)
@@ -807,9 +813,8 @@ class _ConfigFileSource(PydanticBaseSettingsSource):
 
 def config_file_path(environ: Mapping[str, str] | None = None) -> Path | None:
     """The configuration file `LEKTO_CONFIG_FILE` names; None without one."""
-    environ = os.environ if environ is None else environ
-    value = {key.upper(): value for key, value in environ.items()}.get(CONFIG_FILE_VARIABLE, "")
-    return Path(value.strip()) if value.strip() else None
+    value = _given(os.environ if environ is None else environ).get(CONFIG_FILE_VARIABLE, "")
+    return Path(value.strip()) if value else None
 
 
 @dataclass(frozen=True)
@@ -1087,7 +1092,7 @@ def load_settings() -> Settings:
 
     Raises ConfigurationError with a message that names the offending variables or keys.
     """
-    present = {key.upper() for key in os.environ}
+    present = _given(os.environ)
     renamed = [
         f"{old}{suffix} was renamed to {new}"
         for old, new in RENAMED.items()
@@ -1140,7 +1145,7 @@ def _secret_files(
     environ: Mapping[str, str], sources: Mapping[str, Source], file: SettingsFile | None
 ) -> dict[str, str]:
     """The file each secret came from, where it came from one."""
-    variables = {key.upper(): value for key, value in environ.items() if value}
+    variables = _given(environ)
     found: dict[str, str] = {}
     for name in secret_fields(Settings):
         if sources[name] == "environment" and _env(name) not in variables:
@@ -1152,7 +1157,7 @@ def _secret_files(
 
 def _sources(environ: Mapping[str, str], file: Mapping[str, str]) -> dict[str, Source]:
     """Where each setting's value comes from, as `Settings` reads them."""
-    given = {key.upper() for key, value in environ.items() if value.strip()}
+    given = _given(environ)
     secrets = set(secret_fields(Settings))
     sources: dict[str, Source] = {}
     for name in Settings.model_fields:

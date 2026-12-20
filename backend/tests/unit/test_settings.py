@@ -529,6 +529,22 @@ def test_unreadable_secret_files_fail(monkeypatch: pytest.MonkeyPatch, tmp_path:
     )
 
 
+@pytest.mark.parametrize("blank", [None, "", "   "])
+def test_a_blank_variable_beside_its_file_still_names_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, blank: str | None
+) -> None:
+    secret = tmp_path / "llm_api_key"
+    secret.write_text("file-key\n")
+    set_env(monkeypatch, {"LEKTO_LLM_API_KEY_FILE": str(secret)})
+    if blank is not None:
+        monkeypatch.setenv("LEKTO_LLM_API_KEY", blank)
+    settings = load_settings()
+    assert settings.llm_api_key is not None
+    assert settings.llm_api_key.get_secret_value() == "file-key"
+    assert settings.sources["llm_api_key"] == "environment"
+    assert settings.secret_files == {"llm_api_key": str(secret)}
+
+
 def test_s3_secrets_from_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     key_id, key = tmp_path / "id", tmp_path / "key"
     key_id.write_text("file-id\n")
