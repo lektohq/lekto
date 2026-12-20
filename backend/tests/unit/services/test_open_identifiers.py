@@ -16,7 +16,7 @@ from lekto.core.domain.identifiers import Identifier, IdentifierKind, Identifier
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.open_identifiers import OpenSource
 from lekto.core.domain.reasons import ReasonCode
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
 from lekto.core.services.objects import text_key
 from lekto.core.services.open_identifiers import OpenAction, OpenDecision
@@ -145,7 +145,6 @@ async def test_decisions_confirm_and_reject_one_by_one(world: World) -> None:
             OpenDecision(kind=SHARED[0], value=SHARED[1], action=OpenAction.CONFIRM),
             OpenDecision(kind=CUSTOMER[0], value="99999999", action=OpenAction.REJECT),
         ],
-        session=True,
     )
     assert [outcome.error is None for outcome in outcomes] == [True, True, False, False]
     assert outcomes[2].error is not None
@@ -162,7 +161,6 @@ async def test_a_suggested_domain_rejected_is_not_suggested_again(world: World) 
     (rejected,) = await world.open_identifiers.decide(
         Actor(admin.id),
         [OpenDecision(kind=SITE[0], value=SITE[1], action=OpenAction.REJECT)],
-        session=True,
     )
     assert rejected.error is None
     assert (await held(world, utility))[SITE] == "rejected"
@@ -178,7 +176,6 @@ async def test_a_learned_one_is_rejected_or_moved_by_its_contact(world: World) -
             OpenDecision(kind=CUSTOMER[0], value=CUSTOMER[1], action=OpenAction.REJECT),
             OpenDecision(kind=SITE[0], value=SITE[1], action=OpenAction.CONFIRM, contact=bank.id),
         ],
-        session=True,
     )
     assert await held(world, utility) == {CUSTOMER: "rejected"}
     assert await held(world, bank) == {SITE: "manual"}
@@ -187,7 +184,6 @@ async def test_a_learned_one_is_rejected_or_moved_by_its_contact(world: World) -
         await world.open_identifiers.decide(
             Actor(user.id),
             [OpenDecision(kind=SITE[0], value=SITE[1], action=OpenAction.REJECT)],
-            session=True,
         )
 
 
@@ -208,7 +204,6 @@ async def test_a_learned_one_moved_to_another_contact_leaves_its_user(world: Wor
                 kind=CUSTOMER[0], value=CUSTOMER[1], action=OpenAction.CONFIRM, contact=bank.id
             )
         ],
-        session=True,
     )
     assert outcome.error is None
     async with world.uow() as uow:
@@ -240,10 +235,12 @@ async def test_a_suggestion_goes_into_a_profile_or_is_declined_there(world: Worl
     (item,) = (await world.open_identifiers.page(Actor(admin.id))).items
     assert (item.source, item.person) == (OpenSource.SUGGESTED, admin.id)
     confirm = OpenDecision(kind=IBAN[0], value=IBAN[1], action=OpenAction.CONFIRM)
-    (outcome,) = await world.open_identifiers.decide(Actor(admin.id), [confirm], session=False)
+    (outcome,) = await world.open_identifiers.decide(
+        Actor(admin.id, frozenset(TokenRight)), [confirm]
+    )
     assert outcome.error is not None
     assert outcome.error.code is ReasonCode.SESSION_NEEDED_PROFILE
-    (outcome,) = await world.open_identifiers.decide(Actor(admin.id), [confirm], session=True)
+    (outcome,) = await world.open_identifiers.decide(Actor(admin.id), [confirm])
     assert outcome.error is None
     async with world.uow() as uow:
         profile = await uow.profiles.get(admin.id)
@@ -255,7 +252,7 @@ async def test_a_suggestion_goes_into_a_profile_or_is_declined_there(world: Worl
         await uow.profiles.update(profile)
         await uow.commit()
     reject = OpenDecision(kind=IBAN[0], value=IBAN[1], action=OpenAction.REJECT)
-    (outcome,) = await world.open_identifiers.decide(Actor(admin.id), [reject], session=True)
+    (outcome,) = await world.open_identifiers.decide(Actor(admin.id), [reject])
     assert outcome.error is None
     async with world.uow() as uow:
         profile = await uow.profiles.get(admin.id)

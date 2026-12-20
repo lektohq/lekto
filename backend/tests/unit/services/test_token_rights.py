@@ -143,9 +143,9 @@ async def test_managing_opens_users_profiles_and_the_migration(world: World) -> 
     assert (await world.users.get(plain, owner.id)).role is None
 
     profiles = ProfileService(world.uow, world.clock)
-    await profiles.get(manager, owner.id, session=False)
+    await profiles.get(manager, owner.id)
     with pytest.raises(PermissionDeniedError):
-        await profiles.get(plain, owner.id, session=False)
+        await profiles.get(plain, owner.id)
 
     pipeline = world.pipeline()
     await pipeline.receive(

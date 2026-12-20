@@ -180,7 +180,6 @@ async def decide_open(
     outcomes = await context.open_identifiers.decide(
         principal.actor,
         [item.decision() for item in body.decisions],
-        session=principal.session is not None,
     )
     return [OutcomeOut.of(outcome) for outcome in outcomes]
 
@@ -198,9 +197,7 @@ async def decide_open(
     responses=problem_responses(401, 403),
 )
 async def confirm_recommended(principal: Authenticated, context: Context) -> list[OutcomeOut]:
-    outcomes = await context.open_identifiers.confirm_recommended(
-        principal.actor, session=principal.session is not None
-    )
+    outcomes = await context.open_identifiers.confirm_recommended(principal.actor)
     return [OutcomeOut.of(outcome) for outcome in outcomes]
 
 

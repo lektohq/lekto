@@ -120,7 +120,9 @@ async def test_an_admin_gives_roles_at_the_user_too(world: World) -> None:
         await world.users.update(Actor(admin.id), clerk.id, roles=frozenset({RoleId(new_id())}))
     # Not through an API token, as with the role.
     with pytest.raises(PermissionDeniedError) as refused:
-        await world.users.update(Actor(admin.id), clerk.id, roles=frozenset(), session=False)
+        await world.users.update(
+            Actor(admin.id, frozenset(TokenRight)), clerk.id, roles=frozenset()
+        )
     assert _code(refused) is ReasonCode.SESSION_NEEDED_ROLE
     assert (await world.users.update(Actor(admin.id), clerk.id, roles=frozenset())).roles == set()
 

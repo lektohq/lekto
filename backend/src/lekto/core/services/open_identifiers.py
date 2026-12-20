@@ -199,17 +199,17 @@ class OpenIdentifierService:
         )
 
     async def decide(
-        self, actor: Actor, decisions: Sequence[OpenDecision], *, session: bool
+        self, actor: Actor, decisions: Sequence[OpenDecision]
     ) -> list[DecisionOutcome]:
         """Keep each of `decisions` (admins), each a change of its contact or profile on its
         own; one that cannot be done says why, and the others are done all the same. A
-        decision about a person's suggestion needs a `session`."""
+        decision about a person's suggestion needs a session (no API token)."""
         if len(decisions) > MAX_DECISIONS:
             raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_DECISIONS))
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.WORK_OPEN_IDENTIFIERS)
             found, _, _, learned = await _open(uow)
-        return await self._decide_all(actor, decisions, found, learned, session)
+        return await self._decide_all(actor, decisions, found, learned)
 
     async def _decide_all(
         self,
@@ -217,14 +217,13 @@ class OpenIdentifierService:
         decisions: Sequence[OpenDecision],
         found: Sequence[OpenIdentifier],
         learned: dict[Key, Identifier],
-        session: bool,
     ) -> list[DecisionOutcome]:
         open = {item.key: item for item in found}
         outcomes = []
         for decision in decisions:
             kind, value = decision.key
             try:
-                await self._decide(actor, decision, open.get(decision.key), learned, session)
+                await self._decide(actor, decision, open.get(decision.key), learned)
             except (
                 ConflictError,
                 NotFoundError,
@@ -236,7 +235,7 @@ class OpenIdentifierService:
                 outcomes.append(DecisionOutcome(kind, value))
         return outcomes
 
-    async def confirm_recommended(self, actor: Actor, *, session: bool) -> list[DecisionOutcome]:
+    async def confirm_recommended(self, actor: Actor) -> list[DecisionOutcome]:
         """Confirm every open identifier whose documents recommend it (admins), each as `decide`
         confirms one: at its contact by hand, a suggested one at the contact or the person its
         documents name. One that cannot be done says why. Never rejects. All of them, however
@@ -252,7 +251,7 @@ class OpenIdentifierService:
         if not decisions:
             return []
         # What was read once, not again through `decide`.
-        return await self._decide_all(actor, decisions, found, learned, session)
+        return await self._decide_all(actor, decisions, found, learned)
 
     async def _decide(
         self,
@@ -260,7 +259,6 @@ class OpenIdentifierService:
         decision: OpenDecision,
         item: OpenIdentifier | None,
         learned: Mapping[Key, Identifier],
-        session: bool,
     ) -> None:
         kind, value = decision.key
         if item is None:
@@ -268,7 +266,7 @@ class OpenIdentifierService:
                 "identifier", value, because(ReasonCode.IDENTIFIER_NOT_OPEN, value=value)
             )
         if item.person is not None:
-            if not session:
+            if not actor.in_session:
                 raise PermissionDeniedError(because(ReasonCode.SESSION_NEEDED_PROFILE))
             await self._at_person(actor, item.person, decision)
             return

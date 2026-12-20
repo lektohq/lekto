@@ -107,12 +107,12 @@ class ProfileService:
         self._uow = uow
         self._clock = clock
 
-    async def get(self, actor: Actor, id: UserId, *, session: bool = True) -> UserProfile:
+    async def get(self, actor: Actor, id: UserId) -> UserProfile:
         """The user themself or an active admin (PermissionDeniedError otherwise), with a
         session; an admin with an API token gets the display name, e-mail address and aliases
         alone (the rest stays empty), a user with one nothing."""
         async with self._uow() as uow:
-            _, token_admin = await _allowed(uow, actor, id, session)
+            _, token_admin = await _allowed(uow, actor, id)
             user = await uow.users.get(id)
             profile = await uow.profiles.find(id) or Profile.empty(id)
             if token_admin:
@@ -128,9 +128,7 @@ class ProfileService:
             numbers = numbers_of(await uow.contacts.list_all(), id)
         return UserProfile(user, profile, numbers)
 
-    async def update(
-        self, actor: Actor, id: UserId, changes: ProfileChanges, *, session: bool = True
-    ) -> UserProfile:
+    async def update(self, actor: Actor, id: UserId, changes: ProfileChanges) -> UserProfile:
         """Change the profile (`ProfileChanges`); the user themself or an active admin, with a
         session; an admin with an API token only the display name, e-mail address and aliases
         (PermissionDeniedError for the rest). ConflictError if the display name is another
@@ -139,7 +137,7 @@ class ProfileService:
         NotFoundError for a number at a contact that does not exist; ConflictError for a deleted
         user."""
         async with self._uow() as uow:
-            viewer, token_admin = await _allowed(uow, actor, id, session)
+            viewer, token_admin = await _allowed(uow, actor, id)
             if token_admin and changes.private:
                 raise PermissionDeniedError(because(ReasonCode.SESSION_NEEDED_PROFILE))
             if not isinstance(changes.display_name, Unset):
@@ -253,14 +251,14 @@ async def _set_numbers(
     return await uow.contacts.list_all()
 
 
-async def _allowed(uow: UnitOfWork, actor: Actor, id: UserId, session: bool) -> tuple[User, bool]:
+async def _allowed(uow: UnitOfWork, actor: Actor, id: UserId) -> tuple[User, bool]:
     """The caller, and whether they may see and change the profile of `id` only in part: an
     admin with an API token (True); the user themself and admins with a session wholly
     (False); PermissionDeniedError for anyone else, and for a user's own token."""
     user = await load_actor(uow, actor)
     if user.id != id and not user.may(TokenRight.ADMIN_MANAGE):
         raise PermissionDeniedError(because(ReasonCode.PROFILE_OWN_ONLY))
-    if session:
+    if actor.in_session:
         return user, False
     if user.id == id and not user.may(TokenRight.ADMIN_MANAGE):
         raise PermissionDeniedError(because(ReasonCode.SESSION_NEEDED))

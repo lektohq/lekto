@@ -85,7 +85,6 @@ async def create_user(body: UserCreate, admin: Authenticated, context: Context) 
         body.username,
         body.role,
         password,
-        session=admin.session is not None,
         display_name=body.display_name,
     )
     return UserOut.of(created)
@@ -122,8 +121,7 @@ async def get_user(id: UUID, principal: Authenticated, context: Context) -> Acco
     responses=problem_responses(401, 403, 404, 422),
 )
 async def get_profile(id: UUID, principal: Authenticated, context: Context) -> ProfileOut:
-    session = principal.session is not None
-    return ProfileOut.of(await context.profiles.get(principal.actor, UserId(id), session=session))
+    return ProfileOut.of(await context.profiles.get(principal.actor, UserId(id)))
 
 
 @router.patch(
@@ -141,9 +139,7 @@ async def get_profile(id: UUID, principal: Authenticated, context: Context) -> P
 async def change_profile(
     id: UUID, body: ProfilePatch, principal: Authenticated, context: Context
 ) -> ProfileOut:
-    changed = await context.profiles.update(
-        principal.actor, UserId(id), body.changes(), session=principal.session is not None
-    )
+    changed = await context.profiles.update(principal.actor, UserId(id), body.changes())
     return ProfileOut.of(changed)
 
 
@@ -168,7 +164,6 @@ async def update_user(id: UUID, body: UserPatch, admin: Authenticated, context: 
         role=body.role,
         roles=body.role_ids(),
         active=body.active,
-        session=admin.session is not None,
     )
     return UserOut.of(changed)
 

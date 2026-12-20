@@ -168,16 +168,15 @@ class UserService:
         role: Role,
         password: str | None = None,
         *,
-        session: bool = True,
         display_name: str | None = None,
     ) -> User:
         """Admins only. Creates the user together with their personal space and, if
         given, a password (which must meet the policy) and a display name (ConflictError if it
         is another user's name).
 
-        `session`: whether the caller is signed in with a session. With an API token (as a
-        migration uses) only a user with the role `user` and no password can be created."""
-        if not session and (password is not None or role is not Role.USER):
+        With an API token (as a migration uses) only a user with the role `user` and no password
+        can be created."""
+        if not actor.in_session and (password is not None or role is not Role.USER):
             raise PermissionDeniedError(because(ReasonCode.SESSION_NEEDED_CREATE_USER))
         async with self._uow() as uow:
             # Before the work: a non-admin gets 403, not what is wrong with the password, and
@@ -206,7 +205,6 @@ class UserService:
         role: Role | None = None,
         active: bool | None = None,
         roles: frozenset[RoleId] | None = None,
-        session: bool = True,
     ) -> User:
         """Admins only; role, state and roles (exactly `roles`; NotFoundError for one that does
         not exist) in one transaction. Rights follow the roles at once (every request reads the
@@ -217,16 +215,16 @@ class UserService:
         and folder rules that take items for them pause, and a mailbox or folder whose fallback
         takes everything for them takes nothing without a rule (`rules.references`).
 
-        `session`: whether the caller is signed in with a session. An API token changes no role
-        and neither deactivates nor reactivates an admin; it only deactivates and reactivates
-        users, as a migration does. ConflictError for a deleted user (`restore` first)."""
+        An API token changes no role and neither deactivates nor reactivates an admin; it only
+        deactivates and reactivates users, as a migration does. ConflictError for a deleted
+        user (`restore` first)."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
             user = (await uow.users.get(id)).require_undeleted()
             new_role = user.role if role is None else role
             new_active = user.active if active is None else active
             new_roles = user.roles if roles is None else roles
-            if not session and (
+            if not actor.in_session and (
                 new_role is not user.role
                 or new_roles != user.roles
                 or (user.is_admin and new_active is not user.active)

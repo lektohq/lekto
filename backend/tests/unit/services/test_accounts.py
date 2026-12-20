@@ -30,7 +30,7 @@ from lekto.core.domain.master_data import Contact
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.push import PushKind, PushPreferences
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import Notify, Recipients
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import (
@@ -73,11 +73,15 @@ async def test_an_api_token_creates_only_plain_users(world: World) -> None:
     """Without a session (an API token, as a migration uses) an admin creates no admin and
     gives no password."""
     admin = await world.account("root", Role.ADMIN)
-    created = await world.users.create_user(Actor(admin.id), "alice", Role.USER, session=False)
+    created = await world.users.create_user(
+        Actor(admin.id, frozenset(TokenRight)), "alice", Role.USER
+    )
     assert created.role is Role.USER
     for role, password in ((Role.ADMIN, None), (Role.USER, PASSWORD)):
         with pytest.raises(PermissionDeniedError, match="signed-in session"):
-            await world.users.create_user(Actor(admin.id), "bob", role, password, session=False)
+            await world.users.create_user(
+                Actor(admin.id, frozenset(TokenRight)), "bob", role, password
+            )
 
 
 async def test_a_non_admin_is_refused_before_any_work(world: World) -> None:
@@ -833,18 +837,20 @@ async def test_a_token_changes_no_role_and_no_admins_state(world: World) -> None
         await world.user(role=Role.ADMIN),
     )
     with pytest.raises(PermissionDeniedError, match="session"):
-        await world.users.update(Actor(admin.id), other.id, role=Role.ADMIN, session=False)
+        await world.users.update(Actor(admin.id, frozenset(TokenRight)), other.id, role=Role.ADMIN)
     with pytest.raises(PermissionDeniedError, match="session"):
-        await world.users.update(Actor(admin.id), second.id, active=False, session=False)
+        await world.users.update(Actor(admin.id, frozenset(TokenRight)), second.id, active=False)
     assert (await world.users.get(Actor(admin.id), other.id)).role is Role.USER
     assert (await world.users.get(Actor(admin.id), second.id)).active
     # What a migration does: deactivating and reactivating users, and no-ops.
     assert not (
-        await world.users.update(Actor(admin.id), other.id, active=False, session=False)
+        await world.users.update(Actor(admin.id, frozenset(TokenRight)), other.id, active=False)
     ).active
-    assert (await world.users.update(Actor(admin.id), other.id, active=True, session=False)).active
-    await world.users.update(Actor(admin.id), other.id, role=Role.USER, session=False)
-    await world.users.update(Actor(admin.id), second.id, active=True, session=False)
+    assert (
+        await world.users.update(Actor(admin.id, frozenset(TokenRight)), other.id, active=True)
+    ).active
+    await world.users.update(Actor(admin.id, frozenset(TokenRight)), other.id, role=Role.USER)
+    await world.users.update(Actor(admin.id, frozenset(TokenRight)), second.id, active=True)
 
 
 async def test_role_and_state_change_together(world: World) -> None:
