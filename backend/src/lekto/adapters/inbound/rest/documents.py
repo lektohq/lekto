@@ -1541,10 +1541,11 @@ async def _changes(body: DocumentPatch, user: Actor, context: Context) -> Docume
     fields: dict[FieldId, object] = {}
     if body.fields:
         definitions = {a.id: a for a in await context.master_data.list_fields(user)}
-        for field_id, value in body.fields.items():
+        for field_id, given_value in body.fields.items():
             definition = definitions.get(FieldId(field_id))
-            if definition is not None and value is not None:
-                value = field_from_input(definition, value)
+            value: object = given_value
+            if definition is not None and given_value is not None:
+                value = field_from_input(definition, given_value)
             fields[FieldId(field_id)] = value
     if "title" in given and body.title is None:
         raise ValidationError("title: must not be null")

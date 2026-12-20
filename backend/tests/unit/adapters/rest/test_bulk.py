@@ -136,6 +136,35 @@ async def test_a_field_is_set_and_removed_on_the_documents(api: Api) -> None:
     await bulk({"kind": "set_field"}, 422)  # which field?
 
 
+async def test_a_field_value_in_bulk_is_read_as_a_patch_reads_it(api: Api) -> None:
+    """A number as a JSON number sets a number field and an amount, in a patch and in bulk."""
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    count = await post(api, "/fields", {"name": "Count", "data_type": "number"}, auth(admin))
+    total = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, auth(admin))
+    patched, bulked = [await upload(api, o, content=unique_pdf(n)) for n in ("patch", "bulk")]
+    values = {count["id"]: 42, total["id"]: {"amount": 84.2, "currency": "EUR"}}
+
+    response = await api.client.patch(f"{DOCUMENTS}/{patched}", json={"fields": values}, headers=o)
+    assert response.status_code == 200, response.text
+    for field_id, value in values.items():
+        response = await api.client.post(
+            BULK,
+            json={
+                "document_ids": [bulked],
+                "action": {"kind": "set_field", "field_id": field_id, "value": value},
+            },
+            headers=o,
+        )
+        assert response.status_code == 202, response.text
+        await builders.drain(api.services.bulk)
+    by_patch = (await api.client.get(f"{DOCUMENTS}/{patched}", headers=o)).json()["fields"]
+    by_bulk = (await api.client.get(f"{DOCUMENTS}/{bulked}", headers=o)).json()["fields"]
+    assert by_bulk == by_patch
+    assert by_bulk[count["id"]] == "42"
+    assert by_bulk[total["id"]] == {"amount": "84.2", "currency": "EUR"}
+
+
 async def test_documents_are_resubmitted_with_a_note_and_hidden_in_bulk(api: Api) -> None:
     owner = await api.user()
     o = auth(owner)

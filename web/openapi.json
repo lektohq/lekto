@@ -38715,28 +38715,14 @@
           "value": {
             "anyOf": [
               {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "$ref": "#/components/schemas/MoneyValue"
-                  },
-                  {
-                    "$ref": "#/components/schemas/PeriodValue"
-                  }
-                ],
-                "description": "By data type: text, choice and link: string; number: decimal as string; date: `YYYY-MM-DD`; boolean: true/false; amount: `{amount, currency}`; period: `{start, end}` as `YYYY-MM-DD`, both days included."
+                "$ref": "#/components/schemas/JsonValue",
+                "description": "By data type: text, choice and link: string; number: decimal as string or number; date: `YYYY-MM-DD`; boolean: true/false; amount: `{amount, currency}` with the amount as string or number; period: `{start, end}` as `YYYY-MM-DD`, both days included. The field's data type decides what is valid."
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Value",
-            "description": "`set_field`: the value, in the form of a document's `fields`; none: remove the value. Documents whose type the field does not apply to are skipped."
+            "description": "`set_field`: the value, as in `fields` of `PATCH /documents/{id}`; none: remove the value. Documents whose type the field does not apply to are skipped."
           },
           "day": {
             "anyOf": [
@@ -42065,7 +42051,10 @@
           "fields": {
             "anyOf": [
               {
-                "additionalProperties": true,
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue",
+                  "description": "By data type: text, choice and link: string; number: decimal as string or number; date: `YYYY-MM-DD`; boolean: true/false; amount: `{amount, currency}` with the amount as string or number; period: `{start, end}` as `YYYY-MM-DD`, both days included. The field's data type decides what is valid."
+                },
                 "propertyNames": {
                   "format": "uuid"
                 },
@@ -48006,6 +47995,7 @@
         ],
         "title": "JobsSummaryOut"
       },
+      "JsonValue": {},
       "KeptForGood": {
         "properties": {
           "never": {
@@ -62888,7 +62878,10 @@
             "title": "Document Date"
           },
           "fields": {
-            "additionalProperties": true,
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue",
+              "description": "By data type: text, choice and link: string; number: decimal as string or number; date: `YYYY-MM-DD`; boolean: true/false; amount: `{amount, currency}` with the amount as string or number; period: `{start, end}` as `YYYY-MM-DD`, both days included. The field's data type decides what is valid."
+            },
             "description": "Values by field id, as in `PATCH /documents/{id}`.",
             "propertyNames": {
               "format": "uuid"

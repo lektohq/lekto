@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.documents import ReprocessNode
 from lekto.adapters.inbound.rest.schemas.rules import SkippedOut
-from lekto.adapters.inbound.schemas import FieldJson, RequestBody
+from lekto.adapters.inbound.schemas import FieldValueIn, RequestBody
 from lekto.core.domain.bulk import MAX_IDS, BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.documents import MAX_TAGS
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId
@@ -50,10 +50,10 @@ class BulkActionIn(BaseModel):
     )
 
     field_id: UUID | None = Field(default=None, description="`set_field`: the field to set.")
-    value: FieldJson | None = Field(
+    value: FieldValueIn | None = Field(
         default=None,
         description=(
-            "`set_field`: the value, in the form of a document's `fields`; none: remove the "
+            "`set_field`: the value, as in `fields` of `PATCH /documents/{id}`; none: remove the "
             "value. Documents whose type the field does not apply to are skipped."
         ),
     )
@@ -81,11 +81,7 @@ class BulkActionIn(BaseModel):
             space=None if self.space_id is None else SpaceId(self.space_id),
             node=None if self.from_node is None else Node(self.from_node.value),
             field=None if self.field_id is None else FieldId(self.field_id),
-            value=(
-                self.value.model_dump(mode="json")
-                if isinstance(self.value, BaseModel)
-                else self.value
-            ),
+            value=self.value,
             day=self.day,
             note=self.note or "",
         )

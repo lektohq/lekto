@@ -18,7 +18,7 @@ from lekto.adapters.inbound.mcp.names import people as names_of_people
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.mcp.tools.spaces import space_name
-from lekto.adapters.inbound.schemas import FieldJson, field_json
+from lekto.adapters.inbound.schemas import FieldJson, FieldValueIn, field_json
 from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.classification import CheckField, field_id_of
 from lekto.core.domain.document_facts import FactState
@@ -275,7 +275,7 @@ TitleIn = Annotated[str, Field(min_length=1, max_length=MAX_TITLE, default_facto
 NameIn = Annotated[str | None, Field(default_factory=lambda: UNSET)]
 TagsIn = Annotated[list[str], Field(default_factory=lambda: UNSET, max_length=MAX_TAGS)]
 DateIn = Annotated[date | None, Field(default_factory=lambda: UNSET)]
-FieldsIn = Annotated[dict[str, Any], Field(default_factory=lambda: UNSET)]
+FieldsIn = Annotated[dict[str, FieldValueIn], Field(default_factory=lambda: UNSET)]
 CreatedIn = Annotated[AwareDatetime, Field(default_factory=lambda: UNSET)]
 
 

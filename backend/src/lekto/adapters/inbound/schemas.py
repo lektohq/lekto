@@ -5,7 +5,7 @@ from datetime import date
 from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, TypeAdapter, model_validator
 
 from lekto.core.domain.fields import FieldValue, field_to_json
 from lekto.core.domain.reasons import Reason, ReasonCode
@@ -76,6 +76,20 @@ FieldJson = Annotated[
         )
     ),
 ]
+
+
+FieldValueIn = Annotated[
+    JsonValue,
+    Field(
+        description=(
+            "By data type: text, choice and link: string; number: decimal as string or number; "
+            "date: `YYYY-MM-DD`; boolean: true/false; amount: `{amount, currency}` with the "
+            "amount as string or number; period: `{start, end}` as `YYYY-MM-DD`, both days "
+            "included. The field's data type decides what is valid."
+        )
+    ),
+]
+"""A field value as a request gives it: any JSON, read against the field's data type."""
 
 
 _FIELD_JSON: TypeAdapter[str | bool | MoneyValue | PeriodValue] = TypeAdapter(FieldJson)

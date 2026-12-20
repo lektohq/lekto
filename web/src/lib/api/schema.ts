@@ -4918,18 +4918,8 @@ export interface components {
 			 * @description `set_field`: the field to set.
 			 */
 			field_id?: string | null;
-			/**
-			 * Value
-			 * @description `set_field`: the value, in the form of a document's `fields`; none: remove the value. Documents whose type the field does not apply to are skipped.
-			 */
-			value?:
-				| (
-						| string
-						| boolean
-						| components['schemas']['MoneyValue']
-						| components['schemas']['PeriodValue']
-				  )
-				| null;
+			/** @description `set_field`: the value, as in `fields` of `PATCH /documents/{id}`; none: remove the value. Documents whose type the field does not apply to are skipped. */
+			value?: components['schemas']['JsonValue'] | null;
 			/**
 			 * Day
 			 * @description `resubmit`: the day, today or later (422 `resubmission_in_past`); it replaces the resubmission a document has. `hide` and `unhide` take nothing.
@@ -6629,7 +6619,7 @@ export interface components {
 			 * @description Values by field id, in the form of `fields` above; null removes.
 			 */
 			fields?: {
-				[key: string]: unknown;
+				[key: string]: components['schemas']['JsonValue'];
 			} | null;
 			/**
 			 * Created At
@@ -9495,6 +9485,7 @@ export interface components {
 			 */
 			kept_since: string;
 		};
+		JsonValue: unknown;
 		/**
 		 * KeptForGood
 		 * @description Kept for good: the documents never expire, whatever other period holds for them.
@@ -17000,7 +16991,7 @@ export interface components {
 			 * @description Values by field id, as in `PATCH /documents/{id}`.
 			 */
 			fields?: {
-				[key: string]: unknown;
+				[key: string]: components['schemas']['JsonValue'];
 			};
 			/**
 			 * Created At

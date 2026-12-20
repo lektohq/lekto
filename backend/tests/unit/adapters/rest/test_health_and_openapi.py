@@ -13,9 +13,10 @@ from pathlib import Path
 from typing import Any
 
 import httpx2
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
 import lekto.adapters.inbound
+from lekto.adapters.inbound.mcp.tools.documents import ChangesIn
 from lekto.adapters.inbound.rest import (
     HEALTH_PATH,
     OIDC_CALLBACK_PATH,
@@ -23,7 +24,7 @@ from lekto.adapters.inbound.rest import (
     schemas,
 )
 from lekto.adapters.inbound.rest.app import DOCS_PATH, FAVICON_PATH, SWAGGER_PATH
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import FieldValueIn, RequestBody
 from tests.builders import PASSWORD, SECRET_KEY
 from tests.unit.adapters.rest.support import Api, api_with
 
@@ -470,3 +471,25 @@ async def test_no_secrets_in_the_contract(api: Api) -> None:
             ]
         ).lower()
     )
+
+
+async def test_a_field_value_has_one_form_in_every_request(api: Api) -> None:
+    """A change, an upload's metadata, a bulk action and the tool `documents_update` take a
+    field value in the same form: any JSON, described once."""
+    schemas = (await openapi(api))["components"]["schemas"]
+    expected = TypeAdapter(FieldValueIn).json_schema()["description"]
+
+    def value_of(fields: dict[str, Any]) -> dict[str, Any]:
+        members = fields.get("anyOf", [fields])
+        member = next(member for member in members if "additionalProperties" in member)
+        form: dict[str, Any] = member["additionalProperties"]
+        return form
+
+    forms = [
+        value_of(schemas["DocumentPatch"]["properties"]["fields"]),
+        value_of(schemas["ImportedMetadataIn"]["properties"]["fields"]),
+        schemas["BulkActionIn"]["properties"]["value"]["anyOf"][0],
+        value_of(ChangesIn.model_json_schema()["properties"]["fields"]),
+    ]
+    assert [form["description"] for form in forms] == [expected] * 4
+    assert "anyOf" not in schemas["BulkActionIn"]["properties"]["value"]["anyOf"][0]
