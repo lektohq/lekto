@@ -722,6 +722,25 @@ describe('errors of saving', () => {
 		expect(saveErrors(invalid, model)).toEqual({ byKey: {}, general: message });
 	});
 
+	it('puts an invalid pattern in a condition step at its condition', () => {
+		const step = newAction('condition');
+		const condition = newCondition('text');
+		condition.op = 'matches';
+		condition.value = '(a';
+		if (step.type === 'condition') step.conditions = newGroup('all', [condition]);
+		const stepped = newModel();
+		stepped.actions = [step, newAction('hide')];
+		const invalid = failed(422, "invalid pattern '(a': missing ) at position 2", {
+			code: 'pattern_invalid',
+			params: { pattern: '(a', detail: 'missing ) at position 2' }
+		});
+		const message = m.reason_pattern_invalid({ pattern: '(a', detail: 'missing ) at position 2' });
+		expect(saveErrors(invalid, stepped)).toEqual({
+			byKey: { [condition.key]: message },
+			general: null
+		});
+	});
+
 	it("says a value templates do not know in the user's language, at its action", () => {
 		// The API's own message has a code and names its place.
 		const params = { at: 'actions[0]', value: 'contct', known: ['contact', 'title'] };
