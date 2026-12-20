@@ -35,6 +35,14 @@ export function isHex(color: string | null | undefined): boolean {
 	return HEX.test(color ?? '');
 }
 
+/** The colour a typed text names, as `#rrggbb` in lower case (surrounding space and a missing `#`
+ * allowed); null when it names none. */
+export function hexOf(text: string): string | null {
+	const trimmed = text.trim();
+	const candidate = (trimmed.startsWith('#') ? trimmed : `#${trimmed}`).toLowerCase();
+	return isHex(candidate) ? candidate : null;
+}
+
 /** The ground and text colours of the themes (`app.css`: `--card`, `--foreground`). */
 export const THEMES = {
 	light: { card: '#ffffff', text: '#1b1a17' },
