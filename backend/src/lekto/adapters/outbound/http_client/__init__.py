@@ -1,8 +1,8 @@
 """What the adapters that speak HTTP over httpx2 share: describing a failure (without the URL),
 a shortened excerpt of a service's error message, the host and port of an endpoint, a
-response's JSON object or the provider's error, the protocols of OpenAI-compatible endpoints
-(`openai`) and of Anthropic's Messages API (`anthropic`), and what the adapters of model
-endpoints share (`model_api`).
+response's JSON object or the provider's error, a streamed body read with a limit, the protocols
+of OpenAI-compatible endpoints (`openai`) and of Anthropic's Messages API (`anthropic`), and what
+the adapters of model endpoints share (`model_api`).
 
 Why it is built so: `.knowledge/architecture/security-baseline.md`.
 """
@@ -41,6 +41,17 @@ def describe_failure(failure: httpx2.HTTPError) -> str:
     if isinstance(failure, httpx2.TooManyRedirects):
         return "too many redirects"
     return f"request failed: {type(failure).__name__}"
+
+
+async def read_bounded(response: httpx2.Response, limit: int) -> bytes | None:
+    """The body of a streamed `response`, read in chunks; None as soon as it exceeds `limit`
+    bytes, the rest unread."""
+    body = bytearray()
+    async for chunk in response.aiter_bytes():
+        body.extend(chunk)
+        if len(body) > limit:
+            return None
+    return bytes(body)
 
 
 def endpoint_of(url: str) -> str:
