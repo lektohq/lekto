@@ -95,6 +95,57 @@ describe('RelationsCard', () => {
 		expect(screen.queryByText(m.relations_suggested())).toBeNull();
 	});
 
+	it('keeps the newest read when the answer of an older one comes late', async () => {
+		const emit = streamEvents();
+		const slow: ((value: Relations) => void)[] = [];
+		let reads = 0;
+		serve(() => {
+			reads += 1;
+			// The first read answers at once, the second waits, the third answers at once.
+			if (reads === 2) return new Promise<Relations>((resolve) => slow.push(resolve));
+			return reads === 1 ? suggested : accepted;
+		});
+		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
+		expect(await screen.findByText(m.relations_suggested())).toBeTruthy();
+		emit('document.updated', { document_id: 'reminder', fields: ['relations'] });
+		emit('document.updated', { document_id: 'reminder', fields: ['relations'] });
+		expect(await screen.findByText(m.relations_refers_to())).toBeTruthy();
+		slow[0](suggested);
+		await settled();
+		expect(screen.getByText(m.relations_refers_to())).toBeTruthy();
+		expect(screen.queryByText(m.relations_suggested())).toBeNull();
+	});
+
+	it('keeps a read that started after a change when the answer of the change comes late', async () => {
+		const user = userEvent.setup();
+		const emit = streamEvents();
+		const removed: Relations = { ...accepted, refers_to: [] };
+		let finish: (value: Relations) => void = () => {};
+		let reads = 0;
+		serve(
+			() => {
+				reads += 1;
+				return reads === 1 ? suggested : removed;
+			},
+			{
+				'POST /api/v1/documents/reminder/relations': () =>
+					new Promise<Relations>((resolve) => (finish = resolve))
+			}
+		);
+		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
+		await user.click(
+			await screen.findByRole('button', { name: m.relations_accept({ title: 'Rechnung 4711' }) })
+		);
+		await waitFor(() =>
+			expect(calls(fetchMock).some((call) => call.startsWith('POST'))).toBe(true)
+		);
+		emit('document.updated', { document_id: 'reminder', fields: ['relations'] });
+		await waitFor(() => expect(screen.queryByText(m.relations_suggested())).toBeNull());
+		finish(accepted);
+		await settled();
+		expect(screen.queryByText(m.relations_refers_to())).toBeNull();
+	});
+
 	it('marks a related document in the trash, and reads anew when one goes or comes back', async () => {
 		const emit = streamEvents();
 		const inTrash = {

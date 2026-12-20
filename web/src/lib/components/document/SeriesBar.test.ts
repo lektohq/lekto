@@ -1,9 +1,11 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { events } from '#lib/events.svelte.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi } from '#lib/testing/api.ts';
+import { streamEvents } from '#lib/testing/events.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { settled } from '#lib/testing/time.ts';
 import SeriesBar from './SeriesBar.svelte';
@@ -22,6 +24,8 @@ function serve(place: unknown) {
 }
 
 describe('SeriesBar', () => {
+	afterEach(() => events.stop());
+
 	it('steps to the documents before and after it, each in the Beam', async () => {
 		goTo('/ui/documents/d2');
 		serve({
@@ -66,5 +70,41 @@ describe('SeriesBar', () => {
 		const { container } = render(SeriesBar, { props: { documentId: 'd2', documentTitle: 'x' } });
 		await settled();
 		expect(container.textContent?.trim()).toBe('');
+	});
+
+	it('keeps the newest read when the answer of an older one comes late', async () => {
+		const place = (next_date: string) => ({
+			number: null,
+			cadence: 'monthly',
+			documents: 3,
+			previous: null,
+			next: null,
+			next_date,
+			next_period: null,
+			state: 'soon'
+		});
+		const slow: ((value: unknown) => void)[] = [];
+		let reads = 0;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/documents/d2/series': () => {
+					reads += 1;
+					// The first read answers at once, the second waits, the third answers at once.
+					if (reads === 2) return new Promise((resolve) => slow.push(resolve));
+					return place(reads === 1 ? '2026-10-15' : '2026-12-15');
+				}
+			})
+		);
+		const emit = streamEvents();
+		render(SeriesBar, { props: { documentId: 'd2', documentTitle: 'x' } });
+		await screen.findByText(m.series_expected({ date: formatDate('2026-10-15') }));
+		emit('document.updated', { document_id: 'd2', fields: ['title'] });
+		emit('document.updated', { document_id: 'd2', fields: ['contact_id'] });
+		await screen.findByText(m.series_expected({ date: formatDate('2026-12-15') }));
+		slow[0](place('2026-11-15'));
+		await settled();
+		expect(screen.getByText(m.series_expected({ date: formatDate('2026-12-15') }))).toBeTruthy();
+		expect(screen.queryByText(m.series_expected({ date: formatDate('2026-11-15') }))).toBeNull();
 	});
 });
