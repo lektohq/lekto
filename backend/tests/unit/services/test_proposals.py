@@ -324,6 +324,25 @@ async def test_a_name_is_one_proposal_regardless_of_runs_of_white_space(world: W
     assert (await _document(world, theirs)).contact_id == made.id
 
 
+async def test_a_stored_run_of_white_space_is_caught_as_existing(world: World) -> None:
+    """A name stored with a run of spaces is the same name as the one proposed on one line."""
+    admin = await world.user("admin", role=Role.ADMIN)
+    kim = await world.user("kim")
+    document = await _stored(world, kim)
+    await world.master_data.create_document_type(Actor(admin.id), "Monats  Karte")
+    await world.master_data.create_tag(Actor(admin.id), "Haus  Kosten")
+    await world.master_data.create_contact(Actor(admin.id), "Stadt Werke", aliases=["Alt  Werke"])
+
+    for kind, name, code in (
+        (TYPE, "Monats Karte", ReasonCode.NAME_TAKEN),
+        (TAG, "haus kosten", ReasonCode.NAME_TAKEN),
+        (CONTACT, "Alt Werke", ReasonCode.NAME_OF_CONTACT),
+    ):
+        with pytest.raises(ConflictError) as refused:
+            await world.proposals.propose(Actor(kim.id), document.id, kind, name)
+        assert _code(refused) is code
+
+
 async def test_a_proposal_whose_name_came_to_exist_says_what_it_is(world: World) -> None:
     """Made an alias or renamed to it, the name is no new one: the proposal stays open, says
     what it is already, and is left to be rejected; done it says nothing."""
