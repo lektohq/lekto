@@ -3,8 +3,14 @@ every endpoint is served by a tool or left out for a reason. A new endpoint fail
 someone decides which."""
 
 import json
+from datetime import timedelta
 from enum import StrEnum
+from types import SimpleNamespace
 
+from mcp.server.mcpserver import MCPServer
+
+from lekto.adapters.inbound.mcp.registry import Tools, ToolSpec
+from lekto.adapters.inbound.mcp.tools import add_tools
 from lekto.adapters.inbound.rest import PREFIX
 from tests.unit.adapters.mcp.support import listed_tools
 from tests.unit.adapters.rest.support import Api, Scene
@@ -340,3 +346,43 @@ async def test_the_tools_named_are_those_of_the_server(api: Api, scene: Scene) -
     }
     assert served <= tools, f"no such tool: {sorted(served - tools)}"
     assert tools <= served, f"a tool without an endpoint: {sorted(tools - served)}"
+
+
+COUNT_ONLY = "no tool only for numbers: the tool lists, and a list needs `documents:read`"
+COUNTS = {
+    "GET /documents/count": COUNT_ONLY,
+    "GET /inbox/summary": COUNT_ONLY,
+    "GET /documents/trash/count": COUNT_ONLY,
+}
+"""The routes that need `documents:count`, the right to count only, and the tool beside them,
+which needs `documents:read`."""
+
+TRIES = {"POST /documents/{id}/dry-run"}
+"""The routes that try a change: the tool needs for a `dry_run` call what the route needs."""
+
+
+def specs() -> dict[str, ToolSpec]:
+    found: dict[str, ToolSpec] = {}
+    context = SimpleNamespace(text_max=1000, trash=SimpleNamespace(kept=timedelta(days=30)))
+    add_tools(Tools(MCPServer("parity"), found), context)  # type: ignore[arg-type]
+    return found
+
+
+def test_a_tool_needs_the_right_of_the_route_it_serves() -> None:
+    tools = specs()
+    paths = json.loads(CHECKED_IN.read_text(encoding="utf-8"))["paths"]
+    differ: dict[str, tuple[object, tuple[str, ...]]] = {}
+    for path, operations in paths.items():
+        for method, operation in operations.items():
+            key = f"{method.upper()} {path.removeprefix(PREFIX)}"
+            tool = ENDPOINTS.get(key)
+            if not isinstance(tool, str) or isinstance(tool, Excluded):
+                continue
+            spec = tools[tool]
+            needs = spec.dry_run_needs if key in TRIES else spec.needs
+            assert needs is not None, key
+            rights = tuple(sorted(right.value for right in needs))
+            if operation.get("x-right") not in rights:
+                differ[key] = (operation.get("x-right"), rights)
+    assert differ == {key: ("documents:count", ("documents:read",)) for key in COUNTS}
+    assert all(COUNTS.values())

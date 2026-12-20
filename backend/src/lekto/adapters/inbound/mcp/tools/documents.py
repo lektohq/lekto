@@ -570,6 +570,7 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         "nothing. dry_run: what it would do, nothing stored.",
         idempotent=True,
         needs=TokenRight.DOCUMENTS_WRITE,
+        dry_run_needs=TokenRight.DOCUMENTS_READ,
     )
     async def documents_update(
         ctx: Context,

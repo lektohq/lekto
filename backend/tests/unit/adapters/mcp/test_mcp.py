@@ -131,11 +131,23 @@ async def test_the_server_lists_its_tools_with_their_class(api: Api, scene: Scen
 
 
 async def test_a_read_token_sees_and_calls_no_tool_that_changes(api: Api, scene: Scene) -> None:
-    assert set(await tools_of(api, scene.headers["read_token"])) == READS
-    refused = await call(
-        api, scene.headers["read_token"], "documents_update", id=scene.green, title="X"
-    )
+    """Apart from `documents_update`, which it may call to try a change (`dry_run`)."""
+    headers = scene.headers["read_token"]
+    assert set(await tools_of(api, headers)) == READS | {"documents_update"}
+    refused = await call(api, headers, "documents_update", id=scene.green, title="X")
     assert error(refused) == "this API token may only read"
+    refused = await call(api, headers, "documents_update", id=scene.green, title="X", dry_run=False)
+    assert error(refused) == "this API token may only read"
+
+
+async def test_a_read_token_tries_a_change_without_storing_it(api: Api, scene: Scene) -> None:
+    headers = scene.headers["read_token"]
+    tried = data(
+        await call(api, headers, "documents_update", id=scene.green, title="Probe", dry_run=True)
+    )
+    assert tried["dry_run"] is True and tried["set"] == {"title": "Probe"}
+    stored = data(await call(api, headers, "documents_get", id=scene.green))
+    assert stored["title"] != "Probe"
 
 
 def test_the_instructions_name_the_link_to_a_selection() -> None:
