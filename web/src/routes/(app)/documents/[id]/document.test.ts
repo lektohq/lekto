@@ -182,6 +182,28 @@ describe('the frame of the page', () => {
 		expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
 	});
 
+	it.each([
+		[404, () => notFound('document', 'doc-1'), () => m.document_not_found()],
+		[
+			422,
+			() =>
+				problem(422, {
+					errors: [{ field: 'id', code: 'input_not_id', message: 'Input should be a valid UUID' }]
+				}),
+			() => m.document_not_found()
+		],
+		[403, () => problem(403, { detail: 'not allowed' }), () => 'not allowed']
+	])(
+		'says why it cannot load on a %i, without a retry that asks the same again',
+		async (_status, answer, text) => {
+			const api = serve(() => documentOf(), { 'GET /api/v1/documents/doc-1': answer });
+			render(Page);
+			expect(await screen.findByText(text(), { exact: false })).toBeTruthy();
+			expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
+			expect(calls(api).filter((call) => call === 'GET /api/v1/documents/doc-1')).toHaveLength(1);
+		}
+	);
+
 	it('drops "not found" as soon as it goes to another document', async () => {
 		let answer: (() => void) | null = null;
 		serve(() => documentOf(), {

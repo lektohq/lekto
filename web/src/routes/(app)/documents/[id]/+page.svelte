@@ -60,7 +60,7 @@
 		viewHref,
 		viewOf
 	} from '#lib/document-view.ts';
-	import { describeError, reportError } from '#lib/errors.ts';
+	import { describeLoad, reportError } from '#lib/errors.ts';
 	import { coalesced } from '#lib/coalesce.ts';
 	import { events, NODE_EVENTS, type DocumentEvent } from '#lib/events.svelte.ts';
 	import { firstEntries } from '#lib/inbox-groups.ts';
@@ -570,7 +570,6 @@
 			(state) => state.outcome === 'uncertain' || state.outcome === 'failed'
 		) ?? false
 	);
-	const notFound = $derived(problem instanceof ApiError && problem.status === 404);
 	// The text recognition made the document red or yellow: reading it with the vision model is
 	// advised, and offered right here.
 	const advice = $derived(
@@ -598,10 +597,8 @@
 		<PageTitle>{m.document_generic()}</PageTitle>
 	{/if}
 	{#if problem}
-		<LoadProblem
-			problem={notFound ? m.document_not_found() : describeError(problem)}
-			onretry={notFound ? undefined : load}
-		/>
+		{@const failure = describeLoad(problem, m.document_not_found)}
+		<LoadProblem problem={failure.text} onretry={failure.final ? undefined : load} />
 	{:else if document?.id !== id}
 		<Loading />
 	{:else}
