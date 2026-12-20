@@ -2,6 +2,8 @@
 tabs of an inbox, and the cleanup. The rule itself is `domain.inbox.inbox_state`; the suite
 checks that an adapter selects by it."""
 
+import asyncio
+import contextlib
 from collections.abc import Awaitable, Callable, Collection
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -773,6 +775,37 @@ class InboxRepositoryContract:
                 async with uow_factory() as uow:
                     await mark(uow)
                     await uow.commit()
+
+    async def test_marks_of_a_document_another_unit_removes_meanwhile_do_not_stay(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """A mark written while its document is there, and the document removed by another
+        unit before the mark's unit commits: the commit fails, or the mark goes with the
+        document."""
+        owner, space = await owner_with_space(uow_factory)
+        document = green(owner, space)
+        await store(uow_factory, document)
+        marked = asyncio.Event()
+
+        async def mark() -> None:
+            with contextlib.suppress(ConflictError):
+                async with uow_factory() as uow:
+                    await uow.inbox.mark_seen(owner.id, document.id, NOW)
+                    await uow.inbox.record_confirmation(document.id, Confirmation(owner.id, NOW))
+                    marked.set()
+                    await asyncio.sleep(0)  # the other unit removes it meanwhile, or waits
+                    await uow.commit()
+
+        async def remove() -> None:
+            async with asyncio.timeout(10):
+                await marked.wait()
+            async with uow_factory() as uow:
+                await uow.documents.remove(document.id)
+                await uow.commit()
+
+        await asyncio.gather(mark(), remove())
+        async with uow_factory() as uow:
+            assert await uow.inbox.purge(before=LAST + DONE_PERIOD) == 0  # no mark left over
 
     @pytest.mark.parametrize("tab", [None, *InboxTab])
     async def test_an_empty_inbox(self, uow_factory: UnitOfWorkFactory, tab: InboxTab) -> None:

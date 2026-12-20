@@ -61,7 +61,6 @@ from lekto.adapters.outbound.memory.database import (
     FactsRow,
     MemoryDatabase,
     RelationRow,
-    SeenMark,
     Table,
     VersionRow,
     relation_row_id,
@@ -76,7 +75,7 @@ from lekto.adapters.outbound.memory.identity import (
     MemoryLoginFailureRepository,
     MemorySessionRepository,
 )
-from lekto.adapters.outbound.memory.inbox import MemoryInboxRepository, SeenKey
+from lekto.adapters.outbound.memory.inbox import MemoryInboxRepository
 from lekto.adapters.outbound.memory.instance import MemoryInstanceRepository
 from lekto.adapters.outbound.memory.intake_folders import (
     MemoryFolderOriginRepository,
@@ -93,7 +92,7 @@ from lekto.adapters.outbound.memory.mail_records import (
 from lekto.adapters.outbound.memory.mail_rules import MemoryMailRuleRepository
 from lekto.adapters.outbound.memory.mailboxes import MemoryMailboxRepository
 from lekto.adapters.outbound.memory.ordering import Rank, rank
-from lekto.adapters.outbound.memory.processing_facts import MemoryProcessingFacts, VerdictKey
+from lekto.adapters.outbound.memory.processing_facts import MemoryProcessingFacts
 from lekto.adapters.outbound.memory.push import (
     MemoryPushDeviceRepository,
     MemoryPushPreferencesRepository,
@@ -123,7 +122,6 @@ from lekto.core.domain.entity import Identified
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
 from lekto.core.domain.events import DomainEvent
 from lekto.core.domain.fields import FieldDefinition, FieldValue
-from lekto.core.domain.first_runs import FieldVerdict, FirstRun
 from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
@@ -140,7 +138,6 @@ from lekto.core.domain.ids import (
     ends_with,
     new_id,
 )
-from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.jobs import FinishedJob, Job, JobCount, JobOverview, JobState, JobStatus
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.mail_intake import MailOrigin
@@ -213,12 +210,6 @@ class MemoryUnitOfWork(UnitOfWork):
         self._purged_jobs: set[JobId] = set()
         self._signals: set[tuple[Channel, str | None]] = set()  # sent after the commit
         self._held: asyncio.Lock | None = None
-        # The inbox's marks this unit wrote; None removes one.
-        self._seen: dict[SeenKey, SeenMark | None] = {}
-        self._confirmations: dict[DocumentId, Confirmation | None] = {}
-        # The processing facts this unit wrote.
-        self._first_runs: dict[DocumentId, FirstRun] = {}
-        self._verdicts: dict[VerdictKey, FieldVerdict] = {}
 
         self.users = MemoryUserRepository(self, USERS)
         self.roles = MemoryRoleRepository(self, ROLES)
@@ -311,9 +302,12 @@ class MemoryUnitOfWork(UnitOfWork):
         self._check_references()
         for table_name, writes in self._writes.items():
             rows = self._db.tables.setdefault(table_name, {})
+            keeps_first = self._tables[table_name].keeps_first
             for id, row in writes.items():
                 if row is _REMOVED:
                     rows.pop(id, None)
+                elif keeps_first:
+                    rows.setdefault(id, row)
                 else:
                     rows[id] = row
         self._db.processing_log.extend(self._log)
@@ -323,8 +317,6 @@ class MemoryUnitOfWork(UnitOfWork):
         self._db.processing_log[:] = [
             entry for entry in self._db.processing_log if entry.document_id not in removed
         ]
-        self._commit_inbox(removed)
-        self._commit_facts(removed)
         self._db.outbox.extend(self._events)
         recorded_at = datetime.now(UTC)
         self._db.recorded_at.update((event.id, recorded_at) for event in self._events)
@@ -335,35 +327,6 @@ class MemoryUnitOfWork(UnitOfWork):
         for channel, kind in sorted(self._signals, key=lambda signal: (signal[0], signal[1] or "")):
             for listener in self._db.listeners:
                 listener(channel, kind)
-
-    def _commit_inbox(self, removed: set[UUID]) -> None:
-        """Apply the inbox's marks; those of removed documents go with them."""
-        for key, mark in self._seen.items():
-            if mark is None:
-                self._db.seen.pop(key, None)
-            else:
-                self._db.seen[key] = mark
-        for document, confirmation in self._confirmations.items():
-            if confirmation is None:
-                self._db.confirmations.pop(document, None)
-            else:
-                self._db.confirmations[document] = confirmation
-        for key in [key for key in self._db.seen if key[1] in removed]:
-            del self._db.seen[key]
-        for id in removed:
-            self._db.confirmations.pop(DocumentId(id), None)
-
-    def _commit_facts(self, removed: set[UUID]) -> None:
-        """Add the processing facts, first write winning; those of removed documents go with
-        them."""
-        for document, run in self._first_runs.items():
-            self._db.first_runs.setdefault(document, run)
-        for key, verdict in self._verdicts.items():
-            self._db.verdicts.setdefault(key, verdict)
-        for id in removed:
-            self._db.first_runs.pop(DocumentId(id), None)
-        for key in [key for key in self._db.verdicts if key[0] in removed]:
-            del self._db.verdicts[key]
 
     async def rollback(self) -> None:
         if self._closed:

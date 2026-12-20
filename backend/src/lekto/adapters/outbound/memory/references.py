@@ -5,8 +5,8 @@ the commit, and refuses a commit that leaves a reference pointing to no row; a `
 the repository's `remove` empties.
 
 What a row embeds refers as the row (a space's members, a contact's identifiers, a document's
-tags and fields). The stores outside the tables check theirs where they are written (the inbox's
-marks, the processing facts) or at the commit (the processing log). Why they are built so:
+tags and fields). The processing log, a store outside the tables, checks its references at the
+commit. Why they are built so:
 `.knowledge/architecture/lekto-reasons-memory.md`."""
 
 from collections.abc import Callable, Iterable
@@ -18,6 +18,7 @@ from uuid import UUID
 from lekto.adapters.outbound.memory.database import (
     API_TOKENS,
     BULK_OPERATIONS,
+    CONFIRMATIONS,
     CONTACTS,
     CREDENTIALS,
     DATE_EVENT_MARKS,
@@ -27,7 +28,9 @@ from lekto.adapters.outbound.memory.database import (
     DOCUMENT_VERSIONS,
     DOCUMENTS,
     EXTERNAL_IDENTITIES,
+    FIELD_VERDICTS,
     FIELDS,
+    FIRST_RUNS,
     FOLDER_ORIGINS,
     FOLDER_RECORDS,
     FOLDER_RULES,
@@ -48,6 +51,7 @@ from lekto.adapters.outbound.memory.database import (
     RULE_DATE_MARKS,
     RULE_VERSIONS,
     RULES,
+    SEEN_MARKS,
     SESSIONS,
     SPACES,
     TAGS,
@@ -136,6 +140,12 @@ REFERENCES: tuple[Reference, ...] = (
     Reference(MAIL_ORIGINS, DOCUMENTS, _one(lambda origin: origin.document_id), _CASCADE),
     Reference(FOLDER_ORIGINS, DOCUMENTS, _one(lambda origin: origin.document_id), _CASCADE),
     Reference(DATE_EVENT_MARKS, DOCUMENTS, _one(lambda row: row.mark.document_id), _CASCADE),
+    Reference(SEEN_MARKS, DOCUMENTS, _one(lambda row: row.document_id), _CASCADE),
+    Reference(SEEN_MARKS, USERS, _one(lambda row: row.user_id), _CASCADE),
+    # A confirmation names who confirmed without a reference: the record outlives the account.
+    Reference(CONFIRMATIONS, DOCUMENTS, _one(lambda row: row.id), _CASCADE),
+    Reference(FIRST_RUNS, DOCUMENTS, _one(lambda row: row.id), _CASCADE),
+    Reference(FIELD_VERDICTS, DOCUMENTS, _one(lambda row: row.verdict.document_id), _CASCADE),
     # A document deleted for good goes from its proposals (`MemoryDocumentRepository.remove`).
     Reference(
         PROPOSALS, DOCUMENTS, lambda row: (item.document_id for item in row.documents), _SET_NULL

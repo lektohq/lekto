@@ -1,5 +1,5 @@
-"""The in-memory facts of processing: the first runs and verdicts beside the documents of the
-unit of work, and the statistics over them, counted as the SQL adapter counts them. Written as
+"""The in-memory facts of processing: the first runs and verdicts on tables of the unit of
+work, and the statistics over them, counted as the SQL adapter counts them. Written as
 the SQL adapter's inserts are: the first write wins, no version is checked."""
 
 from collections import Counter
@@ -8,7 +8,14 @@ from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from lekto.adapters.outbound.memory.database import DOCUMENTS
+from lekto.adapters.outbound.memory.database import (
+    DOCUMENTS,
+    FIELD_VERDICTS,
+    FIRST_RUNS,
+    FirstRunRow,
+    VerdictRow,
+    verdict_row_id,
+)
 from lekto.core.domain.documents import Document
 from lekto.core.domain.first_runs import FieldVerdict, FirstRun, Verdict
 from lekto.core.domain.ids import DocumentId
@@ -36,7 +43,8 @@ class MemoryProcessingFacts(ProcessingFacts):
     async def add_first_run(self, run: FirstRun) -> None:
         self._refer(run.document_id)
         if run.document_id not in self._runs():
-            self._uow._first_runs[run.document_id] = replace(run, steps=dict(run.steps))
+            row = FirstRunRow(run.document_id, replace(run, steps=dict(run.steps)))
+            self._uow._write(FIRST_RUNS, run.document_id, row)
 
     async def add_verdicts(self, verdicts: Collection[FieldVerdict]) -> None:
         kept = self._verdicts()
@@ -44,7 +52,10 @@ class MemoryProcessingFacts(ProcessingFacts):
             self._refer(verdict.document_id)
             key = (verdict.document_id, verdict.field)
             if key not in kept:
-                self._uow._verdicts[key] = replace(verdict, signals=dict(verdict.signals))
+                copied = replace(verdict, signals=dict(verdict.signals))
+                self._uow._write(
+                    FIELD_VERDICTS, verdict_row_id(*key), VerdictRow(verdict_row_id(*key), copied)
+                )
                 kept[key] = verdict
 
     async def first_run(self, document: DocumentId) -> FirstRun | None:
@@ -153,12 +164,13 @@ class MemoryProcessingFacts(ProcessingFacts):
     def _runs(self) -> dict[DocumentId, FirstRun]:
         """The first runs committed, with this unit's."""
         self._uow._check_open()
-        return {**self._uow._db.first_runs, **self._uow._first_runs}
+        return {row.id: row.run for row in self._uow._rows(FIRST_RUNS)}
 
     def _verdicts(self) -> dict[VerdictKey, FieldVerdict]:
         """The verdicts committed, with this unit's."""
         self._uow._check_open()
-        return {**self._uow._db.verdicts, **self._uow._verdicts}
+        rows = self._uow._rows(FIELD_VERDICTS)
+        return {(row.verdict.document_id, row.verdict.field): row.verdict for row in rows}
 
 
 def _in(document: Document, scope: FactsScope) -> bool:

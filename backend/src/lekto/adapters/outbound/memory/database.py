@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Callable, Hashable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from typing import cast
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 from lekto.core.domain.bulk import BulkOperation
@@ -42,10 +43,13 @@ from lekto.core.ports.wakeup import Channel
 
 @dataclass(frozen=True)
 class Table[E: Identified[UUID]]:
-    """A kind of entity: its name in errors and the keys that must be unique across the table."""
+    """A kind of entity: its name in errors and the keys that must be unique across the table;
+    with `keeps_first` a row is only inserted, and the commit keeps a row another unit committed
+    meanwhile, as SQL's insert with ON CONFLICT DO NOTHING."""
 
     name: str
     unique_keys: Callable[[E], Iterable[Hashable]]
+    keeps_first: bool = False
 
 
 @dataclass
@@ -115,6 +119,61 @@ class FactsRow:
     id: DocumentId
     facts: tuple[DocumentFact, ...]
     version: int
+
+
+@dataclass(frozen=True)
+class SeenMark:
+    """A user's seen mark on a document: when, whether a move set it silently (it keeps the
+    document from being new but is no seeing, `InboxRepository.mark_seen`), and through which
+    API token."""
+
+    at: datetime
+    silent: bool = False
+    via: ViaToken | None = None
+
+
+@dataclass
+class SeenRow:
+    """A user's seen mark on a document (a row keyed by `seen_row_id`)."""
+
+    id: UUID
+    user_id: UserId
+    document_id: DocumentId
+    mark: SeenMark
+
+
+def seen_row_id(user: UserId, document: DocumentId) -> UUID:
+    """The key of the row of `user`'s mark on `document`."""
+    return uuid5(NAMESPACE_URL, f"lekto:seen:{user}:{document}")
+
+
+@dataclass
+class ConfirmationRow:
+    """Who confirmed a document last (a row keyed by the document's id)."""
+
+    id: DocumentId
+    confirmation: Confirmation
+
+
+@dataclass
+class FirstRunRow:
+    """A document's first run (a row keyed by the document's id)."""
+
+    id: DocumentId
+    run: FirstRun
+
+
+@dataclass
+class VerdictRow:
+    """A verdict on a field of a document (a row keyed by `verdict_row_id`)."""
+
+    id: UUID
+    verdict: FieldVerdict
+
+
+def verdict_row_id(document: DocumentId, field: str) -> UUID:
+    """The key of the row of the verdict on `field` of `document`."""
+    return uuid5(NAMESPACE_URL, f"lekto:verdict:{document}:{field}")
 
 
 def _user_keys(user: User) -> Iterable[Hashable]:
@@ -252,6 +311,12 @@ FOLDER_RULES = Table[FolderRule]("folder rule", _no_keys)
 FOLDER_RECORDS = Table[FolderRecord]("folder record", _no_keys)
 FOLDER_SIGHTINGS = Table[SightingRow]("folder sighting", _no_keys)
 FOLDER_ORIGINS = Table[FolderOrigin]("folder origin", _no_keys)
+# What the inbox keeps: when each user saw a document last, who confirmed it last.
+SEEN_MARKS = Table[SeenRow]("seen mark", _no_keys)
+CONFIRMATIONS = Table[ConfirmationRow]("confirmation", _no_keys)
+# What processing facts keep: the first runs, the verdicts by document and field.
+FIRST_RUNS = Table[FirstRunRow]("first run", _no_keys, keeps_first=True)
+FIELD_VERDICTS = Table[VerdictRow]("field verdict", _no_keys, keeps_first=True)
 
 
 @dataclass
@@ -271,17 +336,6 @@ class SubscriptionState:
     retries: list[Retry] = field(default_factory=list)  # failed events, in order of failure
 
 
-@dataclass(frozen=True)
-class SeenMark:
-    """A user's seen mark on a document: when, whether a move set it silently (it keeps the
-    document from being new but is no seeing, `InboxRepository.mark_seen`), and through which
-    API token."""
-
-    at: datetime
-    silent: bool = False
-    via: ViaToken | None = None
-
-
 @dataclass
 class MemoryDatabase:
     """What has been committed. Rows are private copies; insertion order is creation order."""
@@ -294,11 +348,17 @@ class MemoryDatabase:
     jobs: dict[JobId, Job] = field(default_factory=dict)
     subscriptions: dict[str, SubscriptionState] = field(default_factory=dict)
     locks: dict[str, asyncio.Lock] = field(default_factory=dict)  # see MemoryUnitOfWork.lock
-    # What the inbox keeps: when each user saw a document last, who confirmed it last.
-    seen: dict[tuple[UserId, DocumentId], SeenMark] = field(default_factory=dict)
-    confirmations: dict[DocumentId, Confirmation] = field(default_factory=dict)
-    # What processing facts keep: the first runs, the verdicts by document and field.
-    first_runs: dict[DocumentId, FirstRun] = field(default_factory=dict)
-    verdicts: dict[tuple[DocumentId, str], FieldVerdict] = field(default_factory=dict)
     # Told what a commit queued (a channel, and the job's kind on `JOBS`): see `MemoryWakeup`.
     listeners: list[Callable[[Channel, str | None], None]] = field(default_factory=list)
+
+    @property
+    def seen(self) -> dict[tuple[UserId, DocumentId], SeenMark]:
+        """The seen marks committed, by user and document."""
+        rows = cast(Iterable[SeenRow], self.tables.get(SEEN_MARKS.name, {}).values())
+        return {(row.user_id, row.document_id): row.mark for row in rows}
+
+    @property
+    def confirmations(self) -> dict[DocumentId, Confirmation]:
+        """The confirmations committed, by document."""
+        rows = cast(Iterable[ConfirmationRow], self.tables.get(CONFIRMATIONS.name, {}).values())
+        return {row.id: row.confirmation for row in rows}

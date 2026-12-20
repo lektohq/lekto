@@ -3,6 +3,8 @@ once, and the statistics over them.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
+import asyncio
+import contextlib
 from dataclasses import replace
 from datetime import timedelta
 
@@ -206,6 +208,38 @@ class ProcessingFactsContract:
             assert await uow.processing_facts.first_run(document.id) is None
             assert await uow.processing_facts.verdicts(document.id) == []
             assert await uow.processing_facts.lane_counts(FactsScope()) == []
+
+    async def test_facts_of_a_document_another_unit_removes_meanwhile_do_not_stay(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """Facts written while their document is there, and the document removed by another
+        unit before the facts' unit commits: the commit fails, or the facts go with the
+        document."""
+        owner, space = await owner_with_space(uow_factory)
+        document = green(owner, space)
+        await store(uow_factory, document)
+        written = asyncio.Event()
+
+        async def write() -> None:
+            with contextlib.suppress(ConflictError):
+                async with uow_factory() as uow:
+                    await uow.processing_facts.add_first_run(first_run(document))
+                    await uow.processing_facts.add_verdicts([verdict(document)])
+                    written.set()
+                    await asyncio.sleep(0)  # the other unit removes it meanwhile, or waits
+                    await uow.commit()
+
+        async def remove() -> None:
+            async with asyncio.timeout(10):
+                await written.wait()
+            async with uow_factory() as uow:
+                await uow.documents.remove(document.id)
+                await uow.commit()
+
+        await asyncio.gather(write(), remove())
+        async with uow_factory() as uow:
+            assert await uow.processing_facts.first_run(document.id) is None
+            assert await uow.processing_facts.verdicts(document.id) == []
 
     async def test_a_document_in_the_trash_is_out_of_the_numbers(
         self, uow_factory: UnitOfWorkFactory
