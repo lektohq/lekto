@@ -97,6 +97,18 @@ function personOf(target: string, lookup: Lookup, viewer: Viewer): string | null
 	return holder && holder.id !== viewer.id ? userLabel(holder) : null;
 }
 
+/** The members who are not deactivated, by the member's own mark and, where given, by the
+ * master data of the users. */
+function activeMembers<T extends { user_id: string; active?: boolean }>(
+	members: readonly T[],
+	users: readonly { id: string; active?: boolean }[] = []
+): T[] {
+	return members.filter(
+		(member) =>
+			member.active !== false && users.find((user) => user.id === member.user_id)?.active !== false
+	);
+}
+
 /** The active members of `current` who are no members of `target`, by name: a deactivated one
  * sees nothing now; empty where the caller cannot tell. */
 function lostReaders(target: string, current: string, lookup: Lookup): string[] {
@@ -104,8 +116,8 @@ function lostReaders(target: string, current: string, lookup: Lookup): string[] 
 	const here = lookup.spaces.find((space) => space.id === current);
 	if (!there || !here) return [];
 	const staying = new Set(there.members.map((member) => member.user_id));
-	return here.members
-		.filter((member) => member.active !== false && !staying.has(member.user_id))
+	return activeMembers(here.members)
+		.filter((member) => !staying.has(member.user_id))
 		.map((member) => userLabel(member));
 }
 
@@ -253,6 +265,18 @@ export function initialChoice(filing: Filing): string {
 	return suggested?.value ?? '';
 }
 
+/** The active members of a space who see a document in `lane`: the editors always, the readers
+ * once it is green. A deactivated member sees nothing. */
+export function seeingMembers<T extends { user_id: string; role: string; active?: boolean }>(
+	members: readonly T[],
+	lane: string | null | undefined,
+	users: readonly { id: string; active?: boolean }[] = []
+): T[] {
+	return activeMembers(members, users).filter(
+		(member) => member.role === 'edit' || lane === 'green'
+	);
+}
+
 /** The active members who see the document besides the caller, by name: editors always,
  * readers once it is green; and the readers who see it once it is green. A deactivated member
  * sees nothing. */
@@ -261,13 +285,9 @@ export function visibleNames(
 	viewer: Viewer,
 	green: boolean
 ): { now: string[]; later: string[] } {
-	const others = members.filter(
-		(member) => member.user_id !== viewer.id && member.active !== false
-	);
+	const others = activeMembers(members).filter((member) => member.user_id !== viewer.id);
 	return {
-		now: others
-			.filter((member) => member.role === 'edit' || green)
-			.map((member) => userLabel(member)),
+		now: seeingMembers(others, green ? 'green' : null).map((member) => userLabel(member)),
 		later: green
 			? []
 			: others.filter((member) => member.role === 'read').map((member) => userLabel(member))

@@ -8,6 +8,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import { describeValue, fieldLabel } from '#lib/describe.ts';
+	import { seeingMembers } from '#lib/filing.ts';
 	import { formatDate, formatList } from '#lib/i18n.ts';
 	import { spaceNameFor, userName, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -68,19 +69,20 @@
 			.map((key): DetailRow => [fieldLabel(key, lookup), fieldChange, key])
 	);
 
-	// Who sees it before (the members of its space now) and after: the active ones; a deactivated
-	// member sees nothing (the preview's members carry no `active`, the master data know it).
+	// Who sees it before (the members of its space now) and after, each in the lane the document
+	// is in then: the active editors, and the readers once it is green; a deactivated member sees
+	// nothing (the preview's members carry no `active`, the master data know it).
 	const visibility = $derived(preview.visibility);
-	const seeing = <T extends { user_id: string; active?: boolean }>(members: readonly T[]) =>
-		members.filter(
-			(member) =>
-				member.active !== false &&
-				lookup?.users.find((user) => user.id === member.user_id)?.active !== false
-		);
 	const membersBefore = $derived(
-		seeing(lookup?.spaces.find((space) => space.id === before.space_id)?.members ?? [])
+		seeingMembers(
+			lookup?.spaces.find((space) => space.id === before.space_id)?.members ?? [],
+			before.lane,
+			lookup?.users
+		)
 	);
-	const membersAfter = $derived(seeing(visibility?.members ?? []));
+	const membersAfter = $derived(
+		seeingMembers(visibility?.members ?? [], after?.lane, lookup?.users)
+	);
 	const key = (member: Member) => `${member.user_id}:${member.role}`;
 	const same = $derived(
 		visibility !== null &&
@@ -187,9 +189,11 @@
 	{/if}
 	{#if visibility}
 		{#if same}
-			<p class="border-t pt-3 text-sm text-muted-foreground">
-				{m.dryrun_visible_same({ names: names(membersAfter) })}
-			</p>
+			{#if membersAfter.length > 0}
+				<p class="border-t pt-3 text-sm text-muted-foreground">
+					{m.dryrun_visible_same({ names: names(membersAfter) })}
+				</p>
+			{/if}
 		{:else}
 			<section class="flex flex-col gap-2">
 				<SectionTitle size="card" level={3}>{m.dryrun_visible()}</SectionTitle>
