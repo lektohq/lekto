@@ -579,6 +579,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	}),
 	search_index_unavailable: entry(m.reason_search_index_unavailable),
 	search_not_configured: entry(m.reason_search_not_configured),
+	classifier_not_configured: entry(m.reason_classifier_not_configured),
 	mail_unreachable: entry(m.reason_mail_unreachable),
 	mail_tls_failed: entry(m.reason_mail_tls_failed),
 	mail_login_failed: entry(m.reason_mail_login_failed),

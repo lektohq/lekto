@@ -13488,6 +13488,7 @@ export interface components {
 			| 'search_embed_dimensions'
 			| 'search_index_unavailable'
 			| 'search_not_configured'
+			| 'classifier_not_configured'
 			| 'mail_unreachable'
 			| 'mail_tls_failed'
 			| 'mail_login_failed'

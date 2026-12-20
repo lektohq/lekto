@@ -3646,6 +3646,7 @@
 	"reason_search_embed_dimensions": "Searched by words only: the query’s vector has {got} numbers, the index expects {wanted}.",
 	"reason_search_index_unavailable": "The full-text search cannot be reached right now. The list and its filters work without it.",
 	"reason_search_not_configured": "This installation has no search.",
+	"reason_classifier_not_configured": "This installation has no classifier.",
 	"reason_mail_unreachable": "The mail server {host} cannot be reached.",
 	"reason_mail_tls_failed": "No secure connection to the mail server {host}.",
 	"reason_mail_login_failed": "The mail server refuses the user name or the password.",

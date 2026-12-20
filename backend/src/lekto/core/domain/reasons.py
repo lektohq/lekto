@@ -536,6 +536,8 @@ class ReasonCode(StrEnum):
     SEARCH_EMBED_DIMENSIONS = "search_embed_dimensions"
     SEARCH_INDEX_UNAVAILABLE = "search_index_unavailable"
     SEARCH_NOT_CONFIGURED = "search_not_configured"
+    # a classifier the installation does not have
+    CLASSIFIER_NOT_CONFIGURED = "classifier_not_configured"
     # why a mailbox could not be reached or read
     MAIL_UNREACHABLE = "mail_unreachable"
     MAIL_TLS_FAILED = "mail_tls_failed"
@@ -1352,6 +1354,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "the full-text search cannot be reached; the list and its filters work without it"
     ),
     ReasonCode.SEARCH_NOT_CONFIGURED: "this installation has no search index",
+    ReasonCode.CLASSIFIER_NOT_CONFIGURED: "no classifier is configured",
     ReasonCode.MAIL_UNREACHABLE: "the mail server {host} cannot be reached",
     ReasonCode.MAIL_TLS_FAILED: "no secure connection to the mail server {host}",
     ReasonCode.MAIL_LOGIN_FAILED: "the mail server refused the user name or the password",

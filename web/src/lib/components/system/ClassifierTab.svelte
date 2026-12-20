@@ -70,9 +70,11 @@
 			if (!current()) return;
 			[status, models] = found;
 			problem = null;
+			unavailable = false;
 		} catch (failure) {
 			if (!current()) return;
-			if (failure instanceof ApiError && failure.status === 503) unavailable = true;
+			const code = failure instanceof ApiError ? failure.problem?.reason?.code : undefined;
+			if (code === 'classifier_not_configured') unavailable = true;
 			else problem = describeError(failure);
 		}
 	}

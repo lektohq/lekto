@@ -3646,6 +3646,7 @@
 	"reason_search_embed_dimensions": "Nur nach Wörtern gesucht: Der Vektor der Anfrage hat {got} Zahlen, der Index erwartet {wanted}.",
 	"reason_search_index_unavailable": "Die Volltextsuche ist gerade nicht erreichbar. Liste und Filter funktionieren ohne sie.",
 	"reason_search_not_configured": "Diese Installation hat keine Suche.",
+	"reason_classifier_not_configured": "Diese Installation hat keinen Klassifikator.",
 	"reason_mail_unreachable": "Der Mailserver {host} ist nicht erreichbar.",
 	"reason_mail_tls_failed": "Keine sichere Verbindung zum Mailserver {host}.",
 	"reason_mail_login_failed": "Der Mailserver lehnt Benutzer oder Passwort ab.",
