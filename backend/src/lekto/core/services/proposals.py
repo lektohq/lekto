@@ -57,6 +57,7 @@ from lekto.core.services._jobs import LEASE, STORE_ATTEMPTS, JobRunner, enqueue_
 from lekto.core.services._proposals import SETTLE_JOB, changed, payload_settle
 from lekto.core.services._push_queue import queue_push
 from lekto.core.services.documents import DocumentService
+from lekto.core.services.master_data import MASTER_DATA_LOCK
 from lekto.core.services.tasks.settling import cancel_tasks
 
 log = logging.getLogger(__name__)
@@ -118,6 +119,7 @@ class ProposalService:
         kind hears of a proposal that opened (push `proposals`)."""
         now = self._clock.now()
         async with self._uow() as uow:
+            await uow.lock(MASTER_DATA_LOCK)
             user = await load_actor(uow, actor)
             await controllable_document(uow, user, document, Action.CHANGE_DOCUMENT)
             names = _Names(uow)

@@ -118,8 +118,10 @@ type NameCheck[E] = Callable[[UnitOfWork, E], Awaitable[None]]
 """Raises ConflictError if another item of the kind has the item's name."""
 
 MANUAL = IdentifierSource.MANUAL
-TAG_TREE_LOCK = "tags"
-"""Held while a tag is made or changed, before the tree is read."""
+MASTER_DATA_LOCK = "master-data"
+"""Held while a tag is made or changed, before the tree is read, and while a name is proposed or
+the item that settles its proposals is created, before the proposals are read: one waits for the
+other and sees what it did."""
 NORMALISE_JOB = "tags.normalise"
 """Payload: `tag_id` of a tag that got another parent, `after` (optional) the document the step
 starts after (`normalise_tagged`)."""
@@ -640,7 +642,7 @@ class MasterDataService:
             _tags,
             tag,
             check,
-            lock=TAG_TREE_LOCK,
+            lock=MASTER_DATA_LOCK,
             name_free=_check_tag_name_free,
             settles=Settles(ProposalKind.TAG, from_proposal, None)
             if scope is TagScope.DOCUMENT
@@ -723,7 +725,7 @@ class MasterDataService:
             after=normalise,
             index_as=RefreshKind.TAG,
             indexed=lambda tag: (tag.name, tag.parent_id),
-            lock=TAG_TREE_LOCK,
+            lock=MASTER_DATA_LOCK,
             name_free=_check_tag_name_free,
         )
 
@@ -743,7 +745,7 @@ class MasterDataService:
             return
         try:
             async with self._uow() as uow:
-                await uow.lock(TAG_TREE_LOCK)
+                await uow.lock(MASTER_DATA_LOCK)
                 changed, last = await normalise_tagged(
                     uow, tag, start, self._now(), batch=self._normalise_batch
                 )
@@ -1406,9 +1408,12 @@ class MasterDataService:
         settles: Settles | None = None,
     ) -> E:
         """`after`: what follows from the new item, in the same unit of work. `lock`: a name
-        the unit locks before it reads. `name_free`: the check that no other item has the name
-        (None: `_check_name_free`, unique per kind). `settles`: the proposals it settles
-        (`_proposals.settle_proposals`). Who may create its kind (`master_data_right`)."""
+        the unit locks before it reads (`MASTER_DATA_LOCK` if none and it settles proposals).
+        `name_free`: the check that no other item has the name (None: `_check_name_free`,
+        unique per kind). `settles`: the proposals it settles (`_proposals.settle_proposals`).
+        Who may create its kind (`master_data_right`)."""
+        if lock is None and settles is not None:
+            lock = MASTER_DATA_LOCK
         async with self._uow() as uow:
             if lock is not None:
                 await uow.lock(lock)
@@ -1525,7 +1530,7 @@ async def normalise_tagged(
     uow: UnitOfWork, id: TagId, after: DocumentId | None, now: datetime, *, batch: int
 ) -> tuple[int, DocumentId | None]:
     """One step of `NORMALISE_JOB` after `id` got another parent, in `uow` (which holds
-    `TAG_TREE_LOCK`): what carries `id` or a tag below it together with a tag now above it
+    `MASTER_DATA_LOCK`): what carries `id` or a tag below it together with a tag now above it
     keeps only the one below (`TagTree.normalise`), as if set anew. For a document tag the
     next `batch` documents (by id, after `after`) that carry one of them, each changed one an
     update of its own (`document.updated`
