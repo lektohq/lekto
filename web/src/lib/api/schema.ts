@@ -593,7 +593,7 @@ export interface paths {
 		};
 		/**
 		 * List proposals
-		 * @description Without `document_id`: the proposals of the kinds the caller may create (none if they may create none), open ones unless `status` says. With `document_id`, for who reads the document: its proposals, of every status unless `status` says, with a rejection's note. Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). The latest proposed first; a document's title only where the caller may read it.
+		 * @description Without `document_id`: the proposals of the kinds the caller may create (none if they may create none), open ones unless `status` says. With `document_id`, for who reads the document: its proposals, of every status unless `status` says, with a rejection's note. Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). The latest proposed first; a document's title only where the caller may read it, with `documents:read`.
 		 */
 		get: operations['list_proposals_api_v1_proposals_get'];
 		put?: never;
@@ -12644,7 +12644,7 @@ export interface components {
 			status: components['schemas']['ProposalStatus'];
 			/**
 			 * Documents
-			 * @description The documents it was proposed for that the caller may read, the first proposed first; none in the trash.
+			 * @description The documents it was proposed for that the caller may read (none without `documents:read`), the first proposed first; none in the trash.
 			 */
 			documents: components['schemas']['ProposedDocumentOut'][];
 			/**
@@ -12785,7 +12785,7 @@ export interface components {
 		};
 		/**
 		 * ProposedDocumentOut
-		 * @description A document the name was proposed for, which the caller may read.
+		 * @description A document the name was proposed for, which the caller may read (with `documents:read`).
 		 */
 		ProposedDocumentOut: {
 			/**

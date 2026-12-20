@@ -2,9 +2,10 @@
 rejects or creates it, and the name lands in the document (`/proposals`)."""
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.core.domain.rights import Actor, TokenRight
 from tests import builders
-from tests.api import auth
-from tests.unit.adapters.rest.support import Api, upload
+from tests.api import auth, bearer
+from tests.unit.adapters.rest.support import Api, unique_pdf, upload
 
 PROPOSALS = f"{PREFIX}/proposals"
 NAME = "Example Utilities"
@@ -112,3 +113,48 @@ async def test_a_proposal_says_what_its_name_is_already(api: Api) -> None:
     (listed,) = (await api.client.get(PROPOSALS, headers=auth(admin))).json()
     assert listed["status"] == "open"
     assert listed["exists"] == {"id": contact.json()["id"], "name": f"{NAME} Ltd"}
+
+
+async def test_a_token_without_documents_read_sees_no_title_of_a_document(api: Api) -> None:
+    """The documents of a proposal count as hidden to a token without `documents:read`: the
+    list, one proposal and a rejection name no title."""
+    admin, kim = await api.admin("admin"), await api.user("kim")
+    document = await upload(api, auth(kim))
+    body = {"kind": "contact", "name": NAME, "document_id": document}
+    made = await api.client.post(PROPOSALS, json=body, headers=auth(kim))
+    assert made.status_code == 201, made.text
+    path = f"{PROPOSALS}/{made.json()['id']}"
+    own = await upload(api, auth(admin), content=unique_pdf("own"))
+    other = {"kind": "contact", "name": "Other Utilities", "document_id": own}
+    assert (await api.client.post(PROPOSALS, json=other, headers=auth(admin))).status_code == 201
+
+    _, kims = await api.services.auth.create_api_token(
+        Actor(kim.id), "md", frozenset({TokenRight.MASTER_DATA_READ})
+    )
+    closed = await api.client.get(f"{PREFIX}/documents/{document}", headers=bearer(kims))
+    assert closed.status_code == 403
+    of_document = await api.client.get(
+        PROPOSALS, params={"document_id": document}, headers=bearer(kims)
+    )
+    assert [(p["documents"], p["documents_hidden"]) for p in of_document.json()] == [([], 1)]
+    assert (await api.client.get(path, headers=bearer(kims))).status_code == 404
+
+    decider = {
+        TokenRight.MASTER_DATA_READ,
+        TokenRight.MASTER_DATA_WRITE,
+        TokenRight.MANAGE_CONTACTS_CREATE,
+    }
+    _, admins = await api.services.auth.create_api_token(Actor(admin.id), "md", frozenset(decider))
+    listed = await api.client.get(PROPOSALS, headers=bearer(admins))
+    assert [(p["documents"], p["documents_hidden"]) for p in listed.json()] == [([], 1)] * 2
+    one = await api.client.get(path, headers=bearer(admins))
+    assert (one.json()["documents"], one.json()["documents_hidden"]) == ([], 1)
+    rejected = await api.client.post(f"{path}/reject", json={}, headers=bearer(admins))
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["documents"] == []
+
+    _, reading = await api.services.auth.create_api_token(
+        Actor(admin.id), "read", frozenset({*decider, TokenRight.DOCUMENTS_READ})
+    )
+    titled = await api.client.get(PROPOSALS, headers=bearer(reading))
+    assert [d["document_id"] for p in titled.json() for d in p["documents"]] == [own]

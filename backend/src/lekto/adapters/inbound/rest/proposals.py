@@ -46,7 +46,7 @@ CREATED_NOTE = (
         "may create none), open ones unless `status` says. With `document_id`, for who reads the "
         "document: its proposals, of every status unless `status` says, with a rejection's "
         "note. " + DECIDERS + " The latest proposed first; a document's title only where the "
-        "caller may read it."
+        "caller may read it, with `documents:read`."
     ),
     response_model=list[ProposalOut],
     responses=problem_responses(401, 403, 404, 422),

@@ -33,11 +33,11 @@ from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.retention import Retention, RetentionOrigin
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.objects import page_key, text_key
 from tests import builders
-from tests.api import auth, serving
+from tests.api import auth, bearer, serving
 from tests.builders import SAMPLES, settings_of
 from tests.unit.adapters.mcp.support import TEXT, call, connected, data, error, running
 from tests.unit.adapters.rest.support import (
@@ -1742,3 +1742,20 @@ async def test_an_upload_token_gets_no_tool(api: Api, scene: Scene) -> None:
     )
     assert response.status_code == 403
     assert response.json()["detail"] == "this API token may only upload documents"
+
+
+async def test_proposals_list_names_a_title_only_with_documents_read(api: Api) -> None:
+    admin = await api.admin("admin")
+    document = await upload(api, auth(admin))
+    body = {"kind": "contact", "name": "Example Utilities", "document_id": document}
+    made = await api.client.post(f"{PREFIX}/proposals", json=body, headers=auth(admin))
+    assert made.status_code == 201, made.text
+    decider = {TokenRight.MASTER_DATA_READ, TokenRight.MANAGE_CONTACTS_CREATE}
+    _, token = await api.services.auth.create_api_token(Actor(admin.id), "md", frozenset(decider))
+    (listed,) = data(await call(api, bearer(token), "proposals_list"))["proposals"]
+    assert "documents" not in listed and listed["other_documents"] == 1
+    _, reading = await api.services.auth.create_api_token(
+        Actor(admin.id), "read", frozenset({*decider, TokenRight.DOCUMENTS_READ})
+    )
+    (titled,) = data(await call(api, bearer(reading), "proposals_list"))["proposals"]
+    assert [item["title"] for item in titled["documents"]] == ["Bill 2026"]

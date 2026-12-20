@@ -14,7 +14,7 @@ from lekto.core.services.proposals import ProposalView, ShownDocument
 
 
 class ProposedDocumentOut(BaseModel):
-    """A document the name was proposed for, which the caller may read."""
+    """A document the name was proposed for, which the caller may read (with `documents:read`)."""
 
     document_id: UUID
     title: str
@@ -69,8 +69,8 @@ class ProposalOut(BaseModel):
         description="`open`, `rejected` (with its `note`) or `done`: it was created (`made_id`)."
     )
     documents: list[ProposedDocumentOut] = Field(
-        description="The documents it was proposed for that the caller may read, the first "
-        "proposed first; none in the trash."
+        description="The documents it was proposed for that the caller may read (none "
+        "without `documents:read`), the first proposed first; none in the trash."
     )
     documents_hidden: int = Field(
         description="How many more it was proposed for, which the caller may not read."

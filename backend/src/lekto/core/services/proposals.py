@@ -42,7 +42,7 @@ from lekto.core.domain.proposals import (
 )
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Action, ReasonCode, because
-from lekto.core.domain.rights import Actor, holds
+from lekto.core.domain.rights import Actor, TokenRight, holds
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
 from lekto.core.domain.validation import one_line
@@ -70,7 +70,8 @@ _ATTEMPTS = 3
 
 @dataclass(frozen=True)
 class ShownDocument:
-    """A document of a proposal that the caller may read, with who proposed it there."""
+    """A document of a proposal that the caller may read (with `documents:read`), with who
+    proposed it there."""
 
     id: DocumentId
     title: str
@@ -87,11 +88,11 @@ class Existing:
 
 @dataclass(frozen=True)
 class ProposalView:
-    """A proposal as the caller sees it: the documents they may read (`shown`), how many others
-    it holds (`hidden`); those in the trash are left out of both. `proposers`: who proposed it,
-    the first first; for who may not create its kind only those of the documents shown.
-    `exists`: not done, what its name is already (a contact's alias, one renamed to it), which
-    leaves it to be rejected."""
+    """A proposal as the caller sees it: the documents they may read (`shown`; none without
+    `documents:read`), how many others it holds (`hidden`); those in the trash are left out of
+    both. `proposers`: who proposed it, the first first; for who may not create its kind only
+    those of the documents shown. `exists`: not done, what its name is already (a contact's
+    alias, one renamed to it), which leaves it to be rejected."""
 
     proposal: Proposal
     shown: tuple[ShownDocument, ...]
@@ -414,6 +415,7 @@ async def _view(uow: UnitOfWork, user: User, proposal: Proposal, names: _Names) 
     spaces: dict[object, Space] = {}
     shown: list[ShownDocument] = []
     hidden = 0
+    reads = user.may(TokenRight.DOCUMENTS_READ)
     for item in proposal.documents:
         document = await uow.documents.find(item.document_id)
         if document is None:
@@ -421,7 +423,7 @@ async def _view(uow: UnitOfWork, user: User, proposal: Proposal, names: _Names) 
         space = spaces.get(document.space_id)
         if space is None:
             space = spaces[document.space_id] = await uow.spaces.get(document.space_id)
-        if can_read_document(user, document, space):
+        if reads and can_read_document(user, document, space):
             shown.append(ShownDocument(document.id, document.title, item))
         else:
             hidden += 1
