@@ -63,9 +63,11 @@ def without_control(text: str) -> str:
     return _CONTROL.sub("", text)
 
 
-# Control characters with the C1 ones (U+0080 to U+009F), and the Unicode line and paragraph
-# separators: everything that breaks a line.
-_LINE_BREAKING = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+LINE_BREAKING = r"\x00-\x1f\x7f-\x9f\u2028\u2029"
+"""Everything that breaks a line, as the inside of a character class: the control characters
+with the C1 ones (U+0080 to U+009F), and the Unicode line and paragraph separators."""
+
+_LINE_BREAKING = re.compile(f"[{LINE_BREAKING}]")
 
 
 def one_line(text: str) -> str:

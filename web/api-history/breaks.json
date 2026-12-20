@@ -57,6 +57,11 @@
   "0.23": {
     "value removed: TokenRight=admin:mailboxes": "Roles give the work of the intake now: `manage:intake` replaces `admin:mailboxes` and covers mailboxes, intake folders, their rules and fetching; a token that had `admin:mailboxes` has `manage:intake` after the update.",
     "value removed: TokenRight=admin:private_webhooks": "Roles give webhooks to addresses that are not public now: `manage:private_webhooks` replaces `admin:private_webhooks`; a token that had it has the new right after the update.",
-    "value removed: ReasonCode=fact_at_contact_admin": "Who maintains contacts through a role corrects a fact at the contact too now: without `manage:contacts` the refusal is `right_missing` naming that right."
+    "value removed: ReasonCode=fact_at_contact_admin": "Who maintains contacts through a role corrects a fact at the contact too now: without `manage:contacts` the refusal is `right_missing` naming that right.",
+    "schema changed: TaskAnswer": "The published schema of an answer to a task is as strict as Lekto's reader of it: `TaskAnswer` is one of `TaskAnswerOk` (with `answer`) or `TaskAnswerError` (with `reason`), and `producer` is one line; what Lekto accepted before, it accepts still.",
+    "field removed: TaskAnswer.answer": "The published schema of an answer to a task is as strict as Lekto's reader of it: `TaskAnswer` is one of `TaskAnswerOk` (with `answer`) or `TaskAnswerError` (with `reason`), and `producer` is one line; what Lekto accepted before, it accepts still.",
+    "field removed: TaskAnswer.producer": "The published schema of an answer to a task is as strict as Lekto's reader of it: `TaskAnswer` is one of `TaskAnswerOk` (with `answer`) or `TaskAnswerError` (with `reason`), and `producer` is one line; what Lekto accepted before, it accepts still.",
+    "field removed: TaskAnswer.reason": "The published schema of an answer to a task is as strict as Lekto's reader of it: `TaskAnswer` is one of `TaskAnswerOk` (with `answer`) or `TaskAnswerError` (with `reason`), and `producer` is one line; what Lekto accepted before, it accepts still.",
+    "field removed: TaskAnswer.status": "The published schema of an answer to a task is as strict as Lekto's reader of it: `TaskAnswer` is one of `TaskAnswerOk` (with `answer`) or `TaskAnswerError` (with `reason`), and `producer` is one line; what Lekto accepted before, it accepts still."
   }
 }

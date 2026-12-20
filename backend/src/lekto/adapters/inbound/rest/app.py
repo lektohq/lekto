@@ -292,7 +292,10 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         components = schema.setdefault("components", {}).setdefault("schemas", {})
         components.setdefault("EventMessage", EventMessage.model_json_schema())
         # Read by the route itself (an invalid answer uses the token up); described here.
-        components.setdefault("TaskAnswer", TaskAnswer.model_json_schema())
+        answer = TaskAnswer.model_json_schema(ref_template="#/components/schemas/{model}")
+        for name, definition in answer.pop("$defs", {}).items():
+            components.setdefault(name, definition)
+        components.setdefault("TaskAnswer", answer)
         # The JSON of the form field `metadata` of `POST /documents` (its `contentSchema`), as a
         # component of its own.
         imported = ImportedMetadataIn.model_json_schema(ref_template="#/components/schemas/{model}")

@@ -4,13 +4,24 @@
 from datetime import timedelta
 from uuid import UUID
 
+import pytest
 from httpx2 import Response
+from pydantic import ValidationError as SchemaError
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.adapters.inbound.rest.schemas.external import TaskAnswer
+from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identity import hash_token
 from lekto.core.domain.ids import DocumentId, RuleId, TaskId, WebhookId, new_id
 from lekto.core.domain.pipeline import Node
-from lekto.core.domain.tasks import MAX_ANSWER_BYTES, Task, TaskKind, TaskStatus, TaskStep
+from lekto.core.domain.tasks import (
+    MAX_ANSWER_BYTES,
+    Task,
+    TaskKind,
+    TaskStatus,
+    TaskStep,
+    parse_answer,
+)
 from lekto.core.services.objects import structure_key
 from lekto.core.services.tasks.files import file_link
 from tests import builders
@@ -132,3 +143,42 @@ async def test_a_file_of_the_document_by_its_signed_link(api: Api) -> None:
     unsigned = await api.client.get(path.split("?")[0])
     assert unsigned.status_code == 401
     assert code(unsigned) == "task_link_invalid"
+
+
+ENVELOPES: list[dict[str, object]] = [
+    {"status": "ok", "answer": {"paid": True}},
+    {"status": "ok", "answer": None, "producer": "my-flow 1.2"},
+    {"status": "error", "reason": "the accounting system is down"},
+    {"status": "error", "reason": "down\nfor now", "producer": "flow"},
+    {"status": "ok"},
+    {"status": "error"},
+    {"status": "error", "reason": "   "},
+    {"status": "ok", "answer": 1, "reason": "why"},
+    {"status": "error", "reason": "down", "answer": {}},
+    {"status": "ok", "answer": 1, "producer": ""},
+    {"status": "ok", "answer": 1, "producer": "   "},
+    {"status": "ok", "answer": 1, "producer": "line\nbreak"},
+    {"status": "ok", "answer": 1, "producer": "tab\there"},
+    {"status": "ok", "answer": 1, "producer": "next\x85line"},
+    {"status": "ok", "answer": 1, "producer": "next\u2028line"},
+    {"status": "ok", "answer": 1, "producer": "\u00a0"},
+    {"status": "ok", "answer": 1, "producer": "x" * 101},
+    {"status": "ok", "answer": 1, "extra": 1},
+    {"status": "other", "answer": 1},
+    {"answer": 1},
+]
+
+
+@pytest.mark.parametrize("envelope", ENVELOPES, ids=[str(e)[:60] for e in ENVELOPES])
+def test_the_published_envelope_judges_as_the_reader_does(envelope: dict[str, object]) -> None:
+    try:
+        parse_answer(envelope)  # type: ignore[arg-type]
+        read = True
+    except ValidationError:
+        read = False
+    try:
+        TaskAnswer.model_validate(envelope)
+        described = True
+    except SchemaError:
+        described = False
+    assert described == read

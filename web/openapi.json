@@ -62650,9 +62650,92 @@
         "title": "EventMessage",
         "type": "object"
       },
-      "TaskAnswer": {
+      "TaskAnswerError": {
         "additionalProperties": false,
-        "description": "The envelope of an answer to a task. Lekto reads it itself (an envelope that is not\nvalid uses the token up); this model describes it.",
+        "description": "No answer: `status` `error` with `reason`, and no `answer`.",
+        "properties": {
+          "producer": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]*[^\\s\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029][^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What answered, for the log: one line.",
+            "title": "Producer"
+          },
+          "status": {
+            "const": "error",
+            "title": "Status",
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why; shown as plain text, cut to 300 characters.",
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "reason"
+        ],
+        "title": "TaskAnswerError",
+        "type": "object"
+      },
+      "TaskAnswerOk": {
+        "additionalProperties": false,
+        "description": "An answer: `status` `ok` with `answer`, and no `reason`.",
+        "properties": {
+          "producer": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]*[^\\s\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029][^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029]*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "What answered, for the log: one line.",
+            "title": "Producer"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "answer": {
+            "description": "Any JSON. A rule step's answer is `steps.<name>` for the steps after it.",
+            "title": "Answer"
+          }
+        },
+        "required": [
+          "status",
+          "answer"
+        ],
+        "title": "TaskAnswerOk",
+        "type": "object"
+      },
+      "TaskAnswer": {
+        "description": "The envelope of an answer to a task. Lekto reads it itself (an envelope that is not\nvalid uses the token up); this model describes it exactly as it reads it.",
+        "discriminator": {
+          "mapping": {
+            "error": "#/components/schemas/TaskAnswerError",
+            "ok": "#/components/schemas/TaskAnswerOk"
+          },
+          "propertyName": "status"
+        },
         "examples": [
           {
             "answer": {
@@ -62666,53 +62749,15 @@
             "status": "error"
           }
         ],
-        "properties": {
-          "status": {
-            "enum": [
-              "ok",
-              "error"
-            ],
-            "title": "Status",
-            "type": "string"
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/TaskAnswerOk"
           },
-          "producer": {
-            "anyOf": [
-              {
-                "maxLength": 100,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "What answered, for the log.",
-            "title": "Producer"
-          },
-          "answer": {
-            "default": null,
-            "description": "With `status: ok`: any JSON. A rule step's answer is `steps.<name>` for the steps after it.",
-            "title": "Answer"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "With `status: error`: why; shown as plain text, cut to 300 characters.",
-            "title": "Reason"
+          {
+            "$ref": "#/components/schemas/TaskAnswerError"
           }
-        },
-        "required": [
-          "status"
         ],
-        "title": "TaskAnswer",
-        "type": "object"
+        "title": "TaskAnswer"
       },
       "ImportedReviewIn": {
         "additionalProperties": false,

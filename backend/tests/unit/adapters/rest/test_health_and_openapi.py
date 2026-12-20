@@ -228,15 +228,27 @@ def _models() -> dict[str, list[type[BaseModel]]]:
 async def test_every_json_body_of_the_api_is_a_request_body(api: Api) -> None:
     """Every JSON body of a route is a `RequestBody`, with its checks."""
     models = _models()
+    document = await openapi(api)
     names: set[str] = set()
-    for methods in (await openapi(api))["paths"].values():
+
+    def collect(schema: dict[str, Any]) -> None:
+        # A union (a component of `anyOf`/`oneOf` refs) counts by its members.
+        for ref in [schema, *schema.get("anyOf", []), *schema.get("oneOf", [])]:
+            if "$ref" in ref:
+                name = ref["$ref"].rsplit("/", 1)[-1]
+                member = document["components"]["schemas"][name]
+                if "oneOf" in member or "anyOf" in member:
+                    collect(member)
+                else:
+                    names.add(name)
+
+    for methods in document["paths"].values():
         for operation in methods.values():
             content = operation.get("requestBody", {}).get("content", {})
             if "application/json" in content:
-                schema = content["application/json"]["schema"]
-                refs = [schema, *schema.get("anyOf", []), *schema.get("oneOf", [])]
-                names.update(ref["$ref"].rsplit("/", 1)[-1] for ref in refs if "$ref" in ref)
+                collect(content["application/json"]["schema"])
     assert names
+    assert {"TaskAnswerOk", "TaskAnswerError"} <= names
     lenient = {name for name in names if not all(issubclass(m, RequestBody) for m in models[name])}
     assert not lenient
 

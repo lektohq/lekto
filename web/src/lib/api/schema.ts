@@ -16869,9 +16869,53 @@ export interface components {
 			[key: string]: unknown;
 		};
 		/**
+		 * TaskAnswerError
+		 * @description No answer: `status` `error` with `reason`, and no `answer`.
+		 */
+		TaskAnswerError: {
+			/**
+			 * Producer
+			 * @description What answered, for the log: one line.
+			 * @default null
+			 */
+			producer: string | null;
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			status: 'error';
+			/**
+			 * Reason
+			 * @description Why; shown as plain text, cut to 300 characters.
+			 */
+			reason: string;
+		};
+		/**
+		 * TaskAnswerOk
+		 * @description An answer: `status` `ok` with `answer`, and no `reason`.
+		 */
+		TaskAnswerOk: {
+			/**
+			 * Producer
+			 * @description What answered, for the log: one line.
+			 * @default null
+			 */
+			producer: string | null;
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			status: 'ok';
+			/**
+			 * Answer
+			 * @description Any JSON. A rule step's answer is `steps.<name>` for the steps after it.
+			 */
+			answer: unknown;
+		};
+		/**
 		 * TaskAnswer
 		 * @description The envelope of an answer to a task. Lekto reads it itself (an envelope that is not
-		 *     valid uses the token up); this model describes it.
+		 *     valid uses the token up); this model describes it exactly as it reads it.
 		 * @example {
 		 *       "answer": {
 		 *         "paid": true
@@ -16884,31 +16928,7 @@ export interface components {
 		 *       "status": "error"
 		 *     }
 		 */
-		TaskAnswer: {
-			/**
-			 * Status
-			 * @enum {string}
-			 */
-			status: 'ok' | 'error';
-			/**
-			 * Producer
-			 * @description What answered, for the log.
-			 * @default null
-			 */
-			producer: string | null;
-			/**
-			 * Answer
-			 * @description With `status: ok`: any JSON. A rule step's answer is `steps.<name>` for the steps after it.
-			 * @default null
-			 */
-			answer: unknown;
-			/**
-			 * Reason
-			 * @description With `status: error`: why; shown as plain text, cut to 300 characters.
-			 * @default null
-			 */
-			reason: string | null;
-		};
+		TaskAnswer: components['schemas']['TaskAnswerOk'] | components['schemas']['TaskAnswerError'];
 		/**
 		 * ImportedReviewIn
 		 * @description Why a person should look at a document taken over from another system.

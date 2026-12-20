@@ -38,8 +38,9 @@ Content-Type: application/json
 {"status": "ok", "answer": {...}, "producer": "my-service 1.2"}
 ```
 
-`answer` is any JSON; `producer` is optional and goes into the processing log. A receiver that
-cannot answer sends `{"status": "error", "reason": "..."}`.
+`answer` is any JSON and required with `ok`; `producer` is optional, one line, and goes into the
+processing log. A receiver that cannot answer sends `{"status": "error", "reason": "..."}` with
+a `reason` text and no `answer`.
 
 | Answer | Meaning |
 | --- | --- |
