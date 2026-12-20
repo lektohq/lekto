@@ -82,4 +82,20 @@ describe('the dialog "Tastenkürzel"', () => {
 		expect(row(m.keys_list_next())?.className).toContain('opacity-50');
 		expect(row(m.keys_dialog_submit())?.className).not.toContain('opacity-50');
 	});
+
+	it('names the keys of every shortcut to a screen reader', () => {
+		signIn('user');
+		goTo('/ui/documents');
+		shortcutsDialog.open = true;
+		render(ShortcutsDialog);
+		const dialog = screen.getByRole('dialog', { name: m.shortcuts_title() });
+		const entries = [...dialog.querySelectorAll('dd')];
+		expect(entries.length).toBeGreaterThan(0);
+		for (const entry of entries) {
+			const clone = entry.cloneNode(true) as HTMLElement;
+			clone.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+			const spoken = (clone.textContent ?? '').replaceAll(m.shortcuts_then(), '').trim();
+			expect(spoken, entry.parentElement?.textContent ?? '').not.toBe('');
+		}
+	});
 });
