@@ -38,7 +38,7 @@
 		type UserName
 	} from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { reasonsText } from '#lib/reasons.ts';
+	import { reasonText } from '#lib/reasons.ts';
 	import { scope } from '#lib/scope.svelte.ts';
 	import { canChangeRule } from '#lib/permissions.ts';
 	import { describeTriggers } from '#lib/rules/describe.ts';
@@ -259,9 +259,7 @@
 					enabled={rule.enabled}
 					canChange={canChangeRule(rule, session.user, spaces)}
 					busy={busy === rule.id}
-					disabledReason={rule.disabled_reason
-						? (reasonsText(rule.disabled_reasons, rule.disabled_reason) ?? '')
-						: null}
+					disabledReason={rule.disabled_reason ? reasonText(rule.disabled_reason) : null}
 					onswitch={(enabled) => switchOne(rule, enabled)}
 				>
 					{#snippet badges()}

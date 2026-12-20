@@ -95,7 +95,7 @@ describe('the page of a webhook', () => {
 			...webhook,
 			active: false,
 			failed_streak: 12,
-			disabled_reasons: [{ code: 'webhook_failing', params: {} }]
+			disabled_reason: { code: 'webhook_failing', params: {} }
 		};
 		const bodies: unknown[] = [];
 		const api = fakeApi({

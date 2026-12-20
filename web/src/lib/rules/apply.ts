@@ -11,7 +11,7 @@ import { formatNumber } from '#lib/i18n.ts';
 import type { JobsSummary } from '#lib/jobs.ts';
 import { spaceNameFor, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { labelled, outputReasonText, reasonsText } from '#lib/reasons.ts';
+import { labelled, reasonText, reasonsText } from '#lib/reasons.ts';
 
 export type PreviewItem = components['schemas']['ApplyPreviewItemOut'];
 export type Application = components['schemas']['RuleApplicationOut'];
@@ -235,8 +235,7 @@ export function chainLines(
 			const spaces = [...visited, step.looped_to].map(name).join(' → ');
 			lines.push(m.rule_chain_loop({ spaces }));
 		} else if (step.problem !== null) {
-			const problem =
-				outputReasonText(step.problem_reason, step.problem, labelled(lookup)) ?? step.problem;
+			const problem = reasonText(step.problem, labelled(lookup));
 			lines.push(m.rule_chain_problem({ problem }));
 		}
 	}

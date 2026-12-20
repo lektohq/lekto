@@ -38311,25 +38311,13 @@
           "problem": {
             "anyOf": [
               {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Problem",
-            "description": "Why the chain stopped, or why a change did not fit, in English."
-          },
-          "problem_reason": {
-            "anyOf": [
-              {
                 "$ref": "#/components/schemas/ReasonOut"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "The same with its code."
+            "description": "Why the chain stopped, or why a change did not fit; null otherwise."
           }
         },
         "type": "object",
@@ -57816,22 +57804,13 @@
           "disabled_reason": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/ReasonOut"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Disabled Reason",
-            "description": "Why the rule was disabled automatically, e.g. a contact it uses was deleted, in English."
-          },
-          "disabled_reasons": {
-            "items": {
-              "$ref": "#/components/schemas/ReasonOut"
-            },
-            "type": "array",
-            "title": "Disabled Reasons",
-            "description": "The same with its code (one, or none)."
+            "description": "Why the rule was disabled automatically, e.g. a contact it uses was deleted; null otherwise."
           },
           "dates_since": {
             "anyOf": [
@@ -59494,17 +59473,8 @@
             "title": "Document Id"
           },
           "reason": {
-            "type": "string",
-            "title": "Reason",
-            "description": "Why, in English."
-          },
-          "reasons": {
-            "items": {
-              "$ref": "#/components/schemas/ReasonOut"
-            },
-            "type": "array",
-            "title": "Reasons",
-            "description": "The same with its code."
+            "$ref": "#/components/schemas/ReasonOut",
+            "description": "Why."
           }
         },
         "type": "object",
@@ -62161,22 +62131,13 @@
           "disabled_reason": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/ReasonOut"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Disabled Reason",
-            "description": "Why Lekto switched the webhook off, in English (`disabled_reasons`)."
-          },
-          "disabled_reasons": {
-            "items": {
-              "$ref": "#/components/schemas/ReasonOut"
-            },
-            "type": "array",
-            "title": "Disabled Reasons",
-            "description": "Why Lekto switched the webhook off, with its code (`webhook_failing`: after repeated failed deliveries); empty while active or switched by a person."
+            "description": "Why Lekto switched the webhook off (`webhook_failing`: after repeated failed deliveries); null while active or switched by a person."
           },
           "failed_streak": {
             "type": "integer",
@@ -62238,7 +62199,6 @@
           "max_open_tasks",
           "model_call",
           "disabled_reason",
-          "disabled_reasons",
           "failed_streak",
           "previous_secret_valid_until",
           "created_at",
@@ -62364,22 +62324,13 @@
           "disabled_reason": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/ReasonOut"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Disabled Reason",
-            "description": "Why Lekto switched the webhook off, in English (`disabled_reasons`)."
-          },
-          "disabled_reasons": {
-            "items": {
-              "$ref": "#/components/schemas/ReasonOut"
-            },
-            "type": "array",
-            "title": "Disabled Reasons",
-            "description": "Why Lekto switched the webhook off, with its code (`webhook_failing`: after repeated failed deliveries); empty while active or switched by a person."
+            "description": "Why Lekto switched the webhook off (`webhook_failing`: after repeated failed deliveries); null while active or switched by a person."
           },
           "failed_streak": {
             "type": "integer",
@@ -62425,7 +62376,6 @@
           "max_open_tasks",
           "model_call",
           "disabled_reason",
-          "disabled_reasons",
           "failed_streak",
           "previous_secret_valid_until",
           "created_at",

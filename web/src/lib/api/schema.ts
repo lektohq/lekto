@@ -4709,13 +4709,8 @@ export interface components {
 			 * @description A space its rules would file the document into again: the chain stops here (each space at most once).
 			 */
 			looped_to: string | null;
-			/**
-			 * Problem
-			 * @description Why the chain stopped, or why a change did not fit, in English.
-			 */
-			problem: string | null;
-			/** @description The same with its code. */
-			problem_reason?: components['schemas']['ReasonOut'] | null;
+			/** @description Why the chain stopped, or why a change did not fit; null otherwise. */
+			problem: components['schemas']['ReasonOut'] | null;
 		};
 		/** AskWebhookAction */
 		AskWebhookAction: {
@@ -14547,16 +14542,8 @@ export interface components {
 			version: number;
 			/** Enabled */
 			enabled: boolean;
-			/**
-			 * Disabled Reason
-			 * @description Why the rule was disabled automatically, e.g. a contact it uses was deleted, in English.
-			 */
-			disabled_reason: string | null;
-			/**
-			 * Disabled Reasons
-			 * @description The same with its code (one, or none).
-			 */
-			disabled_reasons?: components['schemas']['ReasonOut'][];
+			/** @description Why the rule was disabled automatically, e.g. a contact it uses was deleted; null otherwise. */
+			disabled_reason: components['schemas']['ReasonOut'] | null;
 			/**
 			 * Dates Since
 			 * @description With the trigger `date`: since when the rule waits for its dates, when its date was set or it was switched on last; a day before it does not set it off.
@@ -15352,16 +15339,8 @@ export interface components {
 			 * Format: uuid
 			 */
 			document_id: string;
-			/**
-			 * Reason
-			 * @description Why, in English.
-			 */
-			reason: string;
-			/**
-			 * Reasons
-			 * @description The same with its code.
-			 */
-			reasons?: components['schemas']['ReasonOut'][];
+			/** @description Why. */
+			reason: components['schemas']['ReasonOut'];
 		};
 		/** SnippetSegment */
 		SnippetSegment: {
@@ -16638,16 +16617,8 @@ export interface components {
 			max_open_tasks: number;
 			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none. */
 			model_call: components['schemas']['WebhookModelCallOut'] | null;
-			/**
-			 * Disabled Reason
-			 * @description Why Lekto switched the webhook off, in English (`disabled_reasons`).
-			 */
-			disabled_reason: string | null;
-			/**
-			 * Disabled Reasons
-			 * @description Why Lekto switched the webhook off, with its code (`webhook_failing`: after repeated failed deliveries); empty while active or switched by a person.
-			 */
-			disabled_reasons: components['schemas']['ReasonOut'][];
+			/** @description Why Lekto switched the webhook off (`webhook_failing`: after repeated failed deliveries); null while active or switched by a person. */
+			disabled_reason: components['schemas']['ReasonOut'] | null;
 			/**
 			 * Failed Streak
 			 * @description Deliveries given up in a row since the last success.
@@ -16735,16 +16706,8 @@ export interface components {
 			max_open_tasks: number;
 			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none. */
 			model_call: components['schemas']['WebhookModelCallOut'] | null;
-			/**
-			 * Disabled Reason
-			 * @description Why Lekto switched the webhook off, in English (`disabled_reasons`).
-			 */
-			disabled_reason: string | null;
-			/**
-			 * Disabled Reasons
-			 * @description Why Lekto switched the webhook off, with its code (`webhook_failing`: after repeated failed deliveries); empty while active or switched by a person.
-			 */
-			disabled_reasons: components['schemas']['ReasonOut'][];
+			/** @description Why Lekto switched the webhook off (`webhook_failing`: after repeated failed deliveries); null while active or switched by a person. */
+			disabled_reason: components['schemas']['ReasonOut'] | null;
 			/**
 			 * Failed Streak
 			 * @description Deliveries given up in a row since the last success.

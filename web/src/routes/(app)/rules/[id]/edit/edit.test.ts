@@ -26,7 +26,6 @@ const rule = (changes: Record<string, unknown> = {}) => ({
 	actions: [],
 	managed_by_document_type_id: null,
 	disabled_reason: null,
-	disabled_reasons: [],
 	...changes
 });
 

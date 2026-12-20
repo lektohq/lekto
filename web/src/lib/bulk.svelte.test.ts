@@ -101,7 +101,7 @@ describe('an action on many documents, as the page follows it', () => {
 		vi.spyOn(toast, 'success').mockImplementation(() => '');
 		const skipped = {
 			...operation('done', 1),
-			skipped: [{ document_id: 'd2', reason: 'in processing', reasons: [] }]
+			skipped: [{ document_id: 'd2', reason: { code: 'text', params: { text: 'in processing' } } }]
 		};
 		const answers = [skipped, operation('done', 2)];
 		vi.stubGlobal(
@@ -172,7 +172,7 @@ describe('an action on many documents, as the page follows it', () => {
 			kind: 'delete',
 			total: 3,
 			changed: 2,
-			skipped: [{ document_id: 'd3', reason: 'in processing', reasons: [] }]
+			skipped: [{ document_id: 'd3', reason: { code: 'text', params: { text: 'in processing' } } }]
 		};
 		vi.stubGlobal(
 			'fetch',

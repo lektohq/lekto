@@ -23,8 +23,8 @@ describe('the skipped documents of an action on many', () => {
 		render(BulkSkipped, {
 			operation: {
 				skipped: [
-					{ document_id: 'd1', reason: 'busy', reasons: [busy] },
-					{ document_id: 'd2', reason: 'gone', reasons: [gone] }
+					{ document_id: 'd1', reason: busy },
+					{ document_id: 'd2', reason: gone }
 				]
 			},
 			onclose: vi.fn()
@@ -50,7 +50,7 @@ describe('the skipped documents of an action on many', () => {
 		vi.stubGlobal('fetch', api);
 		render(BulkSkipped, {
 			operation: {
-				skipped: ids.map((id) => ({ document_id: id, reason: 'busy', reasons: [] }))
+				skipped: ids.map((id) => ({ document_id: id, reason: reason('being_processed', { id }) }))
 			},
 			onclose: vi.fn()
 		});

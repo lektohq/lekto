@@ -81,7 +81,7 @@
 						<span class="font-medium text-muted-foreground">{m.bulk_unknown_document()}</span>
 					{/if}
 					<span class="text-sm text-muted-foreground">
-						{row.reasons?.[0] ? reasonText(row.reasons[0]) : row.reason}
+						{reasonText(row.reason)}
 					</span>
 				</li>
 			{/each}

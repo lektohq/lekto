@@ -19,7 +19,7 @@
 	import { formatMoment } from '#lib/i18n.ts';
 	import { userName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { reasonsText } from '#lib/reasons.ts';
+	import { reasonText } from '#lib/reasons.ts';
 	import { canApplyRule, canChangeRule } from '#lib/permissions.ts';
 	import { conditionsDropped } from '#lib/rules/model.ts';
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
@@ -106,9 +106,7 @@
 		{busy}
 		editHref="{BASE}/rules/{id}/edit"
 		applyHref="{BASE}/rules/{id}/apply"
-		disabledReason={rule?.disabled_reason
-			? (reasonsText(rule.disabled_reasons, rule.disabled_reason) ?? '')
-			: null}
+		disabledReason={rule?.disabled_reason ? reasonText(rule.disabled_reason) : null}
 		onswitch={switchOne}
 		ondelete={() => (removing = true)}
 	>

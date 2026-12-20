@@ -493,3 +493,27 @@ async def test_a_field_value_has_one_form_in_every_request(api: Api) -> None:
     ]
     assert [form["description"] for form in forms] == [expected] * 4
     assert "anyOf" not in schemas["BulkActionIn"]["properties"]["value"]["anyOf"][0]
+
+
+async def test_a_reason_of_a_rule_or_webhook_has_one_form_in_every_answer(api: Api) -> None:
+    """Why Lekto switched a rule or a webhook off, why a chain of rules stopped and why a
+    document was skipped: a reason with its code, without an English text beside it."""
+    schemas = (await openapi(api))["components"]["schemas"]
+    reason = {"$ref": "#/components/schemas/ReasonOut"}
+    disabled = {
+        name: schema["properties"]["disabled_reason"]
+        for name, schema in schemas.items()
+        if "disabled_reason" in schema.get("properties", {})
+    }
+    assert {"RuleOut", "WebhookOut", "MailRuleOut", "FolderRuleOut"} <= set(disabled)
+    for name, form in disabled.items():
+        assert form["anyOf"] == [reason, {"type": "null"}], name
+    assert schemas["ArrivalStepOut"]["properties"]["problem"]["anyOf"] == [
+        reason,
+        {"type": "null"},
+    ]
+    assert schemas["SkippedOut"]["properties"]["reason"]["$ref"] == reason["$ref"]
+    gone = {"disabled_reasons", "problem_reason"}
+    assert [
+        name for name, schema in schemas.items() if gone & set(schema.get("properties", {}))
+    ] == []

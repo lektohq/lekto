@@ -58,7 +58,7 @@ async def test_documents_by_id_skip_what_the_caller_cannot_change(api: Api) -> N
 
     body = (await api.client.get(response.headers["location"], headers=o)).json()
     assert body["changed"] == 1
-    assert [(item["document_id"], item["reasons"][0]["code"]) for item in body["skipped"]] == [
+    assert [(item["document_id"], item["reason"]["code"]) for item in body["skipped"]] == [
         (theirs, "skip_not_available")
     ]
     trashed = await api.client.get(f"{DOCUMENTS}/{mine}", headers=o)

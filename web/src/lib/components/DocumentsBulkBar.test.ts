@@ -69,7 +69,7 @@ describe('the selection bar of the documents', () => {
 			done: 2,
 			changed: 1,
 			unchanged: 0,
-			skipped: [{ document_id: 'd2', reason: 'in processing', reasons: [] }],
+			skipped: [{ document_id: 'd2', reason: { code: 'text', params: { text: 'in processing' } } }],
 			error: null,
 			created_at: '2026-10-28T12:00:00Z',
 			finished_at: '2026-10-28T12:00:05Z'
