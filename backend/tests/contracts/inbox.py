@@ -24,6 +24,7 @@ from lekto.core.domain.master_data import Tag
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.spaces import Space
+from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.domain.users import User
 from lekto.core.ports.repository import (
     DocumentFilter,
@@ -181,6 +182,22 @@ class InboxRepositoryContract:
             assert await uow.inbox.seen(owner.id, [document.id]) == {}
             assert await uow.inbox.seen(admin.id, [document.id]) == {document.id: LAST}
             assert await uow.inbox.seen(admin.id, []) == {}
+
+    async def test_a_document_in_the_trash_has_no_entry(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        owner, space = await owner_with_space(uow_factory)
+        document = green(owner, space)
+        await store(uow_factory, document)
+        async with uow_factory() as uow:
+            assert await uow.inbox.entry(owner.id, document.id) is not None
+            stored = await uow.documents.get(document.id)
+            stored.put_in_trash(Trash(at=NOW, by=owner.id, reason=TrashReason.DELETED))
+            await uow.documents.update(stored)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.inbox.entry(owner.id, document.id) is None
+            assert await uow.inbox.entry(owner.id, DocumentId(new_id())) is None
 
     async def test_marks_and_confirmations_keep_their_api_token(
         self, uow_factory: UnitOfWorkFactory
