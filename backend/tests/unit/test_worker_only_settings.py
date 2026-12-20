@@ -1,8 +1,9 @@
-"""A setting of the role worker does not reach what the API holds, unless it stands among the
-exceptions: those only the worker's paths of a service use.
+"""A setting of the role worker does not reach what the API holds, and a setting of the role API
+not what the worker holds, unless it stands among the exceptions: those only the one service's
+paths of a service use.
 
 The configuration page compares the API's settings with the worker's only for those both read; a
-worker-only setting the API reads too would differ unseen."""
+setting of one role the other service reads too would differ unseen."""
 
 import dataclasses
 import datetime
@@ -10,6 +11,8 @@ import decimal
 import enum
 import types
 import zoneinfo
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Literal, get_args, get_origin
 
 import pytest
@@ -17,7 +20,8 @@ from pydantic import SecretStr
 
 from lekto.composition.api import api_context
 from lekto.composition.container import Container, build_memory_container, build_services
-from lekto.composition.settings import WORKER_ONLY, Settings, role_of
+from lekto.composition.settings import API_ONLY, WORKER_ONLY, Settings, role_of
+from lekto.composition.worker import build_worker
 from tests import builders
 
 # Worker-only settings that reach a service the API holds (a policy, a retry, a lease, a
@@ -47,8 +51,32 @@ WORKER_PATHS_ONLY = frozenset({
     "webhook_retry_delay",  # webhook_delivery, webhooks (wait between attempts)
 })  # fmt: skip
 
+# API-only settings that reach a service the worker holds and that only the paths of the API
+# use: requests, the search of a selection, the management of webhooks.
+API_PATHS_ONLY = frozenset({
+    "api_max_text",  # documents (a piece of a document's text)
+    "embedding_query_prefix",  # search (a query, the selection of a bulk operation)
+    "search_embed_timeout",  # search (a query, the selection of a bulk operation)
+    "search_min_meaning_score",  # search (a query, the selection of a bulk operation)
+    "search_semantic_ratio",  # search (a query, the selection of a bulk operation)
+    "webhook_max_per_user",  # webhooks (creating a webhook)
+    "webhook_secret_grace",  # webhooks (renewing a secret)
+})  # fmt: skip
+
 # A value other than the default for the settings whose default is none.
 OTHER_THAN_NONE: dict[str, Any] = {
+    "admin_password": SecretStr("password"),
+    "admin_username": "admin",
+    "api_forwarded_allow_ips": "*",
+    "embedding_query_prefix": "query",
+    "oidc_admin_group": "admins",
+    "oidc_client_id": "client",
+    "oidc_client_secret": SecretStr("secret"),
+    "oidc_groups_claim": "groups",
+    "oidc_issuer": "https://id.example.com",
+    "search_min_meaning_score": 0.5,
+    "ui_dir": Path("/ui"),
+    "ui_shortcut_url": "https://example.com/upload",
     "embedding_document_prefix": "passage",
     "llm_anthropic_effort": "medium",
     "llm_api_key": SecretStr("key"),
@@ -73,6 +101,7 @@ PLAIN = (
     datetime.datetime,
     decimal.Decimal,
     zoneinfo.ZoneInfo,
+    Path,
     enum.Enum,
     SecretStr,
 )
@@ -123,6 +152,14 @@ def _held_by_the_api(settings: Settings) -> dict[str, Any]:
     }
 
 
+def _held_by_the_worker(settings: Settings) -> dict[str, Any]:
+    """What the worker holds when built from `settings`, by its attributes."""
+    container = build_memory_container(settings=settings)
+    adapters = {id(getattr(container, field.name)) for field in dataclasses.fields(container)}
+    worker = build_worker(container, settings, build_services(container, settings))
+    return {name: _state(value, adapters) for name, value in vars(worker).items()}
+
+
 def _other_than_default(name: str) -> Any:
     field = Settings.model_fields[name]
     default = field.get_default(call_default_factory=True)
@@ -155,17 +192,24 @@ def by_default() -> dict[str, Any]:
     return _held_by_the_api(builders.settings_of())
 
 
-def _reached(name: str, by_default: dict[str, Any]) -> list[str]:
-    """The services of the API that hold another state when `name` is not at its default."""
-    held = _held_by_the_api(builders.settings_of(**{name: _other_than_default(name)}))
-    return sorted(service for service in by_default if held[service] != by_default[service])
+@pytest.fixture(scope="module")
+def worker_by_default() -> dict[str, Any]:
+    return _held_by_the_worker(builders.settings_of())
+
+
+def _reached(
+    name: str, by_default: dict[str, Any], held_by: Callable[[Settings], dict[str, Any]]
+) -> list[str]:
+    """What holds another state when `name` is not at its default."""
+    held = held_by(builders.settings_of(**{name: _other_than_default(name)}))
+    return sorted(part for part in by_default if held[part] != by_default[part])
 
 
 @pytest.mark.parametrize("name", sorted(WORKER_ONLY - WORKER_PATHS_ONLY))
 def test_a_worker_only_setting_reaches_no_service_of_the_api(
     name: str, by_default: dict[str, Any]
 ) -> None:
-    assert _reached(name, by_default) == [], (
+    assert _reached(name, by_default, _held_by_the_api) == [], (
         f"{name} is read by the API: give it the role both, or name it in WORKER_PATHS_ONLY"
     )
 
@@ -175,4 +219,25 @@ def test_an_exception_is_worker_only_and_reaches_a_service_of_the_api(
     name: str, by_default: dict[str, Any]
 ) -> None:
     assert role_of(name) == "worker", f"{name} is no worker-only setting: take it off the list"
-    assert _reached(name, by_default), f"{name} reaches no service of the API: take it off the list"
+    assert _reached(name, by_default, _held_by_the_api), (
+        f"{name} reaches no service of the API: take it off the list"
+    )
+
+
+@pytest.mark.parametrize("name", sorted(API_ONLY - API_PATHS_ONLY))
+def test_an_api_only_setting_reaches_nothing_the_worker_holds(
+    name: str, worker_by_default: dict[str, Any]
+) -> None:
+    assert _reached(name, worker_by_default, _held_by_the_worker) == [], (
+        f"{name} is read by the worker: give it the role both, or name it in API_PATHS_ONLY"
+    )
+
+
+@pytest.mark.parametrize("name", sorted(API_PATHS_ONLY))
+def test_an_exception_is_api_only_and_reaches_what_the_worker_holds(
+    name: str, worker_by_default: dict[str, Any]
+) -> None:
+    assert role_of(name) == "api", f"{name} is no API-only setting: take it off the list"
+    assert _reached(name, worker_by_default, _held_by_the_worker), (
+        f"{name} reaches nothing the worker holds: take it off the list"
+    )

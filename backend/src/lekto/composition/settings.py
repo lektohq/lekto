@@ -68,12 +68,11 @@ type Source = Literal["environment", "file", "default"]
 # API, these only the worker, every other both.
 API_ONLY = frozenset({
     "admin_password", "admin_username", "api_forwarded_allow_ips", "api_host",
-    "api_max_request_size", "api_max_text", "api_max_upload_size", "api_port",
-    "embedding_query_prefix", "mcp_enabled", "oidc_admin_group", "oidc_auto_create",
-    "oidc_client_id", "oidc_client_secret", "oidc_display_name", "oidc_groups_claim",
-    "oidc_issuer", "oidc_scopes", "oidc_username_claim", "presets_enabled",
-    "search_embed_timeout", "search_min_meaning_score", "search_semantic_ratio",
-    "session_cookie_secure", "session_idle_timeout", "session_max_age", "ui_dir",
+    "api_max_request_size", "api_max_text", "api_port", "embedding_query_prefix", "mcp_enabled",
+    "oidc_admin_group", "oidc_auto_create", "oidc_client_id", "oidc_client_secret",
+    "oidc_display_name", "oidc_groups_claim", "oidc_issuer", "oidc_scopes", "oidc_username_claim",
+    "presets_enabled", "search_embed_timeout", "search_min_meaning_score",
+    "search_semantic_ratio", "session_cookie_secure", "session_max_age", "ui_dir",
     "ui_shortcut_url", "webhook_max_per_user", "webhook_secret_grace",
 })  # fmt: skip
 WORKER_ONLY = frozenset({
