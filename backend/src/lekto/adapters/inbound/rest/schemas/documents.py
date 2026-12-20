@@ -609,10 +609,8 @@ class DocumentPatch(RequestBody):
     )
 
 
-class ImportedReviewIn(BaseModel):
+class ImportedReviewIn(RequestBody):
     """Why a person should look at a document taken over from another system."""
-
-    model_config = ConfigDict(extra="forbid")
 
     reason: str = Field(min_length=1, max_length=MAX_REVIEW_REASON)
     field: str | None = Field(
@@ -636,12 +634,11 @@ class ImportedReviewIn(BaseModel):
     )
 
 
-class ImportedMetadataIn(BaseModel):
+class ImportedMetadataIn(RequestBody):
     """The metadata a document taken over from another system comes with (form field
     `metadata` of `POST /documents`, as JSON)."""
 
     model_config = ConfigDict(
-        extra="forbid",
         json_schema_extra={
             "examples": [
                 {

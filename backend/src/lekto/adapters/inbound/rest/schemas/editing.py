@@ -3,9 +3,10 @@
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, Field, TypeAdapter
 
 from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails
+from lekto.adapters.inbound.schemas import RequestBody
 from lekto.core.domain.editing import MAX_MERGED, EditPart, PagePick
 
 PARTS_LIMIT = 256 * 1024
@@ -14,9 +15,7 @@ TARGET_LIMIT = 100
 """Bytes the field `target` may have: more than a document ID (36 characters)."""
 
 
-class PagePickIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class PagePickIn(RequestBody):
     source: int = Field(
         default=0,
         ge=0,
@@ -32,9 +31,7 @@ class PagePickIn(BaseModel):
     )
 
 
-class EditPartIn(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class EditPartIn(RequestBody):
     pages: list[PagePickIn] = Field(
         min_length=1, description="Its pages in their order; each page goes in one part at most."
     )

@@ -65,6 +65,23 @@ def metadata(data: dict[str, Any], **changes: Any) -> str:
 # --- owner and metadata -----------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"title": "Bill\u0000March"},
+        {"title": "Bill", "unknown": 1},
+        {"review": [{"reason": "Look\u0000again"}]},
+        {"review": [{"reason": "Look again", "unknown": 1}]},
+    ],
+)
+async def test_the_metadata_of_an_upload_refuses_a_nul_and_unknown_keys(
+    api: Api, body: dict[str, Any]
+) -> None:
+    admin = await api.admin()
+    refused = await upload(api, auth(admin), channel="migration", metadata=json.dumps(body))
+    assert refused.status_code == 422, refused.text
+
+
 async def test_an_admin_uploads_for_another_owner_with_the_metadata(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)

@@ -241,6 +241,47 @@ async def test_every_json_body_of_the_api_is_a_request_body(api: Api) -> None:
     assert not lenient
 
 
+def _objects_below(schema: Any, schemas: dict[str, Any], seen: set[str]) -> None:
+    """Adds the names of the objects in a schema to `seen`: those it names by `$ref` and those
+    written out in it (by their title), however deep."""
+    if isinstance(schema, dict):
+        if "$ref" in schema:
+            name = schema["$ref"].rsplit("/", 1)[-1]
+            if name not in seen:
+                seen.add(name)
+                _objects_below(schemas[name], schemas, seen)
+        elif schema.get("type") == "object" and "properties" in schema:
+            seen.add(schema["title"])
+        for value in schema.values():
+            _objects_below(value, schemas, seen)
+    elif isinstance(schema, list):
+        for item in schema:
+            _objects_below(item, schemas, seen)
+
+
+async def test_every_json_field_of_a_form_is_a_request_body(api: Api) -> None:
+    """The JSON in a form field (its `contentSchema`) and every model below it is a
+    `RequestBody` too: no NUL, no unknown key."""
+    models = _models()
+    document = await openapi(api)
+    schemas = document["components"]["schemas"]
+    found: set[str] = set()
+    for methods in document["paths"].values():
+        for operation in methods.values():
+            form = operation.get("requestBody", {}).get("content", {}).get("multipart/form-data")
+            if form is None:
+                continue
+            form_schema = form["schema"]
+            if "$ref" in form_schema:
+                form_schema = schemas[form_schema["$ref"].rsplit("/", 1)[-1]]
+            for prop in form_schema.get("properties", {}).values():
+                _objects_below(prop.get("contentSchema", {}), schemas, found)
+    assert {"ImportedMetadataIn", "ImportedReviewIn", "EditPartIn", "PagePickIn"} <= found
+    named = {name for name in found if name in models}
+    lenient = {name for name in named if not all(issubclass(m, RequestBody) for m in models[name])}
+    assert not lenient
+
+
 async def test_errors_are_documented_as_problems_with_examples(api: Api) -> None:
     schema = await openapi(api)
     for path, item in schema["paths"].items():
