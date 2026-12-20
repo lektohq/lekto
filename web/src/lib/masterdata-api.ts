@@ -5,7 +5,14 @@
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { IdentifierIn, IdentifierOut } from '#lib/identifiers.ts';
-import type { Contact, MasterData, Tag, TagScope } from '#lib/masterdata.svelte.ts';
+import { logoFetching } from '#lib/logos.ts';
+import type {
+	Contact,
+	FieldDefinition,
+	MasterData,
+	Tag,
+	TagScope
+} from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Period } from '#lib/resubmission.ts';
 import type { Right } from '#lib/session.svelte.ts';
@@ -325,4 +332,21 @@ export function managedKindOf(kind: SimpleKind | 'fields'): ManagedKind {
 /** The right to create (`create`) or maintain master data of `kind`. */
 export function rightOf(kind: SimpleKind | 'fields', step: 'create' | 'maintain'): Right {
 	return managed(managedKindOf(kind), step);
+}
+
+/** What a dialog of `kind` reads besides the item: every tag; the fields where a document type
+ * shows them or a period counts from a date field (a document type, a document tag, a type
+ * group, a new tag of a kind not yet chosen), else null; whether logos can be fetched, for a
+ * contact. */
+export async function loadLookups(
+	kind: SimpleKind | 'any-tag'
+): Promise<{ tags: Tag[]; fields: FieldDefinition[] | null; fetching: boolean }> {
+	const withFields =
+		kind === 'document-types' || kind === 'tags' || kind === 'type-groups' || kind === 'any-tag';
+	const [tags, fields, fetching] = await Promise.all([
+		unwrap(api.GET('/api/v1/tags')),
+		withFields ? unwrap(api.GET('/api/v1/fields')) : null,
+		kind === 'contacts' ? logoFetching() : false
+	]);
+	return { tags, fields, fetching };
 }
