@@ -5071,11 +5071,34 @@ class MigrationSuite:
         assert {"rule_date_day", "rule_date_at"} <= columns["instance"]
         assert "reviews" in columns["documents"] and "notices" in columns["push_preferences"]
         assert columns["rule_date_marks"] == {"rule_id", "document_id", "day", "pending"}
+        # A rule with the trigger `date` and the action `notify`, which the version before cannot
+        # read: the downgrade does not refuse it (revision 0105 does, for every version after).
+        dated = new_id()
+        await _insert(
+            empty_database,
+            _rule_rows(
+                dated,
+                {
+                    "name": "Dated",
+                    "triggers": ["date"],
+                    "conditions": {"all": []},
+                    "actions": [{"type": "notify", "title": "Due", "text": "Look"}],
+                    "date": {"base": "document_date"},
+                },
+            ),
+        )
         await downgrade(empty_database, "0101")
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == before
             rows = await _read_all(connection, select(old.c.user_id, old.c.kinds))
+            kept = await _read_all(
+                connection,
+                select(t.rule_versions.c.triggers, t.rule_versions.c.actions).where(
+                    t.rule_versions.c.rule_id == dated
+                ),
+            )
         assert {row[0]: row[1] for row in rows} == {user: ["waiting"], silent: []}
+        assert [(row[0], row[1][0]["type"]) for row in kept] == [(["date"], "notify")]  # stays
 
     async def test_the_marks_of_the_dates_stay_and_the_event_gets_its_own_from_revision_0103(
         self, empty_database: Database
