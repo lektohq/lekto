@@ -75,8 +75,10 @@ API_PATHS_ONLY = frozenset({
     "webhook_secret_grace",  # webhooks (renewing a secret)
 })  # fmt: skip
 
-# The adapters that take settings, by their field of the container: built from the settings and
-# compared by their state.
+# The adapters `build_container` builds from the settings where the memory container has a fake,
+# by their field of the container: built as `build_container` builds them. Every adapter counts
+# by its state. Unseen stays a setting that reaches a service only through `mail_renderer`,
+# `mail_server`, `push_sender` or `oidc`: the memory container has them as fakes or none.
 TUNED: dict[str, Callable[[Settings], Any]] = {
     "ocr": OCR_ENGINES["ocrmypdf"],
     "parser": PARSERS["layout"],
@@ -109,6 +111,13 @@ OTHER_THAN_NONE: dict[str, Any] = {
     "vision_api_key": SecretStr("key"),
 }
 
+# A value other than the default for the texts of a pattern.
+OTHER_TEXT: dict[str, str] = {
+    "locale_code": "en",
+    "locale_currency": "CHF",
+    "search_locales": "eng",
+}
+
 # What a value is made of; anything else is walked through its attributes.
 PLAIN = (
     type(None),
@@ -130,18 +139,16 @@ PLAIN = (
 DEPTH = 8
 
 
-def _state(obj: Any, adapters: set[int], seen: frozenset[int] = frozenset(), depth: int = 0) -> Any:
-    """What `obj` holds, down to plain values; an adapter among `adapters` counts by its type."""
+def _state(obj: Any, seen: frozenset[int] = frozenset(), depth: int = 0) -> Any:
+    """What `obj` holds, down to plain values."""
     if isinstance(obj, PLAIN):
         return repr(obj)
-    if id(obj) in adapters:
-        return ("adapter", type(obj).__name__)
     if depth > DEPTH or id(obj) in seen:
         return ("seen", type(obj).__name__)
     seen = seen | {id(obj)}
 
     def inner(value: Any) -> Any:
-        return _state(value, adapters, seen, depth + 1)
+        return _state(value, seen, depth + 1)
 
     if isinstance(obj, list | tuple):
         return tuple(inner(item) for item in obj)
@@ -161,35 +168,31 @@ def _state(obj: Any, adapters: set[int], seen: frozenset[int] = frozenset(), dep
     return (type(obj).__name__, tuple(sorted((name, inner(value)) for name, value in held.items())))
 
 
-def _built(settings: Settings) -> tuple[Container, set[int]]:
-    """The memory container with the adapters that take settings built from `settings`, as
-    `build_container` builds them, and the ids of its other adapters, which count by their
-    type."""
-    container = dataclasses.replace(
+def _built(settings: Settings) -> Container:
+    """The memory container with the adapters of `TUNED` built from `settings`."""
+    return dataclasses.replace(
         build_memory_container(settings=settings),
         **{name: factory(settings) for name, factory in TUNED.items()},
     )
-    fields = dataclasses.fields(container)
-    return container, {id(getattr(container, f.name)) for f in fields if f.name not in TUNED}
 
 
-def _held_by_the_api(settings: Settings) -> dict[str, Any]:
-    """What each service of the API context holds when built from `settings`. Not the
-    configuration service: it holds every setting to show them."""
-    container, adapters = _built(settings)
+def _held_by_the_api(settings: Settings, container: Container | None = None) -> dict[str, Any]:
+    """What each service of the API context holds when built from `settings` (on `container`).
+    Not the configuration service: it holds every setting to show them."""
+    container = container or _built(settings)
     context = api_context(container, settings, build_services(container, settings))
     return {
-        field.name: _state(getattr(context, field.name), adapters)
+        field.name: _state(getattr(context, field.name))
         for field in dataclasses.fields(context)
         if field.name != "configuration"
     }
 
 
-def _held_by_the_worker(settings: Settings) -> dict[str, Any]:
-    """What the worker holds when built from `settings`, by its attributes."""
-    container, adapters = _built(settings)
+def _held_by_the_worker(settings: Settings, container: Container | None = None) -> dict[str, Any]:
+    """What the worker holds when built from `settings` (on `container`), by its attributes."""
+    container = container or _built(settings)
     worker = build_worker(container, settings, build_services(container, settings))
-    return {name: _state(value, adapters) for name, value in vars(worker).items()}
+    return {name: _state(value) for name, value in vars(worker).items()}
 
 
 def _other_than_default(name: str) -> Any:
@@ -207,6 +210,10 @@ def _other_than_default(name: str) -> Any:
         return default + datetime.timedelta(seconds=7)
     if isinstance(default, datetime.time):
         return default.replace(hour=(default.hour + 2) % 24)
+    if isinstance(default, Path):
+        return default / "other"
+    if name in OTHER_TEXT:
+        return OTHER_TEXT[name]
     if isinstance(default, str):
         literals = _literals(field.annotation)
         return next((other for other in literals if other != default), default + "x")
@@ -273,3 +280,31 @@ def test_an_exception_is_api_only_and_reaches_what_the_worker_holds(
     assert _reached(name, worker_by_default, _held_by_the_worker), (
         f"{name} reaches nothing the worker holds: take it off the list"
     )
+
+
+def test_every_adapter_built_from_the_settings_shows_in_what_the_api_or_the_worker_holds(
+    by_default: dict[str, Any], worker_by_default: dict[str, Any]
+) -> None:
+    """An adapter whose state the settings change counts by its state: built from other
+    settings, it changes what the API or the worker holds."""
+    default = builders.settings_of()
+    other = builders.settings_of(
+        **{
+            name: _other_than_default(name)
+            for name, field in Settings.model_fields.items()
+            if field.get_default(call_default_factory=True) is not None
+        }
+    )
+    first, second = _built(default), _built(other)
+    tuned = [
+        field.name
+        for field in dataclasses.fields(Container)
+        if _state(getattr(first, field.name)) != _state(getattr(second, field.name))
+    ]
+    assert tuned
+    for name in tuned:
+        container = dataclasses.replace(first, **{name: getattr(second, name)})
+        assert (
+            _held_by_the_api(default, container) != by_default
+            or _held_by_the_worker(default, container) != worker_by_default
+        ), f"what {name} holds reaches neither the API nor the worker"
