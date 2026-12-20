@@ -190,6 +190,46 @@ async def test_a_chain_keeps_values_set_on_unconfirmed_values_unconfirmed(world:
     del erika
 
 
+async def test_applying_a_rule_keeps_values_set_on_unconfirmed_values_unconfirmed(
+    world: World,
+) -> None:
+    """Applying to an existing document and its preview carry the chain as an arrival does:
+    the type rests on the unconfirmed contact, so the archive's rule does not file it into
+    Haushalt."""
+    rules = await rule_world(world)
+    john, erika, shared = await household(rules)
+    archive = await world.spaces.create(Actor(john.id), "Archiv")
+    utility = await rules.contact("Stadtwerke")
+    bill = await world.master_data.create_document_type(Actor(rules.admin.id), "Rechnung")
+    is_bill = Condition(field=ConditionField.DOCUMENT_TYPE, op=Operator.IS, value=str(bill.id))
+    await rules.space_rule(
+        john,
+        archive.id,
+        definition("Bills to household", is_bill, SetSpace(shared.id), triggers=(Trigger.INGEST,)),
+    )
+    document = await rules.arrive(john, classify=Classifies(contact=utility.id))
+    assert document.lane is Lane.GREEN
+    rule = await rules.personal_rule(
+        john,
+        definition(
+            "Utility to archive",
+            contact_is(utility.id),
+            SetSpace(archive.id),
+            SetDocumentType(bill.id),
+            triggers=(Trigger.INGEST,),
+        ),
+    )
+
+    (item,) = (await rules.applications.preview(Actor(john.id), rule.id)).items
+    assert item.outcome.space_id == archive.id
+    await rules.applications.start(Actor(john.id), rule.id, version=1, documents=[document.id])
+    await builders.drain(rules.applications)
+
+    stored = await rules.stored(document)
+    assert stored.space_id == archive.id
+    assert erika.id in shared.members
+
+
 async def test_the_loop_guard_remembers_the_chain_across_a_click(world: World) -> None:
     """Personal → Archiv by itself, Archiv → Haushalt waits for a click (an unconfirmed
     contact), Haushalt → Personal: after the click the chain still stops at going back, and,

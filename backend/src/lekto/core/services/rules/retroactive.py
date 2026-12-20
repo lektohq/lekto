@@ -95,6 +95,7 @@ from lekto.core.services.rules.prefilter import prefilter
 from lekto.core.services.rules.running import (
     SENDS,
     SENDS_REFUSED,
+    Chain,
     PatternBudget,
     Prepared,
     RuleRun,
@@ -693,6 +694,8 @@ class RuleApplicationService:
         )
         chain: list[ArrivalStep] = []
         if document.space_id != source.id:
+            carried = Chain()
+            carried.record(run.plan, document)
             chain = await self._arrival.after_arrival(
                 uow,
                 document=document,
@@ -703,6 +706,7 @@ class RuleApplicationService:
                 by_person=False,
                 applier=user,
                 via=via,
+                chain=carried,
             )
         return _Played(run, None, tuple(chain), tuple(sends), tuple(refused))
 
