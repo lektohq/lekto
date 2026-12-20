@@ -4,6 +4,7 @@ import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	addableSteps,
+	changeField,
 	complete,
 	conditionText,
 	createBody,
@@ -285,5 +286,41 @@ describe('a folder in words', () => {
 		expect(conditionText({ field: 'folder', op: 'is', value: 'Archive' })).toContain('“Archive”');
 		setLocale('de', { reload: false });
 		expect(conditionText({ field: 'folder', op: 'is', value: 'Archiv' })).toContain('„Archiv“');
+	});
+});
+
+describe('changing the field of a condition', () => {
+	/** A condition on `field` holding `value`. */
+	function holding(field: Parameters<typeof newCondition>[0], value: string) {
+		const condition = newCondition(field);
+		condition.value = value;
+		return condition;
+	}
+
+	it('empties the folder chosen on leaving it for a text field', () => {
+		const condition = holding('folder', 'INBOX');
+		changeField(condition, 'subject', ['INBOX']);
+		expect(condition).toMatchObject({ field: 'subject', value: '' });
+	});
+
+	it('empties the importance chosen on leaving it for a text field', () => {
+		const condition = holding('importance', 'high');
+		changeField(condition, 'sender', []);
+		expect(condition).toMatchObject({ field: 'sender', value: '' });
+	});
+
+	it('starts a choice with its first value', () => {
+		const condition = holding('subject', 'invoice');
+		changeField(condition, 'folder', ['INBOX', 'Archive']);
+		expect(condition).toMatchObject({ field: 'folder', value: 'INBOX' });
+		changeField(condition, 'importance', []);
+		expect(condition).toMatchObject({ field: 'importance', value: 'high' });
+	});
+
+	it('keeps a text between text fields and takes a comparison the field has', () => {
+		const condition = holding('subject', 'invoice');
+		changeField(condition, 'sender', []);
+		expect(condition).toMatchObject({ field: 'sender', value: 'invoice' });
+		expect(OPERATORS.sender).toContain(condition.op);
 	});
 });

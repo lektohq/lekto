@@ -18,7 +18,7 @@
 		withStep,
 		canAddCondition,
 		canAddGroup,
-		firstValue,
+		changeField,
 		FIELDS,
 		hasValue,
 		MAIL_VALUE_MAX,
@@ -85,19 +85,6 @@
 		(mailbox?.folders ?? []).map((name) => ({ value: name, label: folderLabel(name) }))
 	);
 
-	function changeField(condition: MailConditionNode, field: MailField) {
-		const choice = ['folder', 'importance', 'flag', 'keyword'];
-		condition.field = field;
-		if (!MAIL_FIELD_OPERATORS[field].includes(condition.op))
-			condition.op = MAIL_FIELD_OPERATORS[field][0];
-		if (choice.includes(field)) {
-			condition.value = firstValue(
-				field,
-				folders.map((item) => item.value)
-			);
-		}
-	}
-
 	function hide(item: Optional) {
 		form.shown = form.shown.filter((entry) => entry !== item);
 	}
@@ -142,7 +129,12 @@
 					aria-label={m.rule_condition_subject()}
 					value={condition.field}
 					options={FIELDS.map((field) => ({ value: field, label: MAIL_FIELD_LABELS[field]() }))}
-					onchange={(field) => changeField(condition, field as MailField)}
+					onchange={(field) =>
+						changeField(
+							condition,
+							field as MailField,
+							folders.map((item) => item.value)
+						)}
 					class="w-full sm:w-44"
 				/>
 				<Select

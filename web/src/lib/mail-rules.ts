@@ -74,6 +74,24 @@ export function firstValue(field: MailField, folders: readonly string[]): string
 	return '';
 }
 
+const CHOICE_FIELDS: readonly MailField[] = ['folder', 'importance', 'flag', 'keyword'];
+
+/** The condition after its field changed: a comparison the field takes, the first of a choice
+ * to choose from, an empty value on leaving a choice. */
+export function changeField(
+	condition: MailConditionNode,
+	field: MailField,
+	folders: readonly string[]
+): void {
+	const was = condition.field;
+	condition.field = field;
+	if (!MAIL_FIELD_OPERATORS[field].includes(condition.op)) {
+		condition.op = MAIL_FIELD_OPERATORS[field][0];
+	}
+	if (CHOICE_FIELDS.includes(field)) condition.value = firstValue(field, folders);
+	else if (CHOICE_FIELDS.includes(was)) condition.value = '';
+}
+
 export const PARTS_LABELS: Record<MailParts, () => string> = {
 	all: m.mail_rule_parts_all,
 	attachments: m.mail_rule_parts_attachments,

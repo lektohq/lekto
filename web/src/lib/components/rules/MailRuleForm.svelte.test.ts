@@ -1,9 +1,11 @@
 import { render, screen } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { DocumentType, Space, UserName } from '#lib/masterdata.svelte.ts';
-import { formOf } from '#lib/mail-rules.ts';
+import { formOf, newCondition } from '#lib/mail-rules.ts';
 import type { Mailbox } from '#lib/mailboxes.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { choose } from '#lib/testing/select.ts';
 import MailRuleForm from './MailRuleForm.svelte';
 
 const mailboxes = [
@@ -58,5 +60,18 @@ describe('the editor of a mail rule', () => {
 		form.shown = ['space'];
 		show({}, form);
 		expect(screen.getByText(m.rule_space_unreachable_hint())).toBeTruthy();
+	});
+
+	it.each([
+		['folder', 'subject', 'INBOX'],
+		['importance', 'sender', 'high']
+	] as const)('empties the value of a condition moved from %s to %s', async (from, to, value) => {
+		const given = formOf(null, 'm1', '');
+		const condition = newCondition(from);
+		condition.value = value;
+		given.conditions.items = [condition];
+		const form = show({}, given);
+		await choose(userEvent.setup(), screen.getByLabelText(m.rule_condition_subject()), to);
+		expect(form.conditions.items[0]).toMatchObject({ field: to, value: '' });
 	});
 });
