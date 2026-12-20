@@ -16,7 +16,7 @@
 		type Reference
 	} from '#lib/components/templates/ReferencePicker.svelte';
 	import { formatDate } from '#lib/i18n.ts';
-	import { isKind, labelOfKind, type IdentifierKind } from '#lib/identifiers.ts';
+	import { isKind, kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { describeError, reportError } from '#lib/errors.ts';
@@ -188,13 +188,13 @@
 		// A number both carry as one matter's.
 		if (found.kind === 'fact' && typeof found.fact_kind === 'string') {
 			return m.relations_evidence_fact({
-				kind: labelOfKind(found.fact_kind),
+				kind: kindLabel(found.fact_kind),
 				value: String(found.value ?? '')
 			});
 		}
 		if (found.kind === 'target' && typeof found.fact_kind === 'string') {
 			return m.relations_evidence_target({
-				kind: labelOfKind(found.fact_kind),
+				kind: kindLabel(found.fact_kind),
 				value: String(found.value ?? '')
 			});
 		}

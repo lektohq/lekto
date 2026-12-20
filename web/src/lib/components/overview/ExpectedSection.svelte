@@ -8,7 +8,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { browserZone, formatDate, formatNumber } from '#lib/i18n.ts';
-	import { labelOfKind } from '#lib/identifiers.ts';
+	import { kindLabel } from '#lib/identifiers.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -120,7 +120,7 @@
 									{#if item.number}
 										<Badge variant="outline" class="max-w-full min-w-0">
 											<span class="truncate">
-												{labelOfKind(item.number.kind)}
+												{kindLabel(item.number.kind)}
 												{item.number.value}
 											</span>
 										</Badge>

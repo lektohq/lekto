@@ -7,7 +7,7 @@
 import type { components } from '#lib/api/schema.ts';
 import { fieldLabel } from '#lib/describe.ts';
 import { fieldTypeLabel, isFieldType, isMoney, isPeriod } from '#lib/fields.ts';
-import { labelOfKind } from '#lib/identifiers.ts';
+import { kindLabel } from '#lib/identifiers.ts';
 import { isIsoDay } from '#lib/dates.ts';
 import {
 	formatDate,
@@ -821,7 +821,7 @@ function write(value: unknown, kind: ReasonKind | undefined, options: ReasonOpti
 		case 'field_type':
 			return isFieldType(value) ? fieldTypeLabel(value) : String(value);
 		case 'identifier_kind':
-			return labelOfKind(String(value));
+			return kindLabel(String(value));
 		case 'nodes':
 			return formatList(
 				items(value).map((node) => {

@@ -350,7 +350,7 @@
 						{ value: '', label: m.open_kind_any() },
 						...Object.entries(kinds).map(([value, count]) => ({
 							value,
-							label: `${kindLabel(value as IdentifierKind)} (${formatNumber(count ?? 0)})`
+							label: `${kindLabel(value)} (${formatNumber(count ?? 0)})`
 						}))
 					]}
 				/>

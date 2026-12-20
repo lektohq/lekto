@@ -18,7 +18,7 @@
 	} from '#lib/holder-cases.ts';
 	import { dropEntry, entryOf, pushEntry } from '#lib/history-state.ts';
 	import { formatNumber } from '#lib/i18n.ts';
-	import { labelOfKind, type IdentifierKind } from '#lib/identifiers.ts';
+	import { kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 
@@ -141,7 +141,7 @@
 			</Table.Header>
 			<Table.Body>
 				{#each rows as item (item.kind)}
-					{@render row(labelOfKind(item.kind), item.kind, item, false)}
+					{@render row(kindLabel(item.kind), item.kind, item, false)}
 				{/each}
 				{@render row(m.holders_recommendation(), 'recommendation', holders.recommendation, true)}
 			</Table.Body>

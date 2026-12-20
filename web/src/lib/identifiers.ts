@@ -79,12 +79,6 @@ export function kindOptions(
 	];
 }
 
-/** The label of a kind as the log or a candidate names it; a kind this UI does not know stays
- * as written. */
-export function labelOfKind(kind: string): string {
-	return isKind(kind) ? kindLabel(kind) : kind;
-}
-
 const KIND_LABELS: Record<IdentifierKind, () => string> = {
 	iban: m.identifier_kind_iban,
 	customer_number: m.identifier_kind_customer_number,
@@ -104,8 +98,10 @@ const KIND_LABELS: Record<IdentifierKind, () => string> = {
 	child_benefit_number: m.identifier_kind_child_benefit_number
 };
 
-export function kindLabel(kind: IdentifierKind): string {
-	return KIND_LABELS[kind]();
+/** The label of a kind as the log or a candidate names it; a kind this UI does not know stays
+ * as written. */
+export function kindLabel(kind: string): string {
+	return isKind(kind) ? KIND_LABELS[kind]() : kind;
 }
 
 /** Whether `kind` is a kind of fact this UI knows: what the table itself holds, so `valueOf` or

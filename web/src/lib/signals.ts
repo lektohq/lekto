@@ -10,7 +10,7 @@ import { fieldText } from '#lib/card-fields.ts';
 import { causeText, emptyText } from '#lib/computed.ts';
 import { describeValue, fieldLabel } from '#lib/describe.ts';
 import { formatDate, formatList, formatNumber, formatPercent } from '#lib/i18n.ts';
-import { labelOfKind, printed } from '#lib/identifiers.ts';
+import { kindLabel, printed } from '#lib/identifiers.ts';
 import type { Strength } from '#lib/facts.ts';
 import { userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -45,7 +45,7 @@ export const text = (value: unknown): string | null =>
 export const percent = (value: unknown) => formatPercent(typeof value === 'number' ? value : 0);
 export const count = (value: unknown) => (typeof value === 'number' ? value : 0);
 
-export const kind = (value: unknown): string => labelOfKind(String(value));
+export const kind = (value: unknown): string => kindLabel(String(value));
 
 /** `kind value` of an identifier the text names: "Personalnummer 12345". */
 export function identifierText(found: Json): string {

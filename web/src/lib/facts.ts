@@ -105,7 +105,7 @@ export function evidenceLabel(kind: string): string {
 		case 'birth_date':
 			return m.facts_person_birth_date();
 		default:
-			return kindLabel(kind as IdentifierKind);
+			return kindLabel(kind);
 	}
 }
 

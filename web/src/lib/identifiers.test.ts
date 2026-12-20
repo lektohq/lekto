@@ -86,6 +86,14 @@ describe('identifiers', () => {
 	});
 });
 
+describe('the label of a kind', () => {
+	it('is the kind as written for one this UI does not know', () => {
+		expect(kindLabel('vehicle_id')).toBe('vehicle_id');
+		expect(kindLabel('valueOf')).toBe('valueOf');
+		expect(kindLabel('iban')).toBe(m.identifier_kind_iban());
+	});
+});
+
 describe('an identifier as it is printed', () => {
 	it('groups an IBAN by four, however it is kept, and leaves the others', () => {
 		expect(printed('iban', 'DE89370400440532013000')).toBe('DE89 3704 0044 0532 0130 00');
