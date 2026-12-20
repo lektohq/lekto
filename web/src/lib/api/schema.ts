@@ -403,7 +403,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change role, roles or state
-		 * @description Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing the role or the roles, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). Unknown roles: 404. A deleted user: 409 (`user_deleted`), restore them first. A user whose roles the identity provider gives: 409 (`roles_from_provider`).
+		 * @description Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing the role or the roles, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). Unknown roles: 404. A deleted user: 409 (`user_deleted`), restore them first. A user whose roles the identity provider gives: 409 (`roles_from_provider`), for the role too where it gives admin (`admin_from_provider`).
 		 */
 		patch: operations['update_user_api_v1_users__id__patch'];
 		trace?: never;
@@ -4309,6 +4309,11 @@ export interface components {
 			totp_enabled: boolean;
 			/** Linked Accounts */
 			linked_accounts: components['schemas']['LinkOut'][];
+			/**
+			 * Admin From Provider
+			 * @description True: the identity provider gives the role admin too (`LEKTO_OIDC_ADMIN_GROUP`), so `role` changes there, not here (409 `roles_from_provider`).
+			 */
+			admin_from_provider: boolean;
 		};
 		/** AccuracyOut */
 		AccuracyOut: {

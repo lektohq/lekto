@@ -78,6 +78,12 @@ class AccountOut(UserOut):
     has_password: bool
     totp_enabled: bool
     linked_accounts: list[LinkOut]
+    admin_from_provider: bool = Field(
+        description=(
+            "True: the identity provider gives the role admin too (`LEKTO_OIDC_ADMIN_GROUP`), "
+            "so `role` changes there, not here (409 `roles_from_provider`)."
+        )
+    )
 
 
 class UserRemovalOut(BaseModel):

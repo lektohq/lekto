@@ -135,10 +135,11 @@
 	}
 
 	// The roles: Admin, built in (`role`), and the others (`roles`). Each change is saved at once.
-	// The identity provider gives a linked user's roles while its groups do: shown, not changed;
-	// whether it gives the admins too, only the API knows (409 `roles_from_provider`).
+	// The identity provider gives a linked user's roles while its groups do, and with an admin
+	// group the role Admin too: shown, not changed (409 `roles_from_provider`).
 	const admin = $derived(account?.role === 'admin');
 	const provided = $derived(account?.roles_from_provider === true);
+	const adminProvided = $derived(account?.admin_from_provider === true);
 	const held = $derived(roles.filter((role) => account?.roles?.includes(role.id)));
 	const free = $derived(provided ? [] : roles.filter((role) => !held.includes(role)));
 
@@ -225,7 +226,7 @@
 					{#if admin}
 						<Chip
 							removeLabel={m.user_role_remove({ name: m.role_admin() })}
-							onremove={busy ? undefined : () => void setRole('user')}
+							onremove={busy || adminProvided ? undefined : () => void setRole('user')}
 						>
 							{#snippet icon()}
 								<ShieldCheck class="size-4 shrink-0" aria-hidden="true" />
@@ -246,7 +247,7 @@
 					{#if provided}
 						<Badge variant="muted">{m.user_roles_from_provider()}</Badge>
 					{/if}
-					{#if !admin || free.length > 0}
+					{#if (!admin && !adminProvided) || free.length > 0}
 						<DropdownMenu.Root>
 							<DropdownMenu.Trigger disabled={busy}>
 								{#snippet child({ props })}
@@ -257,7 +258,7 @@
 								{/snippet}
 							</DropdownMenu.Trigger>
 							<DropdownMenu.Content align="start" class="w-72">
-								{#if !admin}
+								{#if !admin && !adminProvided}
 									<DropdownMenu.Item onSelect={() => void setRole('admin')}>
 										<span class="flex flex-col gap-0.5">
 											<span>{m.role_admin()}</span>

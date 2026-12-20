@@ -43,6 +43,7 @@ async def test_admins_make_roles_with_a_session_and_members_get_their_rights(api
         user = await session.client.get(f"{PREFIX}/users/{clerk.id}", headers=session.headers)
         assert user.json()["roles"] == [role["id"]]
         assert user.json()["roles_from_provider"] is False
+        assert user.json()["admin_from_provider"] is False
 
     me = await api.client.get(f"{PREFIX}/auth/me", headers=auth(clerk))
     assert me.json()["user"]["roles"] == [role["id"]]

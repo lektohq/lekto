@@ -2598,7 +2598,7 @@
           "users"
         ],
         "summary": "Change role, roles or state",
-        "description": "Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing the role or the roles, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). Unknown roles: 404. A deleted user: 409 (`user_deleted`), restore them first. A user whose roles the identity provider gives: 409 (`roles_from_provider`).",
+        "description": "Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing the role or the roles, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). Unknown roles: 404. A deleted user: 409 (`user_deleted`), restore them first. A user whose roles the identity provider gives: 409 (`roles_from_provider`), for the role too where it gives admin (`admin_from_provider`).",
         "operationId": "update_user_api_v1_users__id__patch",
         "parameters": [
           {
@@ -37527,6 +37527,11 @@
             },
             "type": "array",
             "title": "Linked Accounts"
+          },
+          "admin_from_provider": {
+            "type": "boolean",
+            "title": "Admin From Provider",
+            "description": "True: the identity provider gives the role admin too (`LEKTO_OIDC_ADMIN_GROUP`), so `role` changes there, not here (409 `roles_from_provider`)."
           }
         },
         "type": "object",
@@ -37536,7 +37541,8 @@
           "active",
           "has_password",
           "totp_enabled",
-          "linked_accounts"
+          "linked_accounts",
+          "admin_from_provider"
         ],
         "title": "AccountOut"
       },

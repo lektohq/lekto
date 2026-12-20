@@ -191,7 +191,8 @@ async def test_the_identity_provider_s_groups_give_roles_at_sign_in() -> None:
     with pytest.raises(ConflictError):
         await world.roles.change(Actor(admin.id), intake.role.id, members=[clerk.id])
     assert (await world.users.get(Actor(admin.id), clerk.id)).roles_from_provider is True
-    assert (await world.users.account(Actor(admin.id), clerk.id)).roles_from_provider
+    account = await world.users.account(Actor(admin.id), clerk.id)
+    assert account.roles_from_provider and account.admin_from_provider
 
 
 async def test_the_last_active_admin_stays_one_whatever_the_groups() -> None:
@@ -217,6 +218,8 @@ async def test_a_new_or_newly_linked_account_takes_its_groups() -> None:
     assert outcome.signed_in.user.roles == {intake.role.id}
 
     # Without an admin group, the role stays Lekto's to change.
+    account = await world.users.account(Actor(admin.id), outcome.signed_in.user.id)
+    assert account.roles_from_provider and not account.admin_from_provider
     await world.users.update(Actor(admin.id), outcome.signed_in.user.id, role=Role.ADMIN)
 
     start = await service.begin_link(Actor(admin.id), PASSWORD, "/settings")

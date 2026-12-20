@@ -44,6 +44,7 @@ def _account(account: Account, personal_space: SpaceId | None) -> AccountOut:
         totp_enabled=account.totp_enabled,
         linked_accounts=[LinkOut.of(link) for link in account.external_identities],
         roles_from_provider=account.roles_from_provider,
+        admin_from_provider=account.admin_from_provider,
     )
 
 
@@ -152,7 +153,8 @@ async def change_profile(
         "deactivating an admin, needs a session, as for `/auth/*`: an API token only "
         "deactivates and reactivates users (e.g. a migration). Unknown roles: 404. A deleted "
         "user: 409 (`user_deleted`), restore them first. A user whose roles the identity "
-        "provider gives: 409 (`roles_from_provider`)."
+        "provider gives: 409 (`roles_from_provider`), for the role too where it gives admin "
+        "(`admin_from_provider`)."
     ),
     response_model=UserOut,
     responses=problem_responses(401, 403, 404, 409, 422),

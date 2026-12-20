@@ -78,6 +78,8 @@ class Account:
     external_identities: list[ExternalIdentity]
     roles_from_provider: bool = False
     """Whether the identity provider gives the user's roles (`ProviderGroups`)."""
+    admin_from_provider: bool = False
+    """Whether it gives their role admin too (`ProviderGroups.admin_group`)."""
 
 
 class UserService:
@@ -610,10 +612,12 @@ async def keep_an_admin(uow: UnitOfWork, leaving: User) -> None:
 async def _account(uow: UnitOfWork, user: User, groups: ProviderGroups | None) -> Account:
     credential = await uow.credentials.find(user.id)
     linked = await uow.external_identities.list_for(user.id)
+    from_provider = groups is not None and bool(linked)
     return Account(
         user=user,
         has_password=credential is not None and credential.password_hash is not None,
         totp_enabled=credential is not None and credential.totp_enabled,
         external_identities=linked,
-        roles_from_provider=groups is not None and bool(linked),
+        roles_from_provider=from_provider,
+        admin_from_provider=from_provider and groups is not None and groups.admin_group is not None,
     )

@@ -148,6 +148,40 @@ describe('UserManage', () => {
 		expect(within(menu).getAllByRole('menuitem')).toHaveLength(1);
 	});
 
+	it('offers no change of Admin where the identity provider gives it', async () => {
+		serve({
+			'GET /api/v1/users/john': () => ({
+				...account,
+				role: 'admin',
+				roles: ['r1'],
+				roles_from_provider: true,
+				admin_from_provider: true
+			})
+		});
+		render(UserManage, { open: true, userId: 'john', roles: ROLES, onchanged: vi.fn() });
+		const roles = await screen.findByRole('group', { name: m.user_roles() });
+		expect(within(roles).getByText(m.role_admin())).toBeTruthy();
+		expect(
+			screen.queryByRole('button', { name: m.user_role_remove({ name: m.role_admin() }) })
+		).toBeNull();
+		expect(screen.queryByRole('button', { name: m.user_role() })).toBeNull();
+	});
+
+	it('offers no Admin to an account the identity provider does not make one', async () => {
+		serve({
+			'GET /api/v1/users/john': () => ({
+				...account,
+				roles: ['r1'],
+				roles_from_provider: true,
+				admin_from_provider: true
+			})
+		});
+		render(UserManage, { open: true, userId: 'john', roles: ROLES, onchanged: vi.fn() });
+		const roles = await screen.findByRole('group', { name: m.user_roles() });
+		expect(within(roles).getByText('Master data')).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.user_role() })).toBeNull();
+	});
+
 	it('shows the stored roles again when the API refuses a change', async () => {
 		const user = userEvent.setup();
 		serve({

@@ -97,5 +97,6 @@ With [`LEKTO_OIDC_GROUPS_CLAIM`](../reference/configuration.md), a user linked t
 [identity provider](../start/sign-in.md) gets, at every sign-in, the roles named like their
 groups there, regardless of case. Their roles are then changed at the provider alone; Lekto shows
 them without letting them change. With `LEKTO_OIDC_ADMIN_GROUP`, the members of that group are
-admins and the others users. A token without the claim names no groups; one whose groups Lekto
-cannot read leaves the roles as they are; the last active admin stays one.
+admins and the others users, and Lekto offers no change of that either. A token without the
+claim names no groups; one whose groups Lekto cannot read leaves the roles as they are; the last
+active admin stays one.
