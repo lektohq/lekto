@@ -26,20 +26,8 @@ export function isIcon(name: string): boolean {
 	return PATHS.has(currentName(name));
 }
 
-const loaded = new Map<string, Promise<Component | null>>();
-
-/** The icon named `name`, loaded once; null for a name Lucide does not have. */
-export function loadIcon(name: string): Promise<Component | null> {
-	let found = loaded.get(name);
-	if (!found) {
-		const path = PATHS.get(currentName(name));
-		found = path
-			? MODULES[path]().then(
-					(module) => module.default,
-					() => null
-				)
-			: Promise.resolve(null);
-		loaded.set(name, found);
-	}
-	return found;
+/** The module of the icon `name`, to load; undefined for a name Lucide does not have. */
+export function lucideModule(name: string): (() => Promise<{ default: Component }>) | undefined {
+	const path = PATHS.get(currentName(name));
+	return path ? MODULES[path] : undefined;
 }
