@@ -776,12 +776,13 @@ class InboxRepositoryContract:
                     await mark(uow)
                     await uow.commit()
 
+    @pytest.mark.parametrize("kind", ["seen", "confirmation"])
     async def test_marks_of_a_document_another_unit_removes_meanwhile_do_not_stay(
-        self, uow_factory: UnitOfWorkFactory
+        self, uow_factory: UnitOfWorkFactory, kind: str
     ) -> None:
         """A mark written while its document is there, and the document removed by another
         unit before the mark's unit commits: the commit fails, or the mark goes with the
-        document."""
+        document. Each kind of mark alone."""
         owner, space = await owner_with_space(uow_factory)
         document = green(owner, space)
         await store(uow_factory, document)
@@ -790,8 +791,11 @@ class InboxRepositoryContract:
         async def mark() -> None:
             with contextlib.suppress(ConflictError):
                 async with uow_factory() as uow:
-                    await uow.inbox.mark_seen(owner.id, document.id, NOW)
-                    await uow.inbox.record_confirmation(document.id, Confirmation(owner.id, NOW))
+                    if kind == "seen":
+                        await uow.inbox.mark_seen(owner.id, document.id, NOW)
+                    else:
+                        confirmation = Confirmation(owner.id, NOW)
+                        await uow.inbox.record_confirmation(document.id, confirmation)
                     marked.set()
                     await asyncio.sleep(0)  # the other unit removes it meanwhile, or waits
                     await uow.commit()

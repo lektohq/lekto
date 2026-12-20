@@ -141,6 +141,8 @@ REFERENCES: tuple[Reference, ...] = (
     Reference(FOLDER_ORIGINS, DOCUMENTS, _one(lambda origin: origin.document_id), _CASCADE),
     Reference(DATE_EVENT_MARKS, DOCUMENTS, _one(lambda row: row.mark.document_id), _CASCADE),
     Reference(SEEN_MARKS, DOCUMENTS, _one(lambda row: row.document_id), _CASCADE),
+    # As the schema's key; no user row is removed: deleting a user removes their marks
+    # (`InboxRepository.remove_for_user`).
     Reference(SEEN_MARKS, USERS, _one(lambda row: row.user_id), _CASCADE),
     # A confirmation names who confirmed without a reference: the record outlives the account.
     Reference(CONFIRMATIONS, DOCUMENTS, _one(lambda row: row.id), _CASCADE),
