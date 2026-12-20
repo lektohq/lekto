@@ -21,7 +21,6 @@
 		changeField,
 		FIELDS,
 		hasValue,
-		MAIL_VALUE_MAX,
 		newCondition,
 		OPTIONALS,
 		PARTS,
@@ -31,7 +30,7 @@
 		type MailRuleForm,
 		type Optional
 	} from '#lib/mail-rules.ts';
-	import { MAIL_FIELD_LABELS, MAIL_FIELD_OPERATORS } from '#lib/mail-traits.ts';
+	import { MAIL_FIELD_LABELS, MAIL_FIELD_OPERATORS, MAIL_TEXT_MAX } from '#lib/mail-traits.ts';
 	import { mailOperatorLabel } from '#lib/rules/describe.ts';
 	import { folderLabel, LIMITS as MAILBOX_LIMITS, type Mailbox } from '#lib/mailboxes.ts';
 	import type { DocumentType, Space, UserName } from '#lib/masterdata.svelte.ts';
@@ -170,7 +169,7 @@
 							aria-label={m.rule_condition_value()}
 							aria-invalid={invalid || undefined}
 							bind:value={condition.value}
-							maxlength={MAIL_VALUE_MAX}
+							maxlength={MAIL_TEXT_MAX}
 						/>
 					{/if}
 				</div>

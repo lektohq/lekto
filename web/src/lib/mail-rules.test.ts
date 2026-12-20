@@ -26,7 +26,8 @@ import { problemOf } from '#lib/testing/api.ts';
 import { saveErrorsAt } from '#lib/rules/errors.ts';
 import { CONDITION_FIELD_OPERATORS } from '#lib/rules/model.ts';
 import { newGroup } from '#lib/rules/tree.ts';
-import { MAIL_FIELD_OPERATORS as OPERATORS } from '#lib/mail-traits.ts';
+import { MAIL_FIELD_OPERATORS as OPERATORS, MAIL_TEXT_MAX } from '#lib/mail-traits.ts';
+import { formatNumber } from '#lib/i18n.ts';
 
 const RULE: MailRule = {
 	id: 'r1',
@@ -322,5 +323,20 @@ describe('changing the field of a condition', () => {
 		changeField(condition, 'sender', []);
 		expect(condition).toMatchObject({ field: 'sender', value: 'invoice' });
 		expect(OPERATORS.sender).toContain(condition.op);
+	});
+});
+
+describe('the length of a condition text', () => {
+	it('refuses a text above the limit and accepts one at it', () => {
+		const form = formOf(null, 'm1');
+		form.name = 'R';
+		form.userId = 'u1';
+		const condition = form.conditions.items[0] as MailConditionNode;
+		condition.value = 'x'.repeat(MAIL_TEXT_MAX);
+		expect(validate(form)[condition.key]).toBeUndefined();
+		condition.value = 'x'.repeat(MAIL_TEXT_MAX + 1);
+		expect(validate(form)[condition.key]).toBe(
+			m.rule_error_text_long({ max: formatNumber(MAIL_TEXT_MAX) })
+		);
 	});
 });

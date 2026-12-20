@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { DocumentType, Space, UserName } from '#lib/masterdata.svelte.ts';
 import { formOf, newCondition } from '#lib/mail-rules.ts';
 import type { Mailbox } from '#lib/mailboxes.ts';
+import { MAIL_TEXT_MAX } from '#lib/mail-traits.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { choose } from '#lib/testing/select.ts';
 import MailRuleForm from './MailRuleForm.svelte';
@@ -73,5 +74,11 @@ describe('the editor of a mail rule', () => {
 		const form = show({}, given);
 		await choose(userEvent.setup(), screen.getByLabelText(m.rule_condition_subject()), to);
 		expect(form.conditions.items[0]).toMatchObject({ field: to, value: '' });
+	});
+
+	it('takes in the text of a condition as much as the check accepts', () => {
+		show();
+		const value = screen.getByLabelText(m.rule_condition_value());
+		expect(value.getAttribute('maxlength')).toBe(String(MAIL_TEXT_MAX));
 	});
 });
