@@ -19,7 +19,16 @@ import pytest
 from pydantic import SecretStr
 
 from lekto.composition.api import api_context
-from lekto.composition.container import Container, build_memory_container, build_services
+from lekto.composition.container import (
+    CODE_READERS,
+    OCR_ENGINES,
+    PAGE_RENDERERS,
+    PARSERS,
+    TEXT_LOCATORS,
+    Container,
+    build_memory_container,
+    build_services,
+)
 from lekto.composition.settings import API_ONLY, WORKER_ONLY, Settings, role_of
 from lekto.composition.worker import build_worker
 from tests import builders
@@ -37,8 +46,9 @@ WORKER_PATHS_ONLY = frozenset({
     "meilisearch_task_timeout",  # indexing (job lease)
     "neighbours_count",  # pipeline (neighbours node)
     "neighbours_min_similarity",  # pipeline (judge node)
+    "ocr_languages",  # pipeline (OCR node)
+    "ocr_timeout",  # pipeline (OCR node)
     "pdf_separator_codes",  # pipeline (separate node)
-    "pdf_timeout",  # pipeline (job lease)
     "pipeline_max_attempts",  # pipeline (retry of a node job)
     "pipeline_retry_delay",  # pipeline (retry of a node job)
     "search_chunk_size",  # indexing, pipeline (neighbours node)
@@ -46,9 +56,11 @@ WORKER_PATHS_ONLY = frozenset({
     "search_max_text",  # indexing (text of a document)
     "search_rebuild_timeout",  # indexing (job lease)
     "search_reconcile_interval",  # indexing (next reconciliation)
+    "vision_timeout",  # pipeline (OCR node)
     "webhook_disable_after",  # webhook_delivery, webhooks (switching off after failures)
     "webhook_max_attempts",  # webhook_delivery, webhooks (attempts of a delivery)
     "webhook_retry_delay",  # webhook_delivery, webhooks (wait between attempts)
+    "worker_concurrency",  # pipeline (OCR node: the cores of a job)
 })  # fmt: skip
 
 # API-only settings that reach a service the worker holds and that only the paths of the API
@@ -62,6 +74,16 @@ API_PATHS_ONLY = frozenset({
     "webhook_max_per_user",  # webhooks (creating a webhook)
     "webhook_secret_grace",  # webhooks (renewing a secret)
 })  # fmt: skip
+
+# The adapters that take settings, by their field of the container: built from the settings and
+# compared by their state.
+TUNED: dict[str, Callable[[Settings], Any]] = {
+    "ocr": OCR_ENGINES["ocrmypdf"],
+    "parser": PARSERS["layout"],
+    "pages": PAGE_RENDERERS["pdfium"],
+    "locator": TEXT_LOCATORS["pdfium"],
+    "codes": CODE_READERS["zxing"],
+}
 
 # A value other than the default for the settings whose default is none.
 OTHER_THAN_NONE: dict[str, Any] = {
@@ -109,7 +131,7 @@ DEPTH = 8
 
 
 def _state(obj: Any, adapters: set[int], seen: frozenset[int] = frozenset(), depth: int = 0) -> Any:
-    """What `obj` holds, down to plain values; an adapter of the container counts by its type."""
+    """What `obj` holds, down to plain values; an adapter among `adapters` counts by its type."""
     if isinstance(obj, PLAIN):
         return repr(obj)
     if id(obj) in adapters:
@@ -139,11 +161,22 @@ def _state(obj: Any, adapters: set[int], seen: frozenset[int] = frozenset(), dep
     return (type(obj).__name__, tuple(sorted((name, inner(value)) for name, value in held.items())))
 
 
+def _built(settings: Settings) -> tuple[Container, set[int]]:
+    """The memory container with the adapters that take settings built from `settings`, as
+    `build_container` builds them, and the ids of its other adapters, which count by their
+    type."""
+    container = dataclasses.replace(
+        build_memory_container(settings=settings),
+        **{name: factory(settings) for name, factory in TUNED.items()},
+    )
+    fields = dataclasses.fields(container)
+    return container, {id(getattr(container, f.name)) for f in fields if f.name not in TUNED}
+
+
 def _held_by_the_api(settings: Settings) -> dict[str, Any]:
     """What each service of the API context holds when built from `settings`. Not the
     configuration service: it holds every setting to show them."""
-    container: Container = build_memory_container()
-    adapters = {id(getattr(container, field.name)) for field in dataclasses.fields(container)}
+    container, adapters = _built(settings)
     context = api_context(container, settings, build_services(container, settings))
     return {
         field.name: _state(getattr(context, field.name), adapters)
@@ -154,8 +187,7 @@ def _held_by_the_api(settings: Settings) -> dict[str, Any]:
 
 def _held_by_the_worker(settings: Settings) -> dict[str, Any]:
     """What the worker holds when built from `settings`, by its attributes."""
-    container = build_memory_container(settings=settings)
-    adapters = {id(getattr(container, field.name)) for field in dataclasses.fields(container)}
+    container, adapters = _built(settings)
     worker = build_worker(container, settings, build_services(container, settings))
     return {name: _state(value, adapters) for name, value in vars(worker).items()}
 

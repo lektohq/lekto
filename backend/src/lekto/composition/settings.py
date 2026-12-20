@@ -81,12 +81,11 @@ WORKER_ONLY = frozenset({
     "llm_response_format", "llm_seed", "llm_temperature", "llm_timeout", "llm_type",
     "mail_render_timeout", "master_data_contact_match_threshold", "meilisearch_task_timeout",
     "neighbours_count", "neighbours_min_similarity", "ocr_languages", "ocr_timeout",
-    "pdf_separator_codes", "pdf_timeout", "pipeline_max_attempts", "pipeline_retry_delay",
-    "search_chunk_size", "search_max_chunks", "search_max_text", "search_rebuild_timeout",
-    "search_reconcile_interval", "vision_anthropic_effort", "vision_api_key", "vision_timeout",
-    "vision_type", "webhook_concurrency", "webhook_disable_after", "webhook_max_attempts",
-    "webhook_retry_delay", "worker_concurrency", "worker_max_child_memory",
-    "worker_poll_interval", "worker_shutdown_timeout",
+    "pdf_separator_codes", "pipeline_max_attempts", "pipeline_retry_delay", "search_chunk_size",
+    "search_max_chunks", "search_max_text", "search_rebuild_timeout", "search_reconcile_interval",
+    "vision_anthropic_effort", "vision_api_key", "vision_timeout", "vision_type",
+    "webhook_concurrency", "webhook_disable_after", "webhook_max_attempts", "webhook_retry_delay",
+    "worker_concurrency", "worker_poll_interval", "worker_shutdown_timeout",
 })  # fmt: skip
 
 # Sections of two words; every other section is the first word of a name.
