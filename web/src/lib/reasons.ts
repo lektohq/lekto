@@ -258,6 +258,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	file_empty: entry(m.reason_file_empty),
 	file_type_unsupported: entry(m.reason_file_type_unsupported, { types: 'list' }),
 	mail_pages_not_editable: entry(m.reason_mail_pages_not_editable),
+	mail_file_not_replaceable: entry(m.reason_mail_file_not_replaceable),
 	sign_in_as_json: entry(m.reason_sign_in_as_json),
 	webhook_tests_too_many: entry(m.reason_webhook_tests_too_many, {
 		max: 'number',

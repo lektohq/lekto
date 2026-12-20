@@ -287,6 +287,23 @@ async def test_a_new_version_must_be_a_new_file_of_a_kind_a_document_has(world: 
     assert other.id != document.id
 
 
+async def test_a_mail_takes_no_new_version(world: World) -> None:
+    owner = await world.user()
+    mail = b"From: a@example.org\r\nSubject: Hi\r\n\r\nHello\r\n"
+    letter = await world.pipeline().receive(Actor(owner.id), incoming(mail), filename="m.eml")
+    await world.drain()
+    with pytest.raises(UnsupportedMediaTypeError) as refused:
+        await world.pipeline().new_version(
+            Actor(owner.id), letter.id, incoming(b"%PDF-1.7 a scan"), filename="scan.pdf"
+        )
+    assert refused.value.reason == because(ReasonCode.MAIL_FILE_NOT_REPLACEABLE)
+    # Asked before its file is stored: nothing is left behind.
+    assert not await world.object_store.exists(original_key(Sha256.of(b"%PDF-1.7 a scan")))
+    async with world.uow() as uow:
+        versions = await uow.document_versions.of_document(letter.id)
+    assert [item.kind for item in versions] == [VersionKind.RECEIVED]
+
+
 async def test_a_new_version_keeps_what_a_person_confirmed_and_waits_in_the_inbox(
     world: World,
 ) -> None:

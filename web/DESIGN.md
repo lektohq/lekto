@@ -2319,7 +2319,8 @@ names Erledigt, Prüfen, Eingreifen, In Verarbeitung.
 2, …; a new one comes in when a person replaces the file or edits the pages, none is
 overwritten. The files tab lists them (`DocumentVersions`), the current one with `Badge`
 `primary` "Aktuell", each with "Herunterladen" (`ghost`, `sm`). An editor puts a new file in the
-place of the current one with "Neue Fassung hochladen" (`secondary`, `sm`, in the card's head),
+place of the current one with "Neue Fassung hochladen" (`secondary`, `sm`, in the card's head;
+not for a mail nor while the document is processed: `canReplaceFile`),
 asked with a `ConfirmDialog` that is not destructive (the current file stays); processing runs
 again, keeps what a person confirmed, and the document waits in the inbox ("Die Datei hat sich
 geändert: prüfe, was Lekto darin liest."). Where the new version reads something else than was

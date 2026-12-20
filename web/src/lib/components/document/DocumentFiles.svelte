@@ -39,6 +39,8 @@
 	} from '#lib/file-passport.ts';
 	import { formatDate, formatMoment, formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { canReplaceFile } from '#lib/permissions.ts';
+	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -57,7 +59,9 @@
 	// document, the life ends with its review, and the line between two steps says how long
 	// lay between them; below the life, how its first processing ended, which
 	// no later review changes.
-	// `editable`: when the document came in can be set at its milestone; `onchanged` follows.
+	// `editable`: when the document came in can be set at its milestone; `onchanged` follows. The
+	// card of the versions takes a new one where the document's file may be replaced
+	// (`canReplaceFile`).
 	let {
 		documentId,
 		document,
@@ -67,7 +71,7 @@
 		onchanged
 	}: {
 		documentId: string;
-		document?: Reviewed;
+		document?: Reviewed & Pick<DocumentDetails, 'access' | 'trash' | 'media_type'>;
 		/** The document's title, named when its file is replaced. */
 		title?: string;
 		/** Names the people who made the versions. */
@@ -76,7 +80,10 @@
 		onchanged?: () => void;
 	} = $props();
 
+	const replaceable = $derived(document !== undefined && canReplaceFile(document, session.user));
+
 	type Files = components['schemas']['DocumentFilesOut'];
+	type DocumentDetails = components['schemas']['DocumentDetails'];
 	type Stored = components['schemas']['StoredFileOut'];
 	type Source = components['schemas']['MetadataEntryOut']['source'];
 
@@ -499,7 +506,7 @@
 					title={title ?? files.original_filename}
 					versions={files.versions}
 					{lookup}
-					{editable}
+					editable={replaceable}
 					onchanged={() => {
 						void load();
 						onchanged?.();

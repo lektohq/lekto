@@ -42,7 +42,7 @@
 	import { formatDate, formatNumber, quoted } from '#lib/i18n.ts';
 	import { spaceLabel, userLabel, userName, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
-	import { canChange } from '#lib/permissions.ts';
+	import { canChange, canEditPages, canReplaceFile } from '#lib/permissions.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { isReprocessNode, progress, reprocessable, type GraphNode } from '#lib/pipeline.ts';
 	import { phone } from '#lib/phone.svelte.ts';
@@ -174,11 +174,10 @@
 	);
 	const withVision = $derived(askVision && readable && visionAgain);
 	const visionRunning = $derived(document.processing.vision && running.running.includes('ocr'));
-	// A file of pages, not a mail, while it is not processed: its pages are edited or its file
-	// replaced (a new version).
-	const fileOfPages = $derived(
-		manageable && status !== 'processing' && document.media_type !== 'message/rfc822'
-	);
+	// A file of pages, not a mail, while it is not processed: its file is replaced (a new
+	// version), its pages are edited where they are there.
+	const replaceable = $derived(canReplaceFile(document, user));
+	const pagesEditable = $derived(canEditPages(document, user));
 
 	async function edited(result: components['schemas']['EditedDocuments'], target: string | null) {
 		toast.success(result.merged.length > 0 ? m.merge_done() : m.page_edit_done());
@@ -208,14 +207,13 @@
 	// What the menus offer, and their keys (`lib/shortcuts.ts`): R, P and # as in "…", D opens the
 	// download's menu.
 	const canReprocess = $derived(manageable && status !== 'processing' && nodes.length > 0);
-	const canEditPages = $derived(fileOfPages && Boolean(document.page_count));
 
 	function keydown(event: KeyboardEvent) {
 		const key = (shortcut: Shortcut) => isShortcut(event, shortcut);
 		let act: (() => void) | null = null;
 		if (key(SHORTCUTS.documentDownload)) act = () => (downloading = true);
 		else if (key(SHORTCUTS.documentReprocess) && canReprocess && !busy) act = startReprocess;
-		else if (key(SHORTCUTS.documentPages) && canEditPages && !busy) act = () => (editing = true);
+		else if (key(SHORTCUTS.documentPages) && pagesEditable && !busy) act = () => (editing = true);
 		else if (key(SHORTCUTS.documentDelete) && manageable && !busy) act = remove;
 		if (!act) return;
 		event.preventDefault();
@@ -527,7 +525,7 @@
 								<ShortcutKeys shortcut={SHORTCUTS.documentReprocess} class="ml-auto" />
 							</DropdownMenu.Item>
 						{/if}
-						{#if canEditPages}
+						{#if pagesEditable}
 							<DropdownMenu.Item
 								disabled={busy}
 								onSelect={() => (editing = true)}
@@ -538,7 +536,7 @@
 								<ShortcutKeys shortcut={SHORTCUTS.documentPages} class="ml-auto" />
 							</DropdownMenu.Item>
 						{/if}
-						{#if fileOfPages}
+						{#if replaceable}
 							<DropdownMenu.Item disabled={busy} onSelect={() => upload?.start()}>
 								<FileUp aria-hidden="true" />
 								{m.version_upload()}

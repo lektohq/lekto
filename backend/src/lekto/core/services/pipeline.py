@@ -38,6 +38,7 @@ from lekto.core.domain.errors import (
     PermissionDeniedError,
     SpaceWriteDeniedError,
     UnprocessableDocumentError,
+    UnsupportedMediaTypeError,
     ValidationError,
 )
 from lekto.core.domain.events import DocumentUpdated
@@ -630,9 +631,10 @@ class PipelineService:
         """Editors and admins: put `file` in the place of the document's original as its next
         version (`domain.versions`, kind `replaced`); the earlier ones stay. Processing runs
         again from OCR, keeps what a person confirmed and ends in the inbox
-        (`Document.new_version`). UnsupportedMediaTypeError for a type Lekto does not take,
-        ValidationError for an empty file, DuplicateDocumentError for a file in Lekto already
-        (any version of any document), InvalidTransitionError while it is processed."""
+        (`Document.new_version`). UnsupportedMediaTypeError for a type Lekto does not take, and
+        for a document that is a mail (`mail_file_not_replaceable`), ValidationError for an
+        empty file, DuplicateDocumentError for a file in Lekto already (any version of any
+        document), InvalidTransitionError while it is processed."""
         sha256 = file.sha256
         # A mail is no version of a document's original (`VERSION_MEDIA_TYPES`).
         head = await asyncio.to_thread(_head, file.path)
@@ -641,6 +643,8 @@ class PipelineService:
             user = await load_actor(uow, actor)
             document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
             document.require_idle()
+            if document.media_type not in VERSION_MEDIA_TYPES:
+                raise UnsupportedMediaTypeError(because(ReasonCode.MAIL_FILE_NOT_REPLACEABLE))
             if (error := await duplicate_of(uow, user, sha256)) is not None:
                 raise error
         key = original_key(sha256)

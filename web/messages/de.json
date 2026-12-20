@@ -3361,6 +3361,7 @@
 	"reason_file_empty": "Die Datei ist leer.",
 	"reason_file_type_unsupported": "Dieser Dateityp wird nicht unterstützt; möglich sind: {types}.",
 	"reason_mail_pages_not_editable": "Die Seiten einer Mail lassen sich nicht bearbeiten.",
+	"reason_mail_file_not_replaceable": "Die Datei einer Mail lässt sich nicht ersetzen.",
 	"reason_sign_in_as_json": "Sende die Anmeldung als application/json.",
 	"reason_webhook_tests_too_many": "Höchstens {max} Testzustellungen je {seconds} Sekunden; versuche es später noch einmal.",
 	"reason_in_use": "„{name}“ wird verwendet.",

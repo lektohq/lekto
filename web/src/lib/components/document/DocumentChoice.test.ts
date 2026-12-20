@@ -1,8 +1,10 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
+import { signIn } from '#lib/testing/session.ts';
 import DocumentChoice from './DocumentChoice.svelte';
 
 const listed = (id: string, title: string, changes: Record<string, unknown> = {}) => ({
@@ -16,6 +18,9 @@ const listed = (id: string, title: string, changes: Record<string, unknown> = {}
 	created_at: '2026-11-10T22:41:00Z',
 	...changes
 });
+
+beforeEach(() => signIn('user', { id: 'user-1' }));
+afterEach(() => session.clear());
 
 describe('DocumentChoice', () => {
 	it('offers the newest documents, those that cannot join disabled with why', async () => {

@@ -2036,7 +2036,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Replace a document's file with a new version
-		 * @description Editors of the document's space and admins. The file becomes the next version of the document's original; the earlier ones stay (`GET /documents/{id}/files`). Processing runs again from OCR: what a person confirmed stays, what the new version reads differently is suggested, and the document waits in the inbox for a review. 409 for a file in Lekto already (any version of any document) and while the document is processed; 415 for a mail or another type; 422 for an empty file.
+		 * @description Editors of the document's space and admins. The file becomes the next version of the document's original; the earlier ones stay (`GET /documents/{id}/files`). Processing runs again from OCR: what a person confirmed stays, what the new version reads differently is suggested, and the document waits in the inbox for a review. 409 for a file in Lekto already (any version of any document) and while the document is processed; 415 for a mail or another type, and for a document that is a mail (`mail_file_not_replaceable`); 422 for an empty file.
 		 */
 		post: operations['new_version_api_v1_documents__id__versions_post'];
 		delete?: never;
@@ -13179,6 +13179,7 @@ export interface components {
 			| 'file_empty'
 			| 'file_type_unsupported'
 			| 'mail_pages_not_editable'
+			| 'mail_file_not_replaceable'
 			| 'sign_in_as_json'
 			| 'webhook_tests_too_many'
 			| 'in_use'

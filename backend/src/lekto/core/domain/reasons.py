@@ -223,6 +223,7 @@ class ReasonCode(StrEnum):
     FILE_EMPTY = "file_empty"
     FILE_TYPE_UNSUPPORTED = "file_type_unsupported"
     MAIL_PAGES_NOT_EDITABLE = "mail_pages_not_editable"
+    MAIL_FILE_NOT_REPLACEABLE = "mail_file_not_replaceable"
     SIGN_IN_AS_JSON = "sign_in_as_json"
     WEBHOOK_TESTS_TOO_MANY = "webhook_tests_too_many"
     IN_USE = "in_use"
@@ -851,6 +852,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.FILE_EMPTY: "the file is empty",
     ReasonCode.FILE_TYPE_UNSUPPORTED: "unsupported file type; supported: {types:list}",
     ReasonCode.MAIL_PAGES_NOT_EDITABLE: "the pages of a mail cannot be edited",
+    ReasonCode.MAIL_FILE_NOT_REPLACEABLE: "the file of a mail cannot be replaced",
     ReasonCode.SIGN_IN_AS_JSON: "send the sign-in as application/json",
     ReasonCode.WEBHOOK_TESTS_TOO_MANY: (
         "at most {max:number} test deliveries per {seconds:number} seconds; try again later"

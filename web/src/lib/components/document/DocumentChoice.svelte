@@ -10,6 +10,7 @@
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { mergeBlock, type Candidate } from '#lib/merge.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { session } from '#lib/session.svelte.ts';
 
 	// "Dokument aus Lekto wählen" (web/DESIGN.md, "Page stack"): a document whose pages join the
 	// stack of "PDF bearbeiten", which merges the documents when applied. At first the newest
@@ -57,7 +58,10 @@
 	);
 
 	const rows = $derived(
-		(found ?? recent).map((document) => ({ document, reason: mergeBlock(document, there) }))
+		(found ?? recent).map((document) => ({
+			document,
+			reason: mergeBlock(document, session.user, there)
+		}))
 	);
 
 	const pages = (count: number | null) =>

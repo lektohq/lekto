@@ -287,7 +287,8 @@ _VERSION_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.")
         "confirmed stays, what the new version reads differently is suggested, and the "
         "document waits in the inbox for a review. 409 for a file in Lekto already (any "
         "version of any document) and while the document is processed; 415 for a mail or "
-        "another type; 422 for an empty file."
+        "another type, and for a document that is a mail (`mail_file_not_replaceable`); 422 "
+        "for an empty file."
     ),
     response_model=DocumentDetails,
     responses=problem_responses(400, 401, 403, 404, 409, 413, 415, 422),

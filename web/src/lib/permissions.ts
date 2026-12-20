@@ -9,6 +9,11 @@ import type { components } from '#lib/api/schema.ts';
 
 type Document = Pick<components['schemas']['DocumentDetails'], 'access'>;
 type Trashable = Pick<components['schemas']['DocumentDetails'], 'access' | 'trash'>;
+type Filed = Trashable &
+	Pick<components['schemas']['DocumentDetails'], 'media_type'> & {
+		processing: Pick<components['schemas']['DocumentDetails']['processing'], 'status'>;
+	};
+type Paged = Filed & Pick<components['schemas']['DocumentDetails'], 'page_count'>;
 type Actor = {
 	id: string;
 	role?: components['schemas']['Role'] | null;
@@ -38,6 +43,23 @@ export function canEdit(document: Document, user: Actor): boolean {
 /** Change it (`canEdit`), while it is not in the trash: there it is read only. */
 export function canChange(document: Trashable, user: Actor): boolean {
 	return canEdit(document, user) && !document.trash;
+}
+
+/** Replace its file with a new version (`POST /documents/{id}/versions`): who changes it
+ * (`canChange`), while it is not processed, unless it is a mail (415
+ * `mail_file_not_replaceable`). */
+export function canReplaceFile(document: Filed, user: Actor): boolean {
+	return (
+		canChange(document, user) &&
+		document.processing.status !== 'processing' &&
+		document.media_type !== 'message/rfc822'
+	);
+}
+
+/** Edit its pages (`POST /documents/{id}/edit`), merging others in too: where its file takes a
+ * new version (`canReplaceFile`) and its pages are there to show. */
+export function canEditPages(document: Paged, user: Actor): boolean {
+	return canReplaceFile(document, user) && Boolean(document.page_count);
 }
 
 /** Restore it from the trash: its editors (`canEdit`). */
