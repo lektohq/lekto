@@ -3,25 +3,25 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`."""
 
 import html
-import json
 import re
-import sys
+from collections.abc import Sequence
 from datetime import timedelta
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
-from lekto.adapters.outbound.system import run_process
-from lekto.core.domain.errors import UnprocessableDocumentError
+from lekto.adapters.outbound.system import child
+from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.mail_intake import Letter
 from lekto.core.domain.mail_message import MailMessage, MailPart, address_line, read_mail
-from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.mail_renderer import MailRenderer, RenderedMail
 
 CHILD = "lekto.adapters.outbound.weasyprint"
 """The module the child process runs (`__main__`)."""
-NO_MAIL = 3
-"""Exit code of the child process when the file is no mail."""
+TASK = "mail"
+"""Its task: `mail LOCALE MAIL TARGET` (`mail_task`)."""
+ENDS = child.Ends()
+"""What a mail is that a child cannot finish: an error of Lekto's, tried again."""
 
 PDF_VARIANT = "pdf/a-3b"
 """PDF/A-3b."""
@@ -97,25 +97,28 @@ class WeasyPrintMailRenderer(MailRenderer):
         return self._locale
 
     async def render(self, mail: Path, target: Path) -> RenderedMail:
-        completed = await run_process(
-            [sys.executable, "-m", CHILD, self._locale, str(mail), str(target)],
+        answer = await child.run_child(
+            CHILD,
+            TASK,
+            [self._locale, str(mail), str(target)],
             timeout=self._timeout,
             memory=self._memory,
+            ends=ENDS,
         )
-        if completed.returncode == NO_MAIL:
-            raise UnprocessableDocumentError(because(ReasonCode.FILE_DAMAGED))
-        if completed.returncode != 0:
-            raise RuntimeError(
-                f"setting the mail failed with exit code {completed.returncode}: "
-                f"{_last_line(completed.stderr)}"
-            )
         try:
-            data = json.loads(completed.stdout)
+            data = cast(dict[str, Any], answer)
             return RenderedMail(
                 pages=int(data["pages"]), renderer=str(data["renderer"]), pdfa=bool(data["pdfa"])
             )
         except KeyError, TypeError, ValueError:
             raise RuntimeError("setting the mail gave no usable answer") from None
+
+
+def mail_task(args: Sequence[str], _: JsonValue) -> JsonValue:
+    """The child's task: set the mail `MAIL` as the PDF `TARGET` (`set_mail`)."""
+    locale, mail, target = args
+    rendered = set_mail(Path(mail), Path(target), locale)
+    return {"pages": rendered.pages, "renderer": rendered.renderer, "pdfa": rendered.pdfa}
 
 
 def set_mail(mail: Path, target: Path, locale: str) -> RenderedMail:
@@ -165,11 +168,6 @@ def _head(message: MailMessage, labels: dict[str, str]) -> str:
         f'<header class="lekto-head"><p class="lekto-kind">{labels["kind"]}</p>'
         f'<p class="lekto-subject">{html.escape(subject)}</p>{lines}</header>'
     )
-
-
-def _last_line(text: str) -> str:
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return lines[-1] if lines else ""
 
 
 def _content(message: MailMessage) -> tuple[str, str]:

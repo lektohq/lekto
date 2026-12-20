@@ -166,7 +166,6 @@ ignore_imports = [
     "lekto.adapters.outbound.ocrmypdf.engine -> lekto.adapters.outbound.pdfium",
     "lekto.adapters.outbound.zxing.reader -> lekto.adapters.outbound.pdfium.library",
     "lekto.adapters.outbound.zxing.reader -> lekto.adapters.outbound.pdfium.child",
-    "lekto.adapters.outbound.zxing.__main__ -> lekto.adapters.outbound.pdfium.child",
 ]
 
 [[tool.importlinter.contracts]]

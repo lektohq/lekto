@@ -3,7 +3,6 @@ step, not the worker; a page PDFium cannot load is a file it cannot read.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
-import io
 import json
 import resource
 import signal
@@ -20,20 +19,14 @@ from lekto.adapters.outbound.pdfium import (
     TextLayer,
     text_layer,
 )
-from lekto.adapters.outbound.pdfium import child as module
-from lekto.adapters.outbound.pdfium.child import (
-    OUT_OF_MEMORY,
-    UNPROCESSABLE,
-    Task,
-    run_child,
-    serve,
-)
+from lekto.adapters.outbound.pdfium.child import run_child
 from lekto.adapters.outbound.pdfium.library import MODULE
 from lekto.adapters.outbound.system import Completed
+from lekto.adapters.outbound.system import child as module
+from lekto.adapters.outbound.system.child import OUT_OF_MEMORY, UNPROCESSABLE
 from lekto.adapters.outbound.zxing import ZxingCodeReader
 from lekto.core.domain import media_types
 from lekto.core.domain.errors import UnprocessableDocumentError
-from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import ReasonCode, because
 from tests.pdfs import missing_page, text_bomb
 
@@ -109,6 +102,16 @@ async def test_a_page_pdfium_cannot_load_is_a_pdf_it_cannot_read(tmp_path: Path)
 REASON = json.dumps(because(ReasonCode.PDF_ENCRYPTED).to_json())
 
 
+async def test_a_pdf_child_out_of_time_is_too_complex(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def late(args: Sequence[str], **_: object) -> Completed:
+        raise TimeoutError("did not finish")
+
+    monkeypatch.setattr(module, "run_process", late)
+    with pytest.raises(UnprocessableDocumentError) as raised:
+        await run_child(MODULE, "pages", [], timeout=timedelta(minutes=1), memory=None)
+    assert raised.value.reason.code is ReasonCode.PDF_TOO_COMPLEX
+
+
 @pytest.mark.parametrize(
     ("returncode", "stdout", "expected"),
     [
@@ -119,7 +122,7 @@ REASON = json.dumps(because(ReasonCode.PDF_ENCRYPTED).to_json())
         (-signal.SIGSEGV, "", ReasonCode.PDF_UNREADABLE_DETAIL),  # PDFium crashed on it
     ],
 )
-async def test_how_a_child_ends_says_what_the_file_is(
+async def test_how_a_pdf_child_ends_says_what_the_file_is(
     monkeypatch: pytest.MonkeyPatch, returncode: int, stdout: str, expected: ReasonCode
 ) -> None:
     async def ended(args: Sequence[str], **_: object) -> Completed:
@@ -129,49 +132,3 @@ async def test_how_a_child_ends_says_what_the_file_is(
     with pytest.raises(UnprocessableDocumentError) as raised:
         await run_child(MODULE, "pages", [], timeout=timedelta(minutes=1), memory=None)
     assert raised.value.reason.code is expected
-
-
-@pytest.mark.parametrize(
-    ("returncode", "stdout"), [(1, ""), (0, "not json"), (UNPROCESSABLE, "not json")]
-)
-async def test_any_other_end_is_an_error_of_lektos(
-    monkeypatch: pytest.MonkeyPatch, returncode: int, stdout: str
-) -> None:
-    async def ended(args: Sequence[str], **_: object) -> Completed:
-        return Completed(returncode=returncode, stdout=stdout, stderr="Traceback\nKeyError: 'x'")
-
-    monkeypatch.setattr(module, "run_process", ended)
-    with pytest.raises(RuntimeError):
-        await run_child(MODULE, "pages", [], timeout=timedelta(minutes=1), memory=None)
-
-
-def _served(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], task: Task, given: str
-) -> tuple[int, str]:
-    monkeypatch.setattr("sys.stdin", io.StringIO(given))
-    code = serve(MODULE, {"task": task}, ["task", "argument"])
-    return code, capsys.readouterr().out
-
-
-def test_the_child_prints_its_answer_or_why_it_cannot(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    def answers(args: Sequence[str], given: JsonValue) -> JsonValue:
-        return {"args": list(args), "given": given}
-
-    assert _served(monkeypatch, capsys, answers, '["a"]') == (
-        0,
-        '{"args": ["argument"], "given": ["a"]}',
-    )
-    assert json.loads(_served(monkeypatch, capsys, answers, "")[1])["given"] is None
-
-    def unprocessable(args: Sequence[str], given: JsonValue) -> JsonValue:
-        raise UnprocessableDocumentError(because(ReasonCode.PDF_ENCRYPTED))
-
-    assert _served(monkeypatch, capsys, unprocessable, "") == (UNPROCESSABLE, REASON)
-
-    def too_large(args: Sequence[str], given: JsonValue) -> JsonValue:
-        raise MemoryError
-
-    assert _served(monkeypatch, capsys, too_large, "") == (OUT_OF_MEMORY, "")
-    assert serve(MODULE, {"task": answers}, ["other"]) == 2
