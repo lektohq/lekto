@@ -13398,7 +13398,6 @@ export interface components {
 			| 'not_email_address'
 			| 'birth_date_too_early'
 			| 'birth_date_in_future'
-			| 'alias_twice'
 			| 'person_too_many_aliases'
 			| 'person_too_many_identifiers'
 			| 'display_name_is_alias'

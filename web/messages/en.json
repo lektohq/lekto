@@ -3569,7 +3569,6 @@
 	"reason_not_email_address": "“{value}” is not an e-mail address.",
 	"reason_birth_date_too_early": "The birth date must not be before {date}.",
 	"reason_birth_date_in_future": "The birth date is in the future.",
-	"reason_alias_twice": "“{alias}” is among the other names twice.",
 	"reason_person_too_many_aliases": "At most {max} other names.",
 	"reason_person_too_many_identifiers": "At most {max} identifiers.",
 	"reason_display_name_is_alias": "“{name}” is the display name and one of the other names.",

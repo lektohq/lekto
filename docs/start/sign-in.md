@@ -103,5 +103,6 @@ that holds no names, leave the roles as they are, with a warning in the log.
 
 **Settings › Profile** holds a person's display name, shown instead of the username, and what
 only they and admins see: other names, birth date, e-mail and their own identifiers (an IBAN, a
-tax ID). When any of it stands in a document, Lekto knows the document is theirs. Of the profile,
-only the display name goes to the language model.
+tax ID). Other names are kept on one line each, and the same name, whatever its case, once. When
+any of it stands in a document, Lekto knows the document is theirs. Of the profile, only the
+display name goes to the language model.

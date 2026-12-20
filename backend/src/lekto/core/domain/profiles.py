@@ -32,7 +32,7 @@ from lekto.core.domain.identifiers import (
 from lekto.core.domain.ids import UserId
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.users import MAX_DISPLAY_NAME, User
-from lekto.core.domain.validation import name_key, require_name
+from lekto.core.domain.validation import distinct_aliases
 
 MAX_ALIASES = 10
 """Other names of one person."""
@@ -125,14 +125,7 @@ class Person:
 
 
 def _aliases(aliases: Iterable[str]) -> list[str]:
-    kept: list[str] = []
-    seen: set[str] = set()
-    for alias in aliases:
-        name = require_name(alias, "alias", max_length=MAX_DISPLAY_NAME)
-        if name_key(name) in seen:
-            raise ValidationError(because(ReasonCode.ALIAS_TWICE, alias=name))
-        seen.add(name_key(name))
-        kept.append(name)
+    kept = distinct_aliases(aliases, max_length=MAX_DISPLAY_NAME)
     if len(kept) > MAX_ALIASES:
         raise ValidationError(because(ReasonCode.PERSON_TOO_MANY_ALIASES, max=MAX_ALIASES))
     return kept

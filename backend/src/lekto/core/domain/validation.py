@@ -4,6 +4,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
 """
 
 import re
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import PurePosixPath
 
@@ -104,3 +105,14 @@ def has_control_characters(text: str) -> bool:
 def name_key(name: str) -> str:
     """Comparison key for names that are unique regardless of case."""
     return name.strip().casefold()
+
+
+def distinct_aliases(aliases: Iterable[str], *, max_length: int | None = MAX_NAME) -> list[str]:
+    """The aliases of a contact or a person, each on one line (`one_line`) and a name
+    (`require_name`, at most `max_length` characters); the same name (`name_key`) given again
+    falls away without an error."""
+    kept: dict[str, str] = {}
+    for alias in aliases:
+        alias = require_name(one_line(alias), "alias", max_length=max_length)
+        kept.setdefault(name_key(alias), alias)
+    return list(kept.values())

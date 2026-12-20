@@ -499,7 +499,6 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	not_email_address: entry(m.reason_not_email_address),
 	birth_date_too_early: entry(m.reason_birth_date_too_early, { date: 'date' }),
 	birth_date_in_future: entry(m.reason_birth_date_in_future),
-	alias_twice: entry(m.reason_alias_twice),
 	person_too_many_aliases: entry(m.reason_person_too_many_aliases, { max: 'number' }),
 	person_too_many_identifiers: entry(m.reason_person_too_many_identifiers, { max: 'number' }),
 	display_name_is_alias: entry(m.reason_display_name_is_alias),

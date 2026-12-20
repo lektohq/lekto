@@ -3569,7 +3569,6 @@
 	"reason_not_email_address": "„{value}“ ist keine E-Mail-Adresse.",
 	"reason_birth_date_too_early": "Das Geburtsdatum darf nicht vor dem {date} liegen.",
 	"reason_birth_date_in_future": "Das Geburtsdatum liegt in der Zukunft.",
-	"reason_alias_twice": "„{alias}“ steht zweimal unter den weiteren Namen.",
 	"reason_person_too_many_aliases": "Höchstens {max} weitere Namen.",
 	"reason_person_too_many_identifiers": "Höchstens {max} Kennungen.",
 	"reason_display_name_is_alias": "„{name}“ ist der Anzeigename und zugleich einer der weiteren Namen.",

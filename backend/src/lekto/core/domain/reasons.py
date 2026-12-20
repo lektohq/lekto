@@ -445,7 +445,6 @@ class ReasonCode(StrEnum):
     NOT_EMAIL_ADDRESS = "not_email_address"
     BIRTH_DATE_TOO_EARLY = "birth_date_too_early"
     BIRTH_DATE_IN_FUTURE = "birth_date_in_future"
-    ALIAS_TWICE = "alias_twice"
     PERSON_TOO_MANY_ALIASES = "person_too_many_aliases"
     PERSON_TOO_MANY_IDENTIFIERS = "person_too_many_identifiers"
     DISPLAY_NAME_IS_ALIAS = "display_name_is_alias"
@@ -1210,7 +1209,6 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NOT_EMAIL_ADDRESS: "'{value}' is not an e-mail address",
     ReasonCode.BIRTH_DATE_TOO_EARLY: "a birth date before {date:date}",
     ReasonCode.BIRTH_DATE_IN_FUTURE: "a birth date in the future",
-    ReasonCode.ALIAS_TWICE: "the alias '{alias}' is given twice",
     ReasonCode.PERSON_TOO_MANY_ALIASES: "at most {max:number} aliases",
     ReasonCode.PERSON_TOO_MANY_IDENTIFIERS: "at most {max:number} identifiers",
     ReasonCode.DISPLAY_NAME_IS_ALIAS: "'{name}' is the display name and an alias",
