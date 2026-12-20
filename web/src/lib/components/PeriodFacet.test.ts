@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/sve
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { monthPeriod, NO_FILTERS, yearPeriod } from '#lib/filters.ts';
-import { formatNumber } from '#lib/i18n.ts';
+import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { QUICK_PICKS } from '#lib/period-label.ts';
 import { phone } from '#lib/phone.svelte.ts';
@@ -35,6 +35,40 @@ describe('PeriodFacet', () => {
 			dateTo: '2026-12-31',
 			period: 'last_year'
 		});
+	});
+});
+
+describe('PeriodFacet while words search', () => {
+	it('names and draws the months as it does the years, without their counts', () => {
+		const year = new Date().getFullYear();
+		render(PeriodFacet, {
+			years: [
+				{
+					year,
+					count: 9,
+					months: [
+						{ month: `${year}-03`, count: 7 },
+						{ month: `${year}-05`, count: 2 }
+					]
+				}
+			],
+			undated: 4,
+			period: { ...yearPeriod(year), period: null },
+			showCounts: false,
+			onchange: vi.fn()
+		});
+		const name = (month: number) =>
+			formatDate(new Date(year, month, 1), { month: 'long', year: 'numeric' });
+		const height = (button: HTMLElement) =>
+			button.querySelector<HTMLElement>('span[aria-hidden="true"]')!.style.height;
+		const march = screen.getByRole('button', { name: name(2) });
+		const may = screen.getByRole('button', { name: name(4) });
+		expect(screen.queryByRole('button', { name: new RegExp(formatNumber(7)) })).toBeNull();
+		// Alike, whatever their counts.
+		expect(height(march)).toBe(height(may));
+		expect(height(march)).not.toBe('');
+		// Nor does the line of the undated one name its count.
+		expect(screen.queryByText(m.facet_undated({ count: formatNumber(4) }))).toBeNull();
 	});
 });
 

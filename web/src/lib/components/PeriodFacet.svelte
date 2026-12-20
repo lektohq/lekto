@@ -28,9 +28,9 @@
 	// another one then the years from the one to the other; a chosen year (or the year of a
 	// chosen month) shows its months as bars to choose from; a second tap lets a choice go. On a
 	// phone two handles under the bars choose the years instead. `showCounts`: not while
-	// searching; the bars then stand alike. A quick pick moves with the
-	// day, a year means its year: "Letztes Jahr" and the bar of that year are two choices, though
-	// the same days today.
+	// searching; the bars of the years and of the months then stand alike. A quick pick moves
+	// with the day, a year means its year: "Letztes Jahr" and the bar of that year are two choices,
+	// though the same days today.
 	let {
 		years,
 		archive = [],
@@ -495,11 +495,11 @@
 			>
 				{#each months as month (month.month)}
 					{@const active = chosen?.kind === 'month' && chosen.month === month.month}
-					{@const label = m.facet_month_count({
-						month: month.name,
-						count: formatNumber(month.count)
-					})}
-					<!-- Its name and count as a tooltip, as a year's ("Help and tooltips"). -->
+					{@const label = showCounts
+						? m.facet_month_count({ month: month.name, count: formatNumber(month.count) })
+						: month.name}
+					<!-- Its name and count as a tooltip, as a year's ("Help and tooltips"); without counts
+					     its bar is two fifths high, as a year's. -->
 					<Tooltip.Root>
 						<Tooltip.Trigger>
 							{#snippet child({ props })}
@@ -521,7 +521,11 @@
 											'min-h-0.5 w-full max-w-2.5 rounded-sm',
 											active ? 'bg-brand' : month.count > 0 ? 'bg-primary/70' : 'bg-border'
 										]}
-										style:height={`${Math.round((month.count / monthMost) * 32)}px`}
+										style:height={showCounts
+											? `${Math.round((month.count / monthMost) * 32)}px`
+											: month.count > 0
+												? '13px'
+												: undefined}
 									></span>
 									<span class={active ? 'font-semibold text-brand' : ''}>{month.letter}</span>
 								</button>
