@@ -73,6 +73,7 @@
 	import { isAtWork } from '#lib/pipeline.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { events } from '#lib/events.svelte.ts';
+	import { latest } from '#lib/latest.ts';
 	import {
 		documentProposals,
 		kindOfField,
@@ -679,11 +680,13 @@
 	// of them changed and after a break of the stream. One created meanwhile is master data the
 	// page loads again.
 	let proposals = $state<Proposal[]>([]);
+	const newestProposals = latest();
 	async function loadProposals(id: string) {
 		if (!editable) return;
+		const current = newestProposals();
 		try {
 			const found = await documentProposals(id);
-			if (id !== document.id) return;
+			if (id !== document.id || !current()) return;
 			const done = (item: Proposal) =>
 				item.status === 'done' &&
 				proposals.some((before) => before.id === item.id && before.status !== 'done');
