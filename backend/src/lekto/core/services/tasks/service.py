@@ -32,7 +32,7 @@ from lekto.core.domain.ids import TaskId
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import loads
 from lekto.core.domain.reasons import Reason, ReasonCode, because
-from lekto.core.domain.tasks import MAX_ANSWER_BYTES, Task, TaskStatus, parse_answer
+from lekto.core.domain.tasks import MAX_ANSWER_BYTES, Task, TaskKind, TaskStatus, parse_answer
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import SecretCipher
 from lekto.core.ports.object_store import ObjectStore
@@ -183,8 +183,9 @@ async def _take(uow: UnitOfWork, task: Task, body: bytes | None, now: datetime) 
         task.fail(too_large, now)
         detail = f"the answer is larger than {MAX_ANSWER_BYTES} bytes"
         return AnswerReceipt(detail, too_large=True, reason=too_large)
+    model_call = task.kind in (TaskKind.PROPOSE, TaskKind.EXTRACT)
     try:
-        envelope = parse_answer(loads(body))
+        envelope = parse_answer(loads(body, inexact_as_text=model_call))
     except (ValueError, ValidationError) as error:
         detail = str(error) if isinstance(error, ValidationError) else "the answer is not JSON"
         invalid = because(ReasonCode.TASK_INVALID, webhook=name, detail=detail)

@@ -224,6 +224,16 @@ async def test_an_answer_with_a_number_that_is_not_finite_is_none(world: World) 
     assert taken.problem == "the answer is not JSON"
 
 
+async def test_a_number_in_an_answer_to_a_rule_stays_a_number(world: World) -> None:
+    f = await flow(world)
+    document = await f.arrive()
+    (request,) = f.asked()
+    body = b'{"status": "ok", "answer": {"total": 12345678901234567.25}}'
+    assert (await answer_task(world, request, body)).problem is None
+    (stored,) = await f.tasks(document)
+    assert stored.answer == {"total": 1.2345678901234568e16}
+
+
 async def test_an_answer_that_is_not_taken_counts_as_none(world: World) -> None:
     f = await flow(world)
     first, second, third = await f.arrive(), await f.arrive(), await f.arrive()

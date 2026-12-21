@@ -44,6 +44,7 @@ from lekto.core.services.classification.external import (
     EXTERNAL,
     ExternalCall,
     model_call_state,
+    values_of,
 )
 from lekto.core.services.classification.nodes import FieldsNode, LlmSignal
 from lekto.core.services.classification.prompts import propose_rules
@@ -387,6 +388,33 @@ async def test_facts_that_do_not_fit_refuse_the_answer(world: World) -> None:
     answer = proposal(document_type="Rechnung") | {"facts": [{"kind": "invoice_number"}]}
     problem = await f.answer(request, ok(answer))
     assert problem is not None and "facts[0]" in problem
+
+
+async def test_a_long_json_number_in_an_extract_answer_is_kept_as_written(world: World) -> None:
+    """Against the schema, which asks for text: the answer keeps the number as written."""
+    quote = "Summe 12.345.678.901.234.567,25 €"
+    f = await calls(world, ModelCallKind.EXTRACT, text=f"{INVOICE}\n{quote}\n")
+    document = await f.arrive()
+    (request,) = f.sent()
+    context = body(request)
+    fields = extracted(context)["fields"]
+    assert isinstance(fields, dict)
+    for key, field in context["fields"].items():
+        if field["name"] == "Rechnungsbetrag":
+            value: JsonValue = {"amount": "AMOUNT", "currency": "EUR"}
+            fields[key] = {"value": value, "evidence": quote, "label": None}
+        fields.setdefault(key, {"value": None, "evidence": None, "label": None})
+    written = json.dumps(ok({"fields": fields})).replace('"AMOUNT"', "12345678901234567.25")
+    assert (await answer_task(world, request, written.encode())).problem is None
+    async with world.uow() as uow:
+        (task,) = await uow.tasks.list_for_run(document.id, Node.FIELDS, 1)
+    assert '"amount": "12345678901234567.25"' in json.dumps(task.answer)
+    amount = f.seeded.fields["Rechnungsbetrag"]
+    exact: JsonValue = {"amount": "12345678901234567.25", "currency": "EUR"}
+    assert values_of(task)[amount.id].value == exact
+    await f.run()
+    document = await f.stored(document)
+    assert document.fields[amount.id] == Money(Decimal("12345678901234567.25"), "EUR")
 
 
 async def test_the_links_give_the_files_until_the_deadline(world: World) -> None:

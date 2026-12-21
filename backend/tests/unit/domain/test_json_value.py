@@ -2,6 +2,7 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
+import json
 from collections.abc import Callable
 from datetime import date
 from uuid import UUID
@@ -102,6 +103,39 @@ def test_a_number_that_is_not_finite_is_no_json() -> None:
     for text in ('{"paid": NaN}', "[Infinity]", "[-Infinity]", '{"big": 1e999}'):
         with pytest.raises(ValueError):
             loads(text)
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        ("0.1", 0.1),
+        ("84.20", 84.2),
+        ("1e2", 100.0),
+        ("0.30000000000000004", 0.30000000000000004),
+        ("-2987.45", -2987.45),
+        ("123456789012345678901234567890", 123456789012345678901234567890),
+        ("-42", -42),
+        ("12345678901234567.25", "12345678901234567.25"),
+        ("-12345678901234567.25", "-12345678901234567.25"),
+        ("1.00000000000000001", "1.00000000000000001"),
+        ("1234567890123456.789", "1234567890123456.789"),
+        ("1.2345678901234567891E+20", "1.2345678901234567891E+20"),
+        ("1e-400", "1e-400"),
+        ("1e-999999999999999999999", "1e-999999999999999999999"),
+    ],
+)
+def test_a_number_a_float_does_not_hold_exactly_can_stay_as_written(
+    written: str, read: object
+) -> None:
+    assert loads(f'{{"a": [{written}]}}', inexact_as_text=True) == {"a": [read]}
+    assert loads(written, inexact_as_text=True) == read
+    assert loads(written) == json.loads(written)  # without it, every number is a number
+
+
+def test_the_limits_hold_when_numbers_stay_as_written() -> None:
+    for text in ('{"paid": NaN}', "[Infinity]", '{"big": 1e999}', "[" * 500_000):
+        with pytest.raises(ValueError):
+            loads(text, inexact_as_text=True)
 
 
 def test_the_objects_of_a_text_with_words_between_them() -> None:

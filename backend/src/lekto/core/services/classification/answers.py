@@ -408,11 +408,12 @@ def _proposal(value: JsonObject, *, labelled: bool = False) -> JsonObject:
 
 def _load(content: str) -> JsonObject:
     """The JSON object of the answer (`exchanges.answer_json`): the whole, or the last of
-    several. One cut off or not fitting the schema makes the answer unfit."""
+    several; a number a float does not hold exactly as its text. One cut off or not fitting the
+    schema makes the answer unfit."""
     found = answer_json(content)
     if found is None:
         raise AnswerError("the answer is not JSON")
-    data = loads(content[found.start : found.end])
+    data = loads(content[found.start : found.end], inexact_as_text=True)
     if not isinstance(data, dict):
         raise AnswerError("the answer is not a JSON object")
     return data

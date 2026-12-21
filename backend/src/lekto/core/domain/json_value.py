@@ -9,6 +9,7 @@ import json
 import math
 from dataclasses import dataclass
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID
 
@@ -18,12 +19,15 @@ type JsonValue = str | int | float | bool | list[JsonValue] | dict[str, JsonValu
 type JsonObject = dict[str, JsonValue]
 
 
-def loads(text: str | bytes) -> Any:
+def loads(text: str | bytes, *, inexact_as_text: bool = False) -> Any:
     """`json.loads` for what someone else wrote: a document nested deeper than the parser goes
     is a ValueError like any that is no JSON, not a RecursionError; so is a number that is not
-    finite (`NaN`, `Infinity`, `1e999`)."""
+    finite (`NaN`, `Infinity`, `1e999`). `inexact_as_text`: a number a float does not hold
+    exactly stays its text, as written (`12345678901234567.25`); any other is read as without
+    it (`84.20` a float, `12345678901234567` an int)."""
+    number = _finite_or_written if inexact_as_text else _finite
     try:
-        return json.loads(text, parse_constant=_not_finite, parse_float=_finite)
+        return json.loads(text, parse_constant=_not_finite, parse_float=number)
     except RecursionError:
         raise ValueError("the JSON is nested too deeply") from None
 
@@ -76,6 +80,15 @@ def _finite(written: str) -> float:
     if not math.isfinite(number):
         raise ValueError(f"{written} is too large a number")
     return number
+
+
+def _finite_or_written(written: str) -> float | str:
+    number = _finite(written)
+    try:
+        exact = Decimal(written) == Decimal(repr(number))
+    except InvalidOperation:  # an exponent beyond what a decimal takes
+        return written
+    return number if exact else written
 
 
 def same_json(first: JsonValue, second: JsonValue) -> bool:
