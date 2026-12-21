@@ -425,11 +425,23 @@ def field_from_json(definition: FieldDefinition, data: object) -> FieldValue:
 def field_from_input(definition: FieldDefinition, data: object) -> FieldValue:
     """`field_from_json` for a value given now (the API, MCP, a rule saved): an amount's
     currency is an active ISO 4217 code, as reading a text takes it, not any three capitals
-    (`PCS`). What is stored (a suggestion, a rule, imported metadata) is read with
-    `field_from_json`, which takes any three capitals as `Money` does."""
+    (`PCS`); a number, or an amount's `amount`, is text (`"84.20"`) or a whole JSON number, never
+    a float (a JSON number with a decimal point or an exponent), which would round a long
+    number. What is stored (a suggestion, a rule, imported metadata) is read with
+    `field_from_json`, which takes any three capitals as `Money` does and a float as it is."""
+    match definition.data_type:
+        case FieldType.NUMBER if isinstance(data, float):
+            raise _refused_float(definition, data)
+        case FieldType.AMOUNT if isinstance(data, dict) and isinstance(data.get("amount"), float):
+            raise _refused_float(definition, data)
     value = field_from_json(definition, data)
     require_known_currency(definition, value, data)
     return value
+
+
+def _refused_float(definition: FieldDefinition, data: object) -> ValidationError:
+    refusal = definition.refusal(data)
+    return ValidationError(f'{refusal}: send a number with decimals as text, e.g. "84.20"')
 
 
 def require_known_currency(definition: FieldDefinition, value: FieldValue, data: object) -> None:

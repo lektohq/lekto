@@ -82,10 +82,12 @@ FieldValueIn = Annotated[
     JsonValue,
     Field(
         description=(
-            "By data type: text, choice and link: string; number: decimal as string or number; "
-            "date: `YYYY-MM-DD`; boolean: true/false; amount: `{amount, currency}` with the "
-            "amount as string or number; period: `{start, end}` as `YYYY-MM-DD`, both days "
-            "included. The field's data type decides what is valid."
+            'By data type: text, choice and link: string; number: decimal as string (`"84.20"`) '
+            "or a whole JSON number; date: `YYYY-MM-DD`; boolean: true/false; amount: "
+            "`{amount, currency}` with the amount the same way; period: `{start, end}` as "
+            "`YYYY-MM-DD`, both days included. A JSON number with a decimal point or an "
+            "exponent is refused: send it as a string. The field's data type decides what is "
+            "valid."
         )
     ),
 ]

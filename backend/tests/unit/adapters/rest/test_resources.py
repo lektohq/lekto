@@ -51,6 +51,37 @@ async def test_an_amount_given_names_an_active_currency(api: Api) -> None:
     assert response.status_code == 201, response.text
 
 
+async def test_a_number_with_decimals_is_given_as_text_in_a_patch(api: Api) -> None:
+    """A JSON number with a decimal point or an exponent is refused (it would be rounded), as
+    text it is kept exactly; a whole JSON number is read exactly."""
+    admin, owner = await api.admin(), await api.user()
+    a, o = auth(admin), auth(owner)
+    count = await post(api, "/fields", {"name": "Count", "data_type": "number"}, a)
+    total = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, a)
+    document = await upload(api, o)
+    url = f"{PREFIX}/documents/{document}"
+    json_headers = {**o, "content-type": "application/json"}
+    exact = "12345678901234567.25"
+
+    for number in (exact, "84.2", "84.0", "1e2"):
+        for body in (
+            f'{{"fields": {{"{count["id"]}": {number}}}}}',
+            f'{{"fields": {{"{total["id"]}": {{"amount": {number}, "currency": "EUR"}}}}}}',
+        ):
+            response = await api.client.patch(url, content=body, headers=json_headers)
+            assert response.status_code == 422, (body, response.text)
+            assert 'as text, e.g. "84.20"' in response.json()["detail"]
+    whole = "123456789012345678901234567890"
+    body = f'{{"fields": {{"{count["id"]}": {whole}}}}}'
+    response = await api.client.patch(url, content=body, headers=json_headers)
+    assert response.status_code == 200, response.text
+    assert response.json()["fields"] == {count["id"]: whole}
+    given = {count["id"]: exact, total["id"]: {"amount": exact, "currency": "EUR"}}
+    response = await api.client.patch(url, json={"fields": given}, headers=o)
+    assert response.status_code == 200, response.text
+    assert response.json()["fields"] == given
+
+
 async def test_metadata_with_master_data_and_fields(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     a, o = auth(admin), auth(owner)

@@ -563,9 +563,10 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         "documents_update",
         "Change a document's metadata (edit access). Leave a parameter out to keep it; null "
         "removes contact, document_type, topic or document_date. tags replaces all tags. "
-        "topic: one the contact enables. fields: name to value (amount {amount, currency}, "
-        "period {start, end}, dates YYYY-MM-DD), null removes; a computed one (fields_list) "
-        "is not set. The change rules of its space "
+        "topic: one the contact enables. fields: name to value (number as text such as "
+        '"84.20" or a whole number, never one with decimals; amount {amount, currency} with '
+        "the amount the same; period {start, end}, dates YYYY-MM-DD), null removes; a "
+        "computed one (fields_list) is not set. The change rules of its space "
         "run as in the web UI. created_at: when it came in (with offset); alone it confirms "
         "nothing. dry_run: what it would do, nothing stored.",
         idempotent=True,

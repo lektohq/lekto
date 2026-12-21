@@ -345,6 +345,30 @@ async def test_documents_list_adds_up_a_number_field_as_the_lens_does(
     assert by_year == {"count": 3, "sum": "0.30", "groups": [{"count": 3, "sum": "0.30"}]}
 
 
+async def test_documents_update_takes_a_number_with_decimals_as_text(
+    api: Api, scene: Scene
+) -> None:
+    """A JSON number with decimals would be rounded: the tool refuses it and names the way; as
+    text it is stored exactly, a whole number as it is."""
+    owner = scene.headers["owner"]
+    admin = await api.admin()
+    seiten = await api.services.master_data.create_field(
+        Actor(admin.id), "Seiten", FieldType.NUMBER
+    )
+    exact = "12345678901234567.25"
+    for value in (84.2, 84.0, 1e2, 1.00000000000000001):
+        refused = error(
+            await call(api, owner, "documents_update", id=scene.green, fields={"seiten": value})
+        )
+        assert 'as text, e.g. "84.20"' in refused
+    data(await call(api, owner, "documents_update", id=scene.green, fields={"seiten": exact}))
+    data(await call(api, owner, "documents_update", id=scene.yellow, fields={"seiten": 84}))
+    rest = await api.client.get(f"/api/v1/documents/{scene.green}", headers=owner)
+    assert rest.json()["fields"] == {str(seiten.id): exact}
+    rest = await api.client.get(f"/api/v1/documents/{scene.yellow}", headers=owner)
+    assert rest.json()["fields"] == {str(seiten.id): "84"}
+
+
 async def test_documents_list_writes_a_sum_in_plain_notation(api: Api, scene: Scene) -> None:
     owner = scene.headers["owner"]
     admin = await api.admin()
