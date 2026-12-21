@@ -2,10 +2,13 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
+import ast
+import dataclasses
 import re
 from collections.abc import Awaitable, Sequence
 from dataclasses import replace
 from datetime import date, timedelta
+from pathlib import Path
 from typing import ClassVar, SupportsIndex
 from uuid import UUID
 
@@ -145,6 +148,7 @@ async def test_metadata_reaches_the_index_with_names_and_ids(setup: Setup) -> No
     )
     await setup.settle()
     entry = setup.entry(document.id)
+    assert entry.id == document.id
     assert (entry.title, entry.contact, entry.document_type) == (
         "Strom 2026",
         "Stadtwerke",
@@ -153,8 +157,68 @@ async def test_metadata_reaches_the_index_with_names_and_ids(setup: Setup) -> No
     assert (entry.contact_id, entry.document_type_id) == (contact.id, kind.id)
     assert (entry.tag_ids, entry.tags) == ((tag.id,), ("Energie",))
     assert entry.fields == ("4711",)
+    assert entry.field_ids == (meter.id,)
     assert entry.document_date == date(2026, 9, 30)
     assert entry.version == (await setup.world.documents.get(Actor(owner.id), document.id)).version
+
+
+async def test_the_states_of_a_document_reach_the_index(setup: Setup) -> None:
+    """Whether it is hidden, confirmed and until when it is kept, and when it came in."""
+    owner = await setup.world.user()
+    actor = Actor(owner.id)
+    document = await setup.document(owner)
+    entry = setup.entry(document.id)
+    assert (entry.hidden, entry.confirmed, entry.retain_until) == (False, False, None)
+    assert entry.created_at == document.created_at
+
+    await setup.world.documents.hide(actor, document.id)
+    await setup.world.documents.set_retention(actor, document.id, date(2031, 5, 17))
+    await setup.world.documents.change_metadata(
+        actor, document.id, DocumentChanges(document_date=date(2026, 9, 30))
+    )
+    earlier = document.created_at - timedelta(days=400)
+    async with setup.world.uow() as uow:
+        stored = await uow.documents.get(document.id)
+        stored.created_at = earlier
+        await uow.documents.update(stored)
+        await uow.commit()
+    await setup.settle()
+    await setup.indexing.index_document(document.id)
+    entry = setup.entry(document.id)
+    assert (entry.hidden, entry.confirmed) == (True, True)
+    assert entry.retain_until == date(2031, 5, 17)
+    assert entry.created_at == earlier
+
+    await setup.world.documents.unhide(actor, document.id)
+    await setup.world.documents.set_retention(actor, document.id, None)
+    await setup.settle()
+    entry = setup.entry(document.id)
+    assert (entry.hidden, entry.retain_until) == (False, date.max)
+
+
+def test_every_field_of_an_entry_is_asserted_by_a_test_of_the_entry() -> None:
+    """The fields of `IndexDocument` against the ones this file reads from an entry (`entry.x`
+    or `setup.entry(…).x`): a field no test reads could be written wrongly unnoticed."""
+    fields = {field.name for field in dataclasses.fields(IndexDocument)}
+    assert len(fields) >= 25, f"read {len(fields)} fields of IndexDocument"
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    read = {
+        node.attr
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and (
+            (isinstance(node.value, ast.Name) and node.value.id == "entry")
+            or (
+                isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Attribute)
+                and node.value.func.attr == "entry"
+            )
+        )
+    }
+    assert len(read) >= 20, f"read {len(read)} attributes of entries"
+    if "lane_value" in read:
+        read.add("lane")  # the lane, as its value says
+    assert fields - read == set()
 
 
 async def test_a_period_is_found_as_it_is_written(setup: Setup) -> None:

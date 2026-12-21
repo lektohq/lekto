@@ -4,7 +4,7 @@ import asyncio
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -31,7 +31,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.embeddings import EmbeddingResult, Embeddings
-from lekto.core.ports.repository import DocumentFilter
+from lekto.core.ports.repository import DocumentFilter, Expiry
 from lekto.core.ports.search_index import SearchHit, SearchQuery, SearchResult, TextMatch
 from lekto.core.services import search as search_module
 from lekto.core.services.fact_decisions import FactAction, FactDecision
@@ -220,6 +220,28 @@ async def test_the_filter_is_applied_to_the_database_state_too(scene: Scene) -> 
         Actor(scene.owner.id), scene.shared_document.id, DocumentChanges(contact_id=None)
     )
     assert await scene.ids(scene.owner, "Stromrechnung", only) == set()
+
+
+async def test_the_search_tells_hidden_and_expired_documents_apart(scene: Scene) -> None:
+    actor = Actor(scene.owner.id)
+    documents = scene.setup.world.documents
+    await documents.hide(actor, scene.private_document.id)
+    await documents.set_retention(actor, scene.shared_document.id, date(2020, 1, 1))
+    await scene.setup.settle()
+    hidden, shown = DocumentFilter(hidden=True), DocumentFilter(hidden=False)
+    assert await scene.ids(scene.owner, "Mietvertrag", hidden) == {scene.private_document.id}
+    assert await scene.ids(scene.owner, "Stromrechnung", hidden) == set()
+    assert await scene.ids(scene.owner, "Mietvertrag", shown) == set()
+    assert await scene.ids(scene.owner, "Stromrechnung", shown) == {scene.shared_document.id}
+    today = date(2026, 1, 1)
+    expired, kept = (
+        DocumentFilter(expiry=Expiry(today, True)),
+        DocumentFilter(expiry=Expiry(today, False)),
+    )
+    assert await scene.ids(scene.owner, "Stromrechnung", expired) == {scene.shared_document.id}
+    assert await scene.ids(scene.owner, "Mietvertrag", expired) == set()
+    assert await scene.ids(scene.owner, "Stromrechnung", kept) == set()
+    assert await scene.ids(scene.owner, "Mietvertrag", kept) == {scene.private_document.id}
 
 
 async def test_a_deactivated_user_finds_nothing(scene: Scene) -> None:
