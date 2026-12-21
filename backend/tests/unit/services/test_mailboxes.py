@@ -121,15 +121,13 @@ async def test_settings_are_checked(world: World) -> None:
         person.id,
         kind.id,
     )
-    for bad in (
-        MailboxChanges(since=None),  # no day
-        MailboxChanges(interval=timedelta(seconds=10)),
-        MailboxChanges(folders=()),
-        MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=admin.id, port=0),
-        MailboxChanges(body_type_id=DocumentTypeId(new_id())),  # no such type
-    ):
-        with pytest.raises(ValidationError):
-            await world.mailboxes.change(Actor(admin.id), mailbox.id, bad)
+    # The rules of the settings alone are `tests/unit/domain/test_mail.py`; the service adds that
+    # the type of the mail text exists.
+    with pytest.raises(ValidationError, match="body_type_id") as unknown:
+        await world.mailboxes.change(
+            Actor(admin.id), mailbox.id, MailboxChanges(body_type_id=DocumentTypeId(new_id()))
+        )
+    assert unknown.value.reason.code is ReasonCode.ERROR
     with pytest.raises(ValidationError):
         await world.mailboxes.create(
             Actor(admin.id),
