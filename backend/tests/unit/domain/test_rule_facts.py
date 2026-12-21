@@ -1,9 +1,9 @@
 """Facts in rules: the condition "fact" (its kind; `is`, `in`, `matches`,
 `present`, `missing`) and what templates see of the facts (`facts`, `fact_list`)."""
 
-from dataclasses import replace
+from dataclasses import MISSING, fields, replace
 from decimal import Decimal
-from typing import Any
+from typing import Any, TypeAliasType, get_args, get_origin, get_type_hints
 
 import pytest
 
@@ -24,16 +24,20 @@ from lekto.core.domain.ids import DocumentTypeId, new_id
 from lekto.core.domain.locations import Box
 from lekto.core.domain.rule_conditions import Facts, evaluate, pattern_subjects
 from lekto.core.domain.rules import (
+    Action,
     AddTags,
+    AskWebhook,
     Condition,
     ConditionField,
+    Hide,
     Operator,
-    SetResubmission,
-    SetTitle,
+    RuleDefinition,
+    StepCondition,
+    Trigger,
 )
 from lekto.core.domain.rules_json import condition_from_json, condition_to_json
 from lekto.core.domain.templates import facts_values, unknown_values
-from tests.unit.domain.rules_support import PAID, all_, doc, rule
+from tests.unit.domain.rules_support import ALWAYS, PAID, all_, doc, rule
 
 K = IdentifierKind
 
@@ -200,18 +204,89 @@ def test_a_template_names_facts_a_document_can_have() -> None:
     ]
 
 
-def test_only_a_template_on_facts_or_an_ask_needs_the_codes() -> None:
+ON_FACTS = "Zahlung {{ facts.girocode.amount }}"
+ACTIONS: tuple[type[Action], ...] = get_args(Action.__value__)
+
+
+def admits_text(kind: object) -> bool:
+    """Whether a field of this type can hold a text: a text, or a value that may be one."""
+    if isinstance(kind, TypeAliasType):
+        return admits_text(kind.__value__)
+    return kind is str or str in get_args(kind)
+
+
+def plain(action: type[Action], **given: Any) -> Action:
+    """The action with `given`, its texts plain and its other fields a value of their type."""
+    hints = get_type_hints(action)
+    values: dict[str, Any] = {}
+    for field in fields(action):
+        kind = hints[field.name]
+        if field.name in given:
+            values[field.name] = given[field.name]
+        elif field.name == "type":
+            continue
+        elif admits_text(kind):
+            values[field.name] = "nachfassen"
+        elif field.default is not MISSING:
+            values[field.name] = field.default
+        elif field.default_factory is not MISSING:
+            values[field.name] = field.default_factory()
+        elif kind is DateTrigger:
+            values[field.name] = DateTrigger(base=DateBase.RUN_DAY)
+        elif type(None) in get_args(kind):
+            values[field.name] = None
+        elif get_origin(kind) is frozenset:
+            (item,) = get_args(kind)
+            values[field.name] = frozenset({item(new_id())})
+        else:  # an id
+            values[field.name] = kind(new_id())
+    return action(**values)
+
+
+def defined(action: Action) -> RuleDefinition:
+    """A rule of this step, run on arrival (hiding after a condition step: a step follows it)."""
+    return RuleDefinition(
+        name="zahlung",
+        conditions=ALWAYS,
+        actions=(action, Hide()) if isinstance(action, StepCondition) else (action,),
+        triggers=frozenset({Trigger.INGEST}),
+    )
+
+
+def templates(action: type[Action]) -> list[str]:
+    """The texts of an action that take a template: those that take one on the facts (a name
+    refuses it)."""
+    found = []
+    for field in fields(action):
+        if field.name == "type" or not admits_text(get_type_hints(action)[field.name]):
+            continue
+        try:
+            defined(plain(action, **{field.name: ON_FACTS}))
+        except ValidationError:
+            continue
+        found.append(field.name)
+    return found
+
+
+def test_the_templates_of_the_actions_are_found() -> None:
+    assert len(ACTIONS) >= 16
+    found = {(action.__name__, name) for action in ACTIONS for name in templates(action)}
+    assert len(found) >= 6
+    assert ("Notify", "text") in found
+
+
+@pytest.mark.parametrize("action", ACTIONS, ids=lambda action: action.__name__)
+def test_only_a_template_on_facts_or_an_ask_needs_the_codes(action: type[Action]) -> None:
+    """Every action: with plain texts it needs the codes only if it asks a webhook (its body
+    sees them); with a template on the facts in any of its templates it needs them."""
+    assert defined(plain(action)).uses_codes is (action is AskWebhook)
+    for name in templates(action):
+        assert defined(plain(action, **{name: ON_FACTS})).uses_codes, name
+
+
+def test_a_condition_on_facts_needs_no_codes() -> None:
     present = fact_cond(Operator.PRESENT)
     assert not rule(AddTags(frozenset({PAID})), when=all_(present)).definition.uses_codes
-    giro = SetTitle(template="Zahlung {{ facts.girocode.amount }}")
-    assert rule(giro).definition.uses_codes
-    note = SetResubmission(
-        DateTrigger(base=DateBase.RUN_DAY), "Zahlung {{ facts.girocode.amount }}"
-    )
-    assert rule(note).definition.uses_codes
-    assert not rule(
-        SetResubmission(DateTrigger(base=DateBase.RUN_DAY), "nachfassen")
-    ).definition.uses_codes
 
 
 def test_a_relation_condition_looks_at_the_types_it_refers_to() -> None:
