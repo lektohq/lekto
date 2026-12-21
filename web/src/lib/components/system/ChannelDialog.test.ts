@@ -234,6 +234,28 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		);
 	});
 
+	it('frees the run button once the run is asked for', async () => {
+		const user = userEvent.setup();
+		const said = vi.spyOn(toast, 'success');
+		channel.show(noHandlers());
+		const button = (await screen.findByRole('button', {
+			name: channel.runButton()
+		})) as HTMLButtonElement;
+		await user.click(button);
+		await vi.waitFor(() => expect(said).toHaveBeenCalledWith(channel.queuedText()));
+		await vi.waitFor(() => expect(button.disabled).toBe(false));
+	});
+
+	it('closes when deleted from its footer', async () => {
+		const user = userEvent.setup();
+		channel.show(noHandlers());
+		await user.click(await screen.findByRole('button', { name: channel.deleteTitle() }));
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+	});
+
 	it('says it was deleted, not saved, when deleted from its footer', async () => {
 		const user = userEvent.setup();
 		const handlers = noHandlers();
