@@ -2038,10 +2038,14 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('waits in tests for a signal or on fake time, never a fixed while', () => {
 		// `lib/testing/time.ts`. A turn of the event loop (`setTimeout(…, 0)`, or none) is no while.
-		/** The second argument of each `setTimeout(` call in the source that is not 0. */
+		/** The second argument of each `setTimeout(` and `setInterval(` call in the source that is
+		 * not 0, and each import from `timers/promises`, whose waits are fixed whatever they are
+		 * named. */
 		const fixedWaits = (source: string): string[] => {
 			const found: string[] = [];
-			for (const call of source.matchAll(/\bsetTimeout\(/g)) {
+			for (const timers of source.matchAll(/\bfrom\s*['"](?:node:)?timers\/promises['"]/g))
+				found.push(timers[0]);
+			for (const call of source.matchAll(/\b(?:setTimeout|setInterval)\(/g)) {
 				let depth = 1;
 				let at = call.index + call[0].length;
 				let start = at;
@@ -2065,6 +2069,16 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(fixedWaits('setTimeout(resolve, DOUBLE_MS + 100)')).toEqual(['DOUBLE_MS + 100']);
 		expect(fixedWaits('setTimeout(() => resolve(), 50)')).toEqual(['50']);
 		expect(fixedWaits('setTimeout(() => {\n\tdone();\n}, wait(1, 2))')).toEqual(['wait(1, 2)']);
+		expect(fixedWaits('await new Promise((resolve) => setInterval(resolve, 50));')).toEqual(['50']);
+		expect(fixedWaits("import { setTimeout as pause } from 'node:timers/promises';")).toEqual([
+			"from 'node:timers/promises'"
+		]);
+		expect(fixedWaits('import { setTimeout } from "timers/promises";')).toEqual([
+			'from "timers/promises"'
+		]);
+		expect(fixedWaits('setInterval(resolve, 0)')).toEqual([]);
+		expect(fixedWaits('setInterval(poll)')).toEqual([]);
+		expect(fixedWaits("import { promisify } from 'node:util';")).toEqual([]);
 		expect(fixedWaits('setTimeout(resolve, 0)')).toEqual([]);
 		expect(fixedWaits('setTimeout(resolve)')).toEqual([]);
 		expect(fixedWaits('setTimeout(() => {\n\tdone();\n})')).toEqual([]);
