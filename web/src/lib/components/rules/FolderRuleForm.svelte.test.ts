@@ -1,0 +1,86 @@
+import { render, screen } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { FOLDER_VALUE_MAX, formOf, newCondition } from '#lib/folder-rules.ts';
+import type { IntakeFolder } from '#lib/intake-folders.ts';
+import type { Space, UserName } from '#lib/masterdata.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { choose } from '#lib/testing/select.ts';
+import { folderOf } from '#lib/testing/system.ts';
+import FolderRuleForm from './FolderRuleForm.svelte';
+
+const folders: IntakeFolder[] = [folderOf()];
+const users = [{ id: 'u1', username: 'erika', display_name: 'Erika', active: true }] as UserName[];
+const spaces = [
+	{ id: 's1', name: 'Haushalt', personal_of: null, members: [{ user_id: 'u1', role: 'edit' }] },
+	{ id: 's2', name: 'Fremd', personal_of: null, members: [] }
+] as unknown as Space[];
+
+/** The form of a new folder rule, held in `$state` as the page holds it. */
+function show(errors: Record<string, string> = {}, given = formOf(null, 'f1')) {
+	const form = $state(given);
+	render(FolderRuleForm, {
+		form,
+		folders,
+		users,
+		spaces,
+		errors,
+		cancelHref: '/rules',
+		onsubmit: vi.fn()
+	});
+	return form;
+}
+
+describe('the editor of a folder rule', () => {
+	it('shows what is wrong under the block it belongs to', () => {
+		const form = show({ name: 'no name', user: 'no person' });
+		// The name's error is the field's description; the person's stands in the person's row.
+		const name = screen.getByLabelText(m.field_name());
+		expect(name.getAttribute('aria-invalid')).toBe('true');
+		const described = name.getAttribute('aria-describedby')!;
+		expect(document.getElementById(described)?.textContent).toBe('no name');
+		const row = screen.getByText('no person').closest('[data-rule-row]')!;
+		expect(row.querySelector('#folder-rule-user')).not.toBeNull();
+		expect(form.conditions.items).toHaveLength(1);
+	});
+
+	it('marks the condition the check refuses', () => {
+		const given = formOf(null, 'f1');
+		const { key } = given.conditions.items[0] as { key: string };
+		show({ [key]: 'not a valid pattern' }, given);
+		const value = screen.getByLabelText(m.rule_condition_value());
+		expect(value.getAttribute('aria-invalid')).toBe('true');
+		expect(screen.getByText('not a valid pattern')).toBeTruthy();
+	});
+
+	it('keeps "Speichern und Probelauf" to be pressed, so that the problems get named', () => {
+		show();
+		const button = screen.getByRole('button', { name: m.rule_save() });
+		expect(button.hasAttribute('disabled')).toBe(false);
+	});
+
+	it('names a space the person does not edit and says saving needs another', () => {
+		const form = formOf(null, 'f1');
+		form.userId = 'u1';
+		form.spaceId = 's2';
+		form.space = true;
+		show({}, form);
+		expect(screen.getByText(m.rule_space_unreachable_hint())).toBeTruthy();
+	});
+
+	it('empties the value of a condition moved from the type to another field', async () => {
+		const given = formOf(null, 'f1');
+		const condition = newCondition('file_type');
+		condition.value = 'pdf';
+		given.conditions.items = [condition];
+		const form = show({}, given);
+		await choose(userEvent.setup(), screen.getByLabelText(m.rule_condition_subject()), 'filename');
+		expect(form.conditions.items[0]).toMatchObject({ field: 'filename', value: '' });
+	});
+
+	it('takes in the text of a condition as much as the check accepts', () => {
+		show();
+		const value = screen.getByLabelText(m.rule_condition_value());
+		expect(value.getAttribute('maxlength')).toBe(String(FOLDER_VALUE_MAX));
+	});
+});
