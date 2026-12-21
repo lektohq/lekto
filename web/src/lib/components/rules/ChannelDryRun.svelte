@@ -27,6 +27,7 @@
 </script>
 
 <script lang="ts" generics="T extends DryRunItem">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-rules.md`.
 	import Power from '@lucide/svelte/icons/power';
 	import type { Snippet } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
