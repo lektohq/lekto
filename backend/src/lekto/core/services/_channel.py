@@ -20,6 +20,8 @@ The setup of a channel lists the channels by name (`by_name`) and lets its fallb
 an active person (`check_fallback`). A channel's log is read a page at a time (`log_page`), and
 shows, for a thing waiting for a rule, the rule that takes it at the next run (`next_rule`,
 `waiting_by_rule`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
 
 import logging
