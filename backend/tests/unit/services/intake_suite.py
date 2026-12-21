@@ -2,9 +2,10 @@
 channel, a paused one is not read, a deleted one's job ends, a run that breaks shows at the
 channel and the next tries again, a run whose claim was lost stores nothing, a stopped run leaves
 no document without its origin, more than a run takes comes at once, what a rule names pauses it
-when it goes, and a document rule sees where a document came from. `test_mail_intake.py` and
-`test_folder_intake.py` run the cases each for its channel (`IntakeSuite`); what only one channel
-has stays there.
+when it goes, and a document rule sees where a document came from. Setting up a channel's rules
+(who may, what a rule names, a rule switched on, the dry run), the fallback person of a channel
+and the log of a channel are held here too. `test_mail_intake.py` and `test_folder_intake.py` run
+the cases each for its channel (`IntakeSuite`); what only one channel has stays there.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
@@ -18,8 +19,14 @@ import pytest
 from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Channel, Document
-from lekto.core.domain.errors import ConcurrencyError, ValidationError
+from lekto.core.domain.errors import (
+    ConcurrencyError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
+)
 from lekto.core.domain.ids import DocumentId, SpaceId
+from lekto.core.domain.intake import Decider
 from lekto.core.domain.jobs import JobState, JobStatus
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode
@@ -114,6 +121,50 @@ class IntakeSuite:
         raise NotImplementedError
 
     async def delete_rule(self, world: World, admin: User, rule: Any) -> None:
+        raise NotImplementedError
+
+    def rule_service(self, world: World) -> Any:
+        """The service of the channel's rules."""
+        raise NotImplementedError
+
+    async def make_rule(
+        self, world: World, actor: User, channel: Any, person: User, **changes: Any
+    ) -> Any:
+        """A rule of the channel `actor` makes for `person`, with `changes` (name, priority,
+        space_id, enabled)."""
+        raise NotImplementedError
+
+    async def change_rule(self, world: World, actor: User, rule: Any, **changes: Any) -> Any:
+        raise NotImplementedError
+
+    async def dry_run(
+        self, world: World, actor: User, channel: Any, person: User, **changes: Any
+    ) -> list[Any]:
+        """A dry run of a rule for `person` with `changes`, and `rule`, the stored one it stands
+        in for."""
+        raise NotImplementedError
+
+    async def another_for(self, world: World, admin: User, person: User) -> Any:
+        """A second channel whose fallback takes everything for `person`."""
+        raise NotImplementedError
+
+    async def log(self, world: World, actor: User, channel: Any, **filters: Any) -> Any:
+        """A page of the channel's log (`outcomes`, `rule`, `offset`, `limit`)."""
+        raise NotImplementedError
+
+    def entries(self, page: Any) -> list[Any]:
+        """The entries of a page of the log."""
+        raise NotImplementedError
+
+    def documents(self, entry: Any) -> list[DocumentId]:
+        """The documents an entry of the log shows."""
+        raise NotImplementedError
+
+    async def summary(self, world: World, actor: User, channel: Any, **filters: Any) -> Any:
+        raise NotImplementedError
+
+    def outcome(self, value: str) -> Any:
+        """The channel's outcome of `value`."""
         raise NotImplementedError
 
     async def status(self, world: World, channel: Any) -> Any:
@@ -494,3 +545,139 @@ class IntakeSuite:
         assert rule.disabled_reason is not None
         assert rule.disabled_reason.code is self.person_gone
         assert await self.outcomes(world, channel) == ["no_rule"]
+
+    async def test_only_who_manages_the_intake_sets_up_rules(self, world: World) -> None:
+        admin, person, channel = await self.setup(world)
+        user = await world.user()
+        rules = self.rule_service(world)
+        with pytest.raises(PermissionDeniedError):
+            await rules.list_rules(Actor(user.id))
+        with pytest.raises(PermissionDeniedError):
+            await self.make_rule(world, user, channel, person)
+        with pytest.raises(PermissionDeniedError):
+            await self.dry_run(world, user, channel, person)
+
+        made = await self.make_rule(world, admin, channel, person, name="Alles")
+        assert (await rules.get(Actor(admin.id), made.id)).name == "Alles"
+        with pytest.raises(PermissionDeniedError):
+            await rules.get(Actor(user.id), made.id)
+        changed = await self.change_rule(world, admin, made, priority=7)
+        assert changed.priority == 7
+        assert [item.id for item in await rules.list_rules(Actor(admin.id))] == [made.id]
+        with pytest.raises(PermissionDeniedError):
+            await rules.delete(Actor(user.id), made.id)
+        await rules.delete(Actor(admin.id), made.id)
+        assert await rules.list_rules(Actor(admin.id)) == []
+        with pytest.raises(NotFoundError):
+            await rules.get(Actor(admin.id), made.id)
+
+    async def test_a_rule_takes_only_for_an_active_person_into_a_space_they_file_into(
+        self, world: World
+    ) -> None:
+        admin, person, channel = await self.setup(world)
+        other = await world.user()
+        theirs = await world.spaces.create(Actor(other.id), "Fremd")
+        with pytest.raises(ValidationError, match="space_id: a space the person files into"):
+            await self.make_rule(world, admin, channel, person, space_id=theirs.id)
+        made = await self.make_rule(world, admin, channel, person, name="Alles")
+        with pytest.raises(ValidationError, match="space_id: a space the person files into"):
+            await self.change_rule(world, admin, made, space_id=theirs.id)
+        await world.users.update(Actor(admin.id), other.id, active=False)
+        with pytest.raises(ValidationError, match="user_id: no such active user"):
+            await self.make_rule(world, admin, channel, other)
+
+    async def test_a_rule_switched_on_brings_the_next_run_forward(self, world: World) -> None:
+        """It takes what waits for a rule at once; not for a paused channel."""
+        admin, person, channel = await self.setup(world, everything=False)
+        service = self.service(world)
+        await self.read(world, service)  # the next run after the interval
+        assert await self.queued(world, JobState.DUE) == []
+
+        off = await self.make_rule(world, admin, channel, person, name="Aus", enabled=False)
+        assert await self.queued(world, JobState.DUE) == []
+        await self.change_rule(world, admin, off, enabled=True)
+        (due,) = await self.queued(world, JobState.DUE)
+        assert due.run_at == world.clock.now()
+        await drain(service)
+        assert await self.queued(world, JobState.DUE) == []
+
+        await self.make_rule(world, admin, channel, person, name="Neu")
+        (due,) = await self.queued(world, JobState.DUE)
+        assert due.run_at == world.clock.now()
+        await drain(service)
+
+        await self.pause(world, admin, channel)
+        await self.change_rule(world, admin, off, enabled=False)
+        await self.change_rule(world, admin, off, enabled=True)
+        assert await self.queued(world, JobState.DUE) == []
+
+    async def test_a_dry_run_shows_who_would_decide_and_stands_in_for_a_stored_rule(
+        self, world: World
+    ) -> None:
+        admin, person, channel = await self.setup(world, everything=False)
+        self.drop(world)
+        await self.read(world, self.service(world))  # waits for a rule
+        stored = await self.make_rule(world, admin, channel, person, name="Vorher", priority=5)
+
+        (item,) = await self.dry_run(world, admin, channel, person, name="Neu", priority=1)
+        assert (item.matches, item.decider, item.rule, item.rule_id, item.waiting) == (
+            True,
+            Decider.OTHER,
+            "Vorher",
+            stored.id,
+            True,
+        )
+        (edited,) = await self.dry_run(
+            world, admin, channel, person, name="Neu", priority=1, rule=stored.id
+        )
+        assert (edited.decider, edited.rule, edited.rule_id) == (Decider.RULE, None, None)
+
+    async def test_the_fallback_takes_only_for_an_active_person(self, world: World) -> None:
+        admin, _, _ = await self.setup(world)
+        gone = await world.user()
+        await world.users.update(Actor(admin.id), gone.id, active=False)
+        with pytest.raises(ValidationError, match="fallback_user_id: no such active user"):
+            await self.another_for(world, admin, gone)
+
+    async def test_the_log_shows_each_thing_its_documents_and_the_rule_that_waits(
+        self, world: World
+    ) -> None:
+        admin, person, channel = await self.setup(world, everything=False)
+        service = self.service(world)
+        self.drop(world, 0)
+        self.drop(world, 1)
+        await self.read(world, service)
+        off = await self.make_rule(world, admin, channel, person, name="Aus", enabled=False)
+        rule = await self.make_rule(world, admin, channel, person, name="Post")
+        no_rule, taken = self.outcome("no_rule"), self.outcome("taken")
+
+        summary = await self.summary(world, admin, channel)
+        assert summary.counts == {no_rule: 2}
+        assert [item.name for item in summary.rules] == ["Aus", "Post"]
+        assert [(item.id, count) for item, count in summary.waiting] == [(rule.id, 2)]
+        page = await self.log(world, admin, channel)
+        assert page.total == 2
+        assert [entry.next_rule and entry.next_rule.id for entry in self.entries(page)] == [
+            rule.id,
+            rule.id,
+        ]
+        for limit, offset, shown in ((1, 0, 1), (0, 0, 1), (5, -3, 2), (5, 1, 1)):
+            page = await self.log(world, admin, channel, limit=limit, offset=offset)
+            assert (len(self.entries(page)), page.total) == (shown, 2)
+        assert (await self.log(world, admin, channel, outcomes=[taken])).total == 0
+        assert (await self.log(world, admin, channel, outcomes=[])).total == 2  # every outcome
+        with pytest.raises(PermissionDeniedError):
+            await self.log(world, person, channel)
+        with pytest.raises(PermissionDeniedError):
+            await self.summary(world, person, channel)
+
+        await drain(service)  # the rule takes what waits
+
+        page = await self.log(world, admin, channel, outcomes=[taken])
+        assert page.total == 2
+        made = {document.id for document in await world.visible(person.id)}
+        assert {item for entry in self.entries(page) for item in self.documents(entry)} == made
+        assert all(entry.next_rule is None for entry in self.entries(page))
+        assert (await self.log(world, admin, channel, rule=off.id)).total == 0
+        by_rule = await self.summary(world, admin, channel, rule=rule.id)
+        assert (by_rule.counts, by_rule.waiting) == ({taken: 2}, ())

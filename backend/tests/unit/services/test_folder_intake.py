@@ -575,6 +575,57 @@ class TestFolderIntake(IntakeSuite):
     async def delete_rule(self, world: World, admin: User, rule: Any) -> None:
         await world.folder_rules.delete(Actor(admin.id), rule.id)
 
+    def rule_service(self, world: World) -> Any:
+        return world.folder_rules
+
+    async def make_rule(
+        self, world: World, actor: User, channel: Any, person: User, **changes: Any
+    ) -> Any:
+        values: dict[str, Any] = {"name": "Alles", **changes}
+        return await world.folder_rules.create(
+            Actor(actor.id), channel.id, person.id, FolderRuleChanges(**values)
+        )
+
+    async def change_rule(self, world: World, actor: User, rule: Any, **changes: Any) -> Any:
+        return await world.folder_rules.change(
+            Actor(actor.id), rule.id, FolderRuleChanges(**changes)
+        )
+
+    async def dry_run(
+        self, world: World, actor: User, channel: Any, person: User, **changes: Any
+    ) -> list[Any]:
+        rule = changes.pop("rule", None)
+        draft = FolderRuleChanges(**{"name": "Probe", **changes})
+        return list(
+            await world.folder_rules.dry_run(
+                Actor(actor.id), channel.id, person.id, draft, rule=rule
+            )
+        )
+
+    async def another_for(self, world: World, admin: User, person: User) -> Any:
+        world.folder_files.make_folder(PurePosixPath("/other"))
+        return await world.intake_folders.create(
+            Actor(admin.id),
+            name="Zweiter",
+            path="/other",
+            changes=IntakeFolderChanges(fallback=Fallback.EVERYTHING, fallback_user_id=person.id),
+        )
+
+    async def log(self, world: World, actor: User, channel: Any, **filters: Any) -> Any:
+        return await world.intake_folders.files(Actor(actor.id), channel.id, **filters)
+
+    def entries(self, page: Any) -> list[Any]:
+        return list(page.files)
+
+    def documents(self, entry: Any) -> list[DocumentId]:
+        return [] if entry.document is None else [entry.document.id]
+
+    async def summary(self, world: World, actor: User, channel: Any, **filters: Any) -> Any:
+        return await world.intake_folders.file_summary(Actor(actor.id), channel.id, **filters)
+
+    def outcome(self, value: str) -> Any:
+        return FolderOutcome(value)
+
     async def status(self, world: World, channel: Any) -> Any:
         async with world.uow() as uow:
             return (await uow.intake_folders.get(channel.id)).status

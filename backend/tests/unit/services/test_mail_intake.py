@@ -1344,6 +1344,51 @@ class TestMailIntake(IntakeSuite):
     async def delete_rule(self, world: World, admin: User, rule: Any) -> None:
         await world.mail_rules.delete(Actor(admin.id), rule.id)
 
+    def rule_service(self, world: World) -> Any:
+        return world.mail_rules
+
+    async def make_rule(
+        self, world: World, actor: User, channel: Any, person: User, **changes: Any
+    ) -> Any:
+        return await _rule(world, actor, channel, user_id=person.id, **changes)
+
+    async def change_rule(self, world: World, actor: User, rule: Any, **changes: Any) -> Any:
+        return await world.mail_rules.change(Actor(actor.id), rule.id, MailRuleChanges(**changes))
+
+    async def dry_run(
+        self, world: World, actor: User, channel: Any, person: User, **changes: Any
+    ) -> list[Any]:
+        rule = changes.pop("rule", None)
+        draft = MailRuleChanges(**{"name": "Probe", "user_id": person.id, **changes})
+        return list(await world.mail_rules.dry_run(Actor(actor.id), channel.id, draft, rule=rule))
+
+    async def another_for(self, world: World, admin: User, person: User) -> Any:
+        return await world.mailboxes.create(
+            Actor(admin.id),
+            name="Zweites",
+            host=LOGIN.host,
+            port=LOGIN.port,
+            security=LOGIN.security,
+            username="other",
+            password="x",
+            changes=MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=person.id),
+        )
+
+    async def log(self, world: World, actor: User, channel: Any, **filters: Any) -> Any:
+        return await world.mailboxes.mails(Actor(actor.id), channel.id, **filters)
+
+    def entries(self, page: Any) -> list[Any]:
+        return list(page.mails)
+
+    def documents(self, entry: Any) -> list[DocumentId]:
+        return [document.id for document in entry.documents]
+
+    async def summary(self, world: World, actor: User, channel: Any, **filters: Any) -> Any:
+        return await world.mailboxes.mail_summary(Actor(actor.id), channel.id, **filters)
+
+    def outcome(self, value: str) -> Any:
+        return MailOutcome(value)
+
     async def status(self, world: World, channel: Any) -> Any:
         return await _status(world, channel)
 
