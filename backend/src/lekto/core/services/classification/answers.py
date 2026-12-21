@@ -34,7 +34,9 @@ from lekto.core.domain.json_value import (
     as_text,
     as_texts,
     as_uuid,
+    is_text,
     loads,
+    plain,
 )
 from lekto.core.domain.validation import one_line
 
@@ -252,10 +254,17 @@ def propose_schema(
 
 
 def parse_propose(content: str, keys: Sequence[str], spaces: Sequence[str] = ()) -> ProposeAnswer:
+    """`read_propose` of the answer a model wrote (`_load`)."""
+    return read_propose(_load(content), keys, spaces)
+
+
+def read_propose(
+    answer: JsonValue, keys: Sequence[str], spaces: Sequence[str] = ()
+) -> ProposeAnswer:
     """Strict about the structure; a field entry with a key that is not listed is left out,
     and of two entries for one key the first counts. A `space` is read only with `spaces`
     listed; one that is none of them counts as none."""
-    data = _load(content)
+    data = _answer(answer)
     # The space is read only with spaces listed; one left out counts as none.
     _require_fields(data, _PROPOSE_FIELDS, "the answer", optional=["space"] if spaces else [])
     entries = data["fields"]
@@ -288,7 +297,7 @@ def parse_propose(content: str, keys: Sequence[str], spaces: Sequence[str] = ())
         title=title,
         language=_text_or_null(data["language"], "language"),
         fields=fields,
-        raw=data,
+        raw={key: plain(value) for key, value in data.items()},
         space=_space(data, spaces),
     )
 
@@ -327,7 +336,13 @@ def extract_schema(keys: dict[str, FieldDefinition]) -> JsonObject:
 
 
 def parse_extract(content: str, keys: Sequence[str]) -> dict[str, Proposal]:
-    data = _load(content)
+    """`read_extract` of the answer a model wrote (`_load`)."""
+    return read_extract(_load(content), keys)
+
+
+def read_extract(answer: JsonValue, keys: Sequence[str]) -> dict[str, Proposal]:
+    """Strict about the structure: a value with its evidence for each of `keys`, no other."""
+    data = _answer(answer)
     _require_fields(data, ("fields",), "the answer")
     fields = data["fields"]
     if not isinstance(fields, dict):
@@ -406,14 +421,19 @@ def _proposal(value: JsonObject, *, labelled: bool = False) -> JsonObject:
     return _object(properties)
 
 
-def _load(content: str) -> JsonObject:
-    """The JSON object of the answer (`exchanges.answer_json`): the whole, or the last of
-    several; a number a float does not hold exactly as its text. One cut off or not fitting the
-    schema makes the answer unfit."""
+def _load(content: str) -> JsonValue:
+    """The JSON of the answer (`exchanges.answer_json`): the whole, or the last object of
+    several; a number a float does not hold exactly as its text (`json_value.Written`). One
+    cut off makes the answer unfit."""
     found = answer_json(content)
     if found is None:
         raise AnswerError("the answer is not JSON")
-    data = loads(content[found.start : found.end], inexact_as_text=True)
+    data: JsonValue = loads(content[found.start : found.end], inexact_as_text=True)
+    return data
+
+
+def _answer(data: JsonValue) -> JsonObject:
+    """The answer, which is a JSON object."""
     if not isinstance(data, dict):
         raise AnswerError("the answer is not a JSON object")
     return data
@@ -439,12 +459,10 @@ def _parse_proposal(
     if not isinstance(data, dict):
         raise AnswerError(f"{where}: expected an object with value and evidence")
     _require_fields(data, ("value", "evidence"), where, optional=(_LABEL,) if labelled else ())
-    value = data["value"]
-    if text:
-        value = _text_or_null(value, f"{where}.value")
+    value = _text_or_null(data["value"], f"{where}.value") if text else plain(data["value"])
     evidence = _text_or_null(data["evidence"], f"{where}.evidence")
     given = data.get(_LABEL)
-    label = given.strip() or None if isinstance(given, str) else None
+    label = given.strip() or None if is_text(given) else None
     return Proposal(
         value=value,
         evidence=evidence[:_EVIDENCE_LENGTH] if evidence else None,
@@ -455,15 +473,15 @@ def _parse_proposal(
 def _text_or_null(value: JsonValue, where: str) -> str | None:
     if value is None:
         return None
-    if not isinstance(value, str):
-        raise AnswerError(f"{where}: expected text or null")
-    return value.strip() or None
+    if is_text(value):
+        return value.strip() or None
+    raise AnswerError(f"{where}: expected text or null")
 
 
 def _texts(value: JsonValue, where: str) -> list[str]:
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+    if not isinstance(value, list) or not all(is_text(item) for item in value):
         raise AnswerError(f"{where}: expected a list of texts")
-    return [item.strip() for item in value if isinstance(item, str) and item.strip()]
+    return [item.strip() for item in value if is_text(item) and item.strip()]
 
 
 # --- facts (`facts-4`) ---------------------------------------------------------------------
@@ -501,10 +519,15 @@ def facts_schema(kinds: Sequence[str]) -> JsonObject:
 
 
 def parse_facts(content: str) -> list[ReadFact]:
+    """`read_facts` of the answer a model wrote (`_load`)."""
+    return read_facts(_load(content))
+
+
+def read_facts(answer: JsonValue) -> list[ReadFact]:
     """Strict about the structure (an entry with a field missing or more is invalid); a fact
     without a value is left out, one of a kind or role not listed is kept for the check to
     refuse (`document_facts.checked_read`)."""
-    data = _load(content)
+    data = _answer(answer)
     _require_fields(data, ("facts",), "the answer", optional=("holders",))
     entries = data["facts"]
     if not isinstance(entries, list):
@@ -515,8 +538,8 @@ def parse_facts(content: str) -> list[ReadFact]:
         if not isinstance(entry, dict):
             raise AnswerError(f"{where}: expected an object")
         _require_fields(entry, _FACT_ENTRY[:3], where, optional=(_LABEL, _ROLE))
-        kind, value = entry["kind"], entry["value"]
-        if not (isinstance(kind, str) and isinstance(value, str)):
+        kind, value = as_text(entry["kind"]), as_text(entry["value"])
+        if kind is None or value is None:
             raise AnswerError(f"{where}: kind and value are texts")
         evidence = _text_or_null(entry["evidence"], f"{where}.evidence")
         label = entry.get(_LABEL)
@@ -528,7 +551,7 @@ def parse_facts(content: str) -> list[ReadFact]:
                 value=value.strip()[:_EVIDENCE_LENGTH],
                 evidence=evidence[:_EVIDENCE_LENGTH] if evidence else None,
                 label=one_line(label)[:_EVIDENCE_LENGTH].strip() or None
-                if isinstance(label, str) and label.strip()
+                if is_text(label) and label.strip()
                 else None,
             )
         )
@@ -536,10 +559,15 @@ def parse_facts(content: str) -> list[ReadFact]:
 
 
 def parse_holders(content: str) -> list[ReadHolder]:
+    """`read_holders` of the answer a model wrote (`_load`)."""
+    return read_holders(_load(content))
+
+
+def read_holders(answer: JsonValue) -> list[ReadHolder]:
     """The holders the facts call tells (`facts-4`), strict about each entry's structure; an
     answer without them tells none. A holder or number not listed is kept for the check to
     refuse (`holders.checked_holder`)."""
-    data = _load(content)
+    data = _answer(answer)
     entries = data.get("holders", [])
     if not isinstance(entries, list):
         raise AnswerError("holders: expected a list")
@@ -549,8 +577,8 @@ def parse_holders(content: str) -> list[ReadHolder]:
         if not isinstance(entry, dict):
             raise AnswerError(f"{where}: expected an object")
         _require_fields(entry, ("kind", "value", "holder", "name", "evidence"), where)
-        kind, value, holder = (entry[name] for name in ("kind", "value", "holder"))
-        if not (isinstance(kind, str) and isinstance(value, str) and isinstance(holder, str)):
+        kind, value, holder = (as_text(entry[name]) for name in ("kind", "value", "holder"))
+        if kind is None or value is None or holder is None:
             raise AnswerError(f"{where}: kind, value and holder are texts")
         name = _text_or_null(entry["name"], f"{where}.name")
         evidence = _text_or_null(entry["evidence"], f"{where}.evidence")

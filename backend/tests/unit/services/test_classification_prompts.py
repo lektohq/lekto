@@ -179,6 +179,90 @@ def test_unfit_answers(content: str, error: str) -> None:
         parse_propose(content, ["a1"])
 
 
+LONG = "12345678901234567.25"
+"""A number a float does not hold exactly: the answer is read with it as its text."""
+NUMBERS = ["84.5", LONG, "1e-999999999999999999999"]
+"""A number a float holds, one it does not, and one beyond what a decimal takes."""
+
+
+def _with_number(answer: object, number: str) -> str:
+    """The answer as JSON, with `number` as a JSON number where it holds `"NUMBER"`."""
+    return json.dumps(answer).replace('"NUMBER"', number)
+
+
+@pytest.mark.parametrize("number", NUMBERS)
+@pytest.mark.parametrize(
+    ("change", "error"),
+    [
+        ({"title": "NUMBER"}, "title: expected text"),
+        ({"recipient": "NUMBER"}, "recipient: expected text"),
+        ({"new_tags": ["NUMBER"]}, "new_tags: expected a list of texts"),
+        ({"tags": ["Strom", "NUMBER"]}, "tags: expected a list of texts"),
+        ({"sender": {"value": "NUMBER", "evidence": None}}, r"sender\.value: expected text"),
+        (
+            {"document_date": {"value": None, "evidence": "NUMBER"}},
+            r"document_date\.evidence: expected text",
+        ),
+        (
+            {"fields": [{"key": "a1", "value": "x", "evidence": "NUMBER"}]},
+            r"fields\[0\]\.evidence: expected text",
+        ),
+    ],
+)
+def test_a_number_where_the_proposal_has_text_is_unfit_whatever_its_length(
+    change: dict[str, Any], error: str, number: str
+) -> None:
+    with pytest.raises(AnswerError, match=error):
+        parse_propose(_with_number(ANSWER | change, number), ["a1"])
+
+
+@pytest.mark.parametrize("number", NUMBERS)
+def test_a_number_as_the_space_of_a_proposal_is_unfit_whatever_its_length(number: str) -> None:
+    with pytest.raises(AnswerError, match="space: expected text"):
+        parse_propose(_with_number(ANSWER | {"space": "NUMBER"}, number), ["a1"], ["s1"])
+
+
+@pytest.mark.parametrize("number", NUMBERS)
+def test_a_number_in_a_fact_or_a_holder_is_unfit_whatever_its_length(number: str) -> None:
+    fact = {"kind": "invoice_number", "value": "R-1", "evidence": None, "label": None}
+    for name in ("kind", "value"):
+        with pytest.raises(AnswerError, match=r"facts\[0\]: kind and value are texts"):
+            parse_facts(_with_number({"facts": [fact | {name: "NUMBER"}]}, number))
+    holder = {"kind": "iban", "value": "x", "holder": "sender", "name": None, "evidence": None}
+    for name in ("kind", "value", "holder"):
+        answer = {"facts": [], "holders": [holder | {name: "NUMBER"}]}
+        with pytest.raises(AnswerError, match=r"holders\[0\]: kind, value and holder are texts"):
+            parse_holders(_with_number(answer, number))
+    named = holder | {"holder": "third_party", "name": "NUMBER"}
+    with pytest.raises(AnswerError, match=r"holders\[0\]\.name: expected text"):
+        parse_holders(_with_number({"facts": [], "holders": [named]}, number))
+
+
+@pytest.mark.parametrize("number", NUMBERS)
+def test_a_number_as_a_label_or_a_key_reads_as_none_whatever_its_length(number: str) -> None:
+    labelled = {"key": "a1", "value": "84,20 €", "evidence": None, "label": "NUMBER"}
+    answer = parse_propose(_with_number(ANSWER | {"fields": [labelled]}, number), ["a1"])
+    assert answer.fields["a1"].label is None
+    keyed = {"key": "NUMBER", "value": "84,20 €", "evidence": None}
+    assert parse_propose(_with_number(ANSWER | {"fields": [keyed]}, number), ["a1"]).fields == {}
+    fact = {"kind": "invoice_number", "value": "R-1", "evidence": None, "label": "NUMBER"}
+    (read,) = parse_facts(_with_number({"facts": [fact]}, number))
+    assert read.label is None
+
+
+def test_a_long_number_as_a_value_is_its_text_like_any_other() -> None:
+    amount = {"amount": "NUMBER", "currency": "EUR"}
+    entry = {"key": "a1", "value": amount, "evidence": None}
+    answer = parse_propose(_with_number(ANSWER | {"fields": [entry]}, LONG), ["a1"])
+    value: Any = answer.fields["a1"].value
+    raw: Any = answer.raw
+    assert value == {"amount": LONG, "currency": "EUR"} == raw["fields"][0]["value"]
+    assert type(value["amount"]) is str and type(raw["fields"][0]["value"]["amount"]) is str
+    fields = {"a1": {"value": "NUMBER", "evidence": None}}
+    extracted = parse_extract(_with_number({"fields": fields}, LONG), ["a1"])["a1"].value
+    assert extracted == LONG and type(extracted) is str
+
+
 def test_a_field_s_entry_gives_the_label_of_its_value() -> None:
     schema: Any = propose_schema([], [], ["a1"])
     entry = schema["properties"]["fields"]["items"]

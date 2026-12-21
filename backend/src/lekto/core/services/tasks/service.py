@@ -30,7 +30,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.identity import hash_token
 from lekto.core.domain.ids import TaskId
 from lekto.core.domain.jobs import Job
-from lekto.core.domain.json_value import loads
+from lekto.core.domain.json_value import loads, plain
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.tasks import MAX_ANSWER_BYTES, Task, TaskKind, TaskStatus, parse_answer
 from lekto.core.ports.clock import Clock
@@ -198,7 +198,7 @@ async def _take(uow: UnitOfWork, task: Task, body: bytes | None, now: datetime) 
             unfit = because(ReasonCode.TASK_INVALID, webhook=name, detail=str(error))
             task.fail(unfit, now, producer=envelope.producer)
             return AnswerReceipt(str(error), reason=unfit)
-        task.answered(envelope.answer, envelope.producer, now)
+        task.answered(plain(envelope.answer), envelope.producer, now)
     else:
         failed = because(ReasonCode.TASK_ERROR, webhook=name, reason=envelope.reason)
         task.fail(failed, now, producer=envelope.producer)
