@@ -128,6 +128,8 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'push_rule_several',
 	'push_waiting_many',
 	'push_waiting_new',
+	'reason_glyphs_repaired',
+	'reason_glyphs_unrepaired',
 	'reason_mail_attachments_left',
 	'reason_recommend_confirm',
 	'reason_recommend_confirm_named',

@@ -195,6 +195,8 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	}),
 	ocr_failed: entry(m.reason_ocr_failed, { problem: 'reason' }),
 	text_unreadable: entry(m.reason_text_unreadable),
+	glyphs_repaired: entry(m.reason_glyphs_repaired, { count: 'number' }),
+	glyphs_unrepaired: entry(m.reason_glyphs_unrepaired, { count: 'number' }),
 	signature_dropped: entry(m.reason_signature_dropped),
 	colours_converted: entry(m.reason_colours_converted),
 	not_pdfa: entry(m.reason_not_pdfa),

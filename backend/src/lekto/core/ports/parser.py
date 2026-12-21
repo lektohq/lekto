@@ -2,11 +2,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from lekto.core.domain.reasons import Reason
+
 
 @dataclass(frozen=True, kw_only=True)
 class ParseResult:
     pages: int
     parser: str  # name and version of the parser, for the processing log
+    reasons: tuple[Reason, ...] = ()  # what the processing log says of the reading
 
 
 class DocumentParser(Protocol):

@@ -7,7 +7,8 @@ characters, one per line; they are turned into fractions of the page as shown, i
 applied.
 
 A quote found neither way is looked for once more in the page's lines as they stand, as the
-parse node reads them (`layout`).
+parse node reads them (`layout`), glyphs without usable letters read from the image of their
+word (`glyphs`).
 
 The PDF is read in a child (`child`); a page PDFium cannot read has no places.
 
@@ -22,10 +23,16 @@ from pathlib import Path
 
 import pypdfium2
 
-from lekto.adapters.outbound.pdfium.chars import Char, Geometry, page_chars, page_fractions
+from lekto.adapters.outbound.pdfium.chars import (
+    WORD_GAP,
+    Char,
+    Geometry,
+    page_chars,
+    page_fractions,
+)
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
 from lekto.adapters.outbound.pdfium.fixed_pitch import page_lines
-from lekto.adapters.outbound.pdfium.layout import WORD_GAP
+from lekto.adapters.outbound.pdfium.glyphs import Reader, Tesseract, filled
 from lekto.adapters.outbound.pdfium.library import LOCK, MODULE
 from lekto.core.domain.errors import UnprocessableDocumentError, ValidationError
 from lekto.core.domain.json_value import JsonValue
@@ -45,11 +52,19 @@ _LINE_BREAKS = "\r\n"
 
 
 class PdfiumTextLocator(TextLocator):
-    """Reads the PDF in a child with `timeout` and `memory` (`child.run_child`)."""
+    """Reads the PDF in a child with `timeout` and `memory` (`child.run_child`); Tesseract reads
+    glyphs without usable letters in `languages` (`glyphs`)."""
 
-    def __init__(self, *, timeout: timedelta = DEFAULT_TIMEOUT, memory: int | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        timeout: timedelta = DEFAULT_TIMEOUT,
+        memory: int | None = None,
+        languages: Sequence[str] = ("eng",),
+    ) -> None:
         self._timeout = timeout
         self._memory = memory
+        self._languages = list(languages)
 
     async def locate(self, pdf: Path, texts: Sequence[str]) -> list[tuple[Location, ...]]:
         if not texts:
@@ -60,7 +75,7 @@ class PdfiumTextLocator(TextLocator):
             [str(pdf)],
             timeout=self._timeout,
             memory=self._memory,
-            input=list(texts),
+            input={"texts": list(texts), "languages": list(self._languages)},
         )
         found: list[tuple[Location, ...]] = []
         try:
@@ -75,17 +90,24 @@ class PdfiumTextLocator(TextLocator):
         return found
 
 
-def locate_task(args: Sequence[str], texts: JsonValue) -> JsonValue:
-    """The child's task `locate PDF`, the texts as a JSON list on its standard input."""
+def locate_task(args: Sequence[str], input: JsonValue) -> JsonValue:
+    """The child's task `locate PDF`, `{"texts": [...], "languages": [...]}` on its standard
+    input (Tesseract's language codes)."""
     (pdf,) = args
+    texts = input.get("texts") if isinstance(input, dict) else None
+    languages = input.get("languages") if isinstance(input, dict) else None
     if not isinstance(texts, list) or not all(isinstance(text, str) for text in texts):
         raise ValueError("locate needs a list of texts")
-    found = locate(Path(pdf), [str(text) for text in texts])
+    if not isinstance(languages, list) or not all(isinstance(code, str) for code in languages):
+        raise ValueError("locate needs the languages")
+    reader = Tesseract(tuple(str(code) for code in languages))
+    found = locate(Path(pdf), [str(text) for text in texts], reader)
     return [[place.to_json() for place in places] for places in found]
 
 
-def locate(pdf: Path, texts: list[str]) -> list[tuple[Location, ...]]:
-    """The places of each of `texts` in `pdf`, in this process (blocking)."""
+def locate(pdf: Path, texts: list[str], reader: Reader | None = None) -> list[tuple[Location, ...]]:
+    """The places of each of `texts` in `pdf`, in this process (blocking); `reader` reads glyphs
+    without usable letters (None: they stand as `REPLACEMENT`)."""
     found: list[list[Location]] = [[] for _ in texts]
     with LOCK:
         try:
@@ -96,14 +118,18 @@ def locate(pdf: Path, texts: list[str]) -> list[tuple[Location, ...]]:
             ) from None
         try:
             for number in range(1, len(document) + 1):
-                _search_or_skip(document, number, texts, found)
+                _search_or_skip(document, number, texts, found, reader)
         finally:
             document.close()
     return [tuple(places) for places in found]
 
 
 def _search_or_skip(
-    document: pypdfium2.PdfDocument, number: int, texts: list[str], found: list[list[Location]]
+    document: pypdfium2.PdfDocument,
+    number: int,
+    texts: list[str],
+    found: list[list[Location]],
+    reader: Reader | None,
 ) -> None:
     """A page PDFium cannot read has no places; the others still count."""
     try:
@@ -114,7 +140,7 @@ def _search_or_skip(
     try:
         textpage = page.get_textpage()
         try:
-            _search_page(number, page, textpage, texts, found)
+            _search_page(number, page, textpage, texts, found, reader)
         finally:
             textpage.close()
     except pypdfium2.PdfiumError:
@@ -129,6 +155,7 @@ def _search_page(
     textpage: pypdfium2.PdfTextPage,
     texts: list[str],
     found: list[list[Location]],
+    reader: Reader | None,
 ) -> None:
     chars = _page_text(textpage)
     if not chars.strip():
@@ -146,7 +173,7 @@ def _search_page(
         if matches or limit <= 0:
             continue
         if lined is None:
-            lined = _Lined.of(textpage, geometry)
+            lined = _Lined.of(page, textpage, geometry, reader)
         found[index].extend(Location(number, boxes) for boxes in lined.places(text, limit))
 
 
@@ -240,9 +267,16 @@ class _Lined:
     size: tuple[float, float]
 
     @classmethod
-    def of(cls, textpage: pypdfium2.PdfTextPage, geometry: Geometry) -> _Lined:
+    def of(
+        cls,
+        page: pypdfium2.PdfPage,
+        textpage: pypdfium2.PdfTextPage,
+        geometry: Geometry,
+        reader: Reader | None,
+    ) -> _Lined:
         upright, _ = page_chars(textpage, geometry)
-        return cls(_spelt(upright, loose=False), _spelt(upright, loose=True), geometry.size)
+        chars = filled(upright, page, geometry, reader).chars
+        return cls(_spelt(chars, loose=False), _spelt(chars, loose=True), geometry.size)
 
     def places(self, text: str, limit: int) -> list[tuple[Box, ...]]:
         """The boxes of each place `text` stands at in the lines, at most `limit`."""

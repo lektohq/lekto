@@ -473,13 +473,17 @@ class ParseNode:
         if not has_text(text):
             return NodeResult(
                 outcome=Outcome.FAILED,
-                reasons=(because(ReasonCode.NO_TEXT),),
+                reasons=(*result.reasons, because(ReasonCode.NO_TEXT)),
                 model_version=result.parser,
                 input=input,
                 output=output,
             )
         return NodeResult(
-            outcome=Outcome.OK, model_version=result.parser, input=input, output=output
+            outcome=Outcome.OK,
+            reasons=result.reasons,
+            model_version=result.parser,
+            input=input,
+            output=output,
         )
 
 

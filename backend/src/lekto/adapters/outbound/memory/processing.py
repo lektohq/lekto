@@ -23,7 +23,7 @@ from lekto.core.domain.exchanges import ModelCall
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.reading import PageReading, PageWords, ReadWord
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.ports.codes import CodeReader, CodeReading
 from lekto.core.ports.composer import PageComposer, PageSource
 from lekto.core.ports.llm import PageImage, model_image_size
@@ -185,11 +185,18 @@ class FakeMetadataReader(MetadataReader):
 
 
 class FakeParser(DocumentParser):
-    """Writes `text`, and `structure` as its structure (one without words if none is given)."""
+    """Writes `text`, and `structure` as its structure (one without words if none is given);
+    says `reasons` of the reading."""
 
-    def __init__(self, text: str = "Fake text", structure: JsonObject | None = None) -> None:
+    def __init__(
+        self,
+        text: str = "Fake text",
+        structure: JsonObject | None = None,
+        reasons: tuple[Reason, ...] = (),
+    ) -> None:
         self.text = text
         self.structure = {"text": text} if structure is None else structure
+        self.reasons = reasons
         self.calls: list[Path] = []
 
     async def parse(self, source: Path, *, text: Path, structure: Path) -> ParseResult:
@@ -197,7 +204,7 @@ class FakeParser(DocumentParser):
         _check(await asyncio.to_thread(source.read_bytes))
         await asyncio.to_thread(text.write_text, self.text, encoding="utf-8")
         await asyncio.to_thread(structure.write_text, json.dumps(self.structure), encoding="utf-8")
-        return ParseResult(pages=1, parser="fake-parser 1")
+        return ParseResult(pages=1, parser="fake-parser 1", reasons=self.reasons)
 
 
 FAKE_JPEG = b"\xff\xd8\xff fake jpeg"

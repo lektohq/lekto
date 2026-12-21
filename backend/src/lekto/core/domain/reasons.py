@@ -159,6 +159,8 @@ class ReasonCode(StrEnum):
     PREVIEW_TOO_MANY_PAGES = "preview_too_many_pages"
     OCR_FAILED = "ocr_failed"
     TEXT_UNREADABLE = "text_unreadable"
+    GLYPHS_REPAIRED = "glyphs_repaired"
+    GLYPHS_UNREPAIRED = "glyphs_unrepaired"
     SIGNATURE_DROPPED = "signature_dropped"
     COLOURS_CONVERTED = "colours_converted"
     NOT_PDFA = "not_pdfa"
@@ -759,6 +761,14 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.TEXT_UNREADABLE: (
         "the text in the PDF cannot be read (a font without a character map); every page was "
         "recognised from its image"
+    ),
+    ReasonCode.GLYPHS_REPAIRED: (
+        "letters the PDF sets without a usable character map, read with Tesseract from the "
+        "image of their word: {count:number} (page {pages})"
+    ),
+    ReasonCode.GLYPHS_UNREPAIRED: (
+        "places the PDF sets without a usable character map that Tesseract could not read, "
+        "shown as �: {count:number} (page {pages})"
     ),
     ReasonCode.SIGNATURE_DROPPED: (
         "the original is digitally signed; the archive does not carry the signature (the "

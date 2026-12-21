@@ -13,6 +13,8 @@ Every line of a page as it is set, its words in columns on the page's grid (like
   text at an angle to it (a page number up the margin) is read along its own direction, one
   line per run, after the rest of its page.
 - A hyphen PDFium marks at the end of a line is written as the hyphen it prints as.
+- Glyphs the PDF sets without usable letters are read from the image of their word
+  (`glyphs`); the processing log counts them (`glyphs_repaired`, `glyphs_unrepaired`).
 
 Pages are separated by a form feed on a line of its own (`PAGE_BREAK`). The structure is Lekto's
 own JSON: the pages with their size in points, their lines with text, box and words, each word
@@ -35,6 +37,7 @@ from typing import Any
 import pypdfium2
 
 from lekto.adapters.outbound.pdfium.chars import (
+    WORD_GAP,
     Angled,
     Char,
     Geometry,
@@ -44,16 +47,16 @@ from lekto.adapters.outbound.pdfium.chars import (
 )
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
 from lekto.adapters.outbound.pdfium.fixed_pitch import FixedPitchBlock, blocks_of, page_lines
+from lekto.adapters.outbound.pdfium.glyphs import Reader, Tesseract, filled
 from lekto.adapters.outbound.pdfium.library import LOCK, MODULE
-from lekto.core.domain.errors import UnprocessableDocumentError
+from lekto.core.domain.errors import UnprocessableDocumentError, ValidationError
 from lekto.core.domain.json_value import JsonValue
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.ports.parser import DocumentParser, ParseResult
 
-VERSION = 2
+VERSION = 3
 """The version of the rules above, in the processing log."""
 
-WORD_GAP = 0.12
 SPACE = 2.0
 BLANK_LINE = 1.6
 PAGE_BREAK = "\n\f\n"
@@ -69,14 +72,24 @@ class Page:
     height: float
     text: str
     lines: list[dict[str, Any]]
+    repaired: int = 0  # letters read into gaps (`glyphs.Filled`)
+    unrepaired: int = 0  # gaps left as `REPLACEMENT`
 
 
 class LayoutParser(DocumentParser):
-    """The text as it is set, read in a child with `timeout` and `memory` (`child.run_child`)."""
+    """The text as it is set, read in a child with `timeout` and `memory` (`child.run_child`);
+    Tesseract reads glyphs without usable letters in `languages` (`glyphs`)."""
 
-    def __init__(self, *, timeout: timedelta = DEFAULT_TIMEOUT, memory: int | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        timeout: timedelta = DEFAULT_TIMEOUT,
+        memory: int | None = None,
+        languages: Sequence[str] = ("eng",),
+    ) -> None:
         self._timeout = timeout
         self._memory = memory
+        self._languages = list(languages)
 
     async def parse(self, source: Path, *, text: Path, structure: Path) -> ParseResult:
         try:
@@ -86,31 +99,48 @@ class LayoutParser(DocumentParser):
                 [str(source), str(text), str(structure)],
                 timeout=self._timeout,
                 memory=self._memory,
+                input={"languages": list(self._languages)},
             )
         except BaseException:
             for path in (text, structure):
                 await asyncio.to_thread(path.unlink, missing_ok=True)
             raise
-        if not (
-            isinstance(answer, dict)
-            and isinstance(pages := answer.get("pages"), int)
-            and isinstance(parser := answer.get("parser"), str)
-        ):
-            raise RuntimeError("parse gave no usable answer")
-        return ParseResult(pages=pages, parser=parser)
+        try:
+            if not (
+                isinstance(answer, dict)
+                and isinstance(pages := answer.get("pages"), int)
+                and isinstance(parser := answer.get("parser"), str)
+                and isinstance(found := answer.get("reasons", []), list)
+            ):
+                raise ValidationError("no pages, parser or reasons")
+            reasons = tuple(Reason.from_json(reason) for reason in found)
+        except ValidationError:
+            raise RuntimeError("parse gave no usable answer") from None
+        return ParseResult(pages=pages, parser=parser, reasons=reasons)
 
 
-def parse_task(args: Sequence[str], _: JsonValue) -> JsonValue:
-    """The child's task `parse SOURCE TEXT STRUCTURE`."""
+def parse_task(args: Sequence[str], input: JsonValue) -> JsonValue:
+    """The child's task `parse SOURCE TEXT STRUCTURE`, `{"languages": [...]}` on its standard
+    input (Tesseract's language codes)."""
     source, text, structure = args
-    result = parse(Path(source), text=Path(text), structure=Path(structure))
-    return {"pages": result.pages, "parser": result.parser}
+    languages = input.get("languages") if isinstance(input, dict) else None
+    if not isinstance(languages, list) or not all(isinstance(code, str) for code in languages):
+        raise ValueError("parse needs the languages")
+    reader = Tesseract(tuple(str(code) for code in languages))
+    result = parse(Path(source), text=Path(text), structure=Path(structure), reader=reader)
+    return {
+        "pages": result.pages,
+        "parser": result.parser,
+        "reasons": [reason.to_json() for reason in result.reasons],
+    }
 
 
-def parse(source: Path, *, text: Path, structure: Path) -> ParseResult:
+def parse(
+    source: Path, *, text: Path, structure: Path, reader: Reader | None = None
+) -> ParseResult:
     """Write the text of `source` to `text` and its structure to `structure`, in this process
-    (blocking)."""
-    pages = read_pages(source)
+    (blocking); `reader` reads glyphs without usable letters (None: they stand as `REPLACEMENT`)."""
+    pages = read_pages(source, reader)
     content = PAGE_BREAK.join(page.text for page in pages)
     data = {
         "parser": "layout",
@@ -126,12 +156,27 @@ def parse(source: Path, *, text: Path, structure: Path) -> ParseResult:
     return ParseResult(
         pages=len(pages),
         parser=f"layout {VERSION}, pypdfium2 {importlib.metadata.version('pypdfium2')}",
+        reasons=glyph_reasons(pages),
     )
 
 
-def read_pages(path: Path) -> list[Page]:
-    """Every page's text and lines (blocking). UnprocessableDocumentError if the PDF, or a page
-    of it, cannot be read."""
+def glyph_reasons(pages: Sequence[Page]) -> tuple[Reason, ...]:
+    """The glyphs without usable letters Tesseract read, and those it could not, with pages."""
+    reasons = []
+    for code, counts in (
+        (ReasonCode.GLYPHS_REPAIRED, {page.number: page.repaired for page in pages}),
+        (ReasonCode.GLYPHS_UNREPAIRED, {page.number: page.unrepaired for page in pages}),
+    ):
+        if any(counts.values()):
+            numbers = ", ".join(str(number) for number, count in counts.items() if count)
+            reasons.append(because(code, count=sum(counts.values()), pages=numbers))
+    return tuple(reasons)
+
+
+def read_pages(path: Path, reader: Reader | None = None) -> list[Page]:
+    """Every page's text and lines (blocking), glyphs without usable letters read by `reader`
+    (`glyphs.filled`). UnprocessableDocumentError if the PDF, or a page of it, cannot be
+    read."""
     with LOCK:
         try:
             document = pypdfium2.PdfDocument(path)
@@ -152,6 +197,7 @@ def read_pages(path: Path) -> list[Page]:
                             upright, angled = page_chars(textpage, geometry)
                         finally:
                             textpage.close()
+                        read = filled(upright, page, geometry, reader)
                     finally:
                         page.close()
                 except pypdfium2.PdfiumError as error:
@@ -159,8 +205,18 @@ def read_pages(path: Path) -> list[Page]:
                         because(ReasonCode.PDF_UNREADABLE_DETAIL, detail=f"page {number}: {error}")
                     ) from None
                 width, height = geometry.size
-                text, lines = _page(upright, angled, width, height)
-                pages.append(Page(number, round(width, 2), round(height, 2), text, lines))
+                text, lines = _page(read.chars, angled, width, height)
+                pages.append(
+                    Page(
+                        number,
+                        round(width, 2),
+                        round(height, 2),
+                        text,
+                        lines,
+                        read.repaired,
+                        read.unrepaired,
+                    )
+                )
             return pages
         finally:
             document.close()

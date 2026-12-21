@@ -8,13 +8,19 @@ turned that way as well (`reading_turn`). A character set at an angle to that (a
 the margin) comes apart, with its angle.
 
 Spaces are left out, also those PDFium adds between words; the gaps between the boxes tell
-where a word ends.
+where a word ends (`WORD_GAP`).
+
+A visible glyph with ink whose letters the PDF does not give is `unsure` (`unsure`): its font's
+character map has no entry for it (PDFium then gives its code), or an entry PDFium cannot use (a
+private or invalid code point), or a space although the glyph has ink. `glyphs` reads such
+glyphs from the image of their word; a glyph that draws nothing keeps what PDFium gives.
 """
 
 import ctypes
 import dataclasses
 import math
 import statistics
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 
@@ -24,9 +30,13 @@ import pypdfium2.raw as pdfium_c
 from lekto.core.domain.locations import SAME_LINE, Box
 
 REPLACEMENT = "�"
+WORD_GAP = 0.12
+"""A gap between two character boxes wider than this share of their height ends a word."""
 UPRIGHT = 10.0  # degrees: a character turned less than this is upright
 SAME = 0.02  # advances within this fraction of each other are the same
 _FIXED_PITCH_FLAG = 1  # bit of the flags of a font descriptor
+_INKED = 0.2  # a space whose ink is taller than this share of its box is a glyph
+_HIDDEN = frozenset({pdfium_c.FPDF_TEXTRENDERMODE_INVISIBLE, pdfium_c.FPDF_TEXTRENDERMODE_CLIP})
 
 type Font = tuple[str, float]  # name and height of its characters' boxes
 
@@ -40,6 +50,7 @@ class Char:
     bottom: float
     right: float
     top: float
+    unsure: bool = False  # the PDF gives no usable letters for the glyph (`unsure`)
 
     @property
     def middle(self) -> float:
@@ -174,7 +185,8 @@ def page_chars(
 
     The letters of one glyph (a ligature such as `tt`, whose character map holds both) come from
     PDFium one after the other with the glyph's box: here they are one `Char`. The two halves of
-    a surrogate pair are one `REPLACEMENT`."""
+    a surrogate pair are one `REPLACEMENT`. An upright visible glyph without usable letters is
+    `unsure`, a space among them too (`glyphs.filled` settles them)."""
     found: list[tuple[int, Char, float]] = []  # index of the last letter, character, angle
     flags = ctypes.c_int()
     for index in range(textpage.count_chars()):
@@ -184,7 +196,12 @@ def page_chars(
         if code == 0:
             continue
         text = REPLACEMENT if 0xD800 <= code <= 0xDFFF or code > 0x10FFFF else chr(code)
-        if text.isspace():
+        doubt = (
+            unsure(textpage, index, text)
+            and visible(textpage, index)
+            and (text.isspace() or _inked(textpage, index))
+        )
+        if text.isspace() and not doubt:
             continue
         box = textpage.get_charbox(index, loose=True)
         left, bottom, right, top = geometry.turn(*box)
@@ -194,7 +211,7 @@ def page_chars(
             _, glyph, angle = found[-1]
             if not (text == REPLACEMENT and glyph.text.endswith(REPLACEMENT)):
                 glyph = dataclasses.replace(glyph, text=glyph.text + text)
-            found[-1] = (index, glyph, angle)
+            found[-1] = (index, dataclasses.replace(glyph, unsure=glyph.unsure or doubt), angle)
             continue
         size = pdfium_c.FPDFText_GetFontInfo(textpage, index, None, 0, ctypes.byref(flags))
         name = ctypes.create_string_buffer(max(size, 1))
@@ -207,15 +224,49 @@ def page_chars(
             bottom=bottom,
             right=right,
             top=top,
+            unsure=doubt,
         )
         found.append((index, char, _angle(textpage, index, geometry)))
     upright = [char for _, char, angle in found if min(angle, 360 - angle) < UPRIGHT]
-    angled = [Angled(char, angle) for _, char, angle in found if min(angle, 360 - angle) >= UPRIGHT]
+    angled = [  # read as PDFium gives them (`glyphs` reads upright words)
+        Angled(dataclasses.replace(char, unsure=False), angle)
+        for _, char, angle in found
+        if min(angle, 360 - angle) >= UPRIGHT and not (char.unsure and char.text.isspace())
+    ]
     return upright, angled
 
 
 def _box(char: Char) -> tuple[float, float, float, float]:
     return char.left, char.bottom, char.right, char.top
+
+
+def unsure(textpage: pypdfium2.PdfTextPage, index: int, text: str) -> bool:
+    """Whether the PDF gives no usable letters for the glyph at `index`, which PDFium reads as
+    `text`: no entry in its font's character map, an entry PDFium cannot use (a private or
+    invalid code point), or a space although the glyph has ink."""
+    if text.isspace():
+        return _inked(textpage, index)
+    return (
+        pdfium_c.FPDFText_HasUnicodeMapError(textpage, index) == 1
+        or text == REPLACEMENT
+        or unicodedata.category(text) == "Co"
+    )
+
+
+def _inked(textpage: pypdfium2.PdfTextPage, index: int) -> bool:
+    """Whether the glyph at `index` draws something: its ink spans a share of its box both
+    ways (a space's ink is a line along it, in whichever direction the text runs)."""
+    left, bottom, right, top = textpage.get_charbox(index, loose=False)
+    low_left, low, high_right, high = textpage.get_charbox(index, loose=True)
+    return bool(
+        top - bottom > _INKED * (high - low) and right - left > _INKED * (high_right - low_left)
+    )
+
+
+def visible(textpage: pypdfium2.PdfTextPage, index: int) -> bool:
+    """Whether the glyph at `index` is painted: not the invisible text an OCR lays over a scan."""
+    found = pdfium_c.FPDFText_GetTextObject(textpage, index)
+    return not found or pdfium_c.FPDFTextObj_GetTextRenderMode(found) not in _HIDDEN
 
 
 def lines_of(chars: list[Char], advances: dict[Font, float]) -> list[Line]:
