@@ -8,7 +8,7 @@ from pydantic import SecretStr
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.params import needs
+from lekto.adapters.inbound.rest.params import LogLimit, LogOffset, needs
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.mailboxes import (
     ConnectionTestBody,
@@ -19,11 +19,10 @@ from lekto.adapters.inbound.rest.schemas.mailboxes import (
     MailPageOut,
     MailSummaryOut,
 )
-from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.ids import MailboxId, MailRuleId
 from lekto.core.domain.mail_intake import MailOutcome
 from lekto.core.domain.rights import TokenRight
-from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
+from lekto.core.ports.repository import PAGE_SIZE
 
 SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(
@@ -131,8 +130,8 @@ async def list_mails(
     context: Context,
     outcome: Annotated[list[MailOutcome] | None, Query(description="Repeat for several.")] = None,
     rule_id: Annotated[UUID | None, Query(description="Only the mails this rule took.")] = None,
-    offset: Annotated[int, Query(ge=0, le=MAX_POSITION)] = 0,
-    limit: Annotated[int, Query(ge=1, le=PAGE_LIMIT)] = PAGE_SIZE,
+    offset: LogOffset = 0,
+    limit: LogLimit = PAGE_SIZE,
 ) -> MailPageOut:
     page = await context.mailboxes.mails(
         user,

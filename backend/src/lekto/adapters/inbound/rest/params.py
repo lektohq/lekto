@@ -1,7 +1,7 @@
 """Query parameters that routes share: the filter of documents (`GET /documents`,
-`POST /documents/search`), the switches to every user's documents and rules (`all_users`), and
-document counts; and how their descriptions say who may call them
-(`.knowledge/architecture/lekto-reasons-rest.md`)."""
+`POST /documents/search`), the switches to every user's documents and rules (`all_users`),
+document counts and the page of an intake channel's log; and how their descriptions say who may
+call them (`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 from dataclasses import replace
 from datetime import date
@@ -17,6 +17,7 @@ from lekto.adapters.inbound.rest.auth import CurrentUser
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.schemas.conditions import MAX_CONDITIONS_REF, open_conditions
 from lekto.adapters.inbound.rest.schemas.refs import fact_criterion
+from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
@@ -28,7 +29,7 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.identity import RefCipher
-from lekto.core.ports.repository import DocumentFilter
+from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
 
 ADMINS_ONLY = "Admins only."
 
@@ -304,3 +305,7 @@ AllSpaces = Annotated[bool, Query(description="Every space instead of the caller
 DocumentCounts = Annotated[
     bool, Query(description="Count the documents of each (`document_count`).")
 ]
+LogOffset = Annotated[int, Query(ge=0, le=MAX_POSITION)]
+"""Where a page of an intake channel's log (mails, files) starts."""
+LogLimit = Annotated[int, Query(ge=1, le=PAGE_LIMIT)]
+"""How many entries a page of an intake channel's log holds at most."""
