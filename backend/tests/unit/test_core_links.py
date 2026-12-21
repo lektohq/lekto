@@ -5,8 +5,8 @@ import re
 from pathlib import Path
 
 from lekto.core.domain import links
+from tests.source_files import CORE, CORE_FILES, python_files
 
-CORE = Path(__file__).resolve().parents[2] / "src" / "lekto" / "core"
 ROUTES = Path(__file__).resolve().parents[3] / "web" / "src" / "routes" / "(app)"
 PREFIX_LITERAL = re.compile(r"""["'](?:/api/v1|/ui)(?:/|["'?])""")
 UI_PATHS = [
@@ -23,7 +23,7 @@ UI_PATHS = [
 def test_the_core_names_no_prefix() -> None:
     found = [
         f"{path.relative_to(CORE)}:{number}"
-        for path in sorted(CORE.rglob("*.py"))
+        for path in python_files(CORE, at_least=CORE_FILES)
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
         if PREFIX_LITERAL.search(line)
     ]

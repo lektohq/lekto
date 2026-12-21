@@ -7,10 +7,8 @@ from pathlib import Path
 
 import pytest
 
-import lekto.core
 from lekto.core.domain import evidence, vocabulary
-
-CORE = Path(lekto.core.__file__).parent
+from tests.source_files import CORE, CORE_FILES, python_files
 
 
 @pytest.mark.parametrize(
@@ -21,7 +19,7 @@ def test_no_module_of_the_core_holds_words_of_its_own(word: str) -> None:
     words = Path(vocabulary.__file__)
     holding = [
         str(path.relative_to(CORE))
-        for path in sorted(CORE.rglob("*.py"))
+        for path in python_files(CORE, at_least=CORE_FILES)
         if path != words and word in path.read_text(encoding="utf-8")
     ]
     assert holding == []
