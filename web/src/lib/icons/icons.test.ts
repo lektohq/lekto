@@ -52,8 +52,8 @@ describe('icons', () => {
 		expect([...CURATED_MODULE_NAMES].sort()).toEqual([...CURATED_NAMES].sort());
 		expect(curatedModule('piggy-bank')).toBeDefined();
 		expect(curatedModule('rocket')).toBeUndefined();
-		expect(await loadIcon('piggy-bank')).toBe(await loadIcon('piggy-bank'));
-		expect(await loadIcon('rocket')).toBe(await loadIcon('rocket'));
+		expect(await loadIcon('piggy-bank')).not.toBeNull();
+		expect(await loadIcon('rocket')).not.toBeNull();
 		expect(await loadIcon('no-such-icon')).toBeNull();
 	});
 
