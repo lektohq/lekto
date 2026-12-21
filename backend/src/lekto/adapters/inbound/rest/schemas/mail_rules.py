@@ -8,12 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas import groups
 from lekto.adapters.inbound.rest.schemas.intake import (
+    DryRunOut,
     EditedRuleId,
-    Matches,
-    RuleBefore,
-    RuleBeforeId,
     decider_help,
-    verdict,
 )
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET, Unset
@@ -206,8 +203,8 @@ class MailRuleDryRun(MailRuleCreate):
     rule_id: EditedRuleId = None
 
 
-class DryRunMailOut(BaseModel):
-    """A mail fetched lately, and what would become of it with the rule."""
+class _DryRunMail(BaseModel):
+    """A mail fetched lately, as a dry run shows it."""
 
     id: UUID = Field(description="The record of the mail.")
     subject: str
@@ -219,10 +216,12 @@ class DryRunMailOut(BaseModel):
         description="The names of the attachments Lekto takes (empty for one without a name)."
     )
     outcome: MailOutcome = Field(description="What became of it when it came.")
-    matches: Matches
+
+
+class DryRunMailOut(DryRunOut, _DryRunMail):
+    """A mail fetched lately, and what would become of it with the rule."""
+
     decider: Decider = Field(description=decider_help("mailbox"))
-    rule: RuleBefore
-    rule_id: RuleBeforeId
     waiting: bool = Field(
         description=(
             "No rule took it yet: the next fetch gives it to the rule that decides it now (never "
@@ -243,7 +242,7 @@ class DryRunMailOut(BaseModel):
             arrived_at=record.arrived_at,
             attachments=list(record.attachments),
             outcome=record.outcome,
-            **verdict(item),
+            **cls.verdict(item),
         )
 
 

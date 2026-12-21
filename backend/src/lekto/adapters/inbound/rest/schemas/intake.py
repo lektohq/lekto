@@ -1,6 +1,8 @@
 """What the intake channels share: a mailbox's and a folder's settings, status, log and the dry run
-of their rules. A base holds the fields that come first in both channels; a field a channel
-declares in its own place takes its type from here."""
+of their rules. A base holds the fields both channels have and how they come from the service or
+become changes; the channel adds its own fields and declares a field again where it describes it
+its own way (`fallback`, `decider`, `waiting`). A base's fields come first, except in a dry run,
+where the thing's fields lead."""
 
 from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
@@ -11,9 +13,17 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.rest.schemas.common import following_offset
-from lekto.adapters.inbound.schemas import ReasonOut
+from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET, Unset
-from lekto.core.domain.intake import MAX_INTERVAL, MIN_INTERVAL, ChannelRule, ChannelStatus, Decider
+from lekto.core.domain.ids import UserId
+from lekto.core.domain.intake import (
+    MAX_INTERVAL,
+    MIN_INTERVAL,
+    ChannelRule,
+    ChannelStatus,
+    Decider,
+    Fallback,
+)
 
 _MINUTE = timedelta(minutes=1)
 
@@ -23,15 +33,6 @@ def minutes(value: timedelta) -> int:
     return int(value / _MINUTE)
 
 
-def interval(given: int | None) -> timedelta | Unset:
-    """An interval given in minutes; UNSET if not given."""
-    return UNSET if given is None else timedelta(minutes=given)
-
-
-IntervalMinutes = Annotated[int | None, Field(ge=minutes(MIN_INTERVAL), le=minutes(MAX_INTERVAL))]
-"""A channel's interval in a request, in minutes; the channel says between what."""
-FallbackUserId = Annotated[UUID | None, Field(description="With `fallback: everything`.")]
-"""The person a channel's fallback takes everything for, in a request."""
 FallbackReason = Annotated[
     ReasonOut | None,
     Field(
@@ -40,6 +41,45 @@ FallbackReason = Annotated[
     ),
 ]
 """Why Lekto dropped a channel's fallback, in its answer."""
+
+
+class SharedChanges(TypedDict):
+    """The changes of `ChannelSettings`, for the channel's changes to unpack."""
+
+    interval: timedelta | Unset
+    fallback: Fallback | Unset
+    fallback_user_id: UserId | Unset | None
+    enabled: bool | Unset
+
+
+class ChannelSettings(RequestBody):
+    """The settings of a channel, in a body that creates or changes it; the channel adds its own
+    and describes `fallback`."""
+
+    interval_minutes: int | None = Field(
+        default=None,
+        ge=minutes(MIN_INTERVAL),
+        le=minutes(MAX_INTERVAL),
+        description="Minutes between two runs.",
+    )
+    fallback: Fallback | None = None
+    fallback_user_id: UUID | None = Field(default=None, description="With `fallback: everything`.")
+    enabled: bool | None = Field(default=None, description="Whether Lekto reads it.")
+
+    def shared_changes(self) -> SharedChanges:
+        """The settings given; `fallback_user_id` also when given as null."""
+        return SharedChanges(
+            interval=(
+                UNSET if self.interval_minutes is None else timedelta(minutes=self.interval_minutes)
+            ),
+            fallback=UNSET if self.fallback is None else self.fallback,
+            fallback_user_id=(
+                (None if self.fallback_user_id is None else UserId(self.fallback_user_id))
+                if "fallback_user_id" in self.model_fields_set
+                else UNSET
+            ),
+            enabled=UNSET if self.enabled is None else self.enabled,
+        )
 
 
 class IntakeRuleRefOut(BaseModel):
@@ -162,11 +202,6 @@ EditedRuleId = Annotated[
     Field(description="The rule being edited: the dry run puts this one in its place."),
 ]
 """The stored rule a rule in a dry run stands for."""
-Matches = Annotated[bool, Field(description="Whether the rule's conditions hold.")]
-RuleBefore = Annotated[
-    str | None, Field(description="The name of the rule before it; null otherwise.")
-]
-RuleBeforeId = Annotated[UUID | None, Field(description="The rule before it; null otherwise.")]
 
 
 def decider_help(channel: str) -> str:
@@ -179,9 +214,7 @@ def decider_help(channel: str) -> str:
 
 
 class Verdict(TypedDict):
-    """What would become of a thing in a dry run, for the channel's answer to unpack. The answer
-    declares its own fields, then `matches: Matches`, `decider`, `rule: RuleBefore`,
-    `rule_id: RuleBeforeId` and `waiting`."""
+    """The fields of `DryRunOut`, for the channel's answer to unpack."""
 
     matches: bool
     decider: Decider
@@ -190,12 +223,24 @@ class Verdict(TypedDict):
     waiting: bool
 
 
-def verdict(item: DryRunVerdict) -> Verdict:
-    """What the service found for a thing in a dry run, as the answer shows it."""
-    return Verdict(
-        matches=item.matches,
-        decider=item.decider,
-        rule=item.rule,
-        rule_id=item.rule_id,
-        waiting=item.waiting,
-    )
+class DryRunOut(BaseModel):
+    """What would become of a thing with the rule in a dry run; the channel describes `decider` and
+    `waiting`. Its answer names `DryRunOut` before a base with the thing's fields, which then come
+    first."""
+
+    matches: bool = Field(description="Whether the rule's conditions hold.")
+    decider: Decider
+    rule: str | None = Field(description="The name of the rule before it; null otherwise.")
+    rule_id: UUID | None = Field(description="The rule before it; null otherwise.")
+    waiting: bool
+
+    @staticmethod
+    def verdict(item: DryRunVerdict) -> Verdict:
+        """What the service found for a thing in a dry run, as the answer shows it."""
+        return Verdict(
+            matches=item.matches,
+            decider=item.decider,
+            rule=item.rule,
+            rule_id=item.rule_id,
+            waiting=item.waiting,
+        )

@@ -7,22 +7,19 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.intake import (
+    ChannelSettings,
     ChannelStatusOut,
     FallbackReason,
-    FallbackUserId,
     IntakeRuleRefOut,
-    IntervalMinutes,
     LogPageOut,
     LogSummaryOut,
     RuleWaitingOut,
-    interval,
     minutes,
     status_head,
 )
 from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.folder_intake import KEPT_RECORDS, FileAfter, FileType, FolderOutcome
-from lekto.core.domain.ids import UserId
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.intake_folders import (
     MAX_NAME,
@@ -54,13 +51,11 @@ TARGET_HELP = (
 )
 
 
-class _Settings(RequestBody):
+class _Settings(ChannelSettings):
     """What a folder does, beside its name and path."""
 
-    recursive: bool | None = Field(default=None, description="Its subfolders too.")
-    interval_minutes: IntervalMinutes = Field(default=None, description="Minutes between two runs.")
     fallback: Fallback | None = Field(default=None, description=FALLBACK_HELP)
-    fallback_user_id: FallbackUserId = None
+    recursive: bool | None = Field(default=None, description="Its subfolders too.")
     after: AfterTaking | None = Field(default=None, description=AFTER_HELP)
     move_to: str | None = Field(
         default=None, min_length=1, max_length=MAX_PATH, description=f"With `move`. {TARGET_HELP}"
@@ -71,24 +66,15 @@ class _Settings(RequestBody):
         max_length=MAX_PATH,
         description=f"Where a file goes that Lekto cannot take. {TARGET_HELP}",
     )
-    enabled: bool | None = Field(default=None, description="Whether Lekto reads it.")
 
     def settings(self) -> IntakeFolderChanges:
         """The settings given; `fallback_user_id` also when given as null."""
-        given = self.model_fields_set
         return IntakeFolderChanges(
+            **self.shared_changes(),
             recursive=UNSET if self.recursive is None else self.recursive,
-            interval=interval(self.interval_minutes),
-            fallback=UNSET if self.fallback is None else self.fallback,
-            fallback_user_id=(
-                (None if self.fallback_user_id is None else UserId(self.fallback_user_id))
-                if "fallback_user_id" in given
-                else UNSET
-            ),
             after=UNSET if self.after is None else self.after,
             move_to=UNSET if self.move_to is None else self.move_to,
             failed_to=UNSET if self.failed_to is None else self.failed_to,
-            enabled=UNSET if self.enabled is None else self.enabled,
         )
 
 

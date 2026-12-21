@@ -9,21 +9,19 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from lekto.adapters.inbound.rest.schemas.intake import (
+    ChannelSettings,
     ChannelStatusOut,
     FallbackReason,
-    FallbackUserId,
     IntakeRuleRefOut,
-    IntervalMinutes,
     LogPageOut,
     LogSummaryOut,
     RuleWaitingOut,
-    interval,
     minutes,
     status_head,
 )
 from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET
-from lekto.core.domain.ids import DocumentTypeId, UserId
+from lekto.core.domain.ids import DocumentTypeId
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.mail import (
     MAX_FOLDER,
@@ -74,41 +72,31 @@ Username = Annotated[str, Field(min_length=1, max_length=MAX_USERNAME)]
 MailPassword = Annotated[SecretStr, Field(min_length=1, max_length=MAX_PASSWORD)]
 
 
-class _Settings(RequestBody):
+class _Settings(ChannelSettings):
     """What a mailbox does, beside where it signs in."""
 
+    fallback: Fallback | None = Field(default=None, description=FALLBACK_HELP)
     folders: list[FolderName] | None = Field(
         default=None,
         min_length=1,
         max_length=MAX_FOLDERS,
         description="The folders to look in, by their full names as `/mailboxes/test` lists them.",
     )
-    interval_minutes: IntervalMinutes = Field(
-        default=None, description="Minutes between two fetches."
-    )
     start: FetchStart | None = Field(default=None, description=START_HELP)
     since: date | None = Field(default=None, description="With `start: since_date`.")
-    fallback: Fallback | None = Field(default=None, description=FALLBACK_HELP)
-    fallback_user_id: FallbackUserId = None
     body_type_id: UUID | None = Field(default=None, description=BODY_TYPE_HELP)
-    enabled: bool | None = Field(default=None, description="Whether Lekto fetches from it.")
 
     def settings(self) -> MailboxChanges:
         """The settings given; nullable ones also when given as null."""
         given = self.model_fields_set
         return MailboxChanges(
+            **self.shared_changes(),
             folders=UNSET if self.folders is None else tuple(self.folders),
-            interval=interval(self.interval_minutes),
             start=UNSET if self.start is None else self.start,
             since=self.since if "since" in given else UNSET,
-            fallback=UNSET if self.fallback is None else self.fallback,
-            fallback_user_id=(
-                _optional(UserId, self.fallback_user_id) if "fallback_user_id" in given else UNSET
-            ),
             body_type_id=(
                 _optional(DocumentTypeId, self.body_type_id) if "body_type_id" in given else UNSET
             ),
-            enabled=UNSET if self.enabled is None else self.enabled,
         )
 
 

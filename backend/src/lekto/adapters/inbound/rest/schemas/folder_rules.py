@@ -8,12 +8,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas import groups
 from lekto.adapters.inbound.rest.schemas.intake import (
+    DryRunOut,
     EditedRuleId,
-    Matches,
-    RuleBefore,
-    RuleBeforeId,
     decider_help,
-    verdict,
 )
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET
@@ -160,8 +157,8 @@ class FolderRuleDryRun(FolderRuleCreate):
     rule_id: EditedRuleId = None
 
 
-class DryRunFileOut(BaseModel):
-    """A file read lately, and what would become of it with the rule."""
+class _DryRunFile(BaseModel):
+    """A file read lately, as a dry run shows it."""
 
     id: UUID = Field(description="The record of the file.")
     path: str = Field(description="Relative to the folder.")
@@ -170,10 +167,12 @@ class DryRunFileOut(BaseModel):
     file_type: FileType | None
     read_at: datetime
     outcome: FolderOutcome = Field(description="What became of it when it came.")
-    matches: Matches
+
+
+class DryRunFileOut(DryRunOut, _DryRunFile):
+    """A file read lately, and what would become of it with the rule."""
+
     decider: Decider = Field(description=decider_help("folder"))
-    rule: RuleBefore
-    rule_id: RuleBeforeId
     waiting: bool = Field(
         description=(
             "No rule took it yet: the next run gives it to the rule or fallback that decides it "
@@ -192,7 +191,7 @@ class DryRunFileOut(BaseModel):
             file_type=record.file_type,
             read_at=record.read_at,
             outcome=record.outcome,
-            **verdict(item),
+            **cls.verdict(item),
         )
 
 
