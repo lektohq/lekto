@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRefs, refValue, rememberRef } from '#lib/fact-refs.svelte.ts';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, problem } from '#lib/testing/api.ts';
 
 beforeEach(forgetRefs);
 
 describe('the values behind references', () => {
-	it('asks again after no answer came, not after a refusal', async () => {
+	it('asks again after no answer came', async () => {
 		let online = false;
 		const api = fakeApi({
 			'GET /api/v1/identifiers/refs/iban/r1': () => {
@@ -21,6 +21,17 @@ describe('the values behind references', () => {
 		expect(refValue('iban', 'r1')).toBeNull(); // asked again: the first never arrived
 		await vi.waitFor(() => expect(refValue('iban', 'r1')).toBe('DE89 3704 0044 0532 0130 00'));
 		expect(api).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not ask again after a refusal', async () => {
+		const api = fakeApi({ 'GET /api/v1/identifiers/refs/iban/r9': () => problem(404) });
+		vi.stubGlobal('fetch', api);
+		expect(refValue('iban', 'r9')).toBeNull();
+		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(refValue('iban', 'r9')).toBeNull(); // not asked again: the refusal stays
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(api).toHaveBeenCalledTimes(1);
 	});
 
 	it('forgets every value, and drops an answer that comes after', async () => {
