@@ -1,5 +1,5 @@
-"""The rights matrix over HTTP: every actor against every endpoint that touches a document,
-a space or master data. Each case runs on a fresh scene.
+"""The rights matrix over HTTP: every actor against every endpoint on a document, a space, master
+data or a user. Each case on a document runs on a fresh scene.
 
 Actors: the owner (who made the shared space and edits it); a reader of it (`read`); a second
 editor of it (`writer`, `edit`); a stranger; an admin (no member); the owner's `read` token; an
@@ -371,29 +371,53 @@ GREEN: dict[str, tuple[Call, Mapping[str, int]]] = {
     ),
 }
 
-# The routes on a document whose rights other tests here check, and why.
+# The routes whose rights other tests check, here or in another file, and which.
 ELSEWHERE = {
-    ("PUT", "/seen"): "test_seen_is_marked_by_whoever_reads_the_document",
-    ("DELETE", "/seen"): "test_seen_is_marked_by_whoever_reads_the_document",
+    ("PUT", "/documents/{id}/seen"): "test_seen_is_marked_by_whoever_reads_the_document",
+    ("DELETE", "/documents/{id}/seen"): "test_seen_is_marked_by_whoever_reads_the_document",
+    ("PUT", "/contacts/{id}/logo"): "test_a_contacts_logo_is_read_by_all_and_changed_by_admins",
+    ("GET", "/contacts/{id}/logo"): "test_a_contacts_logo_is_read_by_all_and_changed_by_admins",
+    ("DELETE", "/contacts/{id}/logo"): "test_a_contacts_logo_is_read_by_all_and_changed_by_admins",
 }
 
+MATRIX_PREFIXES = (
+    "/documents/{id}",
+    "/spaces",
+    "/contacts",
+    "/document-types",
+    "/tags",
+    "/fields",
+    "/users",
+)
+"""The paths the matrix holds: each with what lies below it."""
 
-def test_every_route_on_a_document_is_in_the_matrix(api: Api) -> None:
-    """A route on a document whose rights no case here checks fails."""
-    tried = [(call.method, call.suffix.format(before="x")) for call, _ in GREEN.values()]
+
+def test_every_route_of_the_matrix_is_in_it(api: Api) -> None:
+    """A route below one of `MATRIX_PREFIXES` whose rights no case checks fails; every prefix
+    has routes."""
+    tried = [
+        (call.method, f"/documents/{{id}}{call.suffix.format(before='x')}")
+        for call, _ in GREEN.values()
+    ]
+    tried += [(at.method, at.path) for at, _ in BEYOND.values()]
     tried += list(ELSEWHERE)
-    prefix = f"{PREFIX}/documents/{{id}}"
+    checked: dict[str, int] = dict.fromkeys(MATRIX_PREFIXES, 0)
     missing = []
-    for path, operations in api.app.openapi()["paths"].items():
-        if not path.startswith(prefix):
+    for full, operations in api.app.openapi()["paths"].items():
+        path = full.removeprefix(PREFIX)
+        prefix = next((p for p in MATRIX_PREFIXES if path == p or path.startswith(f"{p}/")), None)
+        if prefix is None:
             continue
-        suffix = re.compile(re.sub(r"\\{[a-z_]+\\}", "[^/]+", re.escape(path[len(prefix) :])))
+        pattern = re.compile(re.sub(r"\\{[a-z_]+\\}", "[^/]+", re.escape(path)))
         for method in operations:
             if method.upper() not in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
                 continue
-            if not any(m == method.upper() and suffix.fullmatch(t) for m, t in tried):
+            checked[prefix] += 1
+            if not any(m == method.upper() and pattern.fullmatch(t) for m, t in tried):
                 missing.append(f"{method.upper()} {path}")
     assert missing == []
+    assert all(checked.values()), checked
+    assert sum(checked.values()) > 90, checked
 
 
 CASES = [
@@ -697,7 +721,257 @@ async def test_event_streams_of_one_document(
     assert response.status_code == expected
 
 
-# --- spaces ------------------------------------------------------------------------------------
+# --- spaces, master data and users -------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class At:
+    """A request on a path below the prefix, not on a document: `{id}` in `path` is what
+    `target` makes or names before each call, `{user}` a user made before each call; a `body`
+    with a `name` gets a name of its own for each call."""
+
+    method: str
+    path: str
+    body: Any = None
+    target: Callable[[Scene], Awaitable[str]] | None = None
+
+    async def __call__(
+        self, scene: Scene, client: httpx2.AsyncClient, headers: dict[str, str]
+    ) -> httpx2.Response:
+        id = None if self.target is None else await self.target(scene)
+        user = str((await scene.api.user()).id) if "{user}" in self.path else None
+        url = f"{PREFIX}{self.path.format(id=id, user=user)}"
+        return await client.request(self.method, url, json=named(self.body), headers=headers)
+
+
+def named(body: Any) -> Any:
+    """`body` with a name no other call gives."""
+    if isinstance(body, dict) and "name" in body:
+        return {**body, "name": f"{body['name']} {new_id().hex[:12]}"}
+    return body
+
+
+def made(kind: str, body: Mapping[str, Any]) -> Callable[[Scene], Awaitable[str]]:
+    """An item of `kind` (`/contacts`, …) the admin makes with `body`."""
+
+    async def make(scene: Scene) -> str:
+        response = await scene.api.client.post(
+            f"{PREFIX}/{kind}", json=named(body), headers=scene.headers["admin"]
+        )
+        assert response.status_code == 201, response.text
+        return str(response.json()["id"])
+
+    return make
+
+
+async def shared(scene: Scene) -> str:
+    return str(scene.shared.id)
+
+
+async def a_user(scene: Scene) -> str:
+    """A user other than the actors."""
+    return str((await scene.api.user()).id)
+
+
+EVERYONE: Mapping[str, int] = MappingProxyType(
+    {
+        "owner": 200,
+        "reader": 200,
+        "writer": 200,
+        "stranger": 200,
+        "admin": 200,
+        "read_token": 200,
+        **DENIED,
+    }
+)
+NOT_ADMIN = {"owner": 403, "reader": 403, "writer": 403, "stranger": 403, "read_token": 403}
+
+
+def admins(done: int) -> Mapping[str, int]:
+    """What admins alone may do, done with `done`."""
+    return MappingProxyType({**NOT_ADMIN, "admin": done, **DENIED})
+
+
+SESSION_ONLY = admins(403)
+"""What needs a session: refused to every token, an admin's too."""
+
+
+def space_editors(done: int) -> Mapping[str, int]:
+    """What the editors of the shared space and admins may do with it, done with `done`."""
+    return MappingProxyType(
+        {
+            "owner": done,
+            "reader": 403,
+            "writer": done,
+            "stranger": 404,
+            "admin": done,
+            "read_token": 403,
+            **DENIED,
+        }
+    )
+
+
+MASTER_DATA = {
+    "contacts": {"name": "X"},
+    "document-types": {"name": "X"},
+    "tags": {"name": "X"},
+    "fields": {"name": "X", "data_type": "text"},
+}
+PERIOD = {"retention": {"base": "document_date", "shift": {"count": 1, "unit": "years"}}}
+TEMPLATE_FIELD = {
+    "name": "X",
+    "data_type": "text",
+    "assignment": "template",
+    "template": "{{ title }}",
+}
+
+# Master data is read by everyone and changed by admins; its export is for who may change it.
+BEYOND: dict[str, tuple[At, Mapping[str, int]]] = {
+    **{
+        name: row
+        for kind, body in MASTER_DATA.items()
+        for name, row in {
+            f"{kind}_list": (At("GET", f"/{kind}"), EVERYONE),
+            f"{kind}_create": (At("POST", f"/{kind}", body), admins(201)),
+            f"{kind}_read": (At("GET", f"/{kind}/{{id}}", target=made(kind, body)), EVERYONE),
+            f"{kind}_rename": (
+                At("PATCH", f"/{kind}/{{id}}", {"name": "Y"}, made(kind, body)),
+                admins(200),
+            ),
+            f"{kind}_delete": (
+                At("DELETE", f"/{kind}/{{id}}", target=made(kind, body)),
+                admins(204),
+            ),
+        }.items()
+    },
+    "contact_identifiers": (
+        At(
+            "POST",
+            "/contacts/{id}/identifiers",
+            {"kind": "customer_number", "value": "1234-5678"},
+            made("contacts", MASTER_DATA["contacts"]),
+        ),
+        admins(200),
+    ),
+    # 503: past the rights, this instance fetches no logos.
+    "contact_logo_fetch": (
+        At("POST", "/contacts/{id}/logo/fetch", target=made("contacts", MASTER_DATA["contacts"])),
+        admins(503),
+    ),
+    "contact_logos_fetch": (At("POST", "/contacts/logos/fetch"), admins(503)),
+    "document_type_fields": (
+        At(
+            "PUT",
+            "/document-types/{id}/fields",
+            {"fields": []},
+            made("document-types", MASTER_DATA["document-types"]),
+        ),
+        admins(200),
+    ),
+    "document_type_outlook": (
+        At(
+            "POST",
+            "/document-types/{id}/retention-outlook",
+            PERIOD,
+            made("document-types", MASTER_DATA["document-types"]),
+        ),
+        admins(200),
+    ),
+    "document_type_export": (
+        At(
+            "GET",
+            "/document-types/{id}/export",
+            target=made("document-types", MASTER_DATA["document-types"]),
+        ),
+        admins(200),
+    ),
+    "tag_outlook": (
+        At("POST", "/tags/{id}/retention-outlook", PERIOD, made("tags", MASTER_DATA["tags"])),
+        admins(200),
+    ),
+    "tag_export": (
+        At("GET", "/tags/{id}/export", target=made("tags", MASTER_DATA["tags"])),
+        admins(200),
+    ),
+    # A field's values and computed values on the documents within the caller's reach.
+    "field_values": (
+        At("GET", "/fields/{id}/values", target=made("fields", MASTER_DATA["fields"])),
+        EVERYONE,
+    ),
+    "field_computed": (
+        At("GET", "/fields/{id}/computed", target=made("fields", TEMPLATE_FIELD)),
+        EVERYONE,
+    ),
+    "field_recompute": (
+        At("POST", "/fields/{id}/recompute", target=made("fields", TEMPLATE_FIELD)),
+        admins(202),
+    ),
+    "field_switch_preview": (
+        At(
+            "POST",
+            "/fields/{id}/switch-preview",
+            {"template": "{{ title }}"},
+            made("fields", MASTER_DATA["fields"]),
+        ),
+        admins(200),
+    ),
+    "field_export": (
+        At("GET", "/fields/{id}/export", target=made("fields", MASTER_DATA["fields"])),
+        admins(200),
+    ),
+    # Every user lists spaces and makes one; the shared space is its editors' and admins'.
+    "spaces_list": (At("GET", "/spaces"), EVERYONE),
+    "space_create": (
+        At("POST", "/spaces", {"name": "New"}),
+        {**{actor: 201 for actor in EVERYONE if actor not in DENIED}, "read_token": 403, **DENIED},
+    ),
+    "space_read": (
+        At("GET", "/spaces/{id}", target=shared),
+        {**EVERYONE, "stranger": 404},
+    ),
+    "space_rename": (At("PATCH", "/spaces/{id}", {"name": "Renamed"}, shared), space_editors(200)),
+    # Only an empty space goes: refused for the shared one.
+    "space_delete": (At("DELETE", "/spaces/{id}", target=shared), space_editors(409)),
+    "space_member": (
+        At("PUT", "/spaces/{id}/members/{user}", {"role": "read"}, shared),
+        space_editors(200),
+    ),
+    "space_member_remove": (
+        At("DELETE", "/spaces/{id}/members/{user}", target=shared),
+        space_editors(200),
+    ),
+    # Everyone reads every user's name and state; admins manage users.
+    "users_list": (At("GET", "/users"), EVERYONE),
+    "user_create": (At("POST", "/users", {"username": "new"}), admins(201)),
+    "user_read": (At("GET", "/users/{id}", target=a_user), EVERYONE),
+    "user_change": (At("PATCH", "/users/{id}", {}, a_user), admins(200)),
+    "user_role": (At("PATCH", "/users/{id}", {"role": "admin"}, a_user), SESSION_ONLY),
+    "user_delete": (At("DELETE", "/users/{id}", target=a_user), SESSION_ONLY),
+    "user_password": (
+        At("POST", "/users/{id}/password", {"password": "a long new password"}, a_user),
+        SESSION_ONLY,
+    ),
+    "user_totp": (At("DELETE", "/users/{id}/totp", target=a_user), SESSION_ONLY),
+    "user_oidc": (At("DELETE", "/users/{id}/oidc", target=a_user), SESSION_ONLY),
+    "user_restore": (At("POST", "/users/{id}/restore", target=a_user), SESSION_ONLY),
+    "user_profile": (At("GET", "/users/{id}/profile", target=a_user), admins(200)),
+    "user_profile_change": (
+        At("PATCH", "/users/{id}/profile", {"display_name": "Jane"}, a_user),
+        admins(200),
+    ),
+    "user_removal": (At("GET", "/users/{id}/removal", target=a_user), admins(200)),
+}
+"""For the spaces, the master data and the users, each with what every actor gets."""
+
+
+@pytest.mark.parametrize("operation", BEYOND)
+async def test_beyond_documents(api: Api, operation: str) -> None:
+    scene = await build_scene(api)
+    at, expected = BEYOND[operation]
+    answered = {}
+    for actor in ACTORS:
+        answered[actor] = (await at(scene, api.client, scene.headers[actor])).status_code
+    assert answered == expected
 
 
 async def test_spaces(api: Api) -> None:
@@ -708,7 +982,6 @@ async def test_spaces(api: Api) -> None:
     assert {m["role"] for m in owner_view.json()["members"]} == {"read", "edit"}
     reader_view = (await api.client.get(url, headers=scene.headers["reader"])).json()
     assert reader_view["role"] == "read" and len(reader_view["members"]) == 4
-    assert (await api.client.get(url, headers=scene.headers["stranger"])).status_code == 404
     listed = (await api.client.get(f"{PREFIX}/spaces", headers=scene.headers["stranger"])).json()
     assert str(scene.shared.id) not in str(listed)
     # Admins see and manage every space.
@@ -722,77 +995,8 @@ async def test_spaces(api: Api) -> None:
         )
     ).json()
     assert {str(scene.shared.id), str(scene.own_space.id)} <= {d["id"] for d in every}
-    changes = [
-        ("PATCH", url, {"name": "Renamed"}),
-        ("PUT", f"{url}/members/{UUID(int=1)}", {"role": "read"}),
-        ("DELETE", f"{url}/members/{UUID(int=1)}", None),
-        ("DELETE", url, None),
-    ]
-    expected = {"reader": 403, "stranger": 404, "read_token": 403}
-    for method, target, body in changes:
-        for actor, status in {**expected, **DENIED}.items():
-            response = await api.client.request(
-                method, target, json=body, headers=scene.headers[actor]
-            )
-            assert response.status_code == status, (method, target, actor)
-    renamed = await api.client.patch(url, json={"name": "Renamed"}, headers=scene.headers["writer"])
-    assert renamed.status_code == 200
     by_admin = await api.client.patch(url, json={"name": "Again"}, headers=scene.headers["admin"])
     assert by_admin.status_code == 200 and by_admin.json()["name"] == "Again"
-    not_empty = await api.client.delete(url, headers=scene.headers["admin"])
-    assert not_empty.status_code == 409
-
-
-# --- master data and users ----------------------------------------------------------------------
-
-
-MASTER_DATA = {
-    "contacts": {"name": "X"},
-    "document-types": {"name": "X"},
-    "tags": {"name": "X"},
-    "fields": {"name": "X", "data_type": "text"},
-}
-# Changes of an item besides renaming and deleting, also for admins only: (method, path below
-# the item, body).
-ITEM_CHANGES: dict[str, list[tuple[str, str, Any]]] = {
-    "contacts": [("POST", "/identifiers", {"kind": "customer_number", "value": "1234-5678"})],
-    "document-types": [("PUT", "/fields", {"fields": []})],
-}
-NOT_ADMIN = {"owner": 403, "reader": 403, "writer": 403, "stranger": 403, "read_token": 403}
-
-
-@pytest.mark.parametrize("kind", MASTER_DATA)
-async def test_master_data_is_read_by_all_and_changed_by_admins(api: Api, kind: str) -> None:
-    scene = await build_scene(api)
-    url = f"{PREFIX}/{kind}"
-    for actor in ("owner", "reader", "stranger", "admin", "read_token"):
-        assert (await api.client.get(url, headers=scene.headers[actor])).status_code == 200
-    for actor in DENIED:
-        assert (await api.client.get(url, headers=scene.headers[actor])).status_code == 401
-    body = MASTER_DATA[kind]
-    for actor, status in {**NOT_ADMIN, **DENIED}.items():
-        response = await api.client.post(url, json=body, headers=scene.headers[actor])
-        assert response.status_code == status, actor
-    created = await api.client.post(url, json=body, headers=scene.headers["admin"])
-    assert created.status_code == 201
-    item = f"{url}/{created.json()['id']}"
-    for actor in ("owner", "reader", "stranger", "read_token"):
-        assert (await api.client.get(item, headers=scene.headers[actor])).status_code == 200
-    changes = [("PATCH", "", {"name": "Y"}), ("DELETE", "", None), *ITEM_CHANGES.get(kind, [])]
-    for method, path, change in changes:
-        for actor, status in {**NOT_ADMIN, **DENIED}.items():
-            response = await api.client.request(
-                method, f"{item}{path}", json=change, headers=scene.headers[actor]
-            )
-            assert response.status_code == status, (method, path, actor)
-    for method, path, change in ITEM_CHANGES.get(kind, []):
-        response = await api.client.request(
-            method, f"{item}{path}", json=change, headers=scene.headers["admin"]
-        )
-        assert response.status_code == 200, (method, path, response.text)
-    renamed = await api.client.patch(item, json={"name": "Y"}, headers=scene.headers["admin"])
-    assert renamed.status_code == 200
-    assert (await api.client.delete(item, headers=scene.headers["admin"])).status_code == 204
 
 
 async def test_a_contacts_logo_is_read_by_all_and_changed_by_admins(api: Api) -> None:
@@ -828,21 +1032,6 @@ async def test_users_are_managed_by_admins(api: Api) -> None:
     assert {"role", "active"} <= set(admin_list[0])
     assert "deactivated" in {user["username"] for user in admin_list}
     target = f"{PREFIX}/users/{scene.owner.id}"
-    for method, path, body in [
-        ("POST", f"{PREFIX}/users", {"username": "new"}),
-        ("PATCH", target, {}),
-        ("PATCH", target, {"role": "admin"}),
-        ("POST", f"{target}/password", {"password": "a long new password"}),
-        ("DELETE", f"{target}/totp", None),
-        ("DELETE", f"{target}/oidc", None),
-        ("DELETE", target, None),
-        ("POST", f"{target}/restore", None),
-    ]:
-        for actor, status in {**NOT_ADMIN, **DENIED}.items():
-            response = await api.client.request(
-                method, path, json=body, headers=scene.headers[actor]
-            )
-            assert response.status_code == status, (method, path, actor)
     account = (await api.client.get(target, headers=scene.headers["admin"])).json()
     assert account["has_password"] is True and account["totp_enabled"] is False
     summary = (await api.client.get(target, headers=scene.headers["reader"])).json()
