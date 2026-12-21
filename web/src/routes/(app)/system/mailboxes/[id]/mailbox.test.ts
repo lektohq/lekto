@@ -1,8 +1,6 @@
 // The page of a mailbox: the mails it fetched, a page of them. The frame it shares with the page
 // of an intake folder (tip, problems, reading anew, run, delete) is tested once in
 // `lib/channel-page.test.ts`.
-//
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MailItem } from '#lib/mail-log.ts';

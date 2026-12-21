@@ -2,6 +2,8 @@
 // the tip of the log, a channel that is not there or comes back on trying again, the log read
 // anew at the end of a run and after a break of the event stream, a run on demand, the way out
 // after deleting it. What a page shows of its own items stays in its own test.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import type { Component } from 'svelte';
