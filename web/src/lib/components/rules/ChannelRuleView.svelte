@@ -1,7 +1,8 @@
 <script
 	lang="ts"
-	generics="R extends ChannelRule, F, L extends ChannelLookup, C extends TreeCondition, X extends object"
+	generics="R extends ChannelRule, F, L extends ChannelLookup, C extends TreeCondition, D extends DryRunItem, X extends object"
 >
+	import type { DryRunItem } from '#lib/components/rules/ChannelDryRun.svelte';
 	import ConditionTree from '#lib/components/rules/ConditionTree.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ChannelLookup, ChannelRule, RuleChannel } from '#lib/rule-channel.ts';
@@ -14,7 +15,7 @@
 		rule,
 		place,
 		lookup
-	}: { channel: RuleChannel<R, F, L, C, X>; rule: R; place: string; lookup: L } = $props();
+	}: { channel: RuleChannel<R, F, L, C, D, X>; rule: R; place: string; lookup: L } = $props();
 
 	const conditions = $derived(channel.treeOf(rule));
 </script>

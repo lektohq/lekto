@@ -1,6 +1,6 @@
 <script
 	lang="ts"
-	generics="R extends ChannelRule, F, L extends ChannelLookup, C extends TreeCondition, X extends object"
+	generics="R extends ChannelRule, F, L extends ChannelLookup, C extends TreeCondition, D extends DryRunItem, X extends object"
 >
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-rules.md`.
 	import { onMount } from 'svelte';
@@ -10,6 +10,7 @@
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
+	import type { DryRunItem } from '#lib/components/rules/ChannelDryRun.svelte';
 	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ChannelLookup, ChannelRule, RuleChannel } from '#lib/rule-channel.ts';
@@ -24,7 +25,7 @@
 	// stored one. It is saved switched off, in one request, and the dry run follows (as
 	// `rules/save.ts` does). Checking and saving go the way of every rule (`RuleForm`): a refused
 	// save stands next to the field, the condition, the group or the step the API names.
-	let { channel, id }: { channel: RuleChannel<R, F, L, C, X>; id: string | null } = $props();
+	let { channel, id }: { channel: RuleChannel<R, F, L, C, D, X>; id: string | null } = $props();
 
 	let rule = $state<R | null>(null);
 	let form = $state<F | null>(null);

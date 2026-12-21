@@ -337,13 +337,14 @@ with the state of their fetches; `MailboxDialog` (`EditorShell`, the parts "Verb
 `mailbox_id` in place of a stored password) and brings a fetch forward. The page "Regeln" shows
 admins the mail rules beside the document rules (`?kind=mail`; `MailRulesList`: one section per
 mailbox, the rules in the order they are asked, the mailbox's fallback below). A mail rule has a
-page (`ChannelRulePage` for the editor, `ChannelRuleView` to read it) and a dry run
-(`rules/mail/[id]/apply`) over the mailbox's latest fetched mails; a folder rule has the same
-pages, each given the description of its kind of channel (`mail-rule-channel.ts`,
-`folder-rule-channel.ts`; `rule-channel.ts`). The editor (`MailRuleForm`)
-shares the tree of conditions (`ConditionGroup`, `ConditionTree`, `rules/tree.ts`), the rows
-(`RuleRow`) and the words of a mail's fields (`mail-traits.ts`) with the document rules, which
-take the mail's fields as "Mail: …" conditions (`ConditionRow`). A document a mail brought shows
+page (`ChannelRuleDetail`, with `ChannelRuleView` to read it), an editor (`ChannelRulePage`)
+and a dry run (`ChannelRuleApply`, `rules/mail/[id]/apply`) over the mailbox's latest fetched
+mails; a folder rule has the same pages below `rules/folder/`. Each page is given the
+description of its kind of channel (`mail-rule-channel.ts`, `folder-rule-channel.ts`;
+`rule-channel.ts`); the routes only name the kind. The editor (`MailRuleForm`) shares the
+tree of conditions (`ConditionGroup`, `ConditionTree`, `rules/tree.ts`), the rows (`RuleRow`)
+and the words of a mail's fields (`mail-traits.ts`) with the document rules, which take the
+mail's fields as "Mail: …" conditions (`ConditionRow`). A document a mail brought shows
 the card "Herkunft" (`OriginCard`, `GET /documents/{id}/origin`) in its facts pane. The looks
 follow `DESIGN.md`, "Intake channels" and "Mail rules". The page of a mailbox and the page of
 an intake folder share what they load and do in `ChannelPage` (`channel-page.svelte.ts`).

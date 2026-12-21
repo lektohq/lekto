@@ -34,6 +34,8 @@ interface Channel {
 	/** One item of the dry run, and the text its row opens with. */
 	item: (changes: Record<string, unknown>) => Record<string, unknown>;
 	title: string;
+	/** What the dry run says when the rule takes the one item there is not. */
+	nothingOne: () => string;
 	/** What the toast says when the rule switched on takes one waiting item. */
 	takesOne: () => string;
 	/** What the dry run says when the channel has no items yet. */
@@ -94,6 +96,7 @@ const CHANNELS: Channel[] = [
 			...changes
 		}),
 		title: 'Abschlag Dezember',
+		nothingOne: () => m.mail_rule_preview_nothing_one(),
 		takesOne: () => m.mail_rule_switched_on_fetch_one(),
 		none: () => m.mail_rule_dry_run_none()
 	},
@@ -123,6 +126,7 @@ const CHANNELS: Channel[] = [
 			...changes
 		}),
 		title: 'abschlag.pdf',
+		nothingOne: () => m.folder_rule_preview_nothing_one(),
 		takesOne: () => m.folder_rule_switched_on_scan_one(),
 		none: () => m.folder_rule_dry_run_none()
 	}
@@ -190,6 +194,11 @@ describe.each(CHANNELS)('the dry run of a $name rule', (channel) => {
 	it('lists what the rule would take, one row each', async () => {
 		dryRun([channel.item({ id: 'i1' })]);
 		expect(await screen.findByText(channel.title)).toBeTruthy();
+	});
+
+	it('says in the singular that it would not take the one item there is', async () => {
+		dryRun([channel.item({ decider: 'nothing', matches: false, rule: null, rule_id: null })]);
+		expect(await screen.findByText(channel.nothingOne())).toBeTruthy();
 	});
 
 	it('says that the channel has nothing yet', async () => {

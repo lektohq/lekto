@@ -368,6 +368,8 @@ the building blocks.
 | `rules/MailValueInput`     | The value of what a mail was marked with                             | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleView`           | A document rule to read                                              | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/ChannelRuleView`    | A mail or folder rule to read                                        | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ChannelRuleDetail`  | The page of a mail or folder rule                                    | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ChannelRuleApply`   | The dry run of a mail or folder rule                                 | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/ConditionTree`      | The conditions of a rule to read                                     | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleHeader`         | The head of a rule's page                                            | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleListRow`        | The row of a rule in a list                                          | [Intake channels](DESIGN.md#intake-channels)                 |
