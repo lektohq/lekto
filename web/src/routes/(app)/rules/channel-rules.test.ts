@@ -1,5 +1,5 @@
 // The page of a mail rule and of a folder rule and their dry run, once for both channels.
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import type { Component } from 'svelte';
 import { toast } from 'svelte-sonner';
@@ -38,6 +38,8 @@ interface Channel {
 	nothingOne: () => string;
 	/** What the toast says when the rule switched on takes one waiting item. */
 	takesOne: () => string;
+	/** What the toast says when it takes more than one. */
+	takesMany: (count: string) => string;
 	/** What the dry run says when the channel has no items yet. */
 	none: () => string;
 }
@@ -98,6 +100,7 @@ const CHANNELS: Channel[] = [
 		title: 'Abschlag Dezember',
 		nothingOne: () => m.mail_rule_preview_nothing_one(),
 		takesOne: () => m.mail_rule_switched_on_fetch_one(),
+		takesMany: (count) => m.mail_rule_switched_on_fetch({ count }),
 		none: () => m.mail_rule_dry_run_none()
 	},
 	{
@@ -128,6 +131,7 @@ const CHANNELS: Channel[] = [
 		title: 'abschlag.pdf',
 		nothingOne: () => m.folder_rule_preview_nothing_one(),
 		takesOne: () => m.folder_rule_switched_on_scan_one(),
+		takesMany: (count) => m.folder_rule_switched_on_scan({ count }),
 		none: () => m.folder_rule_dry_run_none()
 	}
 ];
@@ -169,6 +173,17 @@ describe.each(CHANNELS)('the page of a $name rule', (channel) => {
 		await userEvent.click(await screen.findByRole('button', { name: m.delete_title() }));
 		await waitFor(() => expect(goto).toHaveBeenCalledWith(`/ui/rules?kind=${channel.path}`));
 		expect(calls(api)).toContain(`DELETE /api/v1/${channel.api}/r1`);
+	});
+
+	it('says the rule was deleted', async () => {
+		const said = vi.spyOn(toast, 'success');
+		goTo(`/ui/rules/${channel.path}/r1`, { id: 'r1' });
+		serve(channel, { [`DELETE /api/v1/${channel.api}/r1`]: () => noContent() });
+		render(channel.Page);
+		await screen.findByText(channel.badge);
+		await userEvent.click(screen.getByRole('button', { name: m.rule_delete({ name: 'Strom' }) }));
+		await userEvent.click(await screen.findByRole('button', { name: m.delete_title() }));
+		await waitFor(() => expect(said).toHaveBeenCalledWith(m.rule_deleted()));
 	});
 
 	it('says that the rule is not there, without a retry', async () => {
@@ -218,5 +233,55 @@ describe.each(CHANNELS)('the dry run of a $name rule', (channel) => {
 		await waitFor(() => expect(said).toHaveBeenCalledWith(channel.takesOne()));
 		const sent = api.mock.calls.find(([request]) => request.method === 'PATCH')![0];
 		expect(await sent.json()).toEqual({ enabled: true });
+	});
+
+	it('says what switching on takes: only the items that wait, none, one or more', async () => {
+		const said = vi.spyOn(toast, 'success');
+		const taken = { decider: 'rule', rule_id: 'r1' };
+		const cases: [Record<string, unknown>[], string][] = [
+			[[channel.item({ id: 'i1', ...taken, waiting: false })], m.rule_switched_on()],
+			[
+				[
+					channel.item({ id: 'i1', ...taken }),
+					channel.item({ id: 'i2', ...taken, waiting: false })
+				],
+				channel.takesOne()
+			],
+			[
+				[channel.item({ id: 'i1', ...taken }), channel.item({ id: 'i2', ...taken })],
+				channel.takesMany('2')
+			]
+		];
+		for (const [items, text] of cases) {
+			said.mockClear();
+			const api = dryRun(items, {
+				[`PATCH /api/v1/${channel.api}/r1`]: () => ({ ...channel.rule, enabled: true })
+			});
+			await userEvent.click(
+				await screen.findByRole('switch', { name: m.rule_switch_on({ name: 'Strom' }) })
+			);
+			await waitFor(() => expect(said).toHaveBeenCalledWith(text));
+			expect(api.mock.calls.some(([request]) => request.method === 'PATCH')).toBe(true);
+			cleanup();
+		}
+	});
+});
+
+describe('a file in the dry run of a folder rule', () => {
+	it('shows its subfolder with its slash, before when it was read', async () => {
+		const channel = CHANNELS.find((entry) => entry.name === 'folder')!;
+		goTo(`/ui/rules/${channel.path}/r1/apply?saved=1`, { id: 'r1' });
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				[`GET /api/v1/${channel.api}/r1`]: () => channel.rule,
+				...channel.serves,
+				'GET /api/v1/users': () => [],
+				'GET /api/v1/spaces': () => [],
+				[`POST /api/v1/${channel.api}/dry-run`]: () => [channel.item({ subfolder: 'post' })]
+			})
+		);
+		render(channel.Apply);
+		expect(await screen.findByText(/^post\/ · /)).toBeTruthy();
 	});
 });
