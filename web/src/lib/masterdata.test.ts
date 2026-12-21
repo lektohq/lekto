@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
+import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
+import { signIn } from '#lib/testing/session.ts';
 import {
 	byId,
 	foreignSpace,
 	holderOf,
+	loadRuleLookup,
 	spaceLabel,
 	spaceNameFor,
 	spaceOptions,
@@ -135,5 +139,41 @@ describe('the index of a list', () => {
 		expect(byId(reloaded)).not.toBe(index);
 		expect(byId(reloaded).get('u9')?.id).toBe('u9');
 		expect(index.get('u9')).toBeUndefined();
+	});
+});
+
+describe('loadRuleLookup', () => {
+	afterEach(() => session.clear());
+
+	const MAILBOX = { id: 'mb1', name: 'Post', status: { keywords: ['rechnung'] } };
+	const FOLDER = { id: 'f1', name: 'Scans' };
+	const serve = () => {
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/mailboxes': () => [MAILBOX],
+			'GET /api/v1/intake-folders': () => [FOLDER]
+		});
+		vi.stubGlobal('fetch', api);
+		return api;
+	};
+
+	it('reads the mailboxes and the intake folders for who may manage the intake', async () => {
+		signIn('user', { roles: ['manage:intake'] });
+		const api = serve();
+		const lookup = await loadRuleLookup();
+		expect(lookup.mailboxes).toEqual([{ id: 'mb1', name: 'Post', keywords: ['rechnung'] }]);
+		expect(lookup.folders).toEqual([FOLDER]);
+		expect(calls(api)).toContain('GET /api/v1/mailboxes');
+	});
+
+	it('leaves them out, and asks for neither, for who may not, a neighbour right aside', async () => {
+		signIn('user', { roles: ['manage:system', 'manage:fields_create'] });
+		const api = serve();
+		const lookup = await loadRuleLookup();
+		expect(lookup.mailboxes).toEqual([]);
+		expect(lookup.folders).toEqual([]);
+		const asked = calls(api);
+		expect(asked).not.toContain('GET /api/v1/mailboxes');
+		expect(asked).not.toContain('GET /api/v1/intake-folders');
 	});
 });
