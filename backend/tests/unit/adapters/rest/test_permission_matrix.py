@@ -768,9 +768,10 @@ async def shared(scene: Scene) -> str:
     return str(scene.shared.id)
 
 
-async def a_user(scene: Scene) -> str:
-    """A user other than the actors."""
-    return str((await scene.api.user()).id)
+async def owners_account(scene: Scene) -> str:
+    """The account of `owner`: the actor `owner` acts on their own account, every other on a
+    foreign one."""
+    return str(scene.owner.id)
 
 
 EVERYONE: Mapping[str, int] = MappingProxyType(
@@ -943,23 +944,23 @@ BEYOND: dict[str, tuple[At, Mapping[str, int]]] = {
     # Everyone reads every user's name and state; admins manage users.
     "users_list": (At("GET", "/users"), EVERYONE),
     "user_create": (At("POST", "/users", {"username": "new"}), admins(201)),
-    "user_read": (At("GET", "/users/{id}", target=a_user), EVERYONE),
-    "user_change": (At("PATCH", "/users/{id}", {}, a_user), admins(200)),
-    "user_role": (At("PATCH", "/users/{id}", {"role": "admin"}, a_user), SESSION_ONLY),
-    "user_delete": (At("DELETE", "/users/{id}", target=a_user), SESSION_ONLY),
+    "user_read": (At("GET", "/users/{id}", target=owners_account), EVERYONE),
+    "user_change": (At("PATCH", "/users/{id}", {}, owners_account), admins(200)),
+    "user_role": (At("PATCH", "/users/{id}", {"role": "admin"}, owners_account), SESSION_ONLY),
+    "user_delete": (At("DELETE", "/users/{id}", target=owners_account), SESSION_ONLY),
     "user_password": (
-        At("POST", "/users/{id}/password", {"password": "a long new password"}, a_user),
+        At("POST", "/users/{id}/password", {"password": "a long new password"}, owners_account),
         SESSION_ONLY,
     ),
-    "user_totp": (At("DELETE", "/users/{id}/totp", target=a_user), SESSION_ONLY),
-    "user_oidc": (At("DELETE", "/users/{id}/oidc", target=a_user), SESSION_ONLY),
-    "user_restore": (At("POST", "/users/{id}/restore", target=a_user), SESSION_ONLY),
-    "user_profile": (At("GET", "/users/{id}/profile", target=a_user), admins(200)),
+    "user_totp": (At("DELETE", "/users/{id}/totp", target=owners_account), SESSION_ONLY),
+    "user_oidc": (At("DELETE", "/users/{id}/oidc", target=owners_account), SESSION_ONLY),
+    "user_restore": (At("POST", "/users/{id}/restore", target=owners_account), SESSION_ONLY),
+    "user_profile": (At("GET", "/users/{id}/profile", target=owners_account), admins(200)),
     "user_profile_change": (
-        At("PATCH", "/users/{id}/profile", {"display_name": "Jane"}, a_user),
+        At("PATCH", "/users/{id}/profile", {"display_name": "Jane"}, owners_account),
         admins(200),
     ),
-    "user_removal": (At("GET", "/users/{id}/removal", target=a_user), admins(200)),
+    "user_removal": (At("GET", "/users/{id}/removal", target=owners_account), admins(200)),
 }
 """For the spaces, the master data and the users, each with what every actor gets."""
 
