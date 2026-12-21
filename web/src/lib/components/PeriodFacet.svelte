@@ -139,6 +139,11 @@
 				})
 			: earlierName
 	);
+	/** The height of the bar of the month with the most documents, in pixels. */
+	const MONTH_HEIGHT = 32;
+	/** The height of a bar with documents while the counts are hidden, as a share of the
+	 * highest. */
+	const WITHOUT_COUNTS = 0.4;
 	// The columns of the bars and the marks: "Früher" and a gap of its own, then a column for
 	// each year of the axis.
 	const APART = 6;
@@ -334,7 +339,7 @@
 		style:height={showCounts && count > 0
 			? `${Math.max(8, Math.round((Math.min(count, most) / most) * 100))}%`
 			: count > 0
-				? '40%'
+				? `${WITHOUT_COUNTS * 100}%`
 				: '2px'}
 	></span>
 {/snippet}
@@ -522,9 +527,9 @@
 											active ? 'bg-brand' : month.count > 0 ? 'bg-primary/70' : 'bg-border'
 										]}
 										style:height={showCounts
-											? `${Math.round((month.count / monthMost) * 32)}px`
+											? `${Math.round((month.count / monthMost) * MONTH_HEIGHT)}px`
 											: month.count > 0
-												? '13px'
+												? `${Math.round(WITHOUT_COUNTS * MONTH_HEIGHT)}px`
 												: undefined}
 									></span>
 									<span class={active ? 'font-semibold text-brand' : ''}>{month.letter}</span>

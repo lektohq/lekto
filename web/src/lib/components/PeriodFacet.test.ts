@@ -66,7 +66,7 @@ describe('PeriodFacet while words search', () => {
 		expect(screen.queryByRole('button', { name: new RegExp(formatNumber(7)) })).toBeNull();
 		// Alike, whatever their counts.
 		expect(height(march)).toBe(height(may));
-		expect(height(march)).not.toBe('');
+		expect(height(march)).toBe('13px');
 		// Nor does the line of the undated one name its count.
 		expect(screen.queryByText(m.facet_undated({ count: formatNumber(4) }))).toBeNull();
 	});
