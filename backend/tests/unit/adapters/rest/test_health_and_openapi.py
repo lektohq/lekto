@@ -8,7 +8,8 @@ import importlib
 import json
 import pkgutil
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -130,69 +131,124 @@ async def openapi(api: Api) -> dict[str, Any]:
     return schema
 
 
-async def test_every_list_in_a_request_body_has_a_limit(api: Api) -> None:
-    """Every list in a request body has `maxItems`."""
-    schema = await openapi(api)
-    components = schema["components"]["schemas"]
-    unbounded: set[str] = set()
-
-    def walk(node: dict[str, Any], where: str, seen: frozenset[str]) -> None:
-        if "$ref" in node:
-            name = node["$ref"].rsplit("/", 1)[-1]
-            if name not in seen:
-                walk(components[name], name, seen | {name})
-            return
-        for key in ("anyOf", "oneOf", "allOf"):
-            for item in node.get(key, []):
-                walk(item, where, seen)
-        if node.get("type") == "array":
-            if "maxItems" not in node:
-                unbounded.add(where)
-            walk(node.get("items", {}), f"{where}[]", seen)
-        for name, item in node.get("properties", {}).items():
-            walk(item, f"{where}.{name}", seen)
-        if isinstance(node.get("additionalProperties"), dict):
-            walk(node["additionalProperties"], f"{where}{{}}", seen)
-
-    for path, methods in schema["paths"].items():
+def _request_bodies(document: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
+    """The schema of every request body by operation and media type, also of one that names a
+    body in `components/requestBodies`."""
+    bodies = document.get("components", {}).get("requestBodies", {})
+    for path, methods in document["paths"].items():
         for method, operation in methods.items():
-            for content in operation.get("requestBody", {}).get("content", {}).values():
+            body = operation.get("requestBody") if isinstance(operation, dict) else None
+            if body is None:
+                continue
+            if "$ref" in body:
+                body = bodies[body["$ref"].rsplit("/", 1)[-1]]
+            for media, content in body.get("content", {}).items():
                 if "schema" in content:
-                    walk(content["schema"], f"{method.upper()} {path}", frozenset())
+                    yield f"{method.upper()} {path} {media}", content["schema"]
+
+
+def _walk(
+    node: dict[str, Any], where: str, components: dict[str, Any], seen: frozenset[str] = frozenset()
+) -> Iterator[tuple[str, dict[str, Any]]]:
+    """Every schema in `node` with where it stands: through references, unions, the items of a
+    list, fields, the values of a map and the JSON of a form field (`contentSchema`)."""
+    if "$ref" in node:
+        name = node["$ref"].rsplit("/", 1)[-1]
+        if name not in seen:
+            yield from _walk(components[name], name, components, seen | {name})
+        return
+    yield where, node
+    for key in ("anyOf", "oneOf", "allOf"):
+        for item in node.get(key, []):
+            yield from _walk(item, where, components, seen)
+    if isinstance(node.get("items"), dict):
+        yield from _walk(node["items"], f"{where}[]", components, seen)
+    for name, item in node.get("properties", {}).items():
+        yield from _walk(item, f"{where}.{name}", components, seen)
+    if isinstance(node.get("additionalProperties"), dict):
+        yield from _walk(node["additionalProperties"], f"{where}{{}}", components, seen)
+    if isinstance(node.get("contentSchema"), dict):
+        yield from _walk(node["contentSchema"], f"{where}(json)", components, seen)
+
+
+def _in_bodies(
+    document: dict[str, Any], wrong: Callable[[dict[str, Any]], bool]
+) -> tuple[int, set[str]]:
+    """How many request bodies there are, and where a schema in one is `wrong`."""
+    components = document["components"]["schemas"]
+    bodies, found = 0, set()
+    for where, body in _request_bodies(document):
+        bodies += 1
+        found |= {at for at, node in _walk(body, where, components) if wrong(node)}
+    return bodies, found
+
+
+def _unbounded(node: dict[str, Any]) -> bool:
+    return node.get("type") == "array" and "maxItems" not in node
+
+
+def _lenient(node: dict[str, Any]) -> bool:
+    return bool(node.get("properties")) and node.get("additionalProperties") is not False
+
+
+async def test_every_list_in_a_request_body_has_a_limit(api: Api) -> None:
+    """Every list in a request body has `maxItems`, also in the JSON of a form field."""
+    bodies, unbounded = _in_bodies(await openapi(api), _unbounded)
+    assert bodies > 80
     assert not unbounded
+
+
+FORMS_THAT_TAKE_ANY_FIELD = {
+    f"POST {PREFIX}/documents multipart/form-data": "refuses a field it does not know "
+    "(`UploadFields`), but its form does not say so",
+    f"POST {PREFIX}/documents/{{id}}/edit multipart/form-data": "skips a field it does not know",
+    f"POST {PREFIX}/documents/{{id}}/edit/pages multipart/form-data": "skips a field it does not "
+    "know",
+    f"POST {PREFIX}/documents/{{id}}/versions multipart/form-data": "skips a field it does not "
+    "know",
+    f"PUT {PREFIX}/contacts/{{id}}/logo multipart/form-data": "skips a field it does not know",
+}
+"""The forms whose schema takes any field, each with what the route does with one it does not
+know; the JSON in their fields refuses unknown keys all the same."""
 
 
 async def test_every_object_in_a_request_body_refuses_unknown_keys(api: Api) -> None:
     """`extra="forbid"`: a mistyped key is refused (422), not dropped, also in an object within
-    a body."""
-    schema = await openapi(api)
-    components = schema["components"]["schemas"]
-    lenient: set[str] = set()
+    a body or in the JSON of a form field; the forms of `FORMS_THAT_TAKE_ANY_FIELD` aside."""
+    bodies, lenient = _in_bodies(await openapi(api), _lenient)
+    assert bodies > 80
+    assert lenient == set(FORMS_THAT_TAKE_ANY_FIELD)
+    assert all(FORMS_THAT_TAKE_ANY_FIELD.values())
 
-    def walk(node: dict[str, Any], where: str, seen: frozenset[str]) -> None:
-        if "$ref" in node:
-            name = node["$ref"].rsplit("/", 1)[-1]
-            if name not in seen:
-                walk(components[name], name, seen | {name})
-            return
-        for key in ("anyOf", "oneOf", "allOf"):
-            for item in node.get(key, []):
-                walk(item, where, seen)
-        if node.get("properties") and node.get("additionalProperties") is not False:
-            lenient.add(where)
-        if "items" in node:
-            walk(node["items"], f"{where}[]", seen)
-        for name, item in node.get("properties", {}).items():
-            walk(item, f"{where}.{name}", seen)
-        if isinstance(node.get("additionalProperties"), dict):
-            walk(node["additionalProperties"], f"{where}{{}}", seen)
 
-    for path, methods in schema["paths"].items():
+async def test_the_guards_of_the_bodies_look_behind_references_and_into_form_fields(
+    api: Api,
+) -> None:
+    """A list without a limit and an object that takes any key, in a body named in
+    `components/requestBodies` and in the JSON of a form field, are found."""
+    document = deepcopy(await openapi(api))
+    bodies: dict[str, Any] = {}
+    for path, methods in document["paths"].items():
         for method, operation in methods.items():
-            content = operation.get("requestBody", {}).get("content", {})
-            if "application/json" in content:
-                walk(content["application/json"]["schema"], f"{method.upper()} {path}", frozenset())
-    assert not lenient
+            if "requestBody" in operation:
+                name = f"{method}{path}".replace("/", "_")
+                bodies[name] = operation.pop("requestBody")
+                operation["requestBody"] = {"$ref": f"#/components/requestBodies/{name}"}
+    document["components"]["requestBodies"] = bodies
+    loose = {"type": "array", "items": {"type": "object", "properties": {"x": {}}}}
+    bodies[f"post{PREFIX}/documents/bulk".replace("/", "_")]["content"]["application/json"][
+        "schema"
+    ] = loose
+    form = bodies[f"post{PREFIX}/documents/{{id}}/edit".replace("/", "_")]["content"][
+        "multipart/form-data"
+    ]
+    form["schema"]["properties"]["parts"]["contentSchema"]["items"] = loose
+    bulk = f"POST {PREFIX}/documents/bulk application/json"
+    parts = f"POST {PREFIX}/documents/{{id}}/edit multipart/form-data.parts(json)[]"
+    for wrong, expected in ((_unbounded, {bulk, parts}), (_lenient, {f"{bulk}[]", f"{parts}[]"})):
+        walked, found = _in_bodies(document, wrong)
+        assert walked > 80
+        assert expected <= found, (wrong.__name__, sorted(found))
 
 
 async def test_one_response_model_per_shape(api: Api) -> None:
@@ -243,11 +299,9 @@ async def test_every_json_body_of_the_api_is_a_request_body(api: Api) -> None:
                 else:
                     names.add(name)
 
-    for methods in document["paths"].values():
-        for operation in methods.values():
-            content = operation.get("requestBody", {}).get("content", {})
-            if "application/json" in content:
-                collect(content["application/json"]["schema"])
+    for where, body in _request_bodies(document):
+        if where.endswith(" application/json"):
+            collect(body)
     assert names
     assert {"TaskAnswerOk", "TaskAnswerError"} <= names
     lenient = {name for name in names if not all(issubclass(m, RequestBody) for m in models[name])}
@@ -279,16 +333,13 @@ async def test_every_json_field_of_a_form_is_a_request_body(api: Api) -> None:
     document = await openapi(api)
     schemas = document["components"]["schemas"]
     found: set[str] = set()
-    for methods in document["paths"].values():
-        for operation in methods.values():
-            form = operation.get("requestBody", {}).get("content", {}).get("multipart/form-data")
-            if form is None:
-                continue
-            form_schema = form["schema"]
-            if "$ref" in form_schema:
-                form_schema = schemas[form_schema["$ref"].rsplit("/", 1)[-1]]
-            for prop in form_schema.get("properties", {}).values():
-                _objects_below(prop.get("contentSchema", {}), schemas, found)
+    for where, form_schema in _request_bodies(document):
+        if not where.endswith(" multipart/form-data"):
+            continue
+        if "$ref" in form_schema:
+            form_schema = schemas[form_schema["$ref"].rsplit("/", 1)[-1]]
+        for prop in form_schema.get("properties", {}).values():
+            _objects_below(prop.get("contentSchema", {}), schemas, found)
     assert {"ImportedMetadataIn", "ImportedReviewIn", "EditPartIn", "PagePickIn"} <= found
     named = {name for name in found if name in models}
     lenient = {name for name in named if not all(issubclass(m, RequestBody) for m in models[name])}
