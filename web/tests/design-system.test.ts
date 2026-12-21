@@ -2082,6 +2082,26 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('writes a number a test looks for through formatNumber, never with its separator typed', () => {
+		// A negative expectation on `'1.724'` (a German number in an English run) can never fail.
+		const typed = /\bcount: ['"]\d+\.\d{3}['"]/;
+		expect(typed.test("m.search_total({ count: '1.724' })")).toBe(true);
+		expect(typed.test('m.search_total({ count: "3.500" })')).toBe(true);
+		expect(typed.test('m.search_total({ count: formatNumber(1724) })')).toBe(false);
+		expect(typed.test("m.version({ count: '1.5' })")).toBe(false);
+		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
+			query: '?raw',
+			import: 'default',
+			eager: true
+		});
+		expect(Object.keys(tests).length).toBeGreaterThan(200);
+		expect(
+			Object.entries(tests)
+				.filter(([, source]) => typed.test(source))
+				.map(([path]) => path)
+		).toEqual([]);
+	});
+
 	it('answers a fake API in tests through lib/testing/api.ts, never by a json of its own', () => {
 		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
 			query: '?raw',

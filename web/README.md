@@ -34,6 +34,10 @@ pnpm e2e             # Playwright specs against a running API (CI runs them all)
 type causes in an unchanged file shows only without the cache. CI starts without it and checks
 everything; locally `rm -rf node_modules/.cache/eslint` does the same.
 
+A negative expectation in a test (a `queryBy…` that is `null`, a `not.toContain`) names the same
+value as the positive one beside it, a number through `formatNumber` (a count written as
+`'1.724'` never stands in an English run: `tests/design-system.test.ts` fails on it).
+
 The specs (`tests/e2e`) run against the API serving the built UI. `smoke.spec.ts` creates a
 user through the admin of the environment, signs in with password and TOTP, navigates, reloads and
 signs out. `areas.spec.ts` signs in as that admin (without a second factor), opens every area
