@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import openapi from '../../openapi.json';
 import { ApiError } from '#lib/api/problem.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { formatNumber } from '#lib/i18n.ts';
+import { formatMoment, formatNumber } from '#lib/i18n.ts';
+import type { Reason } from '#lib/reasons.ts';
+import { folderOf, mailboxOf } from '#lib/testing/system.ts';
 import { saveErrorsAt, type Places } from '#lib/rules/errors.ts';
 import { LIMITS } from '#lib/rules/model.ts';
 import { newGroup, TREE_LIMITS, type TreeCondition, type TreeGroup } from '#lib/rules/tree.ts';
@@ -14,6 +16,9 @@ import { FOLDER_FIELD_OPERATORS, type FolderField } from './folder-fields.ts';
 import {
 	noteOf as folderNoteOf,
 	takenText as folderTakenText,
+	viewCount as folderViewCount,
+	VIEW_LABELS as FOLDER_VIEW_LABELS,
+	VIEW_TONE as FOLDER_VIEW_TONE,
 	waitingText as folderWaitingText,
 	type FolderFile,
 	type FolderSummary
@@ -39,6 +44,9 @@ import {
 import {
 	noteOf as mailNoteOf,
 	takenText as mailTakenText,
+	viewCount as mailViewCount,
+	VIEW_LABELS as MAIL_VIEW_LABELS,
+	VIEW_TONE as MAIL_VIEW_TONE,
 	waitingText as mailWaitingText,
 	type MailItem,
 	type MailSummary
@@ -62,6 +70,16 @@ import {
 	type MailRuleForm
 } from './mail-rules.ts';
 import { MAIL_FIELD_OPERATORS, type MailField } from './mail-traits.ts';
+import {
+	cautions as mailboxCautions,
+	statusOf as mailboxStatusOf,
+	summaryOf as mailboxLineOf
+} from './mailboxes.ts';
+import {
+	cautions as folderCautions,
+	statusOf as folderStatusOf,
+	summaryOf as folderLineOf
+} from './intake-folders.ts';
 
 type Spaces = Parameters<typeof mailValidate>[1];
 
@@ -443,6 +461,15 @@ interface LogChannel {
 	taken: (given: Record<string, unknown>) => string;
 	waiting: (waiting: never[]) => string;
 	notice: { next: () => string; gone: () => string };
+	/** The note over the log for waiting items: `rules` is the list of the rules and their counts. */
+	waitingOf: (items: [name: string, count: number][]) => string;
+	waitingNote: { one: (rules: string) => string; many: (count: string, rules: string) => string };
+	/** What a view of the page counts, says and is coloured as, for a log of these counts. */
+	view: {
+		count: (counts: Record<string, number>, view: string) => number;
+		label: (view: string) => string;
+		tone: (view: string) => string;
+	};
 }
 
 const mailItem = (given: Record<string, unknown>) => ({ ...MAIL_ITEM, ...given }) as MailItem;
@@ -456,7 +483,24 @@ const LOG_CHANNELS: LogChannel[] = [
 		taken: (given) => mailTakenText(mailItem(given)),
 		waiting: (waiting) =>
 			mailWaitingText({ counts: {}, rules: [], waiting, kept: 0 } as unknown as MailSummary),
-		notice: { next: () => m.mailbox_next_rule({ name: 'Test' }), gone: m.mailbox_gone }
+		notice: { next: () => m.mailbox_next_rule({ name: 'Test' }), gone: m.mailbox_gone },
+		waitingOf: (items) =>
+			mailWaitingText({
+				counts: {},
+				rules: [],
+				waiting: items.map(([name, mails]) => ({ rule: { id: name, name, enabled: true }, mails })),
+				kept: 0
+			} as unknown as MailSummary),
+		waitingNote: {
+			one: (rules) => m.mailbox_waiting_note_one({ rules }),
+			many: (count, rules) => m.mailbox_waiting_note({ count, rules })
+		},
+		view: {
+			count: (counts, view) =>
+				mailViewCount({ counts } as unknown as MailSummary, view as keyof typeof MAIL_VIEW_LABELS),
+			label: (view) => MAIL_VIEW_LABELS[view as keyof typeof MAIL_VIEW_LABELS](),
+			tone: (view) => MAIL_VIEW_TONE[view as keyof typeof MAIL_VIEW_TONE]
+		}
 	},
 	{
 		name: 'folder',
@@ -465,7 +509,27 @@ const LOG_CHANNELS: LogChannel[] = [
 		taken: (given) => folderTakenText(folderFile(given)),
 		waiting: (waiting) =>
 			folderWaitingText({ counts: {}, rules: [], waiting, kept: 0 } as unknown as FolderSummary),
-		notice: { next: () => m.folder_next_rule({ name: 'Test' }), gone: m.folder_gone }
+		notice: { next: () => m.folder_next_rule({ name: 'Test' }), gone: m.folder_gone },
+		waitingOf: (items) =>
+			folderWaitingText({
+				counts: {},
+				rules: [],
+				waiting: items.map(([name, files]) => ({ rule: { id: name, name, enabled: true }, files })),
+				kept: 0
+			} as unknown as FolderSummary),
+		waitingNote: {
+			one: (rules) => m.folder_waiting_note_one({ rules }),
+			many: (count, rules) => m.folder_waiting_note({ count, rules })
+		},
+		view: {
+			count: (counts, view) =>
+				folderViewCount(
+					{ counts } as unknown as FolderSummary,
+					view as keyof typeof FOLDER_VIEW_LABELS
+				),
+			label: (view) => FOLDER_VIEW_LABELS[view as keyof typeof FOLDER_VIEW_LABELS](),
+			tone: (view) => FOLDER_VIEW_TONE[view as keyof typeof FOLDER_VIEW_TONE]
+		}
 	}
 ];
 
@@ -497,8 +561,139 @@ describe.each(LOG_CHANNELS)('the log of a $name channel', (channel) => {
 		);
 	});
 
+	it('notes at a failed item why it failed', () => {
+		const reason = { code: 'mail_attachments_left', params: { count: 3, max: 100 } } as const;
+		expect(channel.note({ outcome: 'failed', reason })).toBe(
+			m.reason_mail_attachments_left({ count: '3', max: '100' })
+		);
+	});
+
 	it('says nothing of waiting items when none waits', () => {
 		expect(channel.waiting([])).toBe('');
+	});
+
+	it('names the rules that take the waiting items, one note for one item, one for more', () => {
+		const rule = (name: string, count: string) => m.mailbox_waiting_rule({ name, count });
+		expect(channel.waitingOf([['Strom', 1]])).toBe(channel.waitingNote.one(rule('Strom', '1')));
+		expect(
+			channel.waitingOf([
+				['Strom', 1200],
+				['Gas', 2]
+			])
+		).toBe(
+			channel.waitingNote.many(
+				formatNumber(1202),
+				[rule('Strom', formatNumber(1200)), rule('Gas', '2')].join(', ')
+			)
+		);
+		expect(channel.waitingOf([['Strom', 0]])).toBe('');
+	});
+
+	it('counts and words the views of its page, all of them for "all"', () => {
+		const counts = { taken: 4, no_rule: 2, known: 1, failed: 3 };
+		expect(channel.view.count(counts, 'all')).toBe(10);
+		expect(channel.view.count(counts, 'taken')).toBe(4);
+		expect(channel.view.count(counts, 'no_rule')).toBe(2);
+		expect(channel.view.count(counts, 'known')).toBe(1);
+		expect(channel.view.count(counts, 'failed')).toBe(3);
+		expect(channel.view.label('taken')).toBe(m.mailbox_view_taken());
+		expect(channel.view.label('failed')).toBe(m.mailbox_view_failed());
+		expect(channel.view.tone('taken')).toBe('green');
+		expect(channel.view.tone('failed')).toBe('red');
+		expect(channel.view.tone('no_rule')).toBe('muted');
+		expect(channel.view.tone('known')).toBe('muted');
+	});
+});
+
+interface RowChannel {
+	name: string;
+	/** The channel's row with the given state of its runs. */
+	row: (given: {
+		status?: Record<string, unknown>;
+		fallback_reason?: Reason | null;
+	}) => Parameters<typeof mailboxStatusOf>[0] & Parameters<typeof folderStatusOf>[0];
+	statusOf: (row: never) => { tone: string; label: string };
+	summaryOf: (row: never) => string;
+	cautions: (row: never) => { key: string; text: string }[];
+	labels: { failing: () => string; ok: () => string; never: () => string };
+	/** The reason Lekto gives for taking the fallback away, and what it reads as. */
+	dropped: { reason: Reason; text: () => string };
+}
+
+const ROW_CHANNELS: RowChannel[] = [
+	{
+		name: 'mailbox',
+		row: (given) => mailboxOf(given as Parameters<typeof mailboxOf>[0]) as never,
+		statusOf: mailboxStatusOf as RowChannel['statusOf'],
+		summaryOf: mailboxLineOf as RowChannel['summaryOf'],
+		cautions: mailboxCautions as RowChannel['cautions'],
+		labels: {
+			failing: m.mail_status_failing,
+			ok: m.mail_status_ok,
+			never: m.mail_status_never
+		},
+		dropped: {
+			reason: { code: 'mail_fallback_person_gone', params: { user: 'anna' } },
+			text: () => m.reason_mail_fallback_person_gone({ user: 'anna' })
+		}
+	},
+	{
+		name: 'folder',
+		row: (given) => folderOf(given as Parameters<typeof folderOf>[0]) as never,
+		statusOf: folderStatusOf as RowChannel['statusOf'],
+		summaryOf: folderLineOf as RowChannel['summaryOf'],
+		cautions: folderCautions as RowChannel['cautions'],
+		labels: {
+			failing: m.folder_status_failing,
+			ok: m.folder_status_ok,
+			never: m.folder_status_never
+		},
+		dropped: {
+			reason: { code: 'folder_fallback_person_gone', params: { user: 'anna' } },
+			text: () => m.reason_folder_fallback_person_gone({ user: 'anna' })
+		}
+	}
+];
+
+describe.each(ROW_CHANNELS)('the row of a $name', (channel) => {
+	const worked = '2026-11-04T11:00:00Z';
+	const tried = '2026-11-05T11:00:00Z';
+
+	it('tells the state of its runs: failing, working, not run yet', () => {
+		expect(channel.statusOf(channel.row({}) as never)).toEqual({
+			tone: 'muted',
+			label: channel.labels.never()
+		});
+		const fine = channel.row({ status: { last_success_at: worked } });
+		expect(channel.statusOf(fine as never)).toEqual({ tone: 'green', label: channel.labels.ok() });
+		const failing = channel.row({
+			status: { last_success_at: worked, error: { code: 'mail_login_failed', params: {} } }
+		});
+		expect(channel.statusOf(failing as never)).toEqual({
+			tone: 'red',
+			label: channel.labels.failing()
+		});
+	});
+
+	it('says in its line when it last worked, else when it last tried, else neither', () => {
+		const success = m.mail_last_success({ when: formatMoment(worked) });
+		const attempt = m.mail_last_attempt({ when: formatMoment(tried) });
+		const line = (status: Record<string, unknown>) =>
+			channel.summaryOf(channel.row({ status }) as never).split(' · ');
+		expect(line({ last_success_at: worked, last_attempt_at: tried })).toContain(success);
+		expect(line({ last_success_at: worked, last_attempt_at: tried })).not.toContain(attempt);
+		expect(line({ last_attempt_at: tried })).toContain(attempt);
+		const never = line({});
+		expect(never).not.toContain(success);
+		expect(never).not.toContain(attempt);
+	});
+
+	it('says why Lekto took the fallback away, as a caution', () => {
+		expect(channel.cautions(channel.row({}) as never)).toEqual([]);
+		const dropped = channel.row({ fallback_reason: channel.dropped.reason });
+		expect(channel.cautions(dropped as never)).toEqual([
+			{ key: 'fallback', text: channel.dropped.text() }
+		]);
 	});
 });
 
