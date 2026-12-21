@@ -36,7 +36,11 @@ and makes the archive from it; the original never changes.
 
 - Pages that carry text of their own keep it. A PDF with the invisible text of another program (a
   scanner, an older archive) is read again, since that text may be poor. A PDF whose text cannot
-  be read is recognised from the images of its pages.
+  be read (a font without a character map) is recognised from the images of its pages.
+- Ligatures such as tt, ff and ffi keep all their letters. Where a PDF sets letters without
+  saying which ones (Word, for one, writes some ligatures so), Lekto reads them with Tesseract
+  from the image of their word, and only if the rest of the word fits. Letters it cannot read
+  stand as �; the log names both, with their pages.
 - Pages are straightened and turned upright. An image without a plausible size is scaled to A4;
   every page of a TIFF is kept.
 - A digitally signed PDF keeps its signature in the original; the archive has none, and the log
