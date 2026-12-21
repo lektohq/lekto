@@ -4,7 +4,10 @@ import { describe, expect, it } from 'vitest';
 import openapi from '../../openapi.json';
 import { ApiError } from '#lib/api/problem.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatNumber } from '#lib/i18n.ts';
 import { saveErrorsAt, type Places } from '#lib/rules/errors.ts';
+import { LIMITS } from '#lib/rules/model.ts';
+import { newGroup, TREE_LIMITS, type TreeCondition, type TreeGroup } from '#lib/rules/tree.ts';
 import { problemOf } from '#lib/testing/api.ts';
 import { spaceOf } from '#lib/testing/master-data.ts';
 import { FOLDER_FIELD_OPERATORS, type FolderField } from './folder-fields.ts';
@@ -16,10 +19,22 @@ import {
 	type FolderSummary
 } from './folder-log.ts';
 import {
+	actionTexts as folderActionTexts,
+	canAddCondition as folderCanAddCondition,
+	canAddGroup as folderCanAddGroup,
+	complete as folderComplete,
+	conditionText as folderConditionText,
+	createBody as folderCreateBody,
+	dryRunBody as folderDryRunBody,
 	folderRulePlaces,
 	formOf as folderFormOf,
+	newCondition as folderNewCondition,
+	patchBody as folderPatchBody,
+	summaryOf as folderSummaryOf,
+	treeOf as folderTreeOf,
 	validate as folderValidate,
-	type FolderRule
+	type FolderRule,
+	type FolderRuleForm
 } from './folder-rules.ts';
 import {
 	noteOf as mailNoteOf,
@@ -29,10 +44,22 @@ import {
 	type MailSummary
 } from './mail-log.ts';
 import {
+	actionTexts as mailActionTexts,
+	canAddCondition as mailCanAddCondition,
+	canAddGroup as mailCanAddGroup,
+	complete as mailComplete,
+	conditionText as mailConditionText,
+	createBody as mailCreateBody,
+	dryRunBody as mailDryRunBody,
 	mailRulePlaces,
 	formOf as mailFormOf,
+	newCondition as mailNewCondition,
+	patchBody as mailPatchBody,
+	summaryOf as mailSummaryOf,
+	treeOf as mailTreeOf,
 	validate as mailValidate,
-	type MailRule
+	type MailRule,
+	type MailRuleForm
 } from './mail-rules.ts';
 import { MAIL_FIELD_OPERATORS, type MailField } from './mail-traits.ts';
 
@@ -195,6 +222,216 @@ describe.each(RULE_CHANNELS)('a $name rule', (channel) => {
 		expect(saveErrorsAt(new ApiError(409, null, null), places).general).toBe(
 			m.error_unexpected({ status: 409 })
 		);
+	});
+});
+
+/** What the forms of both channels have: the head, the conditions, the person and the space. */
+interface Form {
+	name: string;
+	priority: string;
+	conditions: TreeGroup<TreeCondition & { value: string }>;
+	userId: string;
+	spaceId: string;
+}
+
+/** A rule form of a channel, loosely typed: what the cases below ask of it. */
+interface FormChannel {
+	name: string;
+	/** The key of the channel's place (`mailbox`, `folder`) and its field in the API. */
+	place: { key: string; field: string };
+	rule: MailRule | FolderRule;
+	/** The form of the channel's stored rule (`rule`), or of a new one without a place. */
+	formOf: (stored: boolean) => Form;
+	/** Whether the action "In Space ablegen" is there. */
+	showSpace: (form: Form, shown: boolean) => void;
+	newCondition: () => TreeCondition & { value: string };
+	validate: (form: Form, spaces?: Spaces) => Record<string, string>;
+	complete: (form: Form) => boolean;
+	canAddCondition: (form: Form) => boolean;
+	canAddGroup: (form: Form, group: Form['conditions']) => boolean;
+	createBody: (form: Form) => Record<string, unknown>;
+	patchBody: (form: Form) => Record<string, unknown>;
+	dryRunBody: (rule: MailRule | FolderRule) => Record<string, unknown>;
+	treeOf: (conditions: null) => Form['conditions'];
+	summaryOf: (rule: MailRule | FolderRule) => string;
+	/** The rule's only condition and what it does, in words; and the words for every item. */
+	words: (rule: MailRule | FolderRule) => { when: string; does: string[] };
+	every: () => string;
+}
+
+const NAMES = { user: () => 'Erika', space: () => 'Haushalt', type: () => 'E-Mail' };
+
+const asMail = (form: Form) => form as unknown as MailRuleForm;
+const asFolder = (form: Form) => form as unknown as FolderRuleForm;
+
+const FORM_CHANNELS: FormChannel[] = [
+	{
+		name: 'mail',
+		place: { key: 'mailbox', field: 'mailbox_id' },
+		rule: MAIL_RULE,
+		formOf: (stored) => mailFormOf(stored ? MAIL_RULE : null) as unknown as Form,
+		showSpace(form, shown) {
+			asMail(form).shown = shown ? ['space'] : [];
+		},
+		newCondition: () => mailNewCondition(),
+		validate: (form, spaces) => mailValidate(asMail(form), spaces),
+		complete: (form) => mailComplete(asMail(form)),
+		canAddCondition: (form) => mailCanAddCondition(asMail(form)),
+		canAddGroup: (form, group) => mailCanAddGroup(asMail(form), group as never),
+		createBody: (form) => mailCreateBody(asMail(form)),
+		patchBody: (form) => mailPatchBody(asMail(form)),
+		dryRunBody: (rule) => mailDryRunBody(rule as MailRule),
+		treeOf: (conditions) => mailTreeOf({ conditions }) as unknown as Form['conditions'],
+		summaryOf: (rule) => mailSummaryOf(rule as MailRule, NAMES),
+		words: (rule) => ({
+			when: mailConditionText(mailTreeOf(rule as MailRule).items[0] as never),
+			does: mailActionTexts(rule as MailRule, NAMES)
+		}),
+		every: m.mail_rule_every
+	},
+	{
+		name: 'folder',
+		place: { key: 'folder', field: 'folder_id' },
+		rule: FOLDER_RULE,
+		formOf: (stored) => folderFormOf(stored ? FOLDER_RULE : null) as unknown as Form,
+		showSpace(form, shown) {
+			asFolder(form).space = shown;
+		},
+		newCondition: () => folderNewCondition(),
+		validate: (form, spaces) => folderValidate(asFolder(form), spaces),
+		complete: (form) => folderComplete(asFolder(form)),
+		canAddCondition: (form) => folderCanAddCondition(asFolder(form)),
+		canAddGroup: (form, group) => folderCanAddGroup(asFolder(form), group as never),
+		createBody: (form) => folderCreateBody(asFolder(form)),
+		patchBody: (form) => folderPatchBody(asFolder(form)),
+		dryRunBody: (rule) => folderDryRunBody(rule as FolderRule),
+		treeOf: (conditions) => folderTreeOf({ conditions }) as unknown as Form['conditions'],
+		summaryOf: (rule) => folderSummaryOf(rule as FolderRule, NAMES),
+		words: (rule) => ({
+			when: folderConditionText(folderTreeOf(rule as FolderRule).items[0] as never),
+			does: folderActionTexts(rule as FolderRule, NAMES)
+		}),
+		every: m.folder_rule_every
+	}
+];
+
+describe.each(FORM_CHANNELS)('the form of a $name rule', (channel) => {
+	it('names what is wrong with its head, by the key of its block', () => {
+		const form = channel.formOf(false);
+		form.priority = '1001';
+		expect(channel.validate(form)).toMatchObject({
+			name: m.rule_error_name(),
+			priority: m.rule_error_priority(),
+			[channel.place.key]: m.rule_error_choose(),
+			user: m.rule_error_choose()
+		});
+		const stored = channel.formOf(true);
+		expect(channel.validate(stored)).toEqual({});
+		stored.name = 'x'.repeat(LIMITS.name + 1);
+		expect(channel.validate(stored).name).toBe(
+			m.rule_error_text_long({ max: formatNumber(LIMITS.name) })
+		);
+		stored.name = ` ${'x'.repeat(LIMITS.name)} `;
+		expect(channel.validate(stored).name).toBeUndefined();
+		for (const priority of ['1.5', 'x', String(LIMITS.priorityMin - 1)]) {
+			stored.priority = priority;
+			expect(channel.validate(stored).priority, priority).toBe(m.rule_error_priority());
+		}
+		for (const priority of [LIMITS.priorityMin, LIMITS.priorityMax]) {
+			stored.priority = String(priority);
+			expect(channel.validate(stored).priority).toBeUndefined();
+		}
+	});
+
+	it('refuses an empty group, takes an empty root, and is complete without a problem', () => {
+		const form = channel.formOf(true);
+		expect(channel.complete(form)).toBe(true);
+		const group = newGroup<TreeCondition & { value: string }>('any', []);
+		form.conditions.items.push(group);
+		expect(channel.validate(form)).toEqual({ [group.key]: m.rule_error_group_empty() });
+		expect(channel.complete(form)).toBe(false);
+		form.conditions.items = [];
+		expect(channel.complete(form)).toBe(true);
+		form.name = '';
+		expect(channel.complete(form)).toBe(false);
+	});
+
+	it('checks the space only where it was added and the spaces are known', () => {
+		const form = channel.formOf(true);
+		const viewed = spaceOf({ id: 's1', members: [{ user_id: 'u1', role: 'view' } as never] });
+		expect(channel.validate(form).space).toBeUndefined();
+		expect(channel.validate(form, [viewed as never]).space).toBe(m.rule_error_choose());
+		channel.showSpace(form, false);
+		expect(channel.validate(form, [viewed as never]).space).toBeUndefined();
+	});
+
+	it('adds conditions and groups within the limits of the tree', () => {
+		const form = channel.formOf(true);
+		expect(channel.canAddCondition(form)).toBe(true);
+		let deepest = form.conditions;
+		for (let level = 1; level < TREE_LIMITS.depth; level++) {
+			expect(channel.canAddGroup(form, deepest), String(level)).toBe(true);
+			const group = newGroup<TreeCondition & { value: string }>('all', [channel.newCondition()]);
+			deepest.items.push(group);
+			deepest = group;
+		}
+		expect(channel.canAddGroup(form, deepest)).toBe(false);
+		const count = () => JSON.stringify(form.conditions).split('"kind":"condition"').length - 1;
+		while (count() < TREE_LIMITS.conditions) form.conditions.items.push(channel.newCondition());
+		expect(channel.canAddCondition(form)).toBe(false);
+		expect(channel.canAddGroup(form, form.conditions)).toBe(false);
+	});
+
+	it('sends the head, the conditions, the person and the space where added', () => {
+		const form = channel.formOf(true);
+		form.name = '  Strom  ';
+		form.priority = '7';
+		const sent = {
+			name: 'Strom',
+			priority: 7,
+			conditions: channel.rule.conditions,
+			user_id: 'u1',
+			space_id: 's1'
+		};
+		expect(channel.createBody(form)).toMatchObject({
+			...sent,
+			[channel.place.field]: channel.rule[channel.place.field as keyof typeof channel.rule]
+		});
+		expect(channel.patchBody(form)).toMatchObject(sent);
+		expect(channel.patchBody(form)).not.toHaveProperty(channel.place.field);
+		form.conditions.items = [];
+		channel.showSpace(form, false);
+		expect(channel.patchBody(form)).toMatchObject({ conditions: null, space_id: null });
+	});
+
+	it('sends a stored rule to its dry run as it is, in place of itself', () => {
+		const rule = channel.rule;
+		expect(channel.dryRunBody(rule)).toMatchObject({
+			[channel.place.field]: rule[channel.place.field as keyof typeof rule],
+			name: rule.name,
+			priority: rule.priority,
+			conditions: rule.conditions,
+			user_id: rule.user_id,
+			space_id: rule.space_id,
+			rule_id: rule.id
+		});
+		expect(channel.dryRunBody(rule)).not.toHaveProperty('id');
+	});
+
+	it('says a rule in one line: its priority, its conditions, what it does', () => {
+		const rule = channel.rule;
+		const { when, does } = channel.words(rule);
+		const priority = m.rule_priority_short({ priority: rule.priority });
+		expect(channel.summaryOf(rule)).toBe(`${priority} · ${when} → ${does.join(', ')}`);
+		expect(channel.summaryOf({ ...rule, conditions: null })).toBe(
+			`${priority} · ${channel.every()} → ${does.join(', ')}`
+		);
+		expect(channel.treeOf(null)).toMatchObject({
+			kind: 'group',
+			mode: 'all',
+			negate: false,
+			items: []
+		});
 	});
 });
 
