@@ -2,18 +2,29 @@
 
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
-from lekto.adapters.inbound.rest.schemas.common import following_offset
-from lekto.adapters.inbound.rest.schemas.intake import IntakeRuleRefOut
+from lekto.adapters.inbound.rest.schemas.intake import (
+    ChannelStatusOut,
+    FallbackReason,
+    FallbackUserId,
+    IntakeRuleRefOut,
+    IntervalMinutes,
+    LogPageOut,
+    LogSummaryOut,
+    RuleWaitingOut,
+    interval,
+    minutes,
+    status_head,
+)
 from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.ids import DocumentTypeId, UserId
-from lekto.core.domain.intake import MAX_INTERVAL, MIN_INTERVAL, Fallback
+from lekto.core.domain.intake import Fallback
 from lekto.core.domain.mail import (
     MAX_FOLDER,
     MAX_FOLDERS,
@@ -38,8 +49,6 @@ from lekto.core.services.mailboxes import (
     MailView,
 )
 
-_MINUTE = timedelta(minutes=1)
-
 SECURITY_HELP = (
     "`tls`: TLS from the start (IMAPS, usually port 993); `starttls`: TLS after the greeting "
     "(usually 143); `none`: no encryption, for a server in one's own network."
@@ -53,10 +62,6 @@ FALLBACK_HELP = (
     "`fallback_user_id`."
 )
 BODY_TYPE_HELP = "The document type of a mail's text where a rule does not set one; none: open."
-
-
-def _minutes(value: timedelta) -> int:
-    return int(value / _MINUTE)
 
 
 type FolderName = Annotated[str, Field(min_length=1, max_length=MAX_FOLDER)]
@@ -78,16 +83,13 @@ class _Settings(RequestBody):
         max_length=MAX_FOLDERS,
         description="The folders to look in, by their full names as `/mailboxes/test` lists them.",
     )
-    interval_minutes: int | None = Field(
-        default=None,
-        ge=_minutes(MIN_INTERVAL),
-        le=_minutes(MAX_INTERVAL),
-        description="Minutes between two fetches.",
+    interval_minutes: IntervalMinutes = Field(
+        default=None, description="Minutes between two fetches."
     )
     start: FetchStart | None = Field(default=None, description=START_HELP)
     since: date | None = Field(default=None, description="With `start: since_date`.")
     fallback: Fallback | None = Field(default=None, description=FALLBACK_HELP)
-    fallback_user_id: UUID | None = Field(default=None, description="With `fallback: everything`.")
+    fallback_user_id: FallbackUserId = None
     body_type_id: UUID | None = Field(default=None, description=BODY_TYPE_HELP)
     enabled: bool | None = Field(default=None, description="Whether Lekto fetches from it.")
 
@@ -96,9 +98,7 @@ class _Settings(RequestBody):
         given = self.model_fields_set
         return MailboxChanges(
             folders=UNSET if self.folders is None else tuple(self.folders),
-            interval=(
-                UNSET if self.interval_minutes is None else timedelta(minutes=self.interval_minutes)
-            ),
+            interval=interval(self.interval_minutes),
             start=UNSET if self.start is None else self.start,
             since=self.since if "since" in given else UNSET,
             fallback=UNSET if self.fallback is None else self.fallback,
@@ -170,14 +170,9 @@ class MailboxPatch(_Settings):
         )
 
 
-class MailboxStatusOut(BaseModel):
+class MailboxStatusOut(ChannelStatusOut):
     """What the fetches found."""
 
-    last_attempt_at: datetime | None
-    last_success_at: datetime | None
-    error: ReasonOut | None = Field(
-        description="Why the last attempt failed; none after a success."
-    )
     mails: int = Field(description="Mails taken in.")
     documents: int = Field(description="Documents made from them.")
     skipped_at: datetime | None = Field(
@@ -213,10 +208,7 @@ class MailboxOut(BaseModel):
     since: date | None
     fallback: Fallback
     fallback_user_id: UUID | None
-    fallback_reason: ReasonOut | None = Field(
-        description="Why Lekto set the fallback to nothing: the person it took everything for "
-        "was deleted or deactivated. Null otherwise; choosing the fallback anew clears it."
-    )
+    fallback_reason: FallbackReason
     body_type_id: UUID | None
     enabled: bool
     status: MailboxStatusOut
@@ -234,7 +226,7 @@ class MailboxOut(BaseModel):
             security=mailbox.security,
             username=mailbox.username,
             folders=list(mailbox.folders),
-            interval_minutes=_minutes(mailbox.interval),
+            interval_minutes=minutes(mailbox.interval),
             start=mailbox.start,
             since=mailbox.since,
             fallback=mailbox.fallback,
@@ -245,9 +237,7 @@ class MailboxOut(BaseModel):
             body_type_id=mailbox.body_type_id,
             enabled=mailbox.enabled,
             status=MailboxStatusOut(
-                last_attempt_at=status.last_attempt_at,
-                last_success_at=status.last_success_at,
-                error=None if status.error is None else ReasonOut.of(status.error),
+                **status_head(status),
                 mails=status.mails,
                 documents=status.documents,
                 skipped_at=status.skipped_at,
@@ -395,28 +385,19 @@ class MailOut(BaseModel):
         )
 
 
-class MailPageOut(BaseModel):
-    items: list[MailOut]
+class MailPageOut(LogPageOut[MailOut]):
     total: int = Field(description="How many mails match in all.")
-    next_offset: int | None = Field(
-        description="Pass as `offset` for the next page; null on the last page."
-    )
 
     @classmethod
     def of(cls, page: MailsPage, offset: int) -> MailPageOut:
-        return cls(
-            items=[MailOut.of(view) for view in page.mails],
-            total=page.total,
-            next_offset=following_offset(offset, len(page.mails), page.total),
-        )
+        return cls.page([MailOut.of(view) for view in page.mails], page.total, offset)
 
 
-class MailWaitingOut(BaseModel):
-    rule: IntakeRuleRefOut
+class MailWaitingOut(RuleWaitingOut):
     mails: int = Field(description="Waiting mails it takes at the next fetch.")
 
 
-class MailSummaryOut(BaseModel):
+class MailSummaryOut(LogSummaryOut[MailOutcome, MailWaitingOut]):
     """What the log of a mailbox holds."""
 
     counts: dict[MailOutcome, int] = Field(
@@ -435,12 +416,6 @@ class MailSummaryOut(BaseModel):
 
     @classmethod
     def of(cls, summary: MailSummary) -> MailSummaryOut:
-        return cls(
-            counts=dict(summary.counts),
-            rules=[IntakeRuleRefOut.of(rule) for rule in summary.rules],
-            waiting=[
-                MailWaitingOut(rule=IntakeRuleRefOut.of(rule), mails=count)
-                for rule, count in summary.waiting
-            ],
-            kept=KEPT_RECORDS,
+        return cls.summing(
+            summary, lambda rule, count: MailWaitingOut(rule=rule, mails=count), KEPT_RECORDS
         )
