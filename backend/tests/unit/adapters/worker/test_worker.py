@@ -283,9 +283,9 @@ async def test_the_worker_the_composition_builds_runs_the_dates_every_day() -> N
 async def test_the_worker_the_composition_builds_runs_every_kind_of_job_its_services_have(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Each kind of job a service lists is run by a worker loop, and each service that queues a
-    first job does at the start."""
-    container = build_memory_container()
+    """Each kind of job a service lists under the full configuration is run by a loop of the
+    worker, and each service that queues a first job does at the start."""
+    container = builders.released_container(monkeypatch)
     settings = builders.settings_of()
     services = build_all_services(container, settings)
     held = {
@@ -303,8 +303,10 @@ async def test_the_worker_the_composition_builds_runs_every_kind_of_job_its_serv
     async with running(service):
         pass
 
-    runs = {*service._job_kinds(), *services.webhook_delivery.job_kinds}
+    runs = set(service.job_kinds)
+    assert len(running_jobs) >= 10
     for name, owner in running_jobs.items():
+        assert owner.job_kinds, name
         assert set(owner.job_kinds) <= runs, name
     assert sorted(scheduled) == sorted(queuing)
 
@@ -323,6 +325,14 @@ def test_the_worker_the_composition_builds_hands_the_events_to_each_follower(
         container.event_bus, "subscribe", lambda name, handler: subscribed.update({name: handler})
     )
     build_worker(container, settings, services)
+    following = {
+        field.name: getattr(services, field.name).on_event
+        for field in fields(services)
+        if hasattr(getattr(services, field.name), "on_event")
+    }
+    assert len(following) >= 5
+    assert [name for name, handler in following.items() if handler not in subscribed.values()] == []
+    assert len(subscribed) == len(following)
     assert services.indexing is not None
     assert subscribed == {
         SUBSCRIBER: services.indexing.on_event,

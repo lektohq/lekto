@@ -190,13 +190,7 @@ class Worker:
             await self._mail.schedule()
         if self._folders is not None:
             await self._folders.schedule()
-        groups = [_group("jobs", self._run_job, self._job_kinds(), self._concurrency)]
-        if self._webhooks is not None:
-            groups.append(
-                _group(
-                    "webhooks", self._deliver, self._webhooks.job_kinds, self._webhook_concurrency
-                )
-            )
+        groups = self._groups()
         events = self._wakeup.subscribe(Channel.EVENTS)
         loops = [
             *(asyncio.create_task(self._coordinate(group)) for group in groups),
@@ -316,6 +310,22 @@ class Worker:
                     member.worked = True
             finally:
                 member.done.set()
+
+    @property
+    def job_kinds(self) -> tuple[str, ...]:
+        """The kinds of jobs the worker's loops run, over all their groups."""
+        return tuple(kind for group in self._groups() for kind in group.kinds)
+
+    def _groups(self) -> list[_Group]:
+        """The groups of loops: the jobs', and the webhooks' where there are webhooks."""
+        groups = [_group("jobs", self._run_job, self._job_kinds(), self._concurrency)]
+        if self._webhooks is not None:
+            groups.append(
+                _group(
+                    "webhooks", self._deliver, self._webhooks.job_kinds, self._webhook_concurrency
+                )
+            )
+        return groups
 
     def _job_services(self) -> tuple[_JobRunner, ...]:
         """The services that run jobs, in the order a free worker loop asks them (one list for
