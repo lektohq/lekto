@@ -1,6 +1,8 @@
 """Roles an admin makes give their members rights of roles (`manage:…`) at once and take them at
 once; a user linked to the identity provider gets the roles its groups name
-(`.knowledge/plans/roles-and-proposals.md`)."""
+(`.knowledge/plans/roles-and-proposals.md`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import pytest
 

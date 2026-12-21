@@ -1,4 +1,6 @@
-"""The filesystem object store passes the contract and writes atomically."""
+"""The filesystem object store passes the contract and writes atomically.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import shutil
 from pathlib import Path

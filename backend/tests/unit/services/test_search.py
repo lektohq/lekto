@@ -1,4 +1,6 @@
-"""Searching: what the caller may read, checked in the index and again in the database."""
+"""Searching: what the caller may read, checked in the index and again in the database.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import asyncio
 import json
