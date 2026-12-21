@@ -1,9 +1,10 @@
-"""The answers of both intake channels, held once: a mailbox's and a folder's status, a page and
-the summary of their log, and a dry run of their rules show what the service found, field by
-field."""
+"""Both intake channels, held once: a mailbox's and a folder's shared settings become the same
+changes, and their status, a page and the summary of their log, and a dry run of their rules
+show what the service found, field by field."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -12,14 +13,23 @@ from lekto.adapters.inbound.rest.schemas.folder_rules import DryRunFileOut
 from lekto.adapters.inbound.rest.schemas.intake_folders import (
     FolderFilePageOut,
     FolderFileSummaryOut,
+    IntakeFolderCreate,
     IntakeFolderOut,
+    IntakeFolderPatch,
 )
 from lekto.adapters.inbound.rest.schemas.mail_rules import DryRunMailOut
-from lekto.adapters.inbound.rest.schemas.mailboxes import MailboxOut, MailPageOut, MailSummaryOut
+from lekto.adapters.inbound.rest.schemas.mailboxes import (
+    MailboxCreate,
+    MailboxOut,
+    MailboxPatch,
+    MailPageOut,
+    MailSummaryOut,
+)
+from lekto.core.domain.changes import UNSET
 from lekto.core.domain.folder_intake import FolderOutcome
 from lekto.core.domain.folder_rules import FolderRule
 from lekto.core.domain.ids import UserId, new_id
-from lekto.core.domain.intake import Decider
+from lekto.core.domain.intake import Decider, Fallback, IntakeChannelChanges
 from lekto.core.domain.intake_folders import IntakeFolderStatus
 from lekto.core.domain.mail import MailboxStatus
 from lekto.core.domain.mail_intake import MailOutcome
@@ -63,6 +73,9 @@ class Channel:
     summary: Callable[[dict[Any, int], list[Any], list[tuple[Any, int]]], dict[str, Any]]
     counted: str  # what the summary counts at a rule waiting
     dry_run: Callable[..., dict[str, Any]]  # a record and the verdict as keywords: the answer
+    create: dict[str, Any]  # what a new channel needs beside its settings
+    created: Callable[[dict[str, Any]], IntakeChannelChanges]  # a body of a new one: its settings
+    patched: Callable[[dict[str, Any]], IntakeChannelChanges]  # a body of a change: the changes
 
 
 MAIL = Channel(
@@ -82,6 +95,16 @@ MAIL = Channel(
     ).model_dump(),
     counted="mails",
     dry_run=lambda record, **verdict: DryRunMailOut.of(DryRunMail(record, **verdict)).model_dump(),
+    create={
+        "name": "Household",
+        "host": "imap.example.test",
+        "port": 993,
+        "security": "tls",
+        "username": "household@example.test",
+        "password": "app-password",
+    },
+    created=lambda body: MailboxCreate.model_validate(body).settings(),
+    patched=lambda body: MailboxPatch.model_validate(body).changes(),
 )
 FOLDER_CHANNEL = Channel(
     name="folder",
@@ -100,8 +123,43 @@ FOLDER_CHANNEL = Channel(
     ).model_dump(),
     counted="files",
     dry_run=lambda record, **verdict: DryRunFileOut.of(DryRunFile(record, **verdict)).model_dump(),
+    create={"name": "Scanner", "path": "/inbox"},
+    created=lambda body: IntakeFolderCreate.model_validate(body).settings(),
+    patched=lambda body: IntakeFolderPatch.model_validate(body).changes(),
 )
 CHANNELS = pytest.mark.parametrize("channel", [MAIL, FOLDER_CHANNEL], ids=lambda c: c.name)
+
+
+def _shared(changes: IntakeChannelChanges) -> tuple[Any, ...]:
+    return (changes.interval, changes.fallback, changes.fallback_user_id, changes.enabled)
+
+
+@CHANNELS
+def test_settings_left_out_stay(channel: Channel) -> None:
+    assert _shared(channel.patched({})) == (UNSET, UNSET, UNSET, UNSET)
+    assert _shared(channel.created(channel.create)) == (UNSET, UNSET, UNSET, UNSET)
+
+
+@CHANNELS
+def test_the_shared_settings_become_changes(channel: Channel) -> None:
+    person = new_id()
+    body = {
+        "interval_minutes": 15,
+        "fallback": "everything",
+        "fallback_user_id": str(person),
+        "enabled": False,
+    }
+    expected = (timedelta(minutes=15), Fallback.EVERYTHING, UserId(person), False)
+    assert _shared(channel.patched(body)) == expected
+    assert _shared(channel.created(channel.create | body)) == expected
+    assert channel.patched({"enabled": True}).enabled is True
+
+
+@CHANNELS
+def test_the_person_of_the_fallback_given_as_null_is_cleared(channel: Channel) -> None:
+    changes = channel.patched({"fallback_user_id": None})
+    assert _shared(changes) == (UNSET, UNSET, None, UNSET)
+    assert channel.patched({"fallback": "nothing"}).fallback == Fallback.NOTHING
 
 
 @CHANNELS
