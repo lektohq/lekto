@@ -53,6 +53,7 @@ class IntakeSuite:
     max_per_run = MAX_PER_RUN  # how many things a run takes at most
     origin_repository: Any  # the memory repository of the channel's origins (a class)
     rule_repository: Any  # the memory repository of the channel's rules (a class)
+    fallback_takes_waiting: bool  # whether the fallback takes a thing that waits for a rule
     run_failed: ReasonCode  # why a run that broke failed
     space_unreachable: ReasonCode  # why a rule whose space is out of reach is paused
     person_gone: ReasonCode  # why a rule whose person is gone is paused
@@ -142,6 +143,14 @@ class IntakeSuite:
     ) -> list[Any]:
         """A dry run of a rule for `person` with `changes`, and `rule`, the stored one it stands
         in for."""
+        raise NotImplementedError
+
+    def never(self) -> Any:
+        """Conditions of a rule that hold for nothing put into the channel."""
+        raise NotImplementedError
+
+    async def fallback_for(self, world: World, admin: User, channel: Any, person: User) -> None:
+        """Let the channel's fallback take everything for `person`."""
         raise NotImplementedError
 
     async def another_for(self, world: World, admin: User, person: User) -> Any:
@@ -681,3 +690,18 @@ class IntakeSuite:
         assert (await self.log(world, admin, channel, rule=off.id)).total == 0
         by_rule = await self.summary(world, admin, channel, rule=rule.id)
         assert (by_rule.counts, by_rule.waiting) == ({taken: 2}, ())
+
+    async def test_a_dry_run_shows_the_fallback_where_it_takes_what_waits(
+        self, world: World
+    ) -> None:
+        """A thing that waits for a rule: the folder's fallback takes it at the next run, a
+        mailbox's never."""
+        admin, person, channel = await self.setup(world, everything=False)
+        self.drop(world)
+        await self.read(world, self.service(world))  # waits for a rule
+        await self.fallback_for(world, admin, channel, person)
+
+        (item,) = await self.dry_run(world, admin, channel, person, conditions=self.never())
+
+        expected = Decider.FALLBACK if self.fallback_takes_waiting else Decider.NOTHING
+        assert (item.matches, item.decider, item.waiting) == (False, expected, True)

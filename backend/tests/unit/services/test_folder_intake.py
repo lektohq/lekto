@@ -501,6 +501,7 @@ class TestFolderIntake(IntakeSuite):
     kind = SCAN_JOB
     origin_repository = MemoryFolderOriginRepository
     rule_repository = MemoryFolderRuleRepository
+    fallback_takes_waiting = True
     run_failed = ReasonCode.FOLDER_SCAN_FAILED
     space_unreachable = ReasonCode.FOLDER_RULE_SPACE_UNREACHABLE
     person_gone = ReasonCode.FOLDER_RULE_PERSON_GONE
@@ -600,6 +601,18 @@ class TestFolderIntake(IntakeSuite):
             await world.folder_rules.dry_run(
                 Actor(actor.id), channel.id, person.id, draft, rule=rule
             )
+        )
+
+    def never(self) -> Any:
+        return Group(
+            mode="all", items=(FolderCondition(FolderField.FILENAME, FolderOperator.IS, "nie"),)
+        )
+
+    async def fallback_for(self, world: World, admin: User, channel: Any, person: User) -> None:
+        await world.intake_folders.change(
+            Actor(admin.id),
+            channel.id,
+            IntakeFolderChanges(fallback=Fallback.EVERYTHING, fallback_user_id=person.id),
         )
 
     async def another_for(self, world: World, admin: User, person: User) -> Any:

@@ -1271,6 +1271,7 @@ class TestMailIntake(IntakeSuite):
     kind = FETCH_JOB
     origin_repository = MemoryMailOriginRepository
     rule_repository = MemoryMailRuleRepository
+    fallback_takes_waiting = False
     run_failed = ReasonCode.MAIL_FETCH_FAILED
     space_unreachable = ReasonCode.MAIL_RULE_SPACE_UNREACHABLE
     person_gone = ReasonCode.MAIL_RULE_PERSON_GONE
@@ -1361,6 +1362,18 @@ class TestMailIntake(IntakeSuite):
         rule = changes.pop("rule", None)
         draft = MailRuleChanges(**{"name": "Probe", "user_id": person.id, **changes})
         return list(await world.mail_rules.dry_run(Actor(actor.id), channel.id, draft, rule=rule))
+
+    def never(self) -> Any:
+        return Group(
+            mode="all", items=(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Nie"),)
+        )
+
+    async def fallback_for(self, world: World, admin: User, channel: Any, person: User) -> None:
+        await world.mailboxes.change(
+            Actor(admin.id),
+            channel.id,
+            MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=person.id),
+        )
 
     async def another_for(self, world: World, admin: User, person: User) -> Any:
         return await world.mailboxes.create(
