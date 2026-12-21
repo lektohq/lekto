@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FieldEvidence } from '#lib/document-view.ts';
 import { m } from '#lib/paraglide/messages.js';
 import FieldShell from './FieldShell.svelte';
-import { lookupOf } from '#lib/testing/master-data.ts';
+import { lookupOf, proposalOf } from '#lib/testing/master-data.ts';
 import { settled } from '#lib/testing/time.ts';
 
 const input = createRawSnippet(() => ({ render: () => '<input id="field-amount" />' }));
@@ -174,5 +174,43 @@ describe('a name the signals proposed as new', () => {
 		render(FieldShell, { ...props, evidence: evidence() });
 		expect(screen.queryByRole('button', { name: m.propose_named({ name: NAME }) })).toBeNull();
 		expect(screen.getByText(m.candidate_new())).toBeTruthy();
+	});
+});
+
+describe('the hint that a proposed name waits', () => {
+	const contactInput = createRawSnippet(() => ({ render: () => '<input id="doc-contact" />' }));
+	const evidence = {
+		open: true,
+		check: {
+			field: 'contact',
+			outcome: 'uncertain',
+			confidence: 0.4,
+			reason: 'no value fits',
+			reasons: []
+		}
+	} as unknown as FieldEvidence;
+	const props = {
+		key: 'contact',
+		label: 'Kontakt',
+		inputId: 'doc-contact',
+		lookup,
+		review: true,
+		evidence,
+		proposals: [proposalOf({ name: 'Muster Netz', status: 'open' })],
+		document: 'd1',
+		onfocus: () => {},
+		onjump: () => {},
+		onpick: () => {},
+		children: contactInput
+	};
+
+	it('stands at an empty field', () => {
+		render(FieldShell, { ...props, current: null });
+		expect(screen.getByText(m.proposal_confirm_now_contact())).toBeTruthy();
+	});
+
+	it('stands at no field that holds a value', () => {
+		render(FieldShell, { ...props, current: 'c1' });
+		expect(screen.queryByText(m.proposal_confirm_now_contact())).toBeNull();
 	});
 });
