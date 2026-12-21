@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory.mail_records import MemoryMailOriginRepository
+from lekto.adapters.outbound.memory.mail_rules import MemoryMailRuleRepository
 from lekto.adapters.outbound.memory.mail_server import MemoryMailSession
 from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain import mail_intake as intake_domain
@@ -53,15 +54,10 @@ from lekto.core.domain.rules import Condition, ConditionField, Operator
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services import mail_intake as intake_module
+from lekto.core.services._channel import LEASE, MAX_PER_RUN
 from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.classification.signals import FactsResult, FactsSignal, sender_line
-from lekto.core.services.mail_intake import (
-    FETCH_JOB,
-    LEASE,
-    MAX_PER_RUN,
-    MailIntakeService,
-    fetch_key,
-)
+from lekto.core.services.mail_intake import FETCH_JOB, MailIntakeService, fetch_key
 from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.relating import relate
@@ -1273,9 +1269,8 @@ async def test_an_attachment_larger_than_an_upload_is_left_out(world: World) -> 
 
 class TestMailIntake(IntakeSuite):
     kind = FETCH_JOB
-    lease = LEASE
-    max_per_run = MAX_PER_RUN
     origin_repository = MemoryMailOriginRepository
+    rule_repository = MemoryMailRuleRepository
     run_failed = ReasonCode.MAIL_FETCH_FAILED
     space_unreachable = ReasonCode.MAIL_RULE_SPACE_UNREACHABLE
     person_gone = ReasonCode.MAIL_RULE_PERSON_GONE
@@ -1345,6 +1340,9 @@ class TestMailIntake(IntakeSuite):
 
     async def rules(self, world: World, admin: User) -> list[Any]:
         return list(await world.mail_rules.list_rules(Actor(admin.id)))
+
+    async def delete_rule(self, world: World, admin: User, rule: Any) -> None:
+        await world.mail_rules.delete(Actor(admin.id), rule.id)
 
     async def status(self, world: World, channel: Any) -> Any:
         return await _status(world, channel)

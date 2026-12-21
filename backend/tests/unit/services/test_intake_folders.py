@@ -304,7 +304,7 @@ async def test_scanning_now_brings_the_run_forward(world: World) -> None:
     await drain(service)
     assert await drain(service) == 0  # the next run waits for the interval
 
-    await world.intake_folders.scan_now(Actor(admin.id), folder.id)
+    await world.folder_intake().scan_now(Actor(admin.id), folder.id)
 
     assert await drain(service) == 1
 

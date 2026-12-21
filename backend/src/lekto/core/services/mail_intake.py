@@ -2,11 +2,12 @@
 the next fetch (`.knowledge/decisions/2026-11-04-mail.md`).
 
 Each mailbox has one job (`fetch_key`): it runs, then queues the next after the mailbox's
-interval; "Jetzt abrufen" brings the waiting one forward (`fetch_now`). A fetch signs in once,
-looks into each folder for the mails its start allows (since setup, from a day, unread) that
-were not fetched before (by the folder's UIDVALIDITY and UID, by Message-ID across folders and
-mailboxes), reads each with `BODY.PEEK` (nothing marked) and records what became of it. At most
-`MAX_PER_RUN` mails a run; with more, the next run comes at once.
+interval; "Jetzt abrufen" brings the waiting one forward (`fetch_now`); the job is the one of
+every intake channel (`_channel.ChannelIntake`). A fetch signs in once, looks into each folder
+for the mails its start allows (since setup, from a day, unread) that were not fetched before
+(by the folder's UIDVALIDITY and UID, by Message-ID across folders and mailboxes), reads each
+with `BODY.PEEK` (nothing marked) and records what became of it. At most `MAX_PER_RUN` mails a
+run; with more, the next run comes at once.
 
 What a mail brings in, the first mail rule that matches decides, else the mailbox's fallback:
 nothing, or everything for one person into their personal space. Of each letter of the mail
@@ -23,21 +24,18 @@ import asyncio
 import logging
 import tempfile
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path
-from uuid import UUID
 
 from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import (
     DomainError,
     DuplicateDocumentError,
     UnprocessableDocumentError,
-    ValidationError,
 )
 from lekto.core.domain.events import MailboxFetched
 from lekto.core.domain.ids import DocumentId, MailboxId, new_id
-from lekto.core.domain.intake import Fallback, megabytes
-from lekto.core.domain.jobs import Job
+from lekto.core.domain.intake import megabytes
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.mail import (
     FetchStart,
@@ -76,7 +74,8 @@ from lekto.core.domain.mail_rules import (
 from lekto.core.domain.mail_traits import MailMarks
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
-from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rights import Actor
+from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import DecryptionError, SecretCipher
 from lekto.core.ports.mail_server import (
@@ -86,52 +85,31 @@ from lekto.core.ports.mail_server import (
     MailServerError,
     MailSession,
 )
+from lekto.core.ports.repository import MailboxRepository, MailOriginRepository, MailRuleRepository
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import load_actor, readable_document, require_right
-from lekto.core.services._jobs import JobRunner, retrying
-from lekto.core.services._push_queue import holders, queue_push
+from lekto.core.services._channel import MAX_PER_RUN, ChannelIntake, ChannelJob, RunCount, named
 from lekto.core.services.pipeline import IncomingFile, PipelineService
 
 log = logging.getLogger(__name__)
 
 FETCH_JOB = "mail.fetch"
-"""Job kind of a mailbox's fetch; payload: `fetch_payload`."""
-LEASE = timedelta(minutes=30)
-MAX_PER_RUN = 50
-STORE_ATTEMPTS = 5
-
-
-def fetch_payload(id: MailboxId) -> JsonObject:
-    """The payload of a `FETCH_JOB`."""
-    return {"mailbox_id": str(id)}
-
-
-def payload_fetch(payload: JsonObject) -> MailboxId:
-    """The mailbox of a `fetch_payload`; KeyError or ValueError for a payload that is none."""
-    return MailboxId(UUID(str(payload["mailbox_id"])))
+"""Job kind of a mailbox's fetch; payload: the mailbox's id under `mailbox_id`."""
+FETCH = ChannelJob(FETCH_JOB, "mailbox_id", "mail", MailboxId)
 
 
 def fetch_key(id: MailboxId) -> str:
     """The dedup key of a mailbox's one job."""
-    return f"mail:{id}"
+    return FETCH.key(id)
 
 
 async def schedule_fetch(uow: UnitOfWork, mailbox: Mailbox, run_at: datetime) -> None:
     """Queue the mailbox's fetch at `run_at`, or bring the queued one forward to it."""
-    if not await uow.jobs.hasten(fetch_key(mailbox.id), run_at=run_at):
-        await uow.jobs.enqueue(
-            FETCH_JOB,
-            fetch_payload(mailbox.id),
-            run_at=run_at,
-            dedup_key=fetch_key(mailbox.id),
-        )
+    await FETCH.schedule(uow, mailbox.id, run_at)
 
 
 @dataclass
-class _Count:
+class _Count(RunCount):
     mails: int = 0
-    documents: int = 0
-    more: bool = False  # mails were left for the next run
     skipped: Reason | None = None  # the latest mail left out, too large
     later: int = 0  # mails without a rule a rule switched on since took
     step_failed: Reason | None = None  # the latest step on a mail the server refused
@@ -139,9 +117,16 @@ class _Count:
     own_keywords: bool | None = None  # whether the server stores Lekto's own (in every folder)
 
 
-class MailIntakeService:
-    job_kinds = (FETCH_JOB,)
-    """The kinds of jobs `run_next_job` runs."""
+class MailIntakeService(
+    ChannelIntake[MailboxId, Mailbox, MailRule, MailFacts, MailDecision, _Count, MailOrigin]
+):
+    job = FETCH
+    paused = ReasonCode.MAILBOX_PAUSED
+    run_failed = ReasonCode.MAIL_FETCH_FAILED
+    told = PushKind.MAILBOX_FAILED
+    broke = "fetching mail broke"
+    failed = "fetching mail failed"
+    rule_paused = "a mail rule paused"
 
     def __init__(
         self,
@@ -155,79 +140,82 @@ class MailIntakeService:
     ) -> None:
         """`max_attachment`: the largest file taken from a mail, as an upload
         (`LEKTO_API_MAX_UPLOAD_SIZE`)."""
-        self._uow = uow
-        self._clock = clock
+        super().__init__(uow, clock)
         self._cipher = cipher
         self._server = server
         self._pipeline = pipeline
         self._max_attachment = max_attachment
         self._max_mail = mail_limit(max_attachment)
-        self._jobs = JobRunner(uow, clock)
-
-    async def schedule(self) -> None:
-        """Make sure every enabled mailbox has its job (at the worker's start)."""
-        async with self._uow() as uow:
-            for mailbox in await uow.mailboxes.list_all():
-                if mailbox.enabled and not await uow.jobs.hasten(
-                    fetch_key(mailbox.id), run_at=self._clock.now() + mailbox.interval
-                ):
-                    await schedule_fetch(uow, mailbox, self._clock.now())
-            await uow.commit()
 
     async def fetch_now(self, actor: Actor, id: MailboxId) -> None:
         """Fetch the mailbox as soon as a worker can (`manage:intake`). ValidationError if it is
         paused."""
-        async with self._uow() as uow:
-            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
-            mailbox = await uow.mailboxes.get(id)
-            if not mailbox.enabled:
-                raise ValidationError(because(ReasonCode.MAILBOX_PAUSED))
-            await schedule_fetch(uow, mailbox, self._clock.now())
-            await uow.commit()
+        await self._read_now(actor, id)
 
-    async def origin(self, actor: Actor, id: DocumentId) -> MailOrigin | None:
-        """Where the document came from if a mail brought it. NotFoundError if the caller does
-        not read the document."""
-        async with self._uow() as uow:
-            user = await load_actor(uow, actor)
-            await readable_document(uow, user, id, with_trash=True)
-            return await uow.mail_origins.find(id)
+    def _channels(self, uow: UnitOfWork) -> MailboxRepository:
+        return uow.mailboxes
 
-    async def run_next_job(self) -> bool:
-        return await self._jobs.run_next(self.job_kinds, LEASE, self._run)
+    def _rule_store(self, uow: UnitOfWork) -> MailRuleRepository:
+        return uow.mail_rules
 
-    async def _run(self, job: Job) -> None:
-        try:
-            id = payload_fetch(job.payload)
-        except (KeyError, ValueError) as invalid:
-            await self._jobs.invalid(job, invalid)
-            return
-        async with self._uow() as uow:
-            mailbox = await uow.mailboxes.find(id)
-        if mailbox is None or not mailbox.enabled:
-            await self._jobs.end(job)  # deleted or paused: no next fetch until it is enabled
-            return
-        started = self._clock.now()
-        count = _Count()
-        error: Reason | None = None
-        try:
-            login = self._login(mailbox)
-            async with self._server.session(login) as session:
-                for folder in mailbox.folders:
-                    await self._folder(session, mailbox, folder, count)
-        except DecryptionError:
-            error = because(ReasonCode.MAIL_PASSWORD_UNREADABLE)
-        except MailServerError as failure:
-            error = failure.reason
-        except Exception:
-            # Anything else (the database gone for a moment, a bug): the fetch ends with the
-            # error at the mailbox, and the next one, at its time, tries the same mail again.
-            # Stopping the worker (`CancelledError`) is no `Exception` and goes through.
-            log.exception("fetching mail broke", extra={"mailbox_id": str(id)})
-            error = because(ReasonCode.MAIL_FETCH_FAILED)
-        if error is not None:
-            log.info("fetching mail failed", extra={"mailbox_id": str(id), "reason": error.text})
-        await self._finish(job, id, started, count, error)
+    def _origins(self, uow: UnitOfWork) -> MailOriginRepository:
+        return uow.mail_origins
+
+    async def _rules(self, uow: UnitOfWork, channel: Mailbox) -> list[MailRule]:
+        return await uow.mail_rules.of_mailbox(channel.id)
+
+    def _count(self) -> _Count:
+        return _Count()
+
+    async def _read(self, channel: Mailbox, count: _Count) -> None:
+        login = self._login(channel)
+        async with self._server.session(login) as session:
+            for folder in channel.folders:
+                await self._folder(session, channel, folder, count)
+
+    def _known(self, error: Exception) -> Reason | None:
+        if isinstance(error, DecryptionError):
+            return because(ReasonCode.MAIL_PASSWORD_UNREADABLE)
+        if isinstance(error, MailServerError):
+            return error.reason
+        return None
+
+    def _status(
+        self, channel: Mailbox, started: datetime, count: _Count, error: Reason | None
+    ) -> MailboxStatus:
+        status = channel.status
+        return MailboxStatus(
+            last_attempt_at=started,
+            last_success_at=status.last_success_at if error else started,
+            error=error,
+            mails=status.mails + count.mails,
+            documents=status.documents + count.documents,
+            skipped_at=started if count.skipped else status.skipped_at,
+            skipped=count.skipped or status.skipped,
+            step_failed_at=started if count.step_failed else status.step_failed_at,
+            step_failed=count.step_failed or status.step_failed,
+            keywords=(
+                status.keywords if error else tuple(sorted(count.keywords, key=str.casefold))
+            ),
+            own_keywords=status.own_keywords if error else count.own_keywords,
+        )
+
+    def _event(self, channel: Mailbox, count: _Count, now: datetime) -> MailboxFetched:
+        return MailboxFetched(
+            occurred_at=now, mailbox_id=channel.id, mails=count.mails, later=count.later
+        )
+
+    def _result(self, count: _Count) -> JsonObject:
+        return {"mails": count.mails, "documents": count.documents}
+
+    def _decision(self, rule: MailRule) -> MailDecision:
+        return rule.decision()
+
+    def _fallback(self, channel: Mailbox, person: User) -> MailDecision:
+        return MailDecision(user_id=person.id, body_type_id=channel.body_type_id)
+
+    async def _unfit(self, uow: UnitOfWork, rule: MailRule) -> ReasonCode | None:
+        return await rule_unfit(uow, rule)
 
     def _login(self, mailbox: Mailbox) -> MailLogin:
         """Raises DecryptionError."""
@@ -241,72 +229,6 @@ class MailIntakeService:
             username=mailbox.username,
             password=password,
         )
-
-    async def _finish(
-        self, job: Job, id: MailboxId, started: datetime, count: _Count, error: Reason | None
-    ) -> None:
-        """Record what the fetch found at the mailbox, end the job and queue the next one."""
-
-        async def store() -> None:
-            now = self._clock.now()
-            async with self._uow() as uow:
-                mailbox = await uow.mailboxes.find(id)
-                if mailbox is not None:
-                    status = mailbox.status
-                    mailbox.record(
-                        MailboxStatus(
-                            last_attempt_at=started,
-                            last_success_at=status.last_success_at if error else started,
-                            error=error,
-                            mails=status.mails + count.mails,
-                            documents=status.documents + count.documents,
-                            skipped_at=started if count.skipped else status.skipped_at,
-                            skipped=count.skipped or status.skipped,
-                            step_failed_at=(
-                                started if count.step_failed else status.step_failed_at
-                            ),
-                            step_failed=count.step_failed or status.step_failed,
-                            keywords=(
-                                status.keywords
-                                if error
-                                else tuple(sorted(count.keywords, key=str.casefold))
-                            ),
-                            own_keywords=status.own_keywords if error else count.own_keywords,
-                        )
-                    )
-                    await uow.mailboxes.update(mailbox)
-                    if error is not None and status.error is None:
-                        # Failing now, after it worked: who holds `manage:intake` hears of it
-                        # once, not at every fetch that fails again.
-                        await queue_push(
-                            uow,
-                            now,
-                            await holders(uow, PushKind.MAILBOX_FAILED),
-                            PushKind.MAILBOX_FAILED,
-                            {"mailbox_id": str(mailbox.id), "name": mailbox.name},
-                        )
-                    await uow.outbox.add(
-                        [
-                            MailboxFetched(
-                                occurred_at=now,
-                                mailbox_id=mailbox.id,
-                                mails=count.mails,
-                                later=count.later,
-                            )
-                        ]
-                    )
-                await uow.jobs.complete(
-                    job, now=now, result={"mails": count.mails, "documents": count.documents}
-                )
-                if mailbox is not None and mailbox.enabled:
-                    await schedule_fetch(
-                        uow,
-                        mailbox,
-                        now if count.more and error is None else now + mailbox.interval,
-                    )
-                await uow.commit()
-
-        await self._jobs.storing(job, store)
 
     async def _folder(
         self, session: MailSession, mailbox: Mailbox, folder: str, count: _Count
@@ -548,51 +470,6 @@ class MailIntakeService:
         await self._run_steps(session, record, count)
         return made
 
-    async def _decide(
-        self, mailbox: Mailbox, facts: MailFacts, *, fallback: bool = True
-    ) -> MailDecision | None:
-        """The first of the mailbox's rules that matches, else the mailbox's fallback (unless
-        `fallback` is False: a mail without a rule taken later); None for nothing. A rule whose
-        person, space or type is gone or out of reach is paused with the reason, and the next
-        one asked."""
-        async with self._uow() as uow:
-            rules = await uow.mail_rules.of_mailbox(mailbox.id)
-        while (rule := first_match(rules, facts)) is not None:
-            problem = await self._unfit(rule)
-            if problem is None:
-                return rule.decision()
-            await self._pause(rule, problem)
-            rules = [item for item in rules if item.id != rule.id]
-        if (
-            not fallback
-            or mailbox.fallback is not Fallback.EVERYTHING
-            or mailbox.fallback_user_id is None
-        ):
-            return None
-        async with self._uow() as uow:
-            person = await uow.users.find(mailbox.fallback_user_id)
-        if person is None or not person.active:
-            return None
-        return MailDecision(user_id=person.id, body_type_id=mailbox.body_type_id)
-
-    async def _unfit(self, rule: MailRule) -> Reason | None:
-        """Why the rule cannot take a mail now; None if it can."""
-        async with self._uow() as uow:
-            code = await rule_unfit(uow, rule)
-        return None if code is None else because(code)
-
-    async def _pause(self, rule: MailRule, reason: Reason) -> None:
-        async def store() -> None:
-            async with self._uow() as uow:
-                current = await uow.mail_rules.find(rule.id)
-                if current is not None and current.enabled:
-                    current.pause(reason, now=self._clock.now())
-                    await uow.mail_rules.update(current)
-                    await uow.commit()
-
-        log.info("a mail rule paused", extra={"rule_id": str(rule.id), "reason": reason.text})
-        await retrying(store, attempts=STORE_ATTEMPTS, backoff=True)
-
     async def _take(
         self, mailbox: Mailbox, record: MailRecord, message: MailMessage, decision: MailDecision
     ) -> int:
@@ -616,7 +493,7 @@ class MailIntakeService:
                         document, new = found
                         if new:
                             made += 1
-                        elif not await self._made_for(record, document):
+                        elif not await self._made_by(record.id, document):
                             related.append(document)
                 if decision.parts in (MailParts.ALL, MailParts.TEXT):
                     name = f"{_stem(letter.message.subject)}.eml"
@@ -703,13 +580,6 @@ class MailIntakeService:
         async with self._uow() as uow:
             await uow.mail_records.settle(record)
             await uow.commit()
-
-    async def _made_for(self, record: MailRecord, document: DocumentId) -> bool:
-        """Whether the mail of `record` made `document`: a run interrupted before it kept the
-        record did. Else the document is one Lekto had before, which the mail refers to."""
-        async with self._uow() as uow:
-            origin = await uow.mail_origins.find(document)
-        return origin is not None and origin.record_id == record.id
 
     async def _documents(self, record: MailRecord) -> int:
         """The documents the mail of `record` made: also those of a run interrupted before it
@@ -816,8 +686,7 @@ async def rule_unfit(uow: UnitOfWork, rule: MailRule) -> ReasonCode | None:
     """Why the rule cannot take a mail (`mail_rules.unfit`), with what it names loaded."""
     if rule.user_id is None:
         return None
-    person = await uow.users.find(rule.user_id)
-    space = None if rule.space_id is None else await uow.spaces.find(rule.space_id)
+    person, space = await named(uow, rule)
     kind = None if rule.text_type_id is None else await uow.document_types.find(rule.text_type_id)
     return unfit(rule, person, space, kind)
 

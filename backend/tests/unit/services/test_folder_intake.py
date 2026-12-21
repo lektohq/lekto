@@ -10,13 +10,15 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory import fake_pdf
-from lekto.adapters.outbound.memory.intake_folders import MemoryFolderOriginRepository
+from lekto.adapters.outbound.memory.intake_folders import (
+    MemoryFolderOriginRepository,
+    MemoryFolderRuleRepository,
+)
 from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.events import IntakeFolderScanned
 from lekto.core.domain.folder_intake import (
-    MAX_PER_RUN,
     STABLE_AFTER,
     FileAfter,
     FileType,
@@ -40,9 +42,9 @@ from lekto.core.domain.rules import Condition, ConditionField, Operator, RuleSco
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.text_match import path_regex
 from lekto.core.domain.users import Role, User
-from lekto.core.services import folder_intake as intake_module
+from lekto.core.services import _channel as channel_module
 from lekto.core.services._push_queue import PUSH_JOB, queue_push
-from lekto.core.services.folder_intake import LEASE, SCAN_JOB, FolderIntakeService, scan_key
+from lekto.core.services.folder_intake import SCAN_JOB, FolderIntakeService, scan_key
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.rules.management import RuleService
 from lekto.core.services.rules.nodes import ApplyRulesNode
@@ -380,7 +382,7 @@ async def test_the_admins_hear_once_of_a_file_that_cannot_leave(
         told.append(params)
         await queue_push(uow, now, users, kind, params)
 
-    monkeypatch.setattr(intake_module, "queue_push", counted)
+    monkeypatch.setattr(channel_module, "queue_push", counted)
     _, _, folder = await _setup(world)
     service = world.folder_intake()
     _drop(world, "scan.pdf")
@@ -497,9 +499,8 @@ async def test_a_document_rule_on_the_subfolder_takes_no_other_file_and_none_out
 
 class TestFolderIntake(IntakeSuite):
     kind = SCAN_JOB
-    lease = LEASE
-    max_per_run = MAX_PER_RUN
     origin_repository = MemoryFolderOriginRepository
+    rule_repository = MemoryFolderRuleRepository
     run_failed = ReasonCode.FOLDER_SCAN_FAILED
     space_unreachable = ReasonCode.FOLDER_RULE_SPACE_UNREACHABLE
     person_gone = ReasonCode.FOLDER_RULE_PERSON_GONE
@@ -528,7 +529,7 @@ class TestFolderIntake(IntakeSuite):
         await world.intake_folders.delete(Actor(admin.id), channel.id)
 
     async def read_now(self, world: World, admin: User, channel: Any) -> None:
-        await world.intake_folders.scan_now(Actor(admin.id), channel.id)
+        await world.folder_intake().scan_now(Actor(admin.id), channel.id)
 
     def service(self, world: World, pipeline: PipelineService | None = None) -> Any:
         return world.folder_intake(pipeline)
@@ -570,6 +571,9 @@ class TestFolderIntake(IntakeSuite):
 
     async def rules(self, world: World, admin: User) -> list[Any]:
         return list(await world.folder_rules.list_rules(Actor(admin.id)))
+
+    async def delete_rule(self, world: World, admin: User, rule: Any) -> None:
+        await world.folder_rules.delete(Actor(admin.id), rule.id)
 
     async def status(self, world: World, channel: Any) -> Any:
         async with world.uow() as uow:

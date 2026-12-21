@@ -115,7 +115,7 @@ async def check_intake_folder(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def scan_intake_folder(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.intake_folders.scan_now(user, IntakeFolderId(id))
+    await context.folder_intake.scan_now(user, IntakeFolderId(id))
 
 
 @router.get(

@@ -185,16 +185,6 @@ class IntakeFolderService:
             await uow.intake_folders.remove(id)
             await uow.commit()
 
-    async def scan_now(self, actor: Actor, id: IntakeFolderId) -> None:
-        """Read the folder as soon as a worker can. ValidationError if it is paused."""
-        async with self._uow() as uow:
-            await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
-            folder = await uow.intake_folders.get(id)
-            if not folder.enabled:
-                raise ValidationError(because(ReasonCode.FOLDER_PAUSED))
-            await schedule_scan(uow, folder, self._clock.now())
-            await uow.commit()
-
     async def check(
         self,
         actor: Actor,

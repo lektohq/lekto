@@ -33,8 +33,6 @@ from lekto.core.domain.validation import require_utc
 
 STABLE_AFTER = timedelta(seconds=30)
 """How long a file stands still, seen at two runs, before Lekto takes it."""
-MAX_PER_RUN = 50
-"""The files a run takes at most; with more, the next run comes at once."""
 KEPT_RECORDS = 1000
 """A folder's records Lekto keeps, the latest; a file no rule took keeps its record while it lies
 in the folder."""

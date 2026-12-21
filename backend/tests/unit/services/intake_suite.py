@@ -9,6 +9,8 @@ has stays there.
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import asyncio
+from dataclasses import replace
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -16,7 +18,7 @@ import pytest
 from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Channel, Document
-from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.errors import ConcurrencyError, ValidationError
 from lekto.core.domain.ids import DocumentId, SpaceId
 from lekto.core.domain.jobs import JobState, JobStatus
 from lekto.core.domain.pipeline import Node
@@ -25,6 +27,8 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import Condition, RuleScope
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
+from lekto.core.services._channel import LEASE, MAX_PER_RUN
+from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.rules.management import RuleService
 from lekto.core.services.rules.nodes import ApplyRulesNode
@@ -38,9 +42,10 @@ class IntakeSuite:
     in it to read, run its service, and what its records, status and reasons are."""
 
     kind: str  # the kind of the channel's job
-    lease: Any  # how long a run holds its job
-    max_per_run: int  # how many things a run takes at most
+    lease = LEASE  # how long a run holds its job
+    max_per_run = MAX_PER_RUN  # how many things a run takes at most
     origin_repository: Any  # the memory repository of the channel's origins (a class)
+    rule_repository: Any  # the memory repository of the channel's rules (a class)
     run_failed: ReasonCode  # why a run that broke failed
     space_unreachable: ReasonCode  # why a rule whose space is out of reach is paused
     person_gone: ReasonCode  # why a rule whose person is gone is paused
@@ -106,6 +111,9 @@ class IntakeSuite:
         raise NotImplementedError
 
     async def rules(self, world: World, admin: User) -> list[Any]:
+        raise NotImplementedError
+
+    async def delete_rule(self, world: World, admin: User, rule: Any) -> None:
         raise NotImplementedError
 
     async def status(self, world: World, channel: Any) -> Any:
@@ -206,6 +214,34 @@ class IntakeSuite:
         await self.read(world, service)
         names = [document.original_filename for document in await world.visible(person.id)]
         assert names == [name]
+
+    async def test_a_channel_that_fails_again_tells_nobody_again(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Who holds `manage:intake` hears of a channel that fails after it worked, not of every
+        run that fails again."""
+        _, _, channel = await self.setup(world)
+        service = self.service(world)
+        self.drop(world)
+
+        async def fails(self: Any, origin: Any) -> None:
+            raise RuntimeError("the database went away")
+
+        def pushes() -> list[Any]:
+            return [job for job in world.database.jobs.values() if job.kind == PUSH_JOB]
+
+        monkeypatch.setattr(self.origin_repository, "add", fails)
+        await self.read(world, service)
+        assert pushes() != []
+        for job in pushes():  # sent
+            del world.database.jobs[job.id]
+        world.clock.advance(channel.interval)
+        await self.read(world, service)
+
+        status = await self.status(world, channel)
+        assert status.error is not None
+        assert status.error.code is self.run_failed
+        assert pushes() == []
 
     async def test_a_run_whose_claim_was_lost_stores_nothing(
         self, world: World, monkeypatch: pytest.MonkeyPatch
@@ -356,3 +392,105 @@ class IntakeSuite:
         assert tag.id in by_channel[came].tag_ids
         assert tag.id not in by_channel[Channel.API].tag_ids
         assert uploaded.id == by_channel[Channel.API].id
+
+    async def test_a_run_holds_its_job_for_the_lease(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Both channels' runs hold their job for the same lease, and take as many things."""
+        assert timedelta(minutes=30) == LEASE
+        assert MAX_PER_RUN == 50
+        await self.setup(world)
+        service = self.service(world)
+        self.drop(world)
+        await self.ready(world, service)
+        receive = PipelineService.receive
+        kind = self.kind
+        held: list[Any] = []
+
+        async def looks(self: PipelineService, *args: Any, **kwargs: Any) -> Document:
+            async with world.uow() as uow:
+                (job,) = await uow.jobs.find(
+                    now=world.clock.now(), states=[JobState.RUNNING], kind=kind, limit=5
+                )
+            held.append(job.locked_until)
+            return await receive(self, *args, **kwargs)
+
+        monkeypatch.setattr(PipelineService, "receive", looks)
+        started = world.clock.now()
+        assert await service.run_next_job()
+        assert held == [started + LEASE]
+
+    async def test_reading_now_brings_the_next_run_forward(self, world: World) -> None:
+        admin, person, channel = await self.setup(world)
+        service = self.service(world)
+        await self.read(world, service)  # the next run waits for the interval
+        name = self.drop(world)
+        await self.ready(world, service)
+        await drain(service)
+        assert await world.visible(person.id) == []
+
+        await self.read_now(world, admin, channel)
+        await drain(service)
+        await self.ready(world, service)  # a file stands still at the run after
+        await drain(service)
+
+        names = [document.original_filename for document in await world.visible(person.id)]
+        assert names == [name]
+
+    async def test_a_rule_switched_off_during_a_run_takes_nothing_more(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A run asks the channel's rules anew for each thing: a rule deleted after the first
+        thing takes the next no more."""
+        admin, person, channel = await self.setup(world, everything=False)
+        await self.rule(world, admin, channel, person, "Alles", None)
+        (rule,) = await self.rules(world, admin)
+        service = self.service(world)
+        self.drop(world, 0)
+        self.drop(world, 1)
+        await self.ready(world, service)
+        receive = PipelineService.receive
+        suite = self
+
+        async def deletes_after(self: PipelineService, *args: Any, **kwargs: Any) -> Document:
+            document = await receive(self, *args, **kwargs)
+            if await suite.rules(world, admin):
+                await suite.delete_rule(world, admin, rule)
+            return document
+
+        monkeypatch.setattr(PipelineService, "receive", deletes_after)
+        await drain(service)
+
+        assert len(await world.visible(person.id)) == 1
+        assert sorted(await self.outcomes(world, channel)) == ["no_rule", "taken"]
+
+    async def test_pausing_a_rule_tries_again_while_it_changed_meanwhile(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A rule whose person is gone at the run is paused, again while the rule changed
+        meanwhile, as often as a job stores its result (`_jobs.STORE_ATTEMPTS`)."""
+        admin, person, channel = await self.setup(world)
+        await self.rule(world, admin, channel, person, "Alles", None)
+        async with world.uow() as uow:  # gone without the rule being paused at once
+            await uow.users.update(replace(await uow.users.get(person.id), active=False))
+            await uow.commit()
+        update = self.rule_repository.update
+        refused = 0
+
+        async def changed_meanwhile(self: Any, rule: Any) -> None:
+            nonlocal refused
+            if refused < 7:
+                refused += 1
+                raise ConcurrencyError("the rule changed meanwhile")
+            await update(self, rule)
+
+        monkeypatch.setattr(self.rule_repository, "update", changed_meanwhile)
+        self.drop(world)
+        await self.read(world, self.service(world))
+
+        assert (await self.status(world, channel)).error is None
+        (rule,) = await self.rules(world, admin)
+        assert rule.enabled is False
+        assert rule.disabled_reason is not None
+        assert rule.disabled_reason.code is self.person_gone
+        assert await self.outcomes(world, channel) == ["no_rule"]
