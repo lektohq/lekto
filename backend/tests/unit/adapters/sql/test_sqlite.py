@@ -3,17 +3,17 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
+import importlib
+import pkgutil
 from decimal import Decimal
+from types import ModuleType
 
 import pytest
 from sqlalchemy import text
 
+from lekto.adapters.outbound import sql as sql_package
 from lekto.adapters.outbound.sql import Database, SqlUnitOfWorkFactory
 from lekto.adapters.outbound.sql import database as sql_database
-from lekto.adapters.outbound.sql import documents as sql_documents
-from lekto.adapters.outbound.sql import facts as sql_facts
-from lekto.adapters.outbound.sql import inbox as sql_inbox
-from lekto.adapters.outbound.sql import relations as sql_relations
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money
@@ -252,12 +252,35 @@ async def test_a_writer_held_up_past_the_busy_timeout_meets_a_concurrent_change(
         await late.dispose()
 
 
+MODULES_WITH_KEYS_PER_QUERY = 7
+"""Fewer modules than this holding `KEYS_PER_QUERY`, and the search reads the wrong package."""
+
+
+def _modules_with_keys_per_query() -> list[ModuleType]:
+    """Every module below `lekto.adapters.outbound.sql` that holds `KEYS_PER_QUERY`."""
+    modules = [
+        importlib.import_module(info.name)
+        for info in pkgutil.walk_packages(sql_package.__path__, f"{sql_package.__name__}.")
+        if ".migrations" not in info.name  # the revisions run only under Alembic
+    ]
+    holders = [module for module in modules if "KEYS_PER_QUERY" in vars(module)]
+    assert len(holders) >= MODULES_WITH_KEYS_PER_QUERY, [module.__name__ for module in holders]
+    return holders
+
+
 @pytest.fixture
 def one_key_per_query(monkeypatch: pytest.MonkeyPatch) -> None:
     """Every query that takes its keys a few at a time takes one: two keys run the second
     round."""
-    for module in (sql_documents, sql_facts, sql_inbox, sql_relations):
+    for module in _modules_with_keys_per_query():
         monkeypatch.setattr(module, "KEYS_PER_QUERY", 1)
+
+
+@pytest.mark.usefixtures("one_key_per_query")
+def test_every_module_with_keys_per_query_takes_one_key() -> None:
+    assert {
+        module.__name__: module.KEYS_PER_QUERY for module in _modules_with_keys_per_query()
+    } == {module.__name__: 1 for module in _modules_with_keys_per_query()}
 
 
 @pytest.mark.usefixtures("one_key_per_query")
@@ -272,6 +295,16 @@ class TestSqliteInboxOneKeyPerQuery(InboxRepositoryContract):
 
 @pytest.mark.usefixtures("one_key_per_query")
 class TestSqliteAdapterOneKeyPerQuery(SqlAdapterSuite):
+    pass
+
+
+@pytest.mark.usefixtures("one_key_per_query")
+class TestSqliteRuleRepositoriesOneKeyPerQuery(RuleRepositoriesContract):
+    pass
+
+
+@pytest.mark.usefixtures("one_key_per_query")
+class TestSqliteDateEventMarksOneKeyPerQuery(DateEventMarkRepositoryContract):
     pass
 
 
