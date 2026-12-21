@@ -112,6 +112,7 @@ class Channel:
     text_op: str  # an operator that takes a text
     no_op: tuple[str, str, str]  # a field and an operator that does not apply, and a value
     repair: dict[str, Any]  # what an unreadable rule needs beside its conditions, anew
+    no_value: str  # what a text condition without a value is refused with
 
 
 def _mail_rule(name: str = "Strom", **parts: Any) -> MailRule:
@@ -148,6 +149,7 @@ MAIL = Channel(
     text_op="contains",
     no_op=("subject", "present", "x"),
     repair={"after": (MailStep(MailAction.READ),)},
+    no_value=r"^conditions\.all\[0\]: subject: a value of 1 to 500 characters",
 )
 FOLDER_CHANNEL = Channel(
     name="folder",
@@ -167,6 +169,7 @@ FOLDER_CHANNEL = Channel(
     text_op="contains",
     no_op=("file_type", "contains", "pdf"),
     repair={},
+    no_value=r"^conditions\.all\[0\]\.value: expected a text",
 )
 CHANNELS = pytest.mark.parametrize("channel", [MAIL, FOLDER_CHANNEL], ids=lambda c: c.name)
 
@@ -304,6 +307,10 @@ def test_every_refusal_of_conditions_in_json_names_where_it_is(channel: Channel)
             r"^conditions\.all\[0\]\.value: expected a text",
         ),
         (
+            {"all": [{"field": field, "op": text_op}]},
+            channel.no_value,
+        ),
+        (
             {"all": [{"all": [{"field": bad_field, "op": text_op, "value": "x"}]}]},
             r"^conditions\.all\[0\]\.all\[0\]\.field: no field",
         ),
@@ -396,3 +403,13 @@ def test_a_condition_with_two_faults_names_its_field_first(channel: Channel) -> 
     bad: JsonValue = {"all": [{"field": "nope", "op": channel.text_op, "value": 1}]}
     with pytest.raises(ValidationError, match=r"^conditions\.all\[0\]\.field: no field 'nope'"):
         channel.from_json(bad)
+
+
+@CHANNELS
+def test_a_rule_needs_a_name(channel: Channel) -> None:
+    with pytest.raises(ValidationError, match="rule name"):
+        _rule(channel, " ")
+    rule = _rule(channel, "Strom")
+    with pytest.raises(ValidationError, match="rule name"):
+        rule.change(channel.changes(name=""), now=NOW)
+    assert rule.name == "Strom"
