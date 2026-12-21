@@ -150,6 +150,7 @@ class ReasonCode(StrEnum):
     PDF_UNREADABLE = "pdf_unreadable"
     PDF_UNREADABLE_DETAIL = "pdf_unreadable_detail"
     PDF_TOO_COMPLEX = "pdf_too_complex"
+    MAIL_TOO_COMPLEX = "mail_too_complex"
     IMAGE_UNREADABLE = "image_unreadable"
     IMAGE_UNREADABLE_DETAIL = "image_unreadable_detail"
     IMAGE_TOO_LARGE = "image_too_large"
@@ -740,6 +741,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.PDF_UNREADABLE: "the PDF cannot be read",
     ReasonCode.PDF_UNREADABLE_DETAIL: "the PDF cannot be read: {detail}",
     ReasonCode.PDF_TOO_COMPLEX: "the PDF needs more memory or time than Lekto gives it",
+    ReasonCode.MAIL_TOO_COMPLEX: "the mail needs more memory or time than Lekto gives it",
     ReasonCode.IMAGE_UNREADABLE: "the image cannot be read",
     ReasonCode.IMAGE_UNREADABLE_DETAIL: "the image cannot be read: {detail}",
     ReasonCode.IMAGE_TOO_LARGE: (

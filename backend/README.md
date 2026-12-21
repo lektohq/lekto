@@ -275,7 +275,8 @@ the months begin in (`tz`); a report is kept for a minute per API process (`serv
 - OCRmyPDF (`adapters/outbound/ocrmypdf`) runs as a child process per document with a time
   limit (`LEKTO_OCR_TIMEOUT`); on timeout or cancellation the process group is killed. So does
   WeasyPrint (`adapters/outbound/weasyprint`), which sets a mail as a PDF
-  (`LEKTO_MAIL_RENDER_TIMEOUT`). So does PDFium wherever it
+  (`LEKTO_MAIL_RENDER_TIMEOUT`); a mail that needs more memory or time fails its step at once
+  (`mail_too_complex`). So does PDFium wherever it
   reads the pages of a PDF (`adapters/outbound/pdfium/child.py`, `LEKTO_PDF_TIMEOUT`); a PDF
   that needs more memory (`LEKTO_WORKER_MAX_CHILD_MEMORY`) or time
   fails its step at once (`pdf_too_complex`). The job

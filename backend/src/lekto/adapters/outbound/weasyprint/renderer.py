@@ -14,14 +14,17 @@ from lekto.adapters.outbound.system import child
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.mail_intake import Letter
 from lekto.core.domain.mail_message import MailMessage, MailPart, address_line, read_mail
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.mail_renderer import MailRenderer, RenderedMail
 
 CHILD = "lekto.adapters.outbound.weasyprint"
 """The module the child process runs (`__main__`)."""
 TASK = "mail"
 """Its task: `mail LOCALE MAIL TARGET` (`mail_task`)."""
-ENDS = child.Ends()
-"""What a mail is that a child cannot finish: an error of Lekto's, tried again."""
+ENDS = child.Ends(too_complex=because(ReasonCode.MAIL_TOO_COMPLEX))
+"""What a mail is that a child cannot finish: `mail_too_complex` for one that needs more memory or
+time than the child has, at once; a child that ends any other way is an error of Lekto's, tried
+again."""
 
 PDF_VARIANT = "pdf/a-3b"
 """PDF/A-3b."""
@@ -84,8 +87,8 @@ class WeasyPrintMailRenderer(MailRenderer):
     """Sets each mail in a child process (`python -m lekto.adapters.outbound.weasyprint`) with a
     time limit. `language`: the language of the head
     (ISO 639-1: `de`, else English; the composition takes it from the templates' locale);
-    `timeout`: TimeoutError after it, the child killed; `memory`: the address space the child
-    may take (`run_process`)."""
+    `timeout`: the child is killed after it; `memory`: the address space the child may take
+    (`run_process`). A mail that needs more of either is too complex (`ENDS`)."""
 
     def __init__(self, language: str, *, timeout: timedelta, memory: int | None = None) -> None:
         self._locale = language

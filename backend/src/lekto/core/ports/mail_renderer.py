@@ -22,5 +22,6 @@ class RenderedMail:
 class MailRenderer(Protocol):
     async def render(self, mail: Path, target: Path) -> RenderedMail:
         """Write the mail `mail` as a PDF to `target`. UnprocessableDocumentError if it is no
-        mail. Runs outside the event loop."""
+        mail, or one that needs more memory or time than the adapter gives it. Runs outside the
+        event loop."""
         ...
