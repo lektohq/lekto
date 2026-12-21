@@ -394,7 +394,9 @@ MATRIX_PREFIXES = (
 
 def test_every_route_of_the_matrix_is_in_it(api: Api) -> None:
     """A route below one of `MATRIX_PREFIXES` whose rights no case checks fails; every prefix
-    has routes."""
+    has routes; every test `ELSEWHERE` names is a test of this module."""
+    for name in ELSEWHERE.values():
+        assert name.startswith("test_") and callable(globals().get(name)), name
     tried = [
         (call.method, f"/documents/{{id}}{call.suffix.format(before='x')}")
         for call, _ in GREEN.values()
