@@ -36,7 +36,7 @@ from lekto.core.domain.rules import (
     Trigger,
 )
 from lekto.core.domain.rules_json import condition_from_json, condition_to_json
-from lekto.core.domain.templates import facts_values, unknown_values
+from lekto.core.domain.templates import FACT_LIST, facts_values, unknown_values
 from tests.unit.domain.rules_support import ALWAYS, PAID, all_, doc, rule
 
 K = IdentifierKind
@@ -204,7 +204,11 @@ def test_a_template_names_facts_a_document_can_have() -> None:
     ]
 
 
-ON_FACTS = "Zahlung {{ facts.girocode.amount }}"
+ON_FACTS = {
+    "facts": "Zahlung {{ facts.girocode.amount }}",
+    FACT_LIST: f'Zahlung {{{{ {FACT_LIST} | map: "value" | join: ", " }}}}',
+}
+"""A template on the facts, for each of the two names a template has for them."""
 ACTIONS: tuple[type[Action], ...] = get_args(Action.__value__)
 
 
@@ -261,7 +265,7 @@ def templates(action: type[Action]) -> list[str]:
         if field.name == "type" or not admits_text(get_type_hints(action)[field.name]):
             continue
         try:
-            defined(plain(action, **{field.name: ON_FACTS}))
+            defined(plain(action, **{field.name: ON_FACTS["facts"]}))
         except ValidationError:
             continue
         found.append(field.name)
@@ -278,10 +282,12 @@ def test_the_templates_of_the_actions_are_found() -> None:
 @pytest.mark.parametrize("action", ACTIONS, ids=lambda action: action.__name__)
 def test_only_a_template_on_facts_or_an_ask_needs_the_codes(action: type[Action]) -> None:
     """Every action: with plain texts it needs the codes only if it asks a webhook (its body
-    sees them); with a template on the facts in any of its templates it needs them."""
+    sees them); with a template on the facts in any of its templates, under either name for
+    them, it needs them."""
     assert defined(plain(action)).uses_codes is (action is AskWebhook)
     for name in templates(action):
-        assert defined(plain(action, **{name: ON_FACTS})).uses_codes, name
+        for through, text in ON_FACTS.items():
+            assert defined(plain(action, **{name: text})).uses_codes, (name, through)
 
 
 def test_a_condition_on_facts_needs_no_codes() -> None:
