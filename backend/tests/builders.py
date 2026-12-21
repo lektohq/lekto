@@ -7,14 +7,19 @@ import re
 import tempfile
 import uuid
 from collections.abc import Callable, Iterable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Protocol
 
+import pytest
 from pydantic import TypeAdapter
 
 from lekto.adapters.outbound.liquid import LiquidTemplateRenderer
+from lekto.adapters.outbound.memory.releases import FakeReleaseFeed
 from lekto.composition.container import (
+    Container,
+    build_memory_container,
     classifier_policy_of,
     event_retry_of,
     indexing_policy_of,
@@ -52,6 +57,16 @@ from lekto.core.services.pipeline import (
     NodeExecutor,
     PipelineService,
 )
+
+RELEASE = "1.0.0"
+"""A version of a release, for the composition to run as."""
+
+
+def released_container(monkeypatch: pytest.MonkeyPatch) -> Container:
+    """The memory container with a release feed, the composition running `RELEASE`: the services
+    built from it name every kind of job they can run (the look for updates only so)."""
+    monkeypatch.setattr("lekto.composition.container.__version__", RELEASE)
+    return replace(build_memory_container(), release_feed=FakeReleaseFeed())
 
 
 def settings_of(**values: Any) -> Settings:

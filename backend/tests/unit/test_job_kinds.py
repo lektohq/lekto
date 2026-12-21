@@ -1,5 +1,5 @@
 """Every service runs the kinds of jobs it names (`job_kinds`, by which the worker wakes it),
-and no other.
+and no other; under the full configuration each names some.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
@@ -9,8 +9,9 @@ from typing import Any
 
 import pytest
 
-from lekto.composition.container import build_memory_container, build_services
+from lekto.composition.container import Services, build_services
 from lekto.core.services._jobs import JobRunner
+from tests.builders import released_container
 
 
 async def test_every_service_runs_the_kinds_it_names(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -21,7 +22,7 @@ async def test_every_service_runs_the_kinds_it_names(monkeypatch: pytest.MonkeyP
         return False
 
     monkeypatch.setattr(JobRunner, "run_next", run_next)
-    services = build_services(build_memory_container())
+    services = build_services(released_container(monkeypatch))
     named = 0
     for field in fields(services):
         service = getattr(services, field.name)
@@ -33,3 +34,22 @@ async def test_every_service_runs_the_kinds_it_names(monkeypatch: pytest.MonkeyP
         assert not await service.run_next_job()
         assert sorted(asked) == sorted(kinds), field.name
     assert named >= 10  # the services are found
+
+
+def running(services: Services) -> dict[str, tuple[str, ...]]:
+    """The kinds of jobs each service that runs jobs names, by its field."""
+    return {
+        field.name: tuple(getattr(services, field.name).job_kinds)
+        for field in fields(services)
+        if hasattr(getattr(services, field.name), "job_kinds")
+    }
+
+
+def test_under_the_full_configuration_every_service_that_runs_jobs_names_some(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A service that names none without a release feed or a release version, as the look for
+    updates, names its kinds once both are given."""
+    full = running(build_services(released_container(monkeypatch)))
+    assert len(full) >= 10
+    assert [name for name, kinds in full.items() if not kinds] == []
