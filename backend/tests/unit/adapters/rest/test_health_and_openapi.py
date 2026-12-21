@@ -225,7 +225,8 @@ async def test_the_guards_of_the_bodies_look_behind_references_and_into_form_fie
     api: Api,
 ) -> None:
     """A list without a limit and an object that takes any key, in a body named in
-    `components/requestBodies` and in the JSON of a form field, are found."""
+    `components/requestBodies`, in the JSON of a form field, under `anyOf`, `oneOf` and `allOf`,
+    as the value of a map, as the item of a list and as a field, are found."""
     document = deepcopy(await openapi(api))
     bodies: dict[str, Any] = {}
     for path, methods in document["paths"].items():
@@ -249,6 +250,25 @@ async def test_the_guards_of_the_bodies_look_behind_references_and_into_form_fie
         walked, found = _in_bodies(document, wrong)
         assert walked > 80
         assert expected <= found, (wrong.__name__, sorted(found))
+    planted_in = {
+        "anyOf": ({"anyOf": [loose]}, ""),
+        "oneOf": ({"oneOf": [loose]}, ""),
+        "allOf": ({"allOf": [loose]}, ""),
+        "additionalProperties": ({"type": "object", "additionalProperties": loose}, "{}"),
+        "items": ({"type": "array", "maxItems": 2, "items": loose}, "[]"),
+        "properties": (
+            {"type": "object", "additionalProperties": False, "properties": {"x": loose}},
+            ".x",
+        ),
+    }
+    for branch, (wrapped, inside) in planted_in.items():
+        planted = deepcopy(document)
+        content = {"application/json": {"schema": wrapped}}
+        planted["paths"][f"/planted/{branch}"] = {"post": {"requestBody": {"content": content}}}
+        at = f"POST /planted/{branch} application/json"
+        for wrong, expected in ((_unbounded, {at + inside}), (_lenient, {at + inside + "[]"})):
+            _, found = _in_bodies(planted, wrong)
+            assert {where for where in found if where.startswith(at)} == expected, branch
 
 
 async def test_one_response_model_per_shape(api: Api) -> None:
