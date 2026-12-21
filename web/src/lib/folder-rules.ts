@@ -14,23 +14,24 @@ import {
 	type FolderField,
 	type FolderOperator
 } from '#lib/folder-fields.ts';
-import { pathOperatorLabel } from '#lib/rules/describe.ts';
-import { keyInTree, partsOf, type Places } from '#lib/rules/errors.ts';
-import { DEFAULT_PRIORITY, isPathPattern, LIMITS } from '#lib/rules/model.ts';
 import {
-	conditionsOf,
-	emptyGroups,
-	levelOf,
-	newGroup,
-	nextKey,
-	treeFromApi,
-	treeText,
-	treeToApi,
-	TREE_LIMITS,
-	type ApiTree,
-	type TreeGroup
-} from '#lib/rules/tree.ts';
-import { own } from '#lib/utils.ts';
+	completeBy,
+	conditionTree,
+	dryRunHead,
+	headBody,
+	headProblems,
+	intakeRulePlaces,
+	summaryLine,
+	type IntakeHead,
+	type IntakeRuleForm,
+	type Names
+} from '#lib/intake-rules.ts';
+import { pathOperatorLabel } from '#lib/rules/describe.ts';
+import type { Places } from '#lib/rules/errors.ts';
+import { DEFAULT_PRIORITY, isPathPattern } from '#lib/rules/model.ts';
+import { conditionsOf, newGroup, nextKey, type TreeGroup } from '#lib/rules/tree.ts';
+
+export { canAddCondition, canAddGroup, type Names } from '#lib/intake-rules.ts';
 
 export type FolderRule = components['schemas']['FolderRuleOut'];
 export type FolderRuleCreate = components['schemas']['FolderRuleCreate'];
@@ -60,14 +61,8 @@ export interface FolderConditionNode {
 }
 export type FolderGroupNode = TreeGroup<FolderConditionNode>;
 
-export interface FolderRuleForm {
+export interface FolderRuleForm extends IntakeRuleForm<FolderConditionNode> {
 	folderId: string;
-	name: string;
-	priority: string;
-	/** The root may be empty: a rule without conditions takes every file. */
-	conditions: FolderGroupNode;
-	userId: string;
-	spaceId: string;
 	/** Whether the action "In Space ablegen" is there ("+ Aktion"). */
 	space: boolean;
 }
@@ -103,18 +98,7 @@ function conditionToApi(item: FolderConditionNode): ApiCondition {
 
 /** The tree of a stored rule's conditions; empty for one without (every file). */
 export function treeOf(rule: Pick<FolderRule, 'conditions'>): FolderGroupNode {
-	return rule.conditions
-		? treeFromApi(rule.conditions as ApiTree<ApiCondition>, conditionFromApi)
-		: newGroup<FolderConditionNode>('all', []);
-}
-
-export function canAddCondition(form: FolderRuleForm): boolean {
-	return conditionsOf(form.conditions).length < TREE_LIMITS.conditions;
-}
-
-/** A subgroup in `group` stays within the depth limit and brings a condition with it. */
-export function canAddGroup(form: FolderRuleForm, group: FolderGroupNode): boolean {
-	return canAddCondition(form) && levelOf(form.conditions, group.key) < TREE_LIMITS.depth;
+	return conditionTree(rule.conditions, conditionFromApi);
 }
 
 /** The form of a stored rule, or of a new one for `folderId`. */
@@ -144,34 +128,7 @@ export function formOf(rule: FolderRule | null, folderId = ''): FolderRuleForm {
 /** The problems of the form in words, by key: `name`, `priority`, `folder`, `user`, `space`,
  * and the key of a condition or an empty group (as the document rules' `validate`). */
 export function validate(form: FolderRuleForm, spaces?: readonly Space[]): Record<string, string> {
-	const problems: Record<string, string> = {};
-	const name = form.name.trim();
-	if (name === '') problems.name = m.rule_error_name();
-	else if (name.length > LIMITS.name) {
-		problems.name = m.rule_error_text_long({ max: formatNumber(LIMITS.name) });
-	}
-	const priority = Number(form.priority);
-	if (
-		!Number.isInteger(priority) ||
-		priority < LIMITS.priorityMin ||
-		priority > LIMITS.priorityMax
-	) {
-		problems.priority = m.rule_error_priority();
-	}
-	if (form.folderId === '') problems.folder = m.rule_error_choose();
-	if (form.userId === '') problems.user = m.rule_error_choose();
-	// The space, where the spaces are known (the editor knows them; a check of the form alone does not).
-	if (spaces && form.space && form.spaceId !== '') {
-		const edits = spaces.some(
-			(space) =>
-				space.id === form.spaceId &&
-				space.members.some((item) => item.user_id === form.userId && item.role === 'edit')
-		);
-		if (!edits) problems.space = m.rule_error_choose();
-	}
-	for (const group of emptyGroups(form.conditions, false)) {
-		problems[group.key] = m.rule_error_group_empty();
-	}
+	const problems = headProblems(form, headOf(form), spaces);
 	for (const item of conditionsOf(form.conditions)) {
 		const value = item.value.trim();
 		if (value === '') problems[item.key] = m.rule_error_value();
@@ -184,39 +141,26 @@ export function validate(form: FolderRuleForm, spaces?: readonly Space[]): Recor
 	return problems;
 }
 
+/** The head of the form: a folder rule always takes, for its person. */
+function headOf(form: FolderRuleForm): IntakeHead {
+	return { place: 'folder', placed: form.folderId !== '', takes: true, space: form.space };
+}
+
 /** Where the places the API names for a folder rule lie in its form, for the errors of a save
  * (`rules/errors.ts`): the key of the field, the condition or the group. */
 export function folderRulePlaces(form: FolderRuleForm): Places {
-	const fields: Record<string, string> = {
-		name: 'name',
-		priority: 'priority',
-		folder_id: 'folder',
-		user_id: 'user',
-		space_id: 'space'
-	};
-	return {
-		heads: [...Object.keys(fields), 'conditions'],
-		keyAt(path) {
-			const [head, ...rest] = partsOf(path);
-			const field = own(fields, head);
-			if (field) return field;
-			return head === 'conditions' ? keyInTree(rest, form.conditions) : null;
-		}
-	};
+	return intakeRulePlaces(form, 'folder');
 }
 
 /** Whether the form can be saved. */
-export const complete = (form: FolderRuleForm): boolean => Object.keys(validate(form)).length === 0;
+export const complete = completeBy(validate);
 
 function body(form: FolderRuleForm) {
+	const sent = headBody(form, headOf(form), conditionToApi);
 	return {
-		name: form.name.trim(),
-		priority: Number(form.priority),
-		conditions: form.conditions.items.length
-			? (treeToApi(form.conditions, conditionToApi) as FolderRuleCreate['conditions'])
-			: null,
-		user_id: form.userId,
-		space_id: form.space && form.spaceId ? form.spaceId : null
+		...sent,
+		conditions: sent.conditions as FolderRuleCreate['conditions'],
+		user_id: form.userId
 	};
 }
 
@@ -230,25 +174,12 @@ export function patchBody(form: FolderRuleForm): FolderRulePatch {
 
 /** A stored rule as the dry run takes it, in place of itself (`rule_id`). */
 export function dryRunBody(rule: FolderRule): FolderRuleDryRun {
-	return {
-		folder_id: rule.folder_id,
-		name: rule.name,
-		priority: rule.priority,
-		conditions: rule.conditions,
-		user_id: rule.user_id,
-		space_id: rule.space_id,
-		rule_id: rule.id
-	};
+	return { folder_id: rule.folder_id, ...dryRunHead(rule) };
 }
 
 /** "1 Datei", "12 Dateien". */
 export const filesCount = (count: number): string =>
 	count === 1 ? m.folder_rule_files_one() : m.folder_rule_files({ count: formatNumber(count) });
-
-export interface Names {
-	user: (id: string | null | undefined) => string;
-	space: (id: string | null | undefined) => string;
-}
 
 /** A condition in words ("Unterordner passt auf Muster **\/post"). */
 export function conditionText(item: Pick<FolderConditionNode, 'field' | 'op' | 'value'>): string {
@@ -272,7 +203,11 @@ export function actionTexts(rule: FolderRule, names: Names): string[] {
 
 /** A rule in one line: its priority, its conditions, then what it does. */
 export function summaryOf(rule: FolderRule, names: Names): string {
-	const tree = treeOf(rule);
-	const when = tree.items.length ? treeText(tree, conditionText) : m.folder_rule_every();
-	return `${m.rule_priority_short({ priority: rule.priority })} · ${when} → ${actionTexts(rule, names).join(', ')}`;
+	return summaryLine(
+		rule.priority,
+		treeOf(rule),
+		conditionText,
+		m.folder_rule_every,
+		actionTexts(rule, names)
+	);
 }

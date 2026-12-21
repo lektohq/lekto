@@ -9181,11 +9181,6 @@ export interface components {
 		 */
 		IntakeFolderCreate: {
 			/**
-			 * Recursive
-			 * @description Its subfolders too.
-			 */
-			recursive?: boolean | null;
-			/**
 			 * Interval Minutes
 			 * @description Minutes between two runs.
 			 */
@@ -9197,6 +9192,16 @@ export interface components {
 			 * @description With `fallback: everything`.
 			 */
 			fallback_user_id?: string | null;
+			/**
+			 * Enabled
+			 * @description Whether Lekto reads it.
+			 */
+			enabled?: boolean | null;
+			/**
+			 * Recursive
+			 * @description Its subfolders too.
+			 */
+			recursive?: boolean | null;
 			/** @description What becomes of a file once taken: `delete`, or `move` to `move_to`. */
 			after?: components['schemas']['AfterTaking'] | null;
 			/**
@@ -9209,11 +9214,6 @@ export interface components {
 			 * @description Where a file goes that Lekto cannot take. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder.
 			 */
 			failed_to?: string | null;
-			/**
-			 * Enabled
-			 * @description Whether Lekto reads it.
-			 */
-			enabled?: boolean | null;
 			/** Name */
 			name: string;
 			/**
@@ -9270,11 +9270,6 @@ export interface components {
 		 */
 		IntakeFolderPatch: {
 			/**
-			 * Recursive
-			 * @description Its subfolders too.
-			 */
-			recursive?: boolean | null;
-			/**
 			 * Interval Minutes
 			 * @description Minutes between two runs.
 			 */
@@ -9286,6 +9281,16 @@ export interface components {
 			 * @description With `fallback: everything`.
 			 */
 			fallback_user_id?: string | null;
+			/**
+			 * Enabled
+			 * @description Whether Lekto reads it.
+			 */
+			enabled?: boolean | null;
+			/**
+			 * Recursive
+			 * @description Its subfolders too.
+			 */
+			recursive?: boolean | null;
 			/** @description What becomes of a file once taken: `delete`, or `move` to `move_to`. */
 			after?: components['schemas']['AfterTaking'] | null;
 			/**
@@ -9298,11 +9303,6 @@ export interface components {
 			 * @description Where a file goes that Lekto cannot take. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder.
 			 */
 			failed_to?: string | null;
-			/**
-			 * Enabled
-			 * @description Whether Lekto reads it.
-			 */
-			enabled?: boolean | null;
 			/** Name */
 			name?: string | null;
 			/**
@@ -10913,22 +10913,10 @@ export interface components {
 		 */
 		MailboxCreate: {
 			/**
-			 * Folders
-			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
-			 */
-			folders?: components['schemas']['FolderName'][] | null;
-			/**
 			 * Interval Minutes
-			 * @description Minutes between two fetches.
+			 * @description Minutes between two runs.
 			 */
 			interval_minutes?: number | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones. */
-			start?: components['schemas']['FetchStart'] | null;
-			/**
-			 * Since
-			 * @description With `start: since_date`.
-			 */
-			since?: string | null;
 			/** @description What a mail no mail rule takes brings in: `nothing`, or `everything` for the person `fallback_user_id`. */
 			fallback?: components['schemas']['Fallback'] | null;
 			/**
@@ -10937,15 +10925,27 @@ export interface components {
 			 */
 			fallback_user_id?: string | null;
 			/**
+			 * Enabled
+			 * @description Whether Lekto reads it.
+			 */
+			enabled?: boolean | null;
+			/**
+			 * Folders
+			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
+			 */
+			folders?: components['schemas']['FolderName'][] | null;
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones. */
+			start?: components['schemas']['FetchStart'] | null;
+			/**
+			 * Since
+			 * @description With `start: since_date`.
+			 */
+			since?: string | null;
+			/**
 			 * Body Type Id
 			 * @description The document type of a mail's text where a rule does not set one; none: open.
 			 */
 			body_type_id?: string | null;
-			/**
-			 * Enabled
-			 * @description Whether Lekto fetches from it.
-			 */
-			enabled?: boolean | null;
 			/** Name */
 			name: string;
 			/** Host */
@@ -11020,22 +11020,10 @@ export interface components {
 		 */
 		MailboxPatch: {
 			/**
-			 * Folders
-			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
-			 */
-			folders?: components['schemas']['FolderName'][] | null;
-			/**
 			 * Interval Minutes
-			 * @description Minutes between two fetches.
+			 * @description Minutes between two runs.
 			 */
 			interval_minutes?: number | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones. */
-			start?: components['schemas']['FetchStart'] | null;
-			/**
-			 * Since
-			 * @description With `start: since_date`.
-			 */
-			since?: string | null;
 			/** @description What a mail no mail rule takes brings in: `nothing`, or `everything` for the person `fallback_user_id`. */
 			fallback?: components['schemas']['Fallback'] | null;
 			/**
@@ -11044,15 +11032,27 @@ export interface components {
 			 */
 			fallback_user_id?: string | null;
 			/**
+			 * Enabled
+			 * @description Whether Lekto reads it.
+			 */
+			enabled?: boolean | null;
+			/**
+			 * Folders
+			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
+			 */
+			folders?: components['schemas']['FolderName'][] | null;
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones. */
+			start?: components['schemas']['FetchStart'] | null;
+			/**
+			 * Since
+			 * @description With `start: since_date`.
+			 */
+			since?: string | null;
+			/**
 			 * Body Type Id
 			 * @description The document type of a mail's text where a rule does not set one; none: open.
 			 */
 			body_type_id?: string | null;
-			/**
-			 * Enabled
-			 * @description Whether Lekto fetches from it.
-			 */
-			enabled?: boolean | null;
 			/** Name */
 			name?: string | null;
 			/** Host */

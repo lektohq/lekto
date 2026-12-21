@@ -7,9 +7,11 @@ import type { components } from '#lib/api/schema.ts';
 import { formatMoment, formatNumber } from '#lib/i18n.ts';
 import {
 	fallbackBody,
+	fallbackCaution,
 	fallbackChoice,
 	intervalLabel,
-	toneOf,
+	lastRun,
+	statusOf as channelStatusOf,
 	type StatusTone
 } from '#lib/intake-channels.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -42,8 +44,7 @@ const STATUS_LABELS: Record<StatusTone, () => string> = {
 
 /** The state of a folder's runs as its badge shows it. */
 export function statusOf(folder: IntakeFolder): { tone: StatusTone; label: string } {
-	const tone = toneOf(folder.status);
-	return { tone, label: STATUS_LABELS[tone]() };
+	return channelStatusOf(folder.status, STATUS_LABELS);
 }
 
 /** What becomes of a taken file, in words: "danach löschen", "danach nach done/". */
@@ -60,9 +61,9 @@ export function summaryOf(folder: IntakeFolder): string {
 		folder.recursive ? m.folder_recursive() : m.folder_not_recursive(),
 		intervalLabel(folder.interval_minutes)
 	];
-	const { last_attempt_at: tried, last_success_at: worked, files, documents } = folder.status;
-	if (worked) parts.push(m.mail_last_success({ when: formatMoment(worked) }));
-	else if (tried) parts.push(m.mail_last_attempt({ when: formatMoment(tried) }));
+	const { files, documents } = folder.status;
+	const last = lastRun(folder.status);
+	if (last) parts.push(last);
 	if (files > 0)
 		parts.push(m.folder_counts({ files: formatNumber(files), documents: formatNumber(documents) }));
 	parts.push(afterText(folder));
@@ -72,10 +73,7 @@ export function summaryOf(folder: IntakeFolder): string {
 /** Why Lekto set the folder's fallback to nothing, and the latest file it could not take,
  * delete or move, as lines in the lane's yellow (web/DESIGN.md, "Intake channels"). */
 export function cautions(folder: IntakeFolder): { key: string; text: string }[] {
-	const found: { key: string; text: string }[] = [];
-	if (folder.fallback_reason) {
-		found.push({ key: 'fallback', text: reasonText(folder.fallback_reason) });
-	}
+	const found = fallbackCaution(folder.fallback_reason);
 	const { file_failed: failed, file_failed_at: when } = folder.status;
 	if (failed && when) {
 		found.push({

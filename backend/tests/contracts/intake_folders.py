@@ -10,11 +10,10 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.condition_tree import Group
-from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
+from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.folder_intake import (
     FileAfter,
     FileType,
-    FolderOrigin,
     FolderOutcome,
     FolderRecord,
     FolderSighting,
@@ -44,9 +43,8 @@ from lekto.core.domain.intake_folders import (
 )
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
-from tests import builders
 from tests.builders import HOUR, NOW
-from tests.contracts.unit_of_work import a_user, owner_with_space
+from tests.contracts.unit_of_work import a_user
 
 MINUTE = timedelta(minutes=1)
 
@@ -130,91 +128,14 @@ class IntakeFolderRepositoryContract:
             assert await uow.intake_folders.get(folder.id) == folder
             assert await uow.intake_folders.get(plain.id) == plain
 
-    async def test_names_are_unique_regardless_of_case(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        await stored_folder(uow_factory, "Scanner")
-        with pytest.raises(ConflictError):
-            async with uow_factory() as uow:
-                await uow.intake_folders.add(a_folder("SCANNER", "/inbox/other"))
-                await uow.commit()
-
-    async def test_update_checks_the_version(self, uow_factory: UnitOfWorkFactory) -> None:
-        folder = await stored_folder(uow_factory)
-        async with uow_factory() as uow:
-            stored = await uow.intake_folders.get(folder.id)
-            stored.change(IntakeFolderChanges(name="Renamed"), now=NOW + HOUR)
-            await uow.intake_folders.update(stored)
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert (await uow.intake_folders.get(folder.id)).name == "Renamed"
-            with pytest.raises(ConcurrencyError):
-                await uow.intake_folders.update(replace(folder, name="Stale"))
-
-    async def test_lists_all_and_removes_with_what_belongs_to_it(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        gone, kept = a_folder("zeta", "/inbox/zeta"), a_folder("Alpha", "/inbox/alpha")
-        rule, record = a_rule(gone.id), a_record(gone.id)
-        sighting = FolderSighting(path="neu.pdf", size=1, modified_at=NOW, seen_at=NOW)
-        async with uow_factory() as uow:
-            await uow.intake_folders.add(gone)
-            await uow.intake_folders.add(kept)
-            await uow.folder_rules.add(rule)
-            await uow.folder_records.put(record)
-            await uow.folder_sightings.replace(gone.id, [sighting])
-            await uow.commit()
-        async with uow_factory() as uow:
-            listed = [item.name for item in await uow.intake_folders.list_all()]
-            assert sorted(listed) == ["Alpha", "zeta"]  # in no order: the service sorts
-            await uow.intake_folders.remove(gone.id)
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert await uow.intake_folders.find(gone.id) is None
-            assert await uow.folder_rules.find(rule.id) is None
-            assert await uow.folder_records.find(record.id) is None
-            assert await uow.folder_sightings.of_folder(gone.id) == []
-            with pytest.raises(NotFoundError):
-                await uow.intake_folders.remove(gone.id)
-
 
 class FolderRuleRepositoryContract:
-    async def test_a_rule_needs_its_folder(self, uow_factory: UnitOfWorkFactory) -> None:
-        with pytest.raises(ConflictError):
-            async with uow_factory() as uow:
-                await uow.folder_rules.add(a_rule(IntakeFolderId(new_id())))
-                await uow.commit()
-
-    async def test_update_checks_the_version_and_a_rule_goes_once(
+    async def test_a_rule_round_trips_with_all_its_parts(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         folder = await stored_folder(uow_factory)
-        rule = a_rule(folder.id, "Strom")
-        async with uow_factory() as uow:
-            await uow.folder_rules.add(rule)
-            await uow.commit()
-        async with uow_factory() as uow:
-            stored = await uow.folder_rules.get(rule.id)
-            stored.change(FolderRuleChanges(name="Gas"), now=NOW + HOUR)
-            await uow.folder_rules.update(stored)
-            await uow.commit()
-        with pytest.raises(ConcurrencyError):
-            async with uow_factory() as uow:
-                rule.change(FolderRuleChanges(name="Wasser"), now=NOW + HOUR)
-                await uow.folder_rules.update(rule)
-                await uow.commit()
-        async with uow_factory() as uow:
-            await uow.folder_rules.remove(rule.id)
-            await uow.commit()
-        with pytest.raises(NotFoundError):
-            async with uow_factory() as uow:
-                await uow.folder_rules.remove(rule.id)
-
-    async def test_rules_by_folder_priority_and_name(self, uow_factory: UnitOfWorkFactory) -> None:
-        first = await stored_folder(uow_factory, "A", "/inbox/a")
-        second = await stored_folder(uow_factory, "B", "/inbox/b")
         full = a_rule(
-            first.id,
+            folder.id,
             "Post",
             priority=1,
             conditions=Group(
@@ -231,30 +152,14 @@ class FolderRuleRepositoryContract:
             space_id=SpaceId(new_id()),
         )
         full.pause(because(ReasonCode.FOLDER_RULE_PERSON_GONE), now=NOW + HOUR)
-        later, earlier = a_rule(first.id, "b", priority=5), a_rule(first.id, "A", priority=5)
-        # Umlauts as their letters, whatever the database's collation says.
-        umlauts = [a_rule(first.id, name, priority=5) for name in ("zahnarzt", "Öl", "Ärzte")]
-        other = a_rule(second.id, "Other", priority=9)
         async with uow_factory() as uow:
-            for rule in (later, full, other, earlier, *umlauts):
-                await uow.folder_rules.add(rule)
+            await uow.folder_rules.add(full)
             await uow.commit()
         async with uow_factory() as uow:
             assert await uow.folder_rules.get(full.id) == full
-            names = [rule.name for rule in await uow.folder_rules.of_folder(first.id)]
-            assert names == ["A", "Ärzte", "b", "Öl", "zahnarzt", "Post"]
-            everything = [rule.id for rule in await uow.folder_rules.list_all()]
-            assert set(everything) == {item.id for item in (full, later, earlier, other, *umlauts)}
-            assert everything.index(other.id) in (0, len(everything) - 1)  # by folder
 
 
 class FolderRecordRepositoryContract:
-    async def test_a_record_needs_its_folder(self, uow_factory: UnitOfWorkFactory) -> None:
-        with pytest.raises(ConflictError):
-            async with uow_factory() as uow:
-                await uow.folder_records.put(a_record(IntakeFolderId(new_id())))
-                await uow.commit()
-
     async def test_a_record_round_trips_and_put_replaces_it(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
@@ -292,7 +197,9 @@ class FolderRecordRepositoryContract:
         async with uow_factory() as uow:
             assert await uow.folder_records.find(bare.id) == replace(bare, gone_at=NOW + HOUR)
 
-    async def test_pages_counts_and_files_present(self, uow_factory: UnitOfWorkFactory) -> None:
+    async def test_the_files_present_are_those_still_in_the_folder(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
         folder = await stored_folder(uow_factory)
         other = await stored_folder(uow_factory, "Other", "/inbox/other")
         rule = FolderRuleId(new_id())
@@ -326,26 +233,6 @@ class FolderRecordRepositoryContract:
                 "b.pdf",
                 "a.pdf",
             ]
-            assert [item.path for item in await records.page(folder.id, offset=1, limit=2)] == [
-                "d.pdf",
-                "c.pdf",
-            ]
-            assert [
-                item.path
-                for item in await records.page(
-                    folder.id, outcomes=[FolderOutcome.NO_RULE, FolderOutcome.FAILED]
-                )
-            ] == ["e.pdf", "d.pdf", "b.pdf"]
-            assert [item.path for item in await records.page(folder.id, rule=rule)] == [
-                "c.pdf",
-                "a.pdf",
-            ]
-            assert await records.counts(folder.id) == {
-                FolderOutcome.TAKEN: 2,
-                FolderOutcome.NO_RULE: 2,
-                FolderOutcome.FAILED: 1,
-            }
-            assert await records.counts(folder.id, rule=rule) == {FolderOutcome.TAKEN: 2}
             assert [item.path for item in await records.present(folder.id)] == ["c.pdf", "b.pdf"]
 
     async def test_prune_keeps_the_latest_and_those_present(
@@ -404,52 +291,21 @@ class FolderSightingRepositoryContract:
         async with uow_factory() as uow:
             assert await uow.folder_sightings.of_folder(folder.id) == []
 
+    async def test_sightings_go_with_their_folder(self, uow_factory: UnitOfWorkFactory) -> None:
+        folder = await stored_folder(uow_factory)
+        sighting = FolderSighting(path="neu.pdf", size=1, modified_at=NOW, seen_at=NOW)
+        async with uow_factory() as uow:
+            await uow.folder_sightings.replace(folder.id, [sighting])
+            await uow.commit()
+        async with uow_factory() as uow:
+            await uow.intake_folders.remove(folder.id)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.folder_sightings.of_folder(folder.id) == []
+
     async def test_a_sighting_needs_its_folder(self, uow_factory: UnitOfWorkFactory) -> None:
         sighting = FolderSighting(path="a.pdf", size=1, modified_at=NOW, seen_at=NOW)
         with pytest.raises(ConflictError):
             async with uow_factory() as uow:
                 await uow.folder_sightings.replace(IntakeFolderId(new_id()), [sighting])
                 await uow.commit()
-
-
-class FolderOriginRepositoryContract:
-    async def test_an_origin_needs_its_document(self, uow_factory: UnitOfWorkFactory) -> None:
-        folder = await stored_folder(uow_factory)
-        with pytest.raises(ConflictError):
-            async with uow_factory() as uow:
-                await uow.folder_origins.add(_origin(DocumentId(new_id()), folder.id))
-                await uow.commit()
-
-    async def test_an_origin_goes_with_its_document_not_its_folder(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        owner, space = await owner_with_space(uow_factory)
-        kept, gone = builders.document(owner, space), builders.document(owner, space)
-        folder = await stored_folder(uow_factory)
-        origin = _origin(kept.id, folder.id, rule="Post")
-        async with uow_factory() as uow:
-            await uow.documents.add(kept)
-            await uow.documents.add(gone)
-            await uow.folder_origins.add(origin)
-            await uow.folder_origins.add(_origin(gone.id, folder.id))
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert await uow.folder_origins.find(kept.id) == origin
-            await uow.documents.remove(gone.id)
-            await uow.intake_folders.remove(folder.id)
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert await uow.folder_origins.find(gone.id) is None
-            assert await uow.folder_origins.find(kept.id) == origin
-
-
-def _origin(document: DocumentId, folder: IntakeFolderId, rule: str | None = None) -> FolderOrigin:
-    return FolderOrigin(
-        document_id=document,
-        record_id=FolderRecordId(new_id()),
-        folder_id=folder,
-        folder="Scanner",
-        rule=rule,
-        path="kunden/a/post/brief.pdf",
-        read_at=NOW,
-    )

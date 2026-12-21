@@ -26,8 +26,11 @@ from tests.contracts.date_events import DateEventMarkRepositoryContract
 from tests.contracts.event_bus import EventBusContract, Recorder, publish, received
 from tests.contracts.identity import IdentityRepositoriesContract
 from tests.contracts.inbox import InboxRepositoryContract
+from tests.contracts.intake_channel import (
+    FolderIntakeChannelContract,
+    MailIntakeChannelContract,
+)
 from tests.contracts.intake_folders import (
-    FolderOriginRepositoryContract,
     FolderRecordRepositoryContract,
     FolderRuleRepositoryContract,
     FolderSightingRepositoryContract,
@@ -99,6 +102,14 @@ class TestPostgresLensRepository(LensRepositoryContract):
     pass
 
 
+class TestPostgresMailIntakeChannel(MailIntakeChannelContract):
+    pass
+
+
+class TestPostgresFolderIntakeChannel(FolderIntakeChannelContract):
+    pass
+
+
 class TestPostgresMailboxRepository(MailboxRepositoryContract):
     pass
 
@@ -128,10 +139,6 @@ class TestPostgresFolderRecordRepository(FolderRecordRepositoryContract):
 
 
 class TestPostgresFolderSightingRepository(FolderSightingRepositoryContract):
-    pass
-
-
-class TestPostgresFolderOriginRepository(FolderOriginRepositoryContract):
     pass
 
 

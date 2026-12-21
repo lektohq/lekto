@@ -115,9 +115,7 @@ async def get_folder_rule(id: UUID, user: CurrentUser, context: Context) -> Fold
 async def update_folder_rule(
     id: UUID, body: FolderRulePatch, user: CurrentUser, context: Context
 ) -> FolderRuleOut:
-    rule = await context.folder_rules.change(
-        user, FolderRuleId(id), body.changes(body.name, body.user_id)
-    )
+    rule = await context.folder_rules.change(user, FolderRuleId(id), body.changes(body.name))
     return FolderRuleOut.of(rule)
 
 

@@ -1,5 +1,6 @@
 <script lang="ts">
-	import MailRulePage from '#lib/components/rules/MailRulePage.svelte';
+	import ChannelRulePage from '#lib/components/rules/ChannelRulePage.svelte';
+	import { MAIL_RULES } from '#lib/mail-rule-channel.ts';
 </script>
 
-<MailRulePage id={null} />
+<ChannelRulePage channel={MAIL_RULES} id={null} />

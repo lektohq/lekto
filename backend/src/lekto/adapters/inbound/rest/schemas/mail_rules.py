@@ -7,6 +7,11 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas import groups
+from lekto.adapters.inbound.rest.schemas.intake import (
+    DryRunOut,
+    EditedRuleId,
+    decider_help,
+)
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.condition_tree import MAX_CONDITIONS, MAX_DEPTH
@@ -195,13 +200,11 @@ class MailRulePatch(_Rule):
 class MailRuleDryRun(MailRuleCreate):
     """A rule as the editor holds it, saved or not; `rule_id`: the stored one it stands for."""
 
-    rule_id: UUID | None = Field(
-        default=None, description="The rule being edited: the dry run puts this one in its place."
-    )
+    rule_id: EditedRuleId = None
 
 
-class DryRunMailOut(BaseModel):
-    """A mail fetched lately, and what would become of it with the rule."""
+class _DryRunMail(BaseModel):
+    """A mail fetched lately, as a dry run shows it."""
 
     id: UUID = Field(description="The record of the mail.")
     subject: str
@@ -213,16 +216,12 @@ class DryRunMailOut(BaseModel):
         description="The names of the attachments Lekto takes (empty for one without a name)."
     )
     outcome: MailOutcome = Field(description="What became of it when it came.")
-    matches: bool = Field(description="Whether the rule's conditions hold.")
-    decider: Decider = Field(
-        description=(
-            "Who would decide it now: `rule` (this one), `other` (another rule before it: "
-            "`rule`, `rule_id`), `fallback` (the mailbox takes everything), `nothing` (no rule, "
-            "the mailbox takes nothing)."
-        )
-    )
-    rule: str | None = Field(description="The name of the rule before it; null otherwise.")
-    rule_id: UUID | None = Field(description="The rule before it; null otherwise.")
+
+
+class DryRunMailOut(DryRunOut, _DryRunMail):
+    """A mail fetched lately, and what would become of it with the rule."""
+
+    decider: Decider = Field(description=decider_help("mailbox"))
     waiting: bool = Field(
         description=(
             "No rule took it yet: the next fetch gives it to the rule that decides it now (never "
@@ -243,11 +242,7 @@ class DryRunMailOut(BaseModel):
             arrived_at=record.arrived_at,
             attachments=list(record.attachments),
             outcome=record.outcome,
-            matches=item.matches,
-            decider=item.decider,
-            rule=item.rule,
-            rule_id=item.rule_id,
-            waiting=item.waiting,
+            **cls.verdict(item),
         )
 
 

@@ -3,10 +3,11 @@
  * looked into every few minutes, show the state of their runs in one badge, and take what no
  * rule takes by one fallback: nothing, or everything for one person.
  */
-import { formatNumber } from '#lib/i18n.ts';
+import { formatDate, formatMoment, formatNumber } from '#lib/i18n.ts';
 import { userChoice, type UserName } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { Reason } from '#lib/reasons.ts';
+import { reasonText, type Reason } from '#lib/reasons.ts';
+import type { Tone } from '#lib/tones.ts';
 
 /** The intervals offered, in minutes. */
 export const INTERVALS = [1, 5, 15, 30, 60, 180, 720, 1440] as const;
@@ -42,6 +43,34 @@ export function toneOf(status: {
 }): StatusTone {
 	if (status.error) return 'red';
 	return status.last_success_at ? 'green' : 'muted';
+}
+
+/** The state of a channel's runs as its badge shows it, in the channel's words. */
+export function statusOf(
+	status: { error?: Reason | null; last_success_at?: string | null },
+	labels: Record<StatusTone, () => string>
+): { tone: StatusTone; label: string } {
+	const tone = toneOf(status);
+	return { tone, label: labels[tone]() };
+}
+
+/** When the channel last worked, else when it last tried; null when it never ran. */
+export function lastRun(status: {
+	last_attempt_at?: string | null;
+	last_success_at?: string | null;
+}): string | null {
+	if (status.last_success_at)
+		return m.mail_last_success({ when: formatMoment(status.last_success_at) });
+	if (status.last_attempt_at)
+		return m.mail_last_attempt({ when: formatMoment(status.last_attempt_at) });
+	return null;
+}
+
+/** Why Lekto set the fallback to nothing, as the first caution of a channel's row (none: none). */
+export function fallbackCaution(
+	reason: Reason | null | undefined
+): { key: string; text: string }[] {
+	return reason ? [{ key: 'fallback', text: reasonText(reason) }] : [];
 }
 
 /** What a channel takes without a rule. */
@@ -89,4 +118,77 @@ export function outcomeCount<O extends string>(
 		(sum, [outcome, count]) => (!outcomes || outcomes.includes(outcome) ? sum + (count ?? 0) : sum),
 		0
 	);
+}
+
+/** The views of a channel's log page, with the words of their tabs and badges. */
+export const VIEW_LABELS = {
+	all: m.mailbox_view_all,
+	taken: m.mailbox_view_taken,
+	no_rule: m.mailbox_view_no_rule,
+	too_large: m.mailbox_view_too_large,
+	failed: m.mailbox_view_failed,
+	known: m.mailbox_view_known
+} satisfies Record<string, () => string>;
+
+/** Lane colours mean state (web/DESIGN.md "Badges"): taken green, left out yellow, failed red. */
+export const VIEW_TONE = {
+	taken: 'green',
+	no_rule: 'muted',
+	too_large: 'yellow',
+	failed: 'red',
+	known: 'muted'
+} satisfies Record<string, Tone>;
+
+/** The entries of `table` under `keys`: the views a channel has. */
+export function pick<T, K extends keyof T>(table: T, keys: readonly K[]): Pick<T, K> {
+	return Object.fromEntries(keys.map((key) => [key, table[key]])) as Pick<T, K>;
+}
+
+/** Who took an item, under the badge: a rule or the fallback (`fallback`), what else the channel
+ * says (`extra`), afterwards: when. */
+export function takenLine(
+	item: { rule?: string | null; later: boolean; decided_at?: string | null },
+	fallback: string,
+	extra?: string
+): string {
+	const parts = [item.rule ? m.mailbox_by_rule({ name: item.rule }) : fallback];
+	if (extra) parts.push(extra);
+	if (item.later && item.decided_at) {
+		parts.push(m.mailbox_later({ date: formatDate(item.decided_at, { dateStyle: 'short' }) }));
+	}
+	return parts.join(' · ');
+}
+
+/** A line under the badge that wants attention: the rule that takes a waiting item at the next
+ * run, an item gone from its source, why it came out as it did. `reasonFor` names the outcomes
+ * whose reason is shown (none given: every one). */
+export function noteOf(
+	item: {
+		outcome: string;
+		next_rule?: { name: string } | null;
+		gone_at?: string | null;
+		reason?: Reason | null;
+	},
+	texts: { next: (name: string) => string; gone: () => string },
+	reasonFor?: ReadonlySet<string>
+): string {
+	if (item.next_rule) return texts.next(item.next_rule.name);
+	if (item.outcome === 'no_rule' && item.gone_at) return texts.gone();
+	if (item.reason && (!reasonFor || reasonFor.has(item.outcome))) return reasonText(item.reason);
+	return '';
+}
+
+/** The note over a log: how many waiting items which rules take at the next run. */
+export function waitingNote(
+	waiting: { rule: { name: string }; count: number }[],
+	texts: { one: (rules: string) => string; many: (count: number, rules: string) => string }
+): string {
+	const count = waiting.reduce((sum, item) => sum + item.count, 0);
+	if (count === 0) return '';
+	const rules = waiting
+		.map((item) =>
+			m.mailbox_waiting_rule({ name: item.rule.name, count: formatNumber(item.count) })
+		)
+		.join(', ');
+	return count === 1 ? texts.one(rules) : texts.many(count, rules);
 }

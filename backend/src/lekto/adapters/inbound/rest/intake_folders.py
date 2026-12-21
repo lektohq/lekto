@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, area
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.params import needs
+from lekto.adapters.inbound.rest.params import LogLimit, LogOffset, needs
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.intake_folders import (
     FolderCheckBody,
@@ -18,11 +18,10 @@ from lekto.adapters.inbound.rest.schemas.intake_folders import (
     IntakeFolderPatch,
     PathCheckOut,
 )
-from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.folder_intake import FolderOutcome
 from lekto.core.domain.ids import FolderRuleId, IntakeFolderId
 from lekto.core.domain.rights import TokenRight
-from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
+from lekto.core.ports.repository import PAGE_SIZE
 
 SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(
@@ -115,7 +114,7 @@ async def check_intake_folder(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def scan_intake_folder(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.intake_folders.scan_now(user, IntakeFolderId(id))
+    await context.folder_intake.scan_now(user, IntakeFolderId(id))
 
 
 @router.get(
@@ -137,8 +136,8 @@ async def list_folder_files(
     context: Context,
     outcome: Annotated[list[FolderOutcome] | None, Query(description="Repeat for several.")] = None,
     rule_id: Annotated[UUID | None, Query(description="Only the files this rule took.")] = None,
-    offset: Annotated[int, Query(ge=0, le=MAX_POSITION)] = 0,
-    limit: Annotated[int, Query(ge=1, le=PAGE_LIMIT)] = PAGE_SIZE,
+    offset: LogOffset = 0,
+    limit: LogLimit = PAGE_SIZE,
 ) -> FolderFilePageOut:
     page = await context.intake_folders.files(
         user,

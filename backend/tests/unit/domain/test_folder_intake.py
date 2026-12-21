@@ -1,6 +1,7 @@
 """What reading an intake folder looks at: which files, when they stand still, their kind."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 import pytest
 
@@ -61,10 +62,31 @@ def test_a_file_stands_still_after_two_runs_and_thirty_seconds() -> None:
     assert not seen.stands_still(grown, NOW + STABLE_AFTER)
 
 
-def test_a_record_is_the_same_while_the_file_stays_as_it_is() -> None:
+def test_a_file_has_the_same_record_id_at_every_read() -> None:
     file = FolderFile("scan.pdf", 10, NOW)
     assert record_id(FOLDER, file) == record_id(FOLDER, FolderFile("scan.pdf", 10, NOW))
-    assert record_id(FOLDER, file) != record_id(FOLDER, FolderFile("scan.pdf", 11, NOW))
+
+
+def test_a_record_id_is_the_same_in_every_version_of_lekto() -> None:
+    # Ids computed by earlier versions stay what they were.
+    folder = IntakeFolderId(UUID("00000000-0000-0000-0000-000000000001"))
+    file = FolderFile("kunden/scan.pdf", 42, datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC))
+    assert record_id(folder, file) == UUID("8216c09e-2ee8-5ab8-83cc-f5917d1d72f9")
+
+
+def test_each_part_of_where_a_file_lies_makes_another_record_id() -> None:
+    file = FolderFile("a/scan.pdf", 10, NOW)
+    ids = {
+        record_id(FOLDER, file),
+        record_id(IntakeFolderId(new_id()), file),
+        record_id(FOLDER, FolderFile("a/other.pdf", 10, NOW)),
+        record_id(FOLDER, FolderFile("b/scan.pdf", 10, NOW)),
+        record_id(FOLDER, FolderFile("a/scan.pdf", 11, NOW)),
+        record_id(FOLDER, FolderFile("a/scan.pdf", 10, NOW + timedelta(seconds=1))),
+        record_id(FOLDER, FolderFile("a/scan.pdf1", 0, NOW)),  # no part runs into the next
+        record_id(FOLDER, FolderFile("a/scan.pdf", 10, NOW + timedelta(microseconds=1))),
+    }
+    assert len(ids) == 8
 
 
 def test_a_record_waits_or_still_has_to_leave_the_folder() -> None:

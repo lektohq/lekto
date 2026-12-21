@@ -3,10 +3,16 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import mailRuleForm from './MailRuleForm.svelte?raw';
 import ruleBuilder from './RuleBuilder.svelte?raw';
 import RuleFormFoot from './RuleFormFoot.svelte';
 import RuleFormHead from './RuleFormHead.svelte';
+
+// Every editor of a rule beside this file, found by its name: one added later is checked too.
+const forms = import.meta.glob('./*RuleForm.svelte', {
+	query: '?raw',
+	import: 'default',
+	eager: true
+}) as Record<string, string>;
 
 describe('the parts of the editor of a rule', () => {
 	it('names the rule and its priority, each with its problem', () => {
@@ -57,21 +63,27 @@ describe('the parts of the editor of a rule', () => {
 		).toBe(true);
 	});
 
-	it.each([
-		['RuleBuilder', ruleBuilder],
-		['MailRuleForm', mailRuleForm]
-	])('%s builds none of them by hand', (_name, source) => {
-		for (const part of ['<RuleFormHead', '<RuleFormFoot', '<AddActionMenu']) {
-			expect(source).toContain(part);
-		}
-		// Each stands in its part alone.
-		for (const own of [
-			'm.rule_save()',
-			'm.rule_save_hint()',
-			'm.rule_add_action()',
-			'm.rule_priority()'
-		]) {
-			expect(source).not.toContain(own);
-		}
+	it('finds the editors of the rules beside it', () => {
+		expect(Object.keys(forms).sort()).toEqual(
+			expect.arrayContaining(['./FolderRuleForm.svelte', './MailRuleForm.svelte'])
+		);
 	});
+
+	it.each([['./RuleBuilder.svelte', ruleBuilder], ...Object.entries(forms)])(
+		'%s builds none of them by hand',
+		(_name, source) => {
+			for (const part of ['<RuleFormHead', '<RuleFormFoot', '<AddActionMenu']) {
+				expect(source).toContain(part);
+			}
+			// Each stands in its part alone.
+			for (const own of [
+				'm.rule_save()',
+				'm.rule_save_hint()',
+				'm.rule_add_action()',
+				'm.rule_priority()'
+			]) {
+				expect(source).not.toContain(own);
+			}
+		}
+	);
 });

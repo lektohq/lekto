@@ -12,7 +12,11 @@ from typing import Any
 
 import pytest
 
-from lekto.adapters.outbound.memory.mail_records import MemoryMailOriginRepository
+from lekto.adapters.outbound.memory.mail_records import (
+    MemoryMailOriginRepository,
+    MemoryMailRecordRepository,
+)
+from lekto.adapters.outbound.memory.mail_rules import MemoryMailRuleRepository
 from lekto.adapters.outbound.memory.mail_server import MemoryMailSession
 from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain import mail_intake as intake_domain
@@ -23,9 +27,9 @@ from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
 from lekto.core.domain.events import MailboxFetched
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
-from lekto.core.domain.ids import DocumentTypeId, new_id
+from lekto.core.domain.ids import DocumentId, DocumentTypeId, SpaceId, new_id
 from lekto.core.domain.intake import Decider, Fallback
-from lekto.core.domain.jobs import JobState, JobStatus
+from lekto.core.domain.jobs import JobState
 from lekto.core.domain.mail import (
     FetchStart,
     MailAction,
@@ -49,28 +53,22 @@ from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import Condition, ConditionField, Operator, RuleScope
+from lekto.core.domain.rules import Condition, ConditionField, Operator
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services import mail_intake as intake_module
+from lekto.core.services._channel import LEASE, MAX_PER_RUN
 from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.classification.signals import FactsResult, FactsSignal, sender_line
-from lekto.core.services.mail_intake import (
-    FETCH_JOB,
-    LEASE,
-    MAX_PER_RUN,
-    MailIntakeService,
-    fetch_key,
-)
+from lekto.core.services.mail_intake import FETCH_JOB, MailIntakeService, fetch_key
 from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.relating import relate
-from lekto.core.services.rules.management import RuleService
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests import mails
 from tests.builders import TEMPLATES, drain, incoming
 from tests.mails import LOGIN
-from tests.unit.services.rules_support import ZONE, add_tags, all_of, definition
+from tests.unit.services.intake_suite import IntakeSuite
 from tests.unit.services.support import World
 
 LATER = timedelta(minutes=1)
@@ -431,17 +429,6 @@ async def test_a_refused_login_shows_at_the_mailbox(world: World) -> None:
     assert len([j for j in world.database.jobs.values() if j.kind == PUSH_JOB]) == 1
 
 
-async def test_a_paused_mailbox_is_not_fetched(world: World) -> None:
-    admin, person, mailbox = await _setup(world)
-    await world.mailboxes.change(Actor(admin.id), mailbox.id, MailboxChanges(enabled=False))
-    _deliver(world, mails.plain_mail())
-    service = world.mail_intake()
-    await _fetch(world, service)
-    assert await world.visible(person.id) == []
-    with pytest.raises(ValidationError):
-        await service.fetch_now(Actor(admin.id), mailbox.id)
-
-
 async def test_fetch_now_brings_the_next_fetch_forward(world: World) -> None:
     admin, person, mailbox = await _setup(world)
     service = world.mail_intake()
@@ -455,11 +442,12 @@ async def test_fetch_now_brings_the_next_fetch_forward(world: World) -> None:
     assert names == ["Später.eml"]
 
 
-async def test_a_run_interrupted_within_a_mail_leaves_no_document_without_it(
+async def test_a_mail_a_stopped_run_left_is_recorded_once_with_all_its_documents(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The worker stops after the first file of a mail: the next run takes the mail again, the
-    file it has is the mail's own, and every document names the mail's one record."""
+    """The worker stops after the first file of a mail: the mail has no record yet, the next run
+    takes it again, the file it has is the mail's own, and every document names the mail's one
+    record."""
     _, person, mailbox = await _setup(world)
     service = world.mail_intake()
     _deliver(world, mails.rich_mail())
@@ -476,17 +464,14 @@ async def test_a_run_interrupted_within_a_mail_leaves_no_document_without_it(
     monkeypatch.setattr(PipelineService, "receive", stops_at_the_second)
     with pytest.raises(asyncio.CancelledError, match="stopped"):
         await _fetch(world, service)
-    (first,) = await world.visible(person.id)
     async with world.uow() as uow:
         assert await uow.mail_records.page(mailbox.id, limit=5) == []
-        assert await uow.mail_origins.find(first.id) is not None
 
     monkeypatch.setattr(PipelineService, "receive", receive)
     world.clock.advance(LEASE)  # the stopped run's job comes again
     await _fetch(world, service)
 
     documents = await world.visible(person.id)
-    assert len(documents) == 3
     async with world.uow() as uow:
         (record,) = await uow.mail_records.page(mailbox.id, limit=5)
         found = [await uow.mail_origins.find(document.id) for document in documents]
@@ -512,40 +497,6 @@ async def test_a_document_comes_with_its_mail_or_not_at_all(
     monkeypatch.setattr(MemoryMailOriginRepository, "add", fails)
     await _fetch(world, service)
     assert await world.visible(person.id) == []
-
-
-async def test_a_fetch_that_breaks_shows_at_the_mailbox_and_the_next_tries_again(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """An error the fetch does not expect (the database gone for a moment) ends it with the
-    error at the mailbox; the job does not stay running, and the next fetch takes the mail."""
-    _, person, mailbox = await _setup(world)
-    service = world.mail_intake()
-    _deliver(world, mails.plain_mail("Strom"))
-    add = MemoryMailOriginRepository.add
-
-    async def fails(self: MemoryMailOriginRepository, origin: MailOrigin) -> None:
-        raise RuntimeError("the database went away")
-
-    monkeypatch.setattr(MemoryMailOriginRepository, "add", fails)
-    await _fetch(world, service)
-    async with world.uow() as uow:
-        stored = await uow.mailboxes.get(mailbox.id)
-        running = await uow.jobs.find(
-            now=world.clock.now(), states=[JobState.RUNNING], kind=FETCH_JOB, limit=5
-        )
-        planned = await uow.jobs.find(
-            now=world.clock.now(), states=[JobState.PLANNED], kind=FETCH_JOB, limit=5
-        )
-    assert stored.status.error is not None
-    assert stored.status.error.code is ReasonCode.MAIL_FETCH_FAILED
-    assert (running, [job.dedup_key for job in planned]) == ([], [fetch_key(mailbox.id)])
-
-    monkeypatch.setattr(MemoryMailOriginRepository, "add", add)
-    world.clock.advance(mailbox.interval)
-    await _fetch(world, service)
-    names = [document.original_filename for document in await world.visible(person.id)]
-    assert names == ["Strom.eml"]
 
 
 async def test_a_mail_that_cannot_be_read_fails_and_the_next_comes_in(world: World) -> None:
@@ -899,6 +850,36 @@ async def test_a_rule_switched_on_later_takes_the_mails_no_rule_took(world: Worl
         ]
 
 
+async def test_a_waiting_mail_goes_on_waiting_when_its_rule_is_paused_at_the_fetch(
+    world: World,
+) -> None:
+    """A rule that matches a waiting mail and cannot take it (its person gone) is paused at the
+    fetch; the mail goes on waiting, and the fallback does not take it."""
+    admin, person, mailbox = await _setup(world, everything=False)
+    other = await world.user()
+    _deliver(world, mails.plain_mail("Ihre Rechnung"))
+    await _fetch(world, world.mail_intake())
+    rule = await _rule(world, admin, mailbox, user_id=person.id)
+    await world.mailboxes.change(
+        Actor(admin.id),
+        mailbox.id,
+        MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=other.id),
+    )
+    async with world.uow() as uow:  # gone without the rule being paused at once
+        await uow.users.update(replace(await uow.users.get(person.id), active=False))
+        await uow.commit()
+
+    await drain(world.mail_intake())  # the rule switched on brought the fetch forward
+
+    assert await world.visible(other.id) == []
+    async with world.uow() as uow:
+        assert [r.subject for r in await uow.mail_records.waiting(mailbox.id)] == ["Ihre Rechnung"]
+        paused = await uow.mail_rules.get(rule.id)
+    assert paused.enabled is False
+    assert paused.disabled_reason is not None
+    assert paused.disabled_reason.code is ReasonCode.MAIL_RULE_PERSON_GONE
+
+
 async def test_the_dry_run_names_the_mails_waiting_for_a_rule(world: World) -> None:
     admin, person, mailbox = await _setup(world, everything=False)
     _deliver(world, mails.plain_mail("Ihre Rechnung"))
@@ -1079,50 +1060,6 @@ async def test_a_dry_run_over_the_latest_mails(world: World) -> None:
         await world.mail_rules.dry_run(Actor(person.id), mailbox.id, draft)
 
 
-async def test_a_document_rule_looks_at_the_mail_a_document_came_with(world: World) -> None:
-    admin, person, mailbox = await _setup(world)
-    tag = await world.master_data.create_tag(Actor(admin.id), "Strom")
-    rules = RuleService(
-        world.uow, world.clock, TEMPLATES, RegexPatternMatcher(0.2), zone=ZONE, language="en"
-    )
-    await rules.create(
-        Actor(admin.id),
-        RuleScope.GLOBAL,
-        definition(
-            "Strom per Mail",
-            all_of(
-                Condition(
-                    field=ConditionField.MAIL_SENDER,
-                    op=Operator.ENDS_WITH,
-                    value="@stadtwerke.example",
-                ),
-                Condition(field=ConditionField.MAIL_MAILBOX, op=Operator.IS, value=str(mailbox.id)),
-            ),
-            add_tags(tag.id),
-        ),
-    )
-    step = ApplyRulesNode(
-        world.uow,
-        world.object_store,
-        RegexPatternMatcher(0.2),
-        TEMPLATES,
-        max_text=200_000,
-        pipeline_version="test",
-        zone=UTC_ZONE,
-    )
-    pipeline = world.pipeline({Node.APPLY_RULES: step})
-    uploaded = await pipeline.receive(
-        Actor(person.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    _deliver(world, mails.plain_mail())
-    await _fetch(world, world.mail_intake(pipeline))
-    await world.drain(pipeline)
-    by_channel = {document.channel: document for document in await world.visible(person.id)}
-    assert tag.id in by_channel[Channel.MAIL].tag_ids
-    assert tag.id not in by_channel[Channel.API].tag_ids
-    assert uploaded.id == by_channel[Channel.API].id
-
-
 async def _records(world: World, mailbox: Mailbox) -> list[Any]:
     async with world.uow() as uow:
         found = await uow.mail_records.page(mailbox.id, limit=100)
@@ -1151,24 +1088,6 @@ async def test_a_folder_whose_uidvalidity_changed_is_read_again_without_doubles(
         (99, MailOutcome.KNOWN),  # the same Message-ID: fetched, not taken again
     ]
     assert len(await world.visible(person.id)) == 1
-
-
-async def test_more_mails_than_a_run_takes_come_in_the_next_run_at_once(world: World) -> None:
-    _, person, mailbox = await _setup(world)
-    for number in range(MAX_PER_RUN + 5):
-        _deliver(world, mails.plain_mail(f"Mail {number}"))
-    service = world.mail_intake()
-    world.clock.advance(2 * LATER)
-    assert await service.run_next_job()
-    assert len(await world.visible(person.id)) == MAX_PER_RUN
-    async with world.uow() as uow:
-        (job,) = await uow.jobs.find(
-            now=world.clock.now(), states=[JobState.DUE], kind=FETCH_JOB, limit=5
-        )
-    assert job.run_at == world.clock.now()  # the rest at once, not after the interval
-    assert await service.run_next_job()
-    assert len(await world.visible(person.id)) == MAX_PER_RUN + 5
-    assert (await _status(world, mailbox)).mails == MAX_PER_RUN + 5
 
 
 async def test_an_unreadable_mail_is_recorded_as_failed_and_the_fetch_goes_on(
@@ -1265,118 +1184,26 @@ async def test_a_rule_whose_space_or_type_is_gone_pauses_with_the_reason(world: 
     assert (record.outcome, record.rule) == (MailOutcome.TAKEN, None)  # by the fallback
 
 
-async def test_deleting_what_a_rule_names_pauses_it_at_once(world: World) -> None:
-    """Without a mail coming: a deleted space, type or person, or a deactivated person, pauses
-    the mail rules that name them in the same transaction."""
+async def test_deleting_the_type_a_rule_names_pauses_it_at_once(world: World) -> None:
+    """Without a mail coming: a deleted type pauses the mail rules that name it in the same
+    transaction."""
     admin, person, mailbox = await _setup(world)
-    leaving, gone = await world.user(), await world.user()
-    household = await world.spaces.create(
-        Actor(admin.id), "Haushalt", members={person.id: SpaceRole.EDIT, admin.id: SpaceRole.EDIT}
-    )
     letter = DocumentType.create(name="E-Mail", now=world.clock.now())
     async with world.uow() as uow:
         await uow.document_types.add(letter)
         await uow.commit()
-    await _rule(world, admin, mailbox, name="Space", user_id=person.id, space_id=household.id)
     await _rule(world, admin, mailbox, name="Typ", user_id=person.id, text_type_id=letter.id)
-    await _rule(world, admin, mailbox, name="Inaktiv", user_id=leaving.id)
-    await _rule(world, admin, mailbox, name="Gelöscht", user_id=gone.id)
     await _rule(world, admin, mailbox, name="Bleibt", user_id=person.id)
-    await world.spaces.delete(Actor(admin.id), household.id)
     await world.master_data.delete_document_type(Actor(admin.id), letter.id)
-    await world.users.update(Actor(admin.id), leaving.id, active=False)
-    await world.users.delete_user(Actor(admin.id), gone.id)
     async with world.uow() as uow:
         reasons = {
             rule.name: (rule.enabled, rule.disabled_reason and rule.disabled_reason.code)
             for rule in await uow.mail_rules.of_mailbox(mailbox.id)
         }
     assert reasons == {
-        "Space": (False, ReasonCode.MAIL_RULE_SPACE_UNREACHABLE),
         "Typ": (False, ReasonCode.MAIL_RULE_TYPE_GONE),
-        "Inaktiv": (False, ReasonCode.MAIL_RULE_PERSON_GONE),
-        "Gelöscht": (False, ReasonCode.MAIL_RULE_PERSON_GONE),
         "Bleibt": (True, None),
     }
-
-
-async def test_a_deactivated_fallback_person_takes_nothing(world: World) -> None:
-    admin, person, mailbox = await _setup(world)
-    await world.users.update(Actor(admin.id), person.id, active=False)
-    _deliver(world, mails.plain_mail())
-    await _fetch(world, world.mail_intake())
-    (record,) = await _records(world, mailbox)
-    assert record.outcome is MailOutcome.NO_RULE
-
-
-async def test_the_worker_start_queues_the_fetch_of_every_enabled_mailbox(world: World) -> None:
-    admin, _, mailbox = await _setup(world)
-    paused = await world.mailboxes.create(
-        Actor(admin.id),
-        name="Pausiert",
-        host=LOGIN.host,
-        port=LOGIN.port,
-        security=LOGIN.security,
-        username="other",
-        password="x",
-        changes=MailboxChanges(enabled=False),
-    )
-    service = world.mail_intake()
-    await _fetch(world, service)  # the next fetch is queued after the interval
-    async with world.uow() as uow:  # a worker that died took the queued job with it
-        world.clock.advance(timedelta(hours=1))
-        job = await uow.jobs.claim(now=world.clock.now(), lease=LEASE, kinds=[FETCH_JOB])
-        assert job is not None
-        await uow.jobs.complete(job, now=world.clock.now())
-        await uow.commit()
-    await service.schedule()
-    async with world.uow() as uow:
-        queued = await uow.jobs.find(
-            now=world.clock.now(), states=[JobState.DUE, JobState.PLANNED], kind=FETCH_JOB, limit=5
-        )
-    assert [job.dedup_key for job in queued] == [fetch_key(mailbox.id)]  # not the paused one
-    assert paused.enabled is False
-
-
-async def test_a_fetch_whose_claim_was_lost_stores_nothing(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Another worker took the job after its lease ran out: what this one found is not stored,
-    and no ConcurrencyError reaches the worker's loop after five tries."""
-    await _setup(world)
-    service = world.mail_intake()
-    finish = MailIntakeService._finish
-
-    taken: list[Any] = []
-
-    async def overtaken(self: MailIntakeService, job: Any, *args: Any) -> None:
-        async with world.uow() as uow:
-            world.clock.advance(2 * LEASE)
-            taken.append(
-                await uow.jobs.claim(now=world.clock.now(), lease=LEASE, kinds=[FETCH_JOB])
-            )
-            await uow.commit()
-        await finish(self, job, *args)
-
-    monkeypatch.setattr(MailIntakeService, "_finish", overtaken)
-    world.clock.advance(2 * LATER)
-    assert await service.run_next_job()  # ran, and left the job to the other worker
-    async with world.uow() as uow:
-        job = await uow.jobs.get(taken[0].id)
-    assert job.status is JobStatus.RUNNING  # still the other worker's, not completed here
-
-
-async def test_the_job_of_a_deleted_mailbox_ends(world: World) -> None:
-    admin, _, mailbox = await _setup(world)
-    await world.mailboxes.delete(Actor(admin.id), mailbox.id)
-    service = world.mail_intake()
-    world.clock.advance(2 * LATER)
-    assert await service.run_next_job()  # ran and ended
-    async with world.uow() as uow:
-        queued = await uow.jobs.find(
-            now=world.clock.now(), states=[JobState.DUE, JobState.PLANNED], kind=FETCH_JOB, limit=5
-        )
-    assert queued == []
 
 
 async def test_a_password_that_cannot_be_read_shows_at_the_mailbox(world: World) -> None:
@@ -1471,3 +1298,162 @@ async def test_an_attachment_larger_than_an_upload_is_left_out(world: World) -> 
     assert names == ["Fotos.eml"]  # the text, without the attachment
     (record,) = await _records(world, mailbox)
     assert (record.outcome, record.documents) == (MailOutcome.TAKEN, 1)
+
+
+class TestMailIntake(IntakeSuite):
+    kind = FETCH_JOB
+    origin_repository = MemoryMailOriginRepository
+    rule_repository = MemoryMailRuleRepository
+    record_repository = MemoryMailRecordRepository
+    fallback_takes_waiting = False
+    run_failed = ReasonCode.MAIL_FETCH_FAILED
+    space_unreachable = ReasonCode.MAIL_RULE_SPACE_UNREACHABLE
+    person_gone = ReasonCode.MAIL_RULE_PERSON_GONE
+
+    async def setup(self, world: World, *, everything: bool = True) -> tuple[User, User, Any]:
+        return await _setup(world, everything=everything)
+
+    async def another(self, world: World, admin: User, *, enabled: bool) -> Any:
+        return await world.mailboxes.create(
+            Actor(admin.id),
+            name="Pausiert",
+            host=LOGIN.host,
+            port=LOGIN.port,
+            security=LOGIN.security,
+            username="other",
+            password="x",
+            changes=MailboxChanges(enabled=enabled),
+        )
+
+    def key(self, channel: Any) -> str:
+        return fetch_key(channel.id)
+
+    async def pause(self, world: World, admin: User, channel: Any) -> None:
+        await world.mailboxes.change(Actor(admin.id), channel.id, MailboxChanges(enabled=False))
+
+    async def delete(self, world: World, admin: User, channel: Any) -> None:
+        await world.mailboxes.delete(Actor(admin.id), channel.id)
+
+    async def read_now(self, world: World, admin: User, channel: Any) -> None:
+        await world.mail_intake().fetch_now(Actor(admin.id), channel.id)
+
+    def service(self, world: World, pipeline: PipelineService | None = None) -> Any:
+        return world.mail_intake(pipeline)
+
+    def drop(self, world: World, number: int = 0) -> str:
+        _deliver(world, mails.plain_mail(f"Mail {number}"))
+        return f"Mail {number}.eml"
+
+    def drop_several(self, world: World) -> int:
+        _deliver(world, mails.rich_mail())
+        return 3  # the PDF, the mail's own text, the attached mail
+
+    def drop_for_the_rule(self, world: World) -> None:
+        _deliver(world, mails.plain_mail())
+
+    def document_rule(self, channel: Any) -> list[Condition]:
+        return [
+            Condition(
+                field=ConditionField.MAIL_SENDER, op=Operator.ENDS_WITH, value="@stadtwerke.example"
+            ),
+            Condition(field=ConditionField.MAIL_MAILBOX, op=Operator.IS, value=str(channel.id)),
+        ]
+
+    async def ready(self, world: World, service: Any) -> None:
+        world.clock.advance(2 * LATER)
+
+    async def rule(
+        self,
+        world: World,
+        admin: User,
+        channel: Any,
+        person: User,
+        name: str,
+        space: SpaceId | None,
+    ) -> None:
+        await _rule(world, admin, channel, name=name, user_id=person.id, space_id=space)
+
+    async def rules(self, world: World, admin: User) -> list[Any]:
+        return list(await world.mail_rules.list_rules(Actor(admin.id)))
+
+    async def delete_rule(self, world: World, admin: User, rule: Any) -> None:
+        await world.mail_rules.delete(Actor(admin.id), rule.id)
+
+    def rule_service(self, world: World) -> Any:
+        return world.mail_rules
+
+    async def make_rule(
+        self, world: World, actor: User, channel: Any, person: User, **changes: Any
+    ) -> Any:
+        return await _rule(world, actor, channel, user_id=person.id, **changes)
+
+    async def change_rule(self, world: World, actor: User, rule: Any, **changes: Any) -> Any:
+        return await world.mail_rules.change(Actor(actor.id), rule.id, MailRuleChanges(**changes))
+
+    async def dry_run(
+        self, world: World, actor: User, channel: Any, person: User, **changes: Any
+    ) -> list[Any]:
+        rule = changes.pop("rule", None)
+        draft = MailRuleChanges(**{"name": "Probe", "user_id": person.id, **changes})
+        return list(await world.mail_rules.dry_run(Actor(actor.id), channel.id, draft, rule=rule))
+
+    def never(self) -> Any:
+        return Group(
+            mode="all", items=(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Nie"),)
+        )
+
+    def only(self, *numbers: int) -> Any:
+        return Group(
+            mode="any",
+            items=tuple(
+                MailCondition(MailField.SUBJECT, MailOperator.IS, f"Mail {number}")
+                for number in numbers
+            ),
+        )
+
+    async def fallback_for(self, world: World, admin: User, channel: Any, person: User) -> None:
+        await world.mailboxes.change(
+            Actor(admin.id),
+            channel.id,
+            MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=person.id),
+        )
+
+    async def another_for(self, world: World, admin: User, person: User) -> Any:
+        return await world.mailboxes.create(
+            Actor(admin.id),
+            name="Zweites",
+            host=LOGIN.host,
+            port=LOGIN.port,
+            security=LOGIN.security,
+            username="other",
+            password="x",
+            changes=MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=person.id),
+        )
+
+    async def log(self, world: World, actor: User, channel: Any, **filters: Any) -> Any:
+        return await world.mailboxes.mails(Actor(actor.id), channel.id, **filters)
+
+    def entries(self, page: Any) -> list[Any]:
+        return list(page.mails)
+
+    def documents(self, entry: Any) -> list[DocumentId]:
+        return [document.id for document in entry.documents]
+
+    async def summary(self, world: World, actor: User, channel: Any, **filters: Any) -> Any:
+        return await world.mailboxes.mail_summary(Actor(actor.id), channel.id, **filters)
+
+    def outcome(self, value: str) -> Any:
+        return MailOutcome(value)
+
+    async def status(self, world: World, channel: Any) -> Any:
+        return await _status(world, channel)
+
+    def taken(self, status: Any) -> int:
+        return int(status.mails)
+
+    async def outcomes(self, world: World, channel: Any) -> list[str]:
+        return [record.outcome.value for record in await _records(world, channel)]
+
+    async def origin(self, world: World, document: DocumentId) -> Any:
+        async with world.uow() as uow:
+            return await uow.mail_origins.find(document)

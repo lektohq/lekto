@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { newGroup } from '#lib/rules/tree.ts';
-import { spaceOf } from '#lib/testing/master-data.ts';
 import {
 	changeField,
 	conditionText,
@@ -68,14 +67,6 @@ describe('a folder rule in the editor', () => {
 		expect(validate(form)[condition.key]).toBe(m.rule_error_pattern());
 		condition.value = '';
 		expect(validate(form)[condition.key]).toBe(m.rule_error_value());
-	});
-
-	it('refuses a space the person does not edit', () => {
-		const form = { ...formOf(RULE), space: true, spaceId: 's1' };
-		const shared = spaceOf({ id: 's1', name: 'Haushalt', personal_of: null, members: [] });
-		expect(validate(form, [shared]).space).toBe(m.rule_error_choose());
-		shared.members = [{ user_id: 'u1', role: 'edit' } as (typeof shared.members)[number]];
-		expect(validate(form, [shared]).space).toBeUndefined();
 	});
 
 	it('sends no conditions for every file, and the space only where added', () => {

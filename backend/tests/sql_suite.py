@@ -96,7 +96,7 @@ SQL_SUITES = frozenset(
     {
         "DateEventMarkRepositoryContract",
         "EventBusContract",
-        "FolderOriginRepositoryContract",
+        "FolderIntakeChannelContract",
         "FolderRecordRepositoryContract",
         "FolderRuleRepositoryContract",
         "FolderSightingRepositoryContract",
@@ -105,6 +105,7 @@ SQL_SUITES = frozenset(
         "IntakeFolderRepositoryContract",
         "JobQueueContract",
         "LensRepositoryContract",
+        "MailIntakeChannelContract",
         "MailOriginRepositoryContract",
         "MailRecordRepositoryContract",
         "MailRuleRepositoryContract",

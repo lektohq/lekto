@@ -1552,9 +1552,9 @@ Lekto fetches from over IMAP (`/mailboxes`), with mail rules per mailbox (`/mail
 decide what a mail brings in and for whom. What users see and set:
 [docs/use/adding.md](../docs/use/adding.md#mail).
 
-- **Fetching** (`core/services/mail_intake.py`; port `MailServer`, adapter
-  `adapters/outbound/imap` on `imaplib` in a thread): one job per mailbox (`mail.fetch`, dedup
-  key `mail:<id>`), run every interval of the mailbox and brought forward by
+- **Fetching** (`core/services/mail_intake.py`, on the job of every intake channel in
+  `core/services/_channel.py`; port `MailServer`, adapter `adapters/outbound/imap` on `imaplib`
+  in a thread): one job per mailbox (`mail.fetch`, dedup key `mail:<id>`), run every interval of the mailbox and brought forward by
   `POST /mailboxes/{id}/fetch`. A run signs in once and looks into each folder for the mails its
   start allows (since setup, from a day, unread) that were not fetched before (per folder by
   UIDVALIDITY and UID, across folders and mailboxes by Message-ID: `mail_records`), reads at most

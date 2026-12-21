@@ -130,18 +130,6 @@ async def test_a_folder_is_checked_created_changed_and_deleted(api: Api) -> None
     assert (await api.client.get(url, headers=auth(admin))).status_code == 404
 
 
-async def test_only_admins(api: Api) -> None:
-    user = await api.user()
-    for method, path, body in (
-        ("GET", "/intake-folders", None),
-        ("POST", "/intake-folders", BODY),
-        ("POST", "/intake-folders/check", {"path": "/inbox"}),
-        ("GET", "/folder-rules", None),
-    ):
-        answer = await api.client.request(method, f"{PREFIX}{path}", json=body, headers=auth(user))
-        assert answer.status_code == 403, path
-
-
 async def test_the_files_of_a_folder_its_rules_and_the_origin_of_a_document(api: Api) -> None:
     """A file no rule takes waits; a rule switched on takes it at the next run, which comes at
     once. The log names the rule, the document shows the file it came from."""
@@ -220,7 +208,6 @@ async def test_the_files_of_a_folder_its_rules_and_the_origin_of_a_document(api:
     assert hidden.status_code == 404
 
     scan = f"{PREFIX}/intake-folders/{folder['id']}/scan"
-    assert (await api.client.post(scan, headers=auth(user))).status_code == 403
     assert (await api.client.post(scan, headers=auth(admin))).status_code == 202
     await api.client.patch(
         f"{PREFIX}/intake-folders/{folder['id']}", json={"enabled": False}, headers=auth(admin)

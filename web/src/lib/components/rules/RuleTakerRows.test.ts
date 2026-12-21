@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { UserName } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { spaceOf } from '#lib/testing/master-data.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import RuleTakerRows from './RuleTakerRows.svelte';
 
@@ -31,5 +32,25 @@ describe('for whom a rule of an intake channel takes', () => {
 		});
 		const offered = await optionsOf(screen.getByLabelText(m.mail_rule_action_user()));
 		expect(offered.map((option) => option.value)).toEqual(['u1', 'u2']);
+	});
+
+	it('offers the personal space and the shared spaces the person edits', async () => {
+		const member = (user_id: string, role: 'edit' | 'view') => ({ user_id, role }) as never;
+		render(RuleTakerRows, {
+			userId: 'u1',
+			spaceId: '',
+			users: USERS,
+			spaces: [
+				spaceOf({ id: 's1', personal_of: 'u1', members: [member('u1', 'edit')] }),
+				spaceOf({ id: 's2', members: [member('u1', 'edit')] }),
+				spaceOf({ id: 's3', members: [member('u1', 'view')] }),
+				spaceOf({ id: 's4', members: [member('u2', 'edit')] })
+			],
+			space: true,
+			prefix: 'mail-rule',
+			onremovespace: () => {}
+		});
+		const offered = await optionsOf(screen.getByLabelText(m.rule_action_set_space()));
+		expect(offered.map((option) => option.value)).toEqual(['', 's2']);
 	});
 });

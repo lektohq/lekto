@@ -2,12 +2,12 @@
 plans the next run (`.knowledge/plans/intake-folder.md`).
 
 Each folder has one job (`scan_key`): it runs, then queues the next after the folder's interval;
-"Jetzt einlesen" brings the waiting one forward (`IntakeFolderService.scan_now`). A run lists the
-folder's files (with its subfolders where it reads them; hidden and temporary files and the folder's
-own targets left out). A file seen the first time, or changed since, is noted (`FolderSighting`) and
-looked at again once `STABLE_AFTER` has passed: the next run comes then, not only after the
-interval. A file that stands still is taken, at most `MAX_PER_RUN` a run; with more, the next run
-comes at once.
+"Jetzt einlesen" brings the waiting one forward (`scan_now`); the job is the one of every intake
+channel (`_channel.ChannelIntake`). A run lists the folder's files (with its subfolders where it
+reads them; hidden and temporary files and the folder's own targets left out). A file seen the
+first time, or changed since, is noted (`FolderSighting`) and looked at again once `STABLE_AFTER`
+has passed: the next run comes then, not only after the interval. A file that stands still is
+taken, at most `MAX_PER_RUN` a run; with more, the next run comes at once.
 
 What a file brings in, the first folder rule that matches decides, else the folder's fallback:
 nothing (the file stays and is asked again at every run), or everything for one person into their
@@ -24,7 +24,7 @@ import asyncio
 import logging
 import tempfile
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from pathlib import Path, PurePosixPath
 from uuid import UUID
 
@@ -33,7 +33,6 @@ from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import DomainError, DuplicateDocumentError
 from lekto.core.domain.events import IntakeFolderScanned
 from lekto.core.domain.folder_intake import (
-    MAX_PER_RUN,
     STABLE_AFTER,
     FileAfter,
     FolderDecision,
@@ -46,69 +45,54 @@ from lekto.core.domain.folder_intake import (
     file_type,
     record_id,
 )
-from lekto.core.domain.folder_rules import FolderRule, first_match, unfit
+from lekto.core.domain.folder_rules import FolderRule, unfit
 from lekto.core.domain.ids import DocumentId, IntakeFolderId, new_id
-from lekto.core.domain.intake import Fallback, megabytes
+from lekto.core.domain.intake import megabytes
 from lekto.core.domain.intake_folders import AfterTaking, IntakeFolder, IntakeFolderStatus
-from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.folder_files import FolderFiles, FolderFilesError
 from lekto.core.ports.patterns import PatternMatcher
+from lekto.core.ports.repository import (
+    FolderOriginRepository,
+    FolderRuleRepository,
+    IntakeFolderRepository,
+)
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import load_actor, readable_document
-from lekto.core.services._jobs import JobRunner, retrying
+from lekto.core.services._channel import MAX_PER_RUN, ChannelIntake, ChannelJob, RunCount, named
 from lekto.core.services._path_patterns import folder_facts
-from lekto.core.services._push_queue import holders, queue_push
 from lekto.core.services.pipeline import IncomingFile, PipelineService
 
 log = logging.getLogger(__name__)
 
 SCAN_JOB = "folder.scan"
-"""Job kind of a folder's run; payload: `scan_payload`."""
-LEASE = timedelta(minutes=30)
-STORE_ATTEMPTS = 5
-
-
-def scan_payload(id: IntakeFolderId) -> JsonObject:
-    """The payload of a `SCAN_JOB`."""
-    return {"folder_id": str(id)}
-
-
-def payload_scan(payload: JsonObject) -> IntakeFolderId:
-    """The folder of a `scan_payload`; KeyError or ValueError for a payload that is none."""
-    return IntakeFolderId(UUID(str(payload["folder_id"])))
+"""Job kind of a folder's run; payload: the folder's id under `folder_id`."""
+SCAN = ChannelJob(SCAN_JOB, "folder_id", "folder", IntakeFolderId)
 
 
 def scan_key(id: IntakeFolderId) -> str:
     """The dedup key of a folder's one job."""
-    return f"folder:{id}"
+    return SCAN.key(id)
 
 
 async def schedule_scan(uow: UnitOfWork, folder: IntakeFolder, run_at: datetime) -> None:
     """Queue the folder's run at `run_at`, or bring the queued one forward to it."""
-    if not await uow.jobs.hasten(scan_key(folder.id), run_at=run_at):
-        await uow.jobs.enqueue(
-            SCAN_JOB, scan_payload(folder.id), run_at=run_at, dedup_key=scan_key(folder.id)
-        )
+    await SCAN.schedule(uow, folder.id, run_at)
 
 
 async def folder_rule_unfit(uow: UnitOfWork, rule: FolderRule) -> ReasonCode | None:
     """Why the rule cannot take a file (`folder_rules.unfit`), with what it names loaded."""
-    person = await uow.users.find(rule.user_id)
-    space = None if rule.space_id is None else await uow.spaces.find(rule.space_id)
-    return unfit(rule, person, space)
+    return unfit(rule, *await named(uow, rule))
 
 
 @dataclass
-class _Count:
+class _Count(RunCount):
     files: int = 0  # files taken in: made a document, or one Lekto had
-    documents: int = 0  # documents made
     looked: int = 0  # files looked at: taken, failed, or left for a rule
-    more: bool = False  # files were left for the next run
     soon: bool = False  # files seen that do not stand still yet
     file_failed: Reason | None = None  # the latest file not taken, deleted or moved
     failed_file: str = ""  # its name
@@ -121,16 +105,19 @@ class _Count:
         self.file_failed, self.failed_file = reason, file
 
 
-@dataclass
-class _Rules:
-    """A folder's rules as a run asks them: a rule paused on the way is asked no more."""
-
-    rules: list[FolderRule]
-
-
-class FolderIntakeService:
-    job_kinds = (SCAN_JOB,)
-    """The kinds of jobs `run_next_job` runs."""
+class FolderIntakeService(
+    ChannelIntake[
+        IntakeFolderId, IntakeFolder, FolderRule, FolderFacts, FolderDecision, _Count, FolderOrigin
+    ]
+):
+    job = SCAN
+    paused = ReasonCode.FOLDER_PAUSED
+    run_failed = ReasonCode.FOLDER_SCAN_FAILED
+    told = PushKind.FOLDER_FAILED
+    broke = "reading a folder broke"
+    failed = "reading a folder failed"
+    rule_paused = "a folder rule paused"
+    matches = staticmethod(FolderRule.matches)
 
     def __init__(
         self,
@@ -144,135 +131,95 @@ class FolderIntakeService:
     ) -> None:
         """`patterns`: runs the patterns of the rules (`_path_patterns`). `max_file`: the
         largest file taken, as an upload (`LEKTO_API_MAX_UPLOAD_SIZE`)."""
-        self._uow = uow
-        self._clock = clock
+        super().__init__(uow, clock)
         self._files = files
         self._pipeline = pipeline
         self._patterns = patterns
         self._max_file = max_file
-        self._jobs = JobRunner(uow, clock)
 
-    async def schedule(self) -> None:
-        """Make sure every enabled folder has its job (at the worker's start)."""
-        async with self._uow() as uow:
-            for folder in await uow.intake_folders.list_all():
-                if folder.enabled and not await uow.jobs.hasten(
-                    scan_key(folder.id), run_at=self._clock.now() + folder.interval
-                ):
-                    await schedule_scan(uow, folder, self._clock.now())
-            await uow.commit()
+    async def scan_now(self, actor: Actor, id: IntakeFolderId) -> None:
+        """Read the folder as soon as a worker can (`manage:intake`). ValidationError if it is
+        paused."""
+        await self._read_now(actor, id)
 
-    async def origin(self, actor: Actor, id: DocumentId) -> FolderOrigin | None:
-        """Where the document came from if a folder brought it. NotFoundError if the caller
-        does not read the document."""
-        async with self._uow() as uow:
-            user = await load_actor(uow, actor)
-            await readable_document(uow, user, id, with_trash=True)
-            return await uow.folder_origins.find(id)
+    def _channels(self, uow: UnitOfWork) -> IntakeFolderRepository:
+        return uow.intake_folders
 
-    async def run_next_job(self) -> bool:
-        return await self._jobs.run_next(self.job_kinds, LEASE, self._run)
+    def _rule_store(self, uow: UnitOfWork) -> FolderRuleRepository:
+        return uow.folder_rules
 
-    async def _run(self, job: Job) -> None:
-        try:
-            id = payload_scan(job.payload)
-        except (KeyError, ValueError) as invalid:
-            await self._jobs.invalid(job, invalid)
-            return
-        async with self._uow() as uow:
-            folder = await uow.intake_folders.find(id)
-        if folder is None or not folder.enabled:
-            await self._jobs.end(job)  # deleted or paused: no next run until it is enabled
-            return
-        started = self._clock.now()
-        count = _Count()
-        error: Reason | None = None
-        try:
-            await self._scan(folder, count)
-        except FolderFilesError as failure:
-            error = failure.reason
-        except Exception:
-            # Anything else (the database gone for a moment, a bug): the run ends with the error
-            # at the folder, and the next one, at its time, tries the same files again.
-            # Stopping the worker (`CancelledError`) is no `Exception` and goes through.
-            log.exception("reading a folder broke", extra={"folder_id": str(id)})
-            error = because(ReasonCode.FOLDER_SCAN_FAILED)
-        if error is not None:
-            log.info("reading a folder failed", extra={"folder_id": str(id), "reason": error.text})
-        await self._finish(job, id, started, count, error)
+    async def _stored(self, uow: UnitOfWork, rule: FolderRule) -> FolderRule | None:
+        return await uow.folder_rules.find(rule.id)
 
-    async def _finish(
-        self,
-        job: Job,
-        id: IntakeFolderId,
-        started: datetime,
-        count: _Count,
-        error: Reason | None,
+    def _origins(self, uow: UnitOfWork) -> FolderOriginRepository:
+        return uow.folder_origins
+
+    async def _rules(self, uow: UnitOfWork, channel: IntakeFolder) -> list[FolderRule]:
+        return await uow.folder_rules.of_folder(channel.id)
+
+    def _count(self) -> _Count:
+        return _Count()
+
+    async def _read(self, channel: IntakeFolder, count: _Count) -> None:
+        await self._scan(channel, count)
+
+    def _known(self, error: Exception) -> Reason | None:
+        return error.reason if isinstance(error, FolderFilesError) else None
+
+    def _record(
+        self, channel: IntakeFolder, started: datetime, count: _Count, error: Reason | None
     ) -> None:
-        """Record what the run found at the folder, end the job and queue the next one."""
+        status = channel.status
+        channel.record(
+            IntakeFolderStatus(
+                last_attempt_at=started,
+                last_success_at=status.last_success_at if error else started,
+                error=error,
+                files=status.files + count.files,
+                documents=status.documents + count.documents,
+                file_failed_at=started if count.file_failed else status.file_failed_at,
+                file_failed=count.file_failed or status.file_failed,
+            )
+        )
 
-        async def store() -> None:
-            now = self._clock.now()
-            async with self._uow() as uow:
-                folder = await uow.intake_folders.find(id)
-                if folder is not None:
-                    status = folder.status
-                    folder.record(
-                        IntakeFolderStatus(
-                            last_attempt_at=started,
-                            last_success_at=status.last_success_at if error else started,
-                            error=error,
-                            files=status.files + count.files,
-                            documents=status.documents + count.documents,
-                            file_failed_at=(
-                                started if count.file_failed else status.file_failed_at
-                            ),
-                            file_failed=count.file_failed or status.file_failed,
-                        )
-                    )
-                    await uow.intake_folders.update(folder)
-                    # Failing now, after it worked: who holds `manage:intake` hears of it once, not
-                    # at every run that fails again. A file it could not take they hear of at each
-                    # run, one it could not delete or move only the first time (`_after`).
-                    if (error is not None and status.error is None) or count.file_failed:
-                        await queue_push(
-                            uow,
-                            now,
-                            await holders(uow, PushKind.FOLDER_FAILED),
-                            PushKind.FOLDER_FAILED,
-                            {
-                                "folder_id": str(folder.id),
-                                "name": folder.name,
-                                "file": "" if error is not None else count.failed_file,
-                            },
-                        )
-                    await uow.outbox.add(
-                        [
-                            IntakeFolderScanned(
-                                occurred_at=now, folder_id=folder.id, files=count.files
-                            )
-                        ]
-                    )
-                await uow.jobs.complete(
-                    job, now=now, result={"files": count.files, "documents": count.documents}
-                )
-                if folder is not None and folder.enabled:
-                    await schedule_scan(uow, folder, self._next(folder, count, error, now))
-                await uow.commit()
+    def _also_tell(self, count: _Count) -> bool:
+        """A file it could not take they hear of at each run, one it could not delete or move
+        only the first time (`_after`)."""
+        return count.file_failed is not None
 
-        await self._jobs.storing(job, store)
+    def _told(self, count: _Count, error: Reason | None) -> JsonObject:
+        return {"file": "" if error is not None else count.failed_file}
 
-    @staticmethod
-    def _next(folder: IntakeFolder, count: _Count, error: Reason | None, now: datetime) -> datetime:
+    def _event(self, channel: IntakeFolder, count: _Count, now: datetime) -> IntakeFolderScanned:
+        return IntakeFolderScanned(occurred_at=now, folder_id=channel.id, files=count.files)
+
+    def _result(self, count: _Count) -> JsonObject:
+        return {"files": count.files, "documents": count.documents}
+
+    async def _facts(self, rules: list[FolderRule], facts: FolderFacts) -> FolderFacts:
+        return await folder_facts(self._patterns, rules, facts)
+
+    def _decision(self, rule: FolderRule) -> FolderDecision:
+        return rule.decision()
+
+    def _fallback(self, channel: IntakeFolder, person: User) -> FolderDecision:
+        return FolderDecision(user_id=person.id)
+
+    async def _unfit(self, uow: UnitOfWork, rule: FolderRule) -> ReasonCode | None:
+        return await folder_rule_unfit(uow, rule)
+
+    def _next(
+        self, channel: IntakeFolder, count: _Count, error: Reason | None, now: datetime
+    ) -> datetime:
         """At once with files left over; once a file seen stands still long enough; else after
         the interval."""
         if error is not None:
-            return now + folder.interval
+            return now + channel.interval
         if count.more:
             return now
         if count.soon:
-            return now + min(STABLE_AFTER, folder.interval)
-        return now + folder.interval
+            return now + min(STABLE_AFTER, channel.interval)
+        return now + channel.interval
 
     async def _scan(self, folder: IntakeFolder, count: _Count) -> None:
         listed = await self._files.files(
@@ -283,7 +230,6 @@ class FolderIntakeService:
         async with self._uow() as uow:
             present = await uow.folder_records.present(folder.id)
             seen = {item.path: item for item in await uow.folder_sightings.of_folder(folder.id)}
-            rules = _Rules(await uow.folder_rules.of_folder(folder.id))
         # Files with a record that lie in the folder still: one gone is noted so; one that should
         # have left is deleted or moved again; one waiting is asked again below.
         recorded: set[UUID] = set()
@@ -317,12 +263,12 @@ class FolderIntakeService:
                 sightings.append(sighting)
                 count.more = True
             else:
-                await self._new(folder, file, rules, count)
+                await self._new(folder, file, count)
         for record in waiting:
             if not count.room:
                 count.more = True
                 break
-            decision = await self._decide(folder, record.facts, rules)
+            decision = await self._decide(folder, record.facts)
             if decision is not None:
                 # A rule switched on since, or the fallback changed, takes it now.
                 count.looked += 1
@@ -331,9 +277,7 @@ class FolderIntakeService:
             await uow.folder_sightings.replace(folder.id, sightings)
             await uow.commit()
 
-    async def _new(
-        self, folder: IntakeFolder, file: FolderFile, rules: _Rules, count: _Count
-    ) -> None:
+    async def _new(self, folder: IntakeFolder, file: FolderFile, count: _Count) -> None:
         """Look at a file that stands still: take it, leave it for a rule, or move it to the
         failed ones."""
         count.looked += 1
@@ -369,7 +313,7 @@ class FolderIntakeService:
             await self._failed(folder, replace(record, reason=error.reason), count)
             return
         record = replace(record, file_type=file_type(head))
-        decision = await self._decide(folder, record.facts, rules)
+        decision = await self._decide(folder, record.facts)
         if decision is None:
             await self._put(replace(record, outcome=FolderOutcome.NO_RULE))
             return
@@ -454,9 +398,7 @@ class FolderIntakeService:
                 if duplicate.existing is None:
                     return None, False
                 existing = DocumentId(duplicate.existing)
-                async with self._uow() as uow:
-                    made = await uow.folder_origins.find(existing)
-                return existing, made is not None and made.record_id == record.id
+                return existing, await self._made_by(record.id, existing)
         return document.id, True
 
     async def _failed(self, folder: IntakeFolder, record: FolderRecord, count: _Count) -> None:
@@ -508,40 +450,6 @@ class FolderIntakeService:
                 await self._put(replace(record, after_failed_at=self._clock.now()))
             return
         await self._put(done)
-
-    async def _decide(
-        self, folder: IntakeFolder, facts: FolderFacts, rules: _Rules
-    ) -> FolderDecision | None:
-        """The first of the folder's rules that matches, else the folder's fallback; None for
-        nothing. A rule whose person or space is gone or out of reach is paused with the reason,
-        and the next one asked."""
-        facts = await folder_facts(self._patterns, rules.rules, facts)
-        while (rule := first_match(rules.rules, facts)) is not None:
-            async with self._uow() as uow:
-                code = await folder_rule_unfit(uow, rule)
-            if code is None:
-                return rule.decision()
-            await self._pause(rule, because(code))
-            rules.rules = [item for item in rules.rules if item.id != rule.id]
-        if folder.fallback is not Fallback.EVERYTHING or folder.fallback_user_id is None:
-            return None
-        async with self._uow() as uow:
-            person = await uow.users.find(folder.fallback_user_id)
-        if person is None or not person.active:
-            return None
-        return FolderDecision(user_id=person.id)
-
-    async def _pause(self, rule: FolderRule, reason: Reason) -> None:
-        async def store() -> None:
-            async with self._uow() as uow:
-                current = await uow.folder_rules.find(rule.id)
-                if current is not None and current.enabled:
-                    current.pause(reason, now=self._clock.now())
-                    await uow.folder_rules.update(current)
-                    await uow.commit()
-
-        log.info("a folder rule paused", extra={"rule_id": str(rule.id), "reason": reason.text})
-        await retrying(store, attempts=STORE_ATTEMPTS, backoff=True)
 
     async def _put(self, record: FolderRecord) -> None:
         async with self._uow() as uow:

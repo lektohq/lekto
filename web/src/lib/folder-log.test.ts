@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	noteOf,
-	takenText,
 	viewCount,
 	waitingText,
 	wentText,
@@ -37,20 +36,12 @@ const file = (given: Partial<FolderFile>): FolderFile => ({
 });
 
 describe('the log of an intake folder', () => {
-	it('says who took a file, the folder for its fallback', () => {
-		expect(takenText(file({}))).toBe(m.mailbox_by_rule({ name: 'Post' }));
-		expect(takenText(file({ rule: null, rule_id: null }))).toBe(m.folder_by_fallback());
-		expect(takenText(file({ outcome: 'no_rule' }))).toBe('');
-	});
-
-	it('notes the rule that takes a waiting file, a file gone, a reason', () => {
-		const next = { id: 'p2', name: 'Rechnungen', enabled: true };
-		expect(noteOf(file({ outcome: 'no_rule', next_rule: next }))).toBe(
-			m.folder_next_rule({ name: 'Rechnungen' })
-		);
-		expect(noteOf(file({ outcome: 'no_rule', gone_at: '2026-12-09T10:00:00Z' }))).toBe(
-			m.folder_gone()
-		);
+	it('notes the reason of a file whatever became of it', () => {
+		const reason = { code: 'mail_attachments_left', params: { count: 3, max: 100 } } as const;
+		const said = m.reason_mail_attachments_left({ count: '3', max: '100' });
+		for (const outcome of ['taken', 'no_rule', 'known', 'failed'] as const) {
+			expect(noteOf(file({ outcome, reason })), outcome).toBe(said);
+		}
 	});
 
 	it('says where the file went', () => {

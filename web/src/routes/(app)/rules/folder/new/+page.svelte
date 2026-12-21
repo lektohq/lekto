@@ -1,5 +1,6 @@
 <script lang="ts">
-	import FolderRulePage from '#lib/components/rules/FolderRulePage.svelte';
+	import ChannelRulePage from '#lib/components/rules/ChannelRulePage.svelte';
+	import { FOLDER_RULES } from '#lib/folder-rule-channel.ts';
 </script>
 
-<FolderRulePage id={null} />
+<ChannelRulePage channel={FOLDER_RULES} id={null} />

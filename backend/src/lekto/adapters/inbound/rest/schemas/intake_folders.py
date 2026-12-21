@@ -1,18 +1,26 @@
 """Intake folders Lekto reads files from."""
 
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lekto.adapters.inbound.rest.schemas.common import following_offset
-from lekto.adapters.inbound.rest.schemas.intake import IntakeRuleRefOut
+from lekto.adapters.inbound.rest.schemas.intake import (
+    ChannelSettings,
+    ChannelStatusOut,
+    FallbackReason,
+    IntakeRuleRefOut,
+    LogPageOut,
+    LogSummaryOut,
+    RuleWaitingOut,
+    minutes,
+    status_head,
+)
 from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.folder_intake import KEPT_RECORDS, FileAfter, FileType, FolderOutcome
-from lekto.core.domain.ids import UserId
-from lekto.core.domain.intake import MAX_INTERVAL, MIN_INTERVAL, Fallback
+from lekto.core.domain.intake import Fallback
 from lekto.core.domain.intake_folders import (
     MAX_NAME,
     MAX_PATH,
@@ -27,8 +35,6 @@ from lekto.core.services.intake_folders import (
     PathCheck,
     PathRole,
 )
-
-_MINUTE = timedelta(minutes=1)
 
 PATH_HELP = (
     "The folder's absolute path in the container, such as `/inbox`: a folder mounted into it, "
@@ -45,22 +51,11 @@ TARGET_HELP = (
 )
 
 
-def _minutes(value: timedelta) -> int:
-    return int(value / _MINUTE)
-
-
-class _Settings(RequestBody):
+class _Settings(ChannelSettings):
     """What a folder does, beside its name and path."""
 
-    recursive: bool | None = Field(default=None, description="Its subfolders too.")
-    interval_minutes: int | None = Field(
-        default=None,
-        ge=_minutes(MIN_INTERVAL),
-        le=_minutes(MAX_INTERVAL),
-        description="Minutes between two runs.",
-    )
     fallback: Fallback | None = Field(default=None, description=FALLBACK_HELP)
-    fallback_user_id: UUID | None = Field(default=None, description="With `fallback: everything`.")
+    recursive: bool | None = Field(default=None, description="Its subfolders too.")
     after: AfterTaking | None = Field(default=None, description=AFTER_HELP)
     move_to: str | None = Field(
         default=None, min_length=1, max_length=MAX_PATH, description=f"With `move`. {TARGET_HELP}"
@@ -71,26 +66,15 @@ class _Settings(RequestBody):
         max_length=MAX_PATH,
         description=f"Where a file goes that Lekto cannot take. {TARGET_HELP}",
     )
-    enabled: bool | None = Field(default=None, description="Whether Lekto reads it.")
 
     def settings(self) -> IntakeFolderChanges:
         """The settings given; `fallback_user_id` also when given as null."""
-        given = self.model_fields_set
         return IntakeFolderChanges(
+            **self.shared_changes(),
             recursive=UNSET if self.recursive is None else self.recursive,
-            interval=(
-                UNSET if self.interval_minutes is None else timedelta(minutes=self.interval_minutes)
-            ),
-            fallback=UNSET if self.fallback is None else self.fallback,
-            fallback_user_id=(
-                (None if self.fallback_user_id is None else UserId(self.fallback_user_id))
-                if "fallback_user_id" in given
-                else UNSET
-            ),
             after=UNSET if self.after is None else self.after,
             move_to=UNSET if self.move_to is None else self.move_to,
             failed_to=UNSET if self.failed_to is None else self.failed_to,
-            enabled=UNSET if self.enabled is None else self.enabled,
         )
 
 
@@ -133,11 +117,9 @@ class IntakeFolderPatch(_Settings):
         )
 
 
-class IntakeFolderStatusOut(BaseModel):
+class IntakeFolderStatusOut(ChannelStatusOut):
     """What the runs found."""
 
-    last_attempt_at: datetime | None
-    last_success_at: datetime | None
     error: ReasonOut | None = Field(
         description="Why the last attempt failed (the folder missing, not readable); none after "
         "a success."
@@ -158,10 +140,7 @@ class IntakeFolderOut(BaseModel):
     interval_minutes: int
     fallback: Fallback
     fallback_user_id: UUID | None
-    fallback_reason: ReasonOut | None = Field(
-        description="Why Lekto set the fallback to nothing: the person it took everything for "
-        "was deleted or deactivated. Null otherwise; choosing the fallback anew clears it."
-    )
+    fallback_reason: FallbackReason
     after: AfterTaking
     move_to: str
     failed_to: str
@@ -178,7 +157,7 @@ class IntakeFolderOut(BaseModel):
             name=folder.name,
             path=folder.path,
             recursive=folder.recursive,
-            interval_minutes=_minutes(folder.interval),
+            interval_minutes=minutes(folder.interval),
             fallback=folder.fallback,
             fallback_user_id=folder.fallback_user_id,
             fallback_reason=(
@@ -189,9 +168,7 @@ class IntakeFolderOut(BaseModel):
             failed_to=folder.failed_to,
             enabled=folder.enabled,
             status=IntakeFolderStatusOut(
-                last_attempt_at=status.last_attempt_at,
-                last_success_at=status.last_success_at,
-                error=None if status.error is None else ReasonOut.of(status.error),
+                **status_head(status),
                 files=status.files,
                 documents=status.documents,
                 file_failed_at=status.file_failed_at,
@@ -321,28 +298,19 @@ class FolderFileOut(BaseModel):
         )
 
 
-class FolderFilePageOut(BaseModel):
-    items: list[FolderFileOut]
+class FolderFilePageOut(LogPageOut[FolderFileOut]):
     total: int = Field(description="How many files match in all.")
-    next_offset: int | None = Field(
-        description="Pass as `offset` for the next page; null on the last page."
-    )
 
     @classmethod
     def of(cls, page: FilesPage, offset: int) -> FolderFilePageOut:
-        return cls(
-            items=[FolderFileOut.of(view) for view in page.files],
-            total=page.total,
-            next_offset=following_offset(offset, len(page.files), page.total),
-        )
+        return cls.page([FolderFileOut.of(view) for view in page.files], page.total, offset)
 
 
-class FolderWaitingOut(BaseModel):
-    rule: IntakeRuleRefOut
+class FolderWaitingOut(RuleWaitingOut):
     files: int = Field(description="Waiting files it takes at the next run.")
 
 
-class FolderFileSummaryOut(BaseModel):
+class FolderFileSummaryOut(LogSummaryOut[FolderOutcome, FolderWaitingOut]):
     """What the log of a folder holds."""
 
     counts: dict[FolderOutcome, int] = Field(
@@ -362,12 +330,6 @@ class FolderFileSummaryOut(BaseModel):
 
     @classmethod
     def of(cls, summary: FileSummary) -> FolderFileSummaryOut:
-        return cls(
-            counts=dict(summary.counts),
-            rules=[IntakeRuleRefOut.of(rule) for rule in summary.rules],
-            waiting=[
-                FolderWaitingOut(rule=IntakeRuleRefOut.of(rule), files=count)
-                for rule, count in summary.waiting
-            ],
-            kept=KEPT_RECORDS,
+        return cls.summing(
+            summary, lambda rule, count: FolderWaitingOut(rule=rule, files=count), KEPT_RECORDS
         )

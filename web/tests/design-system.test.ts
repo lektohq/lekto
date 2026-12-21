@@ -1279,18 +1279,21 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('says on every detail page that its address names nothing, without a retry', () => {
 		// "States": not found is a `LoadProblem` with the way back, in the page's words. A page below
-		// a parameter loads through `describeLoad` (the rule pages through `RuleLoader`, the pages of
-		// a folder and of a mailbox through `ChannelPage`), the document's page says it itself.
+		// a parameter loads through `describeLoad` (the rule pages through `RuleLoader`, those of a
+		// channel rule in their component, the pages of a folder and of a mailbox through
+		// `ChannelPage`), the document's page says it itself.
 		const own = new Set(['/src/routes/(app)/documents/[id]/+page.svelte']);
 		const through =
-			/\bdescribeLoad\(|\bnew RuleLoader\b|\bnew ChannelPage\b|<(?:Mail|Folder)RulePage\b/;
+			/\bdescribeLoad\(|\bnew RuleLoader\b|\bnew ChannelPage\b|<ChannelRule(?:Page|Detail|Apply)\b/;
 		expect(
 			Object.entries(sources)
 				.filter(([path]) => /^\/src\/routes\/.*\[[^\]]+\].*\/\+page\.svelte$/.test(path))
 				.filter(([path, source]) => !own.has(path) && !through.test(source))
 				.map(([path]) => path)
 		).toEqual([]);
-		expect(sources['/src/lib/components/rules/MailRulePage.svelte']).toMatch(/\bdescribeLoad\(/);
+		for (const name of ['ChannelRulePage', 'ChannelRuleDetail', 'ChannelRuleApply']) {
+			expect(sources[`/src/lib/components/rules/${name}.svelte`]).toMatch(/\bnew RuleLoader\b/);
+		}
 		expect(scripts['/src/lib/channel-page.svelte.ts']).toMatch(/\bdescribeLoad\(/);
 		// And no retry beside it that ignores what the loader found.
 		expect(offenders((source) => line(source, /onretry=\{\(\) => loader\.retry\(\)\}/))).toEqual(
@@ -1908,7 +1911,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		for (const form of ['RuleBuilder', 'MailRuleForm']) {
 			expect(sources[own(form)]).toMatch(/<ConditionGroup\b/);
 		}
-		for (const view of ['RuleView', 'MailRuleView']) {
+		for (const view of ['RuleView', 'ChannelRuleView']) {
 			expect(sources[own(view)]).toMatch(/<ConditionTree\b/);
 		}
 	});

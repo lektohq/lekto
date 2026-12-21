@@ -84,7 +84,6 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'mail_interval_minutes',
 	'mail_rule_dry_run_attachments',
 	'mail_rule_preview_before',
-	'mail_rule_preview_nothing',
 	'mail_rule_preview_waiting',
 	'mail_test_ok',
 	'mailbox_hidden_documents',
@@ -175,6 +174,20 @@ describe('messages', () => {
 		// The list holds only what it is for.
 		const stale = [...NO_SINGULAR].filter((key) => !counting.includes(key) || `${key}_one` in de);
 		expect(stale).toEqual([]);
+	});
+
+	it('have a singular for a mail rule where a folder rule has one, and the other way round', () => {
+		// A text of a mail rule and its counterpart of a folder rule (`mail_rule_<x>`,
+		// `folder_rule_<x>`) count alike: where one has `<key>_one`, so has the other.
+		const counterpart = (key: string) =>
+			key.startsWith('mail_rule_')
+				? key.replace(/^mail_rule_/, 'folder_rule_')
+				: key.replace(/^folder_rule_/, 'mail_rule_');
+		const lonely = keys(de)
+			.filter((key) => /^(?:mail|folder)_rule_.+_one$/.test(key))
+			.filter((key) => counterpart(key).slice(0, -'_one'.length) in de)
+			.filter((key) => !(counterpart(key) in de));
+		expect(lonely).toEqual([]);
 	});
 
 	it('are each used somewhere in the UI', () => {

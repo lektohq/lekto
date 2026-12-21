@@ -1,17 +1,22 @@
 """Folder rules: what an intake folder's files bring in."""
 
+from dataclasses import replace
 from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas import groups
+from lekto.adapters.inbound.rest.schemas.intake import (
+    DryRunOut,
+    EditedRuleId,
+    decider_help,
+)
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.condition_tree import MAX_CONDITIONS, MAX_DEPTH
 from lekto.core.domain.folder_intake import FileType, FolderOutcome
 from lekto.core.domain.folder_rules import (
-    MAX_TEXT,
     FolderConditions,
     FolderField,
     FolderOperator,
@@ -24,7 +29,7 @@ from lekto.core.domain.ids import SpaceId, UserId
 from lekto.core.domain.intake import Decider
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.rules import MAX_PRIORITY, MIN_PRIORITY
-from lekto.core.domain.text_match import MAX_STARS
+from lekto.core.domain.text_match import MAX_PATH_TEXT, MAX_STARS
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.services.folder_rules import DryRunFile
 
@@ -46,7 +51,7 @@ class FolderConditionBody(BaseModel):
 
     field: FolderField
     op: FolderOperator
-    value: str = Field(min_length=1, max_length=MAX_TEXT)
+    value: str = Field(min_length=1, max_length=MAX_PATH_TEXT)
 
 
 # The tree of conditions, the groups of every kind of rule with this kind's condition.
@@ -86,11 +91,10 @@ class _Rule(RequestBody):
     )
     enabled: bool | None = None
 
-    def changes(self, name: str | None, user_id: UUID | None = None) -> FolderRuleChanges:
+    def changes(self, name: str | None) -> FolderRuleChanges:
         given = self.model_fields_set
         return FolderRuleChanges(
             name=UNSET if name is None else name,
-            user_id=UNSET if user_id is None else UserId(user_id),
             priority=UNSET if self.priority is None else self.priority,
             conditions=(
                 UNSET
@@ -141,17 +145,20 @@ class FolderRulePatch(_Rule):
     name: str | None = Field(default=None, min_length=1, max_length=MAX_NAME)
     user_id: UUID | None = Field(default=None, description="Whom it takes the file for.")
 
+    def changes(self, name: str | None) -> FolderRuleChanges:
+        return replace(
+            super().changes(name), user_id=UNSET if self.user_id is None else UserId(self.user_id)
+        )
+
 
 class FolderRuleDryRun(FolderRuleCreate):
     """A rule as the editor holds it, saved or not; `rule_id`: the stored one it stands for."""
 
-    rule_id: UUID | None = Field(
-        default=None, description="The rule being edited: the dry run puts this one in its place."
-    )
+    rule_id: EditedRuleId = None
 
 
-class DryRunFileOut(BaseModel):
-    """A file read lately, and what would become of it with the rule."""
+class _DryRunFile(BaseModel):
+    """A file read lately, as a dry run shows it."""
 
     id: UUID = Field(description="The record of the file.")
     path: str = Field(description="Relative to the folder.")
@@ -160,16 +167,12 @@ class DryRunFileOut(BaseModel):
     file_type: FileType | None
     read_at: datetime
     outcome: FolderOutcome = Field(description="What became of it when it came.")
-    matches: bool = Field(description="Whether the rule's conditions hold.")
-    decider: Decider = Field(
-        description=(
-            "Who would decide it now: `rule` (this one), `other` (another rule before it: "
-            "`rule`, `rule_id`), `fallback` (the folder takes everything), `nothing` (no rule, "
-            "the folder takes nothing)."
-        )
-    )
-    rule: str | None = Field(description="The name of the rule before it; null otherwise.")
-    rule_id: UUID | None = Field(description="The rule before it; null otherwise.")
+
+
+class DryRunFileOut(DryRunOut, _DryRunFile):
+    """A file read lately, and what would become of it with the rule."""
+
+    decider: Decider = Field(description=decider_help("folder"))
     waiting: bool = Field(
         description=(
             "No rule took it yet: the next run gives it to the rule or fallback that decides it "
@@ -188,11 +191,7 @@ class DryRunFileOut(BaseModel):
             file_type=record.file_type,
             read_at=record.read_at,
             outcome=record.outcome,
-            matches=item.matches,
-            decider=item.decider,
-            rule=item.rule,
-            rule_id=item.rule_id,
-            waiting=item.waiting,
+            **cls.verdict(item),
         )
 
 

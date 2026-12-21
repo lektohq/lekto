@@ -12,6 +12,7 @@ import {
 	cautions,
 	statusOf,
 	summaryOf,
+	testBody,
 	type Mailbox
 } from './mailboxes.ts';
 import { NOTHING } from '#lib/intake-channels.ts';
@@ -87,6 +88,25 @@ describe('the form of a mailbox', () => {
 			fallback_user_id: 'u1',
 			body_type_id: 't1'
 		});
+	});
+
+	it('tests the connection it holds, with the stored password unless one is typed', () => {
+		const form = { ...formOf(MAILBOX), host: ' imap.test ', username: ' me ' };
+		expect(testBody(form, 'm1')).toEqual({
+			host: 'imap.test',
+			port: 993,
+			security: 'tls',
+			username: 'me',
+			mailbox_id: 'm1'
+		});
+		expect(testBody({ ...form, password: 'pw' }, 'm1')).toEqual({
+			host: 'imap.test',
+			port: 993,
+			security: 'tls',
+			username: 'me',
+			password: 'pw'
+		});
+		expect(testBody(form, null)).not.toHaveProperty('mailbox_id');
 	});
 
 	it('moves the port along with the security where it was the usual one', () => {

@@ -1,12 +1,11 @@
 """Contract suite for `MailboxRepository` in the unit of work."""
 
-from dataclasses import replace
 from datetime import date, timedelta
 from typing import Any
 
 import pytest
 
-from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
+from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.mail import FetchStart, Mailbox, MailboxChanges, MailboxStatus, MailSecurity
 from lekto.core.domain.master_data import DocumentType
@@ -80,48 +79,6 @@ class MailboxRepositoryContract:
             assert await uow.mailboxes.get(mailbox.id) == mailbox
             assert await uow.mailboxes.get(plain.id) == plain
             assert (await uow.mailboxes.get(plain.id)).status.own_keywords is None  # not known
-
-    async def test_names_are_unique_regardless_of_case(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        async with uow_factory() as uow:
-            await uow.mailboxes.add(a_mailbox("Household"))
-            await uow.commit()
-        with pytest.raises(ConflictError):
-            async with uow_factory() as uow:
-                await uow.mailboxes.add(a_mailbox("HOUSEHOLD"))
-                await uow.commit()
-
-    async def test_update_checks_the_version(self, uow_factory: UnitOfWorkFactory) -> None:
-        mailbox = a_mailbox()
-        async with uow_factory() as uow:
-            await uow.mailboxes.add(mailbox)
-            await uow.commit()
-        async with uow_factory() as uow:
-            stored = await uow.mailboxes.get(mailbox.id)
-            stored.change(MailboxChanges(name="Renamed"), now=NOW + HOUR)
-            await uow.mailboxes.update(stored)
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert (await uow.mailboxes.get(mailbox.id)).name == "Renamed"
-            with pytest.raises(ConcurrencyError):
-                await uow.mailboxes.update(replace(mailbox, name="Stale"))
-
-    async def test_lists_all_and_removes(self, uow_factory: UnitOfWorkFactory) -> None:
-        later, earlier = a_mailbox("zeta"), a_mailbox("Alpha")
-        async with uow_factory() as uow:
-            await uow.mailboxes.add(later)
-            await uow.mailboxes.add(earlier)
-            await uow.commit()
-        async with uow_factory() as uow:
-            listed = [item.name for item in await uow.mailboxes.list_all()]
-            assert sorted(listed) == ["Alpha", "zeta"]  # in no order: the service sorts
-            await uow.mailboxes.remove(later.id)
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert await uow.mailboxes.find(later.id) is None
-            with pytest.raises(NotFoundError):
-                await uow.mailboxes.remove(later.id)
 
     async def test_the_type_it_names_stays(self, uow_factory: UnitOfWorkFactory) -> None:
         person = await a_user(uow_factory)

@@ -47231,18 +47231,6 @@
       },
       "IntakeFolderCreate": {
         "properties": {
-          "recursive": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recursive",
-            "description": "Its subfolders too."
-          },
           "interval_minutes": {
             "anyOf": [
               {
@@ -47280,6 +47268,30 @@
             ],
             "title": "Fallback User Id",
             "description": "With `fallback: everything`."
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "Whether Lekto reads it."
+          },
+          "recursive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recursive",
+            "description": "Its subfolders too."
           },
           "after": {
             "anyOf": [
@@ -47319,18 +47331,6 @@
             ],
             "title": "Failed To",
             "description": "Where a file goes that Lekto cannot take. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder."
-          },
-          "enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Enabled",
-            "description": "Whether Lekto reads it."
           },
           "name": {
             "type": "string",
@@ -47464,18 +47464,6 @@
       },
       "IntakeFolderPatch": {
         "properties": {
-          "recursive": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Recursive",
-            "description": "Its subfolders too."
-          },
           "interval_minutes": {
             "anyOf": [
               {
@@ -47513,6 +47501,30 @@
             ],
             "title": "Fallback User Id",
             "description": "With `fallback: everything`."
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "Whether Lekto reads it."
+          },
+          "recursive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recursive",
+            "description": "Its subfolders too."
           },
           "after": {
             "anyOf": [
@@ -47552,18 +47564,6 @@
             ],
             "title": "Failed To",
             "description": "Where a file goes that Lekto cannot take. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder."
-          },
-          "enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Enabled",
-            "description": "Whether Lekto reads it."
           },
           "name": {
             "anyOf": [
@@ -51241,23 +51241,6 @@
       },
       "MailboxCreate": {
         "properties": {
-          "folders": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/FolderName"
-                },
-                "type": "array",
-                "maxItems": 20,
-                "minItems": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Folders",
-            "description": "The folders to look in, by their full names as `/mailboxes/test` lists them."
-          },
           "interval_minutes": {
             "anyOf": [
               {
@@ -51270,31 +51253,7 @@
               }
             ],
             "title": "Interval Minutes",
-            "description": "Minutes between two fetches."
-          },
-          "start": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FetchStart"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones."
-          },
-          "since": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Since",
-            "description": "With `start: since_date`."
+            "description": "Minutes between two runs."
           },
           "fallback": {
             "anyOf": [
@@ -51320,6 +51279,59 @@
             "title": "Fallback User Id",
             "description": "With `fallback: everything`."
           },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "Whether Lekto reads it."
+          },
+          "folders": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FolderName"
+                },
+                "type": "array",
+                "maxItems": 20,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folders",
+            "description": "The folders to look in, by their full names as `/mailboxes/test` lists them."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FetchStart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones."
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since",
+            "description": "With `start: since_date`."
+          },
           "body_type_id": {
             "anyOf": [
               {
@@ -51332,18 +51344,6 @@
             ],
             "title": "Body Type Id",
             "description": "The document type of a mail's text where a rule does not set one; none: open."
-          },
-          "enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Enabled",
-            "description": "Whether Lekto fetches from it."
           },
           "name": {
             "type": "string",
@@ -51544,23 +51544,6 @@
       },
       "MailboxPatch": {
         "properties": {
-          "folders": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/FolderName"
-                },
-                "type": "array",
-                "maxItems": 20,
-                "minItems": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Folders",
-            "description": "The folders to look in, by their full names as `/mailboxes/test` lists them."
-          },
           "interval_minutes": {
             "anyOf": [
               {
@@ -51573,31 +51556,7 @@
               }
             ],
             "title": "Interval Minutes",
-            "description": "Minutes between two fetches."
-          },
-          "start": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FetchStart"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones."
-          },
-          "since": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Since",
-            "description": "With `start: since_date`."
+            "description": "Minutes between two runs."
           },
           "fallback": {
             "anyOf": [
@@ -51623,6 +51582,59 @@
             "title": "Fallback User Id",
             "description": "With `fallback: everything`."
           },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "Whether Lekto reads it."
+          },
+          "folders": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/FolderName"
+                },
+                "type": "array",
+                "maxItems": 20,
+                "minItems": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folders",
+            "description": "The folders to look in, by their full names as `/mailboxes/test` lists them."
+          },
+          "start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FetchStart"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones."
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since",
+            "description": "With `start: since_date`."
+          },
           "body_type_id": {
             "anyOf": [
               {
@@ -51635,18 +51647,6 @@
             ],
             "title": "Body Type Id",
             "description": "The document type of a mail's text where a rule does not set one; none: open."
-          },
-          "enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Enabled",
-            "description": "Whether Lekto fetches from it."
           },
           "name": {
             "anyOf": [

@@ -354,7 +354,7 @@ the building blocks.
 | -------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `rules/RuleBuilder`        | The form of a document rule                                          | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/MailRuleForm`       | The editor of a mail rule                                            | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/MailRulePage`       | The page of a mail rule's editor                                     | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ChannelRulePage`    | The page of a mail or folder rule's editor                           | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleFormHead`       | The head of a rule's editor: name and priority                       | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleFormFoot`       | The foot of a rule's editor                                          | [Footers](DESIGN.md#footers)                                 |
 | `rules/ConditionGroup`     | A group of conditions: and/or, turned around, subgroups              | [Intake channels](DESIGN.md#intake-channels)                 |
@@ -367,7 +367,9 @@ the building blocks.
 | `rules/ValueInput`         | One value of a field in its JSON form                                | [Fields](DESIGN.md#fields)                                   |
 | `rules/MailValueInput`     | The value of what a mail was marked with                             | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleView`           | A document rule to read                                              | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/MailRuleView`       | A mail rule to read                                                  | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ChannelRuleView`    | A mail or folder rule to read                                        | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ChannelRuleDetail`  | The page of a mail or folder rule                                    | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ChannelRuleApply`   | The dry run of a mail or folder rule                                 | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/ConditionTree`      | The conditions of a rule to read                                     | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleHeader`         | The head of a rule's page                                            | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleListRow`        | The row of a rule in a list                                          | [Intake channels](DESIGN.md#intake-channels)                 |
@@ -375,8 +377,6 @@ the building blocks.
 | `rules/ChannelDryRun`      | The groups and the bar of a channel rule's dry run                   | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleTakerRows`      | "Für" and "In Space ablegen" of a channel rule                       | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/FolderRuleForm`     | The editor of a folder rule                                          | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/FolderRulePage`     | The page of a folder rule's editor                                   | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/FolderRuleView`     | A folder rule to read                                                | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleSwitch`         | The switch of a rule                                                 | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/DryRunGroup`        | A group of a rule's dry run                                          | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleApplyBar`       | The bar of a rule's dry run                                          | [Lists](DESIGN.md#lists)                                     |
@@ -410,6 +410,7 @@ the building blocks.
 | `system/ChannelLogBar`        | What stands over a channel's log                       | [Intake channels](DESIGN.md#intake-channels) |
 | `system/MailboxDialog`        | The dialog of a mailbox                                | [Intake channels](DESIGN.md#intake-channels) |
 | `system/FolderDialog`         | The dialog of an intake folder                         | [Intake channels](DESIGN.md#intake-channels) |
+| `system/ChannelSchedule`      | How often and the fallback, in a channel's dialog      | [Intake channels](DESIGN.md#intake-channels) |
 | `LogCard`                     | The log of a webhook or a channel, page by page        | [Intake channels](DESIGN.md#intake-channels) |
 | `WebhookForm`                 | The form of a webhook                                  | [Intake channels](DESIGN.md#intake-channels) |
 

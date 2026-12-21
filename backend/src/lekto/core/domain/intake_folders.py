@@ -23,14 +23,14 @@ from datetime import datetime, timedelta
 from enum import StrEnum
 from pathlib import PurePosixPath
 
-from lekto.core.domain.changes import UNSET, Unset, apply_changes
+from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import IntakeFolderId, UserId, new_id
-from lekto.core.domain.intake import MAX_INTERVAL, MIN_INTERVAL, Fallback
+from lekto.core.domain.intake import MAX_NAME as MAX_NAME
+from lekto.core.domain.intake import ChannelStatus, Fallback, IntakeChannel, IntakeChannelChanges
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.validation import require_utc
 
-MAX_NAME = 100
 MAX_PATH = 1000  # characters of a path
 DEFAULT_INTERVAL = timedelta(minutes=1)
 DEFAULT_MOVE_TO = "done"
@@ -45,53 +45,34 @@ class AfterTaking(StrEnum):
 
 
 @dataclass(frozen=True, kw_only=True)
-class IntakeFolderStatus:
+class IntakeFolderStatus(ChannelStatus):
     """What the runs of a folder found; nothing before the first."""
 
-    last_attempt_at: datetime | None = None
-    last_success_at: datetime | None = None
-    error: Reason | None = None  # why the last attempt failed; none after a success
     files: int = 0  # files taken in
-    documents: int = 0  # documents made from them
     file_failed_at: datetime | None = None  # when a file last could not be taken, moved or deleted
     file_failed: Reason | None = None  # which and why
 
 
 @dataclass(frozen=True, kw_only=True)
-class IntakeFolderChanges:
+class IntakeFolderChanges(IntakeChannelChanges):
     """A change of a folder; parts left UNSET stay as they are. `fallback_user_id` counts only
     with `EVERYTHING`: otherwise it is cleared."""
 
-    name: str | Unset = UNSET
     path: str | Unset = UNSET
     recursive: bool | Unset = UNSET
-    interval: timedelta | Unset = UNSET
-    fallback: Fallback | Unset = UNSET
-    fallback_user_id: UserId | Unset | None = UNSET
     after: AfterTaking | Unset = UNSET
     move_to: str | Unset = UNSET
     failed_to: str | Unset = UNSET
-    enabled: bool | Unset = UNSET
 
 
 @dataclass(kw_only=True)
-class IntakeFolder:
+class IntakeFolder(IntakeChannel[IntakeFolderChanges, IntakeFolderStatus]):
     id: IntakeFolderId
-    name: str
     path: str  # absolute, without a slash at the end
     recursive: bool  # its subfolders too
-    interval: timedelta
-    fallback: Fallback
-    fallback_user_id: UserId | None  # with `EVERYTHING`
     after: AfterTaking
     move_to: str  # relative to `path`, or absolute
     failed_to: str  # likewise
-    enabled: bool
-    status: IntakeFolderStatus
-    created_at: datetime
-    updated_at: datetime
-    fallback_reason: Reason | None = None  # why Lekto set the fallback to nothing (`drop_fallback`)
-    version: int = 0
 
     @classmethod
     def create(
@@ -130,27 +111,6 @@ class IntakeFolder:
         folder._normalise()
         return folder
 
-    def change(self, changes: IntakeFolderChanges, *, now: datetime) -> None:
-        """Apply `changes`; ValidationError if the result is not a valid folder (nothing is
-        changed then). Choosing the fallback clears why Lekto dropped it."""
-        require_utc(now, "now")
-        apply_changes(self, changes, self._normalise)
-        if changes.fallback is not UNSET or changes.fallback_user_id is not UNSET:
-            self.fallback_reason = None
-        self.updated_at = now
-
-    def drop_fallback(self, reason: Reason, *, now: datetime) -> None:
-        """Take nothing without a rule from now on, and keep why: the person the fallback took
-        everything for is gone."""
-        require_utc(now, "now")
-        self.fallback, self.fallback_user_id = Fallback.NOTHING, None
-        self.fallback_reason = reason
-        self.updated_at = now
-
-    def record(self, status: IntakeFolderStatus) -> None:
-        """What a run found (no change of the settings: `updated_at` stays)."""
-        self.status = status
-
     def target(self, to: str) -> PurePosixPath:
         """Where `move_to` or `failed_to` lies in the container."""
         return target_of(self.path, to)
@@ -168,22 +128,16 @@ class IntakeFolder:
         return tuple(dict.fromkeys(found))
 
     def _normalise(self) -> None:
-        self.name = self.name.strip()
-        if not self.name or len(self.name) > MAX_NAME:
-            raise ValidationError(f"name: 1 to {MAX_NAME} characters")
+        self._normalise_name()
         self.path = folder_path(self.path)
-        if not MIN_INTERVAL <= self.interval <= MAX_INTERVAL:
-            raise ValidationError("interval: from one minute to one day")
+        self._check_interval()
         self.move_to = target_path(self.move_to, "move_to")
         self.failed_to = target_path(self.failed_to, "failed_to")
         for label, to in (("move_to", self.move_to), ("failed_to", self.failed_to)):
             target = self.target(to)
             if PurePosixPath(self.path).is_relative_to(target):
                 raise ValidationError(f"{label}: not the folder itself or one above it")
-        if self.fallback is not Fallback.EVERYTHING:
-            self.fallback_user_id = None
-        elif self.fallback_user_id is None:
-            raise ValidationError("fallback_user_id: the person everything is taken for")
+        self._normalise_fallback()
 
 
 def folder_path(value: str) -> str:

@@ -191,36 +191,16 @@ describe('the form of a mail rule', () => {
 		expect(validate(form).user).toBeUndefined(); // takes nothing: no person needed
 	});
 
-	it('puts what the API refuses next to the field, the condition or the step it names', () => {
+	it('puts what the API refuses next to the step it names, and the type it cannot place', () => {
 		const form = formOf(RULE);
 		const refused = (detail: string) => new ApiError(422, problemOf(422, { detail }), null);
-		const [, second] = form.conditions.items;
-		expect(
-			saveErrorsAt(
-				refused(
-					"conditions.any[1]: 'present' takes no value; after[1]: a folder; user_id: no such active user"
-				),
-				mailRulePlaces(form)
-			)
-		).toEqual({
-			byKey: {
-				[second.key]: "'present' takes no value",
-				[form.steps[1].key]: 'a folder',
-				user: 'no such active user'
-			},
+		expect(saveErrorsAt(refused('after[1]: a folder'), mailRulePlaces(form))).toEqual({
+			byKey: { [form.steps[1].key]: 'a folder' },
 			general: null
 		});
 		expect(
-			saveErrorsAt(refused('space_id: a space the person files into'), mailRulePlaces(form)).byKey
-		).toEqual({ space: 'a space the person files into' });
-		// A place the form has no block for stays a line of its own, with its place.
-		expect(
 			saveErrorsAt(refused('text_type_id: no such document type'), mailRulePlaces(form))
 		).toEqual({ byKey: {}, general: 'text_type_id: no such document type' });
-		// Anything else in the user's language, as every failed call.
-		expect(saveErrorsAt(new ApiError(409, null, null), mailRulePlaces(form)).general).toBe(
-			m.error_unexpected({ status: 409 })
-		);
 	});
 
 	it('offers each field the comparisons the document rules offer for the mail', () => {
@@ -246,16 +226,6 @@ describe('the form of a mail rule', () => {
 			after: RULE.after,
 			rule_id: 'r1'
 		});
-	});
-
-	it('wants a space the person edits', () => {
-		const form = formOf(RULE);
-		const spaces = [
-			{ id: 's1', name: 'Haushalt', personal_of: null, members: [{ user_id: 'u1', role: 'edit' }] }
-		] as unknown as Parameters<typeof validate>[1];
-		expect(validate(form, spaces).space).toBeUndefined();
-		form.spaceId = 'gone';
-		expect(validate(form, spaces).space).toBe(m.rule_error_choose());
 	});
 
 	it('says a rule in one line', () => {

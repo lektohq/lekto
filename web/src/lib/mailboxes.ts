@@ -7,10 +7,12 @@ import type { components } from '#lib/api/schema.ts';
 import { formatMoment, formatNumber } from '#lib/i18n.ts';
 import {
 	fallbackBody,
+	fallbackCaution,
 	fallbackChoice,
 	intervalLabel,
+	lastRun,
 	NOTHING,
-	toneOf,
+	statusOf as channelStatusOf,
 	type StatusTone
 } from '#lib/intake-channels.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -39,10 +41,7 @@ export const LIMITS = {
  * as lines in the lane's yellow (web/DESIGN.md, "Intake channels"). */
 export function cautions(mailbox: Mailbox): { key: string; text: string }[] {
 	const { status } = mailbox;
-	const found: { key: string; text: string }[] = [];
-	if (mailbox.fallback_reason) {
-		found.push({ key: 'fallback', text: reasonText(mailbox.fallback_reason) });
-	}
+	const found = fallbackCaution(mailbox.fallback_reason);
 	if (status.step_failed && status.step_failed_at) {
 		found.push({
 			key: 'step',
@@ -80,8 +79,7 @@ const STATUS_LABELS: Record<StatusTone, () => string> = {
 
 /** The state of a mailbox's fetches as its badge shows it. */
 export function statusOf(mailbox: Mailbox): { tone: StatusTone; label: string } {
-	const tone = toneOf(mailbox.status);
-	return { tone, label: STATUS_LABELS[tone]() };
+	return channelStatusOf(mailbox.status, STATUS_LABELS);
 }
 
 /** The line under a mailbox's name: server, folders, interval, the last fetch, counts. */
@@ -91,9 +89,9 @@ export function summaryOf(mailbox: Mailbox): string {
 		mailbox.folders.map(folderLabel).join(', '),
 		intervalLabel(mailbox.interval_minutes)
 	];
-	const { last_attempt_at: tried, last_success_at: worked, mails, documents } = mailbox.status;
-	if (worked) parts.push(m.mail_last_success({ when: formatMoment(worked) }));
-	else if (tried) parts.push(m.mail_last_attempt({ when: formatMoment(tried) }));
+	const { mails, documents } = mailbox.status;
+	const last = lastRun(mailbox.status);
+	if (last) parts.push(last);
 	if (mails > 0)
 		parts.push(m.mail_counts({ mails: formatNumber(mails), documents: formatNumber(documents) }));
 	return parts.join(' · ');
@@ -199,6 +197,19 @@ export function patchBody(form: MailboxForm): MailboxPatch {
 		username: form.username.trim(),
 		...(form.password ? { password: form.password } : {}),
 		...settings(form)
+	};
+}
+
+/** The connection of the form as the test takes it (`POST /mailboxes/test`): a stored mailbox
+ * without a typed password is tested with the password it stores. */
+export function testBody(form: MailboxForm, mailboxId: string | null) {
+	return {
+		host: form.host.trim(),
+		port: Number(form.port),
+		security: form.security,
+		username: form.username.trim(),
+		...(form.password ? { password: form.password } : {}),
+		...(mailboxId && !form.password ? { mailbox_id: mailboxId } : {})
 	};
 }
 

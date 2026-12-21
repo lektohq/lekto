@@ -6,7 +6,7 @@ from dataclasses import replace
 
 import pytest
 
-from lekto.core.domain.condition_tree import MAX_DEPTH, Group
+from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import MailboxId, SpaceId, UserId, new_id
 from lekto.core.domain.json_value import JsonValue
@@ -22,7 +22,6 @@ from lekto.core.domain.mail_rules import (
     MailRuleChanges,
     conditions_from_json,
     conditions_to_json,
-    first_match,
     mail_facts,
     steps_from_json,
     steps_to_json,
@@ -114,23 +113,6 @@ HIT = MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Rechnung")
 MISS = MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Newsletter")
 
 
-def test_the_tree_of_every_rule() -> None:
-    assert not rule(conditions=Group(mode="all", items=(HIT, MISS))).matches(FACTS)
-    assert rule(conditions=Group(mode="any", items=(HIT, MISS))).matches(FACTS)
-    assert rule(conditions=Group(mode="all", items=(MISS,), negate=True)).matches(FACTS)
-    inner = Group(mode="any", items=(MISS, Group(mode="all", items=(HIT,), negate=True)))
-    assert not rule(conditions=Group(mode="all", items=(HIT, inner))).matches(FACTS)
-    assert rule().matches(FACTS)  # no condition: every mail
-
-
-def test_the_tree_has_the_limits_of_every_rule() -> None:
-    deep: Group[MailCondition] = Group(mode="all", items=(HIT,))
-    for _ in range(MAX_DEPTH):
-        deep = Group(mode="all", items=(deep,))
-    with pytest.raises(ValidationError, match="deep"):
-        rule(conditions=deep)
-
-
 def test_the_tree_in_json() -> None:
     tree = Group(mode="any", items=(HIT, Group(mode="all", items=(MISS,), negate=True)))
     data = conditions_to_json(tree)
@@ -142,27 +124,6 @@ def test_the_tree_in_json() -> None:
     }
     assert conditions_from_json(data) == tree
     assert conditions_to_json(None) is None and conditions_from_json(None) is None
-    with pytest.raises(ValidationError, match="unknown key"):
-        conditions_from_json({"all": [{"field": "subject", "op": "is", "value": "x", "y": 1}]})
-    # Every refusal names where it is, in Lekto's words, not Python's.
-    with pytest.raises(ValidationError, match=r"^conditions\.all\[0\]\.field: no field 'nope'"):
-        conditions_from_json({"all": [{"field": "nope", "op": "is", "value": "x"}]})
-    with pytest.raises(ValidationError, match=r"^conditions\.all\[0\]\.op: no operator 'has'"):
-        conditions_from_json({"all": [{"field": "subject", "op": "has", "value": "x"}]})
-    with pytest.raises(
-        ValidationError, match=r"^conditions\.all\[0\]: operator 'present' does not apply"
-    ):
-        conditions_from_json({"all": [{"field": "subject", "op": "present", "value": "x"}]})
-
-
-def test_the_first_by_priority_then_name_decides() -> None:
-    late, early, paused = rule("B", priority=5), rule("a", priority=5), rule("0", priority=9)
-    paused.pause(because(ReasonCode.MAIL_RULE_PERSON_GONE), now=NOW)
-    assert first_match([late, paused, early], FACTS) is early
-    assert first_match([], FACTS) is None
-    # An umlaut sorts as its letter, as every list shows names (DIN 5007).
-    bank, doctors = rule("Bank", priority=5), rule("Ärzte", priority=5)
-    assert first_match([bank, doctors], FACTS) is doctors
 
 
 def test_what_a_rule_must_name() -> None:
@@ -225,14 +186,6 @@ def test_the_flags_of_a_step() -> None:
     assert step_flags(MailStep(MailAction.MOVE, "A")) == ((), ())
 
 
-def test_a_paused_rule_is_switched_on_again() -> None:
-    paused = rule()
-    paused.pause(because(ReasonCode.MAIL_RULE_TYPE_GONE), now=NOW + HOUR)
-    assert (paused.enabled, paused.updated_at) == (False, NOW + HOUR)
-    paused.change(MailRuleChanges(enabled=True), now=NOW + 2 * HOUR)
-    assert (paused.enabled, paused.disabled_reason) == (True, None)
-
-
 def test_the_steps_in_json() -> None:
     steps = (MailStep(MailAction.FLAG, "red"), MailStep(MailAction.MOVE, "Done"))
     data = steps_to_json(steps)
@@ -252,25 +205,6 @@ def test_the_steps_in_json() -> None:
             steps_from_json(bad)
 
 
-def test_a_rule_read_without_its_conditions_and_steps() -> None:
-    unreadable = rule(conditions=Group(mode="all", items=(HIT,)))
-    unreadable.pause(because(ReasonCode.MAIL_RULE_UNREADABLE, detail="x"), now=NOW)
-    unreadable.conditions, unreadable.after = None, ()
-    assert unreadable.unreadable
-    with pytest.raises(ValidationError, match="anew"):
-        unreadable.change(MailRuleChanges(name="Gas"), now=NOW + HOUR)
-    with pytest.raises(ValidationError, match="anew"):
-        unreadable.change(MailRuleChanges(enabled=True, conditions=None), now=NOW + HOUR)
-    assert (unreadable.name, unreadable.updated_at) == ("Strom", NOW)
-    unreadable.change(
-        MailRuleChanges(conditions=None, after=(MailStep(MailAction.READ),)), now=NOW + HOUR
-    )
-    assert (unreadable.enabled, unreadable.disabled_reason) == (False, None)
-    assert not unreadable.unreadable
-    unreadable.change(MailRuleChanges(enabled=True), now=NOW + 2 * HOUR)
-    assert unreadable.enabled
-
-
 def test_the_facts_of_a_mail() -> None:
     facts = mail_facts(read_mail(rich_mail()), "Rechnungen")
     assert "rechnung@stadtwerke.example" in facts.senders
@@ -279,18 +213,25 @@ def test_the_facts_of_a_mail() -> None:
     assert not mail_facts(read_mail(plain_mail()), "INBOX").attachments
 
 
-def test_a_rule_is_unfit_for_a_person_gone_a_space_out_of_reach_or_a_type_gone() -> None:
-    """One check for saving a rule and for fetching with it."""
+def test_a_rule_read_without_its_steps_takes_a_change_only_with_them_anew() -> None:
+    unreadable = rule(conditions=Group(mode="all", items=(HIT,)))
+    unreadable.pause(because(ReasonCode.MAIL_RULE_UNREADABLE, detail="x"), now=NOW)
+    unreadable.conditions, unreadable.after = None, ()
+    with pytest.raises(ValidationError, match="anew"):
+        unreadable.change(MailRuleChanges(enabled=True, conditions=None), now=NOW + HOUR)
+    assert unreadable.unreadable
+
+
+def test_a_rule_is_unfit_for_a_type_gone() -> None:
     person = builders.user()
-    other = builders.user()
-    own, read_only = builders.space(person), builders.space(other, readers=[person])
     kind = DocumentType.create(name="Rechnung", now=NOW)
-    full = rule(user_id=person.id, space_id=own.id, text_type_id=kind.id)
-    assert unfit(full, person, own, kind) is None
-    gone = replace(person, active=False)
-    assert unfit(full, gone, own, kind) is ReasonCode.MAIL_RULE_PERSON_GONE
-    assert unfit(full, None, own, kind) is ReasonCode.MAIL_RULE_PERSON_GONE
-    elsewhere = rule(user_id=person.id, space_id=read_only.id)
-    assert unfit(elsewhere, person, read_only, None) is ReasonCode.MAIL_RULE_SPACE_UNREACHABLE
-    assert unfit(full, person, None, kind) is ReasonCode.MAIL_RULE_SPACE_UNREACHABLE
-    assert unfit(full, person, own, None) is ReasonCode.MAIL_RULE_TYPE_GONE
+    full = rule(user_id=person.id, text_type_id=kind.id)
+    assert unfit(full, person, None, kind) is None
+    assert unfit(full, person, None, None) is ReasonCode.MAIL_RULE_TYPE_GONE
+
+
+def test_a_rule_that_takes_nothing_is_fit_without_a_person() -> None:
+    trash = (MailStep(MailAction.TRASH),)
+    nothing = rule(parts=MailParts.NOTHING, after=trash)
+    assert nothing.user_id is None
+    assert unfit(nothing, None, None, None) is None
