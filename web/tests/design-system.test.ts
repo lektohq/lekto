@@ -2037,18 +2037,47 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('waits in tests for a signal or on fake time, never a fixed while', () => {
-		// `lib/testing/time.ts`. A turn of the event loop (`setTimeout(…, 0)`) is no while.
-		const fixed = /setTimeout\([^,()]+,\s*[1-9]/;
-		expect(fixed.test('await new Promise((resolve) => setTimeout(resolve, 20));')).toBe(true);
-		expect(fixed.test('await new Promise((resolve) => setTimeout(resolve, 0));')).toBe(false);
+		// `lib/testing/time.ts`. A turn of the event loop (`setTimeout(…, 0)`, or none) is no while.
+		/** The second argument of each `setTimeout(` call in the source that is not 0. */
+		const fixedWaits = (source: string): string[] => {
+			const found: string[] = [];
+			for (const call of source.matchAll(/\bsetTimeout\(/g)) {
+				let depth = 1;
+				let at = call.index + call[0].length;
+				let start = at;
+				const args: string[] = [];
+				for (; at < source.length && depth > 0; at++) {
+					const char = source[at];
+					if ('([{'.includes(char)) depth++;
+					else if (')]}'.includes(char)) depth--;
+					else if (char === ',' && depth === 1) {
+						args.push(source.slice(start, at));
+						start = at + 1;
+					}
+				}
+				args.push(source.slice(start, at - 1));
+				const wait = args[1]?.trim();
+				if (wait !== undefined && wait !== '' && wait !== '0') found.push(wait);
+			}
+			return found;
+		};
+		expect(fixedWaits('await new Promise((resolve) => setTimeout(resolve, 20));')).toEqual(['20']);
+		expect(fixedWaits('setTimeout(resolve, DOUBLE_MS + 100)')).toEqual(['DOUBLE_MS + 100']);
+		expect(fixedWaits('setTimeout(() => resolve(), 50)')).toEqual(['50']);
+		expect(fixedWaits('setTimeout(() => {\n\tdone();\n}, wait(1, 2))')).toEqual(['wait(1, 2)']);
+		expect(fixedWaits('setTimeout(resolve, 0)')).toEqual([]);
+		expect(fixedWaits('setTimeout(resolve)')).toEqual([]);
+		expect(fixedWaits('setTimeout(() => {\n\tdone();\n})')).toEqual([]);
+		expect(fixedWaits('setTimeout(() => later(1, 2), 0)')).toEqual([]);
 		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
 			query: '?raw',
 			import: 'default',
 			eager: true
 		});
+		expect(Object.keys(tests).length).toBeGreaterThan(200);
 		expect(
 			Object.entries(tests)
-				.filter(([, source]) => fixed.test(source))
+				.filter(([, source]) => fixedWaits(source).length > 0)
 				.map(([path]) => path)
 		).toEqual([]);
 	});
