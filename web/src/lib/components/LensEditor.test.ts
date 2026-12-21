@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { json } from '#lib/testing/api.ts';
+import { fakeApi, json, notFound, recording, type Sent } from '#lib/testing/api.ts';
 import { lensOf, listedOf } from '#lib/testing/documents.ts';
 import type { Lens } from '#lib/lenses.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -37,18 +37,26 @@ const draft: LensDraft = {
 
 const LENS = lensOf({ filter: { tag_ids: ['t1'] }, card_field_ids: ['total'] });
 
-const requests: { method: string; path: string; body: unknown }[] = [];
+const requests: Sent[] = [];
 
 function api() {
+	const saved = (request: Request, body: unknown) =>
+		json({ ...LENS, ...(body as object) }, request.method === 'POST' ? 201 : 200);
 	vi.stubGlobal(
 		'fetch',
-		vi.fn(async (request: Request) => {
-			const body = request.method === 'GET' ? null : await request.text();
-			const parsed = body ? JSON.parse(body) : null;
-			requests.push({ method: request.method, path: new URL(request.url).pathname, body: parsed });
-			if (request.method === 'DELETE') return new Response(null, { status: 204 });
-			return json({ ...LENS, ...parsed }, request.method === 'POST' ? 201 : 200);
-		})
+		fakeApi(
+			recording(
+				{
+					'POST /api/v1/lenses': async (request) => saved(request, await request.clone().json()),
+					'PATCH /api/v1/lenses/l1': async (request) =>
+						saved(request, await request.clone().json()),
+					// The conditions the draft names are gone.
+					'GET /api/v1/documents/conditions/old': () => notFound('conditions', 'old'),
+					'DELETE /api/v1/lenses/l1': () => new Response(null, { status: 204 })
+				},
+				requests
+			)
+		)
 	);
 }
 

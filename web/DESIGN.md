@@ -2482,7 +2482,9 @@ LayerChart stand here without one.
     the bars' colours are the tokens; every full-screen or bottom-edge surface keeps the safe
     area free; the share target takes what an upload takes ("App");
   - `tests/no-raw-text.test.ts`: no raw text in markup; `tests/no-raw-choice.test.ts`: no raw
-    checkbox or radio.
+    checkbox or radio;
+  - `tests/own-fetch.test.ts`: no test sets `fetch` to a fake of its own that answers every
+    request, but those listed with why.
 
   Their lists of exceptions may only shrink.
 

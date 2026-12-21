@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { json } from '#lib/testing/api.ts';
+import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
 import { lensOf } from '#lib/testing/documents.ts';
 import type { Lens } from '#lib/lenses.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -12,17 +12,21 @@ const TAX = lensOf({ id: 'b', name: 'Steuer' });
 const CAR = lensOf({ id: 'c', name: 'Auto' });
 const GARDEN = lensOf({ id: 'd', name: 'Garten' });
 
-const requests: { method: string; path: string; body: unknown }[] = [];
+const requests: Sent[] = [];
 
 /** The API with `now` as the lenses it holds when the dialog saves. */
 function api(now: Lens[]) {
 	vi.stubGlobal(
 		'fetch',
-		vi.fn(async (request: Request) => {
-			const body = request.method === 'GET' ? null : JSON.parse(await request.text());
-			requests.push({ method: request.method, path: new URL(request.url).pathname, body });
-			return json(now);
-		})
+		fakeApi(
+			recording(
+				{
+					'GET /api/v1/lenses': () => now,
+					'PUT /api/v1/lenses/order': () => now
+				},
+				requests
+			)
+		)
 	);
 }
 
@@ -63,11 +67,10 @@ describe('ordering the lenses', () => {
 
 		await user.click(within(frame).getByRole('button', { name: m.save() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
-		expect(requests.at(-1)).toEqual({
-			method: 'PUT',
-			path: '/api/v1/lenses/order',
-			body: { ids: ['c', 'b', 'a'] }
-		});
+		expect(requests).toEqual([
+			{ method: 'GET', path: '/api/v1/lenses', body: null },
+			{ method: 'PUT', path: '/api/v1/lenses/order', body: { ids: ['c', 'b', 'a'] } }
+		]);
 	});
 
 	it('keeps the focus on the row when an arrow reaches the end and goes dark', async () => {
@@ -99,7 +102,9 @@ describe('ordering the lenses', () => {
 		await user.click(within(frame).getByRole('button', { name: m.order_up({ name: 'Auto' }) }));
 		await user.click(within(frame).getByRole('button', { name: m.save() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
-		expect(requests.map((request) => request.method)).toEqual(['GET', 'PUT']);
-		expect(requests[1].body).toEqual({ ids: ['a', 'c', 'd'] });
+		expect(requests).toEqual([
+			{ method: 'GET', path: '/api/v1/lenses', body: null },
+			{ method: 'PUT', path: '/api/v1/lenses/order', body: { ids: ['a', 'c', 'd'] } }
+		]);
 	});
 });
