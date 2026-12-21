@@ -126,23 +126,29 @@ async def test_a_non_admin_is_refused_before_any_work(world: World) -> None:
     assert (world.hasher.hashed, Watching.asked) == (hashed, 0)
 
 
-async def test_only_admins_manage_accounts(world: World) -> None:
+@pytest.mark.parametrize("own", [False, True], ids=["another's", "their own"])
+async def test_only_admins_manage_accounts(world: World, own: bool) -> None:
+    """A user who is no admin manages no account, their own neither."""
     user = await world.account("alice")
-    other = await world.account("bob")
+    target = user.id if own else (await world.account("bob")).id
     calls = [
         world.users.create_user(Actor(user.id), "x", Role.USER),
-        world.users.update(Actor(user.id), other.id, role=Role.ADMIN),
-        world.users.update(Actor(user.id), other.id, active=False),
-        world.users.reset_password(Actor(user.id), other.id, NEW_PASSWORD),
-        world.users.disable_totp(Actor(user.id), other.id),
-        world.users.unlink_external_identities(Actor(user.id), other.id),
-        world.users.delete_user(Actor(user.id), other.id),
-        world.users.restore(Actor(user.id), other.id),
-        world.users.account(Actor(user.id), other.id),
+        world.users.update(Actor(user.id), target, role=Role.ADMIN),
+        world.users.update(Actor(user.id), target, active=False),
+        world.users.reset_password(Actor(user.id), target, NEW_PASSWORD),
+        world.users.disable_totp(Actor(user.id), target),
+        world.users.unlink_external_identities(Actor(user.id), target),
+        world.users.removal(Actor(user.id), target),
+        world.users.delete_user(Actor(user.id), target),
+        world.users.restore(Actor(user.id), target),
+        world.users.account(Actor(user.id), target),
     ]
     for call in calls:
         with pytest.raises(PermissionDeniedError):
             await call
+    async with world.uow() as uow:
+        kept = await uow.users.get(user.id)
+    assert (kept.role, kept.active, kept.deleted) == (Role.USER, True, False)
 
 
 async def test_everyone_sees_every_user_and_admins_more(world: World) -> None:
