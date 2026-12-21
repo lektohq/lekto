@@ -2098,11 +2098,35 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('writes a number a test looks for through formatNumber, never with its separator typed', () => {
 		// A negative expectation on `'1.724'` (a German number in an English run) can never fail.
-		const typed = /\bcount: ['"]\d+\.\d{3}['"]/;
-		expect(typed.test("m.search_total({ count: '1.724' })")).toBe(true);
-		expect(typed.test('m.search_total({ count: "3.500" })')).toBe(true);
-		expect(typed.test('m.search_total({ count: formatNumber(1724) })')).toBe(false);
-		expect(typed.test("m.version({ count: '1.5' })")).toBe(false);
+		const TYPED = /\b\w+: ['"]\d+(?:\.\d{3})+['"]/;
+		/** The first argument of a call `m.<name>(…)` in the source that types a number under any
+		 * key. */
+		const typed = (source: string): string | null => {
+			for (const call of source.matchAll(/\bm\.\w+\(/g)) {
+				let depth = 1;
+				let at = call.index + call[0].length;
+				const start = at;
+				for (; at < source.length && depth > 0; at++) {
+					if ('([{'.includes(source[at])) depth++;
+					else if (')]}'.includes(source[at])) depth--;
+				}
+				const found = TYPED.exec(source.slice(start, at));
+				if (found) return found[0];
+			}
+			return null;
+		};
+		expect(typed("m.search_total({ count: '1.724' })")).toBe("count: '1.724'");
+		expect(typed('m.search_total({ count: "3.500" })')).toBe('count: "3.500"');
+		expect(typed("m.mailbox_log_info({ kept: '1.500', seen: 2 })")).toBe("kept: '1.500'");
+		expect(typed("m.mailbox_log_info({\n\tseen: 2,\n\tkept: '12.345.678'\n})")).toBe(
+			"kept: '12.345.678'"
+		);
+		expect(typed('m.search_total({ count: formatNumber(1724) })')).toBeNull();
+		expect(typed("m.version({ count: '1.5' })")).toBeNull();
+		expect(typed("m.mailbox_log_info({ kept: '1.5' })")).toBeNull();
+		// A number outside a message is a value.
+		expect(typed("const row = { kept: '1.500' };")).toBeNull();
+		expect(typed("m.search_total({ count: 1 });\nconst row = { kept: '1.500' };")).toBeNull();
 		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
 			query: '?raw',
 			import: 'default',
@@ -2111,7 +2135,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(Object.keys(tests).length).toBeGreaterThan(200);
 		expect(
 			Object.entries(tests)
-				.filter(([, source]) => typed.test(source))
+				.filter(([, source]) => typed(source) !== null)
 				.map(([path]) => path)
 		).toEqual([]);
 	});
