@@ -15,12 +15,13 @@ import pytest
 from PIL import Image
 
 from lekto.adapters.outbound.logos import HttpLogoFetcher
-from lekto.adapters.outbound.logos.fetcher import MAX_REDIRECTS, _pixels
+from lekto.adapters.outbound.logos.fetcher import MAX_REDIRECTS, MAX_SIZE, _pixels
 from lekto.composition.container import USER_AGENT
 from lekto.core.domain.errors import LogoFetchError
 from tests.contracts.images import LOGO_PNG, image
 from tests.contracts.logos import LogoFetcherContract
 from tests.unit.adapters.logos.web import (
+    CHUNK,
     OTHER_PUBLIC,
     PUBLIC,
     Web,
@@ -185,6 +186,7 @@ async def test_a_long_page_is_read_as_far_as_the_limit(web: Web) -> None:
     web.serve("nord.example", "/apple-touch-icon.png", answer("image/png", png(180)))
     logo = await fetcher(web).fetch("nord.example")
     assert size_of(logo.data) == 180
+    assert web.bodies[("nord.example", "/")].read <= MAX_SIZE + CHUNK
 
 
 async def test_gzip_is_decoded_within_the_limit(web: Web) -> None:
