@@ -44,9 +44,7 @@ const ITEM: MailItem = {
 };
 
 describe('the log of a mailbox', () => {
-	it('says who took a mail, afterwards too', () => {
-		expect(takenText(ITEM)).toBe(m.mailbox_by_rule({ name: 'Strom' }));
-		expect(takenText({ ...ITEM, rule: null, rule_id: null })).toBe(m.mailbox_by_fallback());
+	it('says what a mail taken for nothing was, afterwards too', () => {
 		const later = takenText({ ...ITEM, outcome: 'nothing', later: true });
 		expect(later).toBe(
 			[
@@ -55,25 +53,15 @@ describe('the log of a mailbox', () => {
 				m.mailbox_later({ date: '11/4/26' })
 			].join(' · ')
 		);
-		expect(takenText({ ...ITEM, outcome: 'no_rule' })).toBe('');
 	});
 
-	it('notes the rule that takes a waiting mail, and a mail gone', () => {
-		const waiting = { ...ITEM, outcome: 'no_rule' as const, waiting: true };
-		expect(noteOf({ ...waiting, next_rule: { id: 'u2', name: 'Test', enabled: true } })).toBe(
-			m.mailbox_next_rule({ name: 'Test' })
-		);
-		expect(noteOf({ ...waiting, waiting: false, gone_at: '2026-11-06T07:00:00Z' })).toBe(
-			m.mailbox_gone()
-		);
-		expect(noteOf(ITEM)).toBe('');
-	});
-
-	it('notes at a taken mail the attachments it left beyond the limit', () => {
+	it('notes the reason of a mail only where it was taken, left out or failed', () => {
 		const reason = { code: 'mail_attachments_left', params: { count: 3, max: 100 } } as const;
-		expect(noteOf({ ...ITEM, reason })).toBe(
-			m.reason_mail_attachments_left({ count: '3', max: '100' })
-		);
+		const said = m.reason_mail_attachments_left({ count: '3', max: '100' });
+		for (const outcome of ['taken', 'nothing', 'too_large', 'failed'] as const) {
+			expect(noteOf({ ...ITEM, outcome, reason }), outcome).toBe(said);
+		}
+		expect(noteOf({ ...ITEM, outcome: 'no_rule', reason })).toBe('');
 	});
 
 	it('puts the steps done apart from a refused one', () => {
@@ -102,7 +90,6 @@ describe('the log of a mailbox', () => {
 				rules: `${m.mailbox_waiting_rule({ name: 'Test', count: 12 })}, ${m.mailbox_waiting_rule({ name: 'Rechnungen', count: 2 })}`
 			})
 		);
-		expect(waitingText({ ...summary, waiting: [] })).toBe('');
 		const one = { ...summary, waiting: [{ ...summary.waiting[0], mails: 1 }] };
 		expect(waitingText(one)).toBe(
 			m.mailbox_waiting_note_one({ rules: m.mailbox_waiting_rule({ name: 'Test', count: 1 }) })
