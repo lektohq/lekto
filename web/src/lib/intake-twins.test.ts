@@ -543,7 +543,7 @@ describe.each(LOG_CHANNELS)('the log of a $name channel', (channel) => {
 		expect(channel.taken({ outcome: 'no_rule' })).toBe('');
 	});
 
-	it('notes the rule that takes a waiting item, and an item gone', () => {
+	it('notes the rule that takes a waiting item, and an item gone that no rule took', () => {
 		const waiting = { outcome: 'no_rule', waiting: true };
 		expect(channel.note({ ...waiting, next_rule: { id: 'u2', name: 'Test', enabled: true } })).toBe(
 			channel.notice.next()
@@ -551,6 +551,7 @@ describe.each(LOG_CHANNELS)('the log of a $name channel', (channel) => {
 		expect(channel.note({ ...waiting, waiting: false, gone_at: '2026-11-06T07:00:00Z' })).toBe(
 			channel.notice.gone()
 		);
+		expect(channel.note({ gone_at: '2026-11-06T07:00:00Z' })).toBe('');
 		expect(channel.note({})).toBe('');
 	});
 
