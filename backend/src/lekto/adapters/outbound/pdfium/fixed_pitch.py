@@ -135,7 +135,8 @@ def _columns(line: Line, origin: float, pitch: float) -> str:
         column = round((char.left - origin) / pitch)
         if cells.get(column) == char.text:
             continue  # struck twice for bold
-        while column in cells:
-            column += 1
-        cells[column] = char.text
+        for letter in char.text:  # a ligature: its letters in the columns it spans
+            while column in cells:
+                column += 1
+            cells[column] = letter
     return "".join(cells.get(column, " ") for column in range(max(cells) + 1)).rstrip()

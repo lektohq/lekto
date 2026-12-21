@@ -13,7 +13,7 @@ import pytest
 from lekto.adapters.outbound.pdfium.layout import PAGE_BREAK, LayoutParser
 from tests.builders import SAMPLES
 from tests.contracts.processing import ParserContract
-from tests.samples.make_samples import PRINTOUT, PRINTOUT_TITLE, pdf
+from tests.samples.make_samples import LIGATURES, PRINTOUT, PRINTOUT_TITLE, pdf
 
 
 @pytest.fixture
@@ -97,6 +97,34 @@ async def test_a_printout_keeps_its_columns(tmp_path: Path) -> None:
     assert text == f"{PRINTOUT_TITLE}\n\n" + "\n".join(PRINTOUT)
 
 
+@pytest.mark.parametrize("sample", ["ligatures-libreoffice.pdf", "ligatures-chromium.pdf"])
+async def test_a_ligature_of_two_equal_letters_keeps_both(tmp_path: Path, sample: str) -> None:
+    """`tt`, `ff` and `ffi` set as one glyph: its letters share its box."""
+    text, structure = await parse(tmp_path, (SAMPLES / sample).read_bytes())
+    assert [line for line in text.splitlines() if line] == LIGATURES
+    words = [word["text"] for line in structure["pages"][0]["lines"] for word in line["words"]]
+    assert words == " ".join(LIGATURES).split()
+
+
+async def test_a_ligature_mapped_beyond_the_first_plane_is_one_replacement(tmp_path: Path) -> None:
+    """Its character map gives `tt` a private-use character, as Word does: PDFium spells it as
+    the two halves of a surrogate pair, both with the glyph's box."""
+    source = tmp_path / "mapped.pdf"
+    with pikepdf.open(SAMPLES / "ligatures-libreoffice.pdf") as document:
+        font = document.pages[0].Resources.Font.F1
+        cmap = font.ToUnicode.read_bytes().replace(b"<04> <00740074>", b"<04> <DBC0DD9F>")
+        font.ToUnicode.write(cmap)
+        document.save(source)
+    text, _ = await parse(tmp_path, source.read_bytes())
+    assert text.splitlines()[0] == "Raba� und Bi�e"
+
+
+async def test_a_word_struck_twice_for_bold_is_read_once(tmp_path: Path) -> None:
+    """PDFium drops text drawn again a little to the side."""
+    text, _ = await parse(tmp_path, f"{at(60, 700, 'Rabatt 10 %')} {at(60.3, 700, 'Rabatt 10 %')}")
+    assert text == "Rabatt 10 %"
+
+
 async def test_text_up_the_margin_is_read_along_it(tmp_path: Path) -> None:
     text, _ = await parse(
         tmp_path,
@@ -154,4 +182,4 @@ async def test_pages_are_apart_and_one_without_text_is_empty(tmp_path: Path) -> 
     first, empty, third = text.read_text(encoding="utf-8").split(PAGE_BREAK)
     assert first == third and first.startswith("Rechnung Nummer 4711") and empty == ""
     assert result.pages == 3
-    assert result.parser.startswith("layout 1, pypdfium2 ")
+    assert result.parser.startswith("layout 2, pypdfium2 ")

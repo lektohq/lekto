@@ -1,11 +1,12 @@
 """Fixed-pitch text from the characters of a PDF: lines in their columns, as printed."""
 
+import re
 from pathlib import Path
 
 import pypdfium2
 import pytest
 
-from lekto.adapters.outbound.pdfium.chars import Char, Geometry, page_chars, reading_turn
+from lekto.adapters.outbound.pdfium.chars import Char, Geometry, Line, page_chars, reading_turn
 from lekto.adapters.outbound.pdfium.fixed_pitch import FixedPitchBlock, blocks_of, page_lines
 from lekto.adapters.outbound.pdfium.library import LOCK
 from tests.builders import SAMPLES
@@ -61,6 +62,37 @@ def test_a_printout_keeps_its_columns() -> None:
     assert block.left == pytest.approx(60, abs=0.5)
     assert 750 < block.top < 760
     assert block.bottom < 750 - 13.5 * (len(PRINTOUT) - 1)
+
+
+def test_a_ligature_keeps_its_letters_in_their_columns() -> None:
+    """`tt` set as one glyph two columns wide: one character of two letters."""
+    lines = [
+        _typed(row, 700 - 12 * number)
+        for number, row in enumerate(["Rabatt  10", "Bitte   20", "Summe   30"])
+    ]
+    (block,) = blocks_of(lines)
+    assert block.text == "Rabatt  10\nBitte   20\nSumme   30"
+
+
+def _typed(row: str, bottom: float, advance: float = 6.0) -> Line:
+    """`row` in a fixed-pitch font, `tt` as one character two columns wide."""
+    chars, column = [], 0
+    for text in re.findall(r"tt|\S| ", row):
+        if text != " ":
+            left = 60 + column * advance
+            chars.append(
+                Char(
+                    text,
+                    ("Courier", 10.0),
+                    True,
+                    left,
+                    bottom,
+                    left + len(text) * advance,
+                    bottom + 10,
+                )
+            )
+        column += len(text)
+    return Line(chars, advance)
 
 
 def test_proportional_text_has_no_blocks() -> None:

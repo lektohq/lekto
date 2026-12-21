@@ -50,7 +50,7 @@ from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.parser import DocumentParser, ParseResult
 
-VERSION = 1
+VERSION = 2
 """The version of the rules above, in the processing log."""
 
 WORD_GAP = 0.12

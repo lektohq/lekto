@@ -33,7 +33,7 @@ type Font = tuple[str, float]  # name and height of its characters' boxes
 
 @dataclass(frozen=True)
 class Char:
-    text: str
+    text: str  # more than one letter for a ligature
     font: Font
     flagged: bool  # the font descriptor says fixed-pitch
     left: float
@@ -170,9 +170,12 @@ def page_chars(
     textpage: pypdfium2.PdfTextPage, geometry: Geometry
 ) -> tuple[list[Char], list[Angled]]:
     """The visible characters of a page without spaces: the upright ones and those at an
-    angle, on the page as shown."""
-    upright: list[Char] = []
-    angled: list[Angled] = []
+    angle, on the page as shown.
+
+    The letters of one glyph (a ligature such as `tt`, whose character map holds both) come from
+    PDFium one after the other with the glyph's box: here they are one `Char`. The two halves of
+    a surrogate pair are one `REPLACEMENT`."""
+    found: list[tuple[int, Char, float]] = []  # index of the last letter, character, angle
     flags = ctypes.c_int()
     for index in range(textpage.count_chars()):
         if pdfium_c.FPDFText_IsGenerated(textpage, index) == 1:
@@ -187,6 +190,12 @@ def page_chars(
         left, bottom, right, top = geometry.turn(*box)
         if right <= left or top <= bottom:
             continue
+        if found and found[-1][0] == index - 1 and _box(found[-1][1]) == (left, bottom, right, top):
+            _, glyph, angle = found[-1]
+            if not (text == REPLACEMENT and glyph.text.endswith(REPLACEMENT)):
+                glyph = dataclasses.replace(glyph, text=glyph.text + text)
+            found[-1] = (index, glyph, angle)
+            continue
         size = pdfium_c.FPDFText_GetFontInfo(textpage, index, None, 0, ctypes.byref(flags))
         name = ctypes.create_string_buffer(max(size, 1))
         pdfium_c.FPDFText_GetFontInfo(textpage, index, name, size, ctypes.byref(flags))
@@ -199,12 +208,14 @@ def page_chars(
             right=right,
             top=top,
         )
-        angle = _angle(textpage, index, geometry)
-        if min(angle, 360 - angle) < UPRIGHT:
-            upright.append(char)
-        else:
-            angled.append(Angled(char, angle))
+        found.append((index, char, _angle(textpage, index, geometry)))
+    upright = [char for _, char, angle in found if min(angle, 360 - angle) < UPRIGHT]
+    angled = [Angled(char, angle) for _, char, angle in found if min(angle, 360 - angle) >= UPRIGHT]
     return upright, angled
+
+
+def _box(char: Char) -> tuple[float, float, float, float]:
+    return char.left, char.bottom, char.right, char.top
 
 
 def lines_of(chars: list[Char], advances: dict[Font, float]) -> list[Line]:

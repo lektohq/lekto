@@ -23,6 +23,13 @@
 - mail.eml        a mail with a plain and an HTML part (umlauts, quoted-printable)
 - damaged.pdf     a PDF header followed by garbage
 - unsupported.docx  an Office file (a ZIP archive), not supported
+
+Made once, not by this script: the lines `LIGATURES` in Outfit (SIL Open Font License 1.1,
+embedded as a subset) at 20 pt, one paragraph each, from an HTML page. Both set `tt`, `ff` and
+`ffi` as one glyph whose character map holds the letters, each with the glyph's box.
+
+- ligatures-libreoffice.pdf  converted by LibreOffice 24.2 (`soffice --convert-to pdf`)
+- ligatures-chromium.pdf     printed by Chromium (Skia/PDF m158)
 """
 
 import io
@@ -65,6 +72,7 @@ INVOICE = [
     "Gesamtbetrag 84,20 EUR",
     "Zahlbar bis 15.04.2026.",
 ]
+
 RECEIPT = [
     "BAUMARKT HAMMER",
     "Kasse 3  Bon 0815",
@@ -73,6 +81,9 @@ RECEIPT = [
     "Schrauben      7,99",
     "SUMME EUR     12,28",
 ]
+
+
+LIGATURES = ["Rabatt und Bitte", "Kaffee offen, Muster Schifffahrt", "Effizienz, Profil, Auflage"]
 
 
 def page(lines: list[str], size: tuple[int, int] = (1240, 1754)) -> Image.Image:
