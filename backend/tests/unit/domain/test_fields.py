@@ -119,9 +119,13 @@ def test_a_float_is_no_number_given_now(value: float) -> None:
     number, amount = definition(FieldType.NUMBER), definition(FieldType.AMOUNT)
     given = {"amount": value, "currency": "EUR"}
     for field, data in ((number, value), (amount, given)):
-        with pytest.raises(ValidationError, match=r'as text, e\.g\. "84\.20"') as refused:
+        with pytest.raises(ValidationError) as refused:
             field_from_input(field, data)
-        assert f"field 'field' ({field.data_type}) does not accept" in str(refused.value)
+        # The text names the form, not the float as it arrived (`1e2` as `100.0`).
+        assert str(refused.value) == (
+            f"field 'field' ({field.data_type}) does not accept a JSON number with a decimal "
+            'point or an exponent: send it as text, e.g. "84.20"'
+        )
     assert field_from_json(number, value) == Decimal(str(value))
     assert field_from_json(amount, given) == Money(Decimal(str(value)), "EUR")
 
