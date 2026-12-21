@@ -41,6 +41,7 @@ const { loadIcon } = await import('./load.ts');
 describe('loading an icon', () => {
 	it('loads one offered first from the small map, others from the index, loaded once', async () => {
 		expect(await loadIcon('piggy-bank')).toBe('the curated icon');
+		expect(index.loads).toBe(0);
 		expect(await loadIcon('rocket')).not.toBeNull();
 		expect(await loadIcon('house')).not.toBeNull();
 		expect(index.lookups).not.toContain('piggy-bank');
