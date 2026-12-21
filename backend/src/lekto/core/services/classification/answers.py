@@ -8,6 +8,13 @@ proposed new type, unknown tags as proposed new tags, and a value that cannot be
 its field uncertain. The one exception is a field's `label` (`propose-4`, `extract-5`): an entry
 without it, or whose label is no text, reads as without a label.
 
+A number an answer keeps as its text (`json_value.Written`) is a number to the structure: where
+a text belongs it is invalid like any number, and as a label it is none. As a value it is the
+number's text, read by the field's type: a number and an amount's `amount` read it exactly, a
+text field takes it as its text and an amount without its object as the amount in the default
+currency, where a number a float holds is no value. A stored answer holds it as a text like any
+other (`json_value.plain`); read again from there it is a label too.
+
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-classification.md`.
 """
 
