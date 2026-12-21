@@ -22,7 +22,7 @@ describe('a deadline', () => {
 		expect(dueOf('2026-10-28', TODAY)).toMatchObject({ state: 'later', days: 8 });
 	});
 
-	it('counts days across the end of a year and the changes of the clocks (WT3-K07)', () => {
+	it('counts days across the end of a year and the changes of the clocks', () => {
 		const eve = new Date(2026, 11, 31, 23, 30);
 		expect(dueOf('2027-01-01', eve)).toMatchObject({ state: 'soon', days: 1 });
 		expect(dueOf('2026-12-24', eve)).toMatchObject({ state: 'overdue', days: -7 });

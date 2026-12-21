@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { fakeApi, masterData, notFound, problem, takeUnrouted } from './api.ts';
 
 describe('the fake API of the tests', () => {
-	it('answers nothing it has no route for, and tells the setup so (WT1-05)', async () => {
+	it('answers nothing it has no route for, and tells the setup so', async () => {
 		const api = fakeApi({ 'GET /api/v1/tags': () => [] });
 		expect((await api(new Request('http://lekto/api/v1/tags'))).status).toBe(200);
 		const wrong = await api(new Request('http://lekto/api/v1/tags', { method: 'POST' }));

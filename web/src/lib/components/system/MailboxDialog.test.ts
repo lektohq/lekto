@@ -160,7 +160,7 @@ describe('MailboxDialog', () => {
 		});
 	});
 
-	it('takes at most the folders the API does, and says so (WT2-08)', async () => {
+	it('takes at most the folders the API does, and says so', async () => {
 		const user = userEvent.setup();
 		const many = Array.from({ length: LIMITS.folders }, (_, n) => `Ordner ${n + 1}`);
 		render(MailboxDialog, {

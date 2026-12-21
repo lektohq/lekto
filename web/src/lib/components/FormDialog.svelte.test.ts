@@ -130,7 +130,7 @@ describe('FormDialog', () => {
 			await waitFor(() => expect(document.activeElement).toBe(dialog));
 		});
 
-		it('asks for an editor too, which says itself that it holds something (WT1-K17)', async () => {
+		it('asks for an editor too, which says itself that it holds something', async () => {
 			const user = userEvent.setup();
 			const body = createRawSnippet(() => ({ render: () => `<p>Its fields</p>` }));
 			const props = $state({ open: true, title: 'Kontakt', dirty: true, children: body });

@@ -1,5 +1,5 @@
 // The row of an action, with its model in `$state` as the pages hold it: what the model
-// changes, the row shows (WT2-07).
+// changes, the row shows.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';

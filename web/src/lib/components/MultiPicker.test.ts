@@ -6,7 +6,7 @@ const options = Array.from({ length: 5 }, (_, n) => ({ value: `f${n}`, label: `O
 const box = (label: string) => screen.getByRole('checkbox', { name: label }) as HTMLInputElement;
 
 describe('MultiPicker', () => {
-	it('takes no more than the API does, and says so (WT2-08)', () => {
+	it('takes no more than the API does, and says so', () => {
 		// 25 folders found, 20 taken: more would be refused when saving (422).
 		const props = {
 			options,

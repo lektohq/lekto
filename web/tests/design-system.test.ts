@@ -17,6 +17,7 @@ import de from '../messages/de.json';
 import en from '../messages/en.json';
 import index from '../COMPONENTS.md?raw';
 import design from '../DESIGN.md?raw';
+import thisFile from './design-system.test.ts?raw';
 import { buttonVariants } from '../src/lib/components/ui/button/button.svelte';
 
 const sources = import.meta.glob<string>('/src/**/*.svelte', {
@@ -2035,7 +2036,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('waits in tests for a signal or on fake time, never a fixed while (WT1-K16)', () => {
+	it('waits in tests for a signal or on fake time, never a fixed while', () => {
 		// `lib/testing/time.ts`. A turn of the event loop (`setTimeout(…, 0)`) is no while.
 		const fixed = /setTimeout\([^,()]+,\s*[1-9]/;
 		expect(fixed.test('await new Promise((resolve) => setTimeout(resolve, 20));')).toBe(true);
@@ -2069,7 +2070,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('builds a problem in tests as the API does, through lib/testing/api.ts (WT2-02)', () => {
+	it('builds a problem in tests as the API does, through lib/testing/api.ts', () => {
 		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
 			query: '?raw',
 			import: 'default',
@@ -2093,7 +2094,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('answers in a fake API only what a test routes, never everything (WT1-05)', () => {
+	it('answers in a fake API only what a test routes, never everything', () => {
 		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
 			query: '?raw',
 			import: 'default',
@@ -2238,23 +2239,40 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('carries no ID of a review finding in a test name, a comment or the code', () => {
-		// An ID such as two capitals, a hyphen, an optional K and two digits points to the why and when
-		// of an earlier review; those live in the vault only, not in this repository.
+		// An ID such as two capitals, an optional digit, a hyphen, an optional K and two digits points
+		// to the why and when of an earlier review; those live in the vault only, not in this
+		// repository.
+		const ID = /\b[A-Z]{2}\d?-K?\d{2}\b/;
+		// Each in two parts, so that this file, which the guard reads too, carries none.
+		for (const [letters, number] of [
+			['AB', '12'],
+			['AB', 'K12'],
+			['AB1', '05'],
+			['AB3', 'K07']
+		])
+			expect(ID.test(`// ${letters}-${number}`), `${letters} ${number}`).toBe(true);
+		for (const other of ['UTF-8', 'ISO-27001', 'A4-12', 'AB123-45', 'ab1-05', 'SHA-256'])
+			expect(ID.test(`// ${other}`), other).toBe(false);
 		const files = {
 			...import.meta.glob<string>(['/src/**/*.{ts,svelte,js}', '!/src/lib/paraglide/**'], {
 				query: '?raw',
 				import: 'default',
 				eager: true
 			}),
-			...import.meta.glob<string>('/tests/**/*.ts', {
+			...import.meta.glob<string>('/tests/**/*.{ts,mts,js,svelte}', {
 				query: '?raw',
 				import: 'default',
 				eager: true
-			})
+			}),
+			// A glob leaves out the file it stands in.
+			'/tests/design-system.test.ts': thisFile
 		};
 		const found: string[] = [];
+		// What is read: a floor under it, so that a pattern that finds nothing fails.
+		expect(Object.keys(files).length).toBeGreaterThan(500);
+		expect(Object.keys(files).some((path) => path.startsWith('/tests/e2e/'))).toBe(true);
 		for (const [path, source] of Object.entries(files)) {
-			const hit = line(source, /\b[A-Z]{2}-K?\d{2}\b/);
+			const hit = line(source, ID);
 			if (hit !== null) found.push(`${path}: ${hit.trim().slice(0, 120)}`);
 		}
 		expect(found, 'The why and when of a change belong in the vault, not in a name.').toEqual([]);
