@@ -205,6 +205,47 @@ async def test_the_last_active_admin_stays_one_whatever_the_groups() -> None:
         assert (await uow.users.get(admin.id)).role is Role.ADMIN
 
 
+async def test_an_admin_who_signs_in_without_the_admin_group_becomes_a_user() -> None:
+    world = World(groups=GROUPS)
+    kept, left = (
+        await world.user("kept", role=Role.ADMIN),
+        await world.user("left", role=Role.ADMIN),
+    )
+    await link(world, kept, "sub-kept")
+    await link(world, left, "sub-left")
+    service = world.oidc()
+
+    await round_trip(service, world, await service.begin(), "sub-kept", groups=("lekto-admins",))
+    await round_trip(service, world, await service.begin(), "sub-left", groups=("staff",))
+    async with world.uow() as uow:
+        assert (await uow.users.get(left.id)).role is Role.USER
+        assert (await uow.users.get(kept.id)).role is Role.ADMIN
+
+
+async def test_only_users_linked_to_the_provider_have_their_roles_from_it() -> None:
+    world = World(groups=GROUPS)
+    admin, linked = await world.user("admin", role=Role.ADMIN), await world.user("linked")
+    other = await world.user("other")
+    await link(world, linked, "sub-linked")
+    by_name = {seen.username: seen for seen in await world.users.list_users(Actor(admin.id))}
+    assert by_name["linked"].roles_from_provider is True
+    assert by_name["other"].roles_from_provider is False
+    assert (await world.users.get(Actor(admin.id), other.id)).roles_from_provider is False
+    account = await world.users.account(Actor(admin.id), other.id)
+    assert not account.roles_from_provider and not account.admin_from_provider
+
+
+async def test_without_groups_no_roles_come_from_the_provider() -> None:
+    world = World()
+    admin, linked = await world.user("admin", role=Role.ADMIN), await world.user("linked")
+    await link(world, linked, "sub-linked")
+    for seen in await world.users.list_users(Actor(admin.id)):
+        assert seen.roles_from_provider is False
+    assert (await world.users.get(Actor(admin.id), linked.id)).roles_from_provider is False
+    account = await world.users.account(Actor(admin.id), linked.id)
+    assert not account.roles_from_provider and not account.admin_from_provider
+
+
 async def test_a_new_or_newly_linked_account_takes_its_groups() -> None:
     world = World(groups=ProviderGroups(claim="groups"))
     admin = await world.account("admin", role=Role.ADMIN)
