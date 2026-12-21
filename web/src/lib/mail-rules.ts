@@ -17,23 +17,24 @@ import {
 import { quoted, formatNumber } from '#lib/i18n.ts';
 import { folderLabel } from '#lib/mailboxes.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { own } from '#lib/utils.ts';
-import { mailOperatorLabel } from '#lib/rules/describe.ts';
-import { keyInTree, partsOf, type Places } from '#lib/rules/errors.ts';
-import { DEFAULT_PRIORITY, LIMITS } from '#lib/rules/model.ts';
 import {
-	conditionsOf,
-	emptyGroups,
-	levelOf,
-	newGroup,
-	nextKey,
-	treeFromApi,
-	treeText,
-	treeToApi,
-	TREE_LIMITS,
-	type ApiTree,
-	type TreeGroup
-} from '#lib/rules/tree.ts';
+	completeBy,
+	conditionTree,
+	dryRunHead,
+	headBody,
+	headProblems,
+	intakeRulePlaces,
+	summaryLine,
+	type IntakeHead,
+	type IntakeRuleForm,
+	type Names as IntakeNames
+} from '#lib/intake-rules.ts';
+import { mailOperatorLabel } from '#lib/rules/describe.ts';
+import type { Places } from '#lib/rules/errors.ts';
+import { DEFAULT_PRIORITY } from '#lib/rules/model.ts';
+import { conditionsOf, newGroup, nextKey, type TreeGroup } from '#lib/rules/tree.ts';
+
+export { canAddCondition, canAddGroup } from '#lib/intake-rules.ts';
 
 export type MailRule = components['schemas']['MailRuleOut'];
 export type MailRuleCreate = components['schemas']['MailRuleCreate'];
@@ -179,15 +180,9 @@ export type MailGroupNode = TreeGroup<MailConditionNode>;
 export type Optional = 'space' | 'type';
 export const OPTIONALS: readonly Optional[] = ['space', 'type'];
 
-export interface MailRuleForm {
+export interface MailRuleForm extends IntakeRuleForm<MailConditionNode> {
 	mailboxId: string;
-	name: string;
-	priority: string;
-	/** The root may be empty: a rule without conditions takes every mail. */
-	conditions: MailGroupNode;
 	parts: MailParts;
-	userId: string;
-	spaceId: string;
 	typeId: string;
 	/** On the server afterwards, in order; a move or the trash last. */
 	steps: StepForm[];
@@ -220,18 +215,7 @@ function conditionToApi(item: MailConditionNode): ApiCondition {
 
 /** The tree of a stored rule's conditions; empty for one without (every mail). */
 export function treeOf(rule: Pick<MailRule, 'conditions'>): MailGroupNode {
-	return rule.conditions
-		? treeFromApi(rule.conditions as ApiTree<ApiCondition>, conditionFromApi)
-		: newGroup<MailConditionNode>('all', []);
-}
-
-export function canAddCondition(form: MailRuleForm): boolean {
-	return conditionsOf(form.conditions).length < TREE_LIMITS.conditions;
-}
-
-/** A subgroup in `group` stays within the depth limit and brings a condition with it. */
-export function canAddGroup(form: MailRuleForm, group: MailGroupNode): boolean {
-	return canAddCondition(form) && levelOf(form.conditions, group.key) < TREE_LIMITS.depth;
+	return conditionTree(rule.conditions, conditionFromApi);
 }
 
 /** The form of a stored rule, or of a new one for `mailboxId` with its mailbox's type. */
@@ -274,34 +258,7 @@ export function formOf(rule: MailRule | null, mailboxId = '', typeId = ''): Mail
 /** The problems of the form in words, by key: `name`, `priority`, `mailbox`, `user`, and the
  * key of a condition, an empty group or a step (as the document rules' `validate`). */
 export function validate(form: MailRuleForm, spaces?: readonly Space[]): Record<string, string> {
-	const problems: Record<string, string> = {};
-	const name = form.name.trim();
-	if (name === '') problems.name = m.rule_error_name();
-	else if (name.length > LIMITS.name) {
-		problems.name = m.rule_error_text_long({ max: formatNumber(LIMITS.name) });
-	}
-	const priority = Number(form.priority);
-	if (
-		!Number.isInteger(priority) ||
-		priority < LIMITS.priorityMin ||
-		priority > LIMITS.priorityMax
-	) {
-		problems.priority = m.rule_error_priority();
-	}
-	if (form.mailboxId === '') problems.mailbox = m.rule_error_choose();
-	if (form.parts !== 'nothing' && form.userId === '') problems.user = m.rule_error_choose();
-	// The space, where the spaces are known (the editor knows them; a check of the form alone does not).
-	if (spaces && form.parts !== 'nothing' && form.shown.includes('space') && form.spaceId !== '') {
-		const edits = spaces.some(
-			(space) =>
-				space.id === form.spaceId &&
-				space.members.some((item) => item.user_id === form.userId && item.role === 'edit')
-		);
-		if (!edits) problems.space = m.rule_error_choose();
-	}
-	for (const group of emptyGroups(form.conditions, false)) {
-		problems[group.key] = m.rule_error_group_empty();
-	}
+	const problems = headProblems(form, headOf(form), spaces);
 	for (const item of conditionsOf(form.conditions)) {
 		if (!hasValue(item.op)) continue;
 		const value = item.value.trim();
@@ -320,43 +277,38 @@ export function validate(form: MailRuleForm, spaces?: readonly Space[]): Record<
 	return problems;
 }
 
-/** Where the places the API names for a mail rule lie in its form, for the errors of a save
- * (`rules/errors.ts`): the key of the field, the condition, the group or the step. */
-export function mailRulePlaces(form: MailRuleForm): Places {
-	const fields: Record<string, string> = {
-		name: 'name',
-		priority: 'priority',
-		mailbox_id: 'mailbox',
-		user_id: 'user',
-		space_id: 'space'
-	};
+/** The head of the form: a rule that takes nothing is for no one and files nowhere. */
+function headOf(form: MailRuleForm): IntakeHead {
+	const takes = form.parts !== 'nothing';
 	return {
-		heads: [...Object.keys(fields), 'text_type_id', 'conditions', 'after'],
-		keyAt(path) {
-			const [head, ...rest] = partsOf(path);
-			const field = own(fields, head);
-			if (field) return field;
-			if (head === 'after') return form.steps[Number(rest[0])]?.key ?? null;
-			return head === 'conditions' ? keyInTree(rest, form.conditions) : null;
-		}
+		place: 'mailbox',
+		placed: form.mailboxId !== '',
+		takes,
+		space: takes && form.shown.includes('space')
 	};
 }
 
+/** Where the places the API names for a mail rule lie in its form, for the errors of a save
+ * (`rules/errors.ts`): the key of the field, the condition, the group or the step. */
+export function mailRulePlaces(form: MailRuleForm): Places {
+	return intakeRulePlaces(form, 'mailbox', {
+		heads: ['text_type_id', 'after'],
+		keyAt: (head, rest) => (head === 'after' ? (form.steps[Number(rest[0])]?.key ?? null) : null)
+	});
+}
+
 /** Whether the form can be saved. */
-export const complete = (form: MailRuleForm): boolean => Object.keys(validate(form)).length === 0;
+export const complete = completeBy(validate);
 
 function body(form: MailRuleForm) {
-	const takes = form.parts !== 'nothing';
+	const head = headOf(form);
+	const sent = headBody(form, head, conditionToApi);
 	return {
-		name: form.name.trim(),
-		priority: Number(form.priority),
-		conditions: form.conditions.items.length
-			? (treeToApi(form.conditions, conditionToApi) as MailRuleCreate['conditions'])
-			: null,
+		...sent,
+		conditions: sent.conditions as MailRuleCreate['conditions'],
 		parts: form.parts,
-		user_id: takes ? form.userId : null,
-		space_id: takes && form.shown.includes('space') && form.spaceId ? form.spaceId : null,
-		text_type_id: takes && form.shown.includes('type') && form.typeId ? form.typeId : null,
+		user_id: head.takes ? form.userId : null,
+		text_type_id: head.takes && form.shown.includes('type') && form.typeId ? form.typeId : null,
 		after: form.steps.map((step) => ({
 			action: step.action,
 			value: takesValue(step.action) ? step.value.trim() : null
@@ -372,15 +324,10 @@ export const mailsCount = (count: number): string =>
 export function dryRunBody(rule: MailRule): MailRuleDryRun {
 	return {
 		mailbox_id: rule.mailbox_id,
-		name: rule.name,
-		priority: rule.priority,
-		conditions: rule.conditions,
+		...dryRunHead(rule),
 		parts: rule.parts,
-		user_id: rule.user_id,
-		space_id: rule.space_id,
 		text_type_id: rule.text_type_id,
-		after: rule.after,
-		rule_id: rule.id
+		after: rule.after
 	};
 }
 
@@ -392,9 +339,8 @@ export function patchBody(form: MailRuleForm): MailRulePatch {
 	return body(form);
 }
 
-export interface Names {
-	user: (id: string | null | undefined) => string;
-	space: (id: string | null | undefined) => string;
+/** The names a mail rule shows: a person, a space, a type. */
+export interface Names extends IntakeNames {
 	type: (id: string | null | undefined) => string;
 }
 
@@ -459,7 +405,11 @@ export function actionTexts(rule: MailRule, names: Names): string[] {
 
 /** A rule in one line: its priority, its conditions, then what it does. */
 export function summaryOf(rule: MailRule, names: Names): string {
-	const tree = treeOf(rule);
-	const when = tree.items.length ? treeText(tree, conditionText) : m.mail_rule_every();
-	return `${m.rule_priority_short({ priority: rule.priority })} · ${when} → ${actionTexts(rule, names).join(', ')}`;
+	return summaryLine(
+		rule.priority,
+		treeOf(rule),
+		conditionText,
+		m.mail_rule_every,
+		actionTexts(rule, names)
+	);
 }

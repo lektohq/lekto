@@ -2,6 +2,7 @@
 	import RuleRow from '#lib/components/rules/RuleRow.svelte';
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import { editsSpace } from '#lib/intake-rules.ts';
 	import { userChoice, type Space, type UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -40,11 +41,7 @@
 	/** The shared spaces the person edits. */
 	const editable = $derived(
 		spaces
-			.filter(
-				(entry) =>
-					entry.personal_of === null &&
-					entry.members.some((item) => item.user_id === userId && item.role === 'edit')
-			)
+			.filter((entry) => entry.personal_of === null && editsSpace(userId, entry))
 			.map((entry) => ({ value: entry.id, label: entry.name }))
 	);
 	const unreachable = $derived(
