@@ -18,6 +18,7 @@ import { LIST_PAGE_MAX, SEARCH_PAGE_MAX } from '#lib/list-places.ts';
 import { MAX_MERGED } from '#lib/merge.ts';
 import { MAX_NOTE } from '#lib/resubmission.ts';
 import { MAX_PROPOSAL_NOTE } from '#lib/proposals.ts';
+import { ROLE_NAME_MAX } from '#lib/roles.ts';
 import { MASTER_LIMITS } from '#lib/masterdata-api.ts';
 import { PROFILE_LIMITS } from '#lib/profile.ts';
 import { LIMITS, MAX_SHIFT } from '#lib/rules/model.ts';
@@ -194,6 +195,8 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 	]) as [string, number, string, Key][]),
 	['LENS_LIMITS.name', LENS_LIMITS.name, 'LensCreate.name', 'maxLength'],
 	['LENS_LIMITS.cardFields', LENS_LIMITS.cardFields, 'LensCreate.card_field_ids', 'maxItems'],
+	['ROLE_NAME_MAX', ROLE_NAME_MAX, 'RoleCreate.name', 'maxLength'],
+	['ROLE_NAME_MAX', ROLE_NAME_MAX, 'RolePatch.name', 'maxLength'],
 	['TOKEN_NAME_MAX', TOKEN_NAME_MAX, 'TokenCreate.name', 'maxLength'],
 	['CODE_MAX', CODE_MAX, 'CodeIn.code', 'maxLength']
 	// Not in the OpenAPI document, held by the backend's code only: TREE_LIMITS.depth,
@@ -210,18 +213,24 @@ const FORMATS = new Set([
 	'/src/routes/login/+page.svelte'
 ]);
 
-/** Each `MAX_*` a module exports, with where it is held to the API: a line of `PAIRS` or a test
- * below. A new one needs its entry (and the check) here. */
+/** Each exported constant whose name has `MAX` (`MAX_*`, `*_MAX*`) that is not a line of `PAIRS`,
+ * with where it is held to the API or why it is not an API limit. A new one needs its line in
+ * `PAIRS`, or its entry (and the check) here. */
 const MAX_CONSTANTS: Record<string, string> = {
-	MAX_CHOSEN: 'PAIRS',
-	MAX_HITS: 'the search in pages',
+	INBOX_PAGE_MAX: 'the inbox in pages',
+	INBOX_PLACES_MAX: 'how far previous/next looks, no limit of the API',
+	LIST_PAGE_MAX: 'the list in pages',
+	LIST_PLACES_MAX: 'how far previous/next looks, no limit of the API',
+	MAIL_TEXT_MAX: 'not in the OpenAPI document, held by the backend’s code only',
 	MAX_DOCUMENTS: 'not in the OpenAPI document, held by the backend’s code only',
+	MAX_HITS: 'the search in pages',
 	MAX_MERGED: 'the merge',
-	MAX_NOTE: 'PAIRS',
-	MAX_PROPOSAL_NOTE: 'PAIRS',
-	MAX_STEPS: 'PAIRS',
 	MAX_SELECTED: 'the selection by id',
-	MAX_SHIFT: 'PAIRS'
+	RETRY_MAX_MS: 'the longest wait before the event stream is opened again, no limit of the API',
+	SEARCH_PAGE_MAX: 'the search in pages',
+	SEARCH_PLACES_MAX: 'how far previous/next looks, no limit of the API',
+	SHARED_MAX_BYTES: 'how much shared files wait on the device, no limit of the API',
+	SHARED_MAX_FILES: 'how much shared files wait on the device, no limit of the API'
 };
 
 const sources = import.meta.glob(
@@ -245,13 +254,17 @@ describe('the limits of the forms', () => {
 		expect(ours).toBe(at(path, key)[key]);
 	});
 
-	it('holds every exported MAX_ constant to the API, and lists none that is gone', () => {
+	it('holds every exported limit to the API, and lists none that is gone', () => {
 		const exported = Object.values(sources)
-			.flatMap((source) => [...source.matchAll(/^export const (MAX_[A-Z_]+)\b/gm)])
+			.flatMap((source) => [...source.matchAll(/^\s*export const ([A-Z][A-Z0-9_]*)\b/gm)])
 			.map((found) => found[1])
+			.filter((name) => name.includes('MAX'))
 			.sort();
-		expect(exported.length).toBeGreaterThan(5);
-		expect(exported).toEqual(Object.keys(MAX_CONSTANTS).sort());
+		const paired = PAIRS.map(([name]) => name.split('.')[0]).filter((name) => name.includes('MAX'));
+		// What is read: a floor under it, so that a pattern that finds nothing fails.
+		expect(exported.length).toBeGreaterThan(20);
+		expect(exported).toEqual([...new Set([...paired, ...Object.keys(MAX_CONSTANTS)])].sort());
+		expect(paired.filter((name) => name in MAX_CONSTANTS)).toEqual([]);
 	});
 
 	it('finds a limit in any branch of a union, not only the first', () => {
