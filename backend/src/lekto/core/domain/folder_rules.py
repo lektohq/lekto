@@ -29,11 +29,8 @@ from lekto.core.domain.intake import rule_order as rule_order
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.spaces import Space
-from lekto.core.domain.text_match import PATH_OPERATORS, check_pattern, text_holds
+from lekto.core.domain.text_match import MAX_PATH_TEXT, PATH_OPERATORS, check_pattern, text_holds
 from lekto.core.domain.users import User
-
-MAX_TEXT = 500
-"""The longest text a condition on a subfolder or a file name compares."""
 
 
 class FolderField(StrEnum):
@@ -70,8 +67,8 @@ class FolderCondition:
         if self.field is FolderField.FILE_TYPE:
             if value not in {item.value for item in FileType}:
                 raise ValidationError("file_type: pdf, image or mail")
-        elif not value or len(value) > MAX_TEXT:
-            raise ValidationError(f"{self.field}: a value of 1 to {MAX_TEXT} characters")
+        elif not value or len(value) > MAX_PATH_TEXT:
+            raise ValidationError(f"{self.field}: a value of 1 to {MAX_PATH_TEXT} characters")
         elif self.op is FolderOperator.MATCHES:
             check_pattern(value, label=self.field.value)
         object.__setattr__(self, "value", value)

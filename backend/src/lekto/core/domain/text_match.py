@@ -22,6 +22,8 @@ TEXT_OPERATORS = frozenset({"contains", "is", "starts_with", "ends_with"})
 MATCHES = "matches"
 """The operator of a path or a file name, beside `TEXT_OPERATORS`."""
 PATH_OPERATORS = TEXT_OPERATORS | {MATCHES}
+MAX_PATH_TEXT = 500
+"""The longest text a condition on a subfolder or a file name compares, in every kind of rule."""
 MAX_STARS = 4
 """The most `*` in one level of a pattern, `*` beside `*` once and a level `**` not at all:
 each more multiplies the ways a long name can be tried."""

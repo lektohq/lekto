@@ -10,7 +10,6 @@ import pytest
 from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.folder_rules import (
-    MAX_TEXT,
     FolderCondition,
     FolderField,
     FolderOperator,
@@ -26,6 +25,7 @@ from lekto.core.domain.rules import (
     Operator,
     RuleDefinition,
 )
+from lekto.core.domain.text_match import MAX_PATH_TEXT
 from tests.builders import NOW
 
 PATHS = {
@@ -54,7 +54,7 @@ def test_both_kinds_of_rule_take_the_same_conditions_on_a_path(field: FolderFiel
 
 @pytest.mark.parametrize("field", list(PATHS))
 @pytest.mark.parametrize("op", [op.value for op in FolderOperator])
-@pytest.mark.parametrize(("length", "taken"), [(MAX_TEXT, True), (MAX_TEXT + 1, False)])
+@pytest.mark.parametrize(("length", "taken"), [(MAX_PATH_TEXT, True), (MAX_PATH_TEXT + 1, False)])
 def test_both_kinds_of_rule_hold_a_path_text_to_one_limit(
     field: FolderField, op: str, length: int, taken: bool
 ) -> None:

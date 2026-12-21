@@ -11,7 +11,6 @@ from lekto.core.domain.changes import UNSET
 from lekto.core.domain.condition_tree import MAX_CONDITIONS, MAX_DEPTH
 from lekto.core.domain.folder_intake import FileType, FolderOutcome
 from lekto.core.domain.folder_rules import (
-    MAX_TEXT,
     FolderConditions,
     FolderField,
     FolderOperator,
@@ -24,7 +23,7 @@ from lekto.core.domain.ids import SpaceId, UserId
 from lekto.core.domain.intake import Decider
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.rules import MAX_PRIORITY, MIN_PRIORITY
-from lekto.core.domain.text_match import MAX_STARS
+from lekto.core.domain.text_match import MAX_PATH_TEXT, MAX_STARS
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.services.folder_rules import DryRunFile
 
@@ -46,7 +45,7 @@ class FolderConditionBody(BaseModel):
 
     field: FolderField
     op: FolderOperator
-    value: str = Field(min_length=1, max_length=MAX_TEXT)
+    value: str = Field(min_length=1, max_length=MAX_PATH_TEXT)
 
 
 # The tree of conditions, the groups of every kind of rule with this kind's condition.

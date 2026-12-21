@@ -84,7 +84,7 @@ from lekto.core.domain.progress import Progress
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, validate_timeout
-from lekto.core.domain.text_match import PATH_OPERATORS, check_pattern
+from lekto.core.domain.text_match import MAX_PATH_TEXT, PATH_OPERATORS, check_pattern
 from lekto.core.domain.validation import require_name, require_utc
 
 DEFAULT_PRIORITY = 100
@@ -395,7 +395,7 @@ class Condition:
             case field if field in MAIL_FIELDS and field is not ConditionField.MAIL_MAILBOX:
                 check_mail_value(mail_trait(field), value, label=field.value)
             case field if field in PATH_FIELDS:
-                _text(value, MAX_TEXT)
+                _text(value, MAX_PATH_TEXT)
                 if self.op is Operator.MATCHES:
                     check_pattern(str(value), label=field.value)
 
