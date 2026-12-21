@@ -10,11 +10,12 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
-	import MailRuleView from '#lib/components/rules/MailRuleView.svelte';
+	import ChannelRuleView from '#lib/components/rules/ChannelRuleView.svelte';
 	import RuleHeader from '#lib/components/rules/RuleHeader.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import { loadMailRuleLookup, namesOf, type MailRuleLookup } from '#lib/mail-rule-lookup.ts';
+	import { MAIL_RULES } from '#lib/mail-rule-channel.ts';
+	import { loadMailRuleLookup, type MailRuleLookup } from '#lib/mail-rule-lookup.ts';
 	import type { MailRule } from '#lib/mail-rules.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
@@ -85,7 +86,7 @@
 		<Loading />
 	{:else}
 		<Card.Root as="section">
-			<MailRuleView {rule} {mailbox} names={namesOf(lookup)} />
+			<ChannelRuleView channel={MAIL_RULES} {rule} place={mailbox} {lookup} />
 		</Card.Root>
 	{/if}
 </div>

@@ -44,3 +44,16 @@ export async function changeSwitchedOff(
 		})
 	);
 }
+
+/** A rule of an intake channel saved switched off, in one request: a new one (`id` null)
+ * created, a stored one changed (`#lib/rule-channel.ts`). */
+export function saveSwitchedOff<F, R>(
+	channel: {
+		create: (form: F, enabled: boolean) => Promise<R>;
+		change: (id: string, form: F, enabled: boolean) => Promise<R>;
+	},
+	id: string | null,
+	form: F
+): Promise<R> {
+	return id ? channel.change(id, form, false) : channel.create(form, false);
+}

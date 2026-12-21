@@ -2,22 +2,23 @@
 // every rule.
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi, problem } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { folderOf } from '#lib/testing/system.ts';
-import FolderRulePage from './FolderRulePage.svelte';
-import MailRulePage from './MailRulePage.svelte';
+import { FOLDER_RULES } from '#lib/folder-rule-channel.ts';
+import { MAIL_RULES } from '#lib/mail-rule-channel.ts';
+import ChannelRulePage from './ChannelRulePage.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 interface Channel {
 	name: string;
-	Page: Component<{ id: string }>;
+	/** The description of the channel the page is given. */
+	rules: typeof MAIL_RULES | typeof FOLDER_RULES;
 	/** The path of the rules of the channel in the UI and in the API. */
 	path: string;
 	api: string;
@@ -43,7 +44,7 @@ const STORED = {
 const CHANNELS: Channel[] = [
 	{
 		name: 'mail',
-		Page: MailRulePage as unknown as Channel['Page'],
+		rules: MAIL_RULES,
 		path: 'mail',
 		api: 'mail-rules',
 		rule: {
@@ -70,7 +71,7 @@ const CHANNELS: Channel[] = [
 	},
 	{
 		name: 'folder',
-		Page: FolderRulePage as unknown as Channel['Page'],
+		rules: FOLDER_RULES,
 		path: 'folder',
 		api: 'folder-rules',
 		rule: {
@@ -111,7 +112,7 @@ describe.each(CHANNELS)('the editor of a $name rule, as a page', (channel) => {
 	it('shows what the API refuses at the condition it names', async () => {
 		goTo(`/ui/rules/${channel.path}/r1/edit`, { id: 'r1' });
 		serve(channel, () => problem(422, { detail: channel.refusal.detail }));
-		render(channel.Page, { id: 'r1' });
+		render(ChannelRulePage, { channel: channel.rules as never, id: 'r1' });
 		await channel.loaded();
 		await userEvent.click(await screen.findByRole('button', { name: m.rule_save() }));
 
@@ -127,7 +128,7 @@ describe.each(CHANNELS)('the editor of a $name rule, as a page', (channel) => {
 	it('saves switched off and goes on to the dry run', async () => {
 		goTo(`/ui/rules/${channel.path}/r1/edit`, { id: 'r1' });
 		const api = serve(channel, () => channel.rule);
-		render(channel.Page, { id: 'r1' });
+		render(ChannelRulePage, { channel: channel.rules as never, id: 'r1' });
 		await channel.loaded();
 		await userEvent.click(screen.getByRole('button', { name: m.rule_save() }));
 		await waitFor(() =>

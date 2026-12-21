@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import MailRulePage from '#lib/components/rules/MailRulePage.svelte';
+	import ChannelRulePage from '#lib/components/rules/ChannelRulePage.svelte';
+	import { MAIL_RULES } from '#lib/mail-rule-channel.ts';
 </script>
 
 {#key page.params.id}
-	<MailRulePage id={page.params.id ?? null} />
+	<ChannelRulePage channel={MAIL_RULES} id={page.params.id ?? null} />
 {/key}

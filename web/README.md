@@ -337,8 +337,10 @@ with the state of their fetches; `MailboxDialog` (`EditorShell`, the parts "Verb
 `mailbox_id` in place of a stored password) and brings a fetch forward. The page "Regeln" shows
 admins the mail rules beside the document rules (`?kind=mail`; `MailRulesList`: one section per
 mailbox, the rules in the order they are asked, the mailbox's fallback below). A mail rule has a
-page (`MailRulePage` for the editor, `MailRuleView` to read it) and a dry run
-(`rules/mail/[id]/apply`) over the mailbox's latest fetched mails. The editor (`MailRuleForm`)
+page (`ChannelRulePage` for the editor, `ChannelRuleView` to read it) and a dry run
+(`rules/mail/[id]/apply`) over the mailbox's latest fetched mails; a folder rule has the same
+pages, each given the description of its kind of channel (`mail-rule-channel.ts`,
+`folder-rule-channel.ts`; `rule-channel.ts`). The editor (`MailRuleForm`)
 shares the tree of conditions (`ConditionGroup`, `ConditionTree`, `rules/tree.ts`), the rows
 (`RuleRow`) and the words of a mail's fields (`mail-traits.ts`) with the document rules, which
 take the mail's fields as "Mail: …" conditions (`ConditionRow`). A document a mail brought shows

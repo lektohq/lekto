@@ -10,11 +10,12 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
-	import FolderRuleView from '#lib/components/rules/FolderRuleView.svelte';
+	import ChannelRuleView from '#lib/components/rules/ChannelRuleView.svelte';
 	import RuleHeader from '#lib/components/rules/RuleHeader.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import { loadFolderRuleLookup, namesOf, type FolderRuleLookup } from '#lib/folder-rule-lookup.ts';
+	import { FOLDER_RULES } from '#lib/folder-rule-channel.ts';
+	import { loadFolderRuleLookup, type FolderRuleLookup } from '#lib/folder-rule-lookup.ts';
 	import type { FolderRule } from '#lib/folder-rules.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
@@ -84,7 +85,7 @@
 		<Loading />
 	{:else}
 		<Card.Root as="section">
-			<FolderRuleView {rule} {folder} names={namesOf(lookup)} />
+			<ChannelRuleView channel={FOLDER_RULES} {rule} place={folder} {lookup} />
 		</Card.Root>
 	{/if}
 </div>
