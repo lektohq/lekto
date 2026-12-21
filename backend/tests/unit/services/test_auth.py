@@ -24,6 +24,7 @@ from lekto.core.domain.identity import (
     KNOWN_DEVICES_PER_BROWSER,
     KNOWN_DEVICES_PER_USER,
     TokenScope,
+    ViaToken,
     csrf_token,
     hash_token,
 )
@@ -35,6 +36,7 @@ from lekto.core.ports.identity import PasswordHasher
 from lekto.core.services.auth import AuthService
 from tests import builders
 from tests.builders import PASSWORD
+from tests.contracts.push import a_device
 from tests.unit.services.support import World
 
 NEW_PASSWORD = "another long passphrase"
@@ -526,15 +528,66 @@ async def test_changing_the_password_ends_other_sessions_and_keeps_tokens(world:
     await world.auth.login("alice", NEW_PASSWORD)
 
 
-async def test_changing_the_password_can_revoke_tokens(world: World) -> None:
-    user = await world.account("alice")
-    _, token = await world.auth.create_api_token(Actor(user.id), "cli", TokenScope.READ)
-    assert (
-        await world.auth.change_password(Actor(user.id), PASSWORD, NEW_PASSWORD, revoke_tokens=True)
-        is None
+async def _reset_by_an_admin(world: World, user: User, *, revoke_tokens: bool) -> None:
+    admin = await world.account("root", Role.ADMIN)
+    await world.users.reset_password(
+        Actor(admin.id), user.id, NEW_PASSWORD, revoke_tokens=revoke_tokens
     )
+
+
+async def _changed_by_the_user(world: World, user: User, *, revoke_tokens: bool) -> None:
+    await world.auth.change_password(
+        Actor(user.id), PASSWORD, NEW_PASSWORD, revoke_tokens=revoke_tokens
+    )
+
+
+@pytest.mark.parametrize("revoke_tokens", [False, True])
+@pytest.mark.parametrize("renew", [_reset_by_an_admin, _changed_by_the_user])
+async def test_a_new_password_ends_sessions_and_known_devices_and_on_request_revokes_tokens(
+    world: World,
+    renew: Callable[..., Awaitable[None]],
+    revoke_tokens: bool,
+) -> None:
+    """Resetting by an admin and changing it oneself end every session and forget every known
+    device; the tokens stay, unless they are revoked, and then go with their push devices and
+    webhooks."""
+    user = await world.account("alice", Role.ADMIN)
+    signed_in = await world.auth.login("alice", PASSWORD)
+    rights = frozenset({TokenRight.WEBHOOKS_WRITE, TokenRight.MANAGE_PRIVATE_WEBHOOKS})
+    token, secret = await world.auth.create_api_token(Actor(user.id), "cli", rights)
+    created = await world.webhooks.create(
+        Actor(user.id, rights),
+        name="made",
+        url="http://n8n.lan:5678/webhook/lekto",
+        event_types=["*"],
+        via=ViaToken.of(token),
+    )
+    async with world.uow() as uow:
+        device = a_device(user.id, api_token_id=token.id)
+        await uow.push_devices.add(device)
+        await uow.commit()
+
+    await renew(world, user, revoke_tokens=revoke_tokens)
+
     with pytest.raises(AuthenticationError):
-        await world.auth.authenticate_token(token)
+        await world.auth.authenticate_session(signed_in.token)
+    async with world.uow() as uow:
+        for known in signed_in.devices:
+            assert await uow.known_devices.find_by_token(hash_token(known)) is None
+        assert await uow.sessions.find_by_token(signed_in.session.token_hash) is None
+        kept_device = await uow.push_devices.find(device.id)
+    with pytest.raises(AuthenticationError):
+        await world.auth.login("alice", PASSWORD)
+    if revoke_tokens:
+        with pytest.raises(AuthenticationError):
+            await world.auth.authenticate_token(secret)
+        assert kept_device is None
+        with pytest.raises(NotFoundError):
+            await world.webhooks.get(Actor(user.id), created.webhook.id)
+    else:
+        await world.auth.authenticate_token(secret)
+        assert kept_device is not None
+        assert (await world.webhooks.get(Actor(user.id), created.webhook.id)).name == "made"
 
 
 async def test_changing_the_password_needs_the_current_one_and_the_policy(world: World) -> None:
