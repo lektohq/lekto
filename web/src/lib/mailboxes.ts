@@ -200,6 +200,19 @@ export function patchBody(form: MailboxForm): MailboxPatch {
 	};
 }
 
+/** The connection of the form as the test takes it (`POST /mailboxes/test`): a stored mailbox
+ * without a typed password is tested with the password it stores. */
+export function testBody(form: MailboxForm, mailboxId: string | null) {
+	return {
+		host: form.host.trim(),
+		port: Number(form.port),
+		security: form.security,
+		username: form.username.trim(),
+		...(form.password ? { password: form.password } : {}),
+		...(mailboxId && !form.password ? { mailbox_id: mailboxId } : {})
+	};
+}
+
 /** The port after the security changed: the new usual one where the old usual one stood. */
 export function portAfter(form: MailboxForm, security: MailSecurity): string {
 	return form.port === String(DEFAULT_PORTS[form.security])

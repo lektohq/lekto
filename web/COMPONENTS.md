@@ -410,6 +410,7 @@ the building blocks.
 | `system/ChannelLogBar`        | What stands over a channel's log                       | [Intake channels](DESIGN.md#intake-channels) |
 | `system/MailboxDialog`        | The dialog of a mailbox                                | [Intake channels](DESIGN.md#intake-channels) |
 | `system/FolderDialog`         | The dialog of an intake folder                         | [Intake channels](DESIGN.md#intake-channels) |
+| `system/ChannelSchedule`      | How often and the fallback, in a channel's dialog      | [Intake channels](DESIGN.md#intake-channels) |
 | `LogCard`                     | The log of a webhook or a channel, page by page        | [Intake channels](DESIGN.md#intake-channels) |
 | `WebhookForm`                 | The form of a webhook                                  | [Intake channels](DESIGN.md#intake-channels) |
 

@@ -1,11 +1,9 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-system.md`.
-	import { untrack } from 'svelte';
 	import PlugZap from '@lucide/svelte/icons/plug-zap';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
+	import { ChannelDialog } from '#lib/channel-dialog.svelte.ts';
 	import DateInput from '#lib/components/DateInput.svelte';
 	import EditorShell from '#lib/components/EditorShell.svelte';
 	import HintLabel from '#lib/components/HintLabel.svelte';
@@ -16,7 +14,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { describeError, reportError } from '#lib/errors.ts';
+	import { describeError } from '#lib/errors.ts';
 	import { isoDayLocal } from '#lib/dates.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import {
@@ -27,16 +25,17 @@
 		LIMITS,
 		patchBody,
 		portAfter,
+		testBody,
 		type ConnectionTest,
 		type FetchStart,
 		type Mailbox,
 		type MailboxForm,
 		type MailSecurity
 	} from '#lib/mailboxes.ts';
-	import { fallbackOptions, intervalOptions } from '#lib/intake-channels.ts';
 	import type { DocumentType, UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
+	import ChannelSchedule from './ChannelSchedule.svelte';
 
 	// The dialog of a mailbox in two parts:
 	// "Verbindung", where Lekto signs in and the test of the connection that lists the folders,
@@ -44,6 +43,7 @@
 	// rule takes brings in, which mails it fetches and the type of a mail's text. A new mailbox starts at the connection
 	// and goes on to the fetching once a test found the folders. One save stores both parts. The
 	// password is never shown again: left empty, the stored one stays. Deleting is in the footer.
+	// What it shares with an intake folder's dialog is `ChannelDialog`.
 	let {
 		open = $bindable(false),
 		mailbox,
@@ -59,12 +59,8 @@
 		ondeleted: () => Promise<void> | void;
 	} = $props();
 
-	let form = $state<MailboxForm>(formOf(null));
 	let users = $state<UserName[]>([]);
 	let types = $state<DocumentType[]>([]);
-	let testing = $state(false);
-	let tested = $state<ConnectionTest | null>(null);
-	let testProblem = $state<string | null>(null);
 	let choicesProblem = $state<string | null>(null);
 	let part = $state<'connection' | 'fetch'>('connection');
 
@@ -78,19 +74,36 @@
 		mailbox ? m.mailbox_edit_title({ name: mailbox.name }) : m.mailbox_new_title()
 	);
 
-	// The form starts when the dialog opens, and for another mailbox; the same mailbox as a new
-	// object (the page reads it anew after every fetch and every reconnect of the event stream)
-	// keeps what is being typed.
-	const mailboxId = $derived(mailbox?.id ?? null);
-	$effect(() => {
-		void mailboxId;
-		if (!open) return;
-		untrack(() => {
-			form = formOf(mailbox);
+	// The form, the test of the connection, "Jetzt abrufen", saving and deleting. What a test
+	// found says nothing of another connection: a change of one of the fields it asks with
+	// forgets it.
+	const dialog = new ChannelDialog<Mailbox, MailboxForm, ConnectionTest>({
+		channel: () => mailbox,
+		open: () => open,
+		close: () => (open = false),
+		formOf,
+		onstart: () => {
 			part = 'connection';
-			forgetTest();
 			void loadChoices();
-		});
+		},
+		create: (form) => unwrap(api.POST('/api/v1/mailboxes', { body: createBody(form) })),
+		patch: (id, form) =>
+			unwrap(
+				api.PATCH('/api/v1/mailboxes/{id}', {
+					params: { path: { id } },
+					body: patchBody(form)
+				})
+			),
+		remove: (id) => unwrap(api.DELETE('/api/v1/mailboxes/{id}', { params: { path: { id } } })),
+		run: (id) => unwrap(api.POST('/api/v1/mailboxes/{id}/fetch', { params: { path: { id } } })),
+		queued: () => m.mailbox_fetch_queued(),
+		test: (form, id) => unwrap(api.POST('/api/v1/mailboxes/test', { body: testBody(form, id) })),
+		// A new mailbox goes on to its folders once the test found them.
+		tested: (found) => {
+			if (creating && !found.error) part = 'fetch';
+		},
+		onsaved: () => onsaved(),
+		ondeleted: () => ondeleted()
 	});
 
 	/** The people and types the part "Abruf" chooses from; a failure shows there. */
@@ -125,11 +138,9 @@
 		{ value: 'unread', label: m.mail_start_unread() }
 	]);
 
-	const fallbacks = $derived(fallbackOptions(users, form.fallback));
-
 	/** The folders to pick from: those the test found, and those chosen already. */
 	const folders = $derived(
-		[...new Set([...(tested?.folders ?? []), ...form.folders])].map((name) => ({
+		[...new Set([...(dialog.found?.folders ?? []), ...dialog.form.folders])].map((name) => ({
 			value: name,
 			label: folderLabel(name)
 		}))
@@ -137,104 +148,25 @@
 
 	/** A day to start from begins at the day of setting up (a new mailbox: today). */
 	function startChanged(value: string) {
-		form.start = value as FetchStart;
-		if (form.start === 'since_date' && form.since === '') {
-			form.since = isoDayLocal(mailbox ? new Date(mailbox.created_at) : new Date());
+		dialog.form.start = value as FetchStart;
+		if (dialog.form.start === 'since_date' && dialog.form.since === '') {
+			dialog.form.since = isoDayLocal(mailbox ? new Date(mailbox.created_at) : new Date());
 		}
 	}
 
 	function securityChanged(value: string) {
 		const security = value as MailSecurity;
-		form.port = portAfter(form, security);
-		form.security = security;
-		forgetTest();
-	}
-
-	// The latest test: what answers an earlier one, or one the form has left behind, is dropped.
-	let latestTest = 0;
-
-	/** What a test found says nothing of another connection: forget it when one of the fields it
-	 * asks with changes. */
-	function forgetTest() {
-		latestTest += 1;
-		testing = false;
-		tested = null;
-		testProblem = null;
-	}
-
-	async function test() {
-		forgetTest();
-		const mine = latestTest;
-		testing = true;
-		try {
-			const found = await unwrap(
-				api.POST('/api/v1/mailboxes/test', {
-					body: {
-						host: form.host.trim(),
-						port: Number(form.port),
-						security: form.security,
-						username: form.username.trim(),
-						...(form.password ? { password: form.password } : {}),
-						...(mailbox && !form.password ? { mailbox_id: mailbox.id } : {})
-					}
-				})
-			);
-			if (mine !== latestTest) return;
-			tested = found;
-			// A new mailbox goes on to its folders once the test found them.
-			if (creating && !found.error) part = 'fetch';
-		} catch (error) {
-			if (mine === latestTest) testProblem = describeError(error);
-		} finally {
-			if (mine === latestTest) testing = false;
-		}
+		dialog.form.port = portAfter(dialog.form, security);
+		dialog.form.security = security;
+		dialog.forgetTest();
 	}
 
 	const testable = $derived(
-		form.host.trim() !== '' &&
-			form.username.trim() !== '' &&
-			form.port !== '' &&
-			(form.password !== '' || !creating)
+		dialog.form.host.trim() !== '' &&
+			dialog.form.username.trim() !== '' &&
+			dialog.form.port !== '' &&
+			(dialog.form.password !== '' || !creating)
 	);
-
-	let fetching = $state(false);
-
-	/** The next fetch at once (a stored mailbox that is not paused). */
-	async function fetchNow() {
-		if (!mailbox) return;
-		fetching = true;
-		try {
-			await unwrap(
-				api.POST('/api/v1/mailboxes/{id}/fetch', { params: { path: { id: mailbox.id } } })
-			);
-			toast.success(m.mailbox_fetch_queued());
-		} catch (error) {
-			reportError(error);
-		} finally {
-			fetching = false;
-		}
-	}
-
-	async function save() {
-		if (mailbox) {
-			await unwrap(
-				api.PATCH('/api/v1/mailboxes/{id}', {
-					params: { path: { id: mailbox.id } },
-					body: patchBody(form)
-				})
-			);
-		} else {
-			await unwrap(api.POST('/api/v1/mailboxes', { body: createBody(form) }));
-		}
-		await onsaved();
-	}
-
-	async function remove() {
-		if (!mailbox) return;
-		await unwrap(api.DELETE('/api/v1/mailboxes/{id}', { params: { path: { id: mailbox.id } } }));
-		open = false;
-		await ondeleted();
-	}
 </script>
 
 <EditorShell
@@ -242,9 +174,9 @@
 	{title}
 	shortTitle={m.mailbox_short()}
 	submitLabel={creating ? m.create() : m.save()}
-	disabled={!complete(form, creating)}
-	action={save}
-	ondelete={mailbox ? remove : undefined}
+	disabled={!complete(dialog.form, creating)}
+	action={dialog.save}
+	ondelete={mailbox ? dialog.remove : undefined}
 	deleteTitle={mailbox ? m.mailbox_delete_title({ name: mailbox.name }) : ''}
 	deleteDescription={m.mailbox_delete_description()}
 	tabs={PARTS}
@@ -254,15 +186,15 @@
 	<div class={['flex flex-col gap-4', part !== 'connection' && 'hidden']}>
 		<Field.Field>
 			<Field.Label for="mailbox-name">{m.field_name()}</Field.Label>
-			<Input id="mailbox-name" bind:value={form.name} maxlength={LIMITS.name} />
+			<Input id="mailbox-name" bind:value={dialog.form.name} maxlength={LIMITS.name} />
 		</Field.Field>
 		<div class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_6rem_10rem]">
 			<Field.Field>
 				<Field.Label for="mailbox-host">{m.mail_host()}</Field.Label>
 				<Input
 					id="mailbox-host"
-					bind:value={form.host}
-					oninput={forgetTest}
+					bind:value={dialog.form.host}
+					oninput={dialog.forgetTest}
 					maxlength={LIMITS.host}
 					autocomplete="off"
 					spellcheck={false}
@@ -273,8 +205,8 @@
 				<Field.Label for="mailbox-port">{m.mail_port()}</Field.Label>
 				<Input
 					id="mailbox-port"
-					bind:value={form.port}
-					oninput={forgetTest}
+					bind:value={dialog.form.port}
+					oninput={dialog.forgetTest}
 					inputmode="numeric"
 					maxlength={5}
 				/>
@@ -283,7 +215,7 @@
 				<HintLabel for="mailbox-security" label={m.mail_security()} hint={m.mail_security_hint()} />
 				<Select
 					id="mailbox-security"
-					value={form.security}
+					value={dialog.form.security}
 					options={SECURITIES}
 					onchange={securityChanged}
 				/>
@@ -294,8 +226,8 @@
 				<Field.Label for="mailbox-username">{m.mail_username()}</Field.Label>
 				<Input
 					id="mailbox-username"
-					bind:value={form.username}
-					oninput={forgetTest}
+					bind:value={dialog.form.username}
+					oninput={dialog.forgetTest}
 					maxlength={LIMITS.username}
 					autocomplete="off"
 					autocapitalize="none"
@@ -308,8 +240,8 @@
 				<Input
 					id="mailbox-password"
 					type="password"
-					bind:value={form.password}
-					oninput={forgetTest}
+					bind:value={dialog.form.password}
+					oninput={dialog.forgetTest}
 					maxlength={LIMITS.password}
 					autocomplete="new-password"
 					placeholder={creating ? undefined : m.mail_password_stored()}
@@ -321,28 +253,33 @@
 			</Field.Field>
 		</div>
 		<div class="flex flex-wrap items-center gap-3">
-			<Button type="button" variant="outline" disabled={!testable || testing} onclick={test}>
+			<Button
+				type="button"
+				variant="outline"
+				disabled={!testable || dialog.testing}
+				onclick={dialog.test}
+			>
 				<PlugZap aria-hidden="true" />
 				{m.mail_test()}
 			</Button>
 			{#if mailbox?.enabled}
-				<Button type="button" variant="outline" disabled={fetching} onclick={fetchNow}>
+				<Button type="button" variant="outline" disabled={dialog.running} onclick={dialog.runNow}>
 					<RefreshCw aria-hidden="true" />
 					{m.mailbox_fetch()}
 				</Button>
 			{/if}
 			<p role="status" class="text-sm">
-				{#if testing}
+				{#if dialog.testing}
 					<span class="text-muted-foreground">{m.mail_testing()}</span>
-				{:else if testProblem}
-					<span class="text-destructive">{testProblem}</span>
-				{:else if tested?.error}
-					<span class="text-destructive">{reasonText(tested.error)}</span>
-				{:else if tested}
+				{:else if dialog.problem}
+					<span class="text-destructive">{dialog.problem}</span>
+				{:else if dialog.found?.error}
+					<span class="text-destructive">{reasonText(dialog.found.error)}</span>
+				{:else if dialog.found}
 					<span class="text-lane-green-foreground">
-						{m.mail_test_ok({ count: formatNumber(tested.folders.length) })}
+						{m.mail_test_ok({ count: formatNumber(dialog.found.folders.length) })}
 					</span>
-					{#if !tested.own_keywords}
+					{#if !dialog.found.own_keywords}
 						<span class="text-muted-foreground">{m.mail_test_no_own_keywords()}</span>
 					{/if}
 				{/if}
@@ -359,30 +296,30 @@
 				id="mailbox-folders"
 				label={m.mail_folders()}
 				options={folders}
-				selected={form.folders}
-				onchange={(chosen) => (form.folders = chosen)}
+				selected={dialog.form.folders}
+				onchange={(chosen) => (dialog.form.folders = chosen)}
 				max={LIMITS.folders}
 				full={m.mail_folders_max({ max: formatNumber(LIMITS.folders) })}
 			/>
 		</Field.Field>
 		<div class="grid gap-4 sm:grid-cols-2">
-			<Field.Field>
-				<Field.Label for="mailbox-interval">{m.mail_interval()}</Field.Label>
-				<Select
-					id="mailbox-interval"
-					bind:value={form.interval}
-					options={intervalOptions(Number(form.interval))}
-				/>
-			</Field.Field>
-			<Field.Field>
-				<HintLabel for="mailbox-fallback" label={m.mail_fallback()} hint={m.mail_fallback_hint()} />
-				<Select id="mailbox-fallback" bind:value={form.fallback} options={fallbacks} />
-			</Field.Field>
+			<ChannelSchedule
+				id="mailbox"
+				bind:interval={dialog.form.interval}
+				bind:fallback={dialog.form.fallback}
+				{users}
+				fallbackHint={m.mail_fallback_hint()}
+			/>
 			<Field.Field>
 				<HintLabel for="mailbox-start" label={m.mail_start()} hint={m.mail_start_hint()} />
-				<Select id="mailbox-start" value={form.start} options={STARTS} onchange={startChanged} />
-				{#if form.start === 'since_date'}
-					<DateInput label={m.mail_start_day()} bind:value={form.since} />
+				<Select
+					id="mailbox-start"
+					value={dialog.form.start}
+					options={STARTS}
+					onchange={startChanged}
+				/>
+				{#if dialog.form.start === 'since_date'}
+					<DateInput label={m.mail_start_day()} bind:value={dialog.form.since} />
 				{/if}
 			</Field.Field>
 			<Field.Field>
@@ -394,7 +331,7 @@
 				<SearchSelect
 					id="mailbox-body-type"
 					title={m.picker_title_type()}
-					bind:value={form.bodyTypeId}
+					bind:value={dialog.form.bodyTypeId}
 					options={types.map((entry) => ({ value: entry.id, label: entry.name }))}
 					placeholder={m.mail_body_type_open()}
 					noneLabel={m.mail_body_type_open()}

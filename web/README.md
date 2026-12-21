@@ -347,7 +347,10 @@ and the words of a mail's fields (`mail-traits.ts`) with the document rules, whi
 mail's fields as "Mail: …" conditions (`ConditionRow`). A document a mail brought shows
 the card "Herkunft" (`OriginCard`, `GET /documents/{id}/origin`) in its facts pane. The looks
 follow `DESIGN.md`, "Intake channels" and "Mail rules". The page of a mailbox and the page of
-an intake folder share what they load and do in `ChannelPage` (`channel-page.svelte.ts`).
+an intake folder share what they load and do in `ChannelPage` (`channel-page.svelte.ts`); their
+dialogs, `MailboxDialog` and `FolderDialog`, share the form, the test or check, saving, deleting
+and the run on demand in `ChannelDialog` (`channel-dialog.svelte.ts`), and "Wie oft" and "Ohne
+passende Regel" in `ChannelSchedule`.
 
 ## API client
 
