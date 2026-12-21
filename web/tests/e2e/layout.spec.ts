@@ -4,14 +4,16 @@
 // pixels, a larger invisible hit area counts) and at least 24 pixels wider, no page logs an
 // error, and none falls to the error page. Every area, with something in it: the spec creates
 // what the pages show (a contact, a type with a title pattern, a tag, a rule, a webhook, a
-// paused mailbox, a document, a document in the trash, a deleted user where the instance has
-// none yet) and deletes it again, as far as the API lets it: a deleted user stays deleted, at
-// most one per instance. The deleted users stand unfolded when measured, the trash also in its
-// selection mode (`STATES`). And every frame a page opens, one of each: the navigation sheet
-// and the filter sheet of the phone, a dialog, a form dialog, an editor, a question, a menu. In
-// a window lower than the sidebar beside the documents, the sidebar scrolls and none of its
-// parts is cut. Signs in as the admin of the environment, as `areas.spec.ts` does. CI runs it
-// (`.github/workflows/ci.yml`, job `e2e`).
+// paused mailbox with a mail rule, a paused intake folder with a folder rule, a document, a
+// document in the trash, a deleted user where the instance has none yet) and deletes it again,
+// as far as the API lets it: a deleted user stays deleted, at most one per instance. The deleted
+// users stand unfolded when measured, the trash also in its selection mode (`STATES`). And
+// every frame a page opens, one of each: the navigation sheet and the filter sheet of the
+// phone, a dialog, a form dialog, an editor, a question, a menu. In a window lower than the
+// sidebar beside the documents, the sidebar scrolls and none of its parts is cut. Signs in as
+// the admin of the environment, as `areas.spec.ts` does. CI runs it
+// (`.github/workflows/ci.yml`, job `e2e`). `tests/layout-paths.test.ts` holds the pages and tabs
+// it measures against those of the app.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { watch } from './watch.ts';
@@ -38,12 +40,14 @@ const PATHS = [
 	'/ui/rules/new',
 	'/ui/rules?kind=mail',
 	'/ui/rules/mail/new',
+	'/ui/rules?kind=folder',
+	'/ui/rules/folder/new',
 	'/ui/webhooks',
 	'/ui/webhooks/new',
 	'/ui/system',
 	'/ui/system?tab=classifier',
 	'/ui/system?tab=search',
-	'/ui/system?tab=jobs',
+	'/ui/system?tab=automation',
 	'/ui/system?tab=intake',
 	'/ui/system?tab=configuration',
 	'/ui/admin/master-data',
@@ -51,8 +55,14 @@ const PATHS = [
 	'/ui/admin/master-data?tab=tags',
 	'/ui/admin/master-data?tab=fields',
 	'/ui/admin/master-data?tab=identifiers',
+	'/ui/admin/master-data?tab=proposals',
 	'/ui/admin/users',
-	'/ui/settings'
+	'/ui/admin/users?tab=roles',
+	'/ui/settings',
+	'/ui/settings?tab=sign-in',
+	'/ui/settings?tab=notifications',
+	'/ui/settings?tab=tokens',
+	'/ui/settings?tab=identifiers'
 ];
 
 /** What a page folds away, unfolded before it is measured. */
@@ -85,6 +95,9 @@ const made = {
 	rule: '',
 	webhook: '',
 	mailbox: '',
+	mailRule: '',
+	folder: '',
+	folderRule: '',
 	document: '',
 	trashed: ''
 };
@@ -109,9 +122,17 @@ function madePaths(): string[] {
 		`/ui/documents/${made.document}?tab=processing`,
 		`/ui/rules/${made.rule}`,
 		`/ui/rules/${made.rule}/edit`,
+		`/ui/rules/${made.rule}/apply`,
 		`/ui/webhooks/${made.webhook}`,
 		`/ui/webhooks/${made.webhook}/edit`,
-		`/ui/system/mailboxes/${made.mailbox}`
+		`/ui/system/mailboxes/${made.mailbox}`,
+		`/ui/rules/mail/${made.mailRule}`,
+		`/ui/rules/mail/${made.mailRule}/edit`,
+		`/ui/rules/mail/${made.mailRule}/apply`,
+		`/ui/system/folders/${made.folder}`,
+		`/ui/rules/folder/${made.folderRule}`,
+		`/ui/rules/folder/${made.folderRule}/edit`,
+		`/ui/rules/folder/${made.folderRule}/apply`
 	];
 }
 
@@ -313,6 +334,32 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 			enabled: false
 		})
 	).id;
+	// The rules of the channels take what they take for the admin.
+	const me = (await (await api.get('/api/v1/auth/me')).json()) as { user: { id: string } };
+	made.mailRule = (
+		await call('post', '/mail-rules', {
+			mailbox_id: made.mailbox,
+			name: `${NAME} mail rule`,
+			user_id: me.user.id,
+			enabled: false
+		})
+	).id;
+	// Never read: its path is not there.
+	made.folder = (
+		await call('post', '/intake-folders', {
+			name: `${NAME} folder`,
+			path: `/${NAME}`,
+			enabled: false
+		})
+	).id;
+	made.folderRule = (
+		await call('post', '/folder-rules', {
+			folder_id: made.folder,
+			name: `${NAME} folder rule`,
+			user_id: me.user.id,
+			enabled: false
+		})
+	).id;
 	const upload = async (name: string) => {
 		const response = await api.post('/api/v1/documents', {
 			headers: { 'X-CSRF-Token': csrf },
@@ -367,7 +414,10 @@ test.afterAll(async () => {
 	await gone('/documents', made.document);
 	await gone('/documents/trash', made.document);
 	await gone('/documents/trash', made.trashed);
+	await gone('/mail-rules', made.mailRule);
+	await gone('/folder-rules', made.folderRule);
 	await gone('/mailboxes', made.mailbox);
+	await gone('/intake-folders', made.folder);
 	await gone('/webhooks', made.webhook);
 	await gone('/rules', made.rule);
 	await gone('/document-types', made.type);
