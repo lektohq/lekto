@@ -395,6 +395,42 @@ def test_what_a_client_used_is_gone() -> None:
     ]
 
 
+def test_a_response_header_that_is_gone_or_changed_breaks() -> None:
+    old = deepcopy(BASE)
+    old["paths"]["/items"]["get"]["responses"]["200"]["headers"] = {
+        "Location": {"description": "where it is", "schema": {"type": "string"}},
+        "ETag": {"schema": {"type": "string"}},
+    }
+    new = deepcopy(old)
+    headers = new["paths"]["/items"]["get"]["responses"]["200"]["headers"]
+    del headers["Location"]
+    headers["ETag"]["schema"] = {"type": "integer"}
+    headers["Link"] = {"schema": {"type": "string"}}  # an addition
+    assert breaks(old, new) == [
+        "response header changed: GET /items 200 ETag",
+        "response header removed: GET /items 200 Location",
+    ]
+
+
+def test_a_redirect_that_is_gone_breaks() -> None:
+    old = deepcopy(BASE)
+    old["paths"]["/login"] = {
+        "get": {
+            "responses": {
+                "302": {
+                    "description": "to the provider",
+                    "headers": {"Location": {"schema": {"type": "string"}}},
+                }
+            }
+        }
+    }
+    new = deepcopy(old)
+    answers = new["paths"]["/login"]["get"]["responses"]
+    answers["303"] = answers.pop("302")
+    answers["200"] = {"description": "a page", "content": {"text/html": {"schema": {}}}}
+    assert breaks(old, new) == ["response changed: GET /login 302"]
+
+
 def test_a_type_that_changed_breaks() -> None:
     def retype(new: dict[str, Any]) -> None:
         new["components"]["schemas"]["Item"]["properties"]["id"] = {"type": "integer"}

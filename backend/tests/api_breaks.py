@@ -11,8 +11,10 @@ A break, for a client that speaks the older API:
 - what it sends needs more: a new required parameter, a field of a request that became required,
   a value of an enumeration in a request that is gone (wherever it stands: in a list, a union, a
   nested field);
-- what it reads gives less: a field of a response that is no longer always there;
-- an operation answers its success in another shape.
+- what it reads gives less: a field of a response that is no longer always there, a header of
+  a response that is gone or changed its type;
+- an operation answers its success or a redirect (2xx, 3xx) in another shape, or no longer with
+  that status.
 
 A webhook turns this round: its consumer reads what Lekto sends (the headers and the body) as a
 client reads a response, and Lekto reads what it answers as a server reads a request. A break,
@@ -103,9 +105,16 @@ def _operations(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
                 "body", f"{name} {media}", schema, taken[media], sent=True, read=False
             )
         answers = _success(now)
-        for status, shape in _success(operation).items():
-            if answers.get(status) != shape:
+        for status, (shape, headers) in _success(operation).items():
+            answer = answers.get(status)
+            if answer is None or answer[0] != shape:
                 yield f"response changed: {name} {status}"
+                continue
+            for header, outline in headers.items():
+                if header not in answer[1]:
+                    yield f"response header removed: {name} {status} {header}"
+                elif answer[1][header] != outline:
+                    yield f"response header changed: {name} {status} {header}"
 
 
 def _param(item: dict[str, Any]) -> str:
@@ -121,16 +130,20 @@ def _content(message: dict[str, Any]) -> dict[str, Any]:
     return {media: body.get("schema", {}) for media, body in message.get("content", {}).items()}
 
 
-def _success(operation: dict[str, Any]) -> dict[str, Any]:
-    """The shape of each successful answer (2xx) by status: its media types and the outline of
-    their schemas (a component by its name)."""
+def _success(operation: dict[str, Any]) -> dict[str, tuple[Any, dict[str, Any]]]:
+    """The shape of each successful answer and redirect (2xx, 3xx) by status: its media types
+    with the outline of their schemas (a component by its name), and its headers by name with
+    their outlines."""
     return {
-        status: {
-            media: _outline(body.get("schema", {}))
-            for media, body in answer.get("content", {}).items()
-        }
+        status: (
+            {
+                media: _outline(body.get("schema", {}))
+                for media, body in answer.get("content", {}).items()
+            },
+            {header: _outline(item) for header, item in answer.get("headers", {}).items()},
+        )
         for status, answer in operation.get("responses", {}).items()
-        if str(status).startswith("2")
+        if str(status)[:1] in ("2", "3")
     }
 
 
