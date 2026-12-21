@@ -1,6 +1,8 @@
 """The filesystem object store passes the contract and writes atomically."""
 
+import shutil
 from pathlib import Path
+from typing import BinaryIO
 
 import pytest
 
@@ -30,12 +32,20 @@ async def test_objects_are_files_below_the_root(root: Path) -> None:
     assert [path.name for path in (root / "documents" / "abc").iterdir()] == ["archive.pdf"]
 
 
-async def test_a_failed_write_keeps_the_old_object(root: Path, tmp_path: Path) -> None:
+async def test_a_failed_write_keeps_the_old_object(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store = FilesystemObjectStore(root)
     await store.put("a", b"old", content_type="text/plain")
     source = tmp_path / "source"
-    source.mkdir()  # reading a directory fails in the middle of the write
-    with pytest.raises(IsADirectoryError):
+    source.write_bytes(b"new content")
+
+    def broken(file: BinaryIO, out: BinaryIO, length: int = 0) -> None:
+        out.write(b"ne")  # the copy breaks after its first bytes
+        raise OSError("disk full")
+
+    monkeypatch.setattr(shutil, "copyfileobj", broken)
+    with pytest.raises(OSError, match="disk full"):
         await store.upload("a", source, content_type="text/plain")
     assert await store.get("a") == b"old"
     assert [path.name for path in root.iterdir()] == ["a"]  # no temporary file left
