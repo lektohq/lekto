@@ -111,7 +111,8 @@ The editor sits in a shadow root, where CodeMirror adopts a constructed style sh
 styles do not reach in (the editor's theme holds its colours); a listener keeps `focusin` from the
 editor away from bits-ui's focus trap. CodeMirror's ⌘↵ (Ctrl+Enter, a blank line) is taken out:
 the key presses the form's main action, as in any field. Component tests get a plain text area in
-place of the editor (`tests/setup.ts`); `codemirror.test.ts` runs the real one.
+place of the editor (`tests/setup.ts`) that behaves as it does; `codemirror.test.ts` runs the real
+one, and one contract (texts set and edited, cuts at the limit, cursor, invalid, destroy) on both.
 
 ## Overview
 

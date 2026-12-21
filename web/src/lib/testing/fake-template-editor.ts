@@ -1,6 +1,7 @@
 /**
- * The template editor for tests: a plain text area in place of CodeMirror. Same options and
- * handle as `#lib/templates/codemirror.ts`; `tests/setup.ts` puts it in.
+ * The template editor for tests: a plain text area in place of CodeMirror. Same options, handle
+ * and behaviour as `#lib/templates/codemirror.ts` (`codemirror.test.ts` runs one set of cases on
+ * both); `tests/setup.ts` puts it in.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
  */
@@ -25,10 +26,31 @@ export function mountTemplateEditor(options: EditorOptions): EditorHandle {
 	area.maxLength = options.maxlength;
 	area.addEventListener('input', () => options.onchange(area.value));
 	options.parent.append(area);
+	// The cursor starts at the start of the text, at its end when the editor takes the focus.
+	const start = options.autofocus ? area.value.length : 0;
+	area.setSelectionRange(start, start);
 	if (options.autofocus) area.focus();
+	// A change replaces the whole text, as the real editor's do. What does not fit is cut from the
+	// end of the new text, the cursor then after what is kept (`withinLength`); else the cursor
+	// goes where it is given or, without, where CodeMirror maps it (`ChangeDesc.mapPos`): the end
+	// of the old text to the end of the new, any other place to the start; a selection's start
+	// not at the start goes to the end (where that would put it after the selection's end, which
+	// CodeMirror keeps, the text area keeps an empty one at the start).
+	const replace = (text: string, cursor?: number) => {
+		const old = area.value.length;
+		const [from, to] = [area.selectionStart, area.selectionEnd];
+		const mapped = (at: number, forward: boolean) =>
+			old > 0 && (at === old || (forward && at > 0)) ? text.length : 0;
+		area.value = text.slice(0, options.maxlength);
+		const kept = area.value.length;
+		if (kept < text.length) area.setSelectionRange(kept, kept);
+		else if (cursor !== undefined) area.setSelectionRange(cursor, cursor);
+		else area.setSelectionRange(mapped(from, from !== to), mapped(to, false));
+		options.onchange(area.value);
+	};
 	return {
 		setValue(value) {
-			if (area.value !== value) area.value = value;
+			if (area.value !== value) replace(value);
 		},
 		setInvalid(invalid, reason = null) {
 			if (invalid) area.setAttribute('aria-invalid', 'true');
@@ -38,9 +60,7 @@ export function mountTemplateEditor(options: EditorOptions): EditorHandle {
 		},
 		edit(change) {
 			const next = change(area.value, area.selectionStart, area.selectionEnd);
-			area.value = next.text;
-			area.setSelectionRange(next.cursor, next.cursor);
-			options.onchange(next.text);
+			replace(next.text, Math.min(next.cursor, next.text.length));
 			area.focus();
 		},
 		focus() {

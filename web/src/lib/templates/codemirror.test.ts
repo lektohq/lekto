@@ -4,10 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { pressOnKey } from '#lib/key-shortcut.ts';
 import { SHORTCUTS } from '#lib/shortcuts.ts';
 
-// The real editor here, not the text area the other tests get.
+// The real editor here, not the text area the other tests get; the contract below runs on both.
 vi.unmock('#lib/templates/codemirror.ts');
 const { completionSource, mountTemplateEditor } = await import('./codemirror.ts');
 const { filtersFor } = await import('./liquid.ts');
+const fake = await import('#lib/testing/fake-template-editor.ts');
 
 const lists = () => ({
 	names: [
@@ -88,25 +89,148 @@ describe('completion', () => {
 	});
 });
 
-describe('editor', () => {
-	it('cuts what is pasted to the room left, as a field with a maxlength does', () => {
+// What a component sees of an editor, the same for CodeMirror and the text area the component
+// tests get: each mounts it and finds the element that holds the text and its attributes.
+const EDITORS = [
+	{
+		name: 'CodeMirror',
+		mount: mountTemplateEditor,
+		field: (parent: HTMLElement, id: string) =>
+			parent.querySelector(`#${id}`)?.shadowRoot?.querySelector('.cm-content') ?? null
+	},
+	{
+		name: 'the text area of the component tests',
+		mount: fake.mountTemplateEditor,
+		field: (parent: HTMLElement, id: string) => parent.querySelector(`textarea#${id}`)
+	}
+];
+
+describe.each(EDITORS)("the editor's contract: $name", ({ mount, field }) => {
+	function mounted(
+		value: string,
+		room: number,
+		more: { invalid?: boolean; reason?: string; autofocus?: boolean } = {}
+	) {
 		const parent = document.createElement('div');
 		document.body.append(parent);
 		const changes: string[] = [];
-		const editor = mountTemplateEditor({
+		const editor = mount({
 			parent,
-			value: 'Lohn ',
-			onchange: (value) => changes.push(value),
+			value,
+			onchange: (text) => changes.push(text),
 			completions: lists,
-			id: 'short',
-			label: 'Short',
-			maxlength: 10
+			id: 'title',
+			label: 'Title',
+			maxlength: room,
+			...more
 		});
-		editor.edit((text) => ({ text: `${text}{{ contact }}`, cursor: 18 }));
-		expect(changes.at(-1)).toBe('Lohn {{ co');
-		editor.destroy();
+		return { parent, editor, changes, field: () => field(parent, 'title') };
+	}
+
+	/** Puts `text` at the selection, the cursor after it, as the buttons that insert a value do. */
+	const insert = (text: string) => (current: string, from: number, to: number) => ({
+		text: `${current.slice(0, from)}${text}${current.slice(to)}`,
+		cursor: from + text.length
 	});
 
+	it('reports no text it starts with, a text set from outside, the same one not', () => {
+		const { parent, editor, changes, field } = mounted('Lohn', 500);
+		expect(field()?.getAttribute('aria-label')).toBe('Title');
+		expect(changes).toEqual([]);
+		editor.setValue('Gehalt');
+		expect(changes).toEqual(['Gehalt']);
+		editor.setValue('Gehalt');
+		expect(changes).toEqual(['Gehalt']);
+		editor.destroy();
+		parent.remove();
+	});
+
+	it('edits at the selection, the cursor where the change puts it, and reports the text', () => {
+		const { parent, editor, changes } = mounted('Lohn Gehalt', 500);
+		editor.edit((text) => ({ text, cursor: 5 }));
+		editor.edit(insert('{{ pages }}'));
+		editor.edit(insert(' '));
+		expect(changes.at(-1)).toBe('Lohn {{ pages }} Gehalt');
+		editor.destroy();
+		parent.remove();
+	});
+
+	it('starts with the cursor at the start, at the end when it takes the focus', () => {
+		const still = mounted('Lohn', 500);
+		still.editor.edit(insert('|'));
+		expect(still.changes).toEqual(['|Lohn']);
+		still.editor.destroy();
+		still.parent.remove();
+		const focused = mounted('Lohn', 500, { autofocus: true });
+		focused.editor.edit(insert('|'));
+		expect(focused.changes).toEqual(['Lohn|']);
+		focused.editor.destroy();
+		focused.parent.remove();
+	});
+
+	it('keeps the cursor at the end of a text set from outside if it stood at the end, else puts it at the start', () => {
+		const { parent, editor, changes } = mounted('Lohn', 500);
+		editor.edit((text) => ({ text, cursor: 2 }));
+		editor.setValue('Gehalt');
+		editor.edit(insert('|'));
+		expect(changes.at(-1)).toBe('|Gehalt');
+		editor.edit((text) => ({ text, cursor: text.length }));
+		editor.setValue('Lohn und Gehalt');
+		editor.edit(insert('|'));
+		expect(changes.at(-1)).toBe('Lohn und Gehalt|');
+		editor.destroy();
+		parent.remove();
+	});
+
+	it('cuts what is pasted to the room left, as a field with a maxlength does', () => {
+		const { parent, editor, changes } = mounted('Lohn ', 10);
+		editor.edit((text) => ({ text: `${text}{{ contact }}`, cursor: 18 }));
+		expect(changes).toEqual(['Lohn {{ co']);
+		editor.destroy();
+		parent.remove();
+	});
+
+	it('cuts a text set from outside to the room, the cursor after what it kept', () => {
+		const { parent, editor, changes } = mounted('Lohn', 10);
+		editor.setValue('Lohn {{ contact }}');
+		expect(changes).toEqual(['Lohn {{ co']);
+		editor.setValue('Gehalt');
+		editor.edit((text) => ({ text, cursor: 3 }));
+		editor.setValue('Lohn {{ contact }}');
+		let cursor = -1;
+		editor.edit((text, from) => ((cursor = from), { text, cursor: from }));
+		expect(cursor).toBe(10);
+		editor.destroy();
+		parent.remove();
+	});
+
+	it('marks the field invalid with its reason, and clears both', () => {
+		const { parent, editor, field } = mounted('{{ field.x }}', 500, {
+			invalid: true,
+			reason: 'unknown value field.x'
+		});
+		expect(field()?.getAttribute('aria-invalid')).toBe('true');
+		expect(field()?.getAttribute('aria-description')).toBe('unknown value field.x');
+		editor.setInvalid(false);
+		expect(field()?.hasAttribute('aria-invalid')).toBe(false);
+		expect(field()?.hasAttribute('aria-description')).toBe(false);
+		editor.setInvalid(true, 'unknown value field.y');
+		expect(field()?.getAttribute('aria-invalid')).toBe('true');
+		expect(field()?.getAttribute('aria-description')).toBe('unknown value field.y');
+		editor.destroy();
+		parent.remove();
+	});
+
+	it('leaves nothing in its parent once destroyed', () => {
+		const { parent, editor, field } = mounted('Lohn', 500);
+		expect(field()).not.toBeNull();
+		editor.destroy();
+		expect(parent.childElementCount).toBe(0);
+		parent.remove();
+	});
+});
+
+describe('editor', () => {
 	it("leaves ⌘↵ to the form's main action; Enter starts a new line", () => {
 		const form = document.createElement('form');
 		const parent = document.createElement('div');
@@ -158,14 +282,13 @@ describe('editor', () => {
 		Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
 	});
 
-	it('colours the template and edits at the selection', () => {
+	it('colours the template in a shadow root and keeps focus inside it', () => {
 		const parent = document.createElement('div');
 		document.body.append(parent);
-		const changes: string[] = [];
 		const editor = mountTemplateEditor({
 			parent,
 			value: '{{ contact }}',
-			onchange: (value) => changes.push(value),
+			onchange: () => {},
 			completions: lists,
 			id: 'title',
 			label: 'Title',
@@ -176,12 +299,6 @@ describe('editor', () => {
 		expect(root?.querySelector('.tpl-variable')?.textContent).toBe('contact');
 		expect(root?.querySelector('[aria-label="Title"]')).not.toBeNull();
 		expect(document.head.querySelector('style')).toBeNull();
-		editor.setValue('Lohn ');
-		editor.edit((text) => ({ text: `${text}{{ pages }}`, cursor: 16 }));
-		expect(changes.at(-1)).toBe('Lohn {{ pages }}');
-		editor.setInvalid(true, 'unknown value field.x');
-		const field = root?.querySelector('[aria-invalid="true"]');
-		expect(field?.getAttribute('aria-description')).toBe('unknown value field.x');
 		// Focus inside the editor is not taken for focus that left a dialog's trap.
 		const seen: EventTarget[] = [];
 		const trap = (event: Event) => seen.push(event.composedPath()[0]);
@@ -191,7 +308,6 @@ describe('editor', () => {
 		expect(root?.activeElement?.classList.contains('cm-content')).toBe(true);
 		expect(seen).toEqual([]);
 		editor.destroy();
-		expect(parent.childElementCount).toBe(0);
 		parent.remove();
 	});
 });
