@@ -406,6 +406,34 @@ async def test_the_admins_hear_once_of_a_file_that_cannot_leave(
     assert stored.status.file_failed.code is ReasonCode.FOLDER_AFTER_FAILED
 
 
+async def test_a_folder_that_fails_after_a_file_did_names_no_file_to_the_admins(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The file that could not be taken is told when the folder went on; when the folder itself
+    failed, the admins hear of the folder."""
+    _, _, folder = await _setup(world)
+    service = world.folder_intake()
+    _drop(world, "notiz.txt", b"plain text, no document")
+    await _read(world, service, runs=1)
+    world.clock.advance(STABLE_AFTER)
+    read = service._read
+
+    async def breaks_at_the_end(*args: Any) -> None:
+        await read(*args)
+        raise RuntimeError("the database went away")
+
+    monkeypatch.setattr(service, "_read", breaks_at_the_end)
+    await drain(service)
+
+    assert (await _records(world, folder))["notiz.txt"].outcome is FolderOutcome.FAILED
+    async with world.uow() as uow:
+        stored = await uow.intake_folders.get(folder.id)
+    assert stored.status.error is not None
+    assert stored.status.error.code is ReasonCode.FOLDER_SCAN_FAILED
+    (push,) = _pushes(world)
+    assert push.payload["params"]["file"] == ""
+
+
 async def test_a_missing_folder_shows_at_the_folder_and_the_admins_hear_once(
     world: World,
 ) -> None:
