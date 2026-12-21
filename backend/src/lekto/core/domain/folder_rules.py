@@ -142,12 +142,6 @@ class FolderRule(intake.IntakeRule[FolderCondition, FolderFacts, UserId]):
         )
 
 
-def first_match(rules: list[FolderRule], facts: FolderFacts) -> FolderRule | None:
-    """The first active rule that matches, in `rule_order`; `facts` with the results of their
-    patterns (`path_patterns`)."""
-    return intake.first_match(rules, lambda rule: rule.matches(facts))
-
-
 def path_patterns(rules: Iterable[FolderRule]) -> set[tuple[str, str]]:
     """The patterns of the rules' conditions (`FolderFacts.matches`): field and pattern."""
     return {

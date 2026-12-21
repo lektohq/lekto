@@ -42,6 +42,7 @@ class MailRuleService(
     )
     latest = DRY_RUN_MAILS
     fallback_takes_waiting = False
+    matches = staticmethod(MailRule.matches)
 
     async def create(self, actor: Actor, mailbox: MailboxId, changes: MailRuleChanges) -> MailRule:
         return await self._create(
@@ -80,6 +81,9 @@ class MailRuleService(
 
     def _channel_of(self, rule: MailRule) -> MailboxId:
         return rule.mailbox_id
+
+    def _change(self, rule: MailRule, changes: MailRuleChanges, now: datetime) -> None:
+        rule.change(changes, now=now)
 
     async def _of_channel(self, uow: UnitOfWork, channel: Mailbox) -> list[MailRule]:
         return await uow.mail_rules.of_mailbox(channel.id)

@@ -15,11 +15,11 @@ from lekto.core.domain.folder_rules import (
     FolderRuleChanges,
     conditions_from_json,
     conditions_to_json,
-    first_match,
     path_patterns,
     paths_of,
 )
 from lekto.core.domain.ids import IntakeFolderId, new_id
+from lekto.core.domain.intake import first_match
 from tests.builders import NOW, path_results, user
 
 FOLDER = IntakeFolderId(new_id())
@@ -113,6 +113,6 @@ def test_the_first_rule_that_matches_decides_on_the_results_of_the_patterns() ->
     post = _when(FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, "**/post"))
     low = _rule("A alles", priority=10)
     high = _rule("Post", priority=50, conditions=post)
-    assert first_match([low, high], _with(FILE, high)) is high
+    assert first_match([low, high], _with(FILE, high), FolderRule.matches) is high
     archived = replace(FILE, subfolder="archiv")
-    assert first_match([low, high], _with(archived, high)) is low
+    assert first_match([low, high], _with(archived, high), FolderRule.matches) is low

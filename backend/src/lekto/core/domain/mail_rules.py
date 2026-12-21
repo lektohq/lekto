@@ -281,11 +281,6 @@ def record_facts(record: MailRecord) -> MailFacts:
     )
 
 
-def first_match(rules: list[MailRule], facts: MailFacts) -> MailRule | None:
-    """The first active rule that matches, in `rule_order`."""
-    return intake.first_match(rules, lambda rule: rule.matches(facts))
-
-
 def unfit(
     rule: MailRule,
     person: User | None,

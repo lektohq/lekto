@@ -47,6 +47,7 @@ class FolderRuleService(
     unfit_says = unfit_says(FolderRule)
     latest = DRY_RUN_FILES
     fallback_takes_waiting = True
+    matches = staticmethod(FolderRule.matches)
 
     def __init__(self, uow: UnitOfWorkFactory, clock: Clock, patterns: PatternMatcher) -> None:
         """`patterns`: runs the rules' patterns in a dry run (`_path_patterns`)."""
@@ -99,6 +100,9 @@ class FolderRuleService(
 
     def _channel_of(self, rule: FolderRule) -> IntakeFolderId:
         return rule.folder_id
+
+    def _change(self, rule: FolderRule, changes: FolderRuleChanges, now: datetime) -> None:
+        rule.change(changes, now=now)
 
     async def _of_channel(self, uow: UnitOfWork, channel: IntakeFolder) -> list[FolderRule]:
         return await uow.folder_rules.of_folder(channel.id)

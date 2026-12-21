@@ -24,9 +24,9 @@ from lekto.core.domain.folder_rules import (
 )
 from lekto.core.domain.folder_rules import conditions_from_json as folder_conditions_from_json
 from lekto.core.domain.folder_rules import conditions_to_json as folder_conditions_to_json
-from lekto.core.domain.folder_rules import first_match as folder_first_match
 from lekto.core.domain.folder_rules import unfit as folder_unfit
 from lekto.core.domain.ids import IntakeFolderId, MailboxId, SpaceId, UserId, new_id
+from lekto.core.domain.intake import first_match
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.mail import MailAction, MailStep
 from lekto.core.domain.mail_rules import (
@@ -39,7 +39,6 @@ from lekto.core.domain.mail_rules import (
 )
 from lekto.core.domain.mail_rules import conditions_from_json as mail_conditions_from_json
 from lekto.core.domain.mail_rules import conditions_to_json as mail_conditions_to_json
-from lekto.core.domain.mail_rules import first_match as mail_first_match
 from lekto.core.domain.mail_rules import unfit as mail_unfit
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.reasons import Reason, ReasonCode, because
@@ -135,7 +134,7 @@ MAIL = Channel(
     name="mail",
     make=_mail_rule,
     changes=lambda **parts: MailRuleChanges(**parts),
-    first_match=lambda rules: mail_first_match(rules, MAIL_FACTS),
+    first_match=lambda rules: first_match(rules, MAIL_FACTS, MailRule.matches),
     unfit=lambda rule, person, space: mail_unfit(rule, person, space, None),
     person_gone=ReasonCode.MAIL_RULE_PERSON_GONE,
     space_unreachable=ReasonCode.MAIL_RULE_SPACE_UNREACHABLE,
@@ -155,7 +154,7 @@ FOLDER_CHANNEL = Channel(
     name="folder",
     make=_folder_rule,
     changes=lambda **parts: FolderRuleChanges(**parts),
-    first_match=lambda rules: folder_first_match(rules, FOLDER_FACTS),
+    first_match=lambda rules: first_match(rules, FOLDER_FACTS, FolderRule.matches),
     unfit=folder_unfit,
     person_gone=ReasonCode.FOLDER_RULE_PERSON_GONE,
     space_unreachable=ReasonCode.FOLDER_RULE_SPACE_UNREACHABLE,

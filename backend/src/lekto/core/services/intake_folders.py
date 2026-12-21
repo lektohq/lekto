@@ -257,7 +257,7 @@ class IntakeFolderService:
                     record,
                     ref,
                     hidden=record.document_id is not None and ref is None,
-                    next_rule=await next_rule(active, record, facts),
+                    next_rule=await next_rule(active, record, facts, FolderRule.matches),
                 )
 
             views, total = await log_page(
@@ -287,7 +287,9 @@ class IntakeFolderService:
         async def facts(record: FolderRecord) -> FolderFacts:
             return await folder_facts(self._patterns, active, record.facts)
 
-        return FileSummary(counts, tuple(rules), await waiting_by_rule(active, present, facts))
+        return FileSummary(
+            counts, tuple(rules), await waiting_by_rule(active, present, facts, FolderRule.matches)
+        )
 
 
 def _files(folder: IntakeFolder) -> tuple[str, AfterTaking, str, str]:

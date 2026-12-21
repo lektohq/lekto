@@ -117,6 +117,7 @@ class FolderIntakeService(
     broke = "reading a folder broke"
     failed = "reading a folder failed"
     rule_paused = "a folder rule paused"
+    matches = staticmethod(FolderRule.matches)
 
     def __init__(
         self,
@@ -147,6 +148,9 @@ class FolderIntakeService(
     def _rule_store(self, uow: UnitOfWork) -> FolderRuleRepository:
         return uow.folder_rules
 
+    async def _stored(self, uow: UnitOfWork, rule: FolderRule) -> FolderRule | None:
+        return await uow.folder_rules.find(rule.id)
+
     def _origins(self, uow: UnitOfWork) -> FolderOriginRepository:
         return uow.folder_origins
 
@@ -162,18 +166,20 @@ class FolderIntakeService(
     def _known(self, error: Exception) -> Reason | None:
         return error.reason if isinstance(error, FolderFilesError) else None
 
-    def _status(
+    def _record(
         self, channel: IntakeFolder, started: datetime, count: _Count, error: Reason | None
-    ) -> IntakeFolderStatus:
+    ) -> None:
         status = channel.status
-        return IntakeFolderStatus(
-            last_attempt_at=started,
-            last_success_at=status.last_success_at if error else started,
-            error=error,
-            files=status.files + count.files,
-            documents=status.documents + count.documents,
-            file_failed_at=started if count.file_failed else status.file_failed_at,
-            file_failed=count.file_failed or status.file_failed,
+        channel.record(
+            IntakeFolderStatus(
+                last_attempt_at=started,
+                last_success_at=status.last_success_at if error else started,
+                error=error,
+                files=status.files + count.files,
+                documents=status.documents + count.documents,
+                file_failed_at=started if count.file_failed else status.file_failed_at,
+                file_failed=count.file_failed or status.file_failed,
+            )
         )
 
     def _also_tell(self, count: _Count) -> bool:

@@ -80,10 +80,12 @@ def active[R: ChannelRule](rules: Iterable[R]) -> list[R]:
     return [rule for rule in rules if rule.enabled]
 
 
-def first_match[R: ChannelRule](rules: Iterable[R], matches: Callable[[R], bool]) -> R | None:
-    """The first active rule that `matches`, in `rule_order`."""
+def first_match[R: ChannelRule, F](
+    rules: Iterable[R], facts: F, matches: Callable[[R, F], bool]
+) -> R | None:
+    """The first active rule that `matches` the `facts`, in `rule_order`."""
     ordered = sorted(active(rules), key=rule_order)
-    return next((rule for rule in ordered if matches(rule)), None)
+    return next((rule for rule in ordered if matches(rule, facts)), None)
 
 
 def megabytes(size: int) -> int:

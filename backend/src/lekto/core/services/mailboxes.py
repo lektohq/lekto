@@ -251,7 +251,7 @@ class MailboxService:
                     record,
                     shown,
                     hidden=len(refs) - len(shown),
-                    next_rule=await next_rule(active, record, _facts),
+                    next_rule=await next_rule(active, record, _facts, MailRule.matches),
                 )
 
             views, total = await log_page(
@@ -278,7 +278,9 @@ class MailboxService:
             rules = await uow.mail_rules.of_mailbox(mailbox.id)
             waiting = await uow.mail_records.waiting(mailbox.id)
         return MailSummary(
-            counts, tuple(rules), await waiting_by_rule(active_rules(rules), waiting, _facts)
+            counts,
+            tuple(rules),
+            await waiting_by_rule(active_rules(rules), waiting, _facts, MailRule.matches),
         )
 
     def _encrypt(self, id: MailboxId, password: str) -> bytes:

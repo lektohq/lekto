@@ -8,8 +8,9 @@ the channel is paused, so that it takes at once what waits for a rule. A dry run
 would do with the channel's latest things and those still waiting for a rule, as their records
 keep them.
 
-A channel gives what is its own: how a rule is made and drafted, the records a dry run reads, the
-facts of a record as the rules ask them, and what a rule needs besides its person and space.
+A channel gives what is its own: how a rule is made, drafted and changed (`_change`), the records
+a dry run reads, the facts of a record as the rules ask them, whether a rule's conditions hold
+for them (`matches`), and what a rule needs besides its person and space.
 """
 
 from collections.abc import Callable, Mapping
@@ -38,10 +39,6 @@ def unfit_says(
         rule.SPACE_UNREACHABLE: "space_id: a space the person files into",
         **(also or {}),
     }
-
-
-class ChangingRule(Rule, Protocol):
-    def change(self, changes: Any, *, now: datetime) -> None: ...
 
 
 class Record(Protocol):
@@ -81,7 +78,7 @@ class DryRunItem[Rec]:
     waiting: bool = False
 
 
-class ChannelRuleService[I: UUID, K: UUID, C: Channel, R: ChangingRule, X, Rec: Record, F]:
+class ChannelRuleService[I: UUID, K: UUID, C: Channel, R: Rule, X, Rec: Record, F]:
     """The rules `R` (with the id `K`, changed by `X`) of the channels `C` (with the id `I`);
     a dry run reads the records `Rec` and asks the rules with their facts `F`."""
 
@@ -89,6 +86,7 @@ class ChannelRuleService[I: UUID, K: UUID, C: Channel, R: ChangingRule, X, Rec: 
     unfit_says: Mapping[ReasonCode, str]  # what saving a rule a run would pause says
     latest: int  # the latest records of a channel a dry run looks at
     fallback_takes_waiting: bool  # whether the fallback takes a thing that waits for a rule
+    matches: Callable[[R, F], bool]  # whether a rule's conditions hold for facts
 
     def __init__(self, uow: UnitOfWorkFactory, clock: Clock) -> None:
         self._uow = uow
@@ -103,6 +101,10 @@ class ChannelRuleService[I: UUID, K: UUID, C: Channel, R: ChangingRule, X, Rec: 
         raise NotImplementedError
 
     def _channel_of(self, rule: R) -> I:
+        raise NotImplementedError
+
+    def _change(self, rule: R, changes: X, now: datetime) -> None:
+        """Apply `changes` to the rule (as the rule does)."""
         raise NotImplementedError
 
     async def _of_channel(self, uow: UnitOfWork, channel: C) -> list[R]:
@@ -156,7 +158,7 @@ class ChannelRuleService[I: UUID, K: UUID, C: Channel, R: ChangingRule, X, Rec: 
             rules = self._rules(uow)
             rule = await rules.get(id)
             was_on = rule.enabled
-            rule.change(changes, now=self._clock.now())
+            self._change(rule, changes, self._clock.now())
             await self._check(uow, rule)
             await rules.update(rule)
             if rule.enabled and not was_on:
@@ -200,7 +202,7 @@ class ChannelRuleService[I: UUID, K: UUID, C: Channel, R: ChangingRule, X, Rec: 
         found = []
         for record in records:
             facts = await self._facts(rules, record)
-            first = _first(rules, facts)
+            first = first_match(rules, facts, self.matches)
             other = None if first is None or first is made else first
             if first is made:
                 decider = Decider.RULE
@@ -215,7 +217,7 @@ class ChannelRuleService[I: UUID, K: UUID, C: Channel, R: ChangingRule, X, Rec: 
             found.append(
                 DryRunItem(
                     record,
-                    made.matches(facts),
+                    self.matches(made, facts),
                     decider,
                     rule=None if other is None else other.name,
                     rule_id=None if other is None else other.id,
@@ -230,8 +232,3 @@ class ChannelRuleService[I: UUID, K: UUID, C: Channel, R: ChangingRule, X, Rec: 
         code = await self._unfit(uow, rule)
         if code is not None:
             raise ValidationError(self.unfit_says[code])
-
-
-def _first[R: ChangingRule](rules: list[R], facts: object) -> R | None:
-    """The first active rule whose conditions hold for `facts`, in `rule_order`."""
-    return first_match(rules, lambda item: item.matches(facts))

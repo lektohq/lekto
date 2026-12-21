@@ -13,13 +13,14 @@ thing, else the channel's fallback; a rule that cannot take it (its person or sp
 paused with the reason, and the next one asked.
 
 A channel gives what is its own: what a run does (`_read`) and which of its errors it expects
-(`_known`), what the run counts and records at the channel (`_status`, `_event`), and what a rule
-needs to take a thing (`_unfit`).
+(`_known`), what the run counts and records at the channel (`_record`, `_event`), whether a
+rule's conditions hold for a thing's facts (`matches`), a rule as stored now (`_stored`), and
+what a rule needs to take a thing (`_unfit`).
 
 The setup of a channel lists the channels by name (`by_name`) and lets its fallback take only for
 an active person (`check_fallback`). A channel's log is read a page at a time (`log_page`), and
 shows, for a thing waiting for a rule, the rule that takes it at the next run (`next_rule`,
-`waiting_by_rule`).
+`waiting_by_rule`, by the channel's `matches`).
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
@@ -29,13 +30,13 @@ from collections import Counter
 from collections.abc import Awaitable, Callable, Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any, Protocol
+from typing import Protocol
 from uuid import UUID
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DomainEvent
 from lekto.core.domain.ids import DocumentId, SpaceId, UserId
-from lekto.core.domain.intake import ChannelRule, Fallback, first_match
+from lekto.core.domain.intake import ChannelRule, ChannelStatus, Fallback, first_match
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.push import PushKind
@@ -116,9 +117,7 @@ class Channel(Protocol):
     def fallback_user_id(self) -> UserId | None: ...
 
     @property
-    def status(self) -> Any: ...
-
-    def record(self, status: Any) -> None: ...
+    def status(self) -> ChannelStatus: ...
 
 
 class Rule(ChannelRule, Protocol):
@@ -129,8 +128,6 @@ class Rule(ChannelRule, Protocol):
 
     @property
     def space_id(self) -> SpaceId | None: ...
-
-    def matches(self, facts: Any) -> bool: ...
 
     def pause(self, reason: Reason, *, now: datetime) -> None: ...
 
@@ -153,8 +150,6 @@ class ChannelStore[I, C](Protocol):
 
 
 class RuleStore[R](Protocol):
-    async def find(self, id: Any) -> R | None: ...
-
     async def update(self, rule: R) -> None: ...
 
 
@@ -227,25 +222,31 @@ async def log_page[I, O, K, Rec, V](
     return views, sum(n for outcome, n in counts.items() if not outcomes or outcome in outcomes)
 
 
-async def next_rule[R: Rule, Rec: Waiting](
-    active: list[R], record: Rec, facts: Callable[[Rec], Awaitable[object]]
+async def next_rule[R: Rule, Rec: Waiting, F](
+    active: list[R],
+    record: Rec,
+    facts: Callable[[Rec], Awaitable[F]],
+    matches: Callable[[R, F], bool],
 ) -> R | None:
-    """The rule of `active` that takes the thing of `record` at the next run, by its `facts`;
-    None for a thing that does not wait for a rule, or that none of them takes."""
+    """The rule of `active` that takes the thing of `record` at the next run, by its `facts`
+    and the channel's `matches`; None for a thing that does not wait for a rule, or that none
+    of them takes."""
     if not record.waiting:
         return None
-    held = await facts(record)
-    return first_match(active, lambda rule: rule.matches(held))
+    return first_match(active, await facts(record), matches)
 
 
-async def waiting_by_rule[R: Rule, Rec: Waiting](
-    active: list[R], records: Iterable[Rec], facts: Callable[[Rec], Awaitable[object]]
+async def waiting_by_rule[R: Rule, Rec: Waiting, F](
+    active: list[R],
+    records: Iterable[Rec],
+    facts: Callable[[Rec], Awaitable[F]],
+    matches: Callable[[R, F], bool],
 ) -> tuple[tuple[R, int], ...]:
     """How many of the things of `records` waiting for a rule each rule of `active` takes at
     the next run (`next_rule`), in the order of `active`; rules without any left out."""
     taking: Counter[UUID] = Counter()
     for record in records:
-        if (found := await next_rule(active, record, facts)) is not None:
+        if (found := await next_rule(active, record, facts, matches)) is not None:
             taking[found.id] += 1
     return tuple((rule, taking[rule.id]) for rule in active if taking[rule.id])
 
@@ -268,6 +269,7 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
     broke: str  # what the log says of a run that broke
     failed: str  # what the log says of a run that failed
     rule_paused: str  # what the log says of a rule paused
+    matches: Callable[[R, F], bool]  # whether a rule's conditions hold for facts
 
     def __init__(self, uow: UnitOfWorkFactory, clock: Clock) -> None:
         self._uow = uow
@@ -288,6 +290,10 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
     def _rule_store(self, uow: UnitOfWork) -> RuleStore[R]:
         raise NotImplementedError
 
+    async def _stored(self, uow: UnitOfWork, rule: R) -> R | None:
+        """The rule as stored now; None if it is gone."""
+        raise NotImplementedError
+
     def _origins(self, uow: UnitOfWork) -> OriginStore[O]:
         raise NotImplementedError
 
@@ -305,8 +311,8 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
         """Why a run failed of an error the channel expects; None for any other."""
         raise NotImplementedError
 
-    def _status(self, channel: C, started: datetime, count: N, error: Reason | None) -> Any:
-        """The channel's status after a run that started at `started`."""
+    def _record(self, channel: C, started: datetime, count: N, error: Reason | None) -> None:
+        """Record at the channel what the run that started at `started` found."""
         raise NotImplementedError
 
     def _event(self, channel: C, count: N, now: datetime) -> DomainEvent:
@@ -419,7 +425,7 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
                 channel = await channels.find(id)
                 if channel is not None:
                     worked = channel.status.error is None
-                    channel.record(self._status(channel, started, count, error))
+                    self._record(channel, started, count, error)
                     await channels.update(channel)
                     # Failing now, after it worked: who holds `manage:intake` hears of it once,
                     # not at every run that fails again; of what else, the channel says.
@@ -449,7 +455,7 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
         async with self._uow() as uow:
             rules = await self._rules(uow, channel)
         facts = await self._facts(rules, facts)
-        while (rule := first_match(rules, lambda item: item.matches(facts))) is not None:
+        while (rule := first_match(rules, facts, self.matches)) is not None:
             async with self._uow() as uow:
                 code = await self._unfit(uow, rule)
             if code is None:
@@ -471,11 +477,10 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
     async def _pause(self, rule: R, reason: Reason) -> None:
         async def store() -> None:
             async with self._uow() as uow:
-                rules = self._rule_store(uow)
-                current = await rules.find(rule.id)
+                current = await self._stored(uow, rule)
                 if current is not None and current.enabled:
                     current.pause(reason, now=self._clock.now())
-                    await rules.update(current)
+                    await self._rule_store(uow).update(current)
                     await uow.commit()
 
         self._log.info(self.rule_paused, extra={"rule_id": str(rule.id), "reason": reason.text})

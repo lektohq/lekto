@@ -35,7 +35,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import MailboxFetched
 from lekto.core.domain.ids import DocumentId, MailboxId, new_id
-from lekto.core.domain.intake import megabytes
+from lekto.core.domain.intake import first_match, megabytes
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.mail import (
     FetchStart,
@@ -63,14 +63,7 @@ from lekto.core.domain.mail_intake import (
     taken_names,
 )
 from lekto.core.domain.mail_message import MailMessage, address_line, read_mail
-from lekto.core.domain.mail_rules import (
-    MailFacts,
-    MailRule,
-    first_match,
-    mail_facts,
-    record_facts,
-    unfit,
-)
+from lekto.core.domain.mail_rules import MailFacts, MailRule, mail_facts, record_facts, unfit
 from lekto.core.domain.mail_traits import MailMarks
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
@@ -127,6 +120,7 @@ class MailIntakeService(
     broke = "fetching mail broke"
     failed = "fetching mail failed"
     rule_paused = "a mail rule paused"
+    matches = staticmethod(MailRule.matches)
 
     def __init__(
         self,
@@ -158,6 +152,9 @@ class MailIntakeService(
     def _rule_store(self, uow: UnitOfWork) -> MailRuleRepository:
         return uow.mail_rules
 
+    async def _stored(self, uow: UnitOfWork, rule: MailRule) -> MailRule | None:
+        return await uow.mail_rules.find(rule.id)
+
     def _origins(self, uow: UnitOfWork) -> MailOriginRepository:
         return uow.mail_origins
 
@@ -180,24 +177,26 @@ class MailIntakeService(
             return error.reason
         return None
 
-    def _status(
+    def _record(
         self, channel: Mailbox, started: datetime, count: _Count, error: Reason | None
-    ) -> MailboxStatus:
+    ) -> None:
         status = channel.status
-        return MailboxStatus(
-            last_attempt_at=started,
-            last_success_at=status.last_success_at if error else started,
-            error=error,
-            mails=status.mails + count.mails,
-            documents=status.documents + count.documents,
-            skipped_at=started if count.skipped else status.skipped_at,
-            skipped=count.skipped or status.skipped,
-            step_failed_at=started if count.step_failed else status.step_failed_at,
-            step_failed=count.step_failed or status.step_failed,
-            keywords=(
-                status.keywords if error else tuple(sorted(count.keywords, key=str.casefold))
-            ),
-            own_keywords=status.own_keywords if error else count.own_keywords,
+        channel.record(
+            MailboxStatus(
+                last_attempt_at=started,
+                last_success_at=status.last_success_at if error else started,
+                error=error,
+                mails=status.mails + count.mails,
+                documents=status.documents + count.documents,
+                skipped_at=started if count.skipped else status.skipped_at,
+                skipped=count.skipped or status.skipped,
+                step_failed_at=started if count.step_failed else status.step_failed_at,
+                step_failed=count.step_failed or status.step_failed,
+                keywords=(
+                    status.keywords if error else tuple(sorted(count.keywords, key=str.casefold))
+                ),
+                own_keywords=status.own_keywords if error else count.own_keywords,
+            )
         )
 
     def _event(self, channel: Mailbox, count: _Count, now: datetime) -> MailboxFetched:
@@ -281,7 +280,7 @@ class MailIntakeService(
             if info is None:
                 continue
             facts = replace(record_facts(record), marks=MailMarks.of_flags(info.flags))
-            if first_match(rules, facts) is None:
+            if first_match(rules, facts, self.matches) is None:
                 continue
             if count.mails + count.later >= MAX_PER_RUN:
                 count.more = True
