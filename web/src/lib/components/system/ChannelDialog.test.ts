@@ -3,6 +3,7 @@
 // another object.
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
@@ -43,6 +44,11 @@ interface Channel {
 	testPath: string;
 	/** What the API answers to it. */
 	found: unknown;
+	/** What the dialog asks the next run of a stored object with, below its path. */
+	run: string;
+	runButton: () => string;
+	/** What it says once the run is asked for. */
+	queuedText: () => string;
 	/** The routes the dialog loads its choices from, besides the people. */
 	choices: Routes;
 	/** The id and the name of the stored object the dialogs show. */
@@ -84,6 +90,9 @@ const CHANNELS: Channel[] = [
 			own_keywords: true,
 			error: null
 		},
+		run: 'fetch',
+		runButton: () => m.mailbox_fetch(),
+		queuedText: () => m.mailbox_fetch_queued(),
 		choices: { 'GET /api/v1/document-types': () => [] },
 		id: MAILBOX.id,
 		stored: MAILBOX.name,
@@ -127,6 +136,9 @@ const CHANNELS: Channel[] = [
 				folders: 0
 			}
 		],
+		run: 'scan',
+		runButton: () => m.folder_scan(),
+		queuedText: () => m.folder_scan_queued(),
 		choices: {},
 		id: FOLDER.id,
 		stored: FOLDER.name,
@@ -172,6 +184,7 @@ function serve(channel: Channel, instead: Routes = {}) {
 					[`POST ${channel.api}`]: () => json({}, 201),
 					[`PATCH ${channel.api}/${id}`]: () => ({}),
 					[`DELETE ${channel.api}/${id}`]: () => noContent(),
+					[`POST ${channel.api}/${id}/${channel.run}`]: () => noContent(),
 					...instead
 				},
 				sent
@@ -188,6 +201,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	session.clear();
+	vi.restoreAllMocks();
 });
 
 describe.each(CHANNELS)('the dialog of a $name', (channel) => {
@@ -196,6 +210,29 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 	const field = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 
 	beforeEach(() => serve(channel));
+
+	it('saves a stored one as a change of it, and says it was saved', async () => {
+		const user = userEvent.setup();
+		const handlers = noHandlers();
+		channel.show(handlers);
+		await user.click(await screen.findByRole('button', { name: m.save() }));
+		await vi.waitFor(() => expect(handlers.onsaved).toHaveBeenCalledOnce());
+		expect(handlers.ondeleted).not.toHaveBeenCalled();
+		const calls = sent.map((call) => `${call.method} ${call.path}`);
+		expect(calls).toContain(`PATCH ${channel.api}/${channel.id}`);
+		expect(calls).not.toContain(`POST ${channel.api}`);
+	});
+
+	it('asks for the next run of a stored one at once, and says so', async () => {
+		const user = userEvent.setup();
+		const said = vi.spyOn(toast, 'success');
+		channel.show(noHandlers());
+		await user.click(await screen.findByRole('button', { name: channel.runButton() }));
+		await vi.waitFor(() => expect(said).toHaveBeenCalledWith(channel.queuedText()));
+		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
+			`POST ${channel.api}/${channel.id}/${channel.run}`
+		);
+	});
 
 	it('says it was deleted, not saved, when deleted from its footer', async () => {
 		const user = userEvent.setup();
