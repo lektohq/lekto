@@ -24,6 +24,7 @@ from tests import pdfs, probes
 from tests.builders import SAMPLES
 from tests.contracts.processing import OcrContract
 from tests.integration.services import default_locator, ocr_engine
+from tests.samples.make_samples import LINES, unmapped_pdf
 from tests.vision_stub import VisionStub, serve
 
 pytestmark = probes.requires_ocr
@@ -158,6 +159,18 @@ async def test_text_in_a_font_without_a_character_map_is_read_from_the_image(
     assert "Rechnung Nummer 4711" in " ".join(text.split())
     assert unreadable_share(text) == 0.0
     assert [reading.page for reading in result.readings] == [1]
+
+
+async def test_codes_that_look_like_letters_are_read_from_the_image(tmp_path: Path) -> None:
+    """A font without a character map whose codes come out as `ABC...`, which PDFium cannot
+    vouch for."""
+    source = tmp_path / "printable.pdf"
+    source.write_bytes(unmapped_pdf(LINES, first=65))
+    assert unreadable_share(text_of(source)) == 0.0
+    target = tmp_path / "archive.pdf"
+    result = await engine().make_archive(source, target, media_type=media_types.PDF)
+    assert (result.read_again, reasons_text(result.notes)) == (True, UNREADABLE_NOTE.text)
+    assert "Rechnung Nummer 4711" in " ".join(text_of(target).split())
 
 
 async def test_an_empty_page_has_no_text(tmp_path: Path) -> None:
