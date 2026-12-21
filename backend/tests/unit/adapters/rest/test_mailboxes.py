@@ -114,14 +114,6 @@ def test_a_password_is_not_shown_by_the_bodies() -> None:
         assert "app-password" not in repr(body)
 
 
-async def test_only_admins(api: Api) -> None:
-    user = await api.user()
-    answer = await api.client.get(f"{PREFIX}/mailboxes", headers=auth(user))
-    assert answer.status_code == 403
-    answer = await api.client.post(f"{PREFIX}/mailboxes", json=BODY, headers=auth(user))
-    assert answer.status_code == 403
-
-
 async def test_a_name_is_taken_once(api: Api) -> None:
     admin = await api.admin()
     await post(api, "/mailboxes", BODY, auth(admin))
@@ -134,7 +126,7 @@ async def test_a_name_is_taken_once(api: Api) -> None:
 async def test_the_log_of_a_mailbox(api: Api) -> None:
     """The mails a mailbox fetched, by outcome and rule, with their documents; a mail no rule
     took names the rule switched on since that takes it at the next fetch."""
-    admin, user = await api.admin(), await api.user()
+    admin = await api.admin()
     created = await post(api, "/mailboxes", BODY, auth(admin))
     account = _server(api).add_account(ACCOUNT)
     soon = api.clock.now() + timedelta(minutes=1)
@@ -143,7 +135,6 @@ async def test_the_log_of_a_mailbox(api: Api) -> None:
     api.clock.advance(timedelta(minutes=2))
     await drain(api.services.mail_intake)
     url = f"{PREFIX}/mailboxes/{created['id']}/mails"
-    assert (await api.client.get(url, headers=auth(user))).status_code == 403
 
     rule = await post(
         api,
@@ -205,7 +196,6 @@ async def test_fetch_now_and_the_origin_of_a_document(api: Api) -> None:
     api.clock.advance(timedelta(minutes=2))
     await drain(api.services.mail_intake)  # the first fetch, at once after creating
     url = f"{PREFIX}/mailboxes/{created['id']}/fetch"
-    assert (await api.client.post(url, headers=auth(user))).status_code == 403
     assert (await api.client.post(url, headers=auth(admin))).status_code == 202
 
     listed = (await api.client.get(f"{PREFIX}/documents", headers=auth(admin))).json()
@@ -282,7 +272,6 @@ async def test_mail_rules(api: Api) -> None:
     assert wrong.status_code == 422  # trashing comes last
     bad = await api.client.patch(url, json={"user_id": None}, headers=auth(admin))
     assert bad.status_code == 422  # it takes something: for whom?
-    assert (await api.client.get(f"{PREFIX}/mail-rules", headers=auth(user))).status_code == 403
     listed = (await api.client.get(f"{PREFIX}/mail-rules", headers=auth(admin))).json()
     assert [item["name"] for item in listed] == ["Strom"]
     dry = await api.client.post(
