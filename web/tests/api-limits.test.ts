@@ -11,6 +11,7 @@ import { INBOX_PAGE_MAX } from '#lib/document-view.ts';
 import { IDENTIFIER_VALUE_MAX } from '#lib/identifiers.ts';
 import { LENS_LIMITS } from '#lib/lenses.ts';
 import { LIMITS as MAILBOX_LIMITS } from '#lib/mailboxes.ts';
+import { FOLDER_VALUE_MAX } from '#lib/folder-rules.ts';
 import { MAIL_VALUE_MAX, MAX_STEPS } from '#lib/mail-rules.ts';
 import { MAX_HITS } from '#lib/bulk.ts';
 import { LIST_PAGE_MAX, SEARCH_PAGE_MAX } from '#lib/list-places.ts';
@@ -149,6 +150,7 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 	['LIMITS.list', LIMITS.list, 'AddTagsAction.tag_ids', 'maxItems'],
 	['LIMITS.path', LIMITS.path, 'ConditionSchema.path', 'maxLength'],
 	['MAIL_VALUE_MAX', MAIL_VALUE_MAX, 'MailConditionBody.value', 'maxLength'],
+	['FOLDER_VALUE_MAX', FOLDER_VALUE_MAX, 'FolderConditionBody.value', 'maxLength'],
 	[
 		'TREE_LIMITS.conditions',
 		TREE_LIMITS.conditions,

@@ -11,11 +11,11 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from lekto.adapters.outbound.pdfium.child import Task, serve
 from lekto.adapters.outbound.pdfium.layout import parse_task
 from lekto.adapters.outbound.pdfium.library import MODULE, read_text_layer
 from lekto.adapters.outbound.pdfium.locator import locate_task
 from lekto.adapters.outbound.pdfium.pages import render_task
+from lekto.adapters.outbound.system.child import Task, serve
 from lekto.core.domain.json_value import JsonValue
 
 

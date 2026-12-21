@@ -562,6 +562,17 @@ def test_an_amount_in_no_currency_is_refused_when_saved_and_kept_after() -> None
     )
 
 
+def test_a_float_to_set_is_refused_when_the_rule_is_saved_and_kept_after() -> None:
+    """A rule saved now gives a number as text or whole; one saved before with a float still
+    fits."""
+    attr = field(FieldType.NUMBER)
+    rule = definition(SetField(attr.id, 84.2))
+    with pytest.raises(ValidationError, match="as text"):
+        check_fields(rule, {attr.id: attr}, WRITING, saved=True)
+    check_fields(rule, {attr.id: attr}, WRITING)
+    check_fields(definition(SetField(attr.id, "84.2")), {attr.id: attr}, WRITING, saved=True)
+
+
 def test_missing_field_is_rejected() -> None:
     attr = field(FieldType.TEXT)
     with pytest.raises(ValidationError, match=f"field {attr.id} does not exist"):

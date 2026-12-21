@@ -4,6 +4,7 @@ import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	addableSteps,
+	changeField,
 	complete,
 	conditionText,
 	createBody,
@@ -25,7 +26,8 @@ import { problemOf } from '#lib/testing/api.ts';
 import { saveErrorsAt } from '#lib/rules/errors.ts';
 import { CONDITION_FIELD_OPERATORS } from '#lib/rules/model.ts';
 import { newGroup } from '#lib/rules/tree.ts';
-import { MAIL_FIELD_OPERATORS as OPERATORS } from '#lib/mail-traits.ts';
+import { MAIL_FIELD_OPERATORS as OPERATORS, MAIL_TEXT_MAX } from '#lib/mail-traits.ts';
+import { formatNumber } from '#lib/i18n.ts';
 
 const RULE: MailRule = {
 	id: 'r1',
@@ -285,5 +287,56 @@ describe('a folder in words', () => {
 		expect(conditionText({ field: 'folder', op: 'is', value: 'Archive' })).toContain('“Archive”');
 		setLocale('de', { reload: false });
 		expect(conditionText({ field: 'folder', op: 'is', value: 'Archiv' })).toContain('„Archiv“');
+	});
+});
+
+describe('changing the field of a condition', () => {
+	/** A condition on `field` holding `value`. */
+	function holding(field: Parameters<typeof newCondition>[0], value: string) {
+		const condition = newCondition(field);
+		condition.value = value;
+		return condition;
+	}
+
+	it('empties the folder chosen on leaving it for a text field', () => {
+		const condition = holding('folder', 'INBOX');
+		changeField(condition, 'subject', ['INBOX']);
+		expect(condition).toMatchObject({ field: 'subject', value: '' });
+	});
+
+	it('empties the importance chosen on leaving it for a text field', () => {
+		const condition = holding('importance', 'high');
+		changeField(condition, 'sender', []);
+		expect(condition).toMatchObject({ field: 'sender', value: '' });
+	});
+
+	it('starts a choice with its first value', () => {
+		const condition = holding('subject', 'invoice');
+		changeField(condition, 'folder', ['INBOX', 'Archive']);
+		expect(condition).toMatchObject({ field: 'folder', value: 'INBOX' });
+		changeField(condition, 'importance', []);
+		expect(condition).toMatchObject({ field: 'importance', value: 'high' });
+	});
+
+	it('keeps a text between text fields and takes a comparison the field has', () => {
+		const condition = holding('subject', 'invoice');
+		changeField(condition, 'sender', []);
+		expect(condition).toMatchObject({ field: 'sender', value: 'invoice' });
+		expect(OPERATORS.sender).toContain(condition.op);
+	});
+});
+
+describe('the length of a condition text', () => {
+	it('refuses a text above the limit and accepts one at it', () => {
+		const form = formOf(null, 'm1');
+		form.name = 'R';
+		form.userId = 'u1';
+		const condition = form.conditions.items[0] as MailConditionNode;
+		condition.value = 'x'.repeat(MAIL_TEXT_MAX);
+		expect(validate(form)[condition.key]).toBeUndefined();
+		condition.value = 'x'.repeat(MAIL_TEXT_MAX + 1);
+		expect(validate(form)[condition.key]).toBe(
+			m.rule_error_text_long({ max: formatNumber(MAIL_TEXT_MAX) })
+		);
 	});
 });

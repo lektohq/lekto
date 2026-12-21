@@ -9,6 +9,7 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, type Routes } from '#lib/testing/api.ts';
 import { proposalOf, userOf } from '#lib/testing/master-data.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import ProposalsPanel from './ProposalsPanel.svelte';
 
@@ -63,6 +64,14 @@ afterEach(() => {
 });
 
 describe('ProposalsPanel', () => {
+	it('asks for the proposals once when the tab opens', async () => {
+		render(ProposalsPanel);
+		await screen.findByRole('table', { name: m.master_proposals() });
+		await settled();
+		const asked = calls(fetchMock).filter((call) => call.startsWith('GET /api/v1/proposals'));
+		expect(asked).toHaveLength(1);
+	});
+
 	it('lists the open proposals with who proposed them and their documents', async () => {
 		render(ProposalsPanel);
 		const table = await screen.findByRole('table', { name: m.master_proposals() });

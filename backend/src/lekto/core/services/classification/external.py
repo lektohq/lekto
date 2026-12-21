@@ -56,10 +56,10 @@ from lekto.core.services.classification.answers import (
     described,
     extract_schema,
     facts_schema,
-    parse_extract,
-    parse_facts,
-    parse_holders,
-    parse_propose,
+    read_extract,
+    read_facts,
+    read_holders,
+    read_propose,
 )
 from lekto.core.services.classification.prompts import (
     EVIDENCE_RULE,
@@ -343,9 +343,7 @@ def _proposal(context: JsonObject, answer: JsonValue) -> ProposeAnswer:
     proposal = as_object(answer)
     if proposal is not None:
         answer = {key: value for key, value in proposal.items() if key not in (_FACTS, _HOLDERS)}
-    return parse_propose(
-        json.dumps(answer), list(_ids(context, _FIELDS)), list(_ids(context, _SPACES))
-    )
+    return read_propose(answer, list(_ids(context, _FIELDS)), list(_ids(context, _SPACES)))
 
 
 def _facts(answer: JsonValue) -> tuple[list[ReadFact], list[ReadHolder]] | None:
@@ -354,12 +352,12 @@ def _facts(answer: JsonValue) -> tuple[list[ReadFact], list[ReadHolder]] | None:
     proposal = as_object(answer)
     if proposal is None or _FACTS not in proposal:
         return None
-    parts = json.dumps({key: proposal[key] for key in (_FACTS, _HOLDERS) if key in proposal})
-    return parse_facts(parts), parse_holders(parts)
+    parts: JsonObject = {key: proposal[key] for key in (_FACTS, _HOLDERS) if key in proposal}
+    return read_facts(parts), read_holders(parts)
 
 
 def _values(context: JsonObject, answer: JsonValue) -> dict[str, Proposal]:
-    return parse_extract(json.dumps(answer), list(_ids(context, _FIELDS)))
+    return read_extract(answer, list(_ids(context, _FIELDS)))
 
 
 def _ids(context: JsonObject, name: str) -> dict[str, str]:

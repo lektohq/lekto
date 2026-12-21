@@ -150,6 +150,7 @@ class ReasonCode(StrEnum):
     PDF_UNREADABLE = "pdf_unreadable"
     PDF_UNREADABLE_DETAIL = "pdf_unreadable_detail"
     PDF_TOO_COMPLEX = "pdf_too_complex"
+    MAIL_TOO_COMPLEX = "mail_too_complex"
     IMAGE_UNREADABLE = "image_unreadable"
     IMAGE_UNREADABLE_DETAIL = "image_unreadable_detail"
     IMAGE_TOO_LARGE = "image_too_large"
@@ -223,6 +224,7 @@ class ReasonCode(StrEnum):
     FILE_EMPTY = "file_empty"
     FILE_TYPE_UNSUPPORTED = "file_type_unsupported"
     MAIL_PAGES_NOT_EDITABLE = "mail_pages_not_editable"
+    MAIL_FILE_NOT_REPLACEABLE = "mail_file_not_replaceable"
     SIGN_IN_AS_JSON = "sign_in_as_json"
     WEBHOOK_TESTS_TOO_MANY = "webhook_tests_too_many"
     IN_USE = "in_use"
@@ -445,7 +447,6 @@ class ReasonCode(StrEnum):
     NOT_EMAIL_ADDRESS = "not_email_address"
     BIRTH_DATE_TOO_EARLY = "birth_date_too_early"
     BIRTH_DATE_IN_FUTURE = "birth_date_in_future"
-    ALIAS_TWICE = "alias_twice"
     PERSON_TOO_MANY_ALIASES = "person_too_many_aliases"
     PERSON_TOO_MANY_IDENTIFIERS = "person_too_many_identifiers"
     DISPLAY_NAME_IS_ALIAS = "display_name_is_alias"
@@ -536,6 +537,8 @@ class ReasonCode(StrEnum):
     SEARCH_EMBED_DIMENSIONS = "search_embed_dimensions"
     SEARCH_INDEX_UNAVAILABLE = "search_index_unavailable"
     SEARCH_NOT_CONFIGURED = "search_not_configured"
+    # a classifier the installation does not have
+    CLASSIFIER_NOT_CONFIGURED = "classifier_not_configured"
     # why a mailbox could not be reached or read
     MAIL_UNREACHABLE = "mail_unreachable"
     MAIL_TLS_FAILED = "mail_tls_failed"
@@ -738,6 +741,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.PDF_UNREADABLE: "the PDF cannot be read",
     ReasonCode.PDF_UNREADABLE_DETAIL: "the PDF cannot be read: {detail}",
     ReasonCode.PDF_TOO_COMPLEX: "the PDF needs more memory or time than Lekto gives it",
+    ReasonCode.MAIL_TOO_COMPLEX: "the mail needs more memory or time than Lekto gives it",
     ReasonCode.IMAGE_UNREADABLE: "the image cannot be read",
     ReasonCode.IMAGE_UNREADABLE_DETAIL: "the image cannot be read: {detail}",
     ReasonCode.IMAGE_TOO_LARGE: (
@@ -850,6 +854,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.FILE_EMPTY: "the file is empty",
     ReasonCode.FILE_TYPE_UNSUPPORTED: "unsupported file type; supported: {types:list}",
     ReasonCode.MAIL_PAGES_NOT_EDITABLE: "the pages of a mail cannot be edited",
+    ReasonCode.MAIL_FILE_NOT_REPLACEABLE: "the file of a mail cannot be replaced",
     ReasonCode.SIGN_IN_AS_JSON: "send the sign-in as application/json",
     ReasonCode.WEBHOOK_TESTS_TOO_MANY: (
         "at most {max:number} test deliveries per {seconds:number} seconds; try again later"
@@ -1208,7 +1213,6 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NOT_EMAIL_ADDRESS: "'{value}' is not an e-mail address",
     ReasonCode.BIRTH_DATE_TOO_EARLY: "a birth date before {date:date}",
     ReasonCode.BIRTH_DATE_IN_FUTURE: "a birth date in the future",
-    ReasonCode.ALIAS_TWICE: "the alias '{alias}' is given twice",
     ReasonCode.PERSON_TOO_MANY_ALIASES: "at most {max:number} aliases",
     ReasonCode.PERSON_TOO_MANY_IDENTIFIERS: "at most {max:number} identifiers",
     ReasonCode.DISPLAY_NAME_IS_ALIAS: "'{name}' is the display name and an alias",
@@ -1352,6 +1356,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "the full-text search cannot be reached; the list and its filters work without it"
     ),
     ReasonCode.SEARCH_NOT_CONFIGURED: "this installation has no search index",
+    ReasonCode.CLASSIFIER_NOT_CONFIGURED: "no classifier is configured",
     ReasonCode.MAIL_UNREACHABLE: "the mail server {host} cannot be reached",
     ReasonCode.MAIL_TLS_FAILED: "no secure connection to the mail server {host}",
     ReasonCode.MAIL_LOGIN_FAILED: "the mail server refused the user name or the password",

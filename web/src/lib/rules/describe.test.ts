@@ -11,7 +11,7 @@ import {
 	operatorLabel,
 	pathOperatorLabel
 } from './describe.ts';
-import { newDate, type ApiAction, type DateNode } from './model.ts';
+import { newCondition, newDate, type ApiAction, type DateNode } from './model.ts';
 import { fieldOf, lookupOf, userOf } from '#lib/testing/master-data.ts';
 
 function textField(id: string, name: string, data_type: FieldDefinition['data_type']) {
@@ -106,6 +106,14 @@ describe('operators in the words of a relation', () => {
 		expect(operatorLabel('relation', 'is')).toBe(m.rule_op_relation_is());
 		expect(operatorLabel('relation', 'present')).toBe(m.rule_op_relation_present());
 		expect(operatorLabel('relation', 'missing')).toBe(m.rule_op_relation_missing());
+	});
+});
+
+describe('a condition on a fact', () => {
+	it('names a kind this UI does not know as written', () => {
+		const node = newCondition('fact');
+		node.factKind = 'vehicle_id';
+		expect(describeCondition(node, null)).toContain('vehicle_id');
 	});
 });
 

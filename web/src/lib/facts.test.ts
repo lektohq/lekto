@@ -238,6 +238,12 @@ describe('the kinds of facts', () => {
 	});
 });
 
+describe('the label of a kind of evidence', () => {
+	it('keeps a kind this UI does not know as written', () => {
+		expect(evidenceLabel('vehicle_id')).toBe('vehicle_id');
+	});
+});
+
 describe('the holder of a number', () => {
 	it('is told with the name the document gives', () => {
 		expect(holderLabel({ kind: 'third_party', name: 'Stadtwerke', source: 'rule' })).toBe(

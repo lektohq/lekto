@@ -10,7 +10,6 @@
 	import MasterDataDialog from '#lib/components/MasterDataDialog.svelte';
 	import PresetExportButton from '#lib/components/presets/PresetExportButton.svelte';
 	import { describeError } from '#lib/errors.ts';
-	import { logoFetching } from '#lib/logos.ts';
 	import { type MasterDataRequest, masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import type { DocumentType, FieldDefinition, Tag } from '#lib/masterdata.svelte.ts';
 	import {
@@ -18,6 +17,7 @@
 		type Item,
 		KINDS,
 		kindOfScope,
+		loadLookups,
 		rightOf,
 		type SimpleKind,
 		TAG_KINDS,
@@ -71,8 +71,8 @@
 			return { kinds, definition, entry: null, rule: null, all: null, every: [] };
 		}
 		if (wanted.kind === 'any-tag') {
-			const every = await unwrap(api.GET('/api/v1/tags'));
-			return { kinds: null, definition: null, entry: null, rule: null, all: null, every };
+			const { tags: every, fields: all } = await loadLookups('any-tag');
+			return { kinds: null, definition: null, entry: null, rule: null, all, every };
 		}
 		// A contact is read afresh, also where a list gives it; saving sends its version
 		// (`.knowledge/closed/contact-patch-version.md`).
@@ -81,25 +81,17 @@
 			typeof given === 'string' ? given : wanted.kind === 'contacts' && given ? given.id : null;
 		const entry = id === null ? (given as Item | null) : await KINDS[wanted.kind].get(id);
 		// The rest side by side: they need no more than the entry's id.
-		const [rule, all, every, fetches] = await Promise.all([
+		const [rule, lookups] = await Promise.all([
 			wanted.kind === 'document-types' && entry && !wanted.fromRule
 				? unwrap(api.GET('/api/v1/rules', { params: { query: { scope: 'global' } } })).then(
 						(rules) =>
 							rules.find((found) => found.managed_by_document_type_id === entry.id)?.id ?? null
 					)
 				: null,
-			// A document type shows its fields; its period, a type group's and a document tag's
-			// counts from a date field.
-			wanted.kind === 'document-types' || wanted.kind === 'tags' || wanted.kind === 'type-groups'
-				? unwrap(api.GET('/api/v1/fields'))
-				: null,
-			// A tag goes under another; contacts and types are in groups.
-			unwrap(api.GET('/api/v1/tags')),
-			// A contact's logo may be fetched from its website, if the server does that.
-			wanted.kind === 'contacts' ? logoFetching() : null
+			loadLookups(wanted.kind)
 		]);
-		if (fetches !== null) fetching = fetches;
-		return { kinds: null, definition: null, entry, rule, all, every };
+		fetching = lookups.fetching;
+		return { kinds: null, definition: null, entry, rule, all: lookups.fields, every: lookups.tags };
 	}
 
 	$effect(() => {
@@ -245,6 +237,7 @@
 		submitLabel={m.create()}
 		{tags}
 		chooseScope
+		{fields}
 		onsubmit={submit}
 	/>
 {:else if request?.kind === 'fields'}

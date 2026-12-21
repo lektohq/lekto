@@ -11,7 +11,7 @@ import { ApiError } from '#lib/api/problem.ts';
 import { describeError } from '#lib/errors.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { referencedIds, type GroupNode, type RuleModel } from '#lib/rules/model.ts';
+import { allConditions, referencedIds, type GroupNode, type RuleModel } from '#lib/rules/model.ts';
 import type { TreeCondition, TreeGroup } from '#lib/rules/tree.ts';
 
 export interface SaveErrors {
@@ -253,28 +253,17 @@ function fits(path: string, model: RuleModel): boolean {
 /** The reasons about a pattern (`params.pattern`). */
 const PATTERN_CODES: ReadonlySet<string> = new Set(['pattern_invalid', 'pattern_too_large']);
 
-/** The conditions that match by `pattern`. */
+/** The conditions, in the head and in the condition steps, that match by `pattern`. */
 function conditionsMatching(model: RuleModel, pattern: string): string[] {
-	const keys: string[] = [];
-	const visit = (group: GroupNode) => {
-		for (const item of group.items) {
-			if (item.kind === 'group') visit(item);
-			else if (item.op === 'matches' && item.value === pattern) keys.push(item.key);
-		}
-	};
-	visit(model.conditions);
-	return keys;
+	return allConditions(model)
+		.filter((item) => item.op === 'matches' && item.value === pattern)
+		.map((item) => item.key);
 }
 
 function blocksUsing(model: RuleModel, id: string): string[] {
-	const keys: string[] = [];
-	const visit = (group: GroupNode) => {
-		for (const item of group.items) {
-			if (item.kind === 'group') visit(item);
-			else if (referencedIds(item).includes(id)) keys.push(item.key);
-		}
-	};
-	visit(model.conditions);
+	const keys = allConditions(model)
+		.filter((item) => referencedIds(item).includes(id))
+		.map((item) => item.key);
 	if (model.triggers.includes('date') && model.date.fieldId === id) keys.push('date');
 	for (const action of model.actions) {
 		if (referencedIds(action).includes(id)) keys.push(action.key);

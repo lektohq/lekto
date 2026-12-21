@@ -71,7 +71,7 @@ the building blocks.
 | `ui/textarea`     | Several lines of text                                                  | [Fields](DESIGN.md#fields)                                   |
 | `HintLabel`       | A field's label with its help behind an info button                    | [Fields](DESIGN.md#fields)                                   |
 | `SearchField`     | Every search field, as high as every field                             | [Fields](DESIGN.md#fields)                                   |
-| `KeyHint`         | The key of a shortcut at the end of a search field                     | [Fields](DESIGN.md#fields)                                   |
+| `KeyHint`         | The key of a shortcut: in a search field, in the key list              | [Fields](DESIGN.md#fields)                                   |
 | `Select`          | A choice from a short, fixed list                                      | [Fields](DESIGN.md#fields)                                   |
 | `SearchSelect`    | A choice from a long list by searching (contact, type, topic)          | [Fields](DESIGN.md#fields)                                   |
 | `MultiPicker`     | Several values from a list: chips and checkboxes with a filter         | [Fields](DESIGN.md#fields)                                   |

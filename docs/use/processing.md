@@ -64,8 +64,9 @@ purpose. Codes are read on the server; nothing is sent out.
 ## When a step fails
 
 A step that fails is tried again, up to `LEKTO_PIPELINE_MAX_ATTEMPTS` times; after the last attempt
-the document turns red. A damaged or encrypted file, or a PDF too complex to render within
-`LEKTO_PDF_TIMEOUT`, turns it red at once.
+the document turns red. A damaged or encrypted file, a PDF too complex to render within
+`LEKTO_PDF_TIMEOUT`, or a mail that cannot be set within `LEKTO_MAIL_RENDER_TIMEOUT` or
+`LEKTO_WORKER_MAX_CHILD_MEMORY`, turns it red at once.
 
 - **Repeat failed step** runs the failed steps again and goes on from there.
 - **Process again** runs the document again from the step chosen under **Start at step**: what

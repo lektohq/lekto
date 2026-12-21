@@ -583,7 +583,7 @@
 				: null
 	);
 	const merge = $derived({
-		blocked: mergeBlocked(chosenDocuments, chosenCount, allHits),
+		blocked: mergeBlocked(chosenDocuments, chosenCount, allHits, session.user),
 		start: startMerge
 	});
 	let merging = $state<{ document: Mergeable; others: Mergeable[] } | null>(null);
@@ -598,7 +598,7 @@
 						(await unwrap(api.GET('/api/v1/documents/{id}', { params: { path: { id } } })))
 				);
 			}
-			const blocked = mergeBlocked(documents, documents.length, false);
+			const blocked = mergeBlocked(documents, documents.length, false, session.user);
 			if (blocked) {
 				toast.error(blocked);
 				return;

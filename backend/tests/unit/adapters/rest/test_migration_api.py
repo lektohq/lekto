@@ -65,6 +65,23 @@ def metadata(data: dict[str, Any], **changes: Any) -> str:
 # --- owner and metadata -----------------------------------------------------------------------
 
 
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"title": "Bill\u0000March"},
+        {"title": "Bill", "unknown": 1},
+        {"review": [{"reason": "Look\u0000again"}]},
+        {"review": [{"reason": "Look again", "unknown": 1}]},
+    ],
+)
+async def test_the_metadata_of_an_upload_refuses_a_nul_and_unknown_keys(
+    api: Api, body: dict[str, Any]
+) -> None:
+    admin = await api.admin()
+    refused = await upload(api, auth(admin), channel="migration", metadata=json.dumps(body))
+    assert refused.status_code == 422, refused.text
+
+
 async def test_an_admin_uploads_for_another_owner_with_the_metadata(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)
@@ -350,6 +367,42 @@ async def test_metadata_needs_the_channel_and_must_fit_the_master_data(api: Api)
     assert (await api.client.get(f"{DOCUMENTS}?all_users=true", headers=headers)).json()[
         "items"
     ] == []
+
+
+async def test_the_metadata_give_a_number_with_decimals_as_text(api: Api) -> None:
+    """A JSON number with decimals would be rounded: it is refused (422); as text it is kept
+    exactly."""
+    admin, owner = await api.admin(), await api.user()
+    data = await master_data(api, admin)
+    count = await post(api, "/fields", {"name": "Count", "data_type": "number"}, auth(admin))
+    exact = "12345678901234567.25"
+
+    def given(value: str) -> str:
+        """The metadata with the field's value written as `value`, a JSON literal."""
+        body = metadata(data, fields={count["id"]: "@"})
+        return body.replace('"@"', value)
+
+    for number in (exact, "84.2", "84.0", "1e2"):
+        response = await upload(
+            api,
+            auth(admin),
+            channel="migration",
+            uploaded_by=str(owner.id),
+            metadata=given(number),
+        )
+        assert response.status_code == 422, (number, response.text)
+        assert 'as text, e.g. "84.20"' in response.json()["detail"]
+    response = await upload(
+        api,
+        auth(admin),
+        channel="migration",
+        uploaded_by=str(owner.id),
+        metadata=given(f'"{exact}"'),
+    )
+    assert response.status_code == 202, response.text
+    await api.drain()
+    document = (await api.client.get(response.json()["status_url"], headers=auth(owner))).json()
+    assert document["fields"] == {count["id"]: exact}
 
 
 async def test_metadata_may_be_long(api: Api) -> None:

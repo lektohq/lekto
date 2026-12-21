@@ -23,7 +23,7 @@ from lekto.core.domain.exchanges import exchanges_from_json
 from lekto.core.domain.fields import Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, TaskId
-from lekto.core.domain.json_value import JsonObject, JsonValue
+from lekto.core.domain.json_value import JsonObject, JsonValue, Written
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import (
     Lane,
@@ -35,7 +35,7 @@ from lekto.core.domain.pipeline import (
 )
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.tasks import TaskKind, TaskStatus
+from lekto.core.domain.tasks import MAX_PRODUCER, TaskKind, TaskStatus
 from lekto.core.domain.users import Role, User
 from lekto.core.domain.webhooks import ModelCallKind, ModelCallRole, Webhook
 from lekto.core.ports.unit_of_work import UnitOfWork
@@ -44,6 +44,7 @@ from lekto.core.services.classification.external import (
     EXTERNAL,
     ExternalCall,
     model_call_state,
+    values_of,
 )
 from lekto.core.services.classification.nodes import FieldsNode, LlmSignal
 from lekto.core.services.classification.prompts import propose_rules
@@ -179,6 +180,18 @@ def body(request: WebhookRequest) -> dict[str, Any]:
 
 def ok(answer: JsonValue, producer: str = "agent 1") -> JsonObject:
     return {"status": "ok", "producer": producer, "answer": answer}
+
+
+def _written(value: JsonValue) -> list[Written]:
+    """The numbers kept as written that `value` still holds."""
+    match value:
+        case Written():
+            return [value]
+        case list():
+            return [found for item in value for found in _written(item)]
+        case dict():
+            return [found for item in value.values() for found in _written(item)]
+    return []
 
 
 def extracted(context: dict[str, Any]) -> JsonObject:
@@ -387,6 +400,110 @@ async def test_facts_that_do_not_fit_refuse_the_answer(world: World) -> None:
     answer = proposal(document_type="Rechnung") | {"facts": [{"kind": "invoice_number"}]}
     problem = await f.answer(request, ok(answer))
     assert problem is not None and "facts[0]" in problem
+
+
+async def test_a_long_json_number_in_an_extract_answer_is_kept_as_written(world: World) -> None:
+    """Against the schema, which asks for text: the answer keeps the number as written."""
+    quote = "Summe 12.345.678.901.234.567,25 €"
+    f = await calls(world, ModelCallKind.EXTRACT, text=f"{INVOICE}\n{quote}\n")
+    document = await f.arrive()
+    (request,) = f.sent()
+    context = body(request)
+    fields = extracted(context)["fields"]
+    assert isinstance(fields, dict)
+    for key, field in context["fields"].items():
+        if field["name"] == "Rechnungsbetrag":
+            value: JsonValue = {"amount": "AMOUNT", "currency": "EUR"}
+            fields[key] = {"value": value, "evidence": quote, "label": None}
+        fields.setdefault(key, {"value": None, "evidence": None, "label": None})
+    written = json.dumps(ok({"fields": fields})).replace('"AMOUNT"', "12345678901234567.25")
+    assert (await answer_task(world, request, written.encode())).problem is None
+    async with world.uow() as uow:
+        (task,) = await uow.tasks.list_for_run(document.id, Node.FIELDS, 1)
+    assert '"amount": "12345678901234567.25"' in json.dumps(task.answer)
+    assert _written(task.answer) == []  # what is stored is a text like any other
+    amount = f.seeded.fields["Rechnungsbetrag"]
+    exact: JsonValue = {"amount": "12345678901234567.25", "currency": "EUR"}
+    assert values_of(task)[amount.id].value == exact
+    await f.run()
+    document = await f.stored(document)
+    assert document.fields[amount.id] == Money(Decimal("12345678901234567.25"), "EUR")
+
+
+async def test_a_long_json_number_in_a_propose_answer_is_kept_as_written(world: World) -> None:
+    """Against the schema, which asks for text: the answer keeps the number as written."""
+    f = await calls(world, ModelCallKind.PROPOSE)
+    document = await f.arrive()
+    (request,) = f.sent()
+    names = {field["name"]: key for key, field in body(request)["fields"].items()}
+    entry: JsonValue = {"key": names["Rechnungsbetrag"], "value": "AMOUNT", "evidence": None}
+    written = json.dumps(ok(proposal(fields=[entry]))).replace('"AMOUNT"', "12345678901234567.25")
+    assert (await answer_task(world, request, written.encode())).problem is None
+    async with world.uow() as uow:
+        (task,) = await uow.tasks.list_for_run(document.id, Node.SIGNAL_LLM, 1)
+    assert '"value": "12345678901234567.25"' in json.dumps(task.answer)
+    assert _written(task.answer) == []  # what is stored is a text like any other
+    await f.run()
+    output: Any = (await f.node(document, Node.SIGNAL_LLM)).output
+    amount = f.seeded.fields["Rechnungsbetrag"]
+    assert output["proposal"]["fields"][str(amount.id)]["value"] == "12345678901234567.25"
+
+
+HOLDER: JsonObject = {
+    "kind": "iban",
+    "value": IBAN,
+    "holder": "sender",
+    "name": None,
+    "evidence": None,
+}
+
+
+@pytest.mark.parametrize("number", ["84.5", "12345678901234567.25"])
+@pytest.mark.parametrize(
+    ("envelope", "problem"),
+    [
+        (ok(proposal(title="NUMBER")), "title: expected text or null"),
+        (
+            ok(proposal() | {"facts": [{"kind": "iban", "value": "NUMBER", "evidence": None}]}),
+            "facts[0]: kind and value are texts",
+        ),
+        (
+            ok(proposal() | {"facts": [], "holders": [HOLDER | {"holder": "NUMBER"}]}),
+            "holders[0]: kind, value and holder are texts",
+        ),
+        (ok(proposal(), producer="NUMBER"), f"producer: a text of 1 to {MAX_PRODUCER} characters"),
+        (
+            {"status": "error", "reason": "NUMBER"},
+            "an answer with status 'error' has a 'reason' text",
+        ),
+    ],
+)
+async def test_a_number_where_a_propose_answer_has_text_is_refused_whatever_its_length(
+    world: World, envelope: JsonObject, problem: str, number: str
+) -> None:
+    f = await calls(world, ModelCallKind.PROPOSE)
+    await f.arrive()
+    (request,) = f.sent()
+    written = json.dumps(envelope).replace('"NUMBER"', number)
+    assert (await answer_task(world, request, written.encode())).problem == problem
+
+
+@pytest.mark.parametrize("number", ["84.5", "12345678901234567.25"])
+async def test_a_number_as_the_evidence_of_an_extract_answer_is_refused_whatever_its_length(
+    world: World, number: str
+) -> None:
+    f = await calls(world, ModelCallKind.EXTRACT)
+    await f.arrive()
+    (request,) = f.sent()
+    context = body(request)
+    fields: Any = extracted(context)["fields"]
+    for name in context["fields"]:
+        fields.setdefault(name, {"value": None, "evidence": None, "label": None})
+    key = min(fields)
+    fields[key] = fields[key] | {"evidence": "NUMBER"}
+    written = json.dumps(ok({"fields": fields})).replace('"NUMBER"', number)
+    problem = (await answer_task(world, request, written.encode())).problem
+    assert problem == f"fields.{key}.evidence: expected text or null"
 
 
 async def test_the_links_give_the_files_until_the_deadline(world: World) -> None:

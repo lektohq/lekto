@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatPercent } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { TEXT_HINT } from '#lib/viewer/text-hint.ts';
 import PageViewer from './PageViewer.svelte';
@@ -70,7 +71,7 @@ describe('PageViewer', () => {
 		// Named by the percent it shows, then by what it does.
 		const button = () =>
 			screen.getByRole('button', {
-				name: new RegExp(`^\\d+ %, .*${m.pdf_zoom_reset().slice(1)}$`)
+				name: new RegExp(`^\\d+\\D*%, .*${m.pdf_zoom_reset().slice(1)}$`)
 			});
 		const zoom = () => button().textContent?.trim();
 		expect(
@@ -86,6 +87,17 @@ describe('PageViewer', () => {
 		await fireEvent.keyDown(view, { key: '+' });
 		expect(zoom()).not.toBe(before);
 	});
+	it('writes the zoom as the app writes a percent', () => {
+		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page });
+		const reset = screen.getByRole('button', { name: new RegExp(m.pdf_zoom_reset().slice(1)) });
+		const face = reset.textContent?.trim() ?? '';
+		const zoom = Number(/^\d+/.exec(face)?.[0]) / 100;
+		expect(face).toBe(formatPercent(zoom));
+		expect(reset.getAttribute('aria-label')).toBe(
+			m.pdf_zoom_reset_at({ percent: formatPercent(zoom) })
+		);
+	});
+
 	it('names 0 as the key of the zoom, which it resets', () => {
 		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page });
 		const reset = screen.getByRole('button', { name: new RegExp(m.pdf_zoom_reset().slice(1)) });

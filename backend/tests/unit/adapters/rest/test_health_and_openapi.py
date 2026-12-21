@@ -13,9 +13,10 @@ from pathlib import Path
 from typing import Any
 
 import httpx2
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
 import lekto.adapters.inbound
+from lekto.adapters.inbound.mcp.tools.documents import ChangesIn
 from lekto.adapters.inbound.rest import (
     HEALTH_PATH,
     OIDC_CALLBACK_PATH,
@@ -23,7 +24,7 @@ from lekto.adapters.inbound.rest import (
     schemas,
 )
 from lekto.adapters.inbound.rest.app import DOCS_PATH, FAVICON_PATH, SWAGGER_PATH
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import FieldValueIn, RequestBody
 from tests.builders import PASSWORD, SECRET_KEY
 from tests.unit.adapters.rest.support import Api, api_with
 
@@ -228,16 +229,69 @@ def _models() -> dict[str, list[type[BaseModel]]]:
 async def test_every_json_body_of_the_api_is_a_request_body(api: Api) -> None:
     """Every JSON body of a route is a `RequestBody`, with its checks."""
     models = _models()
+    document = await openapi(api)
     names: set[str] = set()
-    for methods in (await openapi(api))["paths"].values():
+
+    def collect(schema: dict[str, Any]) -> None:
+        # A union (a component of `anyOf`/`oneOf` refs) counts by its members.
+        for ref in [schema, *schema.get("anyOf", []), *schema.get("oneOf", [])]:
+            if "$ref" in ref:
+                name = ref["$ref"].rsplit("/", 1)[-1]
+                member = document["components"]["schemas"][name]
+                if "oneOf" in member or "anyOf" in member:
+                    collect(member)
+                else:
+                    names.add(name)
+
+    for methods in document["paths"].values():
         for operation in methods.values():
             content = operation.get("requestBody", {}).get("content", {})
             if "application/json" in content:
-                schema = content["application/json"]["schema"]
-                refs = [schema, *schema.get("anyOf", []), *schema.get("oneOf", [])]
-                names.update(ref["$ref"].rsplit("/", 1)[-1] for ref in refs if "$ref" in ref)
+                collect(content["application/json"]["schema"])
     assert names
+    assert {"TaskAnswerOk", "TaskAnswerError"} <= names
     lenient = {name for name in names if not all(issubclass(m, RequestBody) for m in models[name])}
+    assert not lenient
+
+
+def _objects_below(schema: Any, schemas: dict[str, Any], seen: set[str]) -> None:
+    """Adds the names of the objects in a schema to `seen`: those it names by `$ref` and those
+    written out in it (by their title), however deep."""
+    if isinstance(schema, dict):
+        if "$ref" in schema:
+            name = schema["$ref"].rsplit("/", 1)[-1]
+            if name not in seen:
+                seen.add(name)
+                _objects_below(schemas[name], schemas, seen)
+        elif schema.get("type") == "object" and "properties" in schema:
+            seen.add(schema["title"])
+        for value in schema.values():
+            _objects_below(value, schemas, seen)
+    elif isinstance(schema, list):
+        for item in schema:
+            _objects_below(item, schemas, seen)
+
+
+async def test_every_json_field_of_a_form_is_a_request_body(api: Api) -> None:
+    """The JSON in a form field (its `contentSchema`) and every model below it is a
+    `RequestBody` too: no NUL, no unknown key."""
+    models = _models()
+    document = await openapi(api)
+    schemas = document["components"]["schemas"]
+    found: set[str] = set()
+    for methods in document["paths"].values():
+        for operation in methods.values():
+            form = operation.get("requestBody", {}).get("content", {}).get("multipart/form-data")
+            if form is None:
+                continue
+            form_schema = form["schema"]
+            if "$ref" in form_schema:
+                form_schema = schemas[form_schema["$ref"].rsplit("/", 1)[-1]]
+            for prop in form_schema.get("properties", {}).values():
+                _objects_below(prop.get("contentSchema", {}), schemas, found)
+    assert {"ImportedMetadataIn", "ImportedReviewIn", "EditPartIn", "PagePickIn"} <= found
+    named = {name for name in found if name in models}
+    lenient = {name for name in named if not all(issubclass(m, RequestBody) for m in models[name])}
     assert not lenient
 
 
@@ -417,3 +471,49 @@ async def test_no_secrets_in_the_contract(api: Api) -> None:
             ]
         ).lower()
     )
+
+
+async def test_a_field_value_has_one_form_in_every_request(api: Api) -> None:
+    """A change, an upload's metadata, a bulk action and the tool `documents_update` take a
+    field value in the same form: any JSON, described once."""
+    schemas = (await openapi(api))["components"]["schemas"]
+    expected = TypeAdapter(FieldValueIn).json_schema()["description"]
+
+    def value_of(fields: dict[str, Any]) -> dict[str, Any]:
+        members = fields.get("anyOf", [fields])
+        member = next(member for member in members if "additionalProperties" in member)
+        form: dict[str, Any] = member["additionalProperties"]
+        return form
+
+    forms = [
+        value_of(schemas["DocumentPatch"]["properties"]["fields"]),
+        value_of(schemas["ImportedMetadataIn"]["properties"]["fields"]),
+        schemas["BulkActionIn"]["properties"]["value"]["anyOf"][0],
+        value_of(ChangesIn.model_json_schema()["properties"]["fields"]),
+    ]
+    assert [form["description"] for form in forms] == [expected] * 4
+    assert "anyOf" not in schemas["BulkActionIn"]["properties"]["value"]["anyOf"][0]
+
+
+async def test_a_reason_of_a_rule_or_webhook_has_one_form_in_every_answer(api: Api) -> None:
+    """Why Lekto switched a rule or a webhook off, why a chain of rules stopped and why a
+    document was skipped: a reason with its code, without an English text beside it."""
+    schemas = (await openapi(api))["components"]["schemas"]
+    reason = {"$ref": "#/components/schemas/ReasonOut"}
+    disabled = {
+        name: schema["properties"]["disabled_reason"]
+        for name, schema in schemas.items()
+        if "disabled_reason" in schema.get("properties", {})
+    }
+    assert {"RuleOut", "WebhookOut", "MailRuleOut", "FolderRuleOut"} <= set(disabled)
+    for name, form in disabled.items():
+        assert form["anyOf"] == [reason, {"type": "null"}], name
+    assert schemas["ArrivalStepOut"]["properties"]["problem"]["anyOf"] == [
+        reason,
+        {"type": "null"},
+    ]
+    assert schemas["SkippedOut"]["properties"]["reason"]["$ref"] == reason["$ref"]
+    gone = {"disabled_reasons", "problem_reason"}
+    assert [
+        name for name, schema in schemas.items() if gone & set(schema.get("properties", {}))
+    ] == []

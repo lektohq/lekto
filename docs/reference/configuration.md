@@ -191,7 +191,7 @@ Originals, archive PDFs, page images and the classifier's models.
 | --- | --- | --- | --- | --- |
 | `LEKTO_API_HOST` | API | `0.0.0.0` | text | Where the API listens |
 | `LEKTO_API_PORT` | API | `8000` | 0–65,535 | `0`: the operating system picks a free port, which the log line `api started` names (for tests; the image's health check needs a fixed port) |
-| `LEKTO_API_MAX_UPLOAD_SIZE` | API | `100MiB` | size | Largest upload; a reverse proxy's body limit must allow it |
+| `LEKTO_API_MAX_UPLOAD_SIZE` | both | `100MiB` | size | Largest upload, and largest attachment of a fetched mail and file of an intake folder; a reverse proxy's body limit must allow it |
 | `LEKTO_API_MAX_REQUEST_SIZE` | API | `1MiB` | size | Largest body of every other request (JSON); larger ones get `413` |
 | `LEKTO_UI_DIR` | API | –; image: `/opt/lekto/ui` | path | The built web UI (`web/build`), served below `/ui`; `/` leads there. Must contain `index.html`; unset serves the API only |
 | `LEKTO_API_FORWARDED_ALLOW_IPS` | API | –; required with `LEKTO_SESSION_COOKIE_SECURE=true` | text | Reverse proxies whose `X-Forwarded-For` is trusted, comma-separated. Secure cookies mean a TLS-terminating proxy in front of Lekto: name its address, or the per-source throttle of sign-ins sees only the proxy. `*` only if the proxy sets the header itself, replacing what clients send |
@@ -204,7 +204,7 @@ Originals, archive PDFs, page images and the classifier's models.
 | `LEKTO_SECRET_KEY` | both | required | text, *secret* | 32 bytes, base64 (`openssl rand -base64 32`). Encrypts TOTP secrets, webhook secrets and header values and the passwords of mailboxes; the worker decrypts what it needs to send and fetch. Keep it: without it they cannot be read. The development key from the repository is refused with secure cookies |
 | `LEKTO_ADMIN_USERNAME` | API | – | text | The first admin, created at API start while there is no active admin; set together with the password |
 | `LEKTO_ADMIN_PASSWORD` | API | – | text, *secret* | See `LEKTO_ADMIN_USERNAME` |
-| `LEKTO_SESSION_IDLE_TIMEOUT` | API | `P1D` | duration | A session ends when unused this long |
+| `LEKTO_SESSION_IDLE_TIMEOUT` | both | `P1D` | duration | A session ends when unused this long; the worker's cleanup removes such sessions |
 | `LEKTO_SESSION_MAX_AGE` | API | `P30D` | duration | A session ends this long after sign-in; not shorter than the idle timeout |
 | `LEKTO_SESSION_COOKIE_SECURE` | API | `true` | `true`, `false` | `false` only for development over plain HTTP: the session cookie loses `Secure` |
 | `LEKTO_PUBLIC_URL` | both | – | URL | Where browsers and webhook consumers reach Lekto (`https://lekto.example.org`); required with OpenID Connect, with a rule step that asks a webhook and with a webhook that serves a model call (their consumers answer there); without it, webhook templates have no `link` |
@@ -270,9 +270,9 @@ Background jobs, the delivery of events and the cleanup.
 | `LEKTO_OCR_LANGUAGES` | Worker | `deu+eng` | text | Tesseract languages, joined by `+`; the image has German and English |
 | `LEKTO_OCR_TIMEOUT` | Worker | `600` | duration | Time per document for OCR (OCRmyPDF) |
 | `LEKTO_PDF_SEPARATOR_CODES` | Worker | `PATCHT` | text | Codes of separator sheets, comma-separated: a page with a bar or QR code whose whole text is one of them (in any case) splits a stack that comes in there, and is left out; empty: stacks are never split. Not for the migration, new versions or reprocessing |
-| `LEKTO_MAIL_RENDER_TIMEOUT` | Worker | `120` | duration | Time per mail for setting it as a PDF (WeasyPrint, in a child process) |
-| `LEKTO_PDF_TIMEOUT` | Worker | `600` | duration | Time for each step that reads the pages of a PDF with PDFium, in a child process: codes, the text layer before OCR, page images, the text as it is set, the places of quotes. About 0.1 to 0.2 s a page; a PDF that needs longer fails its step |
-| `LEKTO_WORKER_MAX_CHILD_MEMORY` | Worker | `2GiB` | size | Address space each program Lekto starts may take: OCRmyPDF with Ghostscript and Tesseract, the mail renderer, PDFium. A document that needs more fails its step instead of the worker; documents need less than 1 GiB |
+| `LEKTO_MAIL_RENDER_TIMEOUT` | Worker | `120` | duration | Time per mail for setting it as a PDF (WeasyPrint, in a child process); a mail that needs longer fails its step |
+| `LEKTO_PDF_TIMEOUT` | both | `600` | duration | Time for each step that reads the pages of a PDF with PDFium, in a child process: codes, the text layer before OCR, page images, the text as it is set, the places of quotes; in the API the pages of a file added while editing a document. About 0.1 to 0.2 s a page; a PDF that needs longer fails its step |
+| `LEKTO_WORKER_MAX_CHILD_MEMORY` | both | `2GiB` | size | Address space each program Lekto starts may take: OCRmyPDF with Ghostscript and Tesseract, the mail renderer, PDFium (in the API too). A document that needs more fails its step instead of the worker; documents need less than 1 GiB |
 | `LEKTO_MAIL_TIMEOUT` | both | `30` | duration | Time for connecting to a mail server (IMAP) and for each of its answers; the API tests connections, the worker fetches |
 
 ## Search

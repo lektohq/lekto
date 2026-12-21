@@ -796,7 +796,8 @@ description that nothing is stored yet, the body scrolling, "Abbrechen" and the 
 of a `DetailList`: its value before (muted, struck through; "Nicht gesetzt" when it had none),
 an arrow, its value after; tags as `TagChip`s with `change`: a
 removed one in red and struck through, an added one in green. Then the rules that run ("Regel, die ausgeführt wird", "Regeln, die ausgeführt werden"),
-each in a `sm` card. Who sees the document then: while that stays as it was, one muted line
+each in a `sm` card. Who sees the document then, by its lane before and after (the editors
+always, the readers once it is green): while that stays as it was, one muted line
 ("Sichtbar bleibt es für Jane Doe."); when it changes, "Wer es danach sieht" with the space
 before and after and the people, a new one with `Badge` `note` "neu", one who no longer sees it
 struck through with `Badge` `muted` "sieht es nicht mehr".
@@ -2318,7 +2319,8 @@ names Erledigt, Prüfen, Eingreifen, In Verarbeitung.
 2, …; a new one comes in when a person replaces the file or edits the pages, none is
 overwritten. The files tab lists them (`DocumentVersions`), the current one with `Badge`
 `primary` "Aktuell", each with "Herunterladen" (`ghost`, `sm`). An editor puts a new file in the
-place of the current one with "Neue Fassung hochladen" (`secondary`, `sm`, in the card's head),
+place of the current one with "Neue Fassung hochladen" (`secondary`, `sm`, in the card's head;
+not for a mail nor while the document is processed: `canReplaceFile`),
 asked with a `ConfirmDialog` that is not destructive (the current file stays); processing runs
 again, keeps what a person confirmed, and the document waits in the inbox ("Die Datei hat sich
 geändert: prüfe, was Lekto darin liest."). Where the new version reads something else than was

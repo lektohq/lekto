@@ -10,6 +10,7 @@ import {
 	isKeyword,
 	MAIL_FIELD_LABELS,
 	MAIL_FIELD_OPERATORS,
+	MAIL_TEXT_MAX,
 	type MailField,
 	type MailOperator
 } from '#lib/mail-traits.ts';
@@ -64,7 +65,8 @@ export const STEP_ACTIONS: readonly MailAction[] = [
 ];
 export const ENDING: readonly MailAction[] = ['move', 'trash'];
 export const MAX_STEPS = 10;
-/** The longest value a condition on a mail compares with (`MailConditionBody.value`). */
+/** The longest folder a condition on a mail names (`MailConditionBody.value`, which also holds
+ * a text). */
 export const MAIL_VALUE_MAX = 1000;
 
 /** The value a condition on `field` starts with: the first of a choice, else empty. */
@@ -72,6 +74,24 @@ export function firstValue(field: MailField, folders: readonly string[]): string
 	if (field === 'folder') return folders[0] ?? '';
 	if (field === 'importance') return 'high';
 	return '';
+}
+
+const CHOICE_FIELDS: readonly MailField[] = ['folder', 'importance', 'flag', 'keyword'];
+
+/** The condition after its field changed: a comparison the field takes, the first of a choice
+ * to choose from, an empty value on leaving a choice. */
+export function changeField(
+	condition: MailConditionNode,
+	field: MailField,
+	folders: readonly string[]
+): void {
+	const was = condition.field;
+	condition.field = field;
+	if (!MAIL_FIELD_OPERATORS[field].includes(condition.op)) {
+		condition.op = MAIL_FIELD_OPERATORS[field][0];
+	}
+	if (CHOICE_FIELDS.includes(field)) condition.value = firstValue(field, folders);
+	else if (CHOICE_FIELDS.includes(was)) condition.value = '';
 }
 
 export const PARTS_LABELS: Record<MailParts, () => string> = {
@@ -289,8 +309,8 @@ export function validate(form: MailRuleForm, spaces?: readonly Space[]): Record<
 			if (!isKeyword(value)) problems[item.key] = m.mail_rule_error_keyword();
 		} else if (value === '') {
 			problems[item.key] = m.rule_error_value();
-		} else if (item.field !== 'folder' && value.length > LIMITS.text) {
-			problems[item.key] = m.rule_error_text_long({ max: formatNumber(LIMITS.text) });
+		} else if (item.field !== 'folder' && value.length > MAIL_TEXT_MAX) {
+			problems[item.key] = m.rule_error_text_long({ max: formatNumber(MAIL_TEXT_MAX) });
 		}
 	}
 	for (const step of form.steps) {

@@ -963,6 +963,89 @@ async def test_an_amount_without_any_currency_in_the_text_is_in_the_default_one(
         assert (check.reason or "").endswith("does not appear in the text")
 
 
+@pytest.mark.parametrize(
+    ("amount", "number"),
+    [
+        ("2987.45", "4711"),
+        ("12345678901234567.25", "1234567890123456.789"),
+        ("-12345678901234567.25", "1234567890123456.789"),
+    ],
+)
+async def test_a_number_the_model_gives_as_a_json_number_is_read_as_written(
+    world: World, amount: str, number: str
+) -> None:
+    """Against the schema, which asks for text; in a German document a point before three
+    digits stays a decimal point."""
+    seeded = await seed(world)
+    reading = FieldDefinition.create(
+        name="Zählerstand",
+        data_type=FieldType.NUMBER,
+        document_type_ids=[seeded.types["Rechnung"].id],
+        now=NOW,
+    )
+    async with world.uow() as uow:
+        await uow.fields.add(reading)
+        await uow.commit()
+    text = PAY_SLIP + (
+        "| Summe | 12.345.678.901.234.567,25 |\n| Summe | 12.345.678.901.234.567,25- |\n"
+        "| Zählerstand | 1.234.567.890.123.456,789 |\n| Zählerstand alt | 4711 |\n"
+    )
+    document = await document_with(world, text, seeded.types["Rechnung"])
+    quotes = {
+        "2987.45": "| Nettoverdienst | 2.987,45 |",
+        "12345678901234567.25": "| Summe | 12.345.678.901.234.567,25 |",
+        "-12345678901234567.25": "| Summe | 12.345.678.901.234.567,25- |",
+        "4711": "| Zählerstand alt | 4711 |",
+        "1234567890123456.789": "| Zählerstand | 1.234.567.890.123.456,789 |",
+    }
+    answer = json.dumps(
+        extraction(
+            a3={"value": {"amount": "AMOUNT", "currency": "EUR"}, "evidence": quotes[amount]},
+            a5={"value": "NUMBER", "evidence": quotes[number]},
+        )
+    )
+    answer = answer.replace('"AMOUNT"', amount).replace('"NUMBER"', number)
+    step = FieldsNode(
+        world.uow,
+        world.object_store,
+        model(answer),
+        world.clock,
+        policy_with(default_currency="EUR"),
+    )
+    result = await step.run(document)
+    assert isinstance(result, MetadataResult)
+    check = field_check(seeded, result, "Rechnungsbetrag")
+    assert check.outcome is Outcome.OK, check.reason
+    assert result.changes.fields[seeded.fields["Rechnungsbetrag"].id] == Money(
+        Decimal(amount), "EUR"
+    )
+    assert result.changes.fields[reading.id] == Decimal(number)
+
+
+async def test_a_long_number_the_model_gives_with_an_exponent_is_no_value(world: World) -> None:
+    """It stays its text, which reads as no number: nothing is stored and nothing suggested."""
+    seeded = await seed(world)
+    document = await document_with(world, PAY_SLIP, seeded.types["Rechnung"])
+    value = {"amount": "AMOUNT", "currency": "EUR"}
+    answer = json.dumps(
+        extraction(a3={"value": value, "evidence": "| Nettoverdienst | 2.987,45 |"})
+    )
+    step = FieldsNode(
+        world.uow,
+        world.object_store,
+        model(answer.replace('"AMOUNT"', "1.234567890123456725E+16")),
+        world.clock,
+        policy_with(default_currency="EUR"),
+    )
+    result = await step.run(document)
+    assert isinstance(result, MetadataResult)
+    check = field_check(seeded, result, "Rechnungsbetrag")
+    assert check.outcome is Outcome.UNCERTAIN
+    assert "is not a valid value" in (check.reason or "")
+    assert check.suggestion is None
+    assert seeded.fields["Rechnungsbetrag"].id not in result.changes.fields
+
+
 BROKEN_SCAN = """\
 Abrechnung der Brutto-Netto-Bezüge
 Gesamt-Brutto

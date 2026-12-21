@@ -34,7 +34,13 @@ from lekto.core.domain.identifiers import (
 )
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.validation import name_key, one_line, require_name, require_utc
+from lekto.core.domain.validation import (
+    distinct_aliases,
+    name_key,
+    one_line,
+    require_name,
+    require_utc,
+)
 
 if TYPE_CHECKING:  # it counts from the trigger `date`, whose templates see documents
     from lekto.core.domain.retention_periods import RetentionPeriod
@@ -574,17 +580,11 @@ def check_tag_retention(scope: TagScope, retention: RetentionPeriod | None) -> N
 
 
 def _aliases(name: str, aliases: Iterable[str]) -> list[str]:
-    """On one line, without duplicates (regardless of case); none may be the name."""
-    result: list[str] = []
-    keys = {name_key(name)}
-    for alias in aliases:
-        alias = require_name(one_line(alias), "alias")
-        key = name_key(alias)
-        if key == name_key(name):
+    """`distinct_aliases`, none of them the name."""
+    result = distinct_aliases(aliases)
+    for alias in result:
+        if name_key(alias) == name_key(name):
             raise ValidationError(because(ReasonCode.ALIAS_IS_NAME, alias=alias))
-        if key not in keys:
-            keys.add(key)
-            result.append(alias)
     if len(result) > MAX_ALIASES:
         raise ValidationError(because(ReasonCode.CONTACT_TOO_MANY_ALIASES, max=MAX_ALIASES))
     return result

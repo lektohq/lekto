@@ -1,7 +1,11 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi } from '#lib/testing/api.ts';
+import { documentOf, processingOf } from '#lib/testing/documents.ts';
+import { signIn } from '#lib/testing/session.ts';
+import { session } from '#lib/session.svelte.ts';
+import DocumentHeader from './DocumentHeader.svelte';
 import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { localMinute } from '#lib/file-passport.ts';
@@ -53,7 +57,9 @@ beforeEach(() => {
 		'PATCH /api/v1/documents/doc-1': () => ({})
 	});
 	vi.stubGlobal('fetch', fetchMock);
+	signIn('user', { id: 'user-1' });
 });
+afterEach(() => session.clear());
 
 describe('DocumentFiles', () => {
 	it('tells the life of the file and shows the original’s passport, without an archive yet', async () => {
@@ -122,13 +128,13 @@ describe('DocumentFiles', () => {
 		files = FILES;
 		render(DocumentFiles, {
 			documentId: 'doc-1',
-			document: {
+			document: documentOf({
 				lane: 'yellow',
 				first_lane: 'yellow',
 				confirmed_at: null,
 				channel: 'web',
 				processing: { status: 'review', run: 1, vision: false, nodes: [] }
-			}
+			})
 		});
 		const life = within(await screen.findByRole('region', { name: m.files_life() })).getByRole(
 			'list'
@@ -159,13 +165,13 @@ describe('DocumentFiles', () => {
 
 	it('says how the first processing ended, whatever a person decided since', async () => {
 		files = FILES;
-		const document = {
-			lane: 'green' as const,
-			first_lane: 'yellow' as const,
+		const document = documentOf({
+			lane: 'green',
+			first_lane: 'yellow',
 			confirmed_at: '2026-07-04T09:00:00Z',
-			channel: 'web' as const,
-			processing: { status: 'completed' as const, run: 2, vision: false, nodes: [] }
-		};
+			channel: 'web',
+			processing: { status: 'completed', run: 2, vision: false, nodes: [] }
+		});
 		const { rerender } = render(DocumentFiles, { documentId: 'doc-1', document });
 		const label = await screen.findByText(m.files_first_lane());
 		expect(label.tagName).toBe('DT');
@@ -291,7 +297,13 @@ describe('DocumentFiles', () => {
 		vi.stubGlobal('fetch', fetchMock);
 		const onchanged = vi.fn();
 		const user = userEvent.setup();
-		render(DocumentFiles, { documentId: 'doc-1', title: '2022/11', editable: true, onchanged });
+		render(DocumentFiles, {
+			documentId: 'doc-1',
+			document: documentOf(),
+			title: '2022/11',
+			editable: true,
+			onchanged
+		});
 		const card = await screen.findByRole('region', { name: m.files_versions() });
 		await user.click(within(card).getByRole('button', { name: m.version_upload() }));
 		const picker = card.querySelector('input[type="file"]') as HTMLInputElement;
@@ -309,8 +321,54 @@ describe('DocumentFiles', () => {
 	});
 
 	it('offers no new version to who may not change the document', async () => {
-		render(DocumentFiles, { documentId: 'doc-1', title: '2022/11' });
+		const read = documentOf({ access: 'read' });
+		render(DocumentFiles, { documentId: 'doc-1', document: read, title: '2022/11' });
 		const card = await screen.findByRole('region', { name: m.files_versions() });
 		expect(within(card).queryByRole('button', { name: m.version_upload() })).toBeNull();
+	});
+});
+
+describe('a new version, offered by the head and the card of the versions alike', () => {
+	async function headOffers(document: ReturnType<typeof documentOf>): Promise<boolean> {
+		render(DocumentHeader, {
+			document,
+			lookup: null,
+			graph: [],
+			archive: false,
+			inbox: null,
+			onchanged: vi.fn()
+		});
+		await fireEvent.pointerDown(screen.getByRole('button', { name: m.doc_more() }), {
+			button: 0,
+			pointerType: 'mouse'
+		});
+		await screen.findByRole('menuitem', { name: new RegExp(m.trash_move()) });
+		return screen.queryByRole('menuitem', { name: m.version_upload() }) !== null;
+	}
+
+	async function cardOffers(document: ReturnType<typeof documentOf>): Promise<boolean> {
+		render(DocumentFiles, { documentId: 'doc-1', document, title: 'Scan', editable: true });
+		const card = await screen.findByRole('region', { name: m.files_versions() });
+		return within(card).queryByRole('button', { name: m.version_upload() }) !== null;
+	}
+
+	it('neither while it is processed', async () => {
+		const processing = documentOf({ processing: processingOf(true) });
+		expect(await headOffers(processing)).toBe(false);
+		document.body.innerHTML = '';
+		expect(await cardOffers(processing)).toBe(false);
+	});
+
+	it('neither for a mail', async () => {
+		const mail = documentOf({ media_type: 'message/rfc822' });
+		expect(await headOffers(mail)).toBe(false);
+		document.body.innerHTML = '';
+		expect(await cardOffers(mail)).toBe(false);
+	});
+
+	it('both for a PDF at rest', async () => {
+		expect(await headOffers(documentOf())).toBe(true);
+		document.body.innerHTML = '';
+		expect(await cardOffers(documentOf())).toBe(true);
 	});
 });

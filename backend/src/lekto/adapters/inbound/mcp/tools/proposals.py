@@ -64,8 +64,8 @@ def add_proposal_tools(tools: Tools, context: ApiContext) -> None:
         "proposals_list",
         "The names proposed as a new contact, document type or document tag by who may not "
         "create them, of the kinds you may create, the latest first, with the documents you may "
-        "read; open ones unless status says. Creating one (in the web UI) sets it in their "
-        "documents.",
+        "read (with documents:read); open ones unless status says. Creating one (in the web UI) "
+        "sets it in their documents.",
         needs=TokenRight.MASTER_DATA_READ,
     )
     async def proposals_list(

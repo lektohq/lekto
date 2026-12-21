@@ -3,7 +3,7 @@
  * (a kind with a holder, or the recommendation) and which column, what the dialog says of them.
  */
 import type { components } from '#lib/api/schema.ts';
-import { labelOfKind, type IdentifierKind } from '#lib/identifiers.ts';
+import { kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 export type HolderOutcome = components['schemas']['HolderOutcome'];
@@ -27,7 +27,7 @@ const COLUMNS: Record<HolderOutcome, () => string> = {
 };
 
 export function measureLabel(measure: HolderCases['measure']): string {
-	return measure === 'recommendation' ? m.holders_recommendation() : labelOfKind(measure);
+	return measure === 'recommendation' ? m.holders_recommendation() : kindLabel(measure);
 }
 
 export function outcomeLabel(outcome: HolderOutcome): string {

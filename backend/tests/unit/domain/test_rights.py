@@ -10,6 +10,7 @@ from lekto.core.domain.rights import (
     AREA_RIGHTS,
     READ_RIGHTS,
     ROLE_RIGHTS,
+    Actor,
     TokenRight,
     holds,
 )
@@ -22,6 +23,13 @@ def test_reading_the_documents_includes_counting_them() -> None:
     assert not holds(frozenset({TokenRight.DOCUMENTS_COUNT}), TokenRight.DOCUMENTS_READ)
     assert not holds(frozenset(), TokenRight.DOCUMENTS_COUNT)
     assert holds(None, TokenRight.ADMIN_MANAGE)
+
+
+def test_only_an_actor_without_rights_is_in_a_session() -> None:
+    user = builders.user()
+    assert Actor(user.id).in_session
+    assert not Actor(user.id, frozenset()).in_session
+    assert not Actor(user.id, frozenset(TokenRight)).in_session
 
 
 def test_maintaining_a_kind_of_master_data_includes_creating_it() -> None:

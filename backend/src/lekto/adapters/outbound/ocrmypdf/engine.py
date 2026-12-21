@@ -87,6 +87,7 @@ from lekto.adapters.outbound.ocrmypdf.vision import (
 )
 from lekto.adapters.outbound.pdfium import PDF_TIMEOUT, count_pages, text_layer
 from lekto.adapters.outbound.system import Completed, run_process
+from lekto.adapters.outbound.system.process import last_line
 from lekto.core.domain import media_types
 from lekto.core.domain.errors import LanguageModelError, UnprocessableDocumentError
 from lekto.core.domain.reading import PageReading, PageWords
@@ -319,10 +320,11 @@ class OcrmypdfEngine(Ocr):
             pdfa = False
             completed = await run(pdfa=False, invalidate=invalidate)
         code = completed.returncode
+        detail = last_line(completed.stderr) or "no details"
         if code in _UNPROCESSABLE:
             problem = because(_UNPROCESSABLE[code]).to_json()
             raise UnprocessableDocumentError(
-                because(ReasonCode.OCR_FAILED, problem=problem, detail=_last_line(completed.stderr))
+                because(ReasonCode.OCR_FAILED, problem=problem, detail=detail)
             )
         if code not in (0, _PDFA_CONVERSION_FAILED):
             # A page the model could not read: the plugin leaves the reason in `records`; its
@@ -332,9 +334,7 @@ class OcrmypdfEngine(Ocr):
                 failure = found[-1].strip()
             if failure is not None:
                 raise LanguageModelError(failure)
-            raise RuntimeError(
-                f"ocrmypdf failed with exit code {code}: {_last_line(completed.stderr)}"
-            )
+            raise RuntimeError(f"ocrmypdf failed with exit code {code}: {detail}")
         if code == _PDFA_CONVERSION_FAILED:
             pdfa = False
             notes.append(_not_pdfa(pdfa_reasons(completed.stderr)))
@@ -478,7 +478,7 @@ def _error_reason(stderr: str) -> str:
         if match is not None:
             name, rest = match.groups()
             return _KNOWN_ERRORS.get(name, f"{name}: {rest}".strip(": "))
-    return _last_line(stderr)
+    return last_line(stderr) or "no details"
 
 
 def _not_pdfa(reason: str) -> Reason:
@@ -490,8 +490,3 @@ def _not_pdfa(reason: str) -> Reason:
 def _ocr_ready(image: Image.Image) -> Image.Image:
     """`image` itself if OCRmyPDF takes it, otherwise a converted copy."""
     return in_plain_mode(flatten_on_white(image), palette=True)
-
-
-def _last_line(text: str) -> str:
-    lines = [line.strip() for line in text.strip().splitlines() if line.strip()]
-    return lines[-1] if lines else "no details"

@@ -12,7 +12,7 @@ import tarfile
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import CONNECT_TIMEOUT, describe_failure
+from lekto.adapters.outbound.http_client import CONNECT_TIMEOUT, describe_failure, read_bounded
 from lekto.core.domain.presets import PresetFile
 from lekto.core.ports.preset_source import MAX_FILE_BYTES, PresetSource, PresetSourceError
 
@@ -53,12 +53,10 @@ class GitHubPresetSource(PresetSource):
                     async with client.stream("GET", self._url, headers=headers) as response:
                         if response.status_code != 200:
                             raise PresetSourceError(f"GitHub answered {response.status_code}")
-                        body = bytearray()
-                        async for chunk in response.aiter_bytes():
-                            body.extend(chunk)
-                            if len(body) > MAX_ARCHIVE_BYTES:
-                                raise PresetSourceError("the archive is too large")
-                        return bytes(body)
+                        body = await read_bounded(response, MAX_ARCHIVE_BYTES)
+                        if body is None:
+                            raise PresetSourceError("the archive is too large")
+                        return body
         except (TimeoutError, httpx2.TimeoutException) as failure:
             raise PresetSourceError(f"no answer within {TIMEOUT:g} seconds") from failure
         except httpx2.HTTPError as failure:

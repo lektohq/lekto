@@ -102,6 +102,9 @@ class ToolSpec:
     # What the caller's token must carry; an admin right needs an admin, a right of a role a
     # user who holds it.
     needs: frozenset[TokenRight]
+    # What a call with `dry_run: true` needs instead (a try only reads); none: the tool has no
+    # such call.
+    dry_run_needs: frozenset[TokenRight] | None = None
     idempotent: bool = False
     parameters: frozenset[str] = frozenset()  # the arguments it takes (`_parameters`)
 
@@ -120,11 +123,18 @@ class ToolSpec:
             open_world_hint=False,
         )
 
-    def refusal(self, principal: Principal | None) -> str | None:
-        """Why `principal` may not use the tool; None if they may."""
+    def refusal(self, principal: Principal | None, arguments: object = None) -> str | None:
+        """Why `principal` may not use the tool, called with `arguments`; None if they may."""
         if principal is None:
             return "authentication is required"
-        for right in sorted(self.needs):
+        needs = self.needs
+        if (
+            self.dry_run_needs is not None
+            and isinstance(arguments, Mapping)
+            and arguments.get("dry_run") is True
+        ):
+            needs = self.dry_run_needs
+        for right in sorted(needs):
             if principal.may(right):
                 continue
             if right.for_admins and not principal.user.is_active_admin:
@@ -132,7 +142,11 @@ class ToolSpec:
             if right.for_roles and not holds(principal.user.held, right):
                 return f"this needs the right {right.value}, which a role gives"
             rights = principal.rights or frozenset()
-            if self.tool_class is not ToolClass.READ and rights <= READ_RIGHTS | HELD_RIGHTS:
+            if (
+                self.tool_class is not ToolClass.READ
+                and needs is self.needs
+                and rights <= READ_RIGHTS | HELD_RIGHTS
+            ):
                 return "this API token may only read"
             return f"this API token lacks the right {right.value}"
         return None
@@ -159,7 +173,7 @@ HELD_RIGHTS = ADMIN_RIGHTS | ROLE_RIGHTS
 """What a user holds beyond the areas; a token with only these and read rights only reads."""
 
 
-def _needs(right: TokenRight, admin: TokenRight | None) -> frozenset[TokenRight]:
+def _needs(right: TokenRight, admin: TokenRight | None = None) -> frozenset[TokenRight]:
     return frozenset({right} if admin is None else {right, admin})
 
 
@@ -190,10 +204,17 @@ class Tools:
         needs: TokenRight,
         idempotent: bool,
         admin: TokenRight | None = None,
+        dry_run_needs: TokenRight | None = None,
     ) -> Callable[[Tool], Tool]:
         """A tool that changes, for a caller with `needs` (and `admin`, an admin right or one of
-        a role)."""
-        spec = ToolSpec(name, ToolClass.WRITE, _needs(needs, admin), idempotent=idempotent)
+        a role); with `dry_run_needs`, a call with `dry_run: true` needs that right instead."""
+        spec = ToolSpec(
+            name,
+            ToolClass.WRITE,
+            _needs(needs, admin),
+            None if dry_run_needs is None else _needs(dry_run_needs),
+            idempotent,
+        )
         return self._add(spec, description)
 
     def delete(self, name: str, description: str, *, needs: TokenRight) -> Callable[[Tool], Tool]:
@@ -276,7 +297,7 @@ class Visibility:
         if ctx.method == "tools/call":
             params = ctx.params or {}
             spec = self._specs.get(str(params.get("name")))
-            refusal = None if spec is None else spec.refusal(principal)
+            refusal = None if spec is None else spec.refusal(principal, params.get("arguments"))
             if refusal is None and spec is not None:
                 refusal = spec.unknown(params.get("arguments"))
             if refusal is not None:
@@ -298,7 +319,10 @@ class Visibility:
 
     def _sees(self, name: object, principal: Principal | None) -> bool:
         spec = self._specs.get(name) if isinstance(name, str) else None
-        return spec is not None and spec.refusal(principal) is None
+        if spec is None:
+            return False
+        # A tool whose try only reads is listed for a caller who may try it.
+        return spec.refusal(principal) is None or spec.refusal(principal, {"dry_run": True}) is None
 
 
 _NULL = {"type": "null"}

@@ -153,7 +153,7 @@ export function selectionVolume(
 /** Whether Lekto switched the webhook off after repeated failed deliveries (a person who switched
  * it off gives no reason). */
 export function switchedOffFailing(
-	webhook: Pick<components['schemas']['WebhookOut'], 'disabled_reasons'>
+	webhook: Pick<components['schemas']['WebhookOut'], 'disabled_reason'>
 ): boolean {
-	return webhook.disabled_reasons.some((reason) => reason.code === 'webhook_failing');
+	return webhook.disabled_reason?.code === 'webhook_failing';
 }

@@ -224,7 +224,8 @@ Lekto never overwrites an original: a document keeps every version of its file, 
 when and why. **Upload a new version** replaces the file; the document is processed again, what
 you confirmed stays, and it waits in the inbox for a review. **Properties** › **Versions** lists
 them all; the earlier ones can be downloaded. A file that is a version of a document counts as a
-duplicate too, and deleting the document for good deletes all its versions.
+duplicate too, and deleting the document for good deletes all its versions. A mail takes no new
+version, and no document does while it is processed.
 
 ## Editing the PDF
 

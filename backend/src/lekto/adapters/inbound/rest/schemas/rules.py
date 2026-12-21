@@ -645,14 +645,11 @@ class RuleOut(_RuleDefinitionOut):
     )
     version: int = Field(description="The current version.")
     enabled: bool
-    disabled_reason: str | None = Field(
+    disabled_reason: ReasonOut | None = Field(
         description=(
-            "Why the rule was disabled automatically, e.g. a contact it uses was deleted, in "
-            "English."
+            "Why the rule was disabled automatically, e.g. a contact it uses was deleted; null "
+            "otherwise."
         )
-    )
-    disabled_reasons: list[ReasonOut] = Field(
-        default_factory=list, description="The same with its code (one, or none)."
     )
     dates_since: datetime | None = Field(
         description=(
@@ -678,8 +675,7 @@ class RuleOut(_RuleDefinitionOut):
                 "space_id": rule.space_id,
                 "version": rule.current.number,
                 "enabled": rule.enabled,
-                "disabled_reason": None if reason is None else reason.text,
-                "disabled_reasons": [] if reason is None else [ReasonOut.of(reason)],
+                "disabled_reason": None if reason is None else ReasonOut.of(reason),
                 "dates_since": rule.dates_since,
                 "managed_by_document_type_id": rule.managed_by,
                 "created_at": rule.created_at,
@@ -853,10 +849,9 @@ class ArrivalStepOut(BaseModel):
             "space at most once)."
         )
     )
-    problem: str | None = Field(
-        description="Why the chain stopped, or why a change did not fit, in English."
+    problem: ReasonOut | None = Field(
+        description="Why the chain stopped, or why a change did not fit; null otherwise."
     )
-    problem_reason: ReasonOut | None = Field(default=None, description="The same with its code.")
 
     @classmethod
     def of(cls, step: ArrivalStep) -> ArrivalStepOut:
@@ -866,8 +861,7 @@ class ArrivalStepOut(BaseModel):
             rules=[RuleReportOut.of(report) for report in step.reports],
             moved_to=step.moved_to,
             looped_to=step.looped_to,
-            problem=None if problem is None else problem.text,
-            problem_reason=None if problem is None else ReasonOut.of(problem),
+            problem=None if problem is None else ReasonOut.of(problem),
         )
 
 
@@ -996,12 +990,11 @@ class ApplyRequest(RequestBody):
 
 class SkippedOut(BaseModel):
     document_id: UUID
-    reason: str = Field(description="Why, in English.")
-    reasons: list[ReasonOut] = Field(default_factory=list, description="The same with its code.")
+    reason: ReasonOut = Field(description="Why.")
 
     @classmethod
     def of(cls, id: UUID, reason: Reason) -> SkippedOut:
-        return cls(document_id=id, reason=reason.text, reasons=[ReasonOut.of(reason)])
+        return cls(document_id=id, reason=ReasonOut.of(reason))
 
 
 class RuleApplicationOut(BaseModel):

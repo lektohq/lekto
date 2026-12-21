@@ -49,6 +49,15 @@ kinds by it, with every token.
   task's token are marked `format: password` in the OpenAPI document, as passwords are: a
   generated client can keep them out of its logs.
 
+## Field values
+
+A document's field takes its value in the JSON form of its data type, in `PATCH /documents/{id}`,
+the metadata of an upload and the action `set_field` on many documents. A number is decimal text
+(`"84.20"`) or a whole JSON number (`84`), an amount is `{"amount": "84.20", "currency": "EUR"}`
+with the amount the same way, a date `YYYY-MM-DD`, a period `{"start", "end"}` of two dates. A
+JSON number with a decimal point or an exponent (`84.2`, `1e2`) is refused (422): it would be read
+as a binary fraction and a long number rounded, so send it as text.
+
 ## Filters
 
 `GET /documents`, its count, sums and facets, the search, the stream and a lens take the same

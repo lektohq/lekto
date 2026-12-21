@@ -14,14 +14,17 @@ const loaded = new Map<string, Promise<Component | null>>();
 export function loadIcon(name: string): Promise<Component | null> {
 	let found = loaded.get(name);
 	if (!found) {
-		const curated = curatedModule(currentName(name));
 		const failed = () => {
 			loaded.delete(name);
 			return null;
 		};
+		const curated = curatedModule(currentName(name));
 		found = curated
 			? curated().then((module) => module.default, failed)
-			: import('#lib/icons/lucide.ts').then((index) => index.loadIcon(name), failed);
+			: import('#lib/icons/lucide.ts').then((index) => {
+					const module = index.lucideModule(name);
+					return module ? module().then((icon) => icon.default, failed) : null;
+				}, failed);
 		loaded.set(name, found);
 	}
 	return found;

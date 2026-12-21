@@ -10,6 +10,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.validation import (
     MAX_FILENAME,
     clean_filename,
+    distinct_aliases,
     name_key,
     require_name,
     require_utc,
@@ -86,3 +87,13 @@ def test_a_file_name_keeps_its_last_segment_without_control_characters(
 
 def test_text_from_outside_loses_its_control_characters() -> None:
     assert without_control("Rechnung\x00 1\x1b\x7f") == "Rechnung 1"
+
+
+def test_aliases_are_one_line_each_and_the_same_name_once() -> None:
+    given = [" Nord AG ", "nord ag", "Nord\n\x00KV", "NORD KV", "Süd"]
+    assert distinct_aliases(given) == ["Nord AG", "Nord KV", "Süd"]
+    assert distinct_aliases([]) == []
+    with pytest.raises(ValidationError):
+        distinct_aliases(["Nord", " "])
+    with pytest.raises(ValidationError):
+        distinct_aliases(["x" * 11], max_length=10)

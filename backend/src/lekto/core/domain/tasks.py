@@ -25,7 +25,7 @@ from enum import StrEnum
 
 from lekto.core.domain.errors import InvalidTransitionError, ValidationError
 from lekto.core.domain.ids import DocumentId, RuleId, SpaceId, TaskId, UserId, WebhookId, new_id
-from lekto.core.domain.json_value import JsonObject, JsonValue, as_object, as_uuid
+from lekto.core.domain.json_value import JsonObject, JsonValue, as_object, as_text, as_uuid
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.validation import breaks_lines, one_line, require_utc
@@ -306,9 +306,9 @@ def parse_answer(data: JsonValue) -> TaskAnswer:
     unknown = sorted(set(item) - _ENVELOPE)
     if unknown:
         raise ValidationError(f"unknown keys: {', '.join(unknown)}")
-    producer = item.get("producer")
-    if producer is not None and (
-        not isinstance(producer, str)
+    producer = as_text(item.get("producer"))
+    if item.get("producer") is not None and (
+        producer is None
         or not producer.strip()
         or len(producer) > MAX_PRODUCER
         or breaks_lines(producer)
@@ -322,8 +322,8 @@ def parse_answer(data: JsonValue) -> TaskAnswer:
                 raise ValidationError("an answer with status 'ok' has no 'reason'")
             return TaskAnswer(ok=True, answer=item["answer"], producer=producer)
         case "error":
-            reason = item.get("reason")
-            if not isinstance(reason, str) or not reason.strip():
+            reason = as_text(item.get("reason"))
+            if reason is None or not reason.strip():
                 raise ValidationError("an answer with status 'error' has a 'reason' text")
             if "answer" in item:
                 raise ValidationError("an answer with status 'error' has no 'answer'")

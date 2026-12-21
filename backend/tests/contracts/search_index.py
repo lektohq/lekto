@@ -506,6 +506,39 @@ class SearchIndexContract:
         assert await within(Period(date(2026, 9, 30), date.max)) == {last.id, october.id}
         assert await within(Period.year(2025)) == set()
 
+    async def test_sorted_by_arrival_is_by_id_not_by_created_at(
+        self, search_index: SearchIndex
+    ) -> None:
+        owner = SpaceId(new_id())
+        older_id, newer_id = sorted(
+            (DocumentId(new_id()), DocumentId(new_id())), key=lambda i: i.int
+        )
+        # The document with the older id carries the later `created_at`, as an import may set it.
+        older = index_document(
+            id=older_id,
+            space_id=owner,
+            text="Rechnung",
+            created_at=datetime(2026, 9, 1, tzinfo=UTC),
+        )
+        newer = index_document(
+            id=newer_id,
+            space_id=owner,
+            text="Rechnung",
+            created_at=datetime(2020, 1, 1, tzinfo=UTC),
+        )
+        await search_index.upsert([older, newer])
+
+        async def ordered(order: DocumentOrder) -> list[DocumentId]:
+            result = await search_index.search(query("Rechnung", visibility(owner), order=order))
+            return [hit.id for hit in result.hits]
+
+        assert await ordered(DocumentOrder(SortKey.ARRIVAL)) == [newer.id, older.id]
+        assert await ordered(DocumentOrder(SortKey.ARRIVAL, ascending=True)) == [
+            older.id,
+            newer.id,
+        ]
+        assert await ordered(DocumentOrder(SortKey.CREATED)) == [older.id, newer.id]
+
     async def test_sorted_by_date_and_title_without_a_date_last(
         self, search_index: SearchIndex
     ) -> None:

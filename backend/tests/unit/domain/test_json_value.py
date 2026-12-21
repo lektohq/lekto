@@ -2,8 +2,10 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
+import json
 from collections.abc import Callable
 from datetime import date
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -14,6 +16,7 @@ from lekto.core.domain.json_value import (
     MAX_OBJECTS,
     JsonObject,
     JsonValue,
+    Written,
     as_bool,
     as_date,
     as_int,
@@ -23,8 +26,10 @@ from lekto.core.domain.json_value import (
     as_text,
     as_texts,
     as_uuid,
+    is_text,
     loads,
     objects_in,
+    plain,
     require_date,
     require_object,
     require_uuid,
@@ -102,6 +107,63 @@ def test_a_number_that_is_not_finite_is_no_json() -> None:
     for text in ('{"paid": NaN}', "[Infinity]", "[-Infinity]", '{"big": 1e999}'):
         with pytest.raises(ValueError):
             loads(text)
+
+
+@pytest.mark.parametrize(
+    ("written", "read"),
+    [
+        ("0.1", 0.1),
+        ("84.20", 84.2),
+        ("1e2", 100.0),
+        ("0.30000000000000004", 0.30000000000000004),
+        ("-2987.45", -2987.45),
+        ("123456789012345678901234567890", 123456789012345678901234567890),
+        ("-42", -42),
+        ("12345678901234567.25", "12345678901234567.25"),
+        ("-12345678901234567.25", "-12345678901234567.25"),
+        ("1.00000000000000001", "1.00000000000000001"),
+        ("1234567890123456.789", "1234567890123456.789"),
+        ("1.2345678901234567891E+20", "1.2345678901234567891E+20"),
+        ("1e-400", "1e-400"),
+        ("1e-999999999999999999999", "1e-999999999999999999999"),
+    ],
+)
+def test_a_number_a_float_does_not_hold_exactly_can_stay_as_written(
+    written: str, read: object
+) -> None:
+    assert loads(f'{{"a": [{written}]}}', inexact_as_text=True) == {"a": [read]}
+    assert loads(written, inexact_as_text=True) == read
+    # What stays as written is marked as the number it is.
+    assert isinstance(loads(written, inexact_as_text=True), Written) is isinstance(read, str)
+    assert loads(written) == json.loads(written)  # without it, every number is a number
+
+
+def test_a_number_kept_as_written_is_a_number_to_who_asks_for_a_text() -> None:
+    read = loads('{"a": [12345678901234567.25, "b", 84.2]}', inexact_as_text=True)
+    kept = read["a"][0]
+    assert isinstance(kept, Written) and kept == "12345678901234567.25"
+    assert (is_text(kept), is_text("b"), is_text(84.2)) == (False, True, False)
+    assert as_text(kept) is None and as_texts(read["a"]) == ("b",)
+    # Made plain it is a text like any other, wherever it stands.
+    made: Any = plain(read)
+    assert made == {"a": ["12345678901234567.25", "b", 84.2]}
+    assert type(made["a"][0]) is str and as_texts(made["a"]) == ("12345678901234567.25", "b")
+    assert isinstance(read["a"][0], Written)  # a copy: what was read is as it was
+
+
+def test_a_value_is_made_plain_as_deep_as_it_is_read() -> None:
+    depth = 5_000  # deeper than Python calls go
+    nested = "[" * depth + '{"a": 12345678901234567.25}' + "]" * depth
+    made: Any = plain(loads(nested, inexact_as_text=True))
+    for _ in range(depth):
+        (made,) = made
+    assert made == {"a": "12345678901234567.25"} and type(made["a"]) is str
+
+
+def test_the_limits_hold_when_numbers_stay_as_written() -> None:
+    for text in ('{"paid": NaN}', "[Infinity]", '{"big": 1e999}', "[" * 500_000):
+        with pytest.raises(ValueError):
+            loads(text, inexact_as_text=True)
 
 
 def test_the_objects_of_a_text_with_words_between_them() -> None:

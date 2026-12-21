@@ -28,7 +28,7 @@ from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, FieldId
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.search import LAYOUT, EmbeddingStamp, Segment, Visibility
-from lekto.core.ports.repository import DocumentFilter, Expiry
+from lekto.core.ports.repository import DocumentFilter, DocumentOrder, Expiry, SortKey
 from lekto.core.ports.search_index import MAX_CHECKED, SearchQuery, TextMatch
 from tests.builders import DEFAULT_SETTINGS, NOW, index_document, search_query
 
@@ -619,6 +619,26 @@ async def test_the_search_request_and_its_answer() -> None:
         Segment(" ist offen"),
     )
     assert (second.score, second.snippet) == (None, ())
+
+
+@pytest.mark.parametrize(
+    ("order", "sort"),
+    [
+        (DocumentOrder(SortKey.ARRIVAL), "id:desc"),
+        (DocumentOrder(SortKey.ARRIVAL, ascending=True), "id:asc"),
+        (DocumentOrder(SortKey.CREATED), "created_at:desc"),
+    ],
+)
+async def test_the_order_by_arrival_sorts_by_id_and_the_one_by_creation_by_its_date(
+    order: DocumentOrder, sort: str
+) -> None:
+    sim = SimulatedMeilisearch()
+    sim.settings = wanted_settings(sim)
+    sim.search_answer = {"hits": [{"id": str(uid(1)), "version": 1}], "estimatedTotalHits": 1}
+    await sim.index().search(_query(order=order))
+    (search,) = sim.calls("POST", "/search")
+    assert sim.body(search)["sort"] == [sort]
+    assert "id" in sim.settings["sortableAttributes"]
 
 
 async def test_hits_without_snippets_reach_deep_and_a_page_asks_for_its_documents() -> None:

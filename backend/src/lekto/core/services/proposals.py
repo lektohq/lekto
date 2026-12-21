@@ -29,7 +29,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, ProposalId, TagId, UserId
 from lekto.core.domain.jobs import Job, RetryPolicy
-from lekto.core.domain.master_data import Contact, TagScope
+from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.permissions import can_read_document
 from lekto.core.domain.pipeline import Node, Outcome, ProcessingStatus
 from lekto.core.domain.proposals import (
@@ -38,10 +38,11 @@ from lekto.core.domain.proposals import (
     ProposalKind,
     ProposalStatus,
     ProposedAt,
+    proposal_key,
 )
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Action, ReasonCode, because
-from lekto.core.domain.rights import Actor, holds
+from lekto.core.domain.rights import Actor, TokenRight, holds
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
 from lekto.core.domain.validation import one_line
@@ -57,6 +58,7 @@ from lekto.core.services._jobs import LEASE, STORE_ATTEMPTS, JobRunner, enqueue_
 from lekto.core.services._proposals import SETTLE_JOB, changed, payload_settle
 from lekto.core.services._push_queue import queue_push
 from lekto.core.services.documents import DocumentService
+from lekto.core.services.master_data import MASTER_DATA_LOCK
 from lekto.core.services.tasks.settling import cancel_tasks
 
 log = logging.getLogger(__name__)
@@ -68,7 +70,8 @@ _ATTEMPTS = 3
 
 @dataclass(frozen=True)
 class ShownDocument:
-    """A document of a proposal that the caller may read, with who proposed it there."""
+    """A document of a proposal that the caller may read (with `documents:read`), with who
+    proposed it there."""
 
     id: DocumentId
     title: str
@@ -85,11 +88,11 @@ class Existing:
 
 @dataclass(frozen=True)
 class ProposalView:
-    """A proposal as the caller sees it: the documents they may read (`shown`), how many others
-    it holds (`hidden`); those in the trash are left out of both. `proposers`: who proposed it,
-    the first first; for who may not create its kind only those of the documents shown.
-    `exists`: not done, what its name is already (a contact's alias, one renamed to it), which
-    leaves it to be rejected."""
+    """A proposal as the caller sees it: the documents they may read (`shown`; none without
+    `documents:read`), how many others it holds (`hidden`); those in the trash are left out of
+    both. `proposers`: who proposed it, the first first; for who may not create its kind only
+    those of the documents shown. `exists`: not done, what its name is already (a contact's
+    alias, one renamed to it), which leaves it to be rejected."""
 
     proposal: Proposal
     shown: tuple[ShownDocument, ...]
@@ -118,6 +121,7 @@ class ProposalService:
         kind hears of a proposal that opened (push `proposals`)."""
         now = self._clock.now()
         async with self._uow() as uow:
+            await uow.lock(MASTER_DATA_LOCK)
             user = await load_actor(uow, actor)
             await controllable_document(uow, user, document, Action.CHANGE_DOCUMENT)
             names = _Names(uow)
@@ -350,33 +354,42 @@ def _changes(kind: ProposalKind, made: UUID, document: Document) -> DocumentChan
 
 
 class _Names:
-    """What a name is already among the master data of a unit of work (the contacts read once
-    for all the names asked)."""
+    """What a name is already among the master data of a unit of work (read once per kind for
+    all the names asked)."""
 
     def __init__(self, uow: UnitOfWork) -> None:
         self._uow = uow
-        self._contacts: list[Contact] | None = None
+        self._known: dict[ProposalKind, list[tuple[UUID, str, tuple[str, ...]]]] = {}
 
     async def existing(self, kind: ProposalKind, name: str) -> Existing | None:
         """The item of `kind` that `name` is: a contact's name or alias, a type's name, a
-        document tag's name; as given or on one line (as a proposal keeps it)."""
-        names = {name.strip(), one_line(name)}
-        if kind is ProposalKind.CONTACT:
-            if self._contacts is None:
-                self._contacts = await self._uow.contacts.list_all()
-            for contact in self._contacts:
-                if any(contact.is_named(each) for each in names):
-                    return Existing(contact.id, contact.name)
-            return None
-        for each in names:
-            found = (
-                await self._uow.document_types.find_by_name(each)
-                if kind is ProposalKind.DOCUMENT_TYPE
-                else await self._uow.tags.find_by_name(each, TagScope.DOCUMENT)
-            )
-            if found is not None:
-                return Existing(found.id, found.name)
+        document tag's name; compared as proposals are (`proposal_key`)."""
+        key = proposal_key(name)
+        for id, own, names in await self._items(kind):
+            if any(proposal_key(each) == key for each in names):
+                return Existing(id, own)
         return None
+
+    async def _items(self, kind: ProposalKind) -> list[tuple[UUID, str, tuple[str, ...]]]:
+        """Of each item of `kind`: its id, its name, every name it answers to."""
+        if kind not in self._known:
+            if kind is ProposalKind.CONTACT:
+                self._known[kind] = [
+                    (contact.id, contact.name, tuple(contact.names()))
+                    for contact in await self._uow.contacts.list_all()
+                ]
+            elif kind is ProposalKind.DOCUMENT_TYPE:
+                self._known[kind] = [
+                    (item.id, item.name, (item.name,))
+                    for item in await self._uow.document_types.list_all()
+                ]
+            else:
+                self._known[kind] = [
+                    (tag.id, tag.name, (tag.name,))
+                    for tag in await self._uow.tags.list_all()
+                    if tag.scope is TagScope.DOCUMENT
+                ]
+        return self._known[kind]
 
 
 async def _check_new(names: _Names, kind: ProposalKind, name: str) -> None:
@@ -402,6 +415,7 @@ async def _view(uow: UnitOfWork, user: User, proposal: Proposal, names: _Names) 
     spaces: dict[object, Space] = {}
     shown: list[ShownDocument] = []
     hidden = 0
+    reads = user.may(TokenRight.DOCUMENTS_READ)
     for item in proposal.documents:
         document = await uow.documents.find(item.document_id)
         if document is None:
@@ -409,7 +423,7 @@ async def _view(uow: UnitOfWork, user: User, proposal: Proposal, names: _Names) 
         space = spaces.get(document.space_id)
         if space is None:
             space = spaces[document.space_id] = await uow.spaces.get(document.space_id)
-        if can_read_document(user, document, space):
+        if reads and can_read_document(user, document, space):
             shown.append(ShownDocument(document.id, document.title, item))
         else:
             hidden += 1

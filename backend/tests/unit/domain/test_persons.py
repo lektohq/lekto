@@ -23,7 +23,7 @@ from lekto.core.domain.identifiers import (
 )
 from lekto.core.domain.ids import ContactId, TagId, UserId, new_id
 from lekto.core.domain.master_data import Contact
-from lekto.core.domain.profiles import Person, Profile
+from lekto.core.domain.profiles import MAX_ALIASES, Person, Profile
 from lekto.core.domain.users import Role, User
 from tests import builders
 from tests.person_numbers import health_insurance_number, social_security_number, tax_id
@@ -134,12 +134,23 @@ def test_a_profile() -> None:
         (TAX, TAX_ID),
         (ADDRESS, "erika@mail.example"),
     ]
-    with pytest.raises(ValidationError, match="twice"):
-        Profile(id=user, aliases=["Erika", "erika"])
     with pytest.raises(ValidationError, match="kind"):
         Profile(id=user, identifiers=[Identifier(CUSTOMER, "4711")])
     with pytest.raises(ValidationError, match="1900"):
         Profile(id=user, birth_date=date(1899, 12, 31))
+
+
+def test_the_aliases_of_a_profile_are_one_line_each_and_the_same_name_once() -> None:
+    """As the aliases of a contact (`test_contact_aliases`): a line break is a space, a name
+    given twice (regardless of case) stands once, without an error."""
+    profile = Profile(id=UserId(new_id()), aliases=["Erika", "erika", "E.\nMustermann", " ERIKA "])
+    assert profile.aliases == ["Erika", "E. Mustermann"]
+    with pytest.raises(ValidationError):
+        Profile(id=UserId(new_id()), aliases=[" "])
+    with pytest.raises(ValidationError):
+        Profile(
+            id=UserId(new_id()), aliases=[f"Alias {number}" for number in range(MAX_ALIASES + 1)]
+        )
 
 
 def test_a_contact_names_a_user_only_by_a_customer_or_personnel_number() -> None:

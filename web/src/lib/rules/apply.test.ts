@@ -163,7 +163,7 @@ describe('applying a rule', () => {
 			...application('done', 3),
 			applied: 2,
 			unchanged: 0,
-			skipped: [{ document_id: 'c', reason: 'gone', reasons: [] }]
+			skipped: [{ document_id: 'c', reason: { code: 'skip_not_available' as const, params: {} } }]
 		};
 		expect(applicationResult(done)).toBe(
 			m.rule_apply_result({ applied: '2', unchanged: '0', skipped: '1' })
@@ -253,7 +253,7 @@ describe('the chain of a rule applied to a document', () => {
 						],
 						moved_to: null,
 						looped_to: 'house',
-						problem: 'rules move it back and forth'
+						problem: { code: 'text', params: { text: 'rules move it back and forth' } }
 					}
 				]
 			},

@@ -16,6 +16,7 @@ from lekto.adapters.inbound.rest.schemas.document_states import (
 from lekto.adapters.inbound.rest.schemas.spaces import MemberOut
 from lekto.adapters.inbound.schemas import (
     FieldJson,
+    FieldValueIn,
     ReasonOut,
     RequestBody,
     RuleReportOut,
@@ -596,7 +597,7 @@ class DocumentPatch(RequestBody):
     topic_id: UUID | None = None
     tag_ids: list[UUID] | None = Field(default=None, max_length=MAX_TAGS)
     document_date: date | None = None
-    fields: dict[UUID, Any] | None = Field(
+    fields: dict[UUID, FieldValueIn] | None = Field(
         default=None,
         description="Values by field id, in the form of `fields` above; null removes.",
     )
@@ -609,10 +610,8 @@ class DocumentPatch(RequestBody):
     )
 
 
-class ImportedReviewIn(BaseModel):
+class ImportedReviewIn(RequestBody):
     """Why a person should look at a document taken over from another system."""
-
-    model_config = ConfigDict(extra="forbid")
 
     reason: str = Field(min_length=1, max_length=MAX_REVIEW_REASON)
     field: str | None = Field(
@@ -636,12 +635,11 @@ class ImportedReviewIn(BaseModel):
     )
 
 
-class ImportedMetadataIn(BaseModel):
+class ImportedMetadataIn(RequestBody):
     """The metadata a document taken over from another system comes with (form field
     `metadata` of `POST /documents`, as JSON)."""
 
     model_config = ConfigDict(
-        extra="forbid",
         json_schema_extra={
             "examples": [
                 {
@@ -661,7 +659,7 @@ class ImportedMetadataIn(BaseModel):
     document_type_id: UUID | None = None
     tag_ids: list[UUID] = Field(default_factory=list, max_length=MAX_TAGS)
     document_date: date | None = None
-    fields: dict[UUID, Any] = Field(
+    fields: dict[UUID, FieldValueIn] = Field(
         default_factory=dict, description="Values by field id, as in `PATCH /documents/{id}`."
     )
     created_at: AwareDatetime | None = Field(

@@ -4,6 +4,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
 """
 
 import re
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from pathlib import PurePosixPath
 
@@ -63,9 +64,11 @@ def without_control(text: str) -> str:
     return _CONTROL.sub("", text)
 
 
-# Control characters with the C1 ones (U+0080 to U+009F), and the Unicode line and paragraph
-# separators: everything that breaks a line.
-_LINE_BREAKING = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+LINE_BREAKING = r"\x00-\x1f\x7f-\x9f\u2028\u2029"
+"""Everything that breaks a line, as the inside of a character class: the control characters
+with the C1 ones (U+0080 to U+009F), and the Unicode line and paragraph separators."""
+
+_LINE_BREAKING = re.compile(f"[{LINE_BREAKING}]")
 
 
 def one_line(text: str) -> str:
@@ -102,3 +105,14 @@ def has_control_characters(text: str) -> bool:
 def name_key(name: str) -> str:
     """Comparison key for names that are unique regardless of case."""
     return name.strip().casefold()
+
+
+def distinct_aliases(aliases: Iterable[str], *, max_length: int | None = MAX_NAME) -> list[str]:
+    """The aliases of a contact or a person, each on one line (`one_line`) and a name
+    (`require_name`, at most `max_length` characters); the same name (`name_key`) given again
+    falls away without an error."""
+    kept: dict[str, str] = {}
+    for alias in aliases:
+        alias = require_name(one_line(alias), "alias", max_length=max_length)
+        kept.setdefault(name_key(alias), alias)
+    return list(kept.values())

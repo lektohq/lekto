@@ -131,6 +131,12 @@ async def _converse(
     return stdout, stderr
 
 
+def last_line(text: str) -> str:
+    """The last line of `text` that is not blank, stripped; empty if there is none."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return lines[-1] if lines else ""
+
+
 def child_environment(extra: Mapping[str, str] | None = None) -> dict[str, str]:
     """The environment for a child process: this process's own without Lekto's settings,
     plus `extra`."""

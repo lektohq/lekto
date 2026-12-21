@@ -73,7 +73,7 @@ from lekto.core.ports.yaml_text import YamlText
 from lekto.core.services._access import admin_only, check_right, load_actor, master_data_right
 from lekto.core.services._shared_unit import shared
 from lekto.core.services.lenses import LensService
-from lekto.core.services.master_data import TAG_TREE_LOCK, MasterDataService
+from lekto.core.services.master_data import MASTER_DATA_LOCK, MasterDataService
 from lekto.core.services.rules.management import RuleService, check_edited_space, visible_rule
 from lekto.core.services.webhooks.management import WebhookService, manageable_webhook
 
@@ -391,12 +391,12 @@ class PresetService:
         undo it all)."""
         preset = await self._preset(source)
         async with self._uow() as uow:
-            await uow.lock(TAG_TREE_LOCK)
+            await uow.lock(MASTER_DATA_LOCK)
             user = await load_actor(uow, actor)
             planner = _Planner(uow, user, preset, decisions, self._templates)
             plan = await planner.plan()
             result = await _Import(
-                actor, plan, shared(uow, locked=(TAG_TREE_LOCK,)), self._services
+                actor, plan, shared(uow, locked=(MASTER_DATA_LOCK,)), self._services
             ).run()
             await uow.commit()
         return result

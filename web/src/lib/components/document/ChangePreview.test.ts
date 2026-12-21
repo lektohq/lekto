@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
-import { formatMoney } from '#lib/i18n.ts';
+import { formatList, formatMoney } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { documentOf } from '#lib/testing/documents.ts';
 import ChangePreview from './ChangePreview.svelte';
@@ -73,6 +73,53 @@ describe('ChangePreview', () => {
 		});
 		expect(screen.getByText(m.dryrun_visible_same({ names: 'Jane Doe' }))).toBeTruthy();
 		expect(screen.queryByText(m.dryrun_visible())).toBeNull();
+	});
+
+	it('does not name a reader as seeing a document that is not green yet', () => {
+		const members = [
+			{ user_id: 'u-erika', role: 'edit' as const },
+			{ user_id: 'u-john', role: 'read' as const }
+		];
+		const yellow = documentOf({ lane: 'yellow', space_id: 's-family', title: 'Alt' });
+		render(ChangePreview, {
+			before: yellow,
+			lookup,
+			preview: {
+				document: { ...yellow, title: 'Neu' },
+				changed: ['title'],
+				rules: [],
+				visibility: { space_id: 's-family', members }
+			}
+		});
+		expect(screen.getByText(m.dryrun_visible_same({ names: 'Jane Doe' }))).toBeTruthy();
+		expect(
+			screen.queryByText(
+				m.dryrun_visible_same({
+					names: formatList(['Jane Doe', m.space_member_reads({ name: 'John Doe' })])
+				})
+			)
+		).toBeNull();
+	});
+
+	it('names a reader as new once the document is green after the change', () => {
+		const members = [
+			{ user_id: 'u-erika', role: 'edit' as const },
+			{ user_id: 'u-john', role: 'read' as const }
+		];
+		const yellow = documentOf({ lane: 'yellow', space_id: 's-family' });
+		render(ChangePreview, {
+			before: yellow,
+			lookup,
+			preview: {
+				document: { ...yellow, lane: 'green' },
+				changed: ['title'],
+				rules: [],
+				visibility: { space_id: 's-family', members }
+			}
+		});
+		expect(screen.getByText(m.dryrun_visible())).toBeTruthy();
+		expect(screen.getByText(m.space_member_reads({ name: 'John Doe' }))).toBeTruthy();
+		expect(screen.getByText(m.dryrun_new())).toBeTruthy();
 	});
 
 	it('names only active people as keeping it, a deactivated one by the master data', () => {

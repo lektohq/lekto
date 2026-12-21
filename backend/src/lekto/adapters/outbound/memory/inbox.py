@@ -1,13 +1,23 @@
-"""The in-memory inbox: the seen marks and confirmations beside the documents of the unit of
-work, and the inbox's queries by `domain.inbox.inbox_state` (the rule the SQL adapter has in
-its query language). Marks are written as the SQL adapter's upserts are: the last write wins,
-no version is checked."""
+"""The in-memory inbox: the seen marks and confirmations on tables of the unit of work, and the
+inbox's queries by `domain.inbox.inbox_state` (the rule the SQL adapter has in its query
+language). Marks are written as the SQL adapter's upserts are: the last write wins, no version
+is checked."""
 
 from collections.abc import Collection, Iterator
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from lekto.adapters.outbound.memory.database import DOCUMENTS, SPACES, USERS, SeenMark
+from lekto.adapters.outbound.memory.database import (
+    CONFIRMATIONS,
+    DOCUMENTS,
+    SEEN_MARKS,
+    SPACES,
+    USERS,
+    ConfirmationRow,
+    SeenMark,
+    SeenRow,
+    seen_row_id,
+)
 from lekto.adapters.outbound.memory.rows import _copy
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identity import ViaToken
@@ -71,7 +81,7 @@ class MemoryInboxRepository(InboxRepository):
     async def entry(self, viewer: UserId, document: DocumentId) -> InboxEntry | None:
         self._uow._check_open()  # before a document that is not there says None
         row = self._uow._row(DOCUMENTS, document)
-        if row is None:
+        if row is None or row.trash is not None:
             return None
         return _entry(
             row, self._marks().get((viewer, document)), self._confirmations().get(document)
@@ -118,7 +128,9 @@ class MemoryInboxRepository(InboxRepository):
         self._refer(document)
         if self._uow._row(USERS, viewer) is None:
             raise self._uow._violated(f"seen mark of a user that does not exist: {viewer}")
-        self._uow._seen[(viewer, document)] = SeenMark(require_utc(at, "seen_at"), silent, via)
+        mark = SeenMark(require_utc(at, "seen_at"), silent, via)
+        id = seen_row_id(viewer, document)
+        self._uow._write(SEEN_MARKS, id, SeenRow(id, viewer, document, mark))
 
     async def mark_all_seen(
         self, viewer: UserId, *, editor: UserId | None, at: datetime, via: ViaToken | None = None
@@ -135,32 +147,32 @@ class MemoryInboxRepository(InboxRepository):
 
     async def unmark_seen(self, viewer: UserId, document: DocumentId) -> None:
         self._marks()
-        self._uow._seen[(viewer, document)] = None
+        self._uow._write(SEEN_MARKS, seen_row_id(viewer, document), None)
 
     async def record_confirmation(self, document: DocumentId, confirmation: Confirmation) -> None:
         self._confirmations()
         self._refer(document)
         require_utc(confirmation.at, "confirmed_at")
-        self._uow._confirmations[document] = confirmation
+        self._uow._write(CONFIRMATIONS, document, ConfirmationRow(document, confirmation))
 
     async def purge(self, *, before: datetime) -> int:
         removed = 0
         for document, confirmation in self._confirmations().items():
             if confirmation.at < before:
-                self._uow._confirmations[document] = None
+                self._uow._write(CONFIRMATIONS, document, None)
                 removed += 1
         for key, mark in self._marks().items():
             row = self._uow._row(DOCUMENTS, key[1])
             at = mark.at
             if at < before and (row is None or row.new_at is None or row.new_at > at):
-                self._uow._seen[key] = None
+                self._uow._write(SEEN_MARKS, seen_row_id(*key), None)
                 removed += 1
         return removed
 
     async def remove_for_user(self, user: UserId) -> int:
         keys = [key for key in self._marks() if key[0] == user]
         for key in keys:
-            self._uow._seen[key] = None
+            self._uow._write(SEEN_MARKS, seen_row_id(*key), None)
         return len(keys)
 
     def _states(
@@ -217,24 +229,12 @@ class MemoryInboxRepository(InboxRepository):
     def _marks(self) -> dict[SeenKey, SeenMark]:
         """The seen marks committed, with this unit's changes."""
         self._uow._check_open()
-        marks = dict(self._uow._db.seen)
-        for key, mark in self._uow._seen.items():
-            if mark is None:
-                marks.pop(key, None)
-            else:
-                marks[key] = mark
-        return marks
+        return {(row.user_id, row.document_id): row.mark for row in self._uow._rows(SEEN_MARKS)}
 
     def _confirmations(self) -> dict[DocumentId, Confirmation]:
         """The confirmations committed, with this unit's changes."""
         self._uow._check_open()
-        confirmations = dict(self._uow._db.confirmations)
-        for document, confirmation in self._uow._confirmations.items():
-            if confirmation is None:
-                confirmations.pop(document, None)
-            else:
-                confirmations[document] = confirmation
-        return confirmations
+        return {row.id: row.confirmation for row in self._uow._rows(CONFIRMATIONS)}
 
 
 def _at(mark: SeenMark | None) -> datetime | None:

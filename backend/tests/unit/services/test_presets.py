@@ -1,6 +1,7 @@
 """Presets: export a thing with what it names, preview and import it, from a paste or the
 catalog."""
 
+import asyncio
 import re
 from datetime import timedelta
 
@@ -10,12 +11,13 @@ from lekto.adapters.outbound.memory.presets import FakePresetSource
 from lekto.adapters.outbound.pyyaml.text import PyYamlText
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.dates import UTC_ZONE, End, Shift, Unit
-from lekto.core.domain.errors import PresetsUnavailableError, ValidationError
+from lekto.core.domain.errors import ConflictError, PresetsUnavailableError, ValidationError
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.filters import conditions_from_json
 from lekto.core.domain.lenses import Grouping, LensChanges, LensFilter
 from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.presets import MAX_THINGS, PresetFile, PresetKind
+from lekto.core.domain.proposals import ProposalKind
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.retention_periods import RetentionPeriod
 from lekto.core.domain.rights import Actor, TokenRight
@@ -25,7 +27,7 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services.lenses import LensService
-from lekto.core.services.master_data import MasterDataService
+from lekto.core.services.master_data import MASTER_DATA_LOCK, MasterDataService
 from lekto.core.services.presets import (
     Decision,
     PresetService,
@@ -453,6 +455,33 @@ lenses:
         await presets(world).import_(admin, Source(yaml=text))
     assert await world.master_data.list_document_types(admin) == []
     assert await world.master_data.list_fields(admin) == []
+
+
+async def test_an_import_and_a_proposal_of_a_name_wait_for_the_same_lock(world: World) -> None:
+    admin = await world.user(role=Role.ADMIN)
+    document = builders.run_pipeline(builders.document(admin, await world.personal_space(admin)))
+    async with world.uow() as uow:
+        await uow.documents.add(document)
+        await uow.commit()
+    text = """
+document_types:
+  - name: Invoice
+"""
+    async with world.uow() as holder:
+        await holder.lock(MASTER_DATA_LOCK)
+        bringing = asyncio.ensure_future(presets(world).import_(Actor(admin.id), Source(yaml=text)))
+        proposing = asyncio.ensure_future(
+            world.proposals.propose(
+                Actor(admin.id), document.id, ProposalKind.DOCUMENT_TYPE, "Invoice"
+            )
+        )
+        done, _ = await asyncio.wait([bringing, proposing], timeout=0.05)
+        assert not done
+
+    await bringing
+    with pytest.raises(ConflictError):  # the type is there: nothing left to propose
+        await proposing
+    assert await world.proposals.list_proposals(Actor(admin.id)) == []
 
 
 async def test_a_preset_too_large_or_with_too_many_things_is_refused(world: World) -> None:

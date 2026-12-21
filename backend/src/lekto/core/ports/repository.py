@@ -1226,8 +1226,8 @@ class InboxRepository(Protocol):
         ...
 
     async def entry(self, viewer: UserId, document: DocumentId) -> InboxEntry | None:
-        """The document with `viewer`'s seen mark and its confirmation, wherever it lies and
-        stands; None if it does not exist."""
+        """The document with `viewer`'s seen mark and its confirmation, wherever it stands; None
+        if it does not exist or lies in the trash."""
         ...
 
     async def count(

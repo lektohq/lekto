@@ -109,6 +109,43 @@ def test_a_currency_given_now_is_an_active_code_and_one_stored_still_loads() -> 
     )
 
 
+FLOATS = [84.2, 84.0, 1e2, 1.00000000000000001]
+
+
+@pytest.mark.parametrize("value", FLOATS)
+def test_a_float_is_no_number_given_now(value: float) -> None:
+    """A JSON number with a decimal point or an exponent arrives as a float and would round a
+    long number: it is refused, the text says to send it as text; what is stored still loads."""
+    number, amount = definition(FieldType.NUMBER), definition(FieldType.AMOUNT)
+    given = {"amount": value, "currency": "EUR"}
+    for field, data in ((number, value), (amount, given)):
+        with pytest.raises(ValidationError) as refused:
+            field_from_input(field, data)
+        # The text names the form, not the float as it arrived (`1e2` as `100.0`).
+        assert str(refused.value) == (
+            f"field 'field' ({field.data_type}) does not accept a JSON number with a decimal "
+            'point or an exponent: send it as text, e.g. "84.20"'
+        )
+    assert field_from_json(number, value) == Decimal(str(value))
+    assert field_from_json(amount, given) == Money(Decimal(str(value)), "EUR")
+
+
+def test_a_number_given_now_is_text_or_a_whole_number_read_exactly() -> None:
+    number, amount = definition(FieldType.NUMBER), definition(FieldType.AMOUNT)
+    thirty = 10**29 + 7
+    assert len(str(thirty)) == 30
+    for given, expected in [
+        ("84.2", Decimal("84.2")),
+        (84, Decimal(84)),
+        ("12345678901234567.25", Decimal("12345678901234567.25")),
+        (thirty, Decimal(thirty)),
+    ]:
+        assert field_from_input(number, given) == expected
+        assert field_from_input(amount, {"amount": given, "currency": "EUR"}) == Money(
+            expected, "EUR"
+        )
+
+
 def test_one_json_form_for_api_rules_and_the_log() -> None:
     # Numbers in plain notation, whatever exponent the value arrived with.
     assert field_to_json(Decimal("5.335E+7")) == "53350000"

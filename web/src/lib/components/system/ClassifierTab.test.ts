@@ -201,7 +201,8 @@ describe('the classifier tab', () => {
 	});
 
 	it('says so when there is no classifier', async () => {
-		const missing = () => problem(503, { detail: 'no classifier is configured' });
+		const missing = () =>
+			problem(503, { detail: 'no classifier is configured', code: 'classifier_not_configured' });
 		serve(missing, {
 			'GET /api/v1/classifier/models': missing,
 			'GET /api/v1/automation/signals': missing
@@ -209,6 +210,46 @@ describe('the classifier tab', () => {
 		render(Page);
 		expect(await screen.findByText(m.classifier_not_configured())).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.classifier_train() })).toBeNull();
+	});
+
+	it('shows a failed load, not "not set up", for a 503 of a proxy, and the model once it answers', async () => {
+		const emit = streamEvents();
+		let down = true;
+		serve(() =>
+			down
+				? new Response('Service Unavailable', {
+						status: 503,
+						headers: { 'content-type': 'text/plain' }
+					})
+				: trained
+		);
+		render(Page);
+		expect(await screen.findByRole('button', { name: m.retry() })).toBeTruthy();
+		expect(screen.queryByText(m.classifier_not_configured())).toBeNull();
+		down = false;
+		emit('classifier.trained', { number: 1 });
+		expect(
+			await screen.findByRole('heading', { name: m.classifier_model_title({ number: 2 }) })
+		).toBeTruthy();
+		expect(screen.queryByText(m.classifier_not_configured())).toBeNull();
+	});
+
+	it('shows the model again once a classifier that was missing answers', async () => {
+		const emit = streamEvents();
+		let missing = true;
+		serve(() =>
+			missing
+				? problem(503, { detail: 'no classifier is configured', code: 'classifier_not_configured' })
+				: trained
+		);
+		render(Page);
+		expect(await screen.findByText(m.classifier_not_configured())).toBeTruthy();
+		missing = false;
+		emit('classifier.trained', { number: 1 });
+		await waitFor(() => expect(screen.queryByText(m.classifier_not_configured())).toBeNull());
+		expect(
+			await screen.findByRole('heading', { name: m.classifier_model_title({ number: 2 }) })
+		).toBeTruthy();
 	});
 });
 

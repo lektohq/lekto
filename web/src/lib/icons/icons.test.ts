@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { CURATED, CURATED_NAMES } from './curated.ts';
 import { CURATED_MODULE_NAMES, curatedModule } from './curated-modules.ts';
 import { iconLabel } from './labels.ts';
-import { loadIcon as loadAny } from './load.ts';
-import { ICON_NAMES, isIcon, loadIcon } from './lucide.ts';
+import { loadIcon } from './load.ts';
+import { ICON_NAMES, isIcon } from './lucide.ts';
 import { currentName, RENAMED } from './renamed.ts';
 import { SEARCH_LIMIT, searchIcons } from './search.ts';
 import { WORDS as DE } from './words.de.ts';
@@ -52,9 +52,9 @@ describe('icons', () => {
 		expect([...CURATED_MODULE_NAMES].sort()).toEqual([...CURATED_NAMES].sort());
 		expect(curatedModule('piggy-bank')).toBeDefined();
 		expect(curatedModule('rocket')).toBeUndefined();
-		expect(await loadAny('piggy-bank')).toBe(await loadIcon('piggy-bank'));
-		expect(await loadAny('rocket')).toBe(await loadIcon('rocket'));
-		expect(await loadAny('no-such-icon')).toBeNull();
+		expect(await loadIcon('piggy-bank')).not.toBeNull();
+		expect(await loadIcon('rocket')).not.toBeNull();
+		expect(await loadIcon('no-such-icon')).toBeNull();
 	});
 
 	it('keep a name Lucide renamed: it loads the icon of the name now', async () => {
@@ -63,7 +63,7 @@ describe('icons', () => {
 		expect(isIcon('music')).toBe(true);
 		expect(ICON_NAMES).not.toContain('music');
 		expect(await loadIcon('music')).toBe(await loadIcon('eighth-notes'));
-		expect(await loadAny('triangle-alert')).toBe(await loadAny('triangle-exclamation-point'));
+		expect(await loadIcon('triangle-alert')).toBe(await loadIcon('triangle-exclamation-point'));
 	});
 
 	it('map every alias of Lucide, and only those, to the icon Lucide names', () => {

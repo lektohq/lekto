@@ -147,7 +147,7 @@
 				contact: contactOf(items[0]),
 				rows: items.toSorted((a, b) => order(a) - order(b)),
 				kinds: [...new Set(items.toSorted((a, b) => order(a) - order(b)).map((item) => item.kind))]
-					.map((kind) => kindLabel(kind as IdentifierKind))
+					.map((kind) => kindLabel(kind))
 					.join(', ')
 			}))
 			.toSorted((a, b) =>
@@ -306,7 +306,7 @@
 					<!-- Their contact is the group's: the kind instead, above the value on a phone. -->
 					<span class="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-2.5">
 						<span class="truncate text-xs text-muted-foreground sm:w-52 sm:shrink-0 sm:text-sm">
-							{kindLabel(item.kind as IdentifierKind)}
+							{kindLabel(item.kind)}
 						</span>
 						{@render value(item)}
 					</span>

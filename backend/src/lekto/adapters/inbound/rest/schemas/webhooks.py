@@ -236,13 +236,10 @@ class WebhookOut(BaseModel):
     body_template: str | None = Field(description=BODY_TEMPLATE_HELP)
     max_open_tasks: int = Field(description=OPEN_TASKS_HELP)
     model_call: WebhookModelCallOut | None = Field(description=MODEL_CALL_HELP)
-    disabled_reason: str | None = Field(
-        description="Why Lekto switched the webhook off, in English (`disabled_reasons`)."
-    )
-    disabled_reasons: list[ReasonOut] = Field(
+    disabled_reason: ReasonOut | None = Field(
         description=(
-            "Why Lekto switched the webhook off, with its code (`webhook_failing`: after "
-            "repeated failed deliveries); empty while active or switched by a person."
+            "Why Lekto switched the webhook off (`webhook_failing`: after repeated failed "
+            "deliveries); null while active or switched by a person."
         )
     )
     failed_streak: int = Field(description="Deliveries given up in a row since the last success.")
@@ -271,8 +268,7 @@ class WebhookOut(BaseModel):
             body_template=webhook.body_template,
             max_open_tasks=webhook.max_open_tasks,
             model_call=WebhookModelCallOut.of(webhook.model_call),
-            disabled_reason=None if reason is None else reason.text,
-            disabled_reasons=[] if reason is None else [ReasonOut.of(reason)],
+            disabled_reason=None if reason is None else ReasonOut.of(reason),
             failed_streak=webhook.failed_streak,
             previous_secret_valid_until=webhook.previous_valid_until,
             created_at=webhook.created_at,

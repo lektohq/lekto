@@ -6,6 +6,7 @@
 	import Stepper from '#lib/components/Stepper.svelte';
 	import { events } from '#lib/events.svelte.ts';
 	import { browserZone, formatDate } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type Place = components['schemas']['SeriesPlaceOut'];
@@ -20,16 +21,18 @@
 	let place = $state<Place | null>(null);
 	const zone = browserZone();
 
+	const newest = latest();
 	async function load(id: string) {
+		const current = newest();
 		try {
 			const found = await unwrap(
 				api.GET('/api/v1/documents/{id}/series', {
 					params: { path: { id }, query: { tz: zone } }
 				})
 			);
-			if (id === documentId) place = found ?? null;
+			if (id === documentId && current()) place = found ?? null;
 		} catch {
-			if (id === documentId) place = null;
+			if (id === documentId && current()) place = null;
 		}
 	}
 

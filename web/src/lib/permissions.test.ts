@@ -8,8 +8,10 @@ import {
 	canListAllUsers,
 	canLeaveSpace,
 	canDescribeSpace,
+	canEditPages,
 	canManageSpace,
 	canManageWebhook,
+	canReplaceFile,
 	editableSpaces,
 	handOverTargets
 } from './permissions.ts';
@@ -30,6 +32,33 @@ describe('document rights', () => {
 
 	it('offers nothing without a user', () => {
 		expect(canEdit({ access: 'edit' }, null)).toBe(false);
+	});
+});
+
+describe('the file of a document', () => {
+	const file = {
+		access: 'edit' as const,
+		trash: null,
+		media_type: 'application/pdf',
+		processing: { status: 'completed' as const },
+		page_count: 2
+	};
+
+	it('takes a new version from an editor while it rests, unless it is a mail', () => {
+		expect(canReplaceFile(file, me)).toBe(true);
+		expect(canReplaceFile({ ...file, media_type: 'message/rfc822' }, me)).toBe(false);
+		expect(canReplaceFile({ ...file, processing: { status: 'processing' } }, me)).toBe(false);
+		expect(canReplaceFile({ ...file, access: 'read' }, me)).toBe(false);
+		const trashed = { ...file, trash: { reason: 'deleted' } } as unknown as typeof file;
+		expect(canReplaceFile(trashed, me)).toBe(false);
+		expect(canReplaceFile(file, null)).toBe(false);
+	});
+
+	it('has its pages edited where it takes a new version and its pages are there', () => {
+		expect(canEditPages(file, me)).toBe(true);
+		expect(canEditPages({ ...file, page_count: null }, me)).toBe(false);
+		expect(canEditPages({ ...file, media_type: 'message/rfc822' }, me)).toBe(false);
+		expect(canEditPages({ ...file, processing: { status: 'processing' } }, me)).toBe(false);
 	});
 });
 

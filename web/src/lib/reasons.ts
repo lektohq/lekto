@@ -7,7 +7,7 @@
 import type { components } from '#lib/api/schema.ts';
 import { fieldLabel } from '#lib/describe.ts';
 import { fieldTypeLabel, isFieldType, isMoney, isPeriod } from '#lib/fields.ts';
-import { labelOfKind } from '#lib/identifiers.ts';
+import { kindLabel } from '#lib/identifiers.ts';
 import { isIsoDay } from '#lib/dates.ts';
 import {
 	formatDate,
@@ -180,6 +180,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	pdf_unreadable: entry(m.reason_pdf_unreadable),
 	pdf_unreadable_detail: entry(m.reason_pdf_unreadable_detail),
 	pdf_too_complex: entry(m.reason_pdf_too_complex),
+	mail_too_complex: entry(m.reason_mail_too_complex),
 	image_unreadable: entry(m.reason_image_unreadable),
 	image_unreadable_detail: entry(m.reason_image_unreadable_detail),
 	image_too_large: entry(m.reason_image_too_large, { pixels: 'number', max: 'number' }),
@@ -258,6 +259,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	file_empty: entry(m.reason_file_empty),
 	file_type_unsupported: entry(m.reason_file_type_unsupported, { types: 'list' }),
 	mail_pages_not_editable: entry(m.reason_mail_pages_not_editable),
+	mail_file_not_replaceable: entry(m.reason_mail_file_not_replaceable),
 	sign_in_as_json: entry(m.reason_sign_in_as_json),
 	webhook_tests_too_many: entry(m.reason_webhook_tests_too_many, {
 		max: 'number',
@@ -499,7 +501,6 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	not_email_address: entry(m.reason_not_email_address),
 	birth_date_too_early: entry(m.reason_birth_date_too_early, { date: 'date' }),
 	birth_date_in_future: entry(m.reason_birth_date_in_future),
-	alias_twice: entry(m.reason_alias_twice),
 	person_too_many_aliases: entry(m.reason_person_too_many_aliases, { max: 'number' }),
 	person_too_many_identifiers: entry(m.reason_person_too_many_identifiers, { max: 'number' }),
 	display_name_is_alias: entry(m.reason_display_name_is_alias),
@@ -579,6 +580,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	}),
 	search_index_unavailable: entry(m.reason_search_index_unavailable),
 	search_not_configured: entry(m.reason_search_not_configured),
+	classifier_not_configured: entry(m.reason_classifier_not_configured),
 	mail_unreachable: entry(m.reason_mail_unreachable),
 	mail_tls_failed: entry(m.reason_mail_tls_failed),
 	mail_login_failed: entry(m.reason_mail_login_failed),
@@ -821,7 +823,7 @@ function write(value: unknown, kind: ReasonKind | undefined, options: ReasonOpti
 		case 'field_type':
 			return isFieldType(value) ? fieldTypeLabel(value) : String(value);
 		case 'identifier_kind':
-			return labelOfKind(String(value));
+			return kindLabel(String(value));
 		case 'nodes':
 			return formatList(
 				items(value).map((node) => {

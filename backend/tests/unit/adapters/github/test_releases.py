@@ -1,6 +1,7 @@
 """The releases of Lekto from GitHub's REST API, against a stand-in for GitHub."""
 
 import json
+from collections.abc import AsyncIterator
 
 import httpx2
 import pytest
@@ -97,3 +98,23 @@ async def test_no_network_is_an_error() -> None:
     feed = GitHubReleaseFeed(user_agent="Lekto/0.15.6", transport=httpx2.MockTransport(fail))
     with pytest.raises(ReleaseFeedError, match="cannot connect"):
         await feed.releases()
+
+
+async def test_a_large_answer_is_not_read_beyond_the_limit() -> None:
+    chunk = 64 * 1024
+    chunks = 4 * MAX_BYTES // chunk
+    read = 0
+
+    async def body() -> AsyncIterator[bytes]:
+        nonlocal read
+        for _ in range(chunks):
+            read += 1
+            yield b"x" * chunk
+
+    def handle(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, content=body())
+
+    feed = GitHubReleaseFeed(user_agent="Lekto/0.15.6", transport=httpx2.MockTransport(handle))
+    with pytest.raises(ReleaseFeedError, match="too large"):
+        await feed.releases()
+    assert read == MAX_BYTES // chunk + 1

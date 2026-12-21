@@ -28,9 +28,9 @@
 	// another one then the years from the one to the other; a chosen year (or the year of a
 	// chosen month) shows its months as bars to choose from; a second tap lets a choice go. On a
 	// phone two handles under the bars choose the years instead. `showCounts`: not while
-	// searching; the bars then stand alike. A quick pick moves with the
-	// day, a year means its year: "Letztes Jahr" and the bar of that year are two choices, though
-	// the same days today.
+	// searching; the bars of the years and of the months then stand alike. A quick pick moves
+	// with the day, a year means its year: "Letztes Jahr" and the bar of that year are two choices,
+	// though the same days today.
 	let {
 		years,
 		archive = [],
@@ -139,6 +139,11 @@
 				})
 			: earlierName
 	);
+	/** The height of the bar of the month with the most documents, in pixels. */
+	const MONTH_HEIGHT = 32;
+	/** The height of a bar with documents while the counts are hidden, as a share of the
+	 * highest. */
+	const WITHOUT_COUNTS = 0.4;
 	// The columns of the bars and the marks: "Früher" and a gap of its own, then a column for
 	// each year of the axis.
 	const APART = 6;
@@ -334,7 +339,7 @@
 		style:height={showCounts && count > 0
 			? `${Math.max(8, Math.round((Math.min(count, most) / most) * 100))}%`
 			: count > 0
-				? '40%'
+				? `${WITHOUT_COUNTS * 100}%`
 				: '2px'}
 	></span>
 {/snippet}
@@ -495,11 +500,11 @@
 			>
 				{#each months as month (month.month)}
 					{@const active = chosen?.kind === 'month' && chosen.month === month.month}
-					{@const label = m.facet_month_count({
-						month: month.name,
-						count: formatNumber(month.count)
-					})}
-					<!-- Its name and count as a tooltip, as a year's ("Help and tooltips"). -->
+					{@const label = showCounts
+						? m.facet_month_count({ month: month.name, count: formatNumber(month.count) })
+						: month.name}
+					<!-- Its name and count as a tooltip, as a year's ("Help and tooltips"); without counts
+					     its bar is two fifths high, as a year's. -->
 					<Tooltip.Root>
 						<Tooltip.Trigger>
 							{#snippet child({ props })}
@@ -521,7 +526,11 @@
 											'min-h-0.5 w-full max-w-2.5 rounded-sm',
 											active ? 'bg-brand' : month.count > 0 ? 'bg-primary/70' : 'bg-border'
 										]}
-										style:height={`${Math.round((month.count / monthMost) * 32)}px`}
+										style:height={showCounts
+											? `${Math.round((month.count / monthMost) * MONTH_HEIGHT)}px`
+											: month.count > 0
+												? `${Math.round(WITHOUT_COUNTS * MONTH_HEIGHT)}px`
+												: undefined}
 									></span>
 									<span class={active ? 'font-semibold text-brand' : ''}>{month.letter}</span>
 								</button>

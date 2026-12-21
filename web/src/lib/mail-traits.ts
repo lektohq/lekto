@@ -47,6 +47,9 @@ export const importanceOptions = () =>
 export const flagOptions = () =>
 	FLAG_COLORS.map((value) => ({ value, label: FLAG_LABELS[value]() }));
 
+/** The longest text a condition on a mail compares with: a sender, subject or other text. */
+export const MAIL_TEXT_MAX = 500;
+
 /** A keyword IMAP can carry: 1 to 100 printable ASCII characters, none of `(){ %*"\]`. */
 export function isKeyword(value: string): boolean {
 	return /^[\x21-\x7e]{1,100}$/.test(value) && !/[(){%*"\\\]]/.test(value);

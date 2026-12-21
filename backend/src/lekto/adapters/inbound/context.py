@@ -164,7 +164,7 @@ class ApiContext:
 
     def require_classifier(self) -> ClassifierService:
         if self.classifier is None:
-            raise ClassifierUnavailableError("no classifier is configured")
+            raise ClassifierUnavailableError(because(ReasonCode.CLASSIFIER_NOT_CONFIGURED))
         return self.classifier
 
     def require_oidc(self) -> OidcService:

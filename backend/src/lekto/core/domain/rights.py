@@ -100,6 +100,12 @@ class Actor:
     id: UserId
     rights: frozenset[TokenRight] | None = None
 
+    @property
+    def in_session(self) -> bool:
+        """Whether the caller acts with every right of their user (a session, the worker) and
+        not through an API token."""
+        return self.rights is None
+
     def may(self, right: TokenRight) -> bool:
         """Whether the caller's rights include `right`; a right of a role or an admin right
         counts only while the user holds it, which the core checks with the user (`User.may`)."""

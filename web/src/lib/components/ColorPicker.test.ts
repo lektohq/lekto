@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
@@ -99,5 +99,20 @@ describe('ColorPicker', () => {
 	it('opens with an own colour shown', () => {
 		render(ColorPicker, { id: 'color', value: '#a1b2c3' });
 		expect((screen.getByLabelText(m.color_own_hex()) as HTMLInputElement).value).toBe('#a1b2c3');
+	});
+
+	it('takes a typed colour with a space around it, and does not mark it', async () => {
+		const user = userEvent.setup();
+		render(ColorPicker, { id: 'color', value: null });
+		await user.click(screen.getByRole('button', { name: m.color_more() }));
+		const hex = screen.getByRole('textbox', { name: m.color_own_hex() });
+		await fireEvent.input(hex, { target: { value: ' 12ab34 ' } });
+		expect((screen.getByLabelText(m.color_own_pick()) as HTMLInputElement).value).toBe('#12ab34');
+		expect(screen.getByRole('radio', { name: m.color_none() }).getAttribute('aria-checked')).toBe(
+			'false'
+		);
+		expect(hex.getAttribute('aria-invalid')).toBe('false');
+		await fireEvent.input(hex, { target: { value: '12ab3' } });
+		expect(hex.getAttribute('aria-invalid')).toBe('true');
 	});
 });

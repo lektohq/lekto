@@ -7,7 +7,7 @@
 import type { components } from '#lib/api/schema.ts';
 import { BASE } from '#lib/base.ts';
 import { formatNumber, formatPercent } from '#lib/i18n.ts';
-import { labelOfKind } from '#lib/identifiers.ts';
+import { kindLabel } from '#lib/identifiers.ts';
 import { nameKey } from '#lib/name-key.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -81,7 +81,7 @@ export function sourceChips(source: CandidateSource): SourceChip[] {
 		case 'signal_facts':
 			return [
 				...(source.identifiers ?? []).map((kind) =>
-					chip(m.candidate_identifier({ kind: labelOfKind(kind) }), true)
+					chip(m.candidate_identifier({ kind: kindLabel(kind) }), true)
 				),
 				...(source.named_in_text ? [chip(m.candidate_named(), true)] : [])
 			];

@@ -3,7 +3,7 @@ import { formatList, formatNumber } from '#lib/i18n.ts';
 import { fieldText } from '#lib/card-fields.ts';
 import { describeValue } from '#lib/describe.ts';
 import { FOLDER_FIELD_LABELS } from '#lib/folder-fields.ts';
-import { kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
+import { kindLabel } from '#lib/identifiers.ts';
 import {
 	byId,
 	holderOf,
@@ -394,7 +394,7 @@ export function describeCondition(condition: ConditionNode, lookup: Lookup | nul
 
 /** A number condition's subject: its kind ("Invoice number"), "Number" while it has none. */
 function factSubject(condition: ConditionNode): string {
-	return condition.factKind ? kindLabel(condition.factKind as IdentifierKind) : m.rule_field_fact();
+	return condition.factKind ? kindLabel(condition.factKind) : m.rule_field_fact();
 }
 
 function describeConditionValue(

@@ -16,11 +16,12 @@
 		type Reference
 	} from '#lib/components/templates/ReferencePicker.svelte';
 	import { formatDate } from '#lib/i18n.ts';
-	import { isKind, labelOfKind, type IdentifierKind } from '#lib/identifiers.ts';
+	import { isKind, kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
+	import { latest } from '#lib/latest.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -60,18 +61,20 @@
 	let busy = $state(false);
 	let adding = $state<Reference | null>(null);
 
+	const newest = latest();
 	/** Read the relations of `id`. What is shown stays until the answer; a failure stands on
 	 * the card, above what was read before. */
 	async function load(id: string = documentId) {
+		const current = newest();
 		try {
 			const found = await unwrap(
 				api.GET('/api/v1/documents/{id}/relations', { params: { path: { id } } })
 			);
-			if (id !== documentId) return;
+			if (id !== documentId || !current()) return;
 			relations = found;
 			problem = null;
 		} catch (error) {
-			if (id === documentId) problem = describeError(error);
+			if (id === documentId && current()) problem = describeError(error);
 		}
 	}
 
@@ -106,8 +109,10 @@
 
 	async function act(call: () => Promise<Relations>, done: string) {
 		busy = true;
+		const current = newest();
 		try {
-			relations = await call();
+			const changed = await call();
+			if (current()) relations = changed;
 			toast.success(done);
 		} catch (error) {
 			reportError(error);
@@ -183,13 +188,13 @@
 		// A number both carry as one matter's.
 		if (found.kind === 'fact' && typeof found.fact_kind === 'string') {
 			return m.relations_evidence_fact({
-				kind: labelOfKind(found.fact_kind),
+				kind: kindLabel(found.fact_kind),
 				value: String(found.value ?? '')
 			});
 		}
 		if (found.kind === 'target' && typeof found.fact_kind === 'string') {
 			return m.relations_evidence_target({
-				kind: labelOfKind(found.fact_kind),
+				kind: kindLabel(found.fact_kind),
 				value: String(found.value ?? '')
 			});
 		}

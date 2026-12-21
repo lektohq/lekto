@@ -146,6 +146,10 @@ async def test_display_names_are_unique_and_never_another_users_username(api: Ap
     assert (await change_profile(api, bob, {"display_name": "Ann"})).status_code == 200
     twice = await change_profile(api, bob, {"display_name": "Bobby", "aliases": ["bobby"]})
     assert twice.status_code == 422
+    # The same alias twice stands once, and a line break is a space.
+    kept = await change_profile(api, bob, {"aliases": ["Nord", "nord", "Nord\nAG"]})
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["aliases"] == ["Nord", "Nord AG"]
     admin = await api.admin()
     created = await api.client.post(
         f"{PREFIX}/users", json={"username": "carla", "display_name": "Ann"}, headers=auth(admin)

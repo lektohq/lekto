@@ -33,11 +33,11 @@ from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.retention import Retention, RetentionOrigin
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.objects import page_key, text_key
 from tests import builders
-from tests.api import auth, serving
+from tests.api import auth, bearer, serving
 from tests.builders import SAMPLES, settings_of
 from tests.unit.adapters.mcp.support import TEXT, call, connected, data, error, running
 from tests.unit.adapters.rest.support import (
@@ -131,11 +131,23 @@ async def test_the_server_lists_its_tools_with_their_class(api: Api, scene: Scen
 
 
 async def test_a_read_token_sees_and_calls_no_tool_that_changes(api: Api, scene: Scene) -> None:
-    assert set(await tools_of(api, scene.headers["read_token"])) == READS
-    refused = await call(
-        api, scene.headers["read_token"], "documents_update", id=scene.green, title="X"
-    )
+    """Apart from `documents_update`, which it may call to try a change (`dry_run`)."""
+    headers = scene.headers["read_token"]
+    assert set(await tools_of(api, headers)) == READS | {"documents_update"}
+    refused = await call(api, headers, "documents_update", id=scene.green, title="X")
     assert error(refused) == "this API token may only read"
+    refused = await call(api, headers, "documents_update", id=scene.green, title="X", dry_run=False)
+    assert error(refused) == "this API token may only read"
+
+
+async def test_a_read_token_tries_a_change_without_storing_it(api: Api, scene: Scene) -> None:
+    headers = scene.headers["read_token"]
+    tried = data(
+        await call(api, headers, "documents_update", id=scene.green, title="Probe", dry_run=True)
+    )
+    assert tried["dry_run"] is True and tried["set"] == {"title": "Probe"}
+    stored = data(await call(api, headers, "documents_get", id=scene.green))
+    assert stored["title"] != "Probe"
 
 
 def test_the_instructions_name_the_link_to_a_selection() -> None:
@@ -331,6 +343,30 @@ async def test_documents_list_adds_up_a_number_field_as_the_lens_does(
     ]
     by_year = data(await call(api, owner, "documents_list", group_by="year", sum="Seiten"))
     assert by_year == {"count": 3, "sum": "0.30", "groups": [{"count": 3, "sum": "0.30"}]}
+
+
+async def test_documents_update_takes_a_number_with_decimals_as_text(
+    api: Api, scene: Scene
+) -> None:
+    """A JSON number with decimals would be rounded: the tool refuses it and names the way; as
+    text it is stored exactly, a whole number as it is."""
+    owner = scene.headers["owner"]
+    admin = await api.admin()
+    seiten = await api.services.master_data.create_field(
+        Actor(admin.id), "Seiten", FieldType.NUMBER
+    )
+    exact = "12345678901234567.25"
+    for value in (84.2, 84.0, 1e2, 1.00000000000000001):
+        refused = error(
+            await call(api, owner, "documents_update", id=scene.green, fields={"seiten": value})
+        )
+        assert 'as text, e.g. "84.20"' in refused
+    data(await call(api, owner, "documents_update", id=scene.green, fields={"seiten": exact}))
+    data(await call(api, owner, "documents_update", id=scene.yellow, fields={"seiten": 84}))
+    rest = await api.client.get(f"/api/v1/documents/{scene.green}", headers=owner)
+    assert rest.json()["fields"] == {str(seiten.id): exact}
+    rest = await api.client.get(f"/api/v1/documents/{scene.yellow}", headers=owner)
+    assert rest.json()["fields"] == {str(seiten.id): "84"}
 
 
 async def test_documents_list_writes_a_sum_in_plain_notation(api: Api, scene: Scene) -> None:
@@ -1730,3 +1766,20 @@ async def test_an_upload_token_gets_no_tool(api: Api, scene: Scene) -> None:
     )
     assert response.status_code == 403
     assert response.json()["detail"] == "this API token may only upload documents"
+
+
+async def test_proposals_list_names_a_title_only_with_documents_read(api: Api) -> None:
+    admin = await api.admin("admin")
+    document = await upload(api, auth(admin))
+    body = {"kind": "contact", "name": "Example Utilities", "document_id": document}
+    made = await api.client.post(f"{PREFIX}/proposals", json=body, headers=auth(admin))
+    assert made.status_code == 201, made.text
+    decider = {TokenRight.MASTER_DATA_READ, TokenRight.MANAGE_CONTACTS_CREATE}
+    _, token = await api.services.auth.create_api_token(Actor(admin.id), "md", frozenset(decider))
+    (listed,) = data(await call(api, bearer(token), "proposals_list"))["proposals"]
+    assert "documents" not in listed and listed["other_documents"] == 1
+    _, reading = await api.services.auth.create_api_token(
+        Actor(admin.id), "read", frozenset({*decider, TokenRight.DOCUMENTS_READ})
+    )
+    (titled,) = data(await call(api, bearer(reading), "proposals_list"))["proposals"]
+    assert [item["title"] for item in titled["documents"]] == ["Bill 2026"]

@@ -11,6 +11,8 @@ import { session } from '#lib/session.svelte.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import { fakeApi, json, masterData, noContent, problem, type Routes } from '#lib/testing/api.ts';
 import { left } from '#lib/testing/layers.ts';
+import { fieldOf } from '#lib/testing/master-data.ts';
+import { optionsOf } from '#lib/testing/select.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { newPeriod } from '#lib/resubmission.ts';
@@ -1223,5 +1225,52 @@ describe('the editor', () => {
 		const patch = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'PATCH');
 		expect(await patch?.json()).toMatchObject({ name: 'Health care' });
 		await vi.waitFor(() => expect(masterDataDialogs.request).toBeNull());
+	});
+});
+
+describe('the date fields a period counts from', () => {
+	const DUE = fieldOf({ id: 'f-due', name: 'Fällig am', data_type: 'date' });
+
+	/** The bases the period of the dialog named `name` offers, once "Zeitraum" is chosen. */
+	async function bases(name: string): Promise<string[]> {
+		const dialog = await screen.findByRole('dialog', { name });
+		const modes = within(dialog).getByRole('group', { name: m.retention_section() });
+		await userEvent.click(within(modes).getByRole('button', { name: m.retention_mode_period() }));
+		const base = within(dialog).getByRole('combobox', { name: m.rule_date_base() });
+		return (await optionsOf(base)).map((option) => option.label);
+	}
+
+	it.each([
+		[
+			'a tag opened from the list',
+			m.master_add_document_tag(),
+			() => masterDataDialogs.open('tags')
+		],
+		[
+			'a tag made from a picker',
+			m.master_add_document_tag(),
+			() => void masterDataDialogs.create('tags', 'Neu')
+		],
+		[
+			'a type group made from a picker',
+			m.master_add_type_group(),
+			() => void masterDataDialogs.create('type-groups', 'Neu')
+		],
+		[
+			'a new tag whose kind is chosen first',
+			m.master_add_tag(),
+			async () => {
+				masterDataDialogs.open('any-tag');
+				const kinds = await screen.findByRole('group', { name: m.tag_kind() });
+				await userEvent.click(
+					within(kinds).getByLabelText(m.tag_kind_document(), { exact: false })
+				);
+			}
+		]
+	])('offers the field to %s', async (_way, title, open) => {
+		serve(masterData({ tags: TAGS, fields: [DUE] }));
+		render(WithDialogs);
+		await open();
+		expect(await bases(title)).toContain('Fällig am');
 	});
 });

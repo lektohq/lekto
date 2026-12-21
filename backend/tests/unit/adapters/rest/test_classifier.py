@@ -50,6 +50,7 @@ async def test_without_a_classifier_the_endpoints_answer_503(api: Api) -> None:
     ):
         assert response.status_code == 503
         assert response.json()["detail"] == "no classifier is configured"
+        assert response.json()["reason"]["code"] == "classifier_not_configured"
 
 
 async def test_the_status_of_a_trained_model(api: Api) -> None:

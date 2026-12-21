@@ -403,7 +403,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change role, roles or state
-		 * @description Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing the role or the roles, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). Unknown roles: 404. A deleted user: 409 (`user_deleted`), restore them first. A user whose roles the identity provider gives: 409 (`roles_from_provider`).
+		 * @description Admins only. Deactivating ends the user's sessions and blocks their API tokens. The last active admin stays an active admin (409). Changing the role or the roles, or deactivating an admin, needs a session, as for `/auth/*`: an API token only deactivates and reactivates users (e.g. a migration). Unknown roles: 404. A deleted user: 409 (`user_deleted`), restore them first. A user whose roles the identity provider gives: 409 (`roles_from_provider`), for the role too where it gives admin (`admin_from_provider`).
 		 */
 		patch: operations['update_user_api_v1_users__id__patch'];
 		trace?: never;
@@ -593,7 +593,7 @@ export interface paths {
 		};
 		/**
 		 * List proposals
-		 * @description Without `document_id`: the proposals of the kinds the caller may create (none if they may create none), open ones unless `status` says. With `document_id`, for who reads the document: its proposals, of every status unless `status` says, with a rejection's note. Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). The latest proposed first; a document's title only where the caller may read it.
+		 * @description Without `document_id`: the proposals of the kinds the caller may create (none if they may create none), open ones unless `status` says. With `document_id`, for who reads the document: its proposals, of every status unless `status` says, with a rejection's note. Who may create the kind decides: `manage:contacts_create`, `manage:document_types_create` or `manage:tags_create` (or maintaining it, an admin). The latest proposed first; a document's title only where the caller may read it, with `documents:read`.
 		 */
 		get: operations['list_proposals_api_v1_proposals_get'];
 		put?: never;
@@ -2036,7 +2036,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Replace a document's file with a new version
-		 * @description Editors of the document's space and admins. The file becomes the next version of the document's original; the earlier ones stay (`GET /documents/{id}/files`). Processing runs again from OCR: what a person confirmed stays, what the new version reads differently is suggested, and the document waits in the inbox for a review. 409 for a file in Lekto already (any version of any document) and while the document is processed; 415 for a mail or another type; 422 for an empty file.
+		 * @description Editors of the document's space and admins. The file becomes the next version of the document's original; the earlier ones stay (`GET /documents/{id}/files`). Processing runs again from OCR: what a person confirmed stays, what the new version reads differently is suggested, and the document waits in the inbox for a review. 409 for a file in Lekto already (any version of any document) and while the document is processed; 415 for a mail or another type, and for a document that is a mail (`mail_file_not_replaceable`); 422 for an empty file.
 		 */
 		post: operations['new_version_api_v1_documents__id__versions_post'];
 		delete?: never;
@@ -4309,6 +4309,11 @@ export interface components {
 			totp_enabled: boolean;
 			/** Linked Accounts */
 			linked_accounts: components['schemas']['LinkOut'][];
+			/**
+			 * Admin From Provider
+			 * @description True: the identity provider gives the role admin too (`LEKTO_OIDC_ADMIN_GROUP`), so `role` changes there, not here (409 `roles_from_provider`).
+			 */
+			admin_from_provider: boolean;
 		};
 		/** AccuracyOut */
 		AccuracyOut: {
@@ -4704,13 +4709,8 @@ export interface components {
 			 * @description A space its rules would file the document into again: the chain stops here (each space at most once).
 			 */
 			looped_to: string | null;
-			/**
-			 * Problem
-			 * @description Why the chain stopped, or why a change did not fit, in English.
-			 */
-			problem: string | null;
-			/** @description The same with its code. */
-			problem_reason?: components['schemas']['ReasonOut'] | null;
+			/** @description Why the chain stopped, or why a change did not fit; null otherwise. */
+			problem: components['schemas']['ReasonOut'] | null;
 		};
 		/** AskWebhookAction */
 		AskWebhookAction: {
@@ -4918,18 +4918,8 @@ export interface components {
 			 * @description `set_field`: the field to set.
 			 */
 			field_id?: string | null;
-			/**
-			 * Value
-			 * @description `set_field`: the value, in the form of a document's `fields`; none: remove the value. Documents whose type the field does not apply to are skipped.
-			 */
-			value?:
-				| (
-						| string
-						| boolean
-						| components['schemas']['MoneyValue']
-						| components['schemas']['PeriodValue']
-				  )
-				| null;
+			/** @description `set_field`: the value, as in `fields` of `PATCH /documents/{id}`; none: remove the value. Documents whose type the field does not apply to are skipped. */
+			value?: components['schemas']['JsonValue'] | null;
 			/**
 			 * Day
 			 * @description `resubmit`: the day, today or later (422 `resubmission_in_past`); it replaces the resubmission a document has. `hide` and `unhide` take nothing.
@@ -6629,7 +6619,7 @@ export interface components {
 			 * @description Values by field id, in the form of `fields` above; null removes.
 			 */
 			fields?: {
-				[key: string]: unknown;
+				[key: string]: components['schemas']['JsonValue'];
 			} | null;
 			/**
 			 * Created At
@@ -9495,6 +9485,7 @@ export interface components {
 			 */
 			kept_since: string;
 		};
+		JsonValue: unknown;
 		/**
 		 * KeptForGood
 		 * @description Kept for good: the documents never expire, whatever other period holds for them.
@@ -12653,7 +12644,7 @@ export interface components {
 			status: components['schemas']['ProposalStatus'];
 			/**
 			 * Documents
-			 * @description The documents it was proposed for that the caller may read, the first proposed first; none in the trash.
+			 * @description The documents it was proposed for that the caller may read (none without `documents:read`), the first proposed first; none in the trash.
 			 */
 			documents: components['schemas']['ProposedDocumentOut'][];
 			/**
@@ -12794,7 +12785,7 @@ export interface components {
 		};
 		/**
 		 * ProposedDocumentOut
-		 * @description A document the name was proposed for, which the caller may read.
+		 * @description A document the name was proposed for, which the caller may read (with `documents:read`).
 		 */
 		ProposedDocumentOut: {
 			/**
@@ -13116,6 +13107,7 @@ export interface components {
 			| 'pdf_unreadable'
 			| 'pdf_unreadable_detail'
 			| 'pdf_too_complex'
+			| 'mail_too_complex'
 			| 'image_unreadable'
 			| 'image_unreadable_detail'
 			| 'image_too_large'
@@ -13188,6 +13180,7 @@ export interface components {
 			| 'file_empty'
 			| 'file_type_unsupported'
 			| 'mail_pages_not_editable'
+			| 'mail_file_not_replaceable'
 			| 'sign_in_as_json'
 			| 'webhook_tests_too_many'
 			| 'in_use'
@@ -13407,7 +13400,6 @@ export interface components {
 			| 'not_email_address'
 			| 'birth_date_too_early'
 			| 'birth_date_in_future'
-			| 'alias_twice'
 			| 'person_too_many_aliases'
 			| 'person_too_many_identifiers'
 			| 'display_name_is_alias'
@@ -13497,6 +13489,7 @@ export interface components {
 			| 'search_embed_dimensions'
 			| 'search_index_unavailable'
 			| 'search_not_configured'
+			| 'classifier_not_configured'
 			| 'mail_unreachable'
 			| 'mail_tls_failed'
 			| 'mail_login_failed'
@@ -14551,16 +14544,8 @@ export interface components {
 			version: number;
 			/** Enabled */
 			enabled: boolean;
-			/**
-			 * Disabled Reason
-			 * @description Why the rule was disabled automatically, e.g. a contact it uses was deleted, in English.
-			 */
-			disabled_reason: string | null;
-			/**
-			 * Disabled Reasons
-			 * @description The same with its code (one, or none).
-			 */
-			disabled_reasons?: components['schemas']['ReasonOut'][];
+			/** @description Why the rule was disabled automatically, e.g. a contact it uses was deleted; null otherwise. */
+			disabled_reason: components['schemas']['ReasonOut'] | null;
 			/**
 			 * Dates Since
 			 * @description With the trigger `date`: since when the rule waits for its dates, when its date was set or it was switched on last; a day before it does not set it off.
@@ -15356,16 +15341,8 @@ export interface components {
 			 * Format: uuid
 			 */
 			document_id: string;
-			/**
-			 * Reason
-			 * @description Why, in English.
-			 */
-			reason: string;
-			/**
-			 * Reasons
-			 * @description The same with its code.
-			 */
-			reasons?: components['schemas']['ReasonOut'][];
+			/** @description Why. */
+			reason: components['schemas']['ReasonOut'];
 		};
 		/** SnippetSegment */
 		SnippetSegment: {
@@ -16642,16 +16619,8 @@ export interface components {
 			max_open_tasks: number;
 			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none. */
 			model_call: components['schemas']['WebhookModelCallOut'] | null;
-			/**
-			 * Disabled Reason
-			 * @description Why Lekto switched the webhook off, in English (`disabled_reasons`).
-			 */
-			disabled_reason: string | null;
-			/**
-			 * Disabled Reasons
-			 * @description Why Lekto switched the webhook off, with its code (`webhook_failing`: after repeated failed deliveries); empty while active or switched by a person.
-			 */
-			disabled_reasons: components['schemas']['ReasonOut'][];
+			/** @description Why Lekto switched the webhook off (`webhook_failing`: after repeated failed deliveries); null while active or switched by a person. */
+			disabled_reason: components['schemas']['ReasonOut'] | null;
 			/**
 			 * Failed Streak
 			 * @description Deliveries given up in a row since the last success.
@@ -16739,16 +16708,8 @@ export interface components {
 			max_open_tasks: number;
 			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none. */
 			model_call: components['schemas']['WebhookModelCallOut'] | null;
-			/**
-			 * Disabled Reason
-			 * @description Why Lekto switched the webhook off, in English (`disabled_reasons`).
-			 */
-			disabled_reason: string | null;
-			/**
-			 * Disabled Reasons
-			 * @description Why Lekto switched the webhook off, with its code (`webhook_failing`: after repeated failed deliveries); empty while active or switched by a person.
-			 */
-			disabled_reasons: components['schemas']['ReasonOut'][];
+			/** @description Why Lekto switched the webhook off (`webhook_failing`: after repeated failed deliveries); null while active or switched by a person. */
+			disabled_reason: components['schemas']['ReasonOut'] | null;
 			/**
 			 * Failed Streak
 			 * @description Deliveries given up in a row since the last success.
@@ -16869,9 +16830,53 @@ export interface components {
 			[key: string]: unknown;
 		};
 		/**
+		 * TaskAnswerError
+		 * @description No answer: `status` `error` with `reason`, and no `answer`.
+		 */
+		TaskAnswerError: {
+			/**
+			 * Producer
+			 * @description What answered, for the log: one line.
+			 * @default null
+			 */
+			producer: string | null;
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			status: 'error';
+			/**
+			 * Reason
+			 * @description Why; shown as plain text, cut to 300 characters.
+			 */
+			reason: string;
+		};
+		/**
+		 * TaskAnswerOk
+		 * @description An answer: `status` `ok` with `answer`, and no `reason`.
+		 */
+		TaskAnswerOk: {
+			/**
+			 * Producer
+			 * @description What answered, for the log: one line.
+			 * @default null
+			 */
+			producer: string | null;
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			status: 'ok';
+			/**
+			 * Answer
+			 * @description Any JSON. A rule step's answer is `steps.<name>` for the steps after it.
+			 */
+			answer: unknown;
+		};
+		/**
 		 * TaskAnswer
 		 * @description The envelope of an answer to a task. Lekto reads it itself (an envelope that is not
-		 *     valid uses the token up); this model describes it.
+		 *     valid uses the token up); this model describes it exactly as it reads it.
 		 * @example {
 		 *       "answer": {
 		 *         "paid": true
@@ -16884,31 +16889,7 @@ export interface components {
 		 *       "status": "error"
 		 *     }
 		 */
-		TaskAnswer: {
-			/**
-			 * Status
-			 * @enum {string}
-			 */
-			status: 'ok' | 'error';
-			/**
-			 * Producer
-			 * @description What answered, for the log.
-			 * @default null
-			 */
-			producer: string | null;
-			/**
-			 * Answer
-			 * @description With `status: ok`: any JSON. A rule step's answer is `steps.<name>` for the steps after it.
-			 * @default null
-			 */
-			answer: unknown;
-			/**
-			 * Reason
-			 * @description With `status: error`: why; shown as plain text, cut to 300 characters.
-			 * @default null
-			 */
-			reason: string | null;
-		};
+		TaskAnswer: components['schemas']['TaskAnswerOk'] | components['schemas']['TaskAnswerError'];
 		/**
 		 * ImportedReviewIn
 		 * @description Why a person should look at a document taken over from another system.
@@ -16980,7 +16961,7 @@ export interface components {
 			 * @description Values by field id, as in `PATCH /documents/{id}`.
 			 */
 			fields?: {
-				[key: string]: unknown;
+				[key: string]: components['schemas']['JsonValue'];
 			};
 			/**
 			 * Created At

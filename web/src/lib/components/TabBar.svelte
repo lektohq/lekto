@@ -18,6 +18,7 @@
 
 <script lang="ts">
 	import AlertDot from '#lib/components/AlertDot.svelte';
+	import { formatNumber } from '#lib/i18n.ts';
 	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
 	import SteadyText from '#lib/components/SteadyText.svelte';
 	import { slidingPill } from '#lib/sliding-pill.ts';
@@ -97,7 +98,9 @@
 	>
 		<SteadyText text={tab.label} />
 		{#if tab.count}
-			<span class="text-xs font-normal text-muted-foreground tabular-nums">{tab.count}</span>
+			<span class="text-xs font-normal text-muted-foreground tabular-nums">
+				{formatNumber(tab.count)}
+			</span>
 		{/if}
 		{#if tab.marker}
 			<AlertDot tone="yellow" label={tab.marker} />

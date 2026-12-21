@@ -44,6 +44,7 @@ def _account(account: Account, personal_space: SpaceId | None) -> AccountOut:
         totp_enabled=account.totp_enabled,
         linked_accounts=[LinkOut.of(link) for link in account.external_identities],
         roles_from_provider=account.roles_from_provider,
+        admin_from_provider=account.admin_from_provider,
     )
 
 
@@ -85,7 +86,6 @@ async def create_user(body: UserCreate, admin: Authenticated, context: Context) 
         body.username,
         body.role,
         password,
-        session=admin.session is not None,
         display_name=body.display_name,
     )
     return UserOut.of(created)
@@ -122,8 +122,7 @@ async def get_user(id: UUID, principal: Authenticated, context: Context) -> Acco
     responses=problem_responses(401, 403, 404, 422),
 )
 async def get_profile(id: UUID, principal: Authenticated, context: Context) -> ProfileOut:
-    session = principal.session is not None
-    return ProfileOut.of(await context.profiles.get(principal.actor, UserId(id), session=session))
+    return ProfileOut.of(await context.profiles.get(principal.actor, UserId(id)))
 
 
 @router.patch(
@@ -141,9 +140,7 @@ async def get_profile(id: UUID, principal: Authenticated, context: Context) -> P
 async def change_profile(
     id: UUID, body: ProfilePatch, principal: Authenticated, context: Context
 ) -> ProfileOut:
-    changed = await context.profiles.update(
-        principal.actor, UserId(id), body.changes(), session=principal.session is not None
-    )
+    changed = await context.profiles.update(principal.actor, UserId(id), body.changes())
     return ProfileOut.of(changed)
 
 
@@ -156,7 +153,8 @@ async def change_profile(
         "deactivating an admin, needs a session, as for `/auth/*`: an API token only "
         "deactivates and reactivates users (e.g. a migration). Unknown roles: 404. A deleted "
         "user: 409 (`user_deleted`), restore them first. A user whose roles the identity "
-        "provider gives: 409 (`roles_from_provider`)."
+        "provider gives: 409 (`roles_from_provider`), for the role too where it gives admin "
+        "(`admin_from_provider`)."
     ),
     response_model=UserOut,
     responses=problem_responses(401, 403, 404, 409, 422),
@@ -168,7 +166,6 @@ async def update_user(id: UUID, body: UserPatch, admin: Authenticated, context: 
         role=body.role,
         roles=body.role_ids(),
         active=body.active,
-        session=admin.session is not None,
     )
     return UserOut.of(changed)
 

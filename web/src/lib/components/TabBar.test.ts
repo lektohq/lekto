@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import userEvent from '@testing-library/user-event';
+import { formatNumber } from '#lib/i18n.ts';
 import { session } from '#lib/session.svelte.ts';
 import { oneWay, SHORTCUTS } from '#lib/shortcuts.ts';
 import { coarsePointer } from '#lib/touch.svelte.ts';
@@ -35,6 +36,16 @@ describe('TabBar', () => {
 		expect(links[0].textContent).toContain('3');
 		expect(links[1].textContent?.trim()).toBe('New');
 		expect(within(links[2]).getByText('needs a look').className).toContain('sr-only');
+	});
+
+	it('writes a count as the app writes numbers', () => {
+		render(TabBar, {
+			label: 'Tabs',
+			tabs: [{ key: 'done', href: '/ui/inbox?tab=done', label: 'Done', count: 1284 }],
+			current: 'done'
+		});
+		expect(screen.getByRole('link').textContent).toContain(formatNumber(1284));
+		expect(screen.getByRole('link').textContent).not.toContain('1284');
 	});
 
 	it('lays the pill under the current tab, moving only after its first placing', async () => {

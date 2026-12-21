@@ -1,7 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/plans/roles-and-proposals.md`.
 	import Plus from '@lucide/svelte/icons/plus';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
@@ -97,7 +97,7 @@
 	$effect(() => {
 		void masterDataDialogs.changed;
 		void events.generation;
-		void load();
+		untrack(() => void load());
 	});
 	onMount(() => events.on('proposal.changed', () => void load()));
 

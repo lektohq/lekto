@@ -275,16 +275,13 @@ async def test_deleting_a_contact_disables_the_rules_that_use_it(api: Api) -> No
     assert response.status_code == 204
     current = (await api.client.get(f"{PREFIX}/rules/{rule['id']}", headers=auth(owner))).json()
     assert current["enabled"] is False
-    assert current["disabled_reason"] == "contact 'ACME' was deleted"
-    assert current["disabled_reasons"] == [
-        {
-            "code": "rule_disabled_deleted",
-            "params": {"kind": "contact", "name": "ACME"},
-            "subject": None,
-            "rule": None,
-            "field": None,
-        }
-    ]
+    assert current["disabled_reason"] == {
+        "code": "rule_disabled_deleted",
+        "params": {"kind": "contact", "name": "ACME"},
+        "subject": None,
+        "rule": None,
+        "field": None,
+    }
     response = await api.client.patch(
         f"{PREFIX}/rules/{rule['id']}", json={"enabled": True}, headers=auth(owner)
     )
@@ -487,7 +484,6 @@ async def test_the_preview_hides_the_rules_of_a_space_the_caller_does_not_edit(a
             "moved_to": None,
             "looped_to": None,
             "problem": None,
-            "problem_reason": None,
         }
     ]
     (item,) = full.json()["items"]

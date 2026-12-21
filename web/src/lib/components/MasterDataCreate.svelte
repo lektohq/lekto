@@ -1,20 +1,16 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
-	import { api } from '#lib/api/client.ts';
-	import { unwrap } from '#lib/api/call.ts';
 	import MasterDataDialog from '#lib/components/MasterDataDialog.svelte';
 	import { describeError } from '#lib/errors.ts';
-	import { logoFetching } from '#lib/logos.ts';
 	import { type CreateRequest, masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import type { FieldDefinition, Tag } from '#lib/masterdata.svelte.ts';
-	import { isTagKind, KINDS, TAG_KINDS, type Values } from '#lib/masterdata-api.ts';
+	import { isTagKind, KINDS, loadLookups, TAG_KINDS, type Values } from '#lib/masterdata-api.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// A dialog that makes a contact, document type or tag for a picker (`masterDataDialogs.create`)
 	// over the page or the dialog it is in: the name searched for filled in. It loads what its
-	// kind needs first (every tag; for a type the fields; for a contact whether logos can be
-	// fetched). Saving makes it and hands it to the picker, without a toast: it stands there
-	// (web/DESIGN.md, "Alerts"); closing without hands back null.
+	// kind needs first (`loadLookups`). Saving makes it and hands it to the picker, without a
+	// toast: it stands there (web/DESIGN.md, "Alerts"); closing without hands back null.
 	let { request }: { request: CreateRequest } = $props();
 
 	let data = $state<{ tags: Tag[]; fields: FieldDefinition[] | null; fetching: boolean } | null>(
@@ -24,13 +20,9 @@
 	$effect(() => {
 		const kind = request.kind;
 		let current = true;
-		Promise.all([
-			unwrap(api.GET('/api/v1/tags')),
-			kind === 'document-types' ? unwrap(api.GET('/api/v1/fields')) : Promise.resolve(null),
-			kind === 'contacts' ? logoFetching() : Promise.resolve(false)
-		]).then(
-			([tags, fields, fetching]) => {
-				if (current) data = { tags, fields, fetching };
+		loadLookups(kind).then(
+			(found) => {
+				if (current) data = found;
 			},
 			(failure) => {
 				if (!current) return;

@@ -1,6 +1,7 @@
 """Changing many documents at once over the API."""
 
 from datetime import timedelta
+from typing import Any
 from uuid import UUID
 
 from tests import builders
@@ -58,7 +59,7 @@ async def test_documents_by_id_skip_what_the_caller_cannot_change(api: Api) -> N
 
     body = (await api.client.get(response.headers["location"], headers=o)).json()
     assert body["changed"] == 1
-    assert [(item["document_id"], item["reasons"][0]["code"]) for item in body["skipped"]] == [
+    assert [(item["document_id"], item["reason"]["code"]) for item in body["skipped"]] == [
         (theirs, "skip_not_available")
     ]
     trashed = await api.client.get(f"{DOCUMENTS}/{mine}", headers=o)
@@ -134,6 +135,74 @@ async def test_a_field_is_set_and_removed_on_the_documents(api: Api) -> None:
     unit = {"amount": "7", "currency": "PCS"}  # not a currency
     await bulk({"kind": "set_field", "field_id": total["id"], "value": unit}, 422)
     await bulk({"kind": "set_field"}, 422)  # which field?
+
+
+async def test_a_field_value_in_bulk_is_read_as_a_patch_reads_it(api: Api) -> None:
+    """A whole JSON number sets a number field and an amount, in a patch and in bulk; a number
+    with decimals is text."""
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    count = await post(api, "/fields", {"name": "Count", "data_type": "number"}, auth(admin))
+    total = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, auth(admin))
+    patched, bulked = [await upload(api, o, content=unique_pdf(n)) for n in ("patch", "bulk")]
+    values = {count["id"]: 42, total["id"]: {"amount": "84.2", "currency": "EUR"}}
+
+    response = await api.client.patch(f"{DOCUMENTS}/{patched}", json={"fields": values}, headers=o)
+    assert response.status_code == 200, response.text
+    for field_id, value in values.items():
+        response = await api.client.post(
+            BULK,
+            json={
+                "document_ids": [bulked],
+                "action": {"kind": "set_field", "field_id": field_id, "value": value},
+            },
+            headers=o,
+        )
+        assert response.status_code == 202, response.text
+        await builders.drain(api.services.bulk)
+    by_patch = (await api.client.get(f"{DOCUMENTS}/{patched}", headers=o)).json()["fields"]
+    by_bulk = (await api.client.get(f"{DOCUMENTS}/{bulked}", headers=o)).json()["fields"]
+    assert by_bulk == by_patch
+    assert by_bulk[count["id"]] == "42"
+    assert by_bulk[total["id"]] == {"amount": "84.2", "currency": "EUR"}
+
+
+async def test_a_long_json_number_is_refused_in_bulk_and_as_text_kept_exactly(api: Api) -> None:
+    """A JSON number with decimals would be rounded: bulk refuses it (422), the same number as
+    text is stored exactly."""
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    count = await post(api, "/fields", {"name": "Count", "data_type": "number"}, auth(admin))
+    total = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, auth(admin))
+    document = await upload(api, o, content=unique_pdf("bulk-float"))
+    exact = "12345678901234567.25"
+
+    async def bulk(field_id: str, value: str) -> Any:
+        body = (
+            f'{{"document_ids": ["{document}"], "action": {{"kind": "set_field", '
+            f'"field_id": "{field_id}", "value": {value}}}}}'
+        )
+        return await api.client.post(
+            BULK, content=body, headers={**o, "content-type": "application/json"}
+        )
+
+    for number in (exact, "84.2", "84.0", "1e2"):
+        for field_id, value in (
+            (count["id"], number),
+            (total["id"], f'{{"amount": {number}, "currency": "EUR"}}'),
+        ):
+            response = await bulk(field_id, value)
+            assert response.status_code == 422, (number, response.text)
+            assert 'as text, e.g. "84.20"' in response.json()["detail"]
+    for field_id, value in (
+        (count["id"], f'"{exact}"'),
+        (total["id"], f'{{"amount": "{exact}", "currency": "EUR"}}'),
+    ):
+        response = await bulk(field_id, value)
+        assert response.status_code == 202, response.text
+        await builders.drain(api.services.bulk)
+    stored = (await api.client.get(f"{DOCUMENTS}/{document}", headers=o)).json()["fields"]
+    assert stored == {count["id"]: exact, total["id"]: {"amount": exact, "currency": "EUR"}}
 
 
 async def test_documents_are_resubmitted_with_a_note_and_hidden_in_bulk(api: Api) -> None:

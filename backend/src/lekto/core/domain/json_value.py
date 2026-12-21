@@ -9,7 +9,8 @@ import json
 import math
 from dataclasses import dataclass
 from datetime import date
-from typing import Any
+from decimal import Decimal, InvalidOperation
+from typing import Any, TypeGuard
 from uuid import UUID
 
 from lekto.core.domain.errors import ValidationError
@@ -18,12 +19,23 @@ type JsonValue = str | int | float | bool | list[JsonValue] | dict[str, JsonValu
 type JsonObject = dict[str, JsonValue]
 
 
-def loads(text: str | bytes) -> Any:
+class Written(str):
+    """A JSON number `loads` kept as its text (`inexact_as_text`): text to who reads a number as
+    written, a number to who asks whether a value is a text (`is_text`). `plain` makes it a
+    text like any other."""
+
+    __slots__ = ()
+
+
+def loads(text: str | bytes, *, inexact_as_text: bool = False) -> Any:
     """`json.loads` for what someone else wrote: a document nested deeper than the parser goes
     is a ValueError like any that is no JSON, not a RecursionError; so is a number that is not
-    finite (`NaN`, `Infinity`, `1e999`)."""
+    finite (`NaN`, `Infinity`, `1e999`). `inexact_as_text`: a number a float does not hold
+    exactly stays its text, as written (`12345678901234567.25`, a `Written`); any other is
+    read as without it (`84.20` a float, `12345678901234567` an int)."""
+    number = _finite_or_written if inexact_as_text else _finite
     try:
-        return json.loads(text, parse_constant=_not_finite, parse_float=_finite)
+        return json.loads(text, parse_constant=_not_finite, parse_float=number)
     except RecursionError:
         raise ValueError("the JSON is nested too deeply") from None
 
@@ -78,6 +90,49 @@ def _finite(written: str) -> float:
     return number
 
 
+def _finite_or_written(written: str) -> float | Written:
+    number = _finite(written)
+    try:
+        exact = Decimal(written) == Decimal(repr(number))
+    except InvalidOperation:  # an exponent beyond what a decimal takes
+        return Written(written)
+    return number if exact else Written(written)
+
+
+def is_text(value: object) -> TypeGuard[str]:
+    """Whether `value` is a text; a number kept as its text (`Written`) is a number."""
+    return isinstance(value, str) and not isinstance(value, Written)
+
+
+def plain(value: JsonValue) -> JsonValue:
+    """A copy of `value` with every number kept as its text (`Written`) as a text like any
+    other; as deep as `loads` reads."""
+    copies: list[list[JsonValue] | JsonObject] = []
+    top = _plain(value, copies)
+    while copies:
+        within = copies.pop()
+        if isinstance(within, list):
+            within[:] = [_plain(item, copies) for item in within]
+        else:
+            within.update({key: _plain(item, copies) for key, item in within.items()})
+    return top
+
+
+def _plain(value: JsonValue, copies: list[list[JsonValue] | JsonObject]) -> JsonValue:
+    """`value` for `plain`: a list or an object as a copy, noted in `copies` for its items."""
+    if isinstance(value, Written):
+        return str(value)
+    if isinstance(value, list):
+        items = list(value)
+        copies.append(items)
+        return items
+    if isinstance(value, dict):
+        entries = dict(value)
+        copies.append(entries)
+        return entries
+    return value
+
+
 def same_json(first: JsonValue, second: JsonValue) -> bool:
     """Whether two JSON values are the same: an object's keys in any order, but `true` is not
     `1` and `1` not `1.0`."""
@@ -89,7 +144,8 @@ def _canonical(value: JsonValue) -> str:
 
 
 def as_text(value: JsonValue) -> str | None:
-    return value if isinstance(value, str) else None
+    """A text; a number kept as its text (`Written`) is none."""
+    return value if is_text(value) else None
 
 
 def as_int(value: JsonValue) -> int | None:
@@ -113,7 +169,7 @@ def as_list(value: JsonValue) -> list[JsonValue]:
 
 def as_texts(value: JsonValue) -> tuple[str, ...]:
     """The texts of a list; empty for anything else."""
-    return tuple(item for item in as_list(value) if isinstance(item, str))
+    return tuple(item for item in as_list(value) if is_text(item))
 
 
 def as_object(value: JsonValue) -> JsonObject | None:

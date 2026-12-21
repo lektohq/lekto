@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, fakeApi, json, noContent, type Routes } from '#lib/testing/api.ts';
 import { documentOf as documentWith } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { streamEvents } from '#lib/testing/events.ts';
+import { settled } from '#lib/testing/time.ts';
+import { events } from '#lib/events.svelte.ts';
 import type { components } from '#lib/api/schema.ts';
 import type { Mark, Review } from '#lib/document-view.ts';
 import type { Item } from '#lib/masterdata-api.ts';
@@ -1705,5 +1708,68 @@ describe('leaving the form', () => {
 		// Another pane of the same document hides the form and keeps it; another tab does not.
 		expect(leave('/ui/documents/doc-1?left=text&right=form')).not.toHaveBeenCalled();
 		expect(leave('/ui/documents/doc-1?tab=properties')).toHaveBeenCalledOnce();
+	});
+});
+
+describe('proposals of the document', () => {
+	afterEach(() => events.stop());
+	const proposed = (field: string, name: string) =>
+		check(field, {
+			outcome: 'uncertain',
+			confidence: 0.4,
+			reason: 'no value fits',
+			reasons: [{ code: 'contact_new_proposed', params: { sender: name } }],
+			new_name: name,
+			candidates: [
+				{
+					value: null,
+					label: name,
+					contradicted: false,
+					sources: [{ signal: 'signal_llm', names: false }]
+				}
+			]
+		});
+	const unknown = {
+		document: {},
+		open: [
+			{
+				node: 'judge',
+				outcome: 'uncertain',
+				reason: 'contact',
+				fields: [proposed('contact', 'Muster Netz')]
+			}
+		],
+		nodes: []
+	} as unknown as Review;
+
+	it('keeps the answer of the newest load of the proposals when an older one comes late', async () => {
+		const open = proposalOf({ id: 'p-late', name: 'Muster Netz', status: 'open' });
+		const rejected = { ...open, status: 'rejected' as const, note: 'Nein.', decided_by: 'u-x' };
+		const answers: ((value: Proposal[]) => void)[] = [];
+		let first = true;
+		serve({
+			'GET /api/v1/proposals': () => {
+				// The load when the form opens answers at once (open); the next two wait.
+				if (first) {
+					first = false;
+					return [open];
+				}
+				return new Promise<Proposal[]>((resolve) => answers.push(resolve));
+			}
+		});
+		const send = streamEvents();
+		render(DocumentForm, props({ review: unknown }));
+		const card = screen.getByRole('group', { name: m.field_contact() });
+		expect(await within(card).findByText(m.proposal_state_open())).toBeTruthy();
+		send('proposal.changed', { proposal_id: 'p-late', proposal_kind: 'contact' });
+		send('proposal.changed', { proposal_id: 'p-late', proposal_kind: 'contact' });
+		await waitFor(() => expect(answers).toHaveLength(2));
+		// The second load (rejected) answers first, the first (still open) after it.
+		answers[1]([rejected]);
+		await within(card).findByText(m.proposal_state_rejected());
+		answers[0]([open]);
+		await settled();
+		expect(within(card).queryByText(m.proposal_state_rejected())).toBeTruthy();
+		expect(within(card).queryByText(m.proposal_state_open())).toBeNull();
 	});
 });

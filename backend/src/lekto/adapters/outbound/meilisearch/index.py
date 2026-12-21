@@ -108,7 +108,7 @@ FILTERABLE = [
     "retain_until",
     "id",  # the matches of a single document
 ]
-SORTABLE = ["document_date", "created_at", "title_key"]
+SORTABLE = ["document_date", "created_at", "title_key", "id"]
 # Sorting comes first: without `sort` in a query it does nothing, with it the hits are in its
 # order and relevance only breaks ties.
 RANKING_RULES = ["sort", "words", "typo", "proximity", "attribute", "exactness"]
@@ -123,7 +123,7 @@ MATCHED_WORDS = 10  # words of a query asked alone for where they stand in a doc
 # "1.297,42") keep theirs.
 _ORDINAL_POINT = re.compile(r"(?<=\d)\.(?=\s)")
 SORTED_BY = {
-    SortKey.ARRIVAL: "created_at",
+    SortKey.ARRIVAL: "id",
     SortKey.CREATED: "created_at",
     SortKey.DOCUMENT_DATE: "document_date",
     SortKey.TITLE: "title_key",

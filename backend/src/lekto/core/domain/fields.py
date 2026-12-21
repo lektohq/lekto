@@ -313,9 +313,11 @@ class FieldDefinition(MasterData):
 
     def refusal(self, value: object) -> ValidationError:
         """The error for a value that does not fit, the value shortened."""
-        return ValidationError(
-            f"field '{self.name}' ({self.data_type}) does not accept {value!r:.100}"
-        )
+        return self.refuses(f"{value!r:.100}")
+
+    def refuses(self, what: str) -> ValidationError:
+        """The error for `what` the field does not accept."""
+        return ValidationError(f"field '{self.name}' ({self.data_type}) does not accept {what}")
 
 
 MAX_FIELD_TEMPLATE = 4000
@@ -425,11 +427,24 @@ def field_from_json(definition: FieldDefinition, data: object) -> FieldValue:
 def field_from_input(definition: FieldDefinition, data: object) -> FieldValue:
     """`field_from_json` for a value given now (the API, MCP, a rule saved): an amount's
     currency is an active ISO 4217 code, as reading a text takes it, not any three capitals
-    (`PCS`). What is stored (a suggestion, a rule, imported metadata) is read with
-    `field_from_json`, which takes any three capitals as `Money` does."""
+    (`PCS`); a number, or an amount's `amount`, is text (`"84.20"`) or a whole JSON number, never
+    a float (a JSON number with a decimal point or an exponent), which would round a long
+    number. What is stored (a suggestion, a rule, imported metadata) is read with
+    `field_from_json`, which takes any three capitals as `Money` does and a float as it is."""
+    match definition.data_type:
+        case FieldType.NUMBER if isinstance(data, float):
+            raise _refused_float(definition)
+        case FieldType.AMOUNT if isinstance(data, dict) and isinstance(data.get("amount"), float):
+            raise _refused_float(definition)
     value = field_from_json(definition, data)
     require_known_currency(definition, value, data)
     return value
+
+
+def _refused_float(definition: FieldDefinition) -> ValidationError:
+    """The refusal of a float: it names the form and the way, not the float as it arrived."""
+    refusal = definition.refuses("a JSON number with a decimal point or an exponent")
+    return ValidationError(f'{refusal}: send it as text, e.g. "84.20"')
 
 
 def require_known_currency(definition: FieldDefinition, value: FieldValue, data: object) -> None:

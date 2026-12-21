@@ -275,7 +275,8 @@ the months begin in (`tz`); a report is kept for a minute per API process (`serv
 - OCRmyPDF (`adapters/outbound/ocrmypdf`) runs as a child process per document with a time
   limit (`LEKTO_OCR_TIMEOUT`); on timeout or cancellation the process group is killed. So does
   WeasyPrint (`adapters/outbound/weasyprint`), which sets a mail as a PDF
-  (`LEKTO_MAIL_RENDER_TIMEOUT`). So does PDFium wherever it
+  (`LEKTO_MAIL_RENDER_TIMEOUT`); a mail that needs more memory or time fails its step at once
+  (`mail_too_complex`). So does PDFium wherever it
   reads the pages of a PDF (`adapters/outbound/pdfium/child.py`, `LEKTO_PDF_TIMEOUT`); a PDF
   that needs more memory (`LEKTO_WORKER_MAX_CHILD_MEMORY`) or time
   fails its step at once (`pdf_too_complex`). The job
@@ -1406,9 +1407,10 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   inbox carry `reasons`, each a `code` with its `params`, the custom field it is about
   (`subject`), the rule it comes from (`rule`) and, among a node's reasons, the built-in field
   (`field`). A signal that abstains writes `abstained_reason` beside `abstained` in its output,
-  the rules `problem_reason` beside `problem` (also `ArrivalStepOut`); a document the adapters
-  cannot process fails its node with the error's own code (`DomainError.reason`). A migration
-  gives the default reasons of its reviews with their codes (`ImportedReviewIn.code`, one of
+  the rules `problem_reason` beside `problem` (`ArrivalStepOut.problem` is the reason alone); a
+  document the adapters cannot process fails its node with the error's own code
+  (`DomainError.reason`). A migration gives the default reasons of its reviews with their codes
+  (`ImportedReviewIn.code`, one of
   `paperless_*_review` with `name`); a reason a person wrote has none. The OpenAPI document lists every code with its parameters and how each is
   written (`x-reasons`: `text`, `number`, `percent` (0 to 1), `date`, `value` (a field's value
   as a reason shows it: true or false for yes or no, null for none), `names`, `fields` (check
@@ -1423,9 +1425,9 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   `detail` joins them as `field: message; ...`. Codes also for what is not found
   (`not_found` with the kind of thing), names that are empty or too long, and what only some
   may do (`admins_only`, `editors_only`, `admins_cannot` with an `action`); a rule disabled
-  automatically keeps why with its code (`RuleOut.disabled_reasons`, `rules.disabled_reasons`
+  automatically keeps why with its code (`RuleOut.disabled_reason`, `rules.disabled_reasons`
   since revision 0039), a rule application each skipped document's reason
-  (`SkippedOut.reasons`). The value checks a person meets in the UI have codes too
+  (`SkippedOut.reason`). The value checks a person meets in the UI have codes too
   (identifiers with the `value` refused, profiles, contacts, tags, fields, spaces, passwords,
   webhook URLs, icons and colours, lenses, rule patterns). Still as text: the checks only a
   faulty client trips (choices, the rule structure, lens filters), the messages of the template

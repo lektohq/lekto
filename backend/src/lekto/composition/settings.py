@@ -68,12 +68,11 @@ type Source = Literal["environment", "file", "default"]
 # API, these only the worker, every other both.
 API_ONLY = frozenset({
     "admin_password", "admin_username", "api_forwarded_allow_ips", "api_host",
-    "api_max_request_size", "api_max_text", "api_max_upload_size", "api_port",
-    "embedding_query_prefix", "mcp_enabled", "oidc_admin_group", "oidc_auto_create",
-    "oidc_client_id", "oidc_client_secret", "oidc_display_name", "oidc_groups_claim",
-    "oidc_issuer", "oidc_scopes", "oidc_username_claim", "presets_enabled",
-    "search_embed_timeout", "search_min_meaning_score", "search_semantic_ratio",
-    "session_cookie_secure", "session_idle_timeout", "session_max_age", "ui_dir",
+    "api_max_request_size", "api_max_text", "api_port", "embedding_query_prefix", "mcp_enabled",
+    "oidc_admin_group", "oidc_auto_create", "oidc_client_id", "oidc_client_secret",
+    "oidc_display_name", "oidc_groups_claim", "oidc_issuer", "oidc_scopes", "oidc_username_claim",
+    "presets_enabled", "search_embed_timeout", "search_min_meaning_score",
+    "search_semantic_ratio", "session_cookie_secure", "session_max_age", "ui_dir",
     "ui_shortcut_url", "webhook_max_per_user", "webhook_secret_grace",
 })  # fmt: skip
 WORKER_ONLY = frozenset({
@@ -82,12 +81,11 @@ WORKER_ONLY = frozenset({
     "llm_response_format", "llm_seed", "llm_temperature", "llm_timeout", "llm_type",
     "mail_render_timeout", "master_data_contact_match_threshold", "meilisearch_task_timeout",
     "neighbours_count", "neighbours_min_similarity", "ocr_languages", "ocr_timeout",
-    "pdf_separator_codes", "pdf_timeout", "pipeline_max_attempts", "pipeline_retry_delay",
-    "search_chunk_size", "search_max_chunks", "search_max_text", "search_rebuild_timeout",
-    "search_reconcile_interval", "vision_anthropic_effort", "vision_api_key", "vision_timeout",
-    "vision_type", "webhook_concurrency", "webhook_disable_after", "webhook_max_attempts",
-    "webhook_retry_delay", "worker_concurrency", "worker_max_child_memory",
-    "worker_poll_interval", "worker_shutdown_timeout",
+    "pdf_separator_codes", "pipeline_max_attempts", "pipeline_retry_delay", "search_chunk_size",
+    "search_max_chunks", "search_max_text", "search_rebuild_timeout", "search_reconcile_interval",
+    "vision_anthropic_effort", "vision_api_key", "vision_timeout", "vision_type",
+    "webhook_concurrency", "webhook_disable_after", "webhook_max_attempts", "webhook_retry_delay",
+    "worker_concurrency", "worker_poll_interval", "worker_shutdown_timeout",
 })  # fmt: skip
 
 # Sections of two words; every other section is the first word of a name.
@@ -760,6 +758,12 @@ class Settings(BaseSettings):
         }
 
 
+def _given(environ: Mapping[str, str]) -> dict[str, str]:
+    """The variables of `environ` that are set, by their upper-case names: a blank one counts as
+    not set."""
+    return {key.upper(): value for key, value in environ.items() if value.strip()}
+
+
 class _EnvironmentSource(EnvSettingsSource):
     """The environment's variables, those that are blank left out: they count as not set."""
 
@@ -778,7 +782,7 @@ class _SecretFileSource(PydanticBaseSettingsSource):
         raise NotImplementedError  # unused: __call__ handles all fields at once
 
     def __call__(self) -> dict[str, Any]:
-        environ = {key.upper(): value for key, value in os.environ.items() if value.strip()}
+        environ = _given(os.environ)
         values: dict[str, Any] = {}
         for name in secret_fields(self.settings_cls):
             variable = _env(name)
@@ -807,9 +811,8 @@ class _ConfigFileSource(PydanticBaseSettingsSource):
 
 def config_file_path(environ: Mapping[str, str] | None = None) -> Path | None:
     """The configuration file `LEKTO_CONFIG_FILE` names; None without one."""
-    environ = os.environ if environ is None else environ
-    value = {key.upper(): value for key, value in environ.items()}.get(CONFIG_FILE_VARIABLE, "")
-    return Path(value.strip()) if value.strip() else None
+    value = _given(os.environ if environ is None else environ).get(CONFIG_FILE_VARIABLE, "")
+    return Path(value.strip()) if value else None
 
 
 @dataclass(frozen=True)
@@ -1087,7 +1090,7 @@ def load_settings() -> Settings:
 
     Raises ConfigurationError with a message that names the offending variables or keys.
     """
-    present = {key.upper() for key in os.environ}
+    present = _given(os.environ)
     renamed = [
         f"{old}{suffix} was renamed to {new}"
         for old, new in RENAMED.items()
@@ -1140,7 +1143,7 @@ def _secret_files(
     environ: Mapping[str, str], sources: Mapping[str, Source], file: SettingsFile | None
 ) -> dict[str, str]:
     """The file each secret came from, where it came from one."""
-    variables = {key.upper(): value for key, value in environ.items() if value}
+    variables = _given(environ)
     found: dict[str, str] = {}
     for name in secret_fields(Settings):
         if sources[name] == "environment" and _env(name) not in variables:
@@ -1152,7 +1155,7 @@ def _secret_files(
 
 def _sources(environ: Mapping[str, str], file: Mapping[str, str]) -> dict[str, Source]:
     """Where each setting's value comes from, as `Settings` reads them."""
-    given = {key.upper() for key, value in environ.items() if value.strip()}
+    given = _given(environ)
     secrets = set(secret_fields(Settings))
     sources: dict[str, Source] = {}
     for name in Settings.model_fields:

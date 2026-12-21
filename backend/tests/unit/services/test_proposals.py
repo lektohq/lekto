@@ -3,11 +3,14 @@ who may create the kind sees the proposals, rejects one with a note or creates t
 way, and Lekto then sets it in the documents of the proposal where they hold none, as their
 proposer's change (`services.proposals`, `.knowledge/plans/roles-and-proposals.md`)."""
 
+import asyncio
+import contextlib
 from datetime import timedelta
 from typing import Any
 
 import pytest
 
+from lekto.adapters.outbound.memory.unit_of_work import MemoryProposalRepository
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
     ConcurrencyError,
@@ -117,6 +120,61 @@ async def test_the_same_name_proposed_twice_is_one_proposal_with_both_documents(
         (kim.id,),
         tuple(sorted({kim.id, jo.id})),
     ]
+
+
+def _slow_lookup(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Hold each look-up of a proposal by name until a second one is there, or briefly: what
+    two units that do not wait for each other would both do."""
+    arrived = 0
+    both = asyncio.Event()
+    original = MemoryProposalRepository.find_by_name
+
+    async def find_by_name(self: MemoryProposalRepository, kind: ProposalKind, name: str) -> Any:
+        nonlocal arrived
+        found = await original(self, kind, name)
+        arrived += 1
+        if arrived >= 2:
+            both.set()
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(both.wait(), 0.2)
+        return found
+
+    monkeypatch.setattr(MemoryProposalRepository, "find_by_name", find_by_name)
+
+
+async def test_two_persons_proposing_one_name_at_once_share_one_proposal(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kim, jo = await world.user("kim"), await world.user("jo")
+    mine, theirs = await _stored(world, kim), await _stored(world, jo)
+    _slow_lookup(monkeypatch)
+
+    await asyncio.gather(
+        world.proposals.propose(Actor(kim.id), mine.id, CONTACT, NAME),
+        world.proposals.propose(Actor(jo.id), theirs.id, CONTACT, NAME),
+    )
+
+    async with world.uow() as uow:
+        proposal = await uow.proposals.find_by_name(CONTACT, NAME)
+    assert proposal is not None
+    assert {item.document_id for item in proposal.documents} == {mine.id, theirs.id}
+
+
+async def test_a_name_proposed_while_it_is_created_is_refused_or_settled(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin = await world.user("admin", role=Role.ADMIN)
+    kim = await world.user("kim")
+    document = await _stored(world, kim)
+    _slow_lookup(monkeypatch)
+
+    await asyncio.gather(
+        world.proposals.propose(Actor(kim.id), document.id, CONTACT, NAME),
+        world.master_data.create_contact(Actor(admin.id), NAME),
+        return_exceptions=True,
+    )
+
+    assert await world.proposals.list_proposals(Actor(admin.id)) == []
 
 
 async def test_creating_the_name_sets_it_where_the_field_is_empty(world: World) -> None:
@@ -264,6 +322,25 @@ async def test_a_name_is_one_proposal_regardless_of_runs_of_white_space(world: W
     await builders.drain(world.proposals)
     assert (await _document(world, mine)).contact_id == made.id
     assert (await _document(world, theirs)).contact_id == made.id
+
+
+async def test_a_stored_run_of_white_space_is_caught_as_existing(world: World) -> None:
+    """A name stored with a run of spaces is the same name as the one proposed on one line."""
+    admin = await world.user("admin", role=Role.ADMIN)
+    kim = await world.user("kim")
+    document = await _stored(world, kim)
+    await world.master_data.create_document_type(Actor(admin.id), "Monats  Karte")
+    await world.master_data.create_tag(Actor(admin.id), "Haus  Kosten")
+    await world.master_data.create_contact(Actor(admin.id), "Stadt Werke", aliases=["Alt  Werke"])
+
+    for kind, name, code in (
+        (TYPE, "Monats Karte", ReasonCode.NAME_TAKEN),
+        (TAG, "haus kosten", ReasonCode.NAME_TAKEN),
+        (CONTACT, "Alt Werke", ReasonCode.NAME_OF_CONTACT),
+    ):
+        with pytest.raises(ConflictError) as refused:
+            await world.proposals.propose(Actor(kim.id), document.id, kind, name)
+        assert _code(refused) is code
 
 
 async def test_a_proposal_whose_name_came_to_exist_says_what_it_is(world: World) -> None:

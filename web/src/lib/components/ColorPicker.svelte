@@ -7,7 +7,7 @@
 	import TipOption from '#lib/components/TipOption.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { isHex, isPalette, PALETTE, type PaletteColor } from '#lib/colors.ts';
+	import { hexOf, isHex, isPalette, PALETTE, type PaletteColor } from '#lib/colors.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// A colour of the palette, an own one or none: twelve swatches, and behind "More colours" the
@@ -54,10 +54,10 @@
 
 	function typed(next: string) {
 		text = next;
-		const candidate = next.trim().startsWith('#') ? next.trim() : `#${next.trim()}`;
-		if (isHex(candidate)) {
-			value = candidate.toLowerCase();
-			shown = value;
+		const hex = hexOf(next);
+		if (hex) {
+			value = hex;
+			shown = hex;
 		}
 	}
 
@@ -157,7 +157,7 @@
 				maxlength={7}
 				spellcheck={false}
 				aria-label={m.color_own_hex()}
-				aria-invalid={text !== '' && !isHex(text.startsWith('#') ? text : `#${text}`)}
+				aria-invalid={text !== '' && hexOf(text) === null}
 				class="w-28 font-mono"
 			/>
 			<InfoHint text={m.color_own_hint()} about={m.color_own_hex()} />

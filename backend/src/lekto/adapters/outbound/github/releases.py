@@ -13,7 +13,11 @@ from datetime import datetime
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import CONNECT_TIMEOUT, describe_failure
+from lekto.adapters.outbound.http_client import (
+    CONNECT_TIMEOUT,
+    describe_failure,
+    read_bounded,
+)
 from lekto.core.domain.releases import Release
 from lekto.core.ports.releases import ReleaseFeed, ReleaseFeedError
 
@@ -41,21 +45,24 @@ class GitHubReleaseFeed(ReleaseFeed):
         }
         try:
             async with asyncio.timeout(TIMEOUT):
-                async with httpx2.AsyncClient(
-                    transport=self._transport,
-                    follow_redirects=False,
-                    trust_env=False,
-                    timeout=httpx2.Timeout(TIMEOUT, connect=min(CONNECT_TIMEOUT, TIMEOUT)),
-                ) as client:
-                    response = await client.get(self._url, headers=headers)
-                    body = response.content
+                async with (
+                    httpx2.AsyncClient(
+                        transport=self._transport,
+                        follow_redirects=False,
+                        trust_env=False,
+                        timeout=httpx2.Timeout(TIMEOUT, connect=min(CONNECT_TIMEOUT, TIMEOUT)),
+                    ) as client,
+                    client.stream("GET", self._url, headers=headers) as response,
+                ):
+                    status = response.status_code
+                    body = await read_bounded(response, MAX_BYTES) if status == 200 else b""
         except (TimeoutError, httpx2.TimeoutException) as failure:
             raise ReleaseFeedError(f"no answer within {TIMEOUT:g} seconds") from failure
         except httpx2.HTTPError as failure:
             raise ReleaseFeedError(describe_failure(failure)) from failure
-        if response.status_code != 200:
-            raise ReleaseFeedError(f"GitHub answered {response.status_code}")
-        if len(body) > MAX_BYTES:
+        if status != 200:
+            raise ReleaseFeedError(f"GitHub answered {status}")
+        if body is None:
             raise ReleaseFeedError("the answer is too large")
         try:
             items = json.loads(body)

@@ -18,7 +18,7 @@ from lekto.adapters.inbound.mcp.names import people as names_of_people
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.mcp.tools.spaces import space_name
-from lekto.adapters.inbound.schemas import FieldJson, field_json
+from lekto.adapters.inbound.schemas import FieldJson, FieldValueIn, field_json
 from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.classification import CheckField, field_id_of
 from lekto.core.domain.document_facts import FactState
@@ -275,7 +275,7 @@ TitleIn = Annotated[str, Field(min_length=1, max_length=MAX_TITLE, default_facto
 NameIn = Annotated[str | None, Field(default_factory=lambda: UNSET)]
 TagsIn = Annotated[list[str], Field(default_factory=lambda: UNSET, max_length=MAX_TAGS)]
 DateIn = Annotated[date | None, Field(default_factory=lambda: UNSET)]
-FieldsIn = Annotated[dict[str, Any], Field(default_factory=lambda: UNSET)]
+FieldsIn = Annotated[dict[str, FieldValueIn], Field(default_factory=lambda: UNSET)]
 CreatedIn = Annotated[AwareDatetime, Field(default_factory=lambda: UNSET)]
 
 
@@ -563,13 +563,15 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         "documents_update",
         "Change a document's metadata (edit access). Leave a parameter out to keep it; null "
         "removes contact, document_type, topic or document_date. tags replaces all tags. "
-        "topic: one the contact enables. fields: name to value (amount {amount, currency}, "
-        "period {start, end}, dates YYYY-MM-DD), null removes; a computed one (fields_list) "
-        "is not set. The change rules of its space "
-        "run as in the web UI. created_at: when it came in (with offset); alone it confirms "
-        "nothing. dry_run: what it would do, nothing stored.",
+        "topic: one the contact enables. fields: name to value (number as text such as "
+        '"84.20" or a whole number, never a JSON number with a decimal point or an exponent; '
+        "amount {amount, currency} with the amount the same; period {start, end}, dates "
+        "YYYY-MM-DD), null removes; a computed one (fields_list) is not set. The change rules "
+        "of its space run as in the web UI. created_at: when it came in (with offset); alone "
+        "it confirms nothing. dry_run: what it would do, nothing stored.",
         idempotent=True,
         needs=TokenRight.DOCUMENTS_WRITE,
+        dry_run_needs=TokenRight.DOCUMENTS_READ,
     )
     async def documents_update(
         ctx: Context,

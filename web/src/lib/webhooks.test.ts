@@ -48,8 +48,8 @@ describe('how often webhook events come for one document', () => {
 describe('a webhook switched off', () => {
 	it('was switched off by Lekto when its reason says so, not by a person', () => {
 		const failing: Reason = { code: 'webhook_failing', params: {} };
-		expect(switchedOffFailing({ disabled_reasons: [failing] })).toBe(true);
-		expect(switchedOffFailing({ disabled_reasons: [] })).toBe(false);
+		expect(switchedOffFailing({ disabled_reason: failing })).toBe(true);
+		expect(switchedOffFailing({ disabled_reason: null })).toBe(false);
 	});
 });
 
