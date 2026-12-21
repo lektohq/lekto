@@ -25,6 +25,19 @@ INTAKE_FOLDER = "/system/folders/{id}"
 WEBHOOK = "/webhooks/{id}"
 JOBS = "/system?tab=jobs"
 PROPOSALS = "/admin/master-data?tab=proposals"
+UI_PAGES = (
+    HOME,
+    DOCUMENT,
+    DOCUMENTS,
+    INBOX,
+    NOTIFICATIONS,
+    MAILBOX,
+    INTAKE_FOLDER,
+    WEBHOOK,
+    JOBS,
+    PROPOSALS,
+)
+"""Every page of the web UI the core links to."""
 
 
 @dataclass(frozen=True)

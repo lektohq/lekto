@@ -9,15 +9,12 @@ from tests.source_files import CORE, CORE_FILES, python_files
 
 ROUTES = Path(__file__).resolve().parents[3] / "web" / "src" / "routes" / "(app)"
 PREFIX_LITERAL = re.compile(r"""["'](?:/api/v1|/ui)(?:/|["'?])""")
-UI_PATHS = [
-    links.HOME,
-    links.DOCUMENT,
-    links.INBOX,
-    links.NOTIFICATIONS,
-    links.MAILBOX,
-    links.WEBHOOK,
-    links.JOBS,
-]
+NO_PAGES = {
+    "TASKS": "the API's path of the external tasks, the start of the two below",
+    "TASK_RESULT": "the API's path a task's answer goes to",
+    "TASK_FILE": "the API's path of a task's file",
+}
+"""The path constants of `links` that are no page of the web UI, each with what it is."""
 
 
 def test_the_core_names_no_prefix() -> None:
@@ -31,9 +28,22 @@ def test_the_core_names_no_prefix() -> None:
 
 
 def test_every_page_the_core_links_to_is_a_route_of_the_web_ui() -> None:
-    for path in UI_PATHS:
+    assert ROUTES.is_dir(), ROUTES
+    assert len(links.UI_PAGES) >= 10
+    for path in links.UI_PAGES:
         route = re.sub(r"\{(\w+)\}", r"[\1]", path.split("?")[0]).strip("/")
         assert (ROUTES / route / "+page.svelte").is_file(), path
+
+
+def test_every_path_of_links_is_a_page_or_said_to_be_none() -> None:
+    paths = {
+        name: value
+        for name, value in vars(links).items()
+        if name.isupper() and isinstance(value, str)
+    }
+    assert len(paths) >= len(links.UI_PAGES) + len(NO_PAGES)
+    assert {name for name, value in paths.items() if value not in links.UI_PAGES} == NO_PAGES.keys()
+    assert all(paths[name].startswith(links.TASKS) for name in NO_PAGES)
 
 
 def test_links_put_the_prefixes_and_the_public_url_in_front() -> None:
