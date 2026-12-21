@@ -20058,6 +20058,7 @@
                               "title": "PagePickIn",
                               "type": "object"
                             },
+                            "maxItems": 41000,
                             "minItems": 1,
                             "title": "Pages",
                             "type": "array"
@@ -20075,6 +20076,7 @@
                         "title": "EditPartIn",
                         "type": "object"
                       },
+                      "maxItems": 41000,
                       "type": "array"
                     },
                     "description": "JSON of the parts, up to 256 KiB: each a list of pages, and whether it replaces the document."

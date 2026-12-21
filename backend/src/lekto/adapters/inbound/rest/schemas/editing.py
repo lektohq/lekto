@@ -7,10 +7,15 @@ from pydantic import BaseModel, Field, TypeAdapter
 
 from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails
 from lekto.adapters.inbound.schemas import RequestBody
-from lekto.core.domain.editing import MAX_MERGED, EditPart, PagePick
+from lekto.core.domain.documents import MAX_DOCUMENT_PAGES
+from lekto.core.domain.editing import MAX_ADDED, MAX_MERGED, EditPart, PagePick
 
 PARTS_LIMIT = 256 * 1024
 """Bytes the field `parts` may have: some 6,000 pages."""
+MAX_PICKS = (1 + MAX_ADDED + MAX_MERGED) * MAX_DOCUMENT_PAGES
+"""Parts of an edit, and pages of a part, at most: the pages of all its sources (the document,
+the files added, the documents merged), each counted with a document's most pages.
+`PARTS_LIMIT` holds the field to fewer."""
 TARGET_LIMIT = 100
 """Bytes the field `target` may have: more than a document ID (36 characters)."""
 
@@ -33,7 +38,9 @@ class PagePickIn(RequestBody):
 
 class EditPartIn(RequestBody):
     pages: list[PagePickIn] = Field(
-        min_length=1, description="Its pages in their order; each page goes in one part at most."
+        min_length=1,
+        max_length=MAX_PICKS,
+        description="Its pages in their order; each page goes in one part at most.",
     )
     replaces: bool = Field(
         default=False,
@@ -49,7 +56,9 @@ class EditPartIn(RequestBody):
         return EditPart(picks, replaces=self.replaces)
 
 
-PARTS = TypeAdapter(list[EditPartIn])
+PARTS: TypeAdapter[list[EditPartIn]] = TypeAdapter(
+    Annotated[list[EditPartIn], Field(max_length=MAX_PICKS)]
+)
 """The field `parts`: JSON of a list of parts."""
 DOCUMENTS: TypeAdapter[list[UUID]] = TypeAdapter(
     Annotated[list[UUID], Field(max_length=MAX_MERGED)]
