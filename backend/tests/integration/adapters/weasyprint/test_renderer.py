@@ -12,6 +12,7 @@ import pypdfium2
 import pytest
 
 from lekto.adapters.outbound.weasyprint import WeasyPrintMailRenderer
+from lekto.adapters.outbound.weasyprint.renderer import _fetcher
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.ports.mail_renderer import MailRenderer
@@ -71,17 +72,29 @@ async def test_a_plain_mail_in_english(tmp_path: Path) -> None:
 
 
 async def test_nothing_is_loaded_from_outside(tmp_path: Path) -> None:
+    sheet = tmp_path / "outside.css"
+    sheet.write_text('p::after { content: "LEAK" }')  # shows when the file is read
     async with LocalReceiver() as receiver:
         html = (
             "<html><body><p>Tracked</p>"
             f'<img src="{receiver.url}/pixel.png">'
             f'<link rel="stylesheet" href="{receiver.url}/style.css">'
+            f'<link rel="stylesheet" href="{sheet.as_uri()}">'
             '<img src="file:///etc/hostname"></body></html>'
         )
         text = await _render(rich_mail(html), tmp_path)
         assert "Tracked" in text
+        assert "LEAK" not in text
         assert receiver.hits("/pixel.png") == 0
         assert receiver.hits("/style.css") == 0
+
+
+@pytest.mark.parametrize(
+    "url", ["file:///etc/hostname", "FILE:///etc/hostname", "http://example.test/style.css"]
+)
+def test_the_fetcher_refuses_what_is_not_in_the_mail(url: str) -> None:
+    with pytest.raises(ValueError, match="only pictures of the mail"):
+        _fetcher(()).fetch(url)
 
 
 async def test_what_is_not_taken_is_named(tmp_path: Path) -> None:
