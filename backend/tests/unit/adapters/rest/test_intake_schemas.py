@@ -142,18 +142,21 @@ def test_the_summary_names_the_things_waiting_for_each_rule(channel: Channel) ->
 @CHANNELS
 def test_a_dry_run_shows_what_would_become_of_a_thing(channel: Channel) -> None:
     before = new_id()
-    found = channel.dry_run(
-        channel.record(),
-        matches=True,
-        decider=Decider.OTHER,
-        rule="Davor",
-        rule_id=before,
-        waiting=False,
-    )
-    assert (
-        found["matches"],
-        found["decider"],
-        found["rule"],
-        found["rule_id"],
-        found["waiting"],
-    ) == (True, Decider.OTHER, "Davor", before, False)
+    for verdict in (
+        {"matches": True, "decider": Decider.OTHER, "rule": "Davor", "rule_id": before},
+        {"matches": False, "decider": Decider.NOTHING, "waiting": True},
+    ):
+        found = channel.dry_run(channel.record(), **verdict)
+        assert (
+            found["matches"],
+            found["decider"],
+            found["rule"],
+            found["rule_id"],
+            found["waiting"],
+        ) == (
+            verdict["matches"],
+            verdict["decider"],
+            verdict.get("rule"),
+            verdict.get("rule_id"),
+            verdict.get("waiting", False),
+        )

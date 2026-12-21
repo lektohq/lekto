@@ -1,6 +1,7 @@
 """The routes of the two intake channels, mail and folder (`/mailboxes`, `/mail-rules`,
 `/intake-folders`, `/folder-rules`): who holds `manage:intake` may use each, a user without it
-gets 403 from each, and the log of each keeps as many records as its domain says."""
+gets 403 from each, the log of each keeps as many records as its domain says, and a rule of each
+goes to another person by a patch."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -180,6 +181,17 @@ async def test_the_summary_of_a_log_says_how_many_records_it_keeps(
     )
     assert answer.status_code == 200, answer.text
     assert answer.json()["kept"] == kept
+
+
+@pytest.mark.parametrize("path", ["/mail-rules", "/folder-rules"])
+async def test_a_patch_gives_a_rule_to_another_person(api: Api, path: str) -> None:
+    scene = await _scene(api, next(case for case in CASES if case.path == path))
+    other = await api.user()
+    answer = await api.client.patch(
+        f"{PREFIX}{path}/{scene.rule}", json={"user_id": str(other.id)}, headers=auth(scene.admin)
+    )
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["user_id"] == str(other.id)
 
 
 def test_every_route_of_the_channels_has_a_case() -> None:
