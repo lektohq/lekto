@@ -670,7 +670,7 @@ class IntakeSuite:
             rule.id,
             rule.id,
         ]
-        for limit, offset, shown in ((1, 0, 1), (0, 0, 1), (5, -3, 2), (5, 1, 1)):
+        for limit, offset, shown in ((1, 0, 1), (0, 0, 1), (5, -3, 2), (1, -1, 1), (5, 1, 1)):
             page = await self.log(world, admin, channel, limit=limit, offset=offset)
             assert (len(self.entries(page)), page.total) == (shown, 2)
         assert (await self.log(world, admin, channel, outcomes=[taken])).total == 0
