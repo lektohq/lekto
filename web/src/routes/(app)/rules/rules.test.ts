@@ -1,14 +1,16 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { dateFromApi } from '#lib/rules/model.ts';
 import { describeDate } from '#lib/rules/describe.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi } from '#lib/testing/api.ts';
+import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
+import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
+import type { Right } from '#lib/token-rights.ts';
 import Page from './+page.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -74,5 +76,55 @@ describe('the rules', () => {
 		expect(screen.getByText('Eingang').closest('li')?.textContent).toContain(
 			m.rule_trigger_ingest()
 		);
+	});
+});
+
+describe('the rules of the intake channels', () => {
+	const MAIL = {
+		id: 'm1',
+		name: 'Rechnungen',
+		mailbox_id: 'mb1',
+		enabled: true,
+		priority: 100,
+		version: 1
+	};
+
+	function serve(): ReturnType<typeof fakeApi> {
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/rules': () => [rule({ id: 'r1', name: 'Eingang' })],
+			'GET /api/v1/mail-rules': () => [MAIL],
+			'GET /api/v1/folder-rules': () => []
+		});
+		vi.stubGlobal('fetch', api);
+		return api;
+	}
+
+	const kinds = () => screen.queryByRole('group', { name: m.rules_kind() });
+
+	it('are chosen beside the rules of the documents by who may manage the intake', async () => {
+		goTo('/ui/rules?kind=mail');
+		signIn('user', { roles: ['manage:intake'] });
+		const api = serve();
+		render(Page);
+		const choice = await screen.findByRole('group', { name: m.rules_kind() });
+		expect(within(choice).getAllByRole('button')).toHaveLength(3);
+		await waitFor(() => expect(calls(api)).toContain('GET /api/v1/mail-rules'));
+		// The Mails are chosen: the rules of the documents stand aside.
+		expect(screen.queryByText('Eingang')).toBeNull();
+	});
+
+	it.each([
+		['no role', []],
+		['the neighbours of the intake', ['manage:system', 'manage:document_types']]
+	] as [string, Right[]][])('are not offered to who has %s', async (_, roles) => {
+		goTo('/ui/rules?kind=mail');
+		signIn('user', { roles });
+		const api = serve();
+		render(Page);
+		// The kind the URL names is left for the rules of the documents.
+		expect(await screen.findByText('Eingang')).toBeTruthy();
+		expect(kinds()).toBeNull();
+		expect(calls(api).filter((call) => /mail-rules|folder-rules|mailboxes/.test(call))).toEqual([]);
 	});
 });

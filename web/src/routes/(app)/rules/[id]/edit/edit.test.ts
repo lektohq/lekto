@@ -8,6 +8,7 @@ import { session } from '#lib/session.svelte.ts';
 import { fakeApi, masterData } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
+import type { Right } from '#lib/token-rights.ts';
 import Page from './+page.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -74,4 +75,27 @@ describe('the page that edits a rule', () => {
 			screen.getByRole('button', { name: m.rule_title_pattern_of({ type: 'Muster Versicherung' }) })
 		).toBeTruthy();
 	});
+
+	it.each([
+		['who maintains the document types', ['manage:document_types'], true],
+		['who may only create them', ['manage:document_types_create'], false],
+		['who maintains contacts', ['manage:contacts'], false],
+		['who holds no role', [], false]
+	] as [string, Right[], boolean][])(
+		'offers the way to the type, for a title pattern, to %s',
+		async (_, roles, offered) => {
+			signIn('user', { roles });
+			serve(rule({ managed_by_document_type_id: 't1' }));
+			render(Page);
+			const alert = await screen.findByRole('alert');
+			expect(alert.textContent).toContain(
+				m.reason_rule_follows_type({ type: 'Muster Versicherung' })
+			);
+			expect(
+				screen.queryByRole('button', {
+					name: m.rule_title_pattern_of({ type: 'Muster Versicherung' })
+				}) !== null
+			).toBe(offered);
+		}
+	);
 });
