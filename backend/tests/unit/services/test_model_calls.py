@@ -417,6 +417,24 @@ async def test_a_long_json_number_in_an_extract_answer_is_kept_as_written(world:
     assert document.fields[amount.id] == Money(Decimal("12345678901234567.25"), "EUR")
 
 
+async def test_a_long_json_number_in_a_propose_answer_is_kept_as_written(world: World) -> None:
+    """Against the schema, which asks for text: the answer keeps the number as written."""
+    f = await calls(world, ModelCallKind.PROPOSE)
+    document = await f.arrive()
+    (request,) = f.sent()
+    names = {field["name"]: key for key, field in body(request)["fields"].items()}
+    entry: JsonValue = {"key": names["Rechnungsbetrag"], "value": "AMOUNT", "evidence": None}
+    written = json.dumps(ok(proposal(fields=[entry]))).replace('"AMOUNT"', "12345678901234567.25")
+    assert (await answer_task(world, request, written.encode())).problem is None
+    async with world.uow() as uow:
+        (task,) = await uow.tasks.list_for_run(document.id, Node.SIGNAL_LLM, 1)
+    assert '"value": "12345678901234567.25"' in json.dumps(task.answer)
+    await f.run()
+    output: Any = (await f.node(document, Node.SIGNAL_LLM)).output
+    amount = f.seeded.fields["Rechnungsbetrag"]
+    assert output["proposal"]["fields"][str(amount.id)]["value"] == "12345678901234567.25"
+
+
 async def test_the_links_give_the_files_until_the_deadline(world: World) -> None:
     f = await calls(world, ModelCallKind.PROPOSE)
     document = await f.arrive()
