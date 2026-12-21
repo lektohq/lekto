@@ -80,7 +80,11 @@ from tests.contracts.intake_folders import (
     IntakeFolderRepositoryContract,
 )
 from tests.contracts.job_queue import JobQueueContract
-from tests.contracts.language_model import EmbeddingsContract, LanguageModelContract
+from tests.contracts.language_model import (
+    EmbeddingsContract,
+    LanguageModelContract,
+    RemoteEmbeddingsContract,
+)
 from tests.contracts.lenses import LensRepositoryContract
 from tests.contracts.logos import LOGO_PNG, LogoFetcherContract
 from tests.contracts.mail_records import (
@@ -438,7 +442,7 @@ def failing_embeddings() -> FakeEmbeddings:
     return FailingEmbeddings()
 
 
-class TestFakeEmbeddings(EmbeddingsContract):
+class TestFakeEmbeddings(RemoteEmbeddingsContract):
     pass
 
 
