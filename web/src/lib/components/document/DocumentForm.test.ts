@@ -678,6 +678,64 @@ describe('DocumentForm', () => {
 				within(card).queryByRole('button', { name: m.propose_named({ name: 'Muster Netz' }) })
 			).toBeNull();
 		});
+
+		const cards = () => ({
+			contact: screen.getByRole('group', { name: m.field_contact() }),
+			type: screen.getByRole('group', { name: m.field_document_type() })
+		});
+
+		it('is offered to propose to who may only edit, for the kind they may not create', async () => {
+			for (const [roles, contact, type] of [
+				[[], 'propose', 'propose'],
+				[['manage:contacts_create'], 'create', 'propose'],
+				[['manage:document_types_create'], 'propose', 'create'],
+				// The right to maintain does not include creating here, nor a neighbour's.
+				[['manage:contacts', 'manage:tags_create'], 'propose', 'propose']
+			] as const) {
+				signIn('user', { id: OWNER, roles: [...roles] });
+				const view = render(DocumentForm, props({ review: unknown }));
+				const offered = (card: HTMLElement, name: string) =>
+					within(card).queryByRole('button', { name: m.create_named({ name }) })
+						? 'create'
+						: within(card).queryByRole('button', { name: m.propose_named({ name }) })
+							? 'propose'
+							: 'none';
+				expect([
+					offered(cards().contact, 'Muster Netz'),
+					offered(cards().type, 'Fahrkarte')
+				]).toEqual([contact, type]);
+				view.unmount();
+			}
+		});
+
+		it('is offered to propose to nobody who may not edit the document', async () => {
+			for (const roles of [[], ['manage:contacts_create']] as const) {
+				signIn('user', { id: OWNER, roles: [...roles] });
+				const view = render(DocumentForm, props({ review: unknown, editable: false }));
+				for (const [card, name] of [
+					[cards().contact, 'Muster Netz'],
+					[cards().type, 'Fahrkarte']
+				] as const) {
+					expect(
+						within(card).queryByRole('button', { name: m.propose_named({ name }) })
+					).toBeNull();
+				}
+				view.unmount();
+			}
+		});
+
+		it('asks for the proposals of the document only for who edits it', async () => {
+			const asked = () =>
+				calls(fetchMock).filter((call) => call.startsWith('GET /api/v1/proposals'));
+			serve({ 'GET /api/v1/proposals': () => [] });
+			const reading = render(DocumentForm, props({ review: unknown, editable: false }));
+			await settled();
+			expect(asked()).toEqual([]);
+			reading.unmount();
+			serve({ 'GET /api/v1/proposals': () => [] });
+			render(DocumentForm, props({ review: unknown }));
+			await waitFor(() => expect(asked()).toEqual(['GET /api/v1/proposals?document_id=doc-1']));
+		});
 	});
 
 	it('tells where a green value comes from, and marks required fields', async () => {
@@ -1646,6 +1704,110 @@ describe('the topic', () => {
 		await userEvent.click(topicOpener());
 		await typeInSearch(m.assignment_search(), 'Zahnzusatz');
 		expect(screen.queryByText(m.create_named({ name: 'Zahnzusatz' }))).toBeNull();
+	});
+
+	describe('a topic the contact does not enable, by the right to maintain contacts', () => {
+		// The document holds HEALTH, which its contact BANK does not enable: confirming or saving
+		// it enables it there, which only who maintains the contacts may do.
+		const ROLES = [
+			[['manage:contacts'], true],
+			[['manage:contacts_create', 'manage:tags'], false],
+			[[], false]
+		] as const;
+		const stranger = { ...filed, contact_id: BANK, topic_id: HEALTH } as Document;
+		const asked = {
+			document: {},
+			open: [
+				{
+					node: 'apply_rules',
+					outcome: 'uncertain',
+					reason: 'topic',
+					fields: [check('topic', { outcome: 'uncertain', confidence: 0, reason: 'unsure' })]
+				}
+			],
+			nodes: []
+		} as unknown as Review;
+
+		it.each(ROLES)('says so to who holds %j: %s', async (roles, hinted) => {
+			signIn('user', { id: OWNER, roles: [...roles] });
+			render(DocumentForm, props({ document: stranger, lookup: topics, review: null }));
+			expect(screen.queryByText(m.topic_enables_hint()) !== null).toBe(hinted);
+		});
+
+		it.each(ROLES)('lets who holds %j confirm it: %s', async (roles, enables) => {
+			signIn('user', { id: OWNER, roles: [...roles] });
+			const onenabled = vi.fn();
+			const onconfirmed = vi.fn();
+			render(
+				DocumentForm,
+				props({
+					document: { ...stranger, lane: 'yellow' },
+					lookup: topics,
+					review: asked,
+					onenabled,
+					onconfirmed
+				})
+			);
+			await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+			await waitFor(() => expect(onconfirmed).toHaveBeenCalled());
+			expect(onenabled).toHaveBeenCalledTimes(enables ? 1 : 0);
+		});
+
+		it.each(ROLES)('lets who holds %j save it: %s', async (roles, enables) => {
+			signIn('user', { id: OWNER, roles: [...roles] });
+			const onenabled = vi.fn();
+			const onsaved = vi.fn();
+			const bank = { ...filed, contact_id: BANK, topic_id: null } as Document;
+			const before = lookupOf({
+				...topics,
+				contacts: [{ ...named(BANK, 'Muster Bank'), topic_ids: [WORK] }]
+			});
+			const view = render(
+				DocumentForm,
+				props({ document: bank, lookup: before, review: null, onenabled, onsaved })
+			);
+			await chooseTopic('Arbeit');
+			// The contact stops enabling it while the form is open.
+			await view.rerender(
+				props({
+					document: bank,
+					lookup: lookupOf({
+						...topics,
+						contacts: [{ ...named(BANK, 'Muster Bank'), topic_ids: [] }]
+					}),
+					review: null,
+					onenabled,
+					onsaved
+				})
+			);
+			await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
+			await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
+			await waitFor(() => expect(onsaved).toHaveBeenCalled());
+			expect(onenabled).toHaveBeenCalledTimes(enables ? 1 : 0);
+		});
+	});
+
+	describe('the field of a topic no list holds', () => {
+		// The contact enables a topic the master data do not list (yet): nothing to choose.
+		const GONE = '0199a6c4-0000-7000-8000-0000000000bf';
+		const bare = lookupOf({
+			...topics,
+			contacts: [{ ...named(BANK, 'Muster Bank'), topic_ids: [GONE] }],
+			tags: []
+		});
+		const bank = { ...filed, contact_id: BANK, topic_id: null } as Document;
+
+		it.each([
+			[['manage:contacts'], true],
+			[['manage:contacts_create', 'manage:tags_create'], false],
+			[[], false]
+		] as const)('is open to who holds %j, who may create one there: %s', async (roles, opens) => {
+			signIn('user', { id: OWNER, roles: [...roles] });
+			render(DocumentForm, props({ document: bank, lookup: bare, review: null }));
+			expect(screen.queryByRole('button', { name: m.picker_add_topic_label() }) !== null).toBe(
+				opens
+			);
+		});
 	});
 
 	it('confirms a topic the rules left open, also as none', async () => {

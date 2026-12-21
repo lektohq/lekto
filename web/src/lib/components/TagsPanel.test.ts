@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
+import type { Right } from '#lib/token-rights.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -305,4 +306,78 @@ describe('TagsPanel', () => {
 		// The section's description stays on wider screens.
 		expect(screen.queryByText(m.tag_kind_contact_about())).toBeNull();
 	});
+});
+
+describe('TagsPanel by the rights of the user', () => {
+	// A contact group goes with the contacts, a type group with the document types, a topic and a
+	// document tag with the tags.
+	const SECTIONS = [
+		{
+			title: m.master_document_tags(),
+			add: m.master_add_document_tag,
+			tag: 'Insurance',
+			kind: 'tags'
+		},
+		{
+			title: m.master_contact_groups(),
+			add: m.master_add_contact_group,
+			tag: 'Insurer',
+			kind: 'contacts'
+		},
+		{
+			title: m.master_type_groups(),
+			add: m.master_add_type_group,
+			tag: 'Bills',
+			kind: 'document_types'
+		},
+		{ title: m.master_topics(), add: m.master_add_topic, tag: 'Work', kind: 'tags' }
+	] as const;
+
+	async function shown(roles: Right[]) {
+		session.clear();
+		signIn('user', { roles });
+		render(TagsPanel);
+		await screen.findByText('Health');
+	}
+
+	it.each([
+		['manage:tags_create', ['tags']],
+		['manage:contacts_create', ['contacts']],
+		['manage:document_types_create', ['document_types']],
+		['manage:fields_create', []],
+		['manage:tags', []]
+	] as const)('offers to add with %s to the sections of %j', async (right, kinds) => {
+		await shown([right]);
+		for (const { title, add, kind } of SECTIONS) {
+			expect(
+				within(section(title)).queryByRole('button', { name: add() }) !== null,
+				`${title} with ${right}`
+			).toBe((kinds as readonly string[]).includes(kind));
+		}
+	});
+
+	it.each([
+		['manage:tags_create', []],
+		['manage:tags', ['tags']],
+		['manage:contacts', ['contacts']],
+		['manage:document_types', ['document_types']],
+		['manage:fields', []]
+	] as const)(
+		'lets who holds %s change the tags of %j and only view the others',
+		async (right, kinds) => {
+			await shown([right]);
+			for (const { title, tag, kind } of SECTIONS) {
+				const row = within(section(title));
+				const changes = (kinds as readonly string[]).includes(kind);
+				expect(
+					row.queryByRole('button', { name: m.master_edit({ name: tag }) }) !== null,
+					tag
+				).toBe(changes);
+				expect(
+					row.queryByRole('button', { name: m.master_view({ name: tag }) }) !== null,
+					tag
+				).toBe(!changes);
+			}
+		}
+	);
 });

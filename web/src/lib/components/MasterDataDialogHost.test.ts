@@ -302,6 +302,28 @@ describe('who may create but not maintain', () => {
 	});
 });
 
+describe('a new tag of a kind the user may create', () => {
+	// A contact group goes with the contacts, a type group with the document types, a topic and a
+	// document tag with the tags.
+	it.each([
+		['manage:contacts_create', [m.tag_kind_contact()]],
+		['manage:document_types_create', [m.tag_kind_type()]],
+		['manage:tags_create', [m.tag_kind_document(), m.tag_kind_topic()]],
+		['manage:contacts', []],
+		['manage:fields_create', []]
+	] as const)('offers with %s the kinds %j', async (right, titles) => {
+		signIn('user', { roles: [right] });
+		render(WithDialogs);
+		masterDataDialogs.open('any-tag');
+		await screen.findByRole('dialog');
+		const offered = screen.queryAllByRole('radio');
+		expect(offered).toHaveLength(titles.length);
+		for (const title of titles) {
+			expect(screen.getByLabelText(title, { exact: false })).toBeTruthy();
+		}
+	});
+});
+
 describe('who maintains the types but not the fields', () => {
 	it('sees the fields of a type and saves it without them', async () => {
 		signIn('user', { roles: ['manage:document_types'] });
