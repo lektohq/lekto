@@ -12,7 +12,9 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`.""
 import asyncio
 from dataclasses import replace
 from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
+from uuid import uuid4
 
 import pytest
 
@@ -34,6 +36,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import Condition, RuleScope
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
+from lekto.core.ports.repository import PAGE_LIMIT
 from lekto.core.services._channel import LEASE, MAX_PER_RUN
 from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.pipeline import PipelineService
@@ -53,6 +56,7 @@ class IntakeSuite:
     max_per_run = MAX_PER_RUN  # how many things a run takes at most
     origin_repository: Any  # the memory repository of the channel's origins (a class)
     rule_repository: Any  # the memory repository of the channel's rules (a class)
+    record_repository: Any  # the memory repository of the channel's log (a class)
     fallback_takes_waiting: bool  # whether the fallback takes a thing that waits for a rule
     run_failed: ReasonCode  # why a run that broke failed
     space_unreachable: ReasonCode  # why a rule whose space is out of reach is paused
@@ -147,6 +151,11 @@ class IntakeSuite:
 
     def never(self) -> Any:
         """Conditions of a rule that hold for nothing put into the channel."""
+        raise NotImplementedError
+
+    def only(self, *numbers: int) -> Any:
+        """Conditions of a rule that hold for what `drop` put into the channel under one of
+        `numbers`, and for nothing else."""
         raise NotImplementedError
 
     async def fallback_for(self, world: World, admin: User, channel: Any, person: User) -> None:
@@ -410,6 +419,55 @@ class IntakeSuite:
         assert len(await world.visible(person.id)) == self.max_per_run + 5
         assert self.taken(await self.status(world, channel)) == self.max_per_run + 5
 
+    async def test_a_channel_paused_during_its_run_gets_no_next_run(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A run that ends at a channel switched off meanwhile queues none."""
+        admin, person, channel = await self.setup(world)
+        service = self.service(world)
+        self.drop(world)
+        await self.ready(world, service)
+        receive = PipelineService.receive
+        suite = self
+
+        async def pauses_while_reading(
+            self: PipelineService, *args: Any, **kwargs: Any
+        ) -> Document:
+            await suite.pause(world, admin, channel)
+            return await receive(self, *args, **kwargs)
+
+        monkeypatch.setattr(PipelineService, "receive", pauses_while_reading)
+        await drain(service)
+
+        assert len(await world.visible(person.id)) == 1  # the run itself went on
+        assert await self.queued(world) == []
+
+    async def test_things_left_over_wait_for_the_interval_when_the_run_failed(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """With more than a run takes, the next comes at once, not after a run that ended in an
+        error."""
+        _, _, channel = await self.setup(world)
+        for number in range(self.max_per_run + 5):
+            self.drop(world, number)
+        service = self.service(world)
+        await self.ready(world, service)
+        read = service._read
+
+        async def breaks_at_the_end(*args: Any) -> None:
+            await read(*args)
+            raise RuntimeError("the database went away")
+
+        monkeypatch.setattr(service, "_read", breaks_at_the_end)
+        assert await service.run_next_job()
+
+        status = await self.status(world, channel)
+        assert status.error is not None
+        assert status.error.code is self.run_failed
+        assert await self.queued(world, JobState.DUE) == []
+        (job,) = await self.queued(world, JobState.PLANNED)
+        assert job.run_at == world.clock.now() + channel.interval
+
     async def test_a_deactivated_fallback_person_takes_nothing(self, world: World) -> None:
         admin, person, channel = await self.setup(world)
         await world.users.update(Actor(admin.id), person.id, active=False)
@@ -583,6 +641,31 @@ class IntakeSuite:
         assert rule.disabled_reason.code is self.person_gone
         assert await self.outcomes(world, channel) == ["no_rule"]
 
+    async def test_a_rule_switched_off_during_a_run_keeps_its_own_state(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A rule whose person is gone is paused with the reason, unless it was switched off
+        meanwhile: then it stays as it was."""
+        admin, person, channel = await self.setup(world, everything=False)
+        await self.rule(world, admin, channel, person, "Alles", None)
+        async with world.uow() as uow:  # gone without the rule being paused at once
+            await uow.users.update(replace(await uow.users.get(person.id), active=False))
+            await uow.commit()
+        find = self.rule_repository.find
+
+        async def switched_off_meanwhile(self: Any, id: Any) -> Any:
+            found = await find(self, id)
+            if found is not None:
+                found.enabled = False  # the rule as it stands when the run comes to pause it
+            return found
+
+        monkeypatch.setattr(self.rule_repository, "find", switched_off_meanwhile)
+        self.drop(world)
+        await self.read(world, self.service(world))
+
+        (rule,) = await self.rules(world, admin)
+        assert rule.disabled_reason is None
+
     async def test_only_who_manages_the_intake_sets_up_rules(self, world: World) -> None:
         admin, person, channel = await self.setup(world)
         user = await world.user()
@@ -607,6 +690,13 @@ class IntakeSuite:
         assert await rules.list_rules(Actor(admin.id)) == []
         with pytest.raises(NotFoundError):
             await rules.get(Actor(admin.id), made.id)
+
+    async def test_a_rule_needs_a_channel_that_exists(self, world: World) -> None:
+        admin, person, _ = await self.setup(world)
+        gone = SimpleNamespace(id=uuid4())
+        with pytest.raises(NotFoundError):
+            await self.make_rule(world, admin, gone, person, enabled=False)
+        assert await self.rules(world, admin) == []
 
     async def test_a_rule_takes_only_for_an_active_person_into_a_space_they_file_into(
         self, world: World
@@ -649,6 +739,46 @@ class IntakeSuite:
         await self.change_rule(world, admin, off, enabled=False)
         await self.change_rule(world, admin, off, enabled=True)
         assert await self.queued(world, JobState.DUE) == []
+
+    async def test_a_page_of_the_log_holds_at_most_the_page_limit(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        admin, _, channel = await self.setup(world)
+        self.drop(world)
+        await self.read(world, self.service(world))
+        page = self.record_repository.page
+        asked: list[int] = []
+
+        async def seen(self: Any, *args: Any, **kwargs: Any) -> Any:
+            asked.append(kwargs["limit"])
+            return await page(self, *args, **kwargs)
+
+        monkeypatch.setattr(self.record_repository, "page", seen)
+
+        await self.log(world, admin, channel, limit=PAGE_LIMIT + 50)
+
+        assert asked == [PAGE_LIMIT]
+
+    async def test_the_things_waiting_for_a_rule_are_listed_by_rule_in_the_order_of_the_rules(
+        self, world: World
+    ) -> None:
+        admin, person, channel = await self.setup(world, everything=False)
+        for number in range(3):
+            self.drop(world, number)
+        await self.read(world, self.service(world))
+        first = await self.make_rule(
+            world, admin, channel, person, name="Zuerst", priority=2, conditions=self.only(1, 2)
+        )
+        second = await self.make_rule(
+            world, admin, channel, person, name="Danach", priority=1, conditions=self.only(0)
+        )
+
+        summary = await self.summary(world, admin, channel)
+
+        assert [(item.id, count) for item, count in summary.waiting] == [
+            (first.id, 2),
+            (second.id, 1),
+        ]
 
     async def test_a_dry_run_shows_who_would_decide_and_stands_in_for_a_stored_rule(
         self, world: World

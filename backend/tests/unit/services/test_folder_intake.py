@@ -12,6 +12,7 @@ import pytest
 from lekto.adapters.outbound.memory import fake_pdf
 from lekto.adapters.outbound.memory.intake_folders import (
     MemoryFolderOriginRepository,
+    MemoryFolderRecordRepository,
     MemoryFolderRuleRepository,
 )
 from lekto.core.domain.condition_tree import Group
@@ -501,6 +502,7 @@ class TestFolderIntake(IntakeSuite):
     kind = SCAN_JOB
     origin_repository = MemoryFolderOriginRepository
     rule_repository = MemoryFolderRuleRepository
+    record_repository = MemoryFolderRecordRepository
     fallback_takes_waiting = True
     run_failed = ReasonCode.FOLDER_SCAN_FAILED
     space_unreachable = ReasonCode.FOLDER_RULE_SPACE_UNREACHABLE
@@ -606,6 +608,15 @@ class TestFolderIntake(IntakeSuite):
     def never(self) -> Any:
         return Group(
             mode="all", items=(FolderCondition(FolderField.FILENAME, FolderOperator.IS, "nie"),)
+        )
+
+    def only(self, *numbers: int) -> Any:
+        return Group(
+            mode="any",
+            items=tuple(
+                FolderCondition(FolderField.FILENAME, FolderOperator.IS, f"{number}.pdf")
+                for number in numbers
+            ),
         )
 
     async def fallback_for(self, world: World, admin: User, channel: Any, person: User) -> None:

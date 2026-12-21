@@ -12,7 +12,10 @@ from typing import Any
 
 import pytest
 
-from lekto.adapters.outbound.memory.mail_records import MemoryMailOriginRepository
+from lekto.adapters.outbound.memory.mail_records import (
+    MemoryMailOriginRepository,
+    MemoryMailRecordRepository,
+)
 from lekto.adapters.outbound.memory.mail_rules import MemoryMailRuleRepository
 from lekto.adapters.outbound.memory.mail_server import MemoryMailSession
 from lekto.adapters.outbound.regex import RegexPatternMatcher
@@ -1301,6 +1304,7 @@ class TestMailIntake(IntakeSuite):
     kind = FETCH_JOB
     origin_repository = MemoryMailOriginRepository
     rule_repository = MemoryMailRuleRepository
+    record_repository = MemoryMailRecordRepository
     fallback_takes_waiting = False
     run_failed = ReasonCode.MAIL_FETCH_FAILED
     space_unreachable = ReasonCode.MAIL_RULE_SPACE_UNREACHABLE
@@ -1396,6 +1400,15 @@ class TestMailIntake(IntakeSuite):
     def never(self) -> Any:
         return Group(
             mode="all", items=(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Nie"),)
+        )
+
+    def only(self, *numbers: int) -> Any:
+        return Group(
+            mode="any",
+            items=tuple(
+                MailCondition(MailField.SUBJECT, MailOperator.IS, f"Mail {number}")
+                for number in numbers
+            ),
         )
 
     async def fallback_for(self, world: World, admin: User, channel: Any, person: User) -> None:
