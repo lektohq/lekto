@@ -10,12 +10,13 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory import fake_pdf
+from lekto.adapters.outbound.memory.intake_folders import MemoryFolderOriginRepository
 from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Channel
-from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import IntakeFolderScanned
 from lekto.core.domain.folder_intake import (
+    MAX_PER_RUN,
     STABLE_AFTER,
     FileAfter,
     FileType,
@@ -28,6 +29,7 @@ from lekto.core.domain.folder_rules import (
     FolderOperator,
     FolderRuleChanges,
 )
+from lekto.core.domain.ids import DocumentId, SpaceId
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.intake_folders import AfterTaking, IntakeFolder, IntakeFolderChanges
 from lekto.core.domain.jobs import JobState
@@ -40,10 +42,12 @@ from lekto.core.domain.text_match import path_regex
 from lekto.core.domain.users import Role, User
 from lekto.core.services import folder_intake as intake_module
 from lekto.core.services._push_queue import PUSH_JOB, queue_push
-from lekto.core.services.folder_intake import SCAN_JOB, FolderIntakeService
+from lekto.core.services.folder_intake import LEASE, SCAN_JOB, FolderIntakeService, scan_key
+from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.rules.management import RuleService
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests.builders import TEMPLATES, drain
+from tests.unit.services.intake_suite import IntakeSuite
 from tests.unit.services.rules_support import ZONE, FakeMatcher, add_tags, all_of, definition
 from tests.unit.services.support import World
 
@@ -422,26 +426,6 @@ async def test_a_missing_folder_shows_at_the_folder_and_the_admins_hear_once(
     assert job.run_at == world.clock.now() + folder.interval
 
 
-async def test_more_files_than_a_run_takes_bring_the_next_run_at_once(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(intake_module, "MAX_PER_RUN", 2)
-    _, person, _ = await _setup(world)
-    service = world.folder_intake()
-    for name in ("a.pdf", "b.pdf", "c.pdf"):
-        _drop(world, name)
-
-    await drain(service)
-    world.clock.advance(STABLE_AFTER)
-    await service.run_next_job()
-
-    assert len(await world.visible(person.id)) == 2
-    (job,) = await _planned(world) or [None]  # due at once, not planned
-    assert job is None
-    await drain(service)
-    assert len(await world.visible(person.id)) == 3
-
-
 async def test_a_rule_whose_space_is_out_of_reach_is_paused(world: World) -> None:
     admin, person, folder = await _setup(world)
     owner = await world.user()
@@ -465,23 +449,9 @@ async def test_a_rule_whose_space_is_out_of_reach_is_paused(world: World) -> Non
     assert document.space_id == (await world.personal_space(person)).id
 
 
-async def test_a_paused_folder_is_not_read(world: World) -> None:
-    admin, person, folder = await _setup(world)
-    service = world.folder_intake()
-    _drop(world, "scan.pdf")
-    await world.intake_folders.change(
-        Actor(admin.id), folder.id, IntakeFolderChanges(enabled=False)
-    )
-
-    await _read(world, service)
-
-    assert await world.visible(person.id) == []
-    assert await _planned(world) == []
-    with pytest.raises(ValidationError):
-        await world.intake_folders.scan_now(Actor(admin.id), folder.id)
-
-
-async def test_a_document_rule_looks_at_the_folder_a_document_came_from(world: World) -> None:
+async def test_a_document_rule_on_the_subfolder_takes_no_other_file_and_none_out_of_time(
+    world: World,
+) -> None:
     admin, person, folder = await _setup(world)
     tag = await world.master_data.create_tag(Actor(admin.id), "Post")
     late = await world.master_data.create_tag(Actor(admin.id), "Archiv")
@@ -523,3 +493,94 @@ async def test_a_document_rule_looks_at_the_folder_a_document_came_from(world: W
     assert tag.id not in by_name["scan.pdf"].tag_ids
     assert late.id not in by_name["akte.pdf"].tag_ids  # its pattern ran out of time
     assert path_regex("**/post") in matcher.searched
+
+
+class TestFolderIntake(IntakeSuite):
+    kind = SCAN_JOB
+    lease = LEASE
+    max_per_run = MAX_PER_RUN
+    origin_repository = MemoryFolderOriginRepository
+    run_failed = ReasonCode.FOLDER_SCAN_FAILED
+    space_unreachable = ReasonCode.FOLDER_RULE_SPACE_UNREACHABLE
+    person_gone = ReasonCode.FOLDER_RULE_PERSON_GONE
+
+    async def setup(self, world: World, *, everything: bool = True) -> tuple[User, User, Any]:
+        return await _setup(world, everything=everything)
+
+    async def another(self, world: World, admin: User, *, enabled: bool) -> Any:
+        world.folder_files.make_folder(PurePosixPath("/other"))
+        return await world.intake_folders.create(
+            Actor(admin.id),
+            name="Pausiert",
+            path="/other",
+            changes=IntakeFolderChanges(enabled=enabled),
+        )
+
+    def key(self, channel: Any) -> str:
+        return scan_key(channel.id)
+
+    async def pause(self, world: World, admin: User, channel: Any) -> None:
+        await world.intake_folders.change(
+            Actor(admin.id), channel.id, IntakeFolderChanges(enabled=False)
+        )
+
+    async def delete(self, world: World, admin: User, channel: Any) -> None:
+        await world.intake_folders.delete(Actor(admin.id), channel.id)
+
+    async def read_now(self, world: World, admin: User, channel: Any) -> None:
+        await world.intake_folders.scan_now(Actor(admin.id), channel.id)
+
+    def service(self, world: World, pipeline: PipelineService | None = None) -> Any:
+        return world.folder_intake(pipeline)
+
+    def drop(self, world: World, number: int = 0) -> str:
+        _drop(world, f"{number}.pdf")
+        return f"{number}.pdf"
+
+    def drop_several(self, world: World) -> int:
+        _drop(world, "a.pdf")
+        _drop(world, "b.pdf")
+        return 2
+
+    def drop_for_the_rule(self, world: World) -> None:
+        _drop(world, "kunden/a/post/brief.pdf")
+
+    def document_rule(self, channel: Any) -> list[Condition]:
+        return [
+            Condition(field=ConditionField.FOLDER, op=Operator.IS, value=str(channel.id)),
+            Condition(field=ConditionField.FOLDER_SUBFOLDER, op=Operator.MATCHES, value="**/post"),
+        ]
+
+    async def ready(self, world: World, service: Any) -> None:
+        await drain(service)  # seen once
+        world.clock.advance(STABLE_AFTER)  # stands still at the next run
+
+    async def rule(
+        self,
+        world: World,
+        admin: User,
+        channel: Any,
+        person: User,
+        name: str,
+        space: SpaceId | None,
+    ) -> None:
+        await world.folder_rules.create(
+            Actor(admin.id), channel.id, person.id, FolderRuleChanges(name=name, space_id=space)
+        )
+
+    async def rules(self, world: World, admin: User) -> list[Any]:
+        return list(await world.folder_rules.list_rules(Actor(admin.id)))
+
+    async def status(self, world: World, channel: Any) -> Any:
+        async with world.uow() as uow:
+            return (await uow.intake_folders.get(channel.id)).status
+
+    def taken(self, status: Any) -> int:
+        return int(status.files)
+
+    async def outcomes(self, world: World, channel: Any) -> list[str]:
+        return [record.outcome.value for record in (await _records(world, channel)).values()]
+
+    async def origin(self, world: World, document: DocumentId) -> Any:
+        async with world.uow() as uow:
+            return await uow.folder_origins.find(document)

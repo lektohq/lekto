@@ -29,7 +29,6 @@ from lekto.core.domain.intake import Decider, Fallback
 from lekto.core.domain.intake_folders import AfterTaking, IntakeFolder, IntakeFolderChanges
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.folder_files import FolderCheck
 from lekto.core.services.intake_folders import IntakeFolderService, PathCheck, PathRole
@@ -323,38 +322,6 @@ async def test_a_rule_needs_an_active_person_and_a_space_they_file_into(world: W
         await world.folder_rules.create(
             Actor(admin.id), folder.id, person.id, FolderRuleChanges(name="X")
         )
-
-
-async def test_deleting_what_a_rule_names_pauses_it_at_once(world: World) -> None:
-    admin, person = await _admin(world), await world.user()
-    leaving, gone = await world.user(), await world.user()
-    folder = await _folder(world, admin, "Scanner", "/inbox")
-    household = await world.spaces.create(
-        Actor(admin.id), "Haushalt", members={person.id: SpaceRole.EDIT, admin.id: SpaceRole.EDIT}
-    )
-    for name, user, space in (
-        ("Space", person, household.id),
-        ("Inaktiv", leaving, None),
-        ("Gelöscht", gone, None),
-        ("Bleibt", person, None),
-    ):
-        await world.folder_rules.create(
-            Actor(admin.id), folder.id, user.id, FolderRuleChanges(name=name, space_id=space)
-        )
-    await world.spaces.delete(Actor(admin.id), household.id)
-    await world.users.update(Actor(admin.id), leaving.id, active=False)
-    await world.users.delete_user(Actor(admin.id), gone.id)
-
-    reasons = {
-        rule.name: (rule.enabled, rule.disabled_reason and rule.disabled_reason.code)
-        for rule in await world.folder_rules.list_rules(Actor(admin.id))
-    }
-    assert reasons == {
-        "Space": (False, ReasonCode.FOLDER_RULE_SPACE_UNREACHABLE),
-        "Inaktiv": (False, ReasonCode.FOLDER_RULE_PERSON_GONE),
-        "Gelöscht": (False, ReasonCode.FOLDER_RULE_PERSON_GONE),
-        "Bleibt": (True, None),
-    }
 
 
 async def test_a_dry_run_shows_who_would_decide_each_file(world: World) -> None:
