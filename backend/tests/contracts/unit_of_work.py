@@ -81,6 +81,8 @@ from lekto.core.domain.releases import Release, UpdateCheck
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
 from lekto.core.domain.retention_periods import RetentionBasis, RetentionPeriod
+from lekto.core.domain.rights import TokenRight
+from lekto.core.domain.roles import CustomRole
 from lekto.core.domain.rules import (
     AddTags,
     Condition,
@@ -585,6 +587,55 @@ class UnitOfWorkContract:
             assert await uow.users.find_by_username("bob") is None
         with pytest.raises(ConflictError):
             await seed(uow_factory, builders.user("alice"))
+
+    async def test_a_user_read_holds_the_rights_of_their_roles(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """What the roles of a user give is read with them: the union of their rights; none
+        without a role."""
+        contacts = CustomRole.create(
+            name="Contacts",
+            rights=[TokenRight.MANAGE_CONTACTS, TokenRight.MANAGE_TAGS],
+            now=NOW,
+        )
+        tags = CustomRole.create(
+            name="Tags", rights=[TokenRight.MANAGE_TAGS, TokenRight.MANAGE_FIELDS], now=NOW
+        )
+        member, bystander = builders.user("member"), builders.user("bystander")
+        await seed(uow_factory, member, bystander)
+        async with uow_factory() as uow:
+            await uow.roles.add(contacts)
+            await uow.roles.add(tags)
+            changed = await uow.users.get(member.id)
+            changed.roles = frozenset({contacts.id, tags.id})
+            await uow.users.update(changed)
+            await uow.commit()
+        everything = frozenset(
+            {TokenRight.MANAGE_CONTACTS, TokenRight.MANAGE_TAGS, TokenRight.MANAGE_FIELDS}
+        )
+        async with uow_factory() as uow:
+            assert (await uow.users.get(member.id)).granted == everything
+            assert (await uow.users.get(member.id)).held == everything
+            assert (await uow.users.get(bystander.id)).granted == frozenset()
+            found = await uow.users.find_by_username("member")
+            assert found is not None and found.granted == everything
+            listed = {user.username: user.granted for user in await uow.users.list_all()}
+            assert listed["member"] == everything
+            assert listed["bystander"] == frozenset()
+
+    async def test_role_names_are_unique_regardless_of_case(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        async with uow_factory() as uow:
+            await uow.roles.add(CustomRole.create(name="Contacts", rights=[], now=NOW))
+            await uow.commit()
+        async with uow_factory() as uow:
+            found = await uow.roles.find_by_name("CONTACTS")
+            assert found is not None and found.name == "Contacts"
+        with pytest.raises(ConflictError):
+            async with uow_factory() as uow:
+                await uow.roles.add(CustomRole.create(name="contacts", rights=[], now=NOW))
+                await uow.commit()
 
     async def test_names_compare_with_unicode_case_folding(
         self, uow_factory: UnitOfWorkFactory

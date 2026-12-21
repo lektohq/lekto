@@ -5849,7 +5849,7 @@ class MigrationSuite:
             new_id(): ["admin:manage", "master_data:write"],
             new_id(): ["documents:upload"],
         }
-        operation = new_id()
+        operation, rule, application_id = new_id(), new_id(), new_id()
         operations = sa.table(
             "bulk_operations",
             sa.column("id", sa.Uuid()),
@@ -5869,6 +5869,14 @@ class MigrationSuite:
             empty_database,
             [
                 (t.users, _user(user)),
+                *_rule_rows(rule, {"name": "Rule", "actions": [], "conditions": {"all": []}}),
+                (
+                    t.rule_applications,
+                    {"id": application_id, "rule_id": rule, "rule_version": 1}
+                    | {"user_id": user, "documents": [], "accept_conflicts": []}
+                    | {"position": 0, "applied": 0, "unchanged": 0, "skipped": []}
+                    | {"rights": ["admin:mailboxes", "documents:read"]},
+                ),
                 *(
                     (
                         t.api_tokens,
@@ -5886,16 +5894,17 @@ class MigrationSuite:
             ],
         )
 
-        async def rights() -> tuple[dict[UUID, list[str]], Any]:
+        async def rights() -> tuple[dict[UUID, list[str]], Any, Any]:
             async with empty_database.reading() as connection:
                 tokens = dict(
                     await _read_all(connection, sa.select(t.api_tokens.c.id, t.api_tokens.c.rights))
                 )
                 bulk = await _read_all(connection, sa.select(operations.c.rights))
-            return tokens, bulk
+                applied = await _read_all(connection, sa.select(t.rule_applications.c.rights))
+            return tokens, bulk, applied
 
         await migrate(empty_database, "0107")
-        tokens, bulk = await rights()
+        tokens, bulk, applied = await rights()
         managed = sorted(
             right.value for right in ROLE_RIGHTS if right is not TokenRight.MANAGE_PRIVATE_WEBHOOKS
         )
@@ -5907,11 +5916,13 @@ class MigrationSuite:
             ids[3]: ["documents:upload"],
         }
         assert bulk == [(None,)]
+        assert applied == [(["documents:read", "manage:intake"],)]
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             assert await uow.roles.list_all() == []
             assert (await uow.users.get(UserId(user))).roles == frozenset()
         await downgrade(empty_database, "0106")
-        tokens, bulk = await rights()
+        tokens, bulk, applied = await rights()
+        assert applied == [(["admin:mailboxes", "documents:read"],)]
         assert tokens == {
             ids[0]: ["admin:mailboxes", "documents:read"],
             ids[1]: ["admin:private_webhooks", "webhooks:write"],
