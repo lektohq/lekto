@@ -388,3 +388,11 @@ def test_a_rule_read_without_its_conditions_takes_a_change_only_with_them_anew(
     assert not unreadable.unreadable
     unreadable.change(channel.changes(enabled=True), now=NOW + 2 * HOUR)
     assert unreadable.enabled
+
+
+@CHANNELS
+def test_a_condition_with_two_faults_names_its_field_first(channel: Channel) -> None:
+    """One message whichever channel reads it: the field before the value."""
+    bad: JsonValue = {"all": [{"field": "nope", "op": channel.text_op, "value": 1}]}
+    with pytest.raises(ValidationError, match=r"^conditions\.all\[0\]\.field: no field 'nope'"):
+        channel.from_json(bad)

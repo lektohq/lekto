@@ -24,6 +24,9 @@ fetch; it takes a change only with both anew (`change`). A limit tightened here 
 length, a colour, an operator of a field) comes with a revision that turns the stored rows into
 what the limit allows.
 
+What a mail rule shares with a folder rule stands once in `intake.IntakeRule`, and its
+conditions come from JSON through the reader of both (`intake.condition_from_json`).
+
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
 
@@ -32,12 +35,12 @@ from datetime import datetime
 from enum import StrEnum
 
 from lekto.core.domain import intake
-from lekto.core.domain.changes import UNSET, Unset, apply_changes
-from lekto.core.domain.condition_tree import Group, check_limits, group_from_json, group_to_json
+from lekto.core.domain.changes import UNSET, Unset
+from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.ids import DocumentTypeId, MailboxId, MailRuleId, SpaceId, UserId, new_id
+from lekto.core.domain.ids import DocumentTypeId, MailboxId, MailRuleId, UserId, new_id
 from lekto.core.domain.intake import rule_order as rule_order
-from lekto.core.domain.json_value import JsonObject, JsonValue, require_object
+from lekto.core.domain.json_value import JsonValue, require_object
 from lekto.core.domain.mail import MAX_FOLDER, MailAction, MailStep, check_steps, step_to_json
 from lekto.core.domain.mail_intake import MailDecision, MailParts, MailRecord, letters
 from lekto.core.domain.mail_message import MailMessage, address_texts
@@ -51,15 +54,12 @@ from lekto.core.domain.mail_traits import (
     keyword_holds,
 )
 from lekto.core.domain.master_data import DocumentType
-from lekto.core.domain.permissions import can_file_into
-from lekto.core.domain.reasons import Reason, ReasonCode
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rules import DEFAULT_PRIORITY as DEFAULT_PRIORITY
 from lekto.core.domain.rules import MAX_PRIORITY as MAX_PRIORITY
 from lekto.core.domain.rules import MIN_PRIORITY as MIN_PRIORITY
-from lekto.core.domain.rules import check_priority
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
-from lekto.core.domain.validation import require_name, require_utc
 
 
 class MailField(StrEnum):
@@ -144,39 +144,23 @@ class MailCondition:
 type MailConditions = Group[MailCondition]
 
 
-def condition_to_json(condition: MailCondition) -> JsonObject:
-    data: JsonObject = {"field": condition.field.value, "op": condition.op.value}
-    if condition.value is not None:
-        data["value"] = condition.value
-    return data
+condition_to_json = intake.condition_to_json
+conditions_to_json = intake.conditions_to_json
 
 
 def condition_from_json(data: JsonValue, where: str = "condition") -> MailCondition:
-    object_ = require_object(data, where)
-    unknown = sorted(set(object_) - {"field", "op", "value"})
-    if unknown:
-        raise ValidationError(f"{where}: unknown key '{unknown[0]}'")
-    value = object_.get("value")
-    if value is not None and not isinstance(value, str):
-        raise ValidationError(f"{where}.value: expected a text")
-    field, op = str(object_.get("field")), str(object_.get("op"))
-    if field not in MailField:
-        raise ValidationError(f"{where}.field: no field '{field}'")
-    if op not in MailOperator:
-        raise ValidationError(f"{where}.op: no operator '{op}'")
-    try:
-        return MailCondition(MailField(field), MailOperator(op), value)
-    except ValidationError as error:  # with the place, as for the steps
-        raise ValidationError(f"{where}: {error}") from None
-
-
-def conditions_to_json(conditions: MailConditions | None) -> JsonObject | None:
-    """The tree in the JSON form of every rule's; None: every mail."""
-    return None if conditions is None else group_to_json(conditions, condition_to_json)
+    return intake.condition_from_json(
+        data,
+        where,
+        fields=MailField,
+        operators=MailOperator,
+        build=MailCondition,
+        without_value=True,
+    )
 
 
 def conditions_from_json(data: JsonValue) -> MailConditions | None:
-    return None if data is None else group_from_json(data, condition_from_json)
+    return intake.conditions_from_json(data, condition_from_json)
 
 
 def steps_to_json(steps: tuple[MailStep, ...]) -> list[JsonValue]:
@@ -207,92 +191,41 @@ def steps_from_json(data: JsonValue) -> tuple[MailStep, ...]:
 
 
 @dataclass(frozen=True, kw_only=True)
-class MailRuleChanges:
+class MailRuleChanges(intake.IntakeRuleChanges[MailCondition, UserId | None]):
     """A change of a mail rule; parts left UNSET stay as they are."""
 
-    name: str | Unset = UNSET
-    priority: int | Unset = UNSET
-    conditions: MailConditions | Unset | None = UNSET
     parts: MailParts | Unset = UNSET
-    user_id: UserId | Unset | None = UNSET
-    space_id: SpaceId | Unset | None = UNSET
     text_type_id: DocumentTypeId | Unset | None = UNSET
     after: tuple[MailStep, ...] | Unset = UNSET
-    enabled: bool | Unset = UNSET
 
 
 @dataclass(kw_only=True)
-class MailRule:
+class MailRule(intake.IntakeRule[MailCondition, MailFacts, UserId | None]):
+    """A mail rule; `user_id` none when it takes nothing."""
+
+    UNREADABLE = ReasonCode.MAIL_RULE_UNREADABLE
+    PERSON_GONE = ReasonCode.MAIL_RULE_PERSON_GONE
+    SPACE_UNREACHABLE = ReasonCode.MAIL_RULE_SPACE_UNREACHABLE
+    READ_ANEW = (("conditions", "conditions"), ("after", "steps"))
+
     id: MailRuleId
     mailbox_id: MailboxId
-    name: str
-    priority: int
-    conditions: MailConditions | None  # none: every mail
     parts: MailParts
-    user_id: UserId | None  # whom it takes the mail for; none when it takes nothing
-    space_id: SpaceId | None  # where to; none: the person's personal space
     text_type_id: DocumentTypeId | None  # the type of the text; none: Lekto determines it
     after: tuple[MailStep, ...]  # on the server, in order; a move or the trash last
-    enabled: bool
-    disabled_reason: Reason | None
-    created_at: datetime
-    updated_at: datetime
-    version: int = 0
 
     @classmethod
     def create(cls, *, mailbox_id: MailboxId, changes: MailRuleChanges, now: datetime) -> MailRule:
-        require_utc(now, "now")
-        rule = cls(
+        return cls._create(
+            changes,
+            now=now,
             id=MailRuleId(new_id()),
             mailbox_id=mailbox_id,
-            name="",
-            priority=DEFAULT_PRIORITY,
-            conditions=None,
             parts=MailParts.ALL,
             user_id=None,
-            space_id=None,
             text_type_id=None,
             after=(),
-            enabled=True,
-            disabled_reason=None,
-            created_at=now,
-            updated_at=now,
         )
-        rule.change(changes, now=now)
-        return rule
-
-    @property
-    def unreadable(self) -> bool:
-        """Read without its conditions and steps (`MAIL_RULE_UNREADABLE`)."""
-        reason = self.disabled_reason
-        return reason is not None and reason.code is ReasonCode.MAIL_RULE_UNREADABLE
-
-    def change(self, changes: MailRuleChanges, *, now: datetime) -> None:
-        """Apply `changes`; ValidationError if the result is not a valid rule (nothing changes
-        then). Switching it on clears the reason it was paused for. A rule read without its
-        conditions and steps takes a change only with both anew; that ends the pause, and the
-        rule stays off until switched on."""
-        require_utc(now, "now")
-        unreadable = self.unreadable
-        if unreadable and (changes.conditions is UNSET or changes.after is UNSET):
-            raise ValidationError(
-                "the stored rule cannot be read; save it anew with its conditions and steps"
-            )
-        apply_changes(self, changes, self._check)
-        if self.enabled or unreadable:
-            self.disabled_reason = None
-        self.updated_at = now
-
-    def pause(self, reason: Reason, *, now: datetime) -> None:
-        """Switched off by Lekto, with the reason."""
-        self.enabled = False
-        self.disabled_reason = reason
-        self.updated_at = now
-
-    def matches(self, facts: MailFacts) -> bool:
-        if self.conditions is None:
-            return True
-        return self.conditions.holds(lambda condition: condition.holds(facts))
 
     def decision(self) -> MailDecision:
         return MailDecision(
@@ -306,10 +239,7 @@ class MailRule:
         )
 
     def _check(self) -> None:
-        self.name = require_name(self.name, "rule name")
-        check_priority(self.priority)
-        if self.conditions is not None:
-            check_limits([self.conditions])
+        super()._check()
         takes = self.parts is not MailParts.NOTHING
         if takes and self.user_id is None:
             raise ValidationError("user_id: the person the mail is taken for")
@@ -368,10 +298,8 @@ def unfit(
     Saving a rule refuses it, fetching pauses it: one check for both."""
     if rule.user_id is None:
         return None
-    if person is None or not person.active:
-        return ReasonCode.MAIL_RULE_PERSON_GONE
-    if rule.space_id is not None and (space is None or not can_file_into(person, space)):
-        return ReasonCode.MAIL_RULE_SPACE_UNREACHABLE
+    if code := rule.unfit_for(person, space):
+        return code
     if rule.text_type_id is not None and document_type is None:
         return ReasonCode.MAIL_RULE_TYPE_GONE
     return None
