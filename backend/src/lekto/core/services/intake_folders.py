@@ -19,6 +19,7 @@ from lekto.core.domain.errors import ConflictError, ValidationError
 from lekto.core.domain.folder_intake import FolderOutcome, FolderRecord
 from lekto.core.domain.folder_rules import FolderRule, first_match
 from lekto.core.domain.ids import FolderRuleId, IntakeFolderId
+from lekto.core.domain.intake import active as active_rules
 from lekto.core.domain.intake_folders import (
     DEFAULT_FAILED_TO,
     DEFAULT_MOVE_TO,
@@ -255,7 +256,7 @@ class IntakeFolderService:
                 folder.id, outcomes=outcomes, rule=rule, offset=max(0, offset), limit=limit
             )
             counts = await uow.folder_records.counts(folder.id, rule=rule)
-            active = _active(await uow.folder_rules.of_folder(folder.id))
+            active = active_rules(await uow.folder_rules.of_folder(folder.id))
             readable = ReadableDocuments(uow, user)
             views = []
             for record in records:
@@ -282,7 +283,7 @@ class IntakeFolderService:
             counts = await uow.folder_records.counts(folder.id, rule=rule)
             rules = await uow.folder_rules.of_folder(folder.id)
             present = await uow.folder_records.present(folder.id)
-        active = _active(rules)
+        active = active_rules(rules)
         taking: Counter[FolderRuleId] = Counter()
         for record in present:
             if (found := await self._next_rule(active, record)) is not None:
@@ -331,7 +332,3 @@ async def _check_clash(uow: UnitOfWork, folder: IntakeFolder) -> None:
         found = clash(folder, other)
         if found is not None:
             raise ConflictError(because(ReasonCode.FOLDER_OVERLAPS, path=found, name=other.name))
-
-
-def _active(rules: list[FolderRule]) -> list[FolderRule]:
-    return [rule for rule in rules if rule.enabled]

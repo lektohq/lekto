@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import MailboxId, MailRuleId
+from lekto.core.domain.intake import active as active_rules
 from lekto.core.domain.mail import (
     Mailbox,
     MailboxChanges,
@@ -238,7 +239,7 @@ class MailboxService:
                 mailbox.id, outcomes=outcomes, rule=rule, offset=max(0, offset), limit=limit
             )
             counts = await uow.mail_records.counts(mailbox.id, rule=rule)
-            active = _active(await uow.mail_rules.of_mailbox(mailbox.id))
+            active = active_rules(await uow.mail_rules.of_mailbox(mailbox.id))
             readable = ReadableDocuments(uow, user)
             views = []
             for record in records:
@@ -270,7 +271,7 @@ class MailboxService:
             counts = await uow.mail_records.counts(mailbox.id, rule=rule)
             rules = await uow.mail_rules.of_mailbox(mailbox.id)
             waiting = await uow.mail_records.waiting(mailbox.id)
-        active = _active(rules)
+        active = active_rules(rules)
         taking = Counter(
             found.id for record in waiting if (found := _next_rule(active, record)) is not None
         )
@@ -307,10 +308,6 @@ async def _check_references(uow: UnitOfWork, mailbox: Mailbox) -> None:
         and await uow.document_types.find(mailbox.body_type_id) is None
     ):
         raise ValidationError("body_type_id: no such document type")
-
-
-def _active(rules: list[MailRule]) -> list[MailRule]:
-    return [rule for rule in rules if rule.enabled]
 
 
 def _next_rule(active: list[MailRule], record: MailRecord) -> MailRule | None:

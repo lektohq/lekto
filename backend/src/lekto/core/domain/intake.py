@@ -6,6 +6,10 @@ A rule of either channel is an `IntakeRule`: a name, a priority, its conditions 
 every rule has, the person it takes a thing for and the space, switched on or paused with a
 reason; its conditions come from JSON through one reader (`condition_from_json`), to which the
 channel gives its fields and operators. A mail rule and a folder rule add what is their own.
+
+A mailbox and a folder are each an `IntakeChannel`: a name, an interval, a fallback and why
+Lekto dropped it, switched on or off, and the `ChannelStatus` of their last runs; they add their
+own settings and what their runs count.
 """
 
 from collections.abc import Callable, Iterable
@@ -30,6 +34,7 @@ from lekto.core.domain.validation import require_name, require_utc
 
 MIN_INTERVAL = timedelta(minutes=1)
 MAX_INTERVAL = timedelta(hours=24)
+MAX_NAME = 100
 
 
 class Fallback(StrEnum):
@@ -70,9 +75,14 @@ def rule_order(rule: ChannelRule) -> tuple[int, str, str]:
     return (-rule.priority, sort_key(rule.name), str(rule.id))
 
 
+def active[R: ChannelRule](rules: Iterable[R]) -> list[R]:
+    """The rules that are switched on, in the order given."""
+    return [rule for rule in rules if rule.enabled]
+
+
 def first_match[R: ChannelRule](rules: Iterable[R], matches: Callable[[R], bool]) -> R | None:
     """The first active rule that `matches`, in `rule_order`."""
-    ordered = sorted((rule for rule in rules if rule.enabled), key=rule_order)
+    ordered = sorted(active(rules), key=rule_order)
     return next((rule for rule in ordered if matches(rule)), None)
 
 
@@ -246,3 +256,85 @@ class IntakeRule[C: IntakeCondition[Any], F, U: UserId | None]:
         check_priority(self.priority)
         if self.conditions is not None:
             check_limits([self.conditions])
+
+
+@dataclass(frozen=True, kw_only=True)
+class ChannelStatus:
+    """What the runs of a channel found; nothing before the first. The channel adds what it
+    counts besides the documents."""
+
+    last_attempt_at: datetime | None = None
+    last_success_at: datetime | None = None
+    error: Reason | None = None  # why the last attempt failed; none after a success
+    documents: int = 0  # documents made from what it took
+
+
+@dataclass(frozen=True, kw_only=True)
+class IntakeChannelChanges:
+    """A change of a channel; parts left UNSET stay as they are. `fallback_user_id` counts only
+    with `EVERYTHING`: otherwise it is cleared."""
+
+    name: str | Unset = UNSET
+    interval: timedelta | Unset = UNSET
+    fallback: Fallback | Unset = UNSET
+    fallback_user_id: UserId | Unset | None = UNSET
+    enabled: bool | Unset = UNSET
+
+
+@dataclass(kw_only=True)
+class IntakeChannel[X: IntakeChannelChanges, S: ChannelStatus]:
+    """An intake channel: `X` its changes, `S` its status. The channel checks its own settings
+    in `_normalise`, with `_normalise_name`, `_check_interval` and `_normalise_fallback` for the
+    shared ones."""
+
+    name: str
+    interval: timedelta
+    fallback: Fallback
+    fallback_user_id: UserId | None  # with `EVERYTHING`
+    enabled: bool
+    status: S
+    created_at: datetime
+    updated_at: datetime
+    fallback_reason: Reason | None = None  # why Lekto set the fallback to nothing (`drop_fallback`)
+    version: int = 0
+
+    def change(self, changes: X, *, now: datetime) -> None:
+        """Apply `changes`; ValidationError if the result is not a valid channel (nothing is
+        changed then). Choosing the fallback clears why Lekto dropped it."""
+        require_utc(now, "now")
+        apply_changes(self, changes, self._normalise)
+        if changes.fallback is not UNSET or changes.fallback_user_id is not UNSET:
+            self.fallback_reason = None
+        self.updated_at = now
+
+    def drop_fallback(self, reason: Reason, *, now: datetime) -> None:
+        """Take nothing without a rule from now on, and keep why: the person the fallback took
+        everything for is gone."""
+        require_utc(now, "now")
+        self.fallback, self.fallback_user_id = Fallback.NOTHING, None
+        self.fallback_reason = reason
+        self.updated_at = now
+
+    def record(self, status: S) -> None:
+        """What a run found (no change of the settings: `updated_at` stays)."""
+        self.status = status
+
+    def _normalise(self) -> None:
+        self._normalise_name()
+        self._check_interval()
+        self._normalise_fallback()
+
+    def _normalise_name(self) -> None:
+        self.name = self.name.strip()
+        if not self.name or len(self.name) > MAX_NAME:
+            raise ValidationError(f"name: 1 to {MAX_NAME} characters")
+
+    def _check_interval(self) -> None:
+        if not MIN_INTERVAL <= self.interval <= MAX_INTERVAL:
+            raise ValidationError("interval: from one minute to one day")
+
+    def _normalise_fallback(self) -> None:
+        if self.fallback is not Fallback.EVERYTHING:
+            self.fallback_user_id = None
+        elif self.fallback_user_id is None:
+            raise ValidationError("fallback_user_id: the person everything is taken for")
