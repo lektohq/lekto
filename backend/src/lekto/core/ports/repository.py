@@ -1616,8 +1616,8 @@ class MailRecordRepository(Protocol):
         offset: int = 0,
         limit: int = PAGE_SIZE,
     ) -> list[MailRecord]:
-        """The mailbox's records, the latest fetched first, `offset` in; only `outcomes` and
-        those `rule` took where given."""
+        """The mailbox's records, the latest fetched first, `offset` in; only `outcomes` (none
+        or empty: every outcome) and those `rule` took where given."""
         ...
 
     async def counts(
@@ -1771,8 +1771,8 @@ class FolderRecordRepository(Protocol):
         offset: int = 0,
         limit: int = PAGE_SIZE,
     ) -> list[FolderRecord]:
-        """The folder's records, the latest read first, `offset` in; only `outcomes` and those
-        `rule` took where given."""
+        """The folder's records, the latest read first, `offset` in; only `outcomes` (none or
+        empty: every outcome) and those `rule` took where given."""
         ...
 
     async def counts(

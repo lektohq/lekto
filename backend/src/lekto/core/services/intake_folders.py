@@ -9,15 +9,14 @@ looks at its path and its targets in the container, as the dialog's "Ordner prü
 missing target Lekto makes when it first moves a file there.
 """
 
-from collections import Counter
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import PurePosixPath
 
 from lekto.core.domain.errors import ConflictError, ValidationError
-from lekto.core.domain.folder_intake import FolderOutcome, FolderRecord
-from lekto.core.domain.folder_rules import FolderRule, first_match
+from lekto.core.domain.folder_intake import FolderFacts, FolderOutcome, FolderRecord
+from lekto.core.domain.folder_rules import FolderRule
 from lekto.core.domain.ids import FolderRuleId, IntakeFolderId
 from lekto.core.domain.intake import active as active_rules
 from lekto.core.domain.intake_folders import (
@@ -31,17 +30,23 @@ from lekto.core.domain.intake_folders import (
 )
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.domain.sorting import sort_key
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.folder_files import FolderCheck, FolderFiles
 from lekto.core.ports.patterns import PatternMatcher
-from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
+from lekto.core.ports.repository import PAGE_SIZE
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
     DocumentRef,
     ReadableDocuments,
     admin_only,
     require_right,
+)
+from lekto.core.services._channel import (
+    by_name,
+    check_fallback,
+    log_page,
+    next_rule,
+    waiting_by_rule,
 )
 from lekto.core.services._path_patterns import folder_facts
 from lekto.core.services.folder_intake import schedule_scan
@@ -122,8 +127,7 @@ class IntakeFolderService:
         """By name, as every list sorts names (`sort_key`)."""
         async with self._uow() as uow:
             await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
-            folders = await uow.intake_folders.list_all()
-        return sorted(folders, key=lambda folder: (sort_key(folder.name), str(folder.id)))
+            return by_name(await uow.intake_folders.list_all())
 
     async def get(self, actor: Actor, id: IntakeFolderId) -> IntakeFolder:
         async with self._uow() as uow:
@@ -238,29 +242,34 @@ class IntakeFolderService:
         """The files Lekto looked at in the folder, the latest first, `offset` in; only
         `outcomes` and those `rule` took where given (`manage:intake`). NotFoundError for no such
         folder."""
-        limit = max(1, min(limit, PAGE_LIMIT))
         async with self._uow() as uow:
             user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             folder = await uow.intake_folders.get(id)
-            records = await uow.folder_records.page(
-                folder.id, outcomes=outcomes, rule=rule, offset=max(0, offset), limit=limit
-            )
-            counts = await uow.folder_records.counts(folder.id, rule=rule)
             active = active_rules(await uow.folder_rules.of_folder(folder.id))
             readable = ReadableDocuments(uow, user)
-            views = []
-            for record in records:
+
+            async def facts(record: FolderRecord) -> FolderFacts:
+                return await folder_facts(self._patterns, active, record.facts)
+
+            async def view(record: FolderRecord) -> FileView:
                 ref = None if record.document_id is None else await readable.ref(record.document_id)
-                views.append(
-                    FileView(
-                        record,
-                        ref,
-                        hidden=record.document_id is not None and ref is None,
-                        next_rule=await self._next_rule(active, record),
-                    )
+                return FileView(
+                    record,
+                    ref,
+                    hidden=record.document_id is not None and ref is None,
+                    next_rule=await next_rule(active, record, facts),
                 )
-        total = sum(n for outcome, n in counts.items() if not outcomes or outcome in outcomes)
-        return FilesPage(tuple(views), total)
+
+            views, total = await log_page(
+                uow.folder_records,
+                folder.id,
+                view,
+                outcomes=outcomes,
+                rule=rule,
+                offset=offset,
+                limit=limit,
+            )
+        return FilesPage(views, total)
 
     async def file_summary(
         self, actor: Actor, id: IntakeFolderId, *, rule: FolderRuleId | None = None
@@ -274,21 +283,11 @@ class IntakeFolderService:
             rules = await uow.folder_rules.of_folder(folder.id)
             present = await uow.folder_records.present(folder.id)
         active = active_rules(rules)
-        taking: Counter[FolderRuleId] = Counter()
-        for record in present:
-            if (found := await self._next_rule(active, record)) is not None:
-                taking[found.id] += 1
-        return FileSummary(
-            counts,
-            tuple(rules),
-            tuple((item, taking[item.id]) for item in active if taking[item.id]),
-        )
 
-    async def _next_rule(self, active: list[FolderRule], record: FolderRecord) -> FolderRule | None:
-        """The rule that takes a waiting file at the next run."""
-        if not record.waiting:
-            return None
-        return first_match(active, await folder_facts(self._patterns, active, record.facts))
+        async def facts(record: FolderRecord) -> FolderFacts:
+            return await folder_facts(self._patterns, active, record.facts)
+
+        return FileSummary(counts, tuple(rules), await waiting_by_rule(active, present, facts))
 
 
 def _files(folder: IntakeFolder) -> tuple[str, AfterTaking, str, str]:
@@ -300,10 +299,7 @@ def _files(folder: IntakeFolder) -> tuple[str, AfterTaking, str, str]:
 async def _check(uow: UnitOfWork, folder: IntakeFolder, own: Collection[PurePosixPath]) -> None:
     """The person a fallback takes everything for is active; the folder keeps apart from
     Lekto's own data and from the others."""
-    if folder.fallback_user_id is not None:
-        person = await uow.users.find(folder.fallback_user_id)
-        if person is None or not person.active:
-            raise ValidationError("fallback_user_id: no such active user")
+    await check_fallback(uow, folder)
     _check_own(folder, own)
     await _check_clash(uow, folder)
 

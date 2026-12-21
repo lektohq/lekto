@@ -15,10 +15,16 @@ paused with the reason, and the next one asked.
 A channel gives what is its own: what a run does (`_read`) and which of its errors it expects
 (`_known`), what the run counts and records at the channel (`_status`, `_event`), and what a rule
 needs to take a thing (`_unfit`).
+
+The setup of a channel lists the channels by name (`by_name`) and lets its fallback take only for
+an active person (`check_fallback`). A channel's log is read a page at a time (`log_page`), and
+shows, for a thing waiting for a rule, the rule that takes it at the next run (`next_rule`,
+`waiting_by_rule`).
 """
 
 import logging
-from collections.abc import Callable
+from collections import Counter
+from collections.abc import Awaitable, Callable, Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Protocol
@@ -33,9 +39,11 @@ from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
+from lekto.core.ports.repository import PAGE_LIMIT
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor, readable_document, require_right
 from lekto.core.services._jobs import STORE_ATTEMPTS, JobRunner, retrying
@@ -150,6 +158,94 @@ class RuleStore[R](Protocol):
 
 class OriginStore[O](Protocol):
     async def find(self, document: DocumentId) -> O | None: ...
+
+
+class Waiting(Protocol):
+    """A record of a channel's log, as far as waiting for a rule goes."""
+
+    @property
+    def waiting(self) -> bool: ...
+
+
+class LogStore[I, O, K, Rec](Protocol):
+    """The records of a channel's log, with their outcomes `O`, of the rules `K`."""
+
+    async def page(
+        self,
+        channel: I,
+        /,
+        *,
+        outcomes: Collection[O] | None = None,
+        rule: K | None = None,
+        offset: int = 0,
+        limit: int = ...,
+    ) -> list[Rec]: ...
+
+    async def counts(self, channel: I, /, *, rule: K | None = None) -> dict[O, int]: ...
+
+
+def by_name[C: Channel](channels: Iterable[C]) -> list[C]:
+    """By name, as every list sorts names (`sort_key`): `Ärzte` beside `Arzt`, in every
+    database alike."""
+    return sorted(channels, key=lambda channel: (sort_key(channel.name), str(channel.id)))
+
+
+async def check_fallback(uow: UnitOfWork, channel: Channel) -> None:
+    """The person the channel's fallback takes everything for is active; ValidationError
+    otherwise."""
+    if channel.fallback_user_id is not None:
+        person = await uow.users.find(channel.fallback_user_id)
+        if person is None or not person.active:
+            raise ValidationError("fallback_user_id: no such active user")
+
+
+async def log_page[I, O, K, Rec, V](
+    records: LogStore[I, O, K, Rec],
+    channel: I,
+    view: Callable[[Rec], Awaitable[V]],
+    *,
+    outcomes: Collection[O] | None,
+    rule: K | None,
+    offset: int,
+    limit: int,
+) -> tuple[tuple[V, ...], int]:
+    """A page of the channel's log, the latest first, `offset` in (none before the first),
+    `limit` at most (1 to `PAGE_LIMIT`), each entry as `view` shows it; only `outcomes` (none
+    or empty: every outcome) and those `rule` took where given. And how many entries match in
+    all."""
+    found = await records.page(
+        channel,
+        outcomes=outcomes,
+        rule=rule,
+        offset=max(0, offset),
+        limit=max(1, min(limit, PAGE_LIMIT)),
+    )
+    counts = await records.counts(channel, rule=rule)
+    views = tuple([await view(record) for record in found])
+    return views, sum(n for outcome, n in counts.items() if not outcomes or outcome in outcomes)
+
+
+async def next_rule[R: Rule, Rec: Waiting](
+    active: list[R], record: Rec, facts: Callable[[Rec], Awaitable[object]]
+) -> R | None:
+    """The rule of `active` that takes the thing of `record` at the next run, by its `facts`;
+    None for a thing that does not wait for a rule, or that none of them takes."""
+    if not record.waiting:
+        return None
+    held = await facts(record)
+    return first_match(active, lambda rule: rule.matches(held))
+
+
+async def waiting_by_rule[R: Rule, Rec: Waiting](
+    active: list[R], records: Iterable[Rec], facts: Callable[[Rec], Awaitable[object]]
+) -> tuple[tuple[R, int], ...]:
+    """How many of the things of `records` waiting for a rule each rule of `active` takes at
+    the next run (`next_rule`), in the order of `active`; rules without any left out."""
+    taking: Counter[UUID] = Counter()
+    for record in records:
+        if (found := await next_rule(active, record, facts)) is not None:
+            taking[found.id] += 1
+    return tuple((rule, taking[rule.id]) for rule in active if taking[rule.id])
 
 
 async def named(uow: UnitOfWork, rule: Rule) -> tuple[User | None, Space | None]:

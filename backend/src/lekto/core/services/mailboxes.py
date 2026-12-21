@@ -8,7 +8,6 @@ a mailbox being changed, the stored password unless a new one is given) and list
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
 
-from collections import Counter
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
@@ -23,16 +22,22 @@ from lekto.core.domain.mail import (
     password_context,
 )
 from lekto.core.domain.mail_intake import MailOutcome, MailRecord
-from lekto.core.domain.mail_rules import MailRule, first_match, record_facts
+from lekto.core.domain.mail_rules import MailFacts, MailRule, record_facts
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.domain.sorting import sort_key
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import DecryptionError, SecretCipher
 from lekto.core.ports.mail_server import MailServer, MailServerError
-from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
+from lekto.core.ports.repository import PAGE_SIZE
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import DocumentRef, ReadableDocuments, require_right
+from lekto.core.services._channel import (
+    by_name,
+    check_fallback,
+    log_page,
+    next_rule,
+    waiting_by_rule,
+)
 from lekto.core.services.mail_intake import schedule_fetch
 
 MAX_PASSWORD = 1000
@@ -95,8 +100,7 @@ class MailboxService:
         database alike."""
         async with self._uow() as uow:
             await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
-            mailboxes = await uow.mailboxes.list_all()
-        return sorted(mailboxes, key=lambda mailbox: (sort_key(mailbox.name), str(mailbox.id)))
+            return by_name(await uow.mailboxes.list_all())
 
     async def get(self, actor: Actor, id: MailboxId) -> Mailbox:
         async with self._uow() as uow:
@@ -231,33 +235,35 @@ class MailboxService:
     ) -> MailsPage:
         """The mails the mailbox fetched, the latest first, `offset` in; only `outcomes` and
         those `rule` took where given (`manage:intake`). NotFoundError for no such mailbox."""
-        limit = max(1, min(limit, PAGE_LIMIT))
         async with self._uow() as uow:
             user = await require_right(uow, actor, TokenRight.MANAGE_INTAKE)
             mailbox = await uow.mailboxes.get(id)
-            records = await uow.mail_records.page(
-                mailbox.id, outcomes=outcomes, rule=rule, offset=max(0, offset), limit=limit
-            )
-            counts = await uow.mail_records.counts(mailbox.id, rule=rule)
             active = active_rules(await uow.mail_rules.of_mailbox(mailbox.id))
             readable = ReadableDocuments(uow, user)
-            views = []
-            for record in records:
+
+            async def view(record: MailRecord) -> MailView:
                 refs = [
                     await readable.ref(origin.document_id)
                     for origin in await uow.mail_origins.of_record(record.id)
                 ]
                 shown = tuple(ref for ref in refs if ref is not None)
-                views.append(
-                    MailView(
-                        record,
-                        shown,
-                        hidden=len(refs) - len(shown),
-                        next_rule=_next_rule(active, record),
-                    )
+                return MailView(
+                    record,
+                    shown,
+                    hidden=len(refs) - len(shown),
+                    next_rule=await next_rule(active, record, _facts),
                 )
-        total = sum(n for outcome, n in counts.items() if not outcomes or outcome in outcomes)
-        return MailsPage(tuple(views), total)
+
+            views, total = await log_page(
+                uow.mail_records,
+                mailbox.id,
+                view,
+                outcomes=outcomes,
+                rule=rule,
+                offset=offset,
+                limit=limit,
+            )
+        return MailsPage(views, total)
 
     async def mail_summary(
         self, actor: Actor, id: MailboxId, *, rule: MailRuleId | None = None
@@ -271,14 +277,8 @@ class MailboxService:
             counts = await uow.mail_records.counts(mailbox.id, rule=rule)
             rules = await uow.mail_rules.of_mailbox(mailbox.id)
             waiting = await uow.mail_records.waiting(mailbox.id)
-        active = active_rules(rules)
-        taking = Counter(
-            found.id for record in waiting if (found := _next_rule(active, record)) is not None
-        )
         return MailSummary(
-            counts,
-            tuple(rules),
-            tuple((item, taking[item.id]) for item in active if taking[item.id]),
+            counts, tuple(rules), await waiting_by_rule(active_rules(rules), waiting, _facts)
         )
 
     def _encrypt(self, id: MailboxId, password: str) -> bytes:
@@ -299,10 +299,7 @@ def _check_password(password: str) -> None:
 
 async def _check_references(uow: UnitOfWork, mailbox: Mailbox) -> None:
     """The person a fallback takes everything for, and the type of the mail text, exist."""
-    if mailbox.fallback_user_id is not None:
-        person = await uow.users.find(mailbox.fallback_user_id)
-        if person is None or not person.active:
-            raise ValidationError("fallback_user_id: no such active user")
+    await check_fallback(uow, mailbox)
     if (
         mailbox.body_type_id is not None
         and await uow.document_types.find(mailbox.body_type_id) is None
@@ -310,10 +307,10 @@ async def _check_references(uow: UnitOfWork, mailbox: Mailbox) -> None:
         raise ValidationError("body_type_id: no such document type")
 
 
-def _next_rule(active: list[MailRule], record: MailRecord) -> MailRule | None:
-    """The rule that takes a waiting mail at the next fetch, as its record keeps it (its flags
-    of the fetch: the fetch reads them anew)."""
-    return first_match(active, record_facts(record)) if record.waiting else None
+async def _facts(record: MailRecord) -> MailFacts:
+    """The facts of a mail waiting for a rule, as its record keeps them (its flags of the fetch:
+    the fetch reads them anew)."""
+    return record_facts(record)
 
 
 def _target(host: str, port: int, security: MailSecurity, username: str) -> tuple[object, ...]:
