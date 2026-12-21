@@ -847,6 +847,36 @@ async def test_a_rule_switched_on_later_takes_the_mails_no_rule_took(world: Worl
         ]
 
 
+async def test_a_waiting_mail_goes_on_waiting_when_its_rule_is_paused_at_the_fetch(
+    world: World,
+) -> None:
+    """A rule that matches a waiting mail and cannot take it (its person gone) is paused at the
+    fetch; the mail goes on waiting, and the fallback does not take it."""
+    admin, person, mailbox = await _setup(world, everything=False)
+    other = await world.user()
+    _deliver(world, mails.plain_mail("Ihre Rechnung"))
+    await _fetch(world, world.mail_intake())
+    rule = await _rule(world, admin, mailbox, user_id=person.id)
+    await world.mailboxes.change(
+        Actor(admin.id),
+        mailbox.id,
+        MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=other.id),
+    )
+    async with world.uow() as uow:  # gone without the rule being paused at once
+        await uow.users.update(replace(await uow.users.get(person.id), active=False))
+        await uow.commit()
+
+    await drain(world.mail_intake())  # the rule switched on brought the fetch forward
+
+    assert await world.visible(other.id) == []
+    async with world.uow() as uow:
+        assert [r.subject for r in await uow.mail_records.waiting(mailbox.id)] == ["Ihre Rechnung"]
+        paused = await uow.mail_rules.get(rule.id)
+    assert paused.enabled is False
+    assert paused.disabled_reason is not None
+    assert paused.disabled_reason.code is ReasonCode.MAIL_RULE_PERSON_GONE
+
+
 async def test_the_dry_run_names_the_mails_waiting_for_a_rule(world: World) -> None:
     admin, person, mailbox = await _setup(world, everything=False)
     _deliver(world, mails.plain_mail("Ihre Rechnung"))

@@ -235,6 +235,7 @@ class IntakeSuite:
         await self.read(world, service)
 
         assert await world.visible(person.id) == []
+        assert (await self.status(world, channel)).last_attempt_at is None  # no run at all
         assert await self.queued(world, JobState.PLANNED) == []
         with pytest.raises(ValidationError):
             await self.read_now(world, admin, channel)
@@ -368,6 +369,33 @@ class IntakeSuite:
         assert all([await self.origin(world, document.id) for document in documents])
         assert set(await self.outcomes(world, channel)) == {"taken"}
 
+    async def test_a_document_a_stopped_run_made_is_its_things_own(
+        self, world: World, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The worker stops after a document was made and before its thing was recorded: the
+        next run records the thing as taken with that document, not as one Lekto had before."""
+        _, person, channel = await self.setup(world)
+        service = self.service(world)
+        self.drop(world)
+        receive = PipelineService.receive
+
+        async def stops_after(self: PipelineService, *args: Any, **kwargs: Any) -> Document:
+            await receive(self, *args, **kwargs)
+            raise asyncio.CancelledError("the worker stopped")
+
+        monkeypatch.setattr(PipelineService, "receive", stops_after)
+        with pytest.raises(asyncio.CancelledError, match="stopped"):
+            await self.read(world, service)
+        (made,) = await world.visible(person.id)
+        assert await self.outcomes(world, channel) == []
+
+        monkeypatch.setattr(PipelineService, "receive", receive)
+        world.clock.advance(self.lease)  # the stopped run's job comes again
+        await self.read(world, service)
+
+        assert [document.id for document in await world.visible(person.id)] == [made.id]
+        assert await self.outcomes(world, channel) == ["taken"]
+
     async def test_more_than_a_run_takes_comes_in_the_next_run_at_once(self, world: World) -> None:
         _, person, channel = await self.setup(world)
         for number in range(self.max_per_run + 5):
@@ -497,7 +525,7 @@ class IntakeSuite:
         names = [document.original_filename for document in await world.visible(person.id)]
         assert names == [name]
 
-    async def test_a_rule_switched_off_during_a_run_takes_nothing_more(
+    async def test_a_rule_deleted_during_a_run_takes_nothing_more(
         self, world: World, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """A run asks the channel's rules anew for each thing: a rule deleted after the first
@@ -614,6 +642,8 @@ class IntakeSuite:
         (due,) = await self.queued(world, JobState.DUE)
         assert due.run_at == world.clock.now()
         await drain(service)
+        await self.change_rule(world, admin, off, name="An")  # on before: no run for it
+        assert await self.queued(world, JobState.DUE) == []
 
         await self.pause(world, admin, channel)
         await self.change_rule(world, admin, off, enabled=False)
@@ -640,6 +670,23 @@ class IntakeSuite:
             world, admin, channel, person, name="Neu", priority=1, rule=stored.id
         )
         assert (edited.decider, edited.rule, edited.rule_id) == (Decider.RULE, None, None)
+
+    async def test_a_dry_run_lists_the_latest_thing_first_as_the_log_does(
+        self, world: World
+    ) -> None:
+        admin, person, channel = await self.setup(world, everything=False)
+        service = self.service(world)
+        self.drop(world, 0)
+        await self.read(world, service)
+        world.clock.advance(channel.interval)
+        self.drop(world, 1)
+        await self.read(world, service)
+
+        items = await self.dry_run(world, admin, channel, person, name="Neu")
+
+        shown = [entry.record.id for entry in self.entries(await self.log(world, admin, channel))]
+        assert len(shown) == 2
+        assert [item.record.id for item in items] == shown
 
     async def test_the_fallback_takes_only_for_an_active_person(self, world: World) -> None:
         admin, _, _ = await self.setup(world)
