@@ -2304,8 +2304,30 @@ describe('the design system (web/DESIGN.md)', () => {
 	it('carries no ID of a review finding in a test name, a comment or the code', () => {
 		// An ID such as two capitals, an optional digit, a hyphen, an optional K and two digits points
 		// to the why and when of an earlier review; those live in the vault only, not in this
-		// repository.
+		// repository. The same with one capital is an ID in a comment or the name of a test only:
+		// in data, such as the number of a document, it is a value.
 		const ID = /\b[A-Z]{2}\d?-K?\d{2}\b/;
+		const SHORT = /\b[A-Z]-K?\d{2}\b/;
+		const COMMENT = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<![:\w'"`\\/])\/\/[^\n]*/g;
+		const quoted = (group: number) => `(['"\`])((?:\\\\.|(?!\\${group})[^\\n])*)\\${group}`;
+		const NAME = new RegExp(
+			`\\b(?:it|test|describe)(?:\\.\\w+)*\\(\\s*${quoted(1)}|\\.each\\b[\\s\\S]*?\\)\\(\\s*${quoted(3)}`,
+			'g'
+		);
+		/** The first line of the source that carries an ID: of two capitals anywhere, of one
+		 * capital in a comment or in the name of a test. */
+		const carried = (source: string): string | null => {
+			const named = [...source.matchAll(NAME)].map((match) => match[2] ?? match[4] ?? '');
+			const short = [...source.matchAll(COMMENT)].map((match) => match[0]).concat(named);
+			return (
+				line(source, ID) ??
+				short
+					.find((text) => SHORT.test(text))
+					?.split('\n')
+					.find((text) => SHORT.test(text)) ??
+				null
+			);
+		};
 		// Each in two parts, so that this file, which the guard reads too, carries none.
 		for (const [letters, number] of [
 			['AB', '12'],
@@ -2313,9 +2335,39 @@ describe('the design system (web/DESIGN.md)', () => {
 			['AB1', '05'],
 			['AB3', 'K07']
 		])
-			expect(ID.test(`// ${letters}-${number}`), `${letters} ${number}`).toBe(true);
+			expect(carried(`// ${letters}-${number}`), `${letters} ${number}`).not.toBeNull();
 		for (const other of ['UTF-8', 'ISO-27001', 'A4-12', 'AB123-45', 'ab1-05', 'SHA-256'])
-			expect(ID.test(`// ${other}`), other).toBe(false);
+			expect(carried(`// ${other}`), other).toBeNull();
+		for (const [letter, number] of [
+			['G', '03'],
+			['S', '15'],
+			['C', 'K07']
+		]) {
+			const id = `${letter}-${number}`;
+			for (const source of [
+				`// as ${id} asked`,
+				`const a = 1; // as ${id} asked`,
+				`/* as ${id} asked */`,
+				`/**\n * As ${id} asked.\n */`,
+				`<!-- as ${id} asked -->`,
+				`it('as ${id} asked', () => {});`,
+				`it.skip("as ${id} asked", () => {});`,
+				`describe(\`as ${id} asked\`, () => {});`,
+				`it.each([1, 2])('as ${id} asked: %s', () => {});`,
+				`test.each([\n\t[1],\n\t[2]\n])('as ${id} asked', () => {});`
+			])
+				expect(carried(source), source).not.toBeNull();
+			// An ID of one capital in data is a value.
+			for (const source of [
+				`const number = '${id}';`,
+				`expect(row.number).toBe("${id}");`,
+				`const row = { number: '${id}' };`,
+				`it('keeps a number', () => {\n\texpect(label).toBe('${id}');\n});`,
+				`const url = 'https://example.org/${id}'; // the document`,
+				`fetch('http://example.org/${id}');`
+			])
+				expect(carried(source), source).toBeNull();
+		}
 		const files = {
 			...import.meta.glob<string>(['/src/**/*.{ts,svelte,js}', '!/src/lib/paraglide/**'], {
 				query: '?raw',
@@ -2335,7 +2387,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(Object.keys(files).length).toBeGreaterThan(500);
 		expect(Object.keys(files).some((path) => path.startsWith('/tests/e2e/'))).toBe(true);
 		for (const [path, source] of Object.entries(files)) {
-			const hit = line(source, ID);
+			const hit = carried(source);
 			if (hit !== null) found.push(`${path}: ${hit.trim().slice(0, 120)}`);
 		}
 		expect(found, 'The why and when of a change belong in the vault, not in a name.').toEqual([]);
