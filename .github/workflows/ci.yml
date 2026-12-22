@@ -87,8 +87,9 @@ jobs:
           # what it names (test_settings, test_docs: the pages, their redirects, the texts of the web
           # UI, the links to them from Compose files and READMEs), the files that name
           # variables of Lekto: Compose files, the devcontainer, the image test, the examples
-          # (test_settings), and the released APIs (test_api_history).
-          read='^web/(src/routes/|src/lib/jobs\.ts$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^\.devcontainer/|(^|/)README\.md$'
+          # (test_settings), the released APIs (test_api_history) and the release's script that
+          # reads versions as the core does (test_image_versions).
+          read='^web/(src/routes/|src/lib/jobs\.ts$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^\.devcontainer/|(^|/)README\.md$|^\.github/scripts/image_tags\.py$'
           backend_tests="$code|^migration/|$read"
           web="^web/|^\.github/workflows/ci\.yml$"
           # The Playwright specs drive the real API and worker.
