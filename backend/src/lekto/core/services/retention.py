@@ -40,6 +40,7 @@ from lekto.core.domain.ids import DocumentId, DocumentTypeId, FieldId, TagId
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import DocumentType, TagScope
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import Action
 from lekto.core.domain.retention import Retention
@@ -313,7 +314,7 @@ class RetentionService:
                 period, document_type=document_type, tag=tag
             )
             filter = await _documents_of(uow, document_type, tag)
-        today = self._clock.now().astimezone(self._zone).date()
+        today = local_day(self._clock.now(), self._zone)
         fields = retainer.fields
         documents = expired = 0
         after: DocumentId | None = None

@@ -870,7 +870,13 @@ def classification_nodes(
         Node.JUDGE: ImportedJudgeNode(
             uow,
             JudgeNode(
-                uow, store, clock, policy, thresholds=thresholds_of(settings), locator=locator
+                uow,
+                store,
+                clock,
+                policy,
+                thresholds=thresholds_of(settings),
+                zone=settings.zone,
+                locator=locator,
             ),
         ),
         Node.FIELDS: ImportedFieldsNode(
@@ -881,6 +887,7 @@ def classification_nodes(
                 model,
                 clock,
                 policy,
+                zone=settings.zone,
                 locator=locator,
                 desk=desk,
                 pages=container.pages,
@@ -1103,7 +1110,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         ),
         roles=RoleService(uow, clock, groups=settings.provider_groups),
         proposals=ProposalService(uow, clock, documents),
-        profiles=ProfileService(uow, clock),
+        profiles=ProfileService(uow, clock, zone=settings.zone),
         spaces=SpaceService(uow, clock),
         master_data=master_data,
         open_identifiers=OpenIdentifierService(uow, store, master_data),

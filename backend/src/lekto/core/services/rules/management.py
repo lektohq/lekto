@@ -48,6 +48,7 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.links import Links
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.permissions import Reach, can_edit_document, can_file_into, space_role
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -274,7 +275,7 @@ class RuleService:
             return await date_sample(
                 uow,
                 trigger,
-                today=self._clock.now().astimezone(self._zone).date(),
+                today=local_day(self._clock.now(), self._zone),
                 zone=self._zone,
                 reach=reach,
                 space=space,

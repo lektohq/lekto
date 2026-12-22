@@ -22,6 +22,7 @@ from lekto.core.domain.fields import SORTABLE_TYPES, FieldDefinition, FieldType,
 from lekto.core.domain.filters import lens_ids
 from lekto.core.domain.ids import FieldId, LensId
 from lekto.core.domain.lenses import Grouping, Lens, LensChanges, LensFilter
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import User
@@ -117,7 +118,7 @@ class LensService:
             await check_conditions(uow, user, lens.filter.conditions, self._today(), lens=lens)
 
     def _today(self) -> date:
-        return self._clock.now().astimezone(self._zone).date()
+        return local_day(self._clock.now(), self._zone)
 
     async def delete(self, actor: Actor, id: LensId) -> None:
         async with self._uow() as uow:

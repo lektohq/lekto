@@ -893,6 +893,46 @@ async def test_a_date_equal_to_the_document_date_is_only_suggested(world: World)
     assert seeded.fields["Fällig am"].id not in result.changes.fields
 
 
+@pytest.mark.parametrize(("day", "plausible"), [("2027-10-08", True), ("2027-10-09", False)])
+async def test_a_date_lies_at_most_366_days_after_today_in_the_zone_of_tz(
+    world: World, day: str, plausible: bool
+) -> None:
+    """The document date, a date field and a period field, read at `LATE`: today is the 7th, in
+    UTC still the 6th."""
+    seeded = await seed(world)
+    invoice = seeded.types["Rechnung"]
+    period = FieldDefinition.create(
+        name="Zeitraum", data_type=FieldType.PERIOD, document_type_ids=[invoice.id], now=NOW
+    )
+    async with world.uow() as uow:
+        await uow.fields.add(period)
+        await uow.commit()
+    world.clock.set(builders.LATE)
+    stated, span = f"Stand: {day}", f"Zeitraum: 2027-10-01 bis {day}"
+    read: JsonObject = {"value": day, "evidence": stated}
+    document = await document_with(world, f"{INVOICE}\n{stated}\n\n{span}\n", invoice)
+    # Keys by name: a2 Fällig am, a5 Zeitraum.
+    answer = extraction(
+        a2=read, a5={"value": {"start": "2027-10-01", "end": day}, "evidence": span}
+    )
+    fields = await fields_step(world, model(answer)).run(document)
+    judged = await judge(world, document, model(proposal(document_date=read)))
+    assert isinstance(fields, MetadataResult) and isinstance(judged, MetadataResult)
+    found = [
+        checks(judged.result)["document_date"],
+        field_check(seeded, fields, "Fällig am"),
+        checks(fields.result)[field_key(period.id)],
+    ]
+    if plausible:
+        assert [check.ok for check in found] == [True] * 3, [check.reason for check in found]
+    else:
+        assert [[reason.code for reason in check.reasons] for check in found] == [
+            [ReasonCode.DATE_IMPLAUSIBLE],
+            [ReasonCode.DATE_IMPLAUSIBLE],
+            [ReasonCode.PERIOD_IMPLAUSIBLE],
+        ]
+
+
 async def test_values_are_read_leniently(world: World) -> None:
     seeded, result = await extract(
         world,
@@ -959,6 +999,7 @@ async def test_an_amount_without_any_currency_in_the_text_is_in_the_default_one(
         model(answer),
         world.clock,
         policy_with(default_currency=currency),
+        zone=world.zone,
     )
     result = await step.run(document)
     assert isinstance(result, MetadataResult)
@@ -1020,6 +1061,7 @@ async def test_a_number_the_model_gives_as_a_json_number_is_read_as_written(
         model(answer),
         world.clock,
         policy_with(default_currency="EUR"),
+        zone=world.zone,
     )
     result = await step.run(document)
     assert isinstance(result, MetadataResult)
@@ -1045,6 +1087,7 @@ async def test_a_long_number_the_model_gives_with_an_exponent_is_no_value(world:
         model(answer.replace('"AMOUNT"', "1.234567890123456725E+16")),
         world.clock,
         policy_with(default_currency="EUR"),
+        zone=world.zone,
     )
     result = await step.run(document)
     assert isinstance(result, MetadataResult)
@@ -1118,6 +1161,7 @@ async def test_a_value_on_a_poorly_read_page_is_only_suggested(
         model(extraction()),
         world.clock,
         builders.CLASSIFICATION,
+        zone=world.zone,
         locator=FakeTextLocator(pages),
     )
     result = await step.run(document)
@@ -1289,6 +1333,7 @@ async def test_reprocessing_after_the_ocr_judges_the_kept_words_again(world: Wor
                 world.clock,
                 builders.CLASSIFICATION,
                 thresholds=builders.THRESHOLDS,
+                zone=world.zone,
                 locator=FakeTextLocator([PAYSLIP_TEXT]),
             ),
         }
@@ -1448,6 +1493,7 @@ async def extracted(world: World, document: Document, amount: str, quote: str) -
         model(answer),
         world.clock,
         builders.CLASSIFICATION,
+        zone=world.zone,
         locator=FakeTextLocator([PAYSLIP_TEXT]),
     )
     result = await step.run(document)
@@ -1520,6 +1566,7 @@ async def test_a_period_is_matched_as_the_quote_check_reads_it(
         model(answer),
         world.clock,
         builders.CLASSIFICATION,
+        zone=world.zone,
         locator=FakeTextLocator([PAYSLIP_TEXT]),
     )
     result = await step.run(document)
@@ -1795,7 +1842,13 @@ async def test_judging_again_asks_for_no_field(world: World, webhook: bool) -> N
         )
     fake = model(extraction())
     step = FieldsNode(
-        world.uow, world.object_store, fake, world.clock, policy_with(), desk=world.desk()
+        world.uow,
+        world.object_store,
+        fake,
+        world.clock,
+        policy_with(),
+        zone=world.zone,
+        desk=world.desk(),
     )
     outcome = await step.run(document)
 
@@ -1907,6 +1960,7 @@ def pipeline_of(world: World, fake: FakeLanguageModel) -> PipelineService:
             world.clock,
             builders.CLASSIFICATION,
             thresholds=builders.THRESHOLDS,
+            zone=world.zone,
         ),
         Node.FIELDS: fields_step(world, fake),
     }
@@ -2374,6 +2428,7 @@ async def test_an_identifier_only_the_model_read_backs_the_contact(
         world.clock,
         policy_with(),
         thresholds=builders.THRESHOLDS,
+        zone=world.zone,
     ).run(document)
     assert isinstance(judged, MetadataResult)
     contact = checks(judged.result)["contact"]

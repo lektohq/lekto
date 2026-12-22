@@ -57,6 +57,7 @@ from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.pipeline import (
     RULES_CHANGE,
     TRIGGER,
@@ -198,7 +199,7 @@ class DateRules:
 
     async def _run(self, job: Job) -> None:
         now = self._clock.now()
-        today = now.astimezone(self._zone).date()
+        today = local_day(now, self._zone)
         started = monotonic.monotonic()
         async with self._uow() as uow:
             previous = await uow.instance.date_run()
@@ -258,7 +259,7 @@ class DateRules:
             assert trigger is not None
             first = today if previous is None else previous.day
             if rule.dates_since is not None:
-                since = rule.dates_since.astimezone(self._zone).date()
+                since = local_day(rule.dates_since, self._zone)
                 first = since if previous is None else max(first, since)
             if first > today:
                 continue

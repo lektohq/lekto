@@ -212,7 +212,9 @@ def signal_step(world: World, fake: FakeLanguageModel | None, **policy: Any) -> 
 
 
 def fields_step(world: World, fake: FakeLanguageModel | None) -> FieldsNode:
-    return FieldsNode(world.uow, world.object_store, fake, world.clock, builders.CLASSIFICATION)
+    return FieldsNode(
+        world.uow, world.object_store, fake, world.clock, builders.CLASSIFICATION, zone=world.zone
+    )
 
 
 async def record(world: World, document: Document, node: Node, result: NodeResult) -> None:
@@ -258,6 +260,7 @@ async def judge(
         world.clock,
         chosen,
         thresholds=builders.THRESHOLDS,
+        zone=world.zone,
         locator=locator,
     )
     return await step.run(document)

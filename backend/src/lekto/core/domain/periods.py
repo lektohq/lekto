@@ -3,7 +3,7 @@
 import calendar
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, tzinfo
 from enum import StrEnum
 from typing import Self
 
@@ -15,6 +15,11 @@ _NOTATION = re.compile(
     r"|(?P<year>\d{4})(?:-Q(?P<quarter>\d)|-W(?P<week>\d{2})|-(?P<month>\d{2}))?"
 )
 """The forms of `Period.notation`."""
+
+
+def local_day(moment: datetime, zone: tzinfo) -> date:
+    """The day of `moment` in `zone`."""
+    return moment.astimezone(zone).date()
 
 
 def last_day(year: int, month: int) -> date:

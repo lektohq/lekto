@@ -23,6 +23,7 @@ from lekto.core.domain.first_runs import FACTS, JUDGED_FIELDS, RELATIONS, FieldV
 from lekto.core.domain.holder_evaluation import Case, HolderEvaluation, HolderOutcome, evaluate
 from lekto.core.domain.identifiers import CONTACT_KINDS, IdentifierKind
 from lekto.core.domain.ids import ContactId, FieldId
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.pipeline import NODES, Lane, Node
 from lekto.core.domain.reasons import Action
 from lekto.core.domain.rights import Actor
@@ -365,7 +366,7 @@ def _since(period: Period, now: datetime, zone: tzinfo) -> datetime | None:
 def _month_starts(now: datetime, zone: tzinfo, count: int | None) -> list[date]:
     """The first days of the last `count` months (None: `HISTORY_MONTHS`) up to the current
     one in `zone`, oldest first."""
-    today = now.astimezone(zone).date()
+    today = local_day(now, zone)
     months = []
     year, month = today.year, today.month
     for _ in range(count or HISTORY_MONTHS):

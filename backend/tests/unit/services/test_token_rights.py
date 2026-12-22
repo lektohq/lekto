@@ -142,7 +142,7 @@ async def test_managing_opens_users_profiles_and_the_migration(world: World) -> 
     assert seen[owner.id].role is None  # as a user sees them
     assert (await world.users.get(plain, owner.id)).role is None
 
-    profiles = ProfileService(world.uow, world.clock)
+    profiles = ProfileService(world.uow, world.clock, zone=world.zone)
     await profiles.get(manager, owner.id)
     with pytest.raises(PermissionDeniedError):
         await profiles.get(plain, owner.id)

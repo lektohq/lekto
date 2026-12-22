@@ -246,6 +246,7 @@ async def arrive(world: World, uploader: User, answer: dict[str, Any]) -> Docume
             world.clock,
             builders.CLASSIFICATION,
             thresholds=builders.THRESHOLDS,
+            zone=world.zone,
         ),
         Node.FIELDS: fields_step(world, fake),
         Node.APPLY_RULES: rules_step(world),

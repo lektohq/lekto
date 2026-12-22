@@ -513,7 +513,7 @@ async def test_a_number_entered_in_a_profile_judges_again(world: World) -> None:
     admin, pipeline, documents = await received(world, judge)
     await showing(world, documents, number=(NUMBER,))
     contact = await world.master_data.create_contact(Actor(admin.id), "Muster Bank")
-    profiles = ProfileService(world.uow, world.clock)
+    profiles = ProfileService(world.uow, world.clock, zone=world.zone)
     numbers = ProfileChanges(numbers=[ContactNumber(contact.id, Identifier(*NUMBER))])
     await profiles.update(Actor(admin.id), admin.id, numbers)
     assert RejudgeJob(CONTACT, contact.id, (), None, (NUMBER,)) in await queued(world)

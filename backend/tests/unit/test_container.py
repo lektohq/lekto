@@ -84,7 +84,13 @@ from lekto.core.domain.templates import TemplateValue
 from lekto.core.domain.users import Role, User
 from lekto.core.domain.verdict import ClassifierThresholds
 from lekto.core.ports.ocr import VisionModel, VisionPages
-from lekto.core.services.classification.nodes import MOST_MODEL_CALLS, ClassificationPolicy
+from lekto.core.services.classification.nodes import (
+    MOST_MODEL_CALLS,
+    ClassificationPolicy,
+    FieldsNode,
+    JudgeNode,
+)
+from lekto.core.services.imports import ImportedFieldsNode, ImportedJudgeNode
 from lekto.core.services.indexing import INDEX_ROUNDS
 from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.pipeline import PipelineService
@@ -780,12 +786,16 @@ def test_the_policies_take_each_setting_as_set() -> None:
 def test_the_services_count_days_in_the_zone_of_tz() -> None:
     """Today for the resubmission and the retention: setting and confirming, the rules on
     arrival and on a change, the outlook of a period; the state of a series in the stream and a
-    relative period of a lens. No service has a zone of its own."""
+    relative period of a lens; the latest birth date and the dates read from a document. No
+    service has a zone of its own."""
     values = settings()
     values._time_zone = "Europe/Berlin"
     services = build_services(build_memory_container(), values)
     applying = services.pipeline.executor(Node.APPLY_RULES)
     assert isinstance(applying, ApplyRulesNode)
+    judge, fields = (services.pipeline.executor(node) for node in (Node.JUDGE, Node.FIELDS))
+    assert isinstance(judge, ImportedJudgeNode) and isinstance(judge._inner, JudgeNode)
+    assert isinstance(fields, ImportedFieldsNode) and isinstance(fields._inner, FieldsNode)
     change_rules = services.documents._rules
     assert change_rules is not None
     zones = {
@@ -796,6 +806,9 @@ def test_the_services_count_days_in_the_zone_of_tz() -> None:
         "retention": services.retention._zone,
         "stream": services.stream._zone,
         "lenses": services.lenses._zone,
+        "profiles": services.profiles._zone,
+        "judge": judge._inner._zone,
+        "fields": fields._inner._zone,
     }
     assert {name: zone.key for name, zone in zones.items()} == dict.fromkeys(zones, "Europe/Berlin")
 

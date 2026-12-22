@@ -45,6 +45,7 @@ from lekto.core.domain.ids import DocumentId, RuleApplicationId, RuleId, SpaceId
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.occurrences import Occurrence
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.permissions import can_edit_document, can_file_into
 from lekto.core.domain.pipeline import (
     ACTOR,
@@ -754,7 +755,7 @@ class RuleApplicationService:
         if Trigger.DATE not in rule.definition.triggers:
             return True
         day = date_reached(rule, document, self._zone)
-        if day is None or day[1] > self._clock.now().astimezone(self._zone).date():
+        if day is None or day[1] > local_day(self._clock.now(), self._zone):
             return False
         marks = await uow.rules.date_marks(rule.id, [document.id])
         return not any(mark.day == day[1] and not mark.pending for mark in marks)

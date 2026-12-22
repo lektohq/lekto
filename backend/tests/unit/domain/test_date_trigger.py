@@ -194,6 +194,13 @@ def test_the_next_run_is_the_next_time_of_day_in_the_zone(now: datetime, run: da
     assert next_run(now, time(7), BERLIN) == run
 
 
+def test_the_next_run_west_of_utc_is_the_evening_s_where_the_utc_day_is_the_next() -> None:
+    """21:00 on 12 December in New York is 02:00 UTC on the 13th."""
+    now = datetime(2026, 12, 13, 2, tzinfo=UTC)
+    run = next_run(now, time(23), ZoneInfo("America/New_York"))
+    assert run == datetime(2026, 12, 13, 4, tzinfo=UTC)
+
+
 def test_a_time_the_clock_skips_comes_an_hour_later_one_it_repeats_the_first_time() -> None:
     spring = next_run(datetime(2026, 3, 28, 23, tzinfo=UTC), time(2, 30), BERLIN)
     autumn = next_run(datetime(2026, 10, 24, 23, tzinfo=UTC), time(2, 30), BERLIN)

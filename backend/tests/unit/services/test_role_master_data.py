@@ -210,7 +210,7 @@ async def test_a_conflict_names_to_who_maintains_contacts_only_what_they_see(wor
     admin, clerk = await _maintainer(world)
     erika = await world.user("erika")
     iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
-    await ProfileService(world.uow, world.clock).update(
+    await ProfileService(world.uow, world.clock, zone=world.zone).update(
         Actor(erika.id), erika.id, ProfileChanges(identifiers=[iban])
     )
     await _with_hidden(world, admin)

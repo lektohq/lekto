@@ -244,7 +244,7 @@ class ServicesOverPersistence:
             ContactNumber(second.id, Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, value))
             for value in ("K4711", "K0815")
         ]
-        changed = await ProfileService(uow_factory, ManualClock(NOW)).update(
+        changed = await ProfileService(uow_factory, ManualClock(NOW), zone=UTC_ZONE).update(
             Actor(owner.id), owner.id, ProfileChanges(numbers=numbers)
         )
         assert [(item.contact_id, item.identifier.value) for item in changed.numbers] == [
@@ -263,7 +263,7 @@ class ServicesOverPersistence:
         clock = ManualClock(NOW)
         admin = await builders.seed_user(uow_factory, role=Role.ADMIN)
         erika = await builders.seed_user(uow_factory)
-        profiles = ProfileService(uow_factory, clock)
+        profiles = ProfileService(uow_factory, clock, zone=UTC_ZONE)
         users = UserService(uow_factory, clock)
         iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
         await profiles.update(

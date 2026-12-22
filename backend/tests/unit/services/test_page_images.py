@@ -183,7 +183,9 @@ async def test_the_fields_node_sends_them_too(world: World) -> None:
     def node(fake: FakeLanguageModel) -> FieldsNode:
         policy = policy_with(page_images=1)
         pages = FakePageRenderer()
-        return FieldsNode(world.uow, world.object_store, fake, world.clock, policy, pages=pages)
+        return FieldsNode(
+            world.uow, world.object_store, fake, world.clock, policy, zone=world.zone, pages=pages
+        )
 
     fake = model(extraction())
     result = await node(fake).run(document)

@@ -22,6 +22,7 @@ from decimal import Decimal
 from types import MappingProxyType
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import (
     CHECKS,
@@ -78,7 +79,7 @@ from lekto.core.domain.labels import LabelCheck, LabelOutcome, check_label
 from lekto.core.domain.locations import Location
 from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.names import match_key, mentions, named_share
-from lekto.core.domain.periods import Period, PeriodKind
+from lekto.core.domain.periods import Period, PeriodKind, local_day
 from lekto.core.domain.pipeline import (
     ENDPOINT,
     MODEL,
@@ -857,15 +858,18 @@ class JudgeNode:
         policy: ClassificationPolicy,
         *,
         thresholds: Thresholds,
+        zone: ZoneInfo,
         locator: TextLocator | None = None,
     ) -> None:
-        """`thresholds`: those of the judge, from the same settings as `policy`; `locator`:
-        find each quote on the pages of the archive PDF (`FieldCheck.locations`)."""
+        """`thresholds`: those of the judge, from the same settings as `policy`; `zone` (`TZ`):
+        in which today is counted, which a date may lie only so far after; `locator`: find each
+        quote on the pages of the archive PDF (`FieldCheck.locations`)."""
         self._uow = uow
         self._store = store
         self._clock = clock
         self._policy = policy
         self._thresholds = thresholds
+        self._zone = zone
         self._locator = locator
 
     async def run(self, document: Document) -> NodeResult | MetadataResult:
@@ -1021,7 +1025,7 @@ class JudgeNode:
         return MetadataResult(result, changes, add_tags, space=target)
 
     def _today(self) -> date:
-        return self._clock.now().date()
+        return local_day(self._clock.now(), self._zone)
 
 
 def _persons_json(
@@ -1073,14 +1077,17 @@ class FieldsNode(_ModelStep):
         clock: Clock,
         policy: ClassificationPolicy,
         *,
+        zone: ZoneInfo,
         locator: TextLocator | None = None,
         desk: TaskDesk | None = None,
         pages: PageRenderer | None = None,
     ) -> None:
-        """`locator`: find each quote on the pages of the archive PDF (`FieldCheck.locations`);
-        `desk`: places the tasks of a model call a webhook takes over (none without it);
-        `pages`: the page images go with the text (`_ModelStep`)."""
+        """`zone` (`TZ`): in which today is counted (as for `JudgeNode`); `locator`: find each
+        quote on the pages of the archive PDF (`FieldCheck.locations`); `desk`: places the
+        tasks of a model call a webhook takes over (none without it); `pages`: the page images
+        go with the text (`_ModelStep`)."""
         super().__init__(uow, store, model, clock, policy, pages)
+        self._zone = zone
         self._locator = locator
         self._desk = desk
 
@@ -1238,7 +1245,7 @@ class FieldsNode(_ModelStep):
                 definition,
                 given[definition.id],
                 facts,
-                self._clock.now().date(),
+                local_day(self._clock.now(), self._zone),
                 document.document_date,
                 required=definition.is_required_for(document.document_type_id),
                 language=language,

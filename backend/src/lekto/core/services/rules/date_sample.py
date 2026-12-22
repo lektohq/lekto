@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger, day_start
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import DocumentId, SpaceId
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.permissions import Reach
 from lekto.core.ports.repository import DateColumn, DateSource
 from lekto.core.ports.unit_of_work import UnitOfWork
@@ -114,7 +115,7 @@ async def dated_documents(
         start = _EARLIEST if low == date.min else day_start(low, zone)
         end = _LATEST if high == date.max else day_start(high + timedelta(days=1), zone)
         added = await uow.documents.added(start, end, spaces=spaces)
-        return [(id, at.astimezone(zone).date()) for id, at in added]
+        return [(id, local_day(at, zone)) for id, at in added]
     return await uow.documents.dated(date_source(trigger), low, high, spaces=spaces)
 
 

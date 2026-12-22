@@ -2,13 +2,14 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
-from datetime import date
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from lekto.core.domain.dates import End, Shift, Unit, end_of, parse_end
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.periods import add_months
+from lekto.core.domain.periods import add_months, local_day
 from lekto.core.domain.series import Cadence, step
 
 
@@ -100,6 +101,15 @@ def test_a_day_the_month_has_stays_and_one_it_lacks_is_its_last(keep_end: bool) 
     assert add_months(date(2026, 1, 15), 13, keep_end=keep_end) == date(2027, 2, 15)
     assert add_months(date(2026, 1, 29), 1, keep_end=keep_end) == date(2026, 2, 28)
     assert add_months(date(2028, 3, 30), -1, keep_end=keep_end) == date(2028, 2, 29)
+
+
+def test_a_moment_falls_on_the_day_of_the_zone() -> None:
+    late = datetime(2026, 10, 6, 23, 30, tzinfo=UTC)
+    assert local_day(late, UTC) == date(2026, 10, 6)
+    assert local_day(late, ZoneInfo("Europe/Berlin")) == date(2026, 10, 7)
+    assert local_day(datetime(2026, 10, 6, 3, tzinfo=UTC), ZoneInfo("America/New_York")) == date(
+        2026, 10, 5
+    )
 
 
 def test_a_shift_keeps_the_month_end_and_a_series_step_only_at_the_ends_of_months() -> None:

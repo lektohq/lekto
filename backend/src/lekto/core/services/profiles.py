@@ -23,6 +23,7 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.classification import CONTACT
@@ -41,6 +42,7 @@ from lekto.core.domain.identifiers import (
 )
 from lekto.core.domain.ids import ContactId, UserId
 from lekto.core.domain.master_data import Contact
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.profiles import Person, Profile
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -103,9 +105,11 @@ class ProfileChanges:
 
 
 class ProfileService:
-    def __init__(self, uow: UnitOfWorkFactory, clock: Clock) -> None:
+    def __init__(self, uow: UnitOfWorkFactory, clock: Clock, *, zone: ZoneInfo) -> None:
+        """`zone` (`TZ`): in which today, the latest birth date, is counted."""
         self._uow = uow
         self._clock = clock
+        self._zone = zone
 
     async def get(self, actor: Actor, id: UserId) -> UserProfile:
         """The user themself or an active admin (PermissionDeniedError otherwise), with a
@@ -159,7 +163,8 @@ class ProfileService:
                 declined=old.declined,
                 version=old.version,
             )
-            if profile.birth_date is not None and profile.birth_date > self._clock.now().date():
+            today = local_day(self._clock.now(), self._zone)
+            if profile.birth_date is not None and profile.birth_date > today:
                 raise ValidationError(because(ReasonCode.BIRTH_DATE_IN_FUTURE))
             if display_name != user.display_name or not isinstance(changes.aliases, Unset):
                 await check_display_name(uow, id, display_name, profile.aliases)
