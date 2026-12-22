@@ -112,7 +112,7 @@ class MemoryInboxRepository(InboxRepository):
         return {
             document: mark.at
             for (user, document), mark in self._marks().items()
-            if user == viewer and document in wanted and self._exists(document)
+            if user == viewer and document in wanted
         }
 
     async def mark_seen(
@@ -217,13 +217,10 @@ class MemoryInboxRepository(InboxRepository):
         }
         return [row for row in rows if row.space_id in edited]
 
-    def _exists(self, document: DocumentId) -> bool:
-        return self._uow._row(DOCUMENTS, document) is not None
-
     def _refer(self, document: DocumentId) -> None:
         """ConflictError for a mark of a document that does not exist, as the SQL schema's
         foreign key refuses it."""
-        if not self._exists(document):
+        if self._uow._row(DOCUMENTS, document) is None:
             raise self._uow._violated(f"inbox mark of a document that does not exist: {document}")
 
     def _marks(self) -> dict[SeenKey, SeenMark]:

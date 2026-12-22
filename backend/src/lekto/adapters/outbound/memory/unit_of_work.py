@@ -657,14 +657,11 @@ class MemorySpaceRepository(MemoryRepository[SpaceId, Space], SpaceRepository):
 
 class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentRepository):
     async def remove(self, id: DocumentId) -> None:
-        """With its versions, as the SQL schema's ON DELETE CASCADE; one in the trash too."""
+        """One in the trash too."""
         if await self.find_with_trash(id) is None:
             raise NotFoundError("document", id)
         self._uow._check_unreferenced(self._table, id)
         self._uow._write(self._table, id, _REMOVED)
-        for row in self._uow._rows(DOCUMENT_VERSIONS):
-            if row.version.document_id == id:
-                self._uow._write(DOCUMENT_VERSIONS, row.id, _REMOVED)
 
     def _all(self) -> list[Document]:
         """The documents in use: what every lookup sees unless it asks for the trash."""
@@ -1059,6 +1056,9 @@ def _trashed_at(document: Document) -> datetime:
 
 
 class MemoryProcessingLog(ProcessingLog):
+    """The log is a list, not a table of `REFERENCES`: no cascade takes the entries of a
+    document this unit removed. The reads leave them out, the commit drops them."""
+
     def __init__(self, uow: MemoryUnitOfWork) -> None:
         self._uow = uow
 
@@ -1149,14 +1149,9 @@ class MemoryDocumentRelationRepository(DocumentRelationRepository):
     def __init__(self, uow: MemoryUnitOfWork) -> None:
         self._uow = uow
 
-    def _live(self) -> list[Relation]:
-        """The relations whose documents are both there (the database cascades), copied."""
-        return [
-            copy.deepcopy(row.relation)
-            for row in self._uow._rows(DOCUMENT_RELATIONS)
-            if self._uow._row(DOCUMENTS, row.relation.newer) is not _REMOVED
-            and self._uow._row(DOCUMENTS, row.relation.older) is not _REMOVED
-        ]
+    def _relations(self) -> list[Relation]:
+        """The relations, copied."""
+        return [copy.deepcopy(row.relation) for row in self._uow._rows(DOCUMENT_RELATIONS)]
 
     async def of_document(self, document: DocumentId) -> list[Relation]:
         return await self.of_documents([document])
@@ -1164,12 +1159,12 @@ class MemoryDocumentRelationRepository(DocumentRelationRepository):
     async def of_documents(self, documents: Collection[DocumentId]) -> list[Relation]:
         self._uow._check_open()
         wanted = set(documents)
-        found = [item for item in self._live() if item.newer in wanted or item.older in wanted]
+        found = [item for item in self._relations() if item.newer in wanted or item.older in wanted]
         return sorted(found, key=lambda item: (item.created_at, item.key), reverse=True)
 
     async def find(self, newer: DocumentId, older: DocumentId) -> Relation | None:
         self._uow._check_open()
-        return next((item for item in self._live() if item.key == (newer, older)), None)
+        return next((item for item in self._relations() if item.key == (newer, older)), None)
 
     async def put(self, relation: Relation) -> None:
         self._uow._check_open()
@@ -1191,8 +1186,6 @@ class MemoryDocumentFactRepository(DocumentFactRepository):
 
     async def of_document(self, document: DocumentId) -> list[DocumentFact]:
         self._uow._check_open()
-        if self._uow._row(DOCUMENTS, document) is _REMOVED:
-            return []  # its facts go with it, as the database cascades
         row = self._uow._row(DOCUMENT_FACTS, document)
         return [] if row is _REMOVED else list(row.facts)
 
