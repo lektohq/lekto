@@ -83,7 +83,7 @@ class LanguageModelContract:
 
 
 class EmbeddingsContract:
-    """Needs the fixtures `embeddings` and `failing_embeddings`."""
+    """What every adapter holds. Needs the fixture `embeddings`."""
 
     async def test_one_vector_per_text(self, embeddings: Embeddings) -> None:
         result = await embeddings.embed(["Rechnung", "Mietvertrag", "Rechnung"])
@@ -95,7 +95,16 @@ class EmbeddingsContract:
         assert result.vectors[0] != result.vectors[1]
         assert result.model
 
-    async def test_no_texts_no_vectors(self, failing_embeddings: Embeddings) -> None:
+    async def test_no_texts_no_vectors(self, embeddings: Embeddings) -> None:
+        result = await embeddings.embed([])
+        assert result.vectors == []
+
+
+class RemoteEmbeddingsContract(EmbeddingsContract):
+    """What an adapter with an endpoint holds too. Needs the fixture `failing_embeddings`: an
+    adapter whose endpoint answers every request with an error."""
+
+    async def test_no_texts_make_no_call(self, failing_embeddings: Embeddings) -> None:
         result = await failing_embeddings.embed([])
         assert result.vectors == []
 

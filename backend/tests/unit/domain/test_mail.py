@@ -49,6 +49,7 @@ def test_create_trims_and_keeps_the_defaults() -> None:
         MailboxChanges(name=" "),
         MailboxChanges(name="x" * 101),
         MailboxChanges(host="imap example"),
+        MailboxChanges(port=0),
         MailboxChanges(port=70000),
         MailboxChanges(username=""),
         MailboxChanges(folders=()),

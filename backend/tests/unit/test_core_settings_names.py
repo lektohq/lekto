@@ -4,9 +4,8 @@ core only what it is given. A message, a reason's text or an assertion that name
 here; a docstring may name the variable that sets what it describes."""
 
 import ast
-from pathlib import Path
 
-CORE = Path(__file__).resolve().parents[2] / "src" / "lekto" / "core"
+from tests.source_files import CORE, CORE_FILES, python_files
 
 
 def settings_named(source: str) -> list[int]:
@@ -33,7 +32,7 @@ def settings_named(source: str) -> list[int]:
 def test_the_core_names_no_setting_in_its_messages() -> None:
     found = [
         f"{path.relative_to(CORE)}:{line}"
-        for path in sorted(CORE.rglob("*.py"))
+        for path in python_files(CORE, at_least=CORE_FILES)
         for line in settings_named(path.read_text(encoding="utf-8"))
     ]
     assert found == []

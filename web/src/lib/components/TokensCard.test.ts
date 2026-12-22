@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, json } from '#lib/testing/api.ts';
+import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { tokensChanged } from '#lib/tokens.svelte.ts';
 import TokensCard from './TokensCard.svelte';
@@ -59,5 +60,75 @@ describe('TokensCard', () => {
 		await user.click(create);
 		expect(await screen.findByText('lekto_secret')).toBeTruthy();
 		expect(created).toEqual([{ name: 'Skript', scope: 'read', expires_at: null }]);
+	});
+
+	describe('offers the rights of roles the user holds', () => {
+		/** The rights of roles a new token of own rights offers. */
+		async function offered(): Promise<string[]> {
+			const user = userEvent.setup();
+			render(TokensCard);
+			await user.click(await screen.findByRole('button', { name: m.token_new() }));
+			const dialog = await screen.findByRole('dialog');
+			await choose(user, within(dialog).getByLabelText(m.token_scope()), 'own');
+			const group = within(dialog).queryByRole('group', { name: m.token_role_rights() });
+			return group
+				? within(group)
+						.getAllByRole('checkbox')
+						.map((box) => box.closest('label')?.textContent?.trim() ?? '')
+				: [];
+		}
+
+		it('only those, a neighbour of one held not among them', async () => {
+			signIn('user', { roles: ['manage:contacts_create', 'manage:tags', 'manage:intake'] });
+			expect(await offered()).toEqual([
+				m.token_right_manage_contacts_create(),
+				m.token_right_manage_tags(),
+				m.token_right_manage_intake()
+			]);
+		});
+
+		it('none to who holds none', async () => {
+			signIn('user');
+			expect(await offered()).toEqual([]);
+		});
+
+		it('all to an admin', async () => {
+			signIn('admin');
+			const rights = await offered();
+			expect(rights).toHaveLength(11);
+			expect(rights).toContain(m.token_right_manage_tags_create());
+			expect(rights).toContain(m.token_right_manage_system());
+		});
+
+		it('lists the same in a token that is shown, held or not', async () => {
+			signIn('user', { roles: ['manage:contacts_create', 'manage:system'] });
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'GET /api/v1/auth/tokens': () => [
+						{
+							id: 't1',
+							name: 'Skript',
+							scope: null,
+							rights: ['manage:contacts_create', 'manage:tags'],
+							created_at: '2026-11-06T10:00:00Z',
+							expires_at: null,
+							last_used_at: null
+						}
+					]
+				})
+			);
+			const user = userEvent.setup();
+			render(TokensCard);
+			await user.click(await screen.findByRole('button', { name: 'Skript' }));
+			const section = await screen.findByRole('region', { name: m.token_role_rights() });
+			const marks = within(section)
+				.getAllByRole('listitem')
+				.map((item) => item.textContent?.replace(/\s+/g, ' ').trim());
+			expect(marks).toEqual([
+				`${m.token_right_manage_contacts_create()} ${m.token_right_held()}`,
+				`${m.token_right_manage_system()} ${m.token_right_not_held()}`
+			]);
+		});
 	});
 });

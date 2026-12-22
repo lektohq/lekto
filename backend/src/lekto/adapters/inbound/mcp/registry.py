@@ -283,9 +283,9 @@ def _principal(request: object) -> Principal | None:
 
 
 class Visibility:
-    """Middleware: lists the tools the caller may use, and refuses a call of any other. The list
-    is slimmer than the schemas pydantic writes (`_slim`); the SDK checks arguments against the
-    schemas as they were registered."""
+    """Middleware: lists the tools the caller may use, and refuses a call of any other, one
+    without a spec as an unknown tool. The list is slimmer than the schemas pydantic writes
+    (`_slim`); the SDK checks arguments against the schemas as they were registered."""
 
     def __init__(self, specs: Mapping[str, ToolSpec]) -> None:
         self._specs = specs
@@ -296,10 +296,16 @@ class Visibility:
         principal = _principal(ctx.request)
         if ctx.method == "tools/call":
             params = ctx.params or {}
-            spec = self._specs.get(str(params.get("name")))
-            refusal = None if spec is None else spec.refusal(principal, params.get("arguments"))
-            if refusal is None and spec is not None:
-                refusal = spec.unknown(params.get("arguments"))
+            name = str(params.get("name"))
+            spec = self._specs.get(name)
+            if spec is None:
+                # In the words the server answers a name it lacks.
+                refusal: str | None = f"Unknown tool: {name}"
+            else:
+                arguments = params.get("arguments")
+                refusal = spec.refusal(principal, arguments)
+                if refusal is None:
+                    refusal = spec.unknown(arguments)
             if refusal is not None:
                 text = TextContent(type="text", text=refusal)
                 return CallToolResult(content=[text], is_error=True)

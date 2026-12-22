@@ -34,6 +34,11 @@ pnpm e2e             # Playwright specs against a running API (CI runs them all)
 type causes in an unchanged file shows only without the cache. CI starts without it and checks
 everything; locally `rm -rf node_modules/.cache/eslint` does the same.
 
+A negative expectation in a test (a `queryBy…` that is `null`, a `not.toContain`) names the same
+value as the positive one beside it, a number through `formatNumber` (a number written as
+`'1.724'` under any key in the arguments of a message never stands in an English run:
+`tests/design-system.test.ts` fails on it).
+
 The specs (`tests/e2e`) run against the API serving the built UI. `smoke.spec.ts` creates a
 user through the admin of the environment, signs in with password and TOTP, navigates, reloads and
 signs out. `areas.spec.ts` signs in as that admin (without a second factor), opens every area
@@ -107,7 +112,8 @@ The editor sits in a shadow root, where CodeMirror adopts a constructed style sh
 styles do not reach in (the editor's theme holds its colours); a listener keeps `focusin` from the
 editor away from bits-ui's focus trap. CodeMirror's ⌘↵ (Ctrl+Enter, a blank line) is taken out:
 the key presses the form's main action, as in any field. Component tests get a plain text area in
-place of the editor (`tests/setup.ts`); `codemirror.test.ts` runs the real one.
+place of the editor (`tests/setup.ts`) that behaves as it does; `codemirror.test.ts` runs the real
+one, and one contract (texts set and edited, cuts at the limit, cursor, invalid, destroy) on both.
 
 ## Overview
 

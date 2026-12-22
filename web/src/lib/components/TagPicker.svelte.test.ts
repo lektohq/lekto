@@ -12,6 +12,7 @@ import { SEPARATOR } from '#lib/tags.ts';
 import TagPicker from './TagPicker.svelte';
 import { left } from '#lib/testing/layers.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
+import type { Right } from '#lib/token-rights.ts';
 
 function tag(id: string, path: string[], parent: string | null, scope = 'contact'): Tag {
 	return {
@@ -185,6 +186,56 @@ describe('TagPicker on a phone', () => {
 		await user.type(within(await screen.findByRole('dialog')).getByRole('searchbox'), 'Makler');
 		expect(screen.getByText(m.picker_no_match())).toBeTruthy();
 		expect(screen.queryByText(m.create_named({ name: 'Makler' }))).toBeNull();
+	});
+});
+
+describe('TagPicker that proposes a name', () => {
+	beforeEach(() => phone.override(true));
+
+	/** The offers of a search for `Makler` in a picker of contact groups that proposes. */
+	async function offers(roles: Right[]) {
+		signIn('user', { roles });
+		const user = userEvent.setup();
+		const onpropose = vi.fn();
+		render(TagPicker, {
+			id: 'groups',
+			label: m.master_groups(),
+			title: m.master_contact_groups(),
+			scope: 'contact',
+			tags: TAGS,
+			selected: [],
+			onchange: () => {},
+			onpropose
+		});
+		await user.click(screen.getByRole('button', { name: m.picker_add_group_label() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByRole('searchbox'), 'Makler');
+		return {
+			onpropose,
+			dialog,
+			create: screen.queryByText(m.create_named({ name: 'Makler' })),
+			propose: screen.queryByText(m.propose_named({ name: 'Makler' }))
+		};
+	}
+
+	it('offers to propose it to who may not create contact groups', async () => {
+		const { create, propose, onpropose } = await offers([]);
+		expect(create).toBeNull();
+		await userEvent.click(propose!);
+		expect(onpropose).toHaveBeenCalledWith('Makler');
+	});
+
+	it('offers to propose it to who may create the tags, not the groups', async () => {
+		const { create, propose } = await offers(['manage:tags_create', 'manage:contacts']);
+		expect(create).toBeNull();
+		expect(propose).not.toBeNull();
+	});
+
+	it('offers to create it, and not to propose it, to who may create the groups', async () => {
+		const { create, propose, onpropose } = await offers(['manage:contacts_create']);
+		expect(propose).toBeNull();
+		await userEvent.click(create!);
+		expect(onpropose).not.toHaveBeenCalled();
 	});
 });
 

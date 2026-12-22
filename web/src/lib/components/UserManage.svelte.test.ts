@@ -6,7 +6,15 @@ import { signIn } from '#lib/testing/session.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import UserManage from './UserManage.svelte';
-import { type Routes, fakeApi, masterData, problem } from '#lib/testing/api.ts';
+import { toast } from 'svelte-sonner';
+import {
+	type Routes,
+	type Sent,
+	fakeApi,
+	masterData,
+	problem,
+	recording
+} from '#lib/testing/api.ts';
 import type { Role } from '#lib/roles.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -184,9 +192,48 @@ describe('UserManage', () => {
 
 	it('shows the stored roles again when the API refuses a change', async () => {
 		const user = userEvent.setup();
+		const sent: Sent[] = [];
+		const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const saved = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const changed = vi.fn();
+		serve(
+			recording(
+				{
+					'GET /api/v1/users/john': () => ({ ...account, roles: ['r1', 'r2'] }),
+					'PATCH /api/v1/users/john': () => problem(409, { detail: 'no' })
+				},
+				sent
+			)
+		);
+		render(UserManage, { open: true, userId: 'john', roles: ROLES, onchanged: changed });
+		await user.click(
+			await screen.findByRole('button', { name: m.user_role_remove({ name: 'Intake' }) })
+		);
+		await vi.waitFor(() => expect(told).toHaveBeenCalledWith('no'));
+		// The roles without the one removed went out, and the dialog still shows both.
+		expect(sent.filter((request) => request.method === 'PATCH')).toEqual([
+			{ method: 'PATCH', path: '/api/v1/users/john', body: { roles: ['r1'] } }
+		]);
+		expect(
+			screen.getByRole('button', { name: m.user_role_remove({ name: 'Intake' }) })
+		).toBeTruthy();
+		expect(
+			screen.getByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
+		).toBeTruthy();
+		expect(saved).not.toHaveBeenCalled();
+		expect(changed).not.toHaveBeenCalled();
+	});
+
+	it('reads the account again after a change and shows what the API now holds', async () => {
+		const user = userEvent.setup();
+		let stored = ['r1', 'r2'];
 		serve({
-			'GET /api/v1/users/john': () => ({ ...account, roles: ['r1'] }),
-			'PATCH /api/v1/users/john': () => problem(409, { detail: 'no' })
+			'GET /api/v1/users/john': () => ({ ...account, roles: stored }),
+			'PATCH /api/v1/users/john': async (request) => {
+				// The API keeps the role of the intake, whatever was asked.
+				stored = ['r2'];
+				return { ...account, ...(await request.json()), roles: stored };
+			}
 		});
 		render(UserManage, { open: true, userId: 'john', roles: ROLES, onchanged: vi.fn() });
 		await user.click(
@@ -194,9 +241,12 @@ describe('UserManage', () => {
 		);
 		await vi.waitFor(() =>
 			expect(
-				screen.getByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
-			).toBeTruthy()
+				screen.queryByRole('button', { name: m.user_role_remove({ name: 'Master data' }) })
+			).toBeNull()
 		);
+		expect(
+			screen.getByRole('button', { name: m.user_role_remove({ name: 'Intake' }) })
+		).toBeTruthy();
 	});
 
 	it('shows the account in parts, each keeping what was typed', async () => {

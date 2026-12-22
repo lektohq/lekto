@@ -8,6 +8,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import ast
 from collections.abc import Iterator
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -45,12 +46,35 @@ def contracts() -> set[str]:
     }
 
 
+@cache
+def _parents() -> dict[str, frozenset[str]]:
+    """The suites each suite of `tests/contracts` extends, directly. Read once."""
+    return {
+        cls.name: frozenset(name for base in cls.bases if (name := _name(base)) is not None)
+        for path in CONTRACTS.glob("*.py")
+        for cls in _classes(path)
+        if cls.name.endswith("Contract")
+    }
+
+
+def _with_parents(names: set[str]) -> set[str]:
+    """`names` and every suite they extend, however far."""
+    found = set(names)
+    pending = list(names)
+    while pending:
+        for parent in _parents().get(pending.pop(), frozenset()) - found:
+            found.add(parent)
+            pending.append(parent)
+    return found
+
+
 def suites_run_by(path: Path, suites: set[str]) -> set[str]:
-    """The suites the classes of the module at `path` inherit."""
+    """The suites the classes of the module at `path` inherit, a suite that extends another one
+    running that one too."""
     inherited: dict[str, set[str]] = {}
     for cls in _classes(path):  # a base is defined before the classes that use it
         names = {name for base in cls.bases if (name := _name(base)) is not None}
-        inherited[cls.name] = (names & suites).union(
+        inherited[cls.name] = (_with_parents(names) & suites).union(
             *(inherited.get(name, set()) for name in names)
         )
     return set().union(*inherited.values())

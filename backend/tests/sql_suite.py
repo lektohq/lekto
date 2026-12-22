@@ -63,15 +63,17 @@ from lekto.core.domain.master_data import Contact
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.profiles import Profile
-from lekto.core.domain.proposals import ProposalStatus
+from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
 from lekto.core.domain.push import PushPreferences
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.rights import ADMIN_RIGHTS, ROLE_RIGHTS, Actor, TokenRight
 from lekto.core.domain.roles import CustomRole
 from lekto.core.domain.rules import ForceReview, RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.templates import WEBHOOK_NAMES, TemplateValue, unknown_values
 from lekto.core.domain.users import Role
+from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services.rules.running import provenance
@@ -651,6 +653,34 @@ class SqlAdapterSuite(ServicesOverPersistence):
         erika = await builders.seed_user(uow_factory)
         shared = builders.space(admin, readers=[erika])
         document = builders.processed(admin, shared)
+        history = builders.processed(erika, shared)  # uploaded by her
+        version = DocumentVersion(
+            document_id=history.id,
+            number=1,
+            sha256=history.sha256,
+            original_filename="scan.pdf",
+            media_type="application/pdf",
+            kind=VersionKind.RECEIVED,
+            created_at=NOW,
+            created_by=erika.id,
+        )
+        relation = Relation(
+            newer=history.id,
+            older=document.id,
+            origin=RelationOrigin.PERSON,
+            state=RelationState.SET,
+            created_at=NOW,
+            decided_by=erika.id,
+            decided_at=NOW,
+        )
+        proposal = Proposal.create(
+            kind=ProposalKind.TAG,
+            name="Insurance",
+            document=history.id,
+            user=erika.id,
+            now=NOW,
+        )
+        proposal.reject(erika.id, "Spelt otherwise", NOW)
         rule = space_rule(admin, shared.id)
         number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=erika.id)
         iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
@@ -662,6 +692,10 @@ class SqlAdapterSuite(ServicesOverPersistence):
         async with uow_factory() as uow:
             await uow.spaces.add(shared)
             await uow.documents.add(document)
+            await uow.documents.add(history)
+            await uow.document_versions.add(version)
+            await uow.document_relations.put(relation)
+            await uow.proposals.add(proposal)
             await uow.rules.add(rule)
             await uow.rule_applications.add(application(rule, erika))
             await uow.contacts.add(Contact.create(name="Employer", now=NOW, identifiers=[number]))
@@ -707,7 +741,7 @@ class SqlAdapterSuite(ServicesOverPersistence):
             )
             await uow.commit()
 
-        async def rows() -> dict[tuple[str, str], int]:
+        async def rows(keys: Iterable[tuple[str, str]]) -> dict[tuple[str, str], int]:
             async with database.reading() as connection:
                 return {
                     (table, column): (
@@ -717,14 +751,19 @@ class SqlAdapterSuite(ServicesOverPersistence):
                             .where(t.metadata.tables[table].c[column] == erika.id)
                         )
                     ).scalar_one()
-                    for table, column in sorted(GOING_WITH_A_DELETED_USER)
+                    for table, column in sorted(keys)
                 }
 
-        empty = [key for key, count in (await rows()).items() if count == 0]
+        going, staying = GOING_WITH_A_DELETED_USER, STAYING_WITH_A_DELETED_USER
+        empty = [key for key, count in (await rows(going)).items() if count == 0]
         assert empty == [], empty  # each table holds a row of hers
+        kept = await rows(staying)
+        none = [key for key, count in kept.items() if count == 0]
+        assert none == [], none  # and so does each table whose rows stay
         await UserService(uow_factory, ManualClock(NOW)).delete_user(Actor(admin.id), erika.id)
-        left = [key for key, count in (await rows()).items() if count]
+        left = [key for key, count in (await rows(going)).items() if count]
         assert left == [], left
+        assert await rows(staying) == kept
 
 
 class MigrationSuite:
@@ -5810,7 +5849,7 @@ class MigrationSuite:
             new_id(): ["admin:manage", "master_data:write"],
             new_id(): ["documents:upload"],
         }
-        operation = new_id()
+        operation, rule, application_id = new_id(), new_id(), new_id()
         operations = sa.table(
             "bulk_operations",
             sa.column("id", sa.Uuid()),
@@ -5830,6 +5869,14 @@ class MigrationSuite:
             empty_database,
             [
                 (t.users, _user(user)),
+                *_rule_rows(rule, {"name": "Rule", "actions": [], "conditions": {"all": []}}),
+                (
+                    t.rule_applications,
+                    {"id": application_id, "rule_id": rule, "rule_version": 1}
+                    | {"user_id": user, "documents": [], "accept_conflicts": []}
+                    | {"position": 0, "applied": 0, "unchanged": 0, "skipped": []}
+                    | {"rights": ["admin:mailboxes", "documents:read"]},
+                ),
                 *(
                     (
                         t.api_tokens,
@@ -5847,16 +5894,17 @@ class MigrationSuite:
             ],
         )
 
-        async def rights() -> tuple[dict[UUID, list[str]], Any]:
+        async def rights() -> tuple[dict[UUID, list[str]], Any, Any]:
             async with empty_database.reading() as connection:
                 tokens = dict(
                     await _read_all(connection, sa.select(t.api_tokens.c.id, t.api_tokens.c.rights))
                 )
                 bulk = await _read_all(connection, sa.select(operations.c.rights))
-            return tokens, bulk
+                applied = await _read_all(connection, sa.select(t.rule_applications.c.rights))
+            return tokens, bulk, applied
 
         await migrate(empty_database, "0107")
-        tokens, bulk = await rights()
+        tokens, bulk, applied = await rights()
         managed = sorted(
             right.value for right in ROLE_RIGHTS if right is not TokenRight.MANAGE_PRIVATE_WEBHOOKS
         )
@@ -5868,11 +5916,13 @@ class MigrationSuite:
             ids[3]: ["documents:upload"],
         }
         assert bulk == [(None,)]
+        assert applied == [(["documents:read", "manage:intake"],)]
         async with SqlUnitOfWorkFactory(empty_database)() as uow:
             assert await uow.roles.list_all() == []
             assert (await uow.users.get(UserId(user))).roles == frozenset()
         await downgrade(empty_database, "0106")
-        tokens, bulk = await rights()
+        tokens, bulk, applied = await rights()
+        assert applied == [(["admin:mailboxes", "documents:read"],)]
         assert tokens == {
             ids[0]: ["admin:mailboxes", "documents:read"],
             ids[1]: ["admin:private_webhooks", "webhooks:write"],

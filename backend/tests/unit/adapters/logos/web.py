@@ -14,21 +14,25 @@ import httpx2
 
 PUBLIC = "93.184.216.34"
 OTHER_PUBLIC = "2606:4700:4700::1111"
+CHUNK = 64 * 1024
+"""The size of a piece of a body, unless a test says otherwise."""
 
 type Page = Callable[[httpx2.Request], httpx2.Response]
 
 
 class Body(httpx2.AsyncByteStream):
-    """A body in chunks, each after `delay` seconds."""
+    """A body in chunks, each after `delay` seconds; `read` counts the bytes handed out."""
 
     def __init__(self, chunks: Sequence[bytes], delay: float = 0) -> None:
         self._chunks = chunks
         self._delay = delay
+        self.read = 0
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         for chunk in self._chunks:
             if self._delay:
                 await asyncio.sleep(self._delay)
+            self.read += len(chunk)
             yield chunk
 
     async def aclose(self) -> None:
@@ -42,7 +46,7 @@ def answer(
     status: int = 200,
     headers: dict[str, str] | None = None,
     delay: float = 0,
-    chunk: int = 64 * 1024,
+    chunk: int = CHUNK,
 ) -> Page:
     def page(request: httpx2.Request) -> httpx2.Response:
         parts = [body[start : start + chunk] for start in range(0, len(body), chunk)] or [b""]
@@ -76,6 +80,7 @@ class Web:
     # What the resolver says next for a name, before `dns` (DNS rebinding).
     next_answers: dict[str, list[list[str]]] = field(default_factory=dict)
     connected: dict[str, list[str]] = field(default_factory=dict)  # host: addresses used
+    bodies: dict[tuple[str, str], Body] = field(default_factory=dict)  # of the last answers
 
     def site(self, host: str, *addresses: str) -> None:
         self.dns[host] = list(addresses or (PUBLIC,))
@@ -102,7 +107,10 @@ class Web:
         page = self.pages.get((host, request.url.path))
         if page is None:
             return httpx2.Response(404, headers={"content-type": "text/html"}, text="no")
-        return page(request)
+        response = page(request)
+        if isinstance(response.stream, Body):
+            self.bodies[(host, request.url.path)] = response.stream
+        return response
 
     @property
     def transport(self) -> httpx2.MockTransport:

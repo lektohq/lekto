@@ -17,6 +17,7 @@ import de from '../messages/de.json';
 import en from '../messages/en.json';
 import index from '../COMPONENTS.md?raw';
 import design from '../DESIGN.md?raw';
+import thisFile from './design-system.test.ts?raw';
 import { buttonVariants } from '../src/lib/components/ui/button/button.svelte';
 
 const sources = import.meta.glob<string>('/src/**/*.svelte', {
@@ -2035,19 +2036,106 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('waits in tests for a signal or on fake time, never a fixed while (WT1-K16)', () => {
-		// `lib/testing/time.ts`. A turn of the event loop (`setTimeout(…, 0)`) is no while.
-		const fixed = /setTimeout\([^,()]+,\s*[1-9]/;
-		expect(fixed.test('await new Promise((resolve) => setTimeout(resolve, 20));')).toBe(true);
-		expect(fixed.test('await new Promise((resolve) => setTimeout(resolve, 0));')).toBe(false);
+	it('waits in tests for a signal or on fake time, never a fixed while', () => {
+		// `lib/testing/time.ts`. A turn of the event loop (`setTimeout(…, 0)`, or none) is no while.
+		/** The second argument of each `setTimeout(` and `setInterval(` call in the source that is
+		 * not 0, and each import from `timers/promises`, whose waits are fixed whatever they are
+		 * named. */
+		const fixedWaits = (source: string): string[] => {
+			const found: string[] = [];
+			for (const timers of source.matchAll(/\bfrom\s*['"](?:node:)?timers\/promises['"]/g))
+				found.push(timers[0]);
+			for (const call of source.matchAll(/\b(?:setTimeout|setInterval)\(/g)) {
+				let depth = 1;
+				let at = call.index + call[0].length;
+				let start = at;
+				const args: string[] = [];
+				for (; at < source.length && depth > 0; at++) {
+					const char = source[at];
+					if ('([{'.includes(char)) depth++;
+					else if (')]}'.includes(char)) depth--;
+					else if (char === ',' && depth === 1) {
+						args.push(source.slice(start, at));
+						start = at + 1;
+					}
+				}
+				args.push(source.slice(start, at - 1));
+				const wait = args[1]?.trim();
+				if (wait !== undefined && wait !== '' && wait !== '0') found.push(wait);
+			}
+			return found;
+		};
+		expect(fixedWaits('await new Promise((resolve) => setTimeout(resolve, 20));')).toEqual(['20']);
+		expect(fixedWaits('setTimeout(resolve, DOUBLE_MS + 100)')).toEqual(['DOUBLE_MS + 100']);
+		expect(fixedWaits('setTimeout(() => resolve(), 50)')).toEqual(['50']);
+		expect(fixedWaits('setTimeout(() => {\n\tdone();\n}, wait(1, 2))')).toEqual(['wait(1, 2)']);
+		expect(fixedWaits('await new Promise((resolve) => setInterval(resolve, 50));')).toEqual(['50']);
+		expect(fixedWaits("import { setTimeout as pause } from 'node:timers/promises';")).toEqual([
+			"from 'node:timers/promises'"
+		]);
+		expect(fixedWaits('import { setTimeout } from "timers/promises";')).toEqual([
+			'from "timers/promises"'
+		]);
+		expect(fixedWaits('setInterval(resolve, 0)')).toEqual([]);
+		expect(fixedWaits('setInterval(poll)')).toEqual([]);
+		expect(fixedWaits("import { promisify } from 'node:util';")).toEqual([]);
+		expect(fixedWaits('setTimeout(resolve, 0)')).toEqual([]);
+		expect(fixedWaits('setTimeout(resolve)')).toEqual([]);
+		expect(fixedWaits('setTimeout(() => {\n\tdone();\n})')).toEqual([]);
+		expect(fixedWaits('setTimeout(() => later(1, 2), 0)')).toEqual([]);
 		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
 			query: '?raw',
 			import: 'default',
 			eager: true
 		});
+		expect(Object.keys(tests).length).toBeGreaterThan(200);
 		expect(
 			Object.entries(tests)
-				.filter(([, source]) => fixed.test(source))
+				.filter(([, source]) => fixedWaits(source).length > 0)
+				.map(([path]) => path)
+		).toEqual([]);
+	});
+
+	it('writes a number a test looks for through formatNumber, never with its separator typed', () => {
+		// A negative expectation on `'1.724'` (a German number in an English run) can never fail.
+		const TYPED = /\b\w+: ['"]\d+(?:\.\d{3})+['"]/;
+		/** The first argument of a call `m.<name>(…)` in the source that types a number under any
+		 * key. */
+		const typed = (source: string): string | null => {
+			for (const call of source.matchAll(/\bm\.\w+\(/g)) {
+				let depth = 1;
+				let at = call.index + call[0].length;
+				const start = at;
+				for (; at < source.length && depth > 0; at++) {
+					if ('([{'.includes(source[at])) depth++;
+					else if (')]}'.includes(source[at])) depth--;
+				}
+				const found = TYPED.exec(source.slice(start, at));
+				if (found) return found[0];
+			}
+			return null;
+		};
+		expect(typed("m.search_total({ count: '1.724' })")).toBe("count: '1.724'");
+		expect(typed('m.search_total({ count: "3.500" })')).toBe('count: "3.500"');
+		expect(typed("m.mailbox_log_info({ kept: '1.500', seen: 2 })")).toBe("kept: '1.500'");
+		expect(typed("m.mailbox_log_info({\n\tseen: 2,\n\tkept: '12.345.678'\n})")).toBe(
+			"kept: '12.345.678'"
+		);
+		expect(typed('m.search_total({ count: formatNumber(1724) })')).toBeNull();
+		expect(typed("m.version({ count: '1.5' })")).toBeNull();
+		expect(typed("m.mailbox_log_info({ kept: '1.5' })")).toBeNull();
+		// A number outside a message is a value.
+		expect(typed("const row = { kept: '1.500' };")).toBeNull();
+		expect(typed("m.search_total({ count: 1 });\nconst row = { kept: '1.500' };")).toBeNull();
+		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
+			query: '?raw',
+			import: 'default',
+			eager: true
+		});
+		expect(Object.keys(tests).length).toBeGreaterThan(200);
+		expect(
+			Object.entries(tests)
+				.filter(([, source]) => typed(source) !== null)
 				.map(([path]) => path)
 		).toEqual([]);
 	});
@@ -2069,7 +2157,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('builds a problem in tests as the API does, through lib/testing/api.ts (WT2-02)', () => {
+	it('builds a problem in tests as the API does, through lib/testing/api.ts', () => {
 		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
 			query: '?raw',
 			import: 'default',
@@ -2093,7 +2181,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('answers in a fake API only what a test routes, never everything (WT1-05)', () => {
+	it('answers in a fake API only what a test routes, never everything', () => {
 		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
 			query: '?raw',
 			import: 'default',
@@ -2238,23 +2326,92 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('carries no ID of a review finding in a test name, a comment or the code', () => {
-		// An ID such as two capitals, a hyphen, an optional K and two digits points to the why and when
-		// of an earlier review; those live in the vault only, not in this repository.
+		// An ID such as two capitals, an optional digit, a hyphen, an optional K and two digits points
+		// to the why and when of an earlier review; those live in the vault only, not in this
+		// repository. The same with one capital is an ID in a comment or the name of a test only:
+		// in data, such as the number of a document, it is a value.
+		const ID = /\b[A-Z]{2}\d?-K?\d{2}\b/;
+		const SHORT = /\b[A-Z]-K?\d{2}\b/;
+		const COMMENT = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->|(?<![:\w'"`\\/])\/\/[^\n]*/g;
+		const quoted = (group: number) => `(['"\`])((?:\\\\.|(?!\\${group})[^\\n])*)\\${group}`;
+		const NAME = new RegExp(
+			`\\b(?:it|test|describe)(?:\\.\\w+)*\\(\\s*${quoted(1)}|\\.each\\b[\\s\\S]*?\\)\\(\\s*${quoted(3)}`,
+			'g'
+		);
+		/** The first line of the source that carries an ID: of two capitals anywhere, of one
+		 * capital in a comment or in the name of a test. */
+		const carried = (source: string): string | null => {
+			const named = [...source.matchAll(NAME)].map((match) => match[2] ?? match[4] ?? '');
+			const short = [...source.matchAll(COMMENT)].map((match) => match[0]).concat(named);
+			return (
+				line(source, ID) ??
+				short
+					.find((text) => SHORT.test(text))
+					?.split('\n')
+					.find((text) => SHORT.test(text)) ??
+				null
+			);
+		};
+		// Each in two parts, so that this file, which the guard reads too, carries none.
+		for (const [letters, number] of [
+			['AB', '12'],
+			['AB', 'K12'],
+			['AB1', '05'],
+			['AB3', 'K07']
+		])
+			expect(carried(`// ${letters}-${number}`), `${letters} ${number}`).not.toBeNull();
+		for (const other of ['UTF-8', 'ISO-27001', 'A4-12', 'AB123-45', 'ab1-05', 'SHA-256'])
+			expect(carried(`// ${other}`), other).toBeNull();
+		for (const [letter, number] of [
+			['G', '03'],
+			['S', '15'],
+			['C', 'K07']
+		]) {
+			const id = `${letter}-${number}`;
+			for (const source of [
+				`// as ${id} asked`,
+				`const a = 1; // as ${id} asked`,
+				`/* as ${id} asked */`,
+				`/**\n * As ${id} asked.\n */`,
+				`<!-- as ${id} asked -->`,
+				`it('as ${id} asked', () => {});`,
+				`it.skip("as ${id} asked", () => {});`,
+				`describe(\`as ${id} asked\`, () => {});`,
+				`it.each([1, 2])('as ${id} asked: %s', () => {});`,
+				`test.each([\n\t[1],\n\t[2]\n])('as ${id} asked', () => {});`
+			])
+				expect(carried(source), source).not.toBeNull();
+			// An ID of one capital in data is a value.
+			for (const source of [
+				`const number = '${id}';`,
+				`expect(row.number).toBe("${id}");`,
+				`const row = { number: '${id}' };`,
+				`it('keeps a number', () => {\n\texpect(label).toBe('${id}');\n});`,
+				`const url = 'https://example.org/${id}'; // the document`,
+				`fetch('http://example.org/${id}');`
+			])
+				expect(carried(source), source).toBeNull();
+		}
 		const files = {
 			...import.meta.glob<string>(['/src/**/*.{ts,svelte,js}', '!/src/lib/paraglide/**'], {
 				query: '?raw',
 				import: 'default',
 				eager: true
 			}),
-			...import.meta.glob<string>('/tests/**/*.ts', {
+			...import.meta.glob<string>('/tests/**/*.{ts,mts,js,svelte}', {
 				query: '?raw',
 				import: 'default',
 				eager: true
-			})
+			}),
+			// A glob leaves out the file it stands in.
+			'/tests/design-system.test.ts': thisFile
 		};
 		const found: string[] = [];
+		// What is read: a floor under it, so that a pattern that finds nothing fails.
+		expect(Object.keys(files).length).toBeGreaterThan(500);
+		expect(Object.keys(files).some((path) => path.startsWith('/tests/e2e/'))).toBe(true);
 		for (const [path, source] of Object.entries(files)) {
-			const hit = line(source, /\b[A-Z]{2}-K?\d{2}\b/);
+			const hit = carried(source);
 			if (hit !== null) found.push(`${path}: ${hit.trim().slice(0, 120)}`);
 		}
 		expect(found, 'The why and when of a change belong in the vault, not in a name.').toEqual([]);

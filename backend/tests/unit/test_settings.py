@@ -29,6 +29,7 @@ from lekto.composition.settings import (
     load_settings,
     secret_fields,
 )
+from lekto.core.domain.identity import ProviderGroups
 from lekto.core.domain.webhooks import PrivateTargets
 from tests.builders import settings_of
 from tests.integration.e2e import POLL, TUNING
@@ -772,6 +773,33 @@ def test_inconsistent_oidc_settings(
     message = error_message(monkeypatch, values)
     assert expected in message
     assert "client-secret" not in message
+
+
+def test_the_admin_group_needs_the_groups_claim(monkeypatch: pytest.MonkeyPatch) -> None:
+    message = error_message(monkeypatch, OIDC | {"LEKTO_OIDC_ADMIN_GROUP": "lekto-admins"})
+    assert "LEKTO_OIDC_ADMIN_GROUP needs LEKTO_OIDC_GROUPS_CLAIM" in message
+    set_env(
+        monkeypatch,
+        OIDC | {"LEKTO_OIDC_ADMIN_GROUP": "lekto-admins", "LEKTO_OIDC_GROUPS_CLAIM": "groups"},
+    )
+    assert load_settings().provider_groups == ProviderGroups("groups", "lekto-admins")
+
+
+def test_the_provider_gives_groups_only_with_oidc_and_a_claim(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert load_settings().provider_groups is None
+    set_env(monkeypatch, OIDC)
+    assert load_settings().provider_groups is None  # no claim
+    set_env(monkeypatch, {"LEKTO_OIDC_GROUPS_CLAIM": "groups"})
+    assert load_settings().provider_groups == ProviderGroups("groups", None)
+    for name in OIDC:
+        if name != "LEKTO_PUBLIC_URL":
+            monkeypatch.delenv(name)
+    settings = load_settings()
+    assert not settings.oidc_enabled
+    assert settings.oidc_groups_claim == "groups"
+    assert settings.provider_groups is None  # a claim alone gives no roles
 
 
 def test_secure_cookies_need_the_trusted_proxies(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -3,7 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import json
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
@@ -395,19 +395,30 @@ async def test_views_carry_the_access(world: World, scene: Scene) -> None:
 
 
 async def test_query_pages_newest_first(world: World, scene: Scene) -> None:
+    """Newest first is the order of arrival, which is the ids', not the day a document was made:
+    the one that came last stands first though it was made long before the others."""
+    arrived = [scene.document.id]
     for number in range(4):
-        await world.pipeline().receive(
+        received = await world.pipeline().receive(
             Actor(scene.owner.id),
             incoming(f"%PDF-1.7 page {number}".encode()),
             filename=f"{number}.pdf",
         )
+        arrived.append(received.id)
+    newest = max(arrived)  # by id: within a millisecond the ids do not follow the calls
+    async with world.uow() as uow:
+        stored = await uow.documents.get(newest)
+        stored.created_at = builders.NOW - timedelta(days=400)
+        await uow.documents.update(stored)
+        await uow.commit()
     everything = await world.documents.query(Actor(scene.owner.id), DocumentFilter(), limit=500)
-    assert len(everything) == 5
+    ids = [view.document.id for view in everything]
+    assert ids == sorted(arrived, reverse=True)
     first = await world.documents.query(Actor(scene.owner.id), DocumentFilter(), limit=2)
     rest = await world.documents.query(
         Actor(scene.owner.id), DocumentFilter(), after=first[-1].document.id, limit=200
     )
-    assert [v.document.id for v in [*first, *rest]] == [v.document.id for v in everything]
+    assert [v.document.id for v in [*first, *rest]] == ids
     # Documents in processing are the owner's only.
     assert len(await world.documents.query(Actor(scene.reader.id), DocumentFilter())) == 1
 

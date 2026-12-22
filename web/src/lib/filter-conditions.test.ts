@@ -25,6 +25,24 @@ describe('the conditions behind their references', () => {
 		expect(api).toHaveBeenCalledTimes(2);
 	});
 
+	it('asks again after no answer came', async () => {
+		let online = false;
+		const api = fakeApi({
+			'GET /api/v1/documents/conditions/r9': () => {
+				if (!online) throw new TypeError('Failed to fetch');
+				return { ref: 'r9', conditions: EMPTY };
+			}
+		});
+		vi.stubGlobal('fetch', api);
+		expect(conditionsOfRef('r9')).toBeUndefined();
+		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		online = true;
+		expect(conditionsOfRef('r9')).toBeUndefined(); // asked again: the first never arrived
+		await vi.waitFor(() => expect(conditionsOfRef('r9')).toEqual(EMPTY));
+		expect(api).toHaveBeenCalledTimes(2);
+	});
+
 	it('forgets every reference, and drops an answer that comes after', async () => {
 		let answer: (value: unknown) => void = () => {};
 		const never = () => new Promise<Response>(() => {});

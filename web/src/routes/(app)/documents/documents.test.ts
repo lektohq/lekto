@@ -939,7 +939,7 @@ describe('the archive page', () => {
 		);
 		render(Page);
 		expect(await screen.findByText(text())).toBeTruthy();
-		expect(screen.queryByText(m.search_total({ count: '1.724' }))).toBeNull();
+		expect(screen.queryByText(m.search_total({ count: formatNumber(1724) }))).toBeNull();
 	});
 
 	it('counts at least the hits of the words beside the meaning where the search does not know them all', async () => {
@@ -997,8 +997,11 @@ describe('the archive page', () => {
 			pointerType: 'mouse'
 		});
 		await screen.findByRole('menuitem', { name: m.bulk_select_page() });
-		const all = m.bulk_select_all({ count: formatNumber(1000) });
-		expect(screen.queryByRole('menuitem', { name: all })).toBeNull();
+		// Whatever the page would offer all of: the hits the search answered, or the most it takes.
+		for (const count of [3500, 1000])
+			expect(
+				screen.queryByRole('menuitem', { name: m.bulk_select_all({ count: formatNumber(count) }) })
+			).toBeNull();
 	});
 
 	it('says when a search went by words alone, and offers the meaning once it is ready', async () => {

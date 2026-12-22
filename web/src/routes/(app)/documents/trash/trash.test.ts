@@ -9,6 +9,7 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
 import { documentOf, OWNER } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { elapse, fakeTime } from '#lib/testing/time.ts';
 import { formatMoment, quoted } from '#lib/i18n.ts';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { DOUBLE_MS } from '#lib/view-or-open.ts';
@@ -131,13 +132,16 @@ describe('the trash', () => {
 			const user = userEvent.setup();
 			await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
 			vi.mocked(goto).mockClear();
+			// The wait for a double click passes at once.
+			fakeTime();
+			const tapper = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 			const box = screen.getByRole('checkbox', {
 				name: m.bulk_select_document({ title: 'Werbung' })
 			}) as HTMLInputElement;
 			// Past the wait for a double click, so a click that would show it had done so.
 			const tap = async (target: HTMLElement) => {
-				await user.click(target);
-				await new Promise((resolve) => setTimeout(resolve, DOUBLE_MS + 100));
+				await tapper.click(target);
+				await elapse(DOUBLE_MS);
 			};
 			const beam = () =>
 				vi
@@ -172,6 +176,9 @@ describe('the trash', () => {
 		const user = userEvent.setup();
 		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
 		vi.mocked(goto).mockClear();
+		// The wait for a double click passes at once.
+		fakeTime();
+		const tapper = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 		const box = screen.getByRole('checkbox', {
 			name: m.bulk_select_document({ title: 'Werbung' })
 		}) as HTMLInputElement;
@@ -181,8 +188,8 @@ describe('the trash', () => {
 			screen.getByRole('region', { name: /ausgewählt|selected/ }).getAttribute('aria-label');
 		// Past the wait for a double click, so a click that would show it had done so.
 		const click = async (target: HTMLElement) => {
-			await user.click(target);
-			await new Promise((resolve) => setTimeout(resolve, DOUBLE_MS + 100));
+			await tapper.click(target);
+			await elapse(DOUBLE_MS);
 		};
 		// Space, Gelöscht and Endgültig weg: a click chooses it, a second lets it go.
 		const cells = within(row).getAllByRole('cell');
@@ -216,6 +223,9 @@ describe('the trash', () => {
 		const user = userEvent.setup();
 		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
 		vi.mocked(goto).mockClear();
+		// The wait for a double click passes at once.
+		fakeTime();
+		const tapper = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 		const box = screen.getByRole('checkbox', {
 			name: m.bulk_select_document({ title: 'Werbung' })
 		}) as HTMLInputElement;
@@ -223,8 +233,8 @@ describe('the trash', () => {
 		const count = () =>
 			screen.getByRole('region', { name: /ausgewählt|selected/ }).getAttribute('aria-label');
 		const click = async (target: HTMLElement) => {
-			await user.click(target);
-			await new Promise((resolve) => setTimeout(resolve, DOUBLE_MS + 100));
+			await tapper.click(target);
+			await elapse(DOUBLE_MS);
 		};
 		// The row itself, beside the label: a tap chooses it, a second lets it go.
 		await click(row);

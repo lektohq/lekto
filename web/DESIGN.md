@@ -2482,20 +2482,24 @@ LayerChart stand here without one.
     the bars' colours are the tokens; every full-screen or bottom-edge surface keeps the safe
     area free; the share target takes what an upload takes ("App");
   - `tests/no-raw-text.test.ts`: no raw text in markup; `tests/no-raw-choice.test.ts`: no raw
-    checkbox or radio.
+    checkbox or radio;
+  - `tests/own-fetch.test.ts`: no test sets `fetch` to a fake of its own that answers every
+    request, but those listed with why.
 
   Their lists of exceptions may only shrink.
 
 - **Layout spec** (Playwright, `tests/e2e/layout.spec.ts`): every area at 320, 390, 1024 and 1440 px.
   No horizontal overflow, 44 px targets on the phone and 24 px wider (a larger invisible hit area
   counts), no console error. It creates what the pages show (a contact, a type with a title
-  pattern, a tag, a rule, a webhook, a paused mailbox, a document, a document in the trash, a
-  deleted user where the instance has none yet) and deletes it again (all but the deleted user, who
-  stays: at most one per instance), visits their pages too, measures the trash also in its
-  selection mode, and opens one of each frame: the navigation sheet and the filter sheet of the
-  phone, a dialog, a form dialog, an editor, a question, a menu. A new frame gets its entry in
-  `FRAMES`, a new page in `PATHS`, a page in another state in `STATES`. CI runs it for every pull
-  request that touches `web/`.
+  pattern, a tag, a rule, a webhook, a paused mailbox with a mail rule, a paused intake folder with
+  a folder rule, a document, a document in the trash, a deleted user where the instance has none
+  yet) and deletes it again (all but the deleted user, who stays: at most one per instance), visits
+  their pages too, measures the trash also in its selection mode, and opens one of each frame: the
+  navigation sheet and the filter sheet of the phone, a dialog, a form dialog, an editor, a
+  question, a menu. A new frame gets its entry in `FRAMES`, a new page in `PATHS`, a page in
+  another state in `STATES`. `tests/layout-paths.test.ts` fails for a page under `src/routes` or a
+  tab the spec does not measure, but those it lists with why, and for a page or tab measured twice.
+  CI runs it for every pull request that touches `web/`.
 - **Living style guide:** `/dev/components` (development builds) shows every component in every
   variant and size, in light and dark. A new component or variant is added there first. A
   guard holds it: a component this document names stands on the page, or in the guard's list of

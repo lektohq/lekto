@@ -40,6 +40,14 @@ class TestHttpWebhookSender(WebhookSenderContract):
     async def test_the_timeout_covers_the_whole_exchange(
         self, sender: WebhookSender, receiver: LocalReceiver
     ) -> None:
+        response = await sender.send(request(f"{receiver.url}/trickle", timeout=0.3))
+        assert response.error == "no answer within 0.3 seconds"
+        assert response.status_code is None
+        assert response.duration_ms < 1000
+
+    async def test_a_receiver_that_never_answers_runs_into_the_timeout(
+        self, sender: WebhookSender, receiver: LocalReceiver
+    ) -> None:
         response = await sender.send(request(f"{receiver.url}/slow", timeout=0.3))
         assert response.error == "no answer within 0.3 seconds"
         assert response.duration_ms < 3000

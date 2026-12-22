@@ -25,6 +25,14 @@ describe('withLevel', () => {
 			'manage:tags'
 		]);
 	});
+
+	it('drops the right to create when the level is none or maintain', () => {
+		expect(withLevel(['manage:tags_create'], 'tags', 'none')).toEqual([]);
+		expect(withLevel(['manage:contacts_create', 'manage:intake'], 'contacts', 'none')).toEqual([
+			'manage:intake'
+		]);
+		expect(withLevel(['manage:tags_create'], 'tags', 'maintain')).toEqual(['manage:tags']);
+	});
 });
 
 describe('withOperation', () => {

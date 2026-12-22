@@ -1,10 +1,12 @@
-"""Searching: what the caller may read, checked in the index and again in the database."""
+"""Searching: what the caller may read, checked in the index and again in the database.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import asyncio
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 import pytest
@@ -31,7 +33,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.embeddings import EmbeddingResult, Embeddings
-from lekto.core.ports.repository import DocumentFilter
+from lekto.core.ports.repository import DocumentFilter, Expiry
 from lekto.core.ports.search_index import SearchHit, SearchQuery, SearchResult, TextMatch
 from lekto.core.services import search as search_module
 from lekto.core.services.fact_decisions import FactAction, FactDecision
@@ -222,6 +224,28 @@ async def test_the_filter_is_applied_to_the_database_state_too(scene: Scene) -> 
     assert await scene.ids(scene.owner, "Stromrechnung", only) == set()
 
 
+async def test_the_search_tells_hidden_and_expired_documents_apart(scene: Scene) -> None:
+    actor = Actor(scene.owner.id)
+    documents = scene.setup.world.documents
+    await documents.hide(actor, scene.private_document.id)
+    await documents.set_retention(actor, scene.shared_document.id, date(2020, 1, 1))
+    await scene.setup.settle()
+    hidden, shown = DocumentFilter(hidden=True), DocumentFilter(hidden=False)
+    assert await scene.ids(scene.owner, "Mietvertrag", hidden) == {scene.private_document.id}
+    assert await scene.ids(scene.owner, "Stromrechnung", hidden) == set()
+    assert await scene.ids(scene.owner, "Mietvertrag", shown) == set()
+    assert await scene.ids(scene.owner, "Stromrechnung", shown) == {scene.shared_document.id}
+    today = date(2026, 1, 1)
+    expired, kept = (
+        DocumentFilter(expiry=Expiry(today, True)),
+        DocumentFilter(expiry=Expiry(today, False)),
+    )
+    assert await scene.ids(scene.owner, "Stromrechnung", expired) == {scene.shared_document.id}
+    assert await scene.ids(scene.owner, "Mietvertrag", expired) == set()
+    assert await scene.ids(scene.owner, "Stromrechnung", kept) == set()
+    assert await scene.ids(scene.owner, "Mietvertrag", kept) == {scene.private_document.id}
+
+
 async def test_a_deactivated_user_finds_nothing(scene: Scene) -> None:
     admin = await scene.setup.world.user(role=Role.ADMIN)
     await scene.setup.world.users.update(Actor(admin.id), scene.reader.id, active=False)
@@ -278,12 +302,29 @@ async def test_what_the_index_does_not_hold_is_checked_and_counted_exactly(
         offset = page.next_offset
     assert set(seen) == set(numbers[1:])
     assert len(seen) == 4
-    # The inbox is the database's alone: the search asks it there.
-    waiting = await scene.search(embeddings=None).search(
-        Actor(scene.owner.id), "Rechnung", in_inbox=False
-    )
-    assert {item.document.id for item in waiting.items} <= set(numbers) | {scene.shared_document.id}
-    assert all(not item.in_inbox for item in waiting.items)
+
+
+async def test_the_search_asks_the_inbox_in_the_database(scene: Scene) -> None:
+    """The inbox is the database's alone, not the index's: the search asks it there."""
+    world = scene.setup.world
+    actor = Actor(scene.owner.id)
+    numbers = [
+        (await scene.setup.document(scene.owner, f"Rechnung {number} Telefon")).id
+        for number in range(3)
+    ]
+    await world.inbox.mark_seen(actor, numbers[1])  # out of the inbox
+    await scene.setup.settle()
+    service = scene.search(embeddings=None)
+    outside = await service.search(actor, "Rechnung", in_inbox=False)
+    inside = await service.search(actor, "Rechnung", in_inbox=True)
+    assert [item.document.id for item in outside.items] == [numbers[1]]
+    assert not outside.items[0].in_inbox
+    assert {item.document.id for item in inside.items} == {
+        numbers[0],
+        numbers[2],
+        scene.shared_document.id,
+    }
+    assert all(item.in_inbox for item in inside.items)
 
 
 async def test_a_checked_total_counts_beyond_what_the_pages_reach(

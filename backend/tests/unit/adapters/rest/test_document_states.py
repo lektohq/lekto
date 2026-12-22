@@ -563,7 +563,7 @@ async def test_the_states_of_a_document_are_answered_with_everything_they_hold(a
     await api.drain()
     of_type = (await api.client.get(f"{green}/retention", headers=owner)).json()
     assert of_type["retention"] == {
-        "until": "2027-12-31" if False else of_type["retention"]["until"],
+        "until": "2027-03-15",
         "kept_for_good": False,
         "origin": "document_type",
         "source_id": kind["id"],
@@ -576,7 +576,7 @@ async def test_the_states_of_a_document_are_answered_with_everything_they_hold(a
         kind["id"],
         False,
     )
-    assert source["until"] == of_type["retention"]["until"] is not None
+    assert source["until"] == "2027-03-15"
     assert source["period"]["base"] == "document_date"
     await api.client.patch(green, json={"tag_ids": [tag["id"]]}, headers=owner)
     await api.drain()

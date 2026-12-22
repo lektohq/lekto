@@ -573,13 +573,15 @@ READING_POSTS = {
 
 
 def test_the_posts_that_only_read_are_marked(api: Api) -> None:
+    """`x-reads` marks exactly the `POST` operations of `READING_POSTS`, no other method."""
     operations = api.app.openapi()["paths"]
     marked = {
-        path.removeprefix(PREFIX)
+        (method.upper(), path.removeprefix(PREFIX))
         for path, methods in operations.items()
-        if methods.get("post", {}).get(READS_KEY)
+        for method, operation in methods.items()
+        if isinstance(operation, dict) and operation.get(READS_KEY)
     }
-    assert marked == READING_POSTS
+    assert marked == {("POST", path) for path in READING_POSTS}
 
 
 @pytest.mark.parametrize("path", sorted(READING_POSTS))

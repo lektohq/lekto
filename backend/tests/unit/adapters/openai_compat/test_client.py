@@ -27,8 +27,8 @@ from tests.builders import DEFAULT_SETTINGS
 from tests.contracts.language_model import (
     PAGE,
     REQUEST,
-    EmbeddingsContract,
     LanguageModelContract,
+    RemoteEmbeddingsContract,
 )
 
 BASE_URL = "http://ollama:11434/v1"
@@ -152,7 +152,7 @@ class TestOpenAiCompatLanguageModel(LanguageModelContract):
     pass
 
 
-class TestOpenAiCompatEmbeddings(EmbeddingsContract):
+class TestOpenAiCompatEmbeddings(RemoteEmbeddingsContract):
     pass
 
 

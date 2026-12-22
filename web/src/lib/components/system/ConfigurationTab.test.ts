@@ -441,7 +441,9 @@ describe('ConfigurationTab, what a row and a section say', () => {
 		expect(rowsOf('log.level')[0].textContent).toContain(
 			`${m.configuration_source_default()} INFO`
 		);
-		expect(within(rowsOf('db.port')[0]).queryByText(/Default/i)).toBeNull();
+		expect(
+			within(rowsOf('db.port')[0]).queryByText(new RegExp(m.configuration_source_default()))
+		).toBeNull();
 	});
 
 	it('names the source of every row and the setting count of a section under "All"', async () => {
@@ -543,7 +545,11 @@ describe('ConfigurationTab, a setting only the worker reads', () => {
 		expect(within(views).getByRole('button', { name: /^Set/ }).textContent).toContain('3');
 		const url = rowsOf('llm.base_url')[0];
 		expect(within(url).getByText('http://ollama:11434/v1')).toBeTruthy();
-		expect(within(url).queryByText(/Worker:/)).toBeNull();
+		expect(
+			within(url).queryByText(
+				new RegExp(m.configuration_worker_says({ value: '.+', source: '.+' }))
+			)
+		).toBeNull();
 		const model = rowsOf('llm.model')[0];
 		expect(within(model).getByText('model-b')).toBeTruthy();
 		expect(

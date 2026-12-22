@@ -7,6 +7,7 @@ import { fakeApi } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { logEntry } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
+import type { Right } from '#lib/token-rights.ts';
 import ComputedField from './ComputedField.svelte';
 
 const DUE = '0199a6c4-0000-7000-8000-0000000000f9';
@@ -77,4 +78,41 @@ describe('ComputedField', () => {
 		expect(screen.queryByText('12.03.2026')).toBeNull();
 		expect(screen.queryByText(m.computed_latest())).toBeNull();
 	});
+
+	it.each([
+		['admin', [], true],
+		['user', ['manage:fields'], true],
+		['user', ['manage:fields_create'], false],
+		['user', ['manage:document_types', 'manage:contacts'], false],
+		['user', [], false]
+	] as ['admin' | 'user', Right[], boolean][])(
+		'offers the way to the field to the %s holding %j: %s',
+		async (role, roles, offered) => {
+			signIn(role, { roles });
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'POST /api/v1/templates/preview': () => ({
+						used: [],
+						rendered: '2026-03-26',
+						read: '2026-03-26',
+						missing: null,
+						error: null,
+						values: {}
+					}),
+					'GET /api/v1/documents/doc-1/log': () => []
+				})
+			);
+			render(ComputedField, {
+				field: due,
+				documentId: 'doc-1',
+				value: '2026-03-26',
+				id: `field-${DUE}`,
+				lookup: lookupOf({ fields: [due] })
+			});
+			await userEvent.click(globalThis.document.getElementById(`field-${DUE}`) as HTMLElement);
+			expect(await screen.findByText(m.computed_info_hint())).toBeTruthy();
+			expect(screen.queryByText(m.field_def_edit()) !== null).toBe(offered);
+		}
+	);
 });

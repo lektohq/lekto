@@ -3,9 +3,9 @@
 
 from typing import Any
 
-from lekto.adapters.inbound.rest.auth import ANY, RIGHT_KEY, SESSION
+from lekto.adapters.inbound.rest.auth import ANY, READS_KEY, RIGHT_KEY, SESSION
 from lekto.composition.openapi import openapi_document
-from lekto.core.domain.rights import ADMIN_RIGHTS, TokenRight
+from lekto.core.domain.rights import ADMIN_RIGHTS, READ_RIGHTS, TokenRight
 
 METHODS = ("get", "post", "put", "patch", "delete")
 PREFIX = "/api/v1"
@@ -35,6 +35,35 @@ def test_every_operation_with_a_caller_names_its_right() -> None:
         key for key, operation in callers.items() if operation.get(RIGHT_KEY) not in allowed
     ]
     assert unmarked == []
+
+
+WRITES_WITH_A_READ_RIGHT = {
+    ("POST", "/documents/search/warm"): "loads the model of the embeddings for a search to "
+    "come and stores nothing: whoever may search may get it ready",
+    ("POST", "/rules/dates/sample"): "answers the document a trigger date reaches next among "
+    "those the caller reads, stores nothing, and needs the right to read documents, not the "
+    "one of its area",
+}
+"""The operations with a method that changes, not marked as reading, that need a read right
+all the same, each with its reason."""
+
+
+def test_no_writing_operation_needs_only_a_read_right() -> None:
+    """A method other than GET that does not only read (`x-reads`) needs no right of
+    `READ_RIGHTS`, besides the operations in `WRITES_WITH_A_READ_RIGHT`."""
+    reads = {right.value for right in READ_RIGHTS}
+    operations = _operations()
+    writing = {
+        key: operation
+        for key, operation in operations.items()
+        if key[0] != "GET" and not operation.get(READS_KEY)
+    }
+    assert len(writing) > 100
+    with_a_read_right = {
+        key for key, operation in writing.items() if operation.get(RIGHT_KEY) in reads
+    }
+    assert with_a_read_right == set(WRITES_WITH_A_READ_RIGHT)
+    assert all(WRITES_WITH_A_READ_RIGHT.values())
 
 
 def test_the_rights_follow_the_plan_where_an_area_does_not_say_it() -> None:

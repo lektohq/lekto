@@ -8,7 +8,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
+from lekto.adapters.inbound.rest.schemas.editing import MAX_PICKS, PARTS, PARTS_LIMIT
 from lekto.adapters.outbound.memory import fake_pdf
 from lekto.adapters.outbound.pdfium import PdfiumPageRenderer
 from lekto.adapters.outbound.pikepdf import PikepdfPageComposer
@@ -175,6 +177,21 @@ async def test_parts_that_do_not_fit_are_refused(api: Api) -> None:
     assert refused.status_code == 415
     hidden = await api.client.post(url, **form(turned), headers=auth(stranger))
     assert hidden.status_code == 404
+
+
+def test_the_bounds_of_the_parts_refuse_nothing_their_bytes_let_through() -> None:
+    """More parts, or more pages in a part, than `MAX_PICKS` take more than `PARTS_LIMIT`
+    bytes even as short as they can be written; the bounds themselves hold."""
+    page = {"page": 1}
+    smallest = json.dumps([{"pages": [page]}] * (MAX_PICKS + 1), separators=(",", ":"))
+    assert len(smallest.encode()) > PARTS_LIMIT
+    longest = json.dumps([{"pages": [page] * (MAX_PICKS + 1)}], separators=(",", ":"))
+    assert len(longest.encode()) > PARTS_LIMIT
+    with pytest.raises(ValidationError):
+        PARTS.validate_json(smallest)
+    with pytest.raises(ValidationError):
+        PARTS.validate_json(longest)
+    PARTS.validate_json(json.dumps([{"pages": [page] * MAX_PICKS}] * 2))
 
 
 async def test_the_pages_of_a_file_to_add_are_shown_not_stored(api: Api) -> None:

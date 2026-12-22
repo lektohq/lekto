@@ -312,6 +312,15 @@ describe('the roles', () => {
 		expect(screen.getByText(m.roles_without())).toBeTruthy();
 	});
 
+	it('count Admin, built in, with the roles in the tab', async () => {
+		goTo('/ui/admin/users?tab=roles');
+		render(Page);
+		const bar = await screen.findByRole('navigation', { name: m.nav_users() });
+		const [, roles] = within(bar).getAllByRole('link');
+		// One role and the built-in Admin.
+		expect(roles.textContent?.replace(/\s+/g, '')).toBe(`${m.user_roles()}2`);
+	});
+
 	it('are made in a dialog: a level per kind, the operation, the members', async () => {
 		const user = userEvent.setup();
 		const posted: unknown[] = [];
@@ -389,5 +398,75 @@ describe('the roles', () => {
 				}
 			])
 		);
+	});
+
+	it('keep the members the identity provider gives when others are chosen', async () => {
+		const user = userEvent.setup();
+		const patched: unknown[] = [];
+		goTo('/ui/admin/users?tab=roles');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/roles': () => ROLES,
+				'GET /api/v1/users': () => [
+					{ ...USERS[0], username: 'jane' },
+					{ ...USERS[1], roles_from_provider: true },
+					{ ...USERS[0], id: 'u3', username: 'max', display_name: null, role: 'user' }
+				],
+				'PATCH /api/v1/roles/r1': async (request) => {
+					const body = await request.json();
+					patched.push(body);
+					return { ...ROLES[0], ...body };
+				}
+			})
+		);
+		render(Page);
+		await user.click(await screen.findByRole('button', { name: 'Master data' }));
+		const dialog = await screen.findByRole('dialog');
+		await user.click(within(dialog).getByRole('checkbox', { name: 'max' }));
+		await user.click(within(dialog).getByRole('button', { name: m.save() }));
+		await waitFor(() =>
+			expect(patched).toEqual([
+				{
+					name: 'Master data',
+					rights: ['manage:contacts', 'manage:fields_create'],
+					members: ['u2', 'u3']
+				}
+			])
+		);
+	});
+
+	it('offer the active users as members, and an inactive one only while it is one', async () => {
+		const user = userEvent.setup();
+		goTo('/ui/admin/users?tab=roles');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/roles': () => [
+					ROLES[0],
+					{ ...ROLES[0], id: 'r2', name: 'Other', members: [] }
+				],
+				'GET /api/v1/users': () => [
+					USERS[0],
+					// Inactive, and a member of Master data.
+					USERS[1],
+					{ ...USERS[1], id: 'u3', username: 'max', roles: [] }
+				]
+			})
+		);
+		render(Page);
+		await user.click(await screen.findByRole('button', { name: 'Other' }));
+		const other = await screen.findByRole('dialog');
+		expect(within(other).getByRole('checkbox', { name: 'Jane Doe' })).toBeTruthy();
+		expect(within(other).queryByRole('checkbox', { name: 'john' })).toBeNull();
+		expect(within(other).queryByRole('checkbox', { name: 'max' })).toBeNull();
+		await user.keyboard('{Escape}');
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await user.click(screen.getByRole('button', { name: 'Master data' }));
+		const held = await screen.findByRole('dialog');
+		expect(within(held).getByRole('checkbox', { name: 'john' })).toBeTruthy();
+		expect(within(held).queryByRole('checkbox', { name: 'max' })).toBeNull();
 	});
 });

@@ -5,10 +5,16 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`.""
 
 import json
 import re
+from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
-from lekto.adapters.inbound.mcp.registry import MAX_NAME, split_name
-from tests.unit.adapters.mcp.support import listed_tools
+from mcp_types import CallToolResult
+
+from lekto.adapters.inbound.mcp.registry import Visibility
+from lekto.adapters.inbound.mcp.server import build_server
+from tests.unit.adapters.mcp.support import call, error, listed_tools
 from tests.unit.adapters.rest.support import Api, Scene
 
 BUDGET = 20_000
@@ -29,10 +35,34 @@ async def test_the_definitions_stay_within_their_budget(api: Api, scene: Scene) 
         assert "title" not in tool["inputSchema"], tool["name"]
 
 
-async def test_every_name_is_a_domain_and_a_verb(api: Api, scene: Scene) -> None:
-    for tool in await listed_tools(api, scene.headers["admin"]):
-        assert split_name(tool["name"]) is not None, tool["name"]
-        assert len(tool["name"]) <= MAX_NAME, tool["name"]
+async def test_every_tool_of_the_server_has_its_spec() -> None:
+    """The tools added to the server are exactly those `Visibility` knows: each passed its
+    name and its rights through `ToolSpec`, and none is added past `Tools`."""
+    context = SimpleNamespace(
+        ui_url=None, text_max=1000, trash=SimpleNamespace(kept=timedelta(days=30))
+    )
+    server = build_server(context)  # type: ignore[arg-type]
+    (visibility,) = [part for part in server.middleware if isinstance(part, Visibility)]
+    added = {tool.name for tool in await server.list_tools()}
+    assert len(added) > 20, sorted(added)
+    assert added == set(visibility._specs)
+
+
+async def test_a_call_of_a_tool_without_its_spec_is_unknown(api: Api, scene: Scene) -> None:
+    """`Visibility` answers a tool it has no spec of as the server answers a name it lacks,
+    without calling it."""
+    answered = error(await call(api, scene.headers["admin"], "documents_frobnicate"))
+    assert answered == "Unknown tool: documents_frobnicate"
+
+    async def run(_: object) -> CallToolResult:
+        raise AssertionError("the tool ran")
+
+    ctx: Any = SimpleNamespace(
+        method="tools/call", params={"name": "raw_tool", "arguments": {}}, request=None
+    )
+    result = await Visibility({})(ctx, run)
+    assert isinstance(result, CallToolResult)
+    assert error(result) == "Unknown tool: raw_tool"
 
 
 async def test_every_tool_is_documented_with_its_class(api: Api, scene: Scene) -> None:
