@@ -482,11 +482,15 @@ def _names(match: NameMatch[object], thresholds: Thresholds) -> bool:
     return match.score >= thresholds.accept and not _close_second(match, thresholds)
 
 
-def _named_by[T](name: str, pairs: Iterable[tuple[T, str]], thresholds: Thresholds) -> T | None:
-    """The candidate `name` names (`pairs`: candidates with their names, as `best_match` takes
-    them), or None (`_names`)."""
-    match = best_match(name, pairs)
-    return match.best if _names(match, thresholds) else None
+def _addressee(
+    recipient: str, pairs: Iterable[tuple[Contact, str]], thresholds: Thresholds
+) -> Contact | None:
+    """The contact a letter to `recipient` is for: the one whose name matches it best, by at
+    least `accept`; None if another matches it exactly as well. One that comes close changes
+    nothing, unlike for a sender (`_names`): the recipient only warns."""
+    match = best_match(recipient, pairs)
+    clear = match.score >= thresholds.accept and match.runner_up < match.score
+    return match.best if clear else None
 
 
 def _contact_view(
@@ -504,8 +508,10 @@ def _contact_view(
             matched, match_score = match.best.id, match.score
             ambiguous = _close_second(match, thresholds)
             model_names = _names(match, thresholds)
-    addressed = _named_by(model.recipient, pairs, thresholds) if model and model.recipient else None
-    recipient = None if addressed is None else addressed.id
+    recipient: ContactId | None = None
+    if model and model.recipient:
+        addressee = _addressee(model.recipient, pairs, thresholds)
+        recipient = None if addressee is None else addressee.id
     names = {contact.id: contact for contact in contacts}
     answer: dict[ContactId, CandidateSource] = {}
     if matched is not None:
@@ -902,7 +908,7 @@ def recipient_persons(
     """The users the model's recipient names, as medium evidence: every one whose display name
     or an alias stands whole in it ("John und Jane Doe" names both), else the one whose
     name matches it at least `accept`, unless another user's name matches it nearly as well
-    (within `ambiguity`, as for contacts: "Jane Doe" and "Jana Doe" name neither).
+    (within `ambiguity`, as for a sender: "Jane Doe" and "Jana Doe" name neither).
     `people`: the users with their display name and aliases (never the username)."""
     if recipient is None or not recipient.strip():
         return {}
@@ -915,9 +921,10 @@ def recipient_persons(
     }
     if found:
         return found
-    pairs = [(user, name) for user, names in named for name in names]
-    one = _named_by(recipient, pairs, thresholds)
-    return {} if one is None else {one: Strength.MEDIUM}
+    match = best_match(recipient, [(user, name) for user, names in named for name in names])
+    if match.best is None or not _names(match, thresholds):
+        return {}
+    return {match.best: Strength.MEDIUM}
 
 
 def named_persons(*sources: Mapping[UserId, Strength]) -> dict[UserId, Strength]:
