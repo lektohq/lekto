@@ -3,7 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import MISSING, fields, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -49,6 +49,7 @@ from lekto.composition.container import (
     Closer,
     Opened,
     Persistence,
+    Services,
     build_container,
     build_memory_container,
     build_services,
@@ -56,6 +57,7 @@ from lekto.composition.container import (
 from lekto.composition.settings import Settings
 from lekto.composition.worker import build_worker
 from lekto.core.domain import media_types
+from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DocumentReceived, DomainEvent, LaneChanged, ReviewRequired
 from lekto.core.domain.ids import DocumentId, new_id
@@ -67,8 +69,19 @@ from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.rules import (
+    Condition,
+    ConditionField,
+    Group,
+    Operator,
+    Rule,
+    RuleDefinition,
+    RuleScope,
+    SetTitle,
+    Trigger,
+)
 from lekto.core.domain.templates import TemplateValue
-from lekto.core.domain.users import Role
+from lekto.core.domain.users import Role, User
 from lekto.core.domain.verdict import ClassifierThresholds
 from lekto.core.ports.ocr import VisionModel, VisionPages
 from lekto.core.services.classification.nodes import MOST_MODEL_CALLS, ClassificationPolicy
@@ -538,6 +551,64 @@ def test_the_head_of_a_mail_speaks_the_language_of_the_locale() -> None:
     built = build_container(settings(locale_code="de_AT"))
     assert isinstance(built.mail_renderer, WeasyPrintMailRenderer)
     assert built.mail_renderer.language == "de"
+
+
+async def title_of_a_template(services: Services, admin: User, rule: Rule, id: DocumentId) -> str:
+    shown = await services.rules.preview_template(
+        Actor(admin.id), "{{ trigger.date }}", document=id, date=rule.definition.date
+    )
+    return str(shown.rendered)
+
+
+async def title_of_a_dry_run(services: Services, admin: User, rule: Rule, id: DocumentId) -> str:
+    (item,) = (await services.rule_applications.preview(Actor(admin.id), rule.id)).items
+    (title,) = [effect for effect in item.effects if effect.field == "title"]
+    return str(title.new)
+
+
+async def title_of_the_run_by_date(
+    services: Services, admin: User, rule: Rule, id: DocumentId
+) -> str:
+    assert await builders.drain(services.dates) == 1
+    return (await services.documents.get(Actor(admin.id), id)).title
+
+
+@pytest.mark.parametrize(
+    "written", [title_of_a_template, title_of_a_dry_run, title_of_the_run_by_date]
+)
+async def test_the_rules_name_the_base_of_a_date_in_the_language_of_the_templates(
+    written: Callable[[Services, User, Rule, DocumentId], Awaitable[str]],
+) -> None:
+    """`trigger.date` is German for `de-AT`, a locale written with a hyphen."""
+    clock = ManualClock(NOW)
+    configured = builders.settings_of(locale_code="de-AT")
+    container = build_memory_container(clock, configured)
+    services = build_services(container, configured)
+    admin = await builders.seed_user(container.unit_of_work, role=Role.ADMIN)
+    rule = await services.rules.create(
+        Actor(admin.id),
+        RuleScope.GLOBAL,
+        RuleDefinition(
+            name="Due",
+            conditions=Group(
+                mode="all",
+                items=(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="api"),),
+            ),
+            actions=(SetTitle("{{ trigger.date }}"),),
+            triggers=frozenset({Trigger.DATE}),
+            date=DateTrigger(base=DateBase.DOCUMENT_DATE),
+        ),
+    )
+    await services.dates.schedule()
+    clock.set(services.dates.next_run())
+    document = builders.processed(admin, builders.personal_space(admin))
+    async with container.unit_of_work() as uow:
+        document.space_id = (await uow.spaces.get_personal(admin.id)).id
+        document.document_date = services.dates.next_run().date() - timedelta(days=1)
+        await uow.documents.add(document)
+        await uow.commit()
+
+    assert await written(services, admin, rule, document.id) == "Dokumentdatum"
 
 
 async def index_settings(index: MeilisearchIndex, network: Network) -> httpx2.Request:
