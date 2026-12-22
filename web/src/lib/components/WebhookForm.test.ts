@@ -7,26 +7,14 @@ import { choose, selectedValue } from '#lib/testing/select.ts';
 import { session } from '#lib/session.svelte.ts';
 import WebhookForm from './WebhookForm.svelte';
 import { fakeApi, json, recording, type Routes, type Sent } from '#lib/testing/api.ts';
+import { leave } from '#lib/testing/leaving.ts';
 import { webhookOf } from '#lib/testing/system.ts';
 
-// What the form's guard asks before a navigation (`UnsavedGuard`), to try leaving.
-const guards = vi.hoisted(() => [] as ((navigation: unknown) => void)[]);
-vi.mock('$app/navigation', () => ({
-	afterNavigate: vi.fn(),
-	beforeNavigate: (guard: (navigation: unknown) => void) => guards.push(guard),
-	goto: vi.fn()
-}));
+vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 
 /** Whether leaving by a link is held back with the question, which is then answered "stay". */
 async function heldBack(): Promise<boolean> {
-	const cancel = vi.fn();
-	guards.at(-1)?.({
-		type: 'link',
-		from: { url: new URL('http://lekto/ui/webhooks/hook/edit') },
-		to: { url: new URL('http://lekto/ui/documents') },
-		cancel
-	});
-	if (cancel.mock.calls.length === 0) return false;
+	if (!leave(new URL('http://lekto/ui/documents'))) return false;
 	const question = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
 	await userEvent.click(within(question).getByRole('button', { name: m.cancel() }));
 	await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());

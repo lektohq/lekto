@@ -9,6 +9,9 @@
 		/** The word of deleting, where it is another ("Widerrufen" for an API token). */
 		deleteLabel?: string;
 	}
+
+	/** The kinds of `<input>` a person types into; not a search, not a tick, a file or a colour. */
+	const TYPED = new Set(['text', 'email', 'password', 'url', 'tel', 'number']);
 </script>
 
 <script lang="ts">
@@ -16,17 +19,17 @@
 	import type { Snippet } from 'svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { CloseGuard } from '#lib/close-guard.svelte.ts';
+	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 
 	// The dialog around a form (`FormDialog`, `EditorShell`) with the questions it asks: before
-	// Escape, a click beside it or its X closes it over what was typed
-	// (`lib/close-guard.svelte.ts`), and before deleting. `children` hand it what the fields hear
-	// (`changed`) and place the button that deletes (`remove`): at the start of the footer, on a
-	// phone at the end of the body, there named in full. Once deleted the dialog stays open:
-	// `ondelete` closes it.
+	// Escape, a click beside it, its X or leaving the page closes it over what was typed
+	// (`UnsavedGuard`; "Abbrechen" and saving close it at once), and before deleting. `children`
+	// hand it what the fields hear (`changed`) and place the button that deletes (`remove`): at
+	// the start of the footer, on a phone at the end of the body, there named in full. Once
+	// deleted the dialog stays open: `ondelete` closes it.
 	let {
 		open = $bindable(false),
 		held = false,
@@ -45,12 +48,25 @@
 		children: Snippet<[{ changed: (event: Event) => void; remove: Snippet | undefined }]>;
 	} & Deleting = $props();
 
-	const guard = new CloseGuard();
+	/** Whether something was typed into the form since the dialog opened. */
+	let touched = $state(false);
+	let unsaved = $state<UnsavedGuard | null>(null);
 	let deleting = $state(false);
 
 	$effect(() => {
-		if (open) guard.start();
+		if (open) touched = false;
 	});
+
+	/** An `input` event of the form. Typing counts; a search, a tick or a choice does not. */
+	function changed(event: Event) {
+		const field = event.target;
+		if (
+			field instanceof HTMLTextAreaElement ||
+			(field instanceof HTMLInputElement && TYPED.has(field.type))
+		) {
+			touched = true;
+		}
+	}
 </script>
 
 {#snippet remove()}
@@ -66,20 +82,18 @@
 	</Button>
 {/snippet}
 
-<Dialog.Root
-	bind:open={() => open, (next) => (next || (!held && guard.wants(dirty))) && (open = next)}
->
-	{@render children({ changed: guard.changed, remove: ondelete ? remove : undefined })}
+<Dialog.Root bind:open={() => open, (next) => (next ? (open = true) : unsaved?.close())}>
+	{@render children({ changed, remove: ondelete ? remove : undefined })}
 </Dialog.Root>
 
-<!-- Beside the dialog, not in it: a question over it, with a ground of its own. -->
-<ConfirmDialog
-	bind:open={guard.asking}
-	title={m.unsaved_title()}
-	description={m.unsaved_hint()}
-	confirmLabel={m.unsaved_discard()}
-	onconfirm={async () => {
+<!-- Beside the dialog, not in it: questions over it, with a ground of their own. -->
+<UnsavedGuard
+	bind:this={unsaved}
+	dirty={open && !held && (dirty ?? touched)}
+	onclose={() => {
+		if (held) return;
 		open = false;
+		deleting = false;
 	}}
 />
 {#if ondelete}

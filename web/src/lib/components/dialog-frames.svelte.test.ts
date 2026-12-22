@@ -5,14 +5,18 @@ import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { leave } from '#lib/testing/leaving.ts';
 import EditorShell from './EditorShell.svelte';
 import FormDialog from './FormDialog.svelte';
+
+vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 
 // What the frames of a dialog with a form do alike, and where each has its own way: which
 // buttons stand there and in which order, what deleting asks and does, when closing asks, and
 // where the focus goes; on a phone and wider.
 const children = createRawSnippet(() => ({ render: () => `<input aria-label="Name" />` }));
 
+const LIST = new URL('http://lekto/ui/documents');
 const DELETE = 'Delete the space “Haushalt”';
 const deleting = {
 	ondelete: () => Promise.resolve(),
@@ -268,6 +272,51 @@ describe('closing a dialog with a form', () => {
 		expect(await screen.findByRole('alertdialog', { name: m.unsaved_title() })).toBeTruthy();
 		expect(props.open).toBe(true);
 	});
+
+	it.each(FORMS)(
+		'$name: leaving the page asks over what was typed, and closes it with nothing typed',
+		async ({ frame, given }) => {
+			const { props } = await typed(frame, given);
+			expect(leave(LIST, { type: 'popstate', delta: -1 })).toBe(true);
+			expect(await screen.findByRole('alertdialog', { name: m.unsaved_title() })).toBeTruthy();
+			expect(props.open).toBe(true);
+			cleanup();
+
+			const clean = show(frame, given);
+			await screen.findByLabelText('Name');
+			expect(leave(LIST, { type: 'popstate', delta: -1 })).toBe(false);
+			expect(clean.open).toBe(false);
+		}
+	);
+
+	it.each(FORMS)(
+		'$name: leaving the page while its action runs asks nothing, and it stays until that ends',
+		async ({ frame, given }) => {
+			let done!: () => void;
+			const action = () => new Promise<void>((resolve) => (done = resolve));
+			const { user, props } = await typed(frame, { ...given, action });
+			await user.click(press('Create'));
+			expect(leave(LIST, { type: 'popstate', delta: -1 })).toBe(false);
+			expect(props.open).toBe(true);
+			done();
+			await waitFor(() => expect(props.open).toBe(false));
+			// Closed: what was typed is nothing to ask about.
+			expect(leave(LIST)).toBe(false);
+		}
+	);
+
+	it.each(FORMS)(
+		'$name: the question before deleting goes with the page',
+		async ({ frame, given }) => {
+			const user = userEvent.setup();
+			const props = show(frame, given);
+			await user.click(press(DELETE));
+			await question();
+			leave(LIST);
+			expect(props.open).toBe(false);
+			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		}
+	);
 
 	it.each(each(FORMS))(
 		'%s, %s: "Abbrechen" closes it at once',
