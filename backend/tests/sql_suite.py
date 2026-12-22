@@ -17,6 +17,7 @@ from uuid import UUID
 
 import pytest
 import sqlalchemy as sa
+from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from sqlalchemy import Connection, insert, inspect, select
@@ -26,7 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from lekto.adapters.outbound.memory import ManualClock
 from lekto.adapters.outbound.sql import Database, SqlUnitOfWorkFactory, migrate, schema_state
 from lekto.adapters.outbound.sql import tables as t
-from lekto.adapters.outbound.sql.migrations import downgrade
+from lekto.adapters.outbound.sql.migrations import alembic_config, downgrade
 from lekto.adapters.outbound.sql.migrations.versions import v0067_json_empty_as_null as v0067
 from lekto.adapters.outbound.sql.migrations.versions import v0095_fewer_fact_kinds as v0095
 from lekto.adapters.outbound.sql.types import UtcDateTime, json_type
@@ -792,6 +793,59 @@ class MigrationSuite:
         async with empty_database.writing() as connection:
             await connection.exec_driver_sql("UPDATE alembic_version SET version_num = '0000'")
         assert await schema_state(empty_database) == "newer"  # not a revision of this version
+
+    async def test_no_revision_runs_on_sqlite_with_foreign_keys_on(
+        self, empty_database: Database
+    ) -> None:
+        """Whatever Alembic is run by, up or down: building `webhooks` anew (0043) with foreign
+        keys on would take the deliveries that refer to it. Postgres changes it in place."""
+        await migrate(empty_database, "0042")
+        user, webhook = new_id(), new_id()
+        hook = {"id": webhook, "owner_id": user, "url": "https://example.org/hook", "secret": b"s"}
+        delivery = {"id": new_id(), "webhook_id": webhook, "event_id": new_id()}
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(user)),
+                (
+                    _before_0043(t.webhooks),
+                    hook | {"event_types": [], "active": True, "failed_streak": 0},
+                ),
+                (
+                    _before_0043(t.webhook_deliveries),
+                    delivery | {"event_type": "document.filed", "attempt": 1, "duration_ms": 1},
+                ),
+            ],
+        )
+
+        async def run(operation: Callable[..., None], revision: str) -> None:
+            """Alembic on a connection as `Database` opens it, without `migrate`."""
+            async with empty_database.writing() as connection:
+                await connection.run_sync(lambda sync: operation(alembic_config(sync), revision))
+
+        async def state() -> tuple[str, int]:
+            async with empty_database.reading() as connection:
+                version = await connection.scalar(
+                    sa.text("SELECT version_num FROM alembic_version")
+                )
+                deliveries = await connection.scalar(
+                    sa.text("SELECT count(*) FROM webhook_deliveries")
+                )
+            return str(version), int(deliveries or 0)
+
+        for operation, through_lekto, revision in (
+            (command.upgrade, migrate, "0043"),
+            (command.downgrade, downgrade, "0042"),
+        ):
+            before = await state()
+            if empty_database.is_sqlite:
+                with pytest.raises(RuntimeError, match="run them with foreign keys off"):
+                    await run(operation, revision)
+                assert await state() == before
+                await through_lekto(empty_database, revision)
+            else:
+                await run(operation, revision)
+            assert await state() == (revision, 1)
 
     async def test_attributes_become_fields_and_back(self, empty_database: Database) -> None:
         """Revision 0007 moves definitions, their types and values and renames stored names by

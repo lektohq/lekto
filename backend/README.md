@@ -200,7 +200,9 @@ creates a missing SQLite file. `lekto check-schema [--wait SECONDS]` only
 looks (exit 0 if the schema is at the newest revision of this version; a database migrated by a
 newer version fails at once); the image's worker waits with it for the API container's migration.
 A schema change needs both an edit of `tables.py` and a new
-revision; a test compares the migrated schema with the table definitions.
+revision; a test compares the migrated schema with the table definitions. On SQLite the
+migrations refuse to run with foreign keys on, which `lekto migrate` switches off; a revision
+that has to build a table anew there uses `rebuild` (`migrations/rebuild.py`).
 
 ## Object store
 

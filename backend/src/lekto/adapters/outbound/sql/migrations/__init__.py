@@ -2,7 +2,9 @@
 
 `migrate` brings a database to the newest revision in one transaction (`downgrade` takes it
 back the same way). On SQLite, Alembic's batch mode recreates tables for changes SQLite cannot
-make in place; foreign keys are switched off meanwhile and checked before the commit.
+make in place; foreign keys are switched off meanwhile (`env.py` refuses to run with them on)
+and checked before the commit. A revision that has to build a table anew by hand calls
+`rebuild.rebuild`.
 
 Revisions do not import domain functions; they keep their own copies (`_key` in 0019,
 `_sort_key` in 0023, `_new_id` in 0016 and 0019). Why the revisions are built so:
