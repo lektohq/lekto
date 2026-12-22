@@ -37,7 +37,9 @@
 		open?: boolean;
 		space: Space;
 		users: readonly UserName[];
-		onchanged: () => void;
+		/** The members of the space `id` changed: the space as the API answers it, or none once
+		 * the caller took themselves out and no longer sees it. */
+		onchanged: (id: string, now?: Space) => void;
 	} = $props();
 
 	let userId = $state('');
@@ -77,14 +79,14 @@
 		busy = true;
 		choice = { id, role: next };
 		try {
-			await unwrap(
+			const changed = await unwrap(
 				api.PUT('/api/v1/spaces/{id}/members/{user_id}', {
 					params: { path: { id: space.id, user_id: id } },
 					body: { role: next }
 				})
 			);
 			toast.success(m.members_saved());
-			onchanged();
+			onchanged(space.id, changed);
 			userId = '';
 		} catch (error) {
 			choice = null;
@@ -100,13 +102,13 @@
 	async function remove(id: string) {
 		busy = true;
 		try {
-			await unwrap(
+			const changed = await unwrap(
 				api.DELETE('/api/v1/spaces/{id}/members/{user_id}', {
 					params: { path: { id: space.id, user_id: id } }
 				})
 			);
 			toast.success(m.members_removed());
-			onchanged();
+			onchanged(space.id, changed);
 		} catch (error) {
 			reportError(error);
 		} finally {

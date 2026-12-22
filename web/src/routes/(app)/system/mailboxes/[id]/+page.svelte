@@ -234,8 +234,8 @@
 <MailboxDialog
 	bind:open={mailbox.editing}
 	mailbox={mailbox.channel}
-	onsaved={() => mailbox.saved()}
-	ondeleted={() => mailbox.deleted()}
+	onsaved={(changed) => void mailbox.saved(changed)}
+	ondeleted={() => void mailbox.deleted()}
 />
 <ConfirmDialog
 	bind:open={mailbox.removing}

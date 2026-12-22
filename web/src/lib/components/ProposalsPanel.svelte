@@ -13,6 +13,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
+	import { without } from '#lib/entries.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { loader } from '#lib/loader.svelte.ts';
@@ -100,7 +101,7 @@
 	}
 
 	function rejected(proposal: Proposal) {
-		proposals = (proposals ?? []).filter((item) => item.id !== proposal.id);
+		if (proposals) proposals = without(proposals, proposal.id);
 	}
 
 	function when(proposal: Proposal): string {

@@ -7,7 +7,7 @@ import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { weekdayDate } from '#lib/resubmission.ts';
-import { fakeApi, noContent, problem, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, holdReads, noContent, problem, recording, type Sent } from '#lib/testing/api.ts';
 import { settled } from '#lib/testing/time.ts';
 import KeepingCard from './KeepingCard.svelte';
 
@@ -63,26 +63,29 @@ let sent: Sent[] = [];
 
 function serve(routes: Parameters<typeof fakeApi>[0] = {}) {
 	sent = [];
-	vi.stubGlobal(
-		'fetch',
-		fakeApi(
-			recording(
-				{
-					'GET /api/v1/documents/doc-1/resubmission': () => resubmission,
-					'GET /api/v1/documents/doc-1/retention': () => retention,
-					'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
-					'DELETE /api/v1/documents/doc-1/resubmission': () => noContent(),
-					'PUT /api/v1/documents/doc-1/retention': () => retention.retention,
-					'DELETE /api/v1/documents/doc-1/retention': () => noContent(),
-					...routes
-				},
-				sent
-			)
+	const api = fakeApi(
+		recording(
+			{
+				'GET /api/v1/documents/doc-1/resubmission': () => resubmission,
+				'GET /api/v1/documents/doc-1/retention': () => retention,
+				'GET /api/v1/rules/dates': () => ({ time: '06:00', time_zone: 'Europe/Berlin' }),
+				'DELETE /api/v1/documents/doc-1/resubmission': () => noContent(),
+				'PUT /api/v1/documents/doc-1/resubmission': async (request) => ({
+					...resubmission,
+					resubmission: { ...resubmission.resubmission, ...(await request.json()) }
+				}),
+				'PUT /api/v1/documents/doc-1/retention': () => retention,
+				'DELETE /api/v1/documents/doc-1/retention': () => retention,
+				...routes
+			},
+			sent
 		)
 	);
+	vi.stubGlobal('fetch', api);
+	return api;
 }
 
-beforeEach(() => serve());
+beforeEach(() => void serve());
 
 describe('KeepingCard', () => {
 	it('shows its editors the resubmission, due, with its note, who set it, and that no rule reacts', async () => {
@@ -255,6 +258,35 @@ describe('KeepingCard', () => {
 		);
 		await vi.waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(screen.queryByRole('button', { name: m.retention_reset() })).toBeNull();
+	});
+
+	it('closes its dialogs and shows what they set at once, before it is read anew', async () => {
+		const api = serve({
+			'PUT /api/v1/documents/doc-1/retention': () => ({
+				...retention,
+				retention: { ...retention.retention, until: null, kept_for_good: true, origin: 'manual' }
+			})
+		});
+		render(KeepingCard, { document, lookup, editable: true, onchanged: vi.fn() });
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.keeping_change_resubmission() })
+		);
+		const later = await screen.findByRole('dialog');
+		const note = within(later).getByLabelText(m.resubmit_note());
+		holdReads(api);
+		await userEvent.clear(note);
+		await userEvent.type(note, 'Mahnung prüfen');
+		await userEvent.click(within(later).getByRole('button', { name: m.document_resubmit() }));
+		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(screen.getByText('Mahnung prüfen')).toBeTruthy();
+
+		expect(screen.queryByRole('button', { name: m.retention_reset() })).toBeNull();
+		await userEvent.click(screen.getByRole('button', { name: m.keeping_change_retention() }));
+		await userEvent.click(screen.getByRole('button', { name: m.retention_for_good_label() }));
+		await userEvent.click(screen.getByRole('button', { name: m.keeping_apply() }));
+		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		// Set by hand now.
+		expect(screen.getByRole('button', { name: m.retention_reset() })).toBeTruthy();
 	});
 
 	it('resets a date set by hand', async () => {

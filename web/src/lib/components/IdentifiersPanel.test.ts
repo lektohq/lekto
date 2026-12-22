@@ -8,7 +8,7 @@ import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeBack, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import IdentifiersPanel from './IdentifiersPanel.svelte';
-import { type Routes, fakeApi, problem } from '#lib/testing/api.ts';
+import { type Routes, fakeApi, holdReads, problem } from '#lib/testing/api.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
@@ -250,6 +250,21 @@ describe('IdentifiersPanel', () => {
 			).toBeNull()
 		);
 		expect(decisions).toEqual([]); // none one by one
+	});
+
+	it('closes the question once every recommended one is confirmed, before the list loads', async () => {
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await user.click(
+			await screen.findByRole('button', { name: m.open_confirm_recommended({ count: '1' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		holdReads(fetchMock);
+		await user.click(
+			within(ask).getByRole('button', { name: m.open_confirm_recommended_do({ count: '1' }) })
+		);
+		await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		expect(confirmedRecommended).toBe(1);
 	});
 
 	it('loads the list once, and again for other words', async () => {

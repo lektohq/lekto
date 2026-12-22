@@ -222,6 +222,14 @@ export function fakeApi(routes: Routes = {}, otherwise?: Route) {
 	});
 }
 
+/** From now on `api` answers no GET, as while a list loads: what stands meanwhile stays. */
+export function holdReads(api: ReturnType<typeof fakeApi>): void {
+	const answer = api.getMockImplementation()!;
+	api.mockImplementation((request) =>
+		request.method === 'GET' ? new Promise<Response>(() => {}) : answer(request)
+	);
+}
+
 /** The requests a fake API received, as `METHOD /path?query`. */
 export function calls(api: ReturnType<typeof fakeApi>): string[] {
 	return api.mock.calls.map(([request]) => {

@@ -173,10 +173,11 @@
 
 	async function remove() {
 		if (!simple || !item) return;
-		await KINDS[simple].remove(item.id);
+		const { id } = item;
+		await KINDS[simple].remove(id);
 		toast.success(m.master_deleted());
 		masterDataDialogs.close();
-		masterDataDialogs.saved();
+		masterDataDialogs.deleted(id);
 	}
 
 	async function submit(values: Values) {
@@ -242,6 +243,7 @@
 		initial={field}
 		{types}
 		onsaved={() => masterDataDialogs.saved()}
+		ondeleted={(id) => masterDataDialogs.deleted(id)}
 		readonly={viewing}
 	/>
 {/if}

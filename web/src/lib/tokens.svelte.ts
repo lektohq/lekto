@@ -1,6 +1,7 @@
 import { unwrap } from '#lib/api/call.ts';
 import { api } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.ts';
+import { without } from '#lib/entries.ts';
 import { session } from '#lib/session.svelte.ts';
 
 type Token = components['schemas']['TokenOut'];
@@ -44,6 +45,12 @@ class Tokens {
 			}
 		);
 		return this.#reading;
+	}
+
+	/** The token `id` is revoked: gone at once, while the list is read again. */
+	revoked(id: string): void {
+		if (this.list) this.list = without(this.list, id);
+		tokensChanged();
 	}
 
 	/** Whether a token that only uploads exists (the shortcut is set up); null while that is

@@ -1307,6 +1307,11 @@ the phone a full-screen editor carries the same two actions in its top bar.
 - Forms save with "Speichern" or a verb that names the result ("Speichern und Probelauf",
   "Anlegen"). An action that takes effect at once (a switch outside a form, a chip) needs no
   save.
+- **A dialog closes once the server has confirmed**, after saving as after deleting; the list
+  behind it loads again meanwhile. What was deleted is out of the list at once (`without`).
+  Something new or changed comes with the loaded list; a changed row stands there at once where
+  the server's answer holds all of it (`withChanged`: a space, a role, an intake channel).
+  Restoring a user alone waits for the list: the focus goes to their new row.
 - **Missing fields are marked when sent.** A form whose missing parts are not seen at a glance
   (a rule, a webhook, a new API token) keeps its button active: sent with a field still to fill
   or fix, it marks the field (`aria-invalid`, with words where the mark alone does not say

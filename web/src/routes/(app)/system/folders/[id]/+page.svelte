@@ -223,8 +223,8 @@
 <FolderDialog
 	bind:open={folder.editing}
 	folder={folder.channel}
-	onsaved={() => folder.saved()}
-	ondeleted={() => folder.deleted()}
+	onsaved={(changed) => void folder.saved(changed)}
+	ondeleted={() => void folder.deleted()}
 />
 <ConfirmDialog
 	bind:open={folder.removing}

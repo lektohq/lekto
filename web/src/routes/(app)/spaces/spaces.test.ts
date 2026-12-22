@@ -8,7 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { phone } from '#lib/phone.svelte.ts';
-import { calls, fakeApi, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, holdReads, noContent, problem, type Routes } from '#lib/testing/api.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import Page from './+page.svelte';
 
@@ -53,7 +53,7 @@ const ERIKA = space('erika', {
 	]
 });
 
-function start(spaces: Space[]) {
+function start(spaces: Space[], more: Routes = {}) {
 	const api = fakeApi({
 		'GET /api/v1/spaces': () => spaces,
 		'GET /api/v1/users': () => USERS,
@@ -61,7 +61,8 @@ function start(spaces: Space[]) {
 		'DELETE /api/v1/spaces/house/members/u2': () => HOUSE,
 		'POST /api/v1/spaces': () => HOUSE,
 		'PATCH /api/v1/spaces/house': () => HOUSE,
-		'PATCH /api/v1/spaces/john': () => JOHN
+		'PATCH /api/v1/spaces/john': () => JOHN,
+		...more
 	});
 	vi.stubGlobal('fetch', api);
 	render(Page);
@@ -317,5 +318,113 @@ describe('spaces', () => {
 		expect(within(own).getByText('erika')).toBeTruthy();
 		expect(within(own).queryByRole('button', { name: 'erika' })).toBeNull();
 		expect(within(own).getByRole('button', { name: 'Haushalt' })).toBeTruthy();
+	});
+});
+
+describe('while the spaces load again', () => {
+	const row = () => screen.queryByRole('button', { name: 'Haushalt' });
+	const closed = async () => {
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+	};
+
+	it('the dialog of a new one is closed', async () => {
+		const user = userEvent.setup();
+		const api = start([HOUSE, JOHN]);
+		await user.click(await screen.findByRole('button', { name: m.space_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.field_name()), 'Auto');
+		holdReads(api);
+		await user.click(within(dialog).getByRole('button', { name: m.create() }));
+		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/spaces'));
+		await closed();
+	});
+
+	it('a changed one stands as saved, a deleted one is gone', async () => {
+		const user = userEvent.setup();
+		const api = start([HOUSE, JOHN], {
+			'PATCH /api/v1/spaces/house': () => ({ ...HOUSE, name: 'Zuhause' }),
+			'DELETE /api/v1/spaces/house': () => noContent()
+		});
+		await screen.findByText('Haushalt');
+		holdReads(api);
+		await user.click(row()!);
+		await user.type(
+			within(await screen.findByRole('dialog')).getByLabelText(m.space_description()),
+			'Wohnung'
+		);
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await closed();
+		await user.click(screen.getByRole('button', { name: 'Zuhause' }));
+		await user.click(
+			await screen.findByRole('button', { name: m.space_delete({ name: 'Zuhause' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+		await closed();
+		expect(screen.queryByText('Zuhause')).toBeNull();
+		expect(screen.getByText(m.space_personal())).toBeTruthy();
+	});
+
+	it.each([
+		['is gone', false],
+		['stands among the others for an admin who sees every space', true]
+	])('one the caller left %s', async (_, admin) => {
+		const user = userEvent.setup();
+		if (admin) {
+			signIn('admin', { id: 'u1', username: 'john' });
+			scope.set(true);
+		}
+		const members = [{ user_id: 'u2', role: 'edit' as const, username: 'erika', active: true }];
+		const both = { ...HOUSE, members: [...members, HOUSE.members[0]] };
+		const api = start([both, JOHN], {
+			'DELETE /api/v1/spaces/house/members/u1': () => (admin ? { ...HOUSE, members } : noContent())
+		});
+		await user.click(
+			await screen.findByRole('button', { name: m.space_leave({ name: 'Haushalt' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		holdReads(api);
+		await user.click(within(ask).getByRole('button', { name: m.space_leave_action() }));
+		await closed();
+		const own = screen.getByRole('region', { name: m.spaces_own() });
+		expect(within(own).queryByText('Haushalt')).toBeNull();
+		const others = screen.queryByRole('region', { name: m.spaces_others() });
+		expect(others && within(others).queryByText('Haushalt') !== null).toBe(admin || null);
+	});
+
+	it('its members stand as the API answered', async () => {
+		const user = userEvent.setup();
+		const api = start([HOUSE, JOHN], {
+			'DELETE /api/v1/spaces/house/members/u2': () => ({ ...HOUSE, members: [HOUSE.members[0]] }),
+			'PUT /api/v1/spaces/house/members/u3': () => ({
+				...HOUSE,
+				members: [
+					HOUSE.members[0],
+					{ user_id: 'u3', role: 'read', username: 'admin', active: true }
+				]
+			})
+		});
+		await user.click(
+			await screen.findByRole('button', { name: m.space_members({ name: 'Haushalt' }) })
+		);
+		const dialog = await screen.findByRole('dialog');
+		holdReads(api);
+		await user.click(
+			within(dialog).getByRole('button', { name: m.members_remove({ name: 'erika' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.members_remove_do() }));
+		await waitFor(() =>
+			expect(
+				within(dialog).queryByRole('button', { name: m.members_remove({ name: 'erika' }) })
+			).toBeNull()
+		);
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await choose(user, within(dialog).getByLabelText(m.members_add()), 'u3');
+		await user.click(within(dialog).getByRole('button', { name: m.members_grant() }));
+		expect(
+			await within(dialog).findByRole('button', { name: m.members_remove({ name: 'admin' }) })
+		).toBeTruthy();
 	});
 });

@@ -30,6 +30,7 @@
 	import MasterRow, { type Usage } from '#lib/components/MasterRow.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
+	import { without } from '#lib/entries.ts';
 	import { loader } from '#lib/loader.svelte.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { KINDS, rightOf, TAG_KINDS } from '#lib/masterdata-api.ts';
@@ -120,6 +121,7 @@
 			]),
 		(found) => ([tags, types] = found)
 	);
+	masterDataDialogs.onDeleted((id) => (tags &&= without(tags, id)));
 
 	// Again after a dialog saved (wherever it was opened), and with another scope.
 	$effect(() => {

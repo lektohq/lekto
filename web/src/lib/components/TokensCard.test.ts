@@ -1,9 +1,9 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, json } from '#lib/testing/api.ts';
+import { fakeApi, holdReads, json, noContent } from '#lib/testing/api.ts';
 import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { tokensChanged } from '#lib/tokens.svelte.ts';
@@ -130,5 +130,35 @@ describe('TokensCard', () => {
 				`${m.token_right_manage_system()} ${m.token_right_not_held()}`
 			]);
 		});
+	});
+
+	it('takes a revoked token out at once, before the list is read again', async () => {
+		const user = userEvent.setup();
+		const token = (id: string, name: string) => ({
+			id,
+			name,
+			scope: 'read',
+			rights: [],
+			created_at: '2026-11-06T10:00:00Z',
+			expires_at: null,
+			last_used_at: null
+		});
+		const api = fakeApi({
+			'GET /api/v1/auth/tokens': () => [token('t1', 'Skript'), token('t2', 'Kalender')],
+			'DELETE /api/v1/auth/tokens/t1': () => noContent()
+		});
+		vi.stubGlobal('fetch', api);
+		tokensChanged();
+		render(TokensCard);
+		await user.click(await screen.findByRole('button', { name: 'Skript' }));
+		await user.click(
+			await screen.findByRole('button', { name: m.token_revoke_named({ name: 'Skript' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		holdReads(api);
+		await user.click(within(ask).getByRole('button', { name: m.token_revoke() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(screen.queryByText('Skript')).toBeNull();
+		expect(screen.getByText('Kalender')).toBeTruthy();
 	});
 });

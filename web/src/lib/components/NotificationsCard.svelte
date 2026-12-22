@@ -16,8 +16,10 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { without } from '#lib/entries.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { getLocale, formatMoment } from '#lib/i18n.ts';
+	import { latest } from '#lib/latest.ts';
 	import { appleDevice } from '#lib/install.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
@@ -89,7 +91,9 @@
 	// The device the hint to install the app first names (only an iPhone or iPad gets it).
 	const device = appleDevice() === 'iPad' ? 'iPad' : 'iPhone';
 
+	const begin = latest();
 	async function load() {
+		const current = begin();
 		problem = null;
 		try {
 			const [settings, list, preferences] = await Promise.all([
@@ -97,6 +101,7 @@
 				unwrap(api.GET('/api/v1/push/devices')),
 				unwrap(api.GET('/api/v1/push/preferences'))
 			]);
+			if (!current()) return;
 			enabled = settings.enabled;
 			publicKey = settings.public_key;
 			devices = list;
@@ -105,7 +110,7 @@
 			endpoint =
 				support === 'ready' ? ((await currentSubscription(publicKey))?.endpoint ?? null) : null;
 		} catch (failure) {
-			problem = describeError(failure);
+			if (current()) problem = describeError(failure);
 		}
 	}
 
@@ -157,7 +162,8 @@
 		if (!device) return;
 		await unwrap(api.DELETE('/api/v1/push/devices/{id}', { params: { path: { id: device.id } } }));
 		if (device.endpoint === endpoint) await (await currentSubscription())?.unsubscribe();
-		await load();
+		if (devices) devices = without(devices, device.id);
+		void load();
 	}
 
 	async function test() {

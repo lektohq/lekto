@@ -10,7 +10,7 @@ import { session } from '#lib/session.svelte.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import FieldsPanel from './FieldsPanel.svelte';
 import { formatMoney } from '#lib/i18n.ts';
-import { type Routes, fakeApi, json, noContent, problem } from '#lib/testing/api.ts';
+import { type Routes, fakeApi, holdReads, json, noContent, problem } from '#lib/testing/api.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { settled } from '#lib/testing/time.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
@@ -401,7 +401,11 @@ describe('FieldsPanel', () => {
 			await screen.findByRole('button', { name: m.master_delete({ name: 'Rechnungsnummer' }) })
 		);
 		const confirm = await screen.findByRole('alertdialog');
+		holdReads(fetchMock);
 		await userEvent.click(within(confirm).getByRole('button', { name: m.delete_title() }));
+		// Gone at once, before the list is loaded again.
+		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(screen.queryByText('Rechnungsnummer')).toBeNull();
 		const deleted = fetchMock.mock.calls
 			.map((call) => call[0])
 			.find((call) => call.method === 'DELETE');

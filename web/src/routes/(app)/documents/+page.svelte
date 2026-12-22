@@ -56,6 +56,7 @@
 	import SortMenu from '#lib/components/SortMenu.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { coalesced } from '#lib/coalesce.ts';
+	import { without } from '#lib/entries.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { listRefresh } from '#lib/list-events.ts';
@@ -288,8 +289,9 @@
 		go(next);
 	}
 
-	async function deleted(id: string) {
-		await loadLenses();
+	function deleted(id: string) {
+		lenses = without(lenses, id);
+		void loadLenses();
 		if (params.get('lens') === id) go(new URLSearchParams(), '');
 	}
 
@@ -316,11 +318,16 @@
 	// How many values are chosen: as many as their chips.
 	const activeFilters = $derived(filterChips(filters, lookup ?? NO_LOOKUP, lenses).length);
 
+	const beginLenses = latest();
 	async function loadLenses() {
+		const current = beginLenses();
 		try {
-			lenses = await unwrap(api.GET('/api/v1/lenses'));
+			const found = await unwrap(api.GET('/api/v1/lenses'));
+			if (!current()) return;
+			lenses = found;
 			rememberLensFacts(lenses);
 		} catch {
+			if (!current()) return;
 			// Without lenses the documents stand as ever.
 			lenses = [];
 		}

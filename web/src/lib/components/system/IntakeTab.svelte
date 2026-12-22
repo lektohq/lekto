@@ -127,12 +127,12 @@
 <MailboxDialog
 	bind:open={mailOpen}
 	mailbox={mailEditing}
-	onsaved={mail.load}
-	ondeleted={mail.load}
+	onsaved={mail.saved}
+	ondeleted={mail.deleted}
 />
 <FolderDialog
 	bind:open={folderOpen}
 	folder={folderEditing}
-	onsaved={folder.load}
-	ondeleted={folder.load}
+	onsaved={folder.saved}
+	ondeleted={folder.deleted}
 />

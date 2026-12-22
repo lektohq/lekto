@@ -19,7 +19,7 @@ import type { MailItem } from '#lib/mail-log.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { type Reason, reasonText } from '#lib/reasons.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, noContent, problem, type Routes } from '#lib/testing/api.ts';
+import { calls, fakeApi, holdReads, noContent, problem, type Routes } from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { choose } from '#lib/testing/select.ts';
@@ -524,6 +524,41 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		expect(start.disabled).toBe(true);
 		resolve(new Response(null, { status: 202 }));
 		await waitFor(() => expect(start.disabled).toBe(false));
+	});
+
+	it('closes its dialog and shows what it saved at once, before the channel is read anew', async () => {
+		const api = serve(page, {
+			...page.dialog,
+			[`PATCH ${page.api}/c1`]: () => page.channel('c1', 'Zuhause')
+		});
+		render(Page);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.edit_do() }));
+		const save = await screen.findByRole('button', { name: m.save() });
+		holdReads(api);
+		await user.click(save);
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(await heading('Zuhause')).toBeTruthy();
+	});
+
+	it('drops what its dialog saved once another channel is shown', async () => {
+		const saved = Promise.withResolvers<object>();
+		const api = serve(page, {
+			...page.dialog,
+			...channelApi(page, OTHER),
+			[`PATCH ${page.api}/c1`]: () => saved.promise
+		});
+		render(Page);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.edit_do() }));
+		await user.click(await screen.findByRole('button', { name: m.save() }));
+		await waitFor(() => expect(calls(api)).toContain(`PATCH ${page.api}/c1`));
+		move(page, OTHER);
+		await waitFor(() => expect(document.querySelector('h1')?.textContent).toContain(OTHER.name));
+		holdReads(api);
+		saved.resolve(page.channel('c1', FIRST.name));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(document.querySelector('h1')?.textContent).toContain(OTHER.name);
 	});
 
 	it('goes back to the intake channels after deleting the channel in its dialog, as from its head', async () => {

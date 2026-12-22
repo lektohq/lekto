@@ -86,7 +86,7 @@ export interface ChannelPageSettings<
 }
 
 export class ChannelPage<
-	Channel,
+	Channel extends { id: string },
 	Item,
 	Summary,
 	View extends string
@@ -202,8 +202,9 @@ export class ChannelPage<
 		}
 	}
 
-	/** The dialog saved the channel: its state and its log may have changed. */
-	async saved(): Promise<void> {
+	/** The dialog saved the channel as `changed`: its state and its log may have changed too. */
+	async saved(changed: Channel | null): Promise<void> {
+		if (changed?.id === this.#settings.id()) this.channel = changed;
 		if (await this.load(this.#settings.id())) await this.log.pager.reload();
 	}
 

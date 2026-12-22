@@ -14,6 +14,7 @@
 	import PanelState from '#lib/components/PanelState.svelte';
 	import Segmented, { type Segment } from '#lib/components/Segmented.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
+	import { without } from '#lib/entries.ts';
 	import { FIELD_TYPE_LOOK } from '#lib/field-type-look.ts';
 	import { FIELD_TYPES, fieldTypeLabel, isFieldType, type FieldType } from '#lib/fields.ts';
 	import { formatNumber } from '#lib/i18n.ts';
@@ -83,6 +84,7 @@
 			]),
 		(found) => ([fields, types] = found)
 	);
+	masterDataDialogs.onDeleted((id) => (fields &&= without(fields, id)));
 	// Again after a dialog saved (wherever it was opened), and with another scope.
 	$effect(() => {
 		void masterDataDialogs.changed;

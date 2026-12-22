@@ -97,10 +97,11 @@
 
 	async function revoke() {
 		if (!shown) return;
-		await unwrap(api.DELETE('/api/v1/auth/tokens/{id}', { params: { path: { id: shown.id } } }));
+		const { id } = shown;
+		await unwrap(api.DELETE('/api/v1/auth/tokens/{id}', { params: { path: { id } } }));
 		shown = null;
 		toast.success(m.token_revoked());
-		tokensChanged();
+		store.revoked(id);
 		// After the dialog has given the focus back to a row that is gone.
 		setTimeout(() => newToken?.focus(), 0);
 	}

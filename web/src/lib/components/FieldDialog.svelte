@@ -72,6 +72,7 @@
 		initial = null,
 		types,
 		onsaved,
+		ondeleted,
 		draft = null,
 		readonly = false
 	}: {
@@ -79,6 +80,8 @@
 		initial?: FieldDefinition | null;
 		types: readonly DocumentType[];
 		onsaved: () => void;
+		/** `initial` is deleted, and the dialog closed. */
+		ondeleted?: (id: string) => void;
 		/** A field an import makes, and what takes the settings chosen (`initial` is null). */
 		draft?: { field: FieldDefinition; ontake: (body: FieldBody) => void } | null;
 		/** Only shown: the person may not maintain the fields. */
@@ -330,10 +333,11 @@
 
 	async function remove() {
 		if (!initial) return;
-		await unwrap(api.DELETE('/api/v1/fields/{id}', { params: { path: { id: initial.id } } }));
+		const { id } = initial;
+		await unwrap(api.DELETE('/api/v1/fields/{id}', { params: { path: { id } } }));
 		toast.success(m.master_deleted());
 		open = false;
-		onsaved();
+		ondeleted?.(id);
 	}
 </script>
 

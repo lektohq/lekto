@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { without } from '#lib/entries.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -91,6 +92,7 @@
 			]),
 		(found) => ([items, tags, fields] = found)
 	);
+	masterDataDialogs.onDeleted((id) => (items &&= without(items, id)));
 
 	// Once the tags are there, a filter naming no tag of its kind (deleted, mistyped) leaves the
 	// URL instead of emptying the list without a chip to remove.
