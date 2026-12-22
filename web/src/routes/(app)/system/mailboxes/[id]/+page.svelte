@@ -17,6 +17,7 @@
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { formatMoment, formatNumber } from '#lib/i18n.ts';
+	import { headOf } from '#lib/intake-channels.ts';
 	import {
 		failedSteps,
 		noteOf,
@@ -27,13 +28,10 @@
 		VIEW_TONE,
 		viewCount,
 		viewOf,
-		VIEWS,
 		waitingText,
-		type MailItem,
-		type MailSummary,
-		type MailView
+		type MailItem
 	} from '#lib/mail-log.ts';
-	import { cautions, folderLabel, statusOf, summaryOf, type Mailbox } from '#lib/mailboxes.ts';
+	import { cautions, folderLabel, statusOf, summaryOf } from '#lib/mailboxes.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
 	import LogCard from '#lib/components/LogCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
@@ -45,56 +43,44 @@
 	// became of each mail it fetched, by outcome and by rule, with the documents it made and the
 	// steps on the server. The end of each fetch of it shows at once (`mailbox.fetched`).
 	const id = $derived(page.params.id ?? '');
-	const mailbox = new ChannelPage<Mailbox, MailItem, MailSummary, MailView>({
+	const mailbox = new ChannelPage({
 		id: () => id,
-		allView: 'all',
+		views: VIEW_LABELS,
+		count: viewCount,
 		pageSize: rememberedPageSize('mails'),
 		load: (wanted) =>
 			unwrap(api.GET('/api/v1/mailboxes/{id}', { params: { path: { id: wanted } } })),
-		loadLog: async (wanted, { view, rule, offset, limit }) => {
-			const path = { id: wanted };
-			const rule_id = rule || undefined;
-			const [found, summary] = await Promise.all([
-				unwrap(
-					api.GET('/api/v1/mailboxes/{id}/mails', {
-						params: { path, query: { outcome: VIEW_OUTCOMES[view], rule_id, offset, limit } }
-					})
-				),
-				unwrap(
-					api.GET('/api/v1/mailboxes/{id}/mails/summary', { params: { path, query: { rule_id } } })
-				)
-			]);
-			return { items: found.items, total: found.total, summary };
-		},
-		run: (wanted) =>
-			unwrap(api.POST('/api/v1/mailboxes/{id}/fetch', { params: { path: { id: wanted } } })),
+		loadItems: (wanted, { view, filter, offset, limit }) =>
+			unwrap(
+				api.GET('/api/v1/mailboxes/{id}/mails', {
+					params: {
+						path: { id: wanted },
+						query: { outcome: VIEW_OUTCOMES[view], rule_id: filter, offset, limit }
+					}
+				})
+			),
+		loadSummary: (wanted, filter) =>
+			unwrap(
+				api.GET('/api/v1/mailboxes/{id}/mails/summary', {
+					params: { path: { id: wanted }, query: { rule_id: filter } }
+				})
+			),
 		remove: (wanted) =>
 			unwrap(api.DELETE('/api/v1/mailboxes/{id}', { params: { path: { id: wanted } } })),
-		ended: { type: 'mailbox.fetched', channel: (event) => event.mailbox_id },
-		back: `${BASE}/system?tab=intake`,
 		notFound: m.mailbox_not_found,
-		queued: m.mailbox_fetch_queued,
-		deleted: m.mailbox_deleted
+		deleted: m.mailbox_deleted,
+		back: `${BASE}/system?tab=intake`,
+		runs: {
+			start: (wanted) =>
+				unwrap(api.POST('/api/v1/mailboxes/{id}/fetch', { params: { path: { id: wanted } } })),
+			queued: m.mailbox_fetch_queued,
+			ended: { type: 'mailbox.fetched', channel: (event) => event.mailbox_id }
+		}
 	});
 	const mails = mailbox.log.pager;
 	const summary = $derived(mailbox.summary);
-
 	const head = $derived(
-		mailbox.channel && {
-			enabled: mailbox.channel.enabled,
-			status: statusOf(mailbox.channel),
-			summary: summaryOf(mailbox.channel),
-			error: mailbox.channel.status.error,
-			cautions: cautions(mailbox.channel)
-		}
-	);
-
-	const views = $derived(
-		VIEWS.map((value) => ({
-			value,
-			label: VIEW_LABELS[value](),
-			count: summary ? formatNumber(viewCount(summary, value)) : undefined
-		}))
+		mailbox.channel && headOf(mailbox.channel, { statusOf, summaryOf, cautions })
 	);
 	const waiting = $derived(summary ? waitingText(summary) : '');
 	const NUMBER = 'text-right tabular-nums';
@@ -137,11 +123,11 @@
 		running={mailbox.running}
 		onrun={() => void mailbox.runNow()}
 		view={mailbox.view}
-		{views}
-		onview={(next) => mailbox.show(next as MailView)}
+		views={mailbox.views}
+		onview={(next) => mailbox.show(next)}
 		rules={mailbox.channel && summary ? summary.rules : null}
-		rule={mailbox.rule}
-		onrule={(next) => mailbox.chooseRule(next)}
+		rule={mailbox.filter}
+		onrule={(next) => mailbox.filterBy(next)}
 	/>
 
 	{#if mailbox.channel}

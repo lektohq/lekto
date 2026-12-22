@@ -1280,11 +1280,12 @@ describe('the design system (web/DESIGN.md)', () => {
 	it('says on every detail page that its address names nothing, without a retry', () => {
 		// "States": not found is a `LoadProblem` with the way back, in the page's words. A page below
 		// a parameter loads through `describeLoad` (the rule pages through `RuleLoader`, those of a
-		// channel rule in their component, the pages of a folder and of a mailbox through
-		// `ChannelPage`), the document's page says it itself.
+		// channel rule in their component, the pages of a folder, of a mailbox and of a webhook
+		// through `ChannelPage`, the webhook's editor through its `ChannelLoader`), the document's
+		// page says it itself.
 		const own = new Set(['/src/routes/(app)/documents/[id]/+page.svelte']);
 		const through =
-			/\bdescribeLoad\(|\bnew RuleLoader\b|\bnew ChannelPage\b|<ChannelRule(?:Page|Detail|Apply)\b/;
+			/\bdescribeLoad\(|\bnew RuleLoader\b|\bnew Channel(?:Page|Loader)\b|<ChannelRule(?:Page|Detail|Apply)\b/;
 		expect(
 			Object.entries(sources)
 				.filter(([path]) => /^\/src\/routes\/.*\[[^\]]+\].*\/\+page\.svelte$/.test(path))

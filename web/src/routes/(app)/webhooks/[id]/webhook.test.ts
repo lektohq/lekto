@@ -1,4 +1,6 @@
-// The page of a webhook: its deliveries as a table with pages, by outcome and event.
+// The page of a webhook: its deliveries as a table with pages, by outcome and event. The frame it
+// shares with the pages of the intake channels (problems, reading anew, delete) is tested once in
+// `lib/channel-page.test.ts`.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, within } from '@testing-library/svelte';
@@ -8,7 +10,7 @@ import type { components } from '#lib/api/schema.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, notFound, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { choose } from '#lib/testing/select.ts';
 import Page from './+page.svelte';
@@ -119,38 +121,6 @@ describe('the page of a webhook', () => {
 		).toBeTruthy();
 		expect(bodies).toEqual([{ active: true }]);
 		expect(screen.queryByText(m.webhook_failing({ count: 12 }))).toBeNull();
-	});
-
-	it('shows one problem for a webhook that is not there, and asks for no deliveries', async () => {
-		const api = fakeApi({
-			'GET /api/v1/webhooks/hook': () => notFound('webhook', 'hook')
-		});
-		vi.stubGlobal('fetch', api);
-		render(Page);
-		expect(await screen.findByRole('alert')).toBeTruthy();
-		expect(screen.getAllByRole('alert')).toHaveLength(1);
-		// In the page's own words, and no "Try again".
-		expect(screen.getByText(m.webhook_not_found())).toBeTruthy();
-		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
-		expect(screen.queryByText(m.webhook_log())).toBeNull();
-		expect(calls(api).filter((call) => call.includes('/deliveries'))).toEqual([]);
-	});
-
-	it('loads the deliveries too when trying again brought the webhook', async () => {
-		const all = routes();
-		let down = true;
-		const api = fakeApi({}, (request, url) =>
-			down && url.pathname === '/api/v1/webhooks/hook' ? problem(503) : all(request)
-		);
-		vi.stubGlobal('fetch', api);
-		render(Page);
-		await screen.findByRole('alert');
-		expect(calls(api).filter((call) => call.includes('/deliveries'))).toEqual([]);
-		down = false;
-		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
-		const table = await screen.findByRole('table');
-		expect(within(table).getByText('Stadtwerke – Abschlag')).toBeTruthy();
-		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('shows the deliveries with their documents, counted by outcome', async () => {

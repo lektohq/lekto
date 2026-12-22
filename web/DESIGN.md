@@ -1643,7 +1643,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   nicht sichtbar") · Auf dem Server (the steps done; a refused one in `lane-yellow-foreground` with
   the server's reason). Pages as the deliveries'. Live: the end of each fetch of the mailbox
   (`mailbox.fetched`, for who keeps the intake) loads its head, the note and the shown page of the log anew, as
-  does the list of the intake channels; after a break of the event stream both load anew.
+  does the list of the intake channels; after a break of the event stream both load anew, and so
+  does the page of a webhook.
 - **The dialog** (`EditorShell`, `lg`, one height) has two parts under its title, a `Segmented`
   "Verbindung · Abruf"; one save stores both.
   - **Verbindung:** name; server, port and encryption in one row; user and password (empty keeps
