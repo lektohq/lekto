@@ -45,6 +45,7 @@ from lekto.core.domain.ids import (
     TagId,
     UserId,
 )
+from lekto.core.domain.imports import imported_with
 from lekto.core.domain.inbox import (
     DONE_PERIOD,
     OPEN_TABS,
@@ -339,15 +340,15 @@ def resumption(
     resume_at: Node | None,
     accept_suggestions: bool,
     definitions: Mapping[FieldId, FieldDefinition],
-    imported: bool,
+    readable: bool,
 ) -> Resumption:
     """From `resume_at`, as the caller says: the checks of the nodes before it are decided, and
     the rules' when they come next. None: from the rules, but if the person gives the document
     another type than it has, the fields only the old type has fall, with their checks, and the
     fields of the new type are read: from `fields`. Then no custom field needs a decision, a
     value `changes` only carries along for one falls (`_carried`), and the rules' other checks
-    are decided as when the rules come next. A document without a text, or with the metadata of
-    another system (`imported`), has nothing to read: from the rules."""
+    are decided as when the rules come next. A document whose fields Lekto cannot read
+    (`readable`, `reads_fields`) goes on from the rules."""
     node = resume_at or Node.APPLY_RULES
     gone: set[FieldId] = set()
     if resume_at is None:
@@ -359,7 +360,7 @@ def resumption(
                 for id, item in definitions.items()
                 if item.applies_to(old) and not item.applies_to(new)
             }
-            if document.processing.has_text and not imported:
+            if readable:
                 node = Node.FIELDS
             kept = {
                 id: value
@@ -406,6 +407,14 @@ def _type_after(
     if not asked or any(check.suggestion is None for check in asked):
         return None
     return cast(DocumentTypeId, _suggested(asked[-1], None, definitions))
+
+
+def reads_fields(log: Sequence[NodeRun]) -> bool:
+    """Whether Lekto can read the fields of the document `log` is of: a text of it was read,
+    not only its reading overruled by a person who confirmed without one, and it did not come
+    with the metadata of another system."""
+    read = ProcessingHistory(log).latest(Node.PARSE, made=True, by_model=True)
+    return read is not None and imported_with(log) is None
 
 
 def _carried(

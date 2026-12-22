@@ -719,6 +719,18 @@ async def test_without_a_text_the_fields_of_the_old_type_fall_too(world: World) 
     }
 
 
+async def test_a_text_a_person_confirmed_without_is_none_to_read(world: World) -> None:
+    """Confirmed without a text and left open by the rules: with another type now, the document
+    goes on with them again, as there is still nothing to read."""
+    s = await typed(world, None, parsed=FAILED, rules_ask=[unsure("title")])
+    await s.confirm("Contract")
+    await world.drain(s.pipeline)
+    async with world.uow() as uow:
+        assert (await uow.documents.get(s.id)).lane is Lane.YELLOW
+    confirmed = await s.confirm("Invoice")
+    assert confirmed.processing.due() == (Node.APPLY_RULES,)
+
+
 async def test_with_another_type_what_the_rules_left_open_is_decided_too(world: World) -> None:
     s = await typed(world, "Contract", rules_ask=[unsure("topic")])
     with pytest.raises(OpenFieldsError) as error:
