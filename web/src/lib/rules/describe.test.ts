@@ -9,9 +9,17 @@ import {
 	describeDate,
 	describeTriggers,
 	operatorLabel,
-	pathOperatorLabel
+	pathOperatorLabel,
+	problemText
 } from './describe.ts';
-import { newCondition, newDate, type ApiAction, type DateNode } from './model.ts';
+import {
+	LIMITS,
+	newCondition,
+	newDate,
+	type ApiAction,
+	type DateNode,
+	type Problem
+} from './model.ts';
 import { fieldOf, lookupOf, userOf } from '#lib/testing/master-data.ts';
 
 function textField(id: string, name: string, data_type: FieldDefinition['data_type']) {
@@ -281,5 +289,14 @@ describe('the trigger date in words', () => {
 			`${m.rule_trigger_ingest()} · ${m.rule_date_on({ base: m.rule_date_base_added() })}`
 		);
 		expect(describeTriggers(['date'], null, lookup)).toBe(m.rule_trigger_date());
+	});
+});
+
+describe('what is wrong with a part of a rule', () => {
+	it.each<[Problem, string]>([
+		[{ code: 'pattern' }, m.rule_error_pattern({ max: formatNumber(LIMITS.stars) })],
+		[{ code: 'shift', params: { max: 3650 } }, m.rule_error_shift({ max: formatNumber(3650) })]
+	])('names the limit: %o', (problem, text) => {
+		expect(problemText(problem)).toBe(text);
 	});
 });
