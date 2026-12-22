@@ -75,14 +75,18 @@ from lekto.adapters.inbound.rest.schemas.external import TaskAnswer
 from lekto.adapters.inbound.rest.ui import UI_PREFIX, ui_routes
 from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.adapters.inbound.waiting import dispatch_events
+from lekto.core.domain.bulk import MAX_DOCUMENTS
+from lekto.core.domain.condition_tree import MAX_DEPTH
 from lekto.core.domain.fields import SORTABLE_TYPES
 from lekto.core.domain.folder_rules import OPERATORS as FOLDER_OPERATORS
 from lekto.core.domain.identifiers import catalog as identifier_kinds
 from lekto.core.domain.links import TASK_RESULT
 from lekto.core.domain.mail_rules import OPERATORS as MAIL_OPERATORS
+from lekto.core.domain.mail_traits import MAX_KEYWORD, MAX_MAIL_TEXT
 from lekto.core.domain.names import LEGAL_FORMS
 from lekto.core.domain.reasons import Action, Thing
 from lekto.core.domain.reasons import catalog as reasons_catalog
+from lekto.core.domain.rules import MAX_PATTERN
 from lekto.core.domain.text_match import MAX_STARS
 from lekto.core.ports.wakeup import Channel
 
@@ -344,6 +348,11 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         # The limits no field of a schema can say, by name (clients check their forms by them).
         schema["x-limits"] = {
             "pattern_stars": MAX_STARS,  # `*` in one level of a pattern of paths
+            "regex_length": MAX_PATTERN,  # characters of a condition's regular expression
+            "condition_depth": MAX_DEPTH,  # groups of conditions in one another
+            "mail_text_length": MAX_MAIL_TEXT,  # characters a mail's text is compared with
+            "keyword_length": MAX_KEYWORD,  # characters of a mail's keyword
+            "bulk_documents": MAX_DOCUMENTS,  # documents of one action on many
         }
         for route_context in iter_route_contexts(app.routes):
             route = route_context.original_route

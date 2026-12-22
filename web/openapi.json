@@ -64762,6 +64762,11 @@
     ]
   },
   "x-limits": {
-    "pattern_stars": 4
+    "pattern_stars": 4,
+    "regex_length": 200,
+    "condition_depth": 5,
+    "mail_text_length": 500,
+    "keyword_length": 100,
+    "bulk_documents": 10000
   }
 }

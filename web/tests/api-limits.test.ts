@@ -13,7 +13,8 @@ import { LENS_LIMITS } from '#lib/lenses.ts';
 import { LIMITS as MAILBOX_LIMITS } from '#lib/mailboxes.ts';
 import { FOLDER_VALUE_MAX } from '#lib/folder-rules.ts';
 import { MAIL_VALUE_MAX, MAX_STEPS } from '#lib/mail-rules.ts';
-import { MAX_HITS } from '#lib/bulk.ts';
+import { KEYWORD_MAX, MAIL_TEXT_MAX } from '#lib/mail-traits.ts';
+import { MAX_DOCUMENTS, MAX_HITS } from '#lib/bulk.ts';
 import { LIST_PAGE_MAX, SEARCH_PAGE_MAX } from '#lib/list-places.ts';
 import { MAX_MERGED } from '#lib/merge.ts';
 import { MAX_NOTE } from '#lib/resubmission.ts';
@@ -199,13 +200,16 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 	['ROLE_NAME_MAX', ROLE_NAME_MAX, 'RolePatch.name', 'maxLength'],
 	['TOKEN_NAME_MAX', TOKEN_NAME_MAX, 'TokenCreate.name', 'maxLength'],
 	['CODE_MAX', CODE_MAX, 'CodeIn.code', 'maxLength']
-	// Not in the OpenAPI document, held by the backend's code only: TREE_LIMITS.depth,
-	// LIMITS.pattern, MAX_DOCUMENTS (lib/bulk.ts).
 ];
 
 /** The limits no field of a schema can say (`x-limits` of the API). */
 const NAMED: [label: string, ours: number, name: string][] = [
-	['LIMITS.stars', LIMITS.stars, 'pattern_stars']
+	['LIMITS.stars', LIMITS.stars, 'pattern_stars'],
+	['LIMITS.pattern', LIMITS.pattern, 'regex_length'],
+	['TREE_LIMITS.depth', TREE_LIMITS.depth, 'condition_depth'],
+	['MAIL_TEXT_MAX', MAIL_TEXT_MAX, 'mail_text_length'],
+	['KEYWORD_MAX', KEYWORD_MAX, 'keyword_length'],
+	['MAX_DOCUMENTS', MAX_DOCUMENTS, 'bulk_documents']
 ];
 
 const named = (openapi as unknown as { 'x-limits': Record<string, number> })['x-limits'];
@@ -228,8 +232,6 @@ const MAX_CONSTANTS: Record<string, string> = {
 	INBOX_PLACES_MAX: 'how far previous/next looks, no limit of the API',
 	LIST_PAGE_MAX: 'the list in pages',
 	LIST_PLACES_MAX: 'how far previous/next looks, no limit of the API',
-	MAIL_TEXT_MAX: 'not in the OpenAPI document, held by the backend’s code only',
-	MAX_DOCUMENTS: 'not in the OpenAPI document, held by the backend’s code only',
 	MAX_HITS: 'the search in pages',
 	MAX_MERGED: 'the merge',
 	MAX_SELECTED: 'the selection by id',
@@ -275,7 +277,9 @@ describe('the limits of the forms', () => {
 			.map((found) => found[1])
 			.filter((name) => name.includes('MAX'))
 			.sort();
-		const paired = PAIRS.map(([name]) => name.split('.')[0]).filter((name) => name.includes('MAX'));
+		const paired = [...PAIRS, ...NAMED]
+			.map(([name]) => name.split('.')[0])
+			.filter((name) => name.includes('MAX'));
 		// What is read: a floor under it, so that a pattern that finds nothing fails.
 		expect(exported.length).toBeGreaterThan(20);
 		expect(exported).toEqual([...new Set([...paired, ...Object.keys(MAX_CONSTANTS)])].sort());
