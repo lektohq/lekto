@@ -9,6 +9,7 @@ from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.context import ApiContext
+from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.mcp.names import Names
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
@@ -86,9 +87,10 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
 
     @tools.read(
         "trash_list",
-        "The documents in the trash, the latest put there first: why (deleted, or merged or "
-        "split into the documents named), when, and when Lekto deletes them for good. They "
-        "read as others do; to change one, restore it first.",
+        "The documents in the trash, the latest put there first: why "
+        f"({listed(TrashReason)}; for a merge or a split also the documents it went into), when, "
+        "and when Lekto deletes them for good. They read as others do; to change one, restore "
+        "it first.",
         needs=TokenRight.DOCUMENTS_READ,
     )
     async def trash_list(

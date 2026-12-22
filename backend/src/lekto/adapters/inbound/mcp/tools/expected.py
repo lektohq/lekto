@@ -7,11 +7,12 @@ from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.context import ApiContext
+from lekto.adapters.inbound.limits import in_words, listed
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.core.domain.ids import short_id
 from lekto.core.domain.rights import TokenRight
-from lekto.core.domain.series import SeriesState
+from lekto.core.domain.series import MIN_DOCUMENTS, SOON, SeriesState
 
 
 class SeriesOut(BaseModel):
@@ -37,9 +38,10 @@ def add_expected_tools(tools: Tools, context: ApiContext) -> None:
     @tools.read(
         "expected_list",
         "The documents expected next: series of documents you may read (one contact and type, "
-        "and one contract or customer number where they show one, at least three at a steady "
-        "interval) with the next date and state overdue, soon (30 days), later or ended; the "
-        "overdue first. Nothing is stored.",
+        "and one contract or customer number where they show one, at least "
+        f"{in_words(MIN_DOCUMENTS)} at a steady interval) with the next date and state "
+        f"{listed(SeriesState)} (soon: within {SOON.days} days); the overdue first. Nothing is "
+        "stored.",
         needs=TokenRight.DOCUMENTS_READ,
     )
     async def expected_list(

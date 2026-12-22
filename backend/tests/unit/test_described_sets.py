@@ -2,26 +2,38 @@
 the MCP server give them: each holds every value."""
 
 from collections.abc import Callable, Iterable
+from datetime import timedelta
+from types import SimpleNamespace
 from typing import Any
 
+from mcp.server.mcpserver import MCPServer
+
 from lekto.adapters.inbound.limits import in_words
+from lekto.adapters.inbound.mcp.registry import Tools, ToolSpec
+from lekto.adapters.inbound.mcp.tools import add_tools
+from lekto.adapters.inbound.mcp.tools.master_data import PATH_SEPARATOR
 from lekto.adapters.inbound.rest import streams
 from lekto.adapters.inbound.rest.master_data import LOGO_CACHE
 from lekto.composition.openapi import openapi_document
 from lekto.core.domain.appearance import PaletteColor
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.events import DocumentEvent
+from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import CONTACT_KINDS, NAMING_KINDS, PERSON_KINDS
+from lekto.core.domain.inbox import InboxTab
 from lekto.core.domain.intake_folders import DEFAULT_FAILED_TO, DEFAULT_MOVE_TO
 from lekto.core.domain.intake_folders import DEFAULT_INTERVAL as FOLDER_INTERVAL
+from lekto.core.domain.jobs import OPEN_STATES, JobState
 from lekto.core.domain.mail import DEFAULT_FOLDER
 from lekto.core.domain.mail import DEFAULT_INTERVAL as MAILBOX_INTERVAL
 from lekto.core.domain.mail_traits import FlagColor, Importance
 from lekto.core.domain.presets import PLACEHOLDERS, Section
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.rules import DEFAULT_PRIORITY
+from lekto.core.domain.series import MIN_DOCUMENTS, SOON, SeriesState
 from lekto.core.domain.tag_tree import MAX_LEVELS
 from lekto.core.domain.text_match import MAX_STARS
+from lekto.core.domain.trash import TrashReason
 from lekto.core.ports.metadata import MetadataSource
 from lekto.core.services.automation import DEFAULT_CHANNELS, HISTORY_MONTHS
 from lekto.core.services.presets import CATALOG_FOR
@@ -50,6 +62,19 @@ def _color(schema: str) -> Read:
 def _every(seconds: float) -> str:
     minutes = int(seconds // 60)
     return "every minute" if minutes == 1 else f"every {minutes} minutes"
+
+
+def _tool(name: str) -> Read:
+    return lambda api: api["tools"][name]
+
+
+async def _tools() -> dict[str, str]:
+    """The description of each tool, as the server lists it."""
+    server = MCPServer("described")
+    specs: dict[str, ToolSpec] = {}
+    context: Any = SimpleNamespace(text_max=1, trash=SimpleNamespace(kept=timedelta(days=1)))
+    add_tools(Tools(server, specs), context)
+    return {tool.name: tool.description or "" for tool in await server.list_tools()}
 
 
 def _ticked(values: Iterable[str]) -> list[str]:
@@ -134,11 +159,25 @@ DESCRIBED: list[tuple[str, Read, list[str]]] = [
         _operation("get", "/contacts/{id}/logo"),
         [f"`Cache-Control: {LOGO_CACHE}`"],
     ),
+    ("trash_list", _tool("trash_list"), _ticked(TrashReason)),
+    (
+        "expected_list",
+        _tool("expected_list"),
+        [
+            *_ticked(SeriesState),
+            f"at least {in_words(MIN_DOCUMENTS)} at",
+            f"within {SOON.days} days",
+        ],
+    ),
+    ("fields_list", _tool("fields_list"), _ticked(FieldType)),
+    ("tags_list", _tool("tags_list"), [f"'{PATH_SEPARATOR}'"]),
+    ("inbox_list", _tool("inbox_list"), _ticked(InboxTab)),
+    ("system_status", _tool("system_status"), _ticked(OPEN_STATES | {JobState.FAILED})),
 ]
 
 
-def test_every_description_holds_the_set_it_names() -> None:
-    api: Any = openapi_document()
+async def test_every_description_holds_the_set_it_names() -> None:
+    api: Any = {**openapi_document(), "tools": await _tools()}
     missing: dict[str, list[str]] = {}
     read = 0
     for name, text_of, values in DESCRIBED:
@@ -148,7 +187,7 @@ def test_every_description_holds_the_set_it_names() -> None:
         if absent := sorted(value for value in values if value not in text):
             missing[name] = absent
     assert not missing
-    assert read >= 90
+    assert read >= 115
 
 
 def test_every_document_event_has_its_words_in_the_stream() -> None:
