@@ -93,7 +93,9 @@ beforeEach(() => {
 		fakeApi(
 			recording(
 				{
-					...masterData(),
+					...masterData({
+						tags: KINDS.map(({ kind, scope }) => tagOf({ id: kind, name: `Of ${kind}`, scope }))
+					}),
 					'GET /api/v1/pipeline': () => ({
 						nodes: [],
 						vision: null,
@@ -170,6 +172,51 @@ describe.each([
 			...(each.assigned ? { assignment: 'auto' } : {}),
 			...(each.keeps ? { retention: { never: true } } : {})
 		});
+	});
+});
+
+/** What the picker labelled `label` offers, once opened. */
+async function offered(label: string) {
+	await userEvent.click(
+		within(screen.getByRole('group', { name: label })).getByRole('button', {
+			name: /./,
+			expanded: false
+		})
+	);
+	const choices = await screen.findAllByText(/^Of /);
+	return choices.map((choice) => choice.textContent.trim());
+}
+
+describe('the tags to choose from', () => {
+	it('drops the parent chosen as the new tag becomes one of another kind', async () => {
+		const [tag, group] = KINDS;
+		render(WithDialogs);
+		masterDataDialogs.open('any-tag');
+		const kinds = await screen.findByRole('group', { name: m.tag_kind() });
+		await userEvent.click(within(kinds).getByLabelText(tag.title, { exact: false }));
+		expect(await offered(tag.parent)).toEqual(['Of tags']);
+		await userEvent.click(screen.getByText('Of tags'));
+		await waitFor(() =>
+			expect(
+				within(screen.getByRole('group', { name: tag.parent })).getByText('Of tags')
+			).toBeTruthy()
+		);
+		await userEvent.click(within(kinds).getByLabelText(group.title, { exact: false }));
+		await userEvent.type(screen.getByLabelText(m.field_name()), 'Beispiel');
+		await userEvent.click(screen.getByRole('button', { name: m.create() }));
+		await waitFor(() => expect(masterDataDialogs.request).toBeNull());
+		const made = sent.find(({ method }) => method === 'POST')?.body;
+		expect(made).toMatchObject({ scope: group.scope, parent_id: null });
+	});
+
+	it.each([
+		['contacts', 'Of contact-groups'],
+		['document-types', 'Of type-groups']
+	] as const)('%s: groups of their own', async (kind, group) => {
+		render(WithDialogs);
+		masterDataDialogs.open(kind);
+		await screen.findByRole('dialog');
+		expect(await offered(m.master_groups())).toEqual([group]);
 	});
 });
 
