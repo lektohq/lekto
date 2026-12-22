@@ -116,7 +116,7 @@ it('keeps nothing of the filters after signing out while the documents page stil
 	await signOutWhile(true);
 	// An answer kept would be the conditions and the value.
 	expect(conditionsOfRef('ref-1') ?? null).toBeNull();
-	expect(refValue('iban', 'ref-2')).toBeNull();
+	expect(refValue('iban', 'ref-2') ?? null).toBeNull();
 });
 
 it('asks the API nothing once signed out while the documents page still reads its filters', async () => {
@@ -128,5 +128,5 @@ it('asks the API nothing once signed out while the documents page still reads it
 it('forgets them on signing out when no page reads them', async () => {
 	await signOutWhile(false);
 	expect(conditionsOfRef('ref-1')).toBeUndefined();
-	expect(refValue('iban', 'ref-2')).toBeNull();
+	expect(refValue('iban', 'ref-2')).toBeUndefined();
 });

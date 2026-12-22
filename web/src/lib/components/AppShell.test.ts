@@ -250,7 +250,7 @@ describe('AppShell', () => {
 
 		await vi.waitFor(() => expect(logout).toHaveBeenCalled());
 		expect(conditionsOfRef('ref-1')).toBeUndefined();
-		expect(refValue('iban', 'ref-2')).toBeNull();
+		expect(refValue('iban', 'ref-2')).toBeUndefined();
 	});
 
 	it('gives the device up before the session ends: no more notifications of this person', async () => {

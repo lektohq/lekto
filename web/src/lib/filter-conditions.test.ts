@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	conditionsOfRef,
 	forgetConditions,
@@ -10,6 +10,7 @@ import { fakeApi, problem } from '#lib/testing/api.ts';
 const EMPTY = { all: [], not: false };
 
 beforeEach(forgetConditions);
+afterEach(() => vi.useRealTimers());
 
 describe('the conditions behind their references', () => {
 	it('asks the API about a reference it has not met, once, and keeps a refusal', async () => {
@@ -34,11 +35,13 @@ describe('the conditions behind their references', () => {
 			}
 		});
 		vi.stubGlobal('fetch', api);
+		vi.useFakeTimers();
 		expect(conditionsOfRef('r9')).toBeUndefined();
-		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await vi.advanceTimersByTimeAsync(0);
 		online = true;
+		await vi.advanceTimersByTimeAsync(6_000); // the first wait, at its longest
 		expect(conditionsOfRef('r9')).toBeUndefined(); // asked again: the first never arrived
+		vi.useRealTimers();
 		await vi.waitFor(() => expect(conditionsOfRef('r9')).toEqual(EMPTY));
 		expect(api).toHaveBeenCalledTimes(2);
 	});
