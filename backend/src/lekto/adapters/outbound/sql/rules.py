@@ -347,5 +347,5 @@ class SqlRuleApplicationRepository(
 def _skipped(item: list[Any]) -> tuple[DocumentId, Reason]:
     """A skipped document of a rule application as stored: id, text and the reason with its
     code (an entry from before codes has the text alone)."""
-    reasons = reasons_from_json(item[2:], str(item[1]))
+    reasons = reasons_from_json(item[2:] or None, str(item[1]))
     return DocumentId(UUID(item[0])), reasons[0]

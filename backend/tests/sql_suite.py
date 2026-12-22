@@ -66,7 +66,7 @@ from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
 from lekto.core.domain.push import PushPreferences
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.rights import ADMIN_RIGHTS, ROLE_RIGHTS, Actor, TokenRight
 from lekto.core.domain.roles import CustomRole
@@ -355,6 +355,26 @@ class SqlAdapterSuite(ServicesOverPersistence):
             read = await uow.mail_rules.get(bad_tree.id)
         assert (read.enabled, read.disabled_reason) == (False, None)
         assert (read.conditions, read.after) == (None, (MailStep(MailAction.TRASH),))
+
+    # --- rule applications ----------------------------------------------------------------------
+
+    async def test_an_application_from_before_codes_keeps_the_text_of_the_skipped(
+        self, database: Database, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """A skipped document stored with its text alone loads with it as its reason."""
+        owner, space = await owner_with_space(uow_factory)
+        rule = space_rule(owner, space.id)
+        applied = application(rule, owner)
+        async with uow_factory() as uow:
+            await uow.rules.add(rule)
+            await uow.rule_applications.add(applied)
+            await uow.commit()
+        skipped = [[str(applied.documents[0]), "the space is read-only"]]
+        async with database.writing() as connection:
+            await connection.execute(sa.update(t.rule_applications).values(skipped=skipped))
+        async with uow_factory() as uow:
+            stored = await uow.rule_applications.get(applied.id)
+        assert stored.skipped == [(applied.documents[0], written("the space is read-only"))]
 
     async def test_an_empty_json_value_is_sql_null(
         self, database: Database, uow_factory: UnitOfWorkFactory
