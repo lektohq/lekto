@@ -1416,14 +1416,7 @@ def _check_field(
     if definition.data_type is FieldType.DATE:
         check = _check_date(field, proposal, facts, today, received)
         if check.ok and document_date is not None and check.value == document_date.isoformat():
-            check = replace(
-                check,
-                outcome=Outcome.UNCERTAIN,
-                confidence=0,
-                reasons=(because(ReasonCode.SAME_AS_DOCUMENT_DATE),),
-                suggestion=check.value,
-                value=None,
-            )
+            check = check.suggested((because(ReasonCode.SAME_AS_DOCUMENT_DATE),))
         if check.ok:
             return check
         return FieldCheck(
@@ -1535,14 +1528,7 @@ def _check_period(
         return check
     else:
         reasons = check.reasons
-    return replace(
-        check,
-        outcome=Outcome.UNCERTAIN,
-        confidence=0,
-        reasons=_about(reasons, definition.name),
-        suggestion=check.value if check.ok else check.suggestion,
-        value=None,
-    )
+    return check.suggested(_about(reasons, definition.name))
 
 
 def _read_period(
@@ -1712,14 +1698,7 @@ def _readable(
         if not unsure:
             return check
         reason = because(ReasonCode.VALUE_READ_UNSURE, unsure=min(unsure))
-    return replace(
-        check,
-        outcome=Outcome.UNCERTAIN,
-        confidence=0,
-        reasons=(reason if name is None else reason.about(name),),
-        suggestion=check.value,
-        value=None,
-    )
+    return check.suggested((reason if name is None else reason.about(name),))
 
 
 _LABELLED = frozenset({FieldType.AMOUNT, FieldType.NUMBER, FieldType.DATE, FieldType.PERIOD})
@@ -1765,14 +1744,7 @@ async def _labelled(
         if found.outcome is not LabelOutcome.APART or not check.ok or check.value is None:
             return check
         apart = because(ReasonCode.LABEL_APART, label=found.text or "")
-        return replace(
-            check,
-            outcome=Outcome.UNCERTAIN,
-            confidence=0,
-            reasons=(apart.about(definition.name),),
-            suggestion=check.value,
-            value=None,
-        )
+        return check.suggested((apart.about(definition.name),))
 
     def all_labelled() -> list[FieldCheck]:
         return [
@@ -1963,13 +1935,7 @@ def _kept(check: FieldCheck, document: Document, current: JsonValue | None) -> F
     if not check.ok and check.suggestion == current:
         # As sure as the person who confirmed it.
         return replace(check, outcome=Outcome.OK, value=current, suggestion=None, confidence=1.0)
-    return replace(
-        check,
-        outcome=Outcome.UNCERTAIN,
-        value=None,
-        suggestion=check.value if check.ok else check.suggestion,
-        reasons=(because(ReasonCode.NEW_VERSION_DIFFERS),),
-    )
+    return check.suggested((because(ReasonCode.NEW_VERSION_DIFFERS),))
 
 
 def _kept_tags(check: FieldCheck, document: Document) -> FieldCheck:
@@ -1980,13 +1946,7 @@ def _kept_tags(check: FieldCheck, document: Document) -> FieldCheck:
     read = {str(item) for item in as_list(check.value)} if check.ok else set()
     if read <= {str(tag) for tag in document.tag_ids}:
         return check
-    return replace(
-        check,
-        outcome=Outcome.UNCERTAIN,
-        value=None,
-        suggestion=check.value,
-        reasons=(because(ReasonCode.NEW_VERSION_DIFFERS),),
-    )
+    return check.suggested((because(ReasonCode.NEW_VERSION_DIFFERS),))
 
 
 def _id_json(id: UUID | None) -> str | None:
