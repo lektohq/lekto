@@ -210,6 +210,22 @@ def test_the_quote_is_found_in_the_words_read(tmp_path: Path) -> None:
     assert missed == ()
 
 
+def test_only_a_quote_found_nowhere_has_its_words_read(tmp_path: Path) -> None:
+    """A second page with the same gaps: it is not read for a quote found without them, nor for
+    one whose words are no word with a gap."""
+    path = case(tmp_path, "space")
+    with pikepdf.open(path, allow_overwriting_input=True) as document:
+        document.pages.append(document.pages[0])
+        document.save(path)
+    reader = Reader(["Rabatt", "Bitte"])
+    found, missed = locate(path, ["Muster", "Mahnung und Frist"], reader)
+    assert [place.page for place in found] == [1, 2] and missed == ()
+    assert reader.asked == []
+    (places,) = locate(path, [WHOLE], reader)
+    assert [place.page for place in places] == [1]  # found there: the next page is not read
+    assert reader.asked == ["word", "word"]
+
+
 def test_tesseract_missing_reads_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PATH", str(tmp_path))
     assert "tesseract" not in os.listdir(tmp_path)

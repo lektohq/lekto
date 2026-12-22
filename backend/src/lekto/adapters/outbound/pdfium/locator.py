@@ -7,16 +7,19 @@ characters, one per line; they are turned into fractions of the page as shown, i
 applied.
 
 A quote found neither way is looked for once more in the page's lines as they stand, as the
-parse node reads them (`layout`), glyphs without usable letters read from the image of their
-word (`glyphs`).
+parse node reads them (`layout`). A quote found on no page is looked for in the lines with the
+glyphs without usable letters read from the image of their word (`glyphs`), on the pages with
+such a word it may hold.
 
 The PDF is read in a child (`child`); a page PDFium cannot read has no places.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
+import functools
 import logging
-from collections.abc import Sequence
+import re
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -24,6 +27,7 @@ from pathlib import Path
 import pypdfium2
 
 from lekto.adapters.outbound.pdfium.chars import (
+    REPLACEMENT,
     WORD_GAP,
     Char,
     Geometry,
@@ -32,7 +36,7 @@ from lekto.adapters.outbound.pdfium.chars import (
 )
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
 from lekto.adapters.outbound.pdfium.fixed_pitch import page_lines
-from lekto.adapters.outbound.pdfium.glyphs import Reader, Tesseract, filled
+from lekto.adapters.outbound.pdfium.glyphs import Reader, Tesseract, filled, reading
 from lekto.adapters.outbound.pdfium.library import LOCK, MODULE
 from lekto.core.domain.errors import UnprocessableDocumentError, ValidationError
 from lekto.core.domain.json_value import JsonValue
@@ -49,6 +53,7 @@ _SHORTEST_LOOSE = 3  # letters and digits a quote needs to be matched on those a
 _HYPHENS = "-\u2010\u2011"  # hyphen-minus, hyphen, non-breaking hyphen
 _SOFT_HYPHEN = "\u00ad"
 _LINE_BREAKS = "\r\n"
+_WORD = re.compile(rf"[\w{REPLACEMENT}]+")
 
 
 class PdfiumTextLocator(TextLocator):
@@ -75,7 +80,7 @@ class PdfiumTextLocator(TextLocator):
             [str(pdf)],
             timeout=self._timeout,
             memory=self._memory,
-            input={"texts": list(texts), "languages": list(self._languages)},
+            input={"texts": list(texts), **reading(self._languages, self._timeout)},
         )
         found: list[tuple[Location, ...]] = []
         try:
@@ -91,24 +96,20 @@ class PdfiumTextLocator(TextLocator):
 
 
 def locate_task(args: Sequence[str], input: JsonValue) -> JsonValue:
-    """The child's task `locate PDF`, `{"texts": [...], "languages": [...]}` on its standard
-    input (Tesseract's language codes)."""
+    """The child's task `locate PDF`, on its standard input `{"texts": [...]}` and what
+    `glyphs.reading` gives."""
     (pdf,) = args
     texts = input.get("texts") if isinstance(input, dict) else None
-    languages = input.get("languages") if isinstance(input, dict) else None
     if not isinstance(texts, list) or not all(isinstance(text, str) for text in texts):
         raise ValueError("locate needs a list of texts")
-    if not isinstance(languages, list) or not all(isinstance(code, str) for code in languages):
-        raise ValueError("locate needs the languages")
-    reader = Tesseract(tuple(str(code) for code in languages))
-    found = locate(Path(pdf), [str(text) for text in texts], reader)
+    found = locate(Path(pdf), [str(text) for text in texts], Tesseract.of(input))
     return [[place.to_json() for place in places] for places in found]
 
 
 def locate(pdf: Path, texts: list[str], reader: Reader | None = None) -> list[tuple[Location, ...]]:
     """The places of each of `texts` in `pdf`, in this process (blocking); `reader` reads glyphs
     without usable letters (None: they stand as `REPLACEMENT`)."""
-    found: list[list[Location]] = [[] for _ in texts]
+    search = _Search(texts, [[] for _ in texts], {})
     with LOCK:
         try:
             document = pypdfium2.PdfDocument(pdf)
@@ -118,19 +119,20 @@ def locate(pdf: Path, texts: list[str], reader: Reader | None = None) -> list[tu
             ) from None
         try:
             for number in range(1, len(document) + 1):
-                _search_or_skip(document, number, texts, found, reader)
+                _on_page(document, number, search.page)
+            if reader is not None:
+                for number in list(search.gapped):
+                    if search.missing(number):
+                        _on_page(document, number, functools.partial(search.gaps, reader))
         finally:
             document.close()
-    return [tuple(places) for places in found]
+    return [tuple(places) for places in search.found]
 
 
-def _search_or_skip(
-    document: pypdfium2.PdfDocument,
-    number: int,
-    texts: list[str],
-    found: list[list[Location]],
-    reader: Reader | None,
-) -> None:
+type _Look = Callable[[int, pypdfium2.PdfPage, pypdfium2.PdfTextPage], None]
+
+
+def _on_page(document: pypdfium2.PdfDocument, number: int, look: _Look) -> None:
     """A page PDFium cannot read has no places; the others still count."""
     try:
         page = document[number - 1]
@@ -140,7 +142,7 @@ def _search_or_skip(
     try:
         textpage = page.get_textpage()
         try:
-            _search_page(number, page, textpage, texts, found, reader)
+            look(number, page, textpage)
         finally:
             textpage.close()
     except pypdfium2.PdfiumError:
@@ -149,32 +151,61 @@ def _search_or_skip(
         page.close()
 
 
-def _search_page(
-    number: int,
-    page: pypdfium2.PdfPage,
-    textpage: pypdfium2.PdfTextPage,
-    texts: list[str],
-    found: list[list[Location]],
-    reader: Reader | None,
-) -> None:
-    chars = _page_text(textpage)
-    if not chars.strip():
-        return
-    strict, loose = _normalize(chars, loose=False), _normalize(chars, loose=True)
-    geometry = Geometry.of(page)
-    lined: _Lined | None = None
-    for index, text in enumerate(texts):
-        limit = MAX_PLACES - len(found[index])
-        matches = _matches(strict, loose, text, limit)
-        for first, last in matches:
-            boxes = _boxes(textpage, first, last, geometry)
-            if boxes:
-                found[index].append(Location(number, boxes))
-        if matches or limit <= 0:
-            continue
-        if lined is None:
-            lined = _Lined.of(page, textpage, geometry, reader)
-        found[index].extend(Location(number, boxes) for boxes in lined.places(text, limit))
+@dataclass(frozen=True)
+class _Search:
+    texts: list[str]
+    found: list[list[Location]]  # the places of each text
+    gapped: dict[int, list[re.Pattern[str]]]  # by page: its words with a gap, any letters there
+
+    def page(self, number: int, page: pypdfium2.PdfPage, textpage: pypdfium2.PdfTextPage) -> None:
+        """Each text on a page, as PDFium gives its characters."""
+        chars = _page_text(textpage)
+        if not chars.strip():
+            return
+        strict, loose = _normalize(chars, loose=False), _normalize(chars, loose=True)
+        geometry = Geometry.of(page)
+        lined: _Lined | None = None
+        for index, text in enumerate(self.texts):
+            limit = MAX_PLACES - len(self.found[index])
+            matches = _matches(strict, loose, text, limit)
+            for first, last in matches:
+                boxes = _boxes(textpage, first, last, geometry)
+                if boxes:
+                    self.found[index].append(Location(number, boxes))
+            if matches or limit <= 0:
+                continue
+            if lined is None:
+                lined = _Lined.of(page, textpage, geometry, None)
+                if words := lined.gapped():
+                    self.gapped[number] = words
+            self.found[index].extend(Location(number, boxes) for boxes in lined.places(text, limit))
+
+    def missing(self, number: int) -> list[int]:
+        """The texts found nowhere that a word with a gap on page `number` may belong to."""
+        return [
+            index
+            for index, text in enumerate(self.texts)
+            if not self.found[index]
+            and any(
+                pattern.fullmatch(word)
+                for word in _WORD.findall(_normalize(text, loose=False).text)
+                for pattern in self.gapped[number]
+            )
+        ]
+
+    def gaps(
+        self,
+        reader: Reader,
+        number: int,
+        page: pypdfium2.PdfPage,
+        textpage: pypdfium2.PdfTextPage,
+    ) -> None:
+        """The texts `missing` in the lines of a page, its gaps read by `reader`."""
+        lined = _Lined.of(page, textpage, Geometry.of(page), reader)
+        for index in self.missing(number):
+            self.found[index].extend(
+                Location(number, boxes) for boxes in lined.places(self.texts[index], MAX_PLACES)
+            )
 
 
 def _page_text(textpage: pypdfium2.PdfTextPage) -> str:
@@ -295,6 +326,14 @@ class _Lined:
             if places:
                 return places
         return []
+
+    def gapped(self) -> list[re.Pattern[str]]:
+        """The words with a gap, each with any letters in its place."""
+        return [
+            re.compile(r"\w+".join(re.escape(part) for part in re.split(f"{REPLACEMENT}+", word)))
+            for word in _WORD.findall(self.strict[0])
+            if REPLACEMENT in word
+        ]
 
     def _box(self, char: Char) -> Box | None:
         width, height = self.size
