@@ -3,7 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import json
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import MISSING, fields, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -49,6 +49,7 @@ from lekto.composition.container import (
     Closer,
     Opened,
     Persistence,
+    Services,
     build_container,
     build_memory_container,
     build_services,
@@ -56,6 +57,7 @@ from lekto.composition.container import (
 from lekto.composition.settings import Settings
 from lekto.composition.worker import build_worker
 from lekto.core.domain import media_types
+from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DocumentReceived, DomainEvent, LaneChanged, ReviewRequired
 from lekto.core.domain.ids import DocumentId, new_id
@@ -67,11 +69,28 @@ from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.rules import (
+    Condition,
+    ConditionField,
+    Group,
+    Operator,
+    Rule,
+    RuleDefinition,
+    RuleScope,
+    SetTitle,
+    Trigger,
+)
 from lekto.core.domain.templates import TemplateValue
-from lekto.core.domain.users import Role
+from lekto.core.domain.users import Role, User
 from lekto.core.domain.verdict import ClassifierThresholds
 from lekto.core.ports.ocr import VisionModel, VisionPages
-from lekto.core.services.classification.nodes import MOST_MODEL_CALLS, ClassificationPolicy
+from lekto.core.services.classification.nodes import (
+    MOST_MODEL_CALLS,
+    ClassificationPolicy,
+    FieldsNode,
+    JudgeNode,
+)
+from lekto.core.services.imports import ImportedFieldsNode, ImportedJudgeNode
 from lekto.core.services.indexing import INDEX_ROUNDS
 from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.pipeline import PipelineService
@@ -540,6 +559,64 @@ def test_the_head_of_a_mail_speaks_the_language_of_the_locale() -> None:
     assert built.mail_renderer.language == "de"
 
 
+async def title_of_a_template(services: Services, admin: User, rule: Rule, id: DocumentId) -> str:
+    shown = await services.rules.preview_template(
+        Actor(admin.id), "{{ trigger.date }}", document=id, date=rule.definition.date
+    )
+    return str(shown.rendered)
+
+
+async def title_of_a_dry_run(services: Services, admin: User, rule: Rule, id: DocumentId) -> str:
+    (item,) = (await services.rule_applications.preview(Actor(admin.id), rule.id)).items
+    (title,) = [effect for effect in item.effects if effect.field == "title"]
+    return str(title.new)
+
+
+async def title_of_the_run_by_date(
+    services: Services, admin: User, rule: Rule, id: DocumentId
+) -> str:
+    assert await builders.drain(services.dates) == 1
+    return (await services.documents.get(Actor(admin.id), id)).title
+
+
+@pytest.mark.parametrize(
+    "written", [title_of_a_template, title_of_a_dry_run, title_of_the_run_by_date]
+)
+async def test_the_rules_name_the_base_of_a_date_in_the_language_of_the_templates(
+    written: Callable[[Services, User, Rule, DocumentId], Awaitable[str]],
+) -> None:
+    """`trigger.date` is German for `de-AT`, a locale written with a hyphen."""
+    clock = ManualClock(NOW)
+    configured = builders.settings_of(locale_code="de-AT")
+    container = build_memory_container(clock, configured)
+    services = build_services(container, configured)
+    admin = await builders.seed_user(container.unit_of_work, role=Role.ADMIN)
+    rule = await services.rules.create(
+        Actor(admin.id),
+        RuleScope.GLOBAL,
+        RuleDefinition(
+            name="Due",
+            conditions=Group(
+                mode="all",
+                items=(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="api"),),
+            ),
+            actions=(SetTitle("{{ trigger.date }}"),),
+            triggers=frozenset({Trigger.DATE}),
+            date=DateTrigger(base=DateBase.DOCUMENT_DATE),
+        ),
+    )
+    await services.dates.schedule()
+    clock.set(services.dates.next_run())
+    document = builders.processed(admin, builders.personal_space(admin))
+    async with container.unit_of_work() as uow:
+        document.space_id = (await uow.spaces.get_personal(admin.id)).id
+        document.document_date = services.dates.next_run().date() - timedelta(days=1)
+        await uow.documents.add(document)
+        await uow.commit()
+
+    assert await written(services, admin, rule, document.id) == "Dokumentdatum"
+
+
 async def index_settings(index: MeilisearchIndex, network: Network) -> httpx2.Request:
     """The request that sets the index up, which comes before its first write."""
     await index.remove(DocumentId(new_id()))
@@ -709,12 +786,16 @@ def test_the_policies_take_each_setting_as_set() -> None:
 def test_the_services_count_days_in_the_zone_of_tz() -> None:
     """Today for the resubmission and the retention: setting and confirming, the rules on
     arrival and on a change, the outlook of a period; the state of a series in the stream and a
-    relative period of a lens. No service has a zone of its own."""
+    relative period of a lens; the latest birth date and the dates read from a document. No
+    service has a zone of its own."""
     values = settings()
     values._time_zone = "Europe/Berlin"
     services = build_services(build_memory_container(), values)
     applying = services.pipeline.executor(Node.APPLY_RULES)
     assert isinstance(applying, ApplyRulesNode)
+    judge, fields = (services.pipeline.executor(node) for node in (Node.JUDGE, Node.FIELDS))
+    assert isinstance(judge, ImportedJudgeNode) and isinstance(judge._inner, JudgeNode)
+    assert isinstance(fields, ImportedFieldsNode) and isinstance(fields._inner, FieldsNode)
     change_rules = services.documents._rules
     assert change_rules is not None
     zones = {
@@ -725,6 +806,9 @@ def test_the_services_count_days_in_the_zone_of_tz() -> None:
         "retention": services.retention._zone,
         "stream": services.stream._zone,
         "lenses": services.lenses._zone,
+        "profiles": services.profiles._zone,
+        "judge": judge._inner._zone,
+        "fields": fields._inner._zone,
     }
     assert {name: zone.key for name, zone in zones.items()} == dict.fromkeys(zones, "Europe/Berlin")
 

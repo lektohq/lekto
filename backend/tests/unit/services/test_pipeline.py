@@ -10,7 +10,9 @@ from uuid import UUID
 
 import pytest
 
+from lekto import __version__
 from lekto.adapters.outbound.memory import MemoryObjectStore
+from lekto.composition.container import node_lease
 from lekto.core.domain.documents import Document, DocumentChanges, Sha256
 from lekto.core.domain.errors import (
     DuplicateDocumentError,
@@ -53,6 +55,7 @@ from lekto.core.services._jobs import NODE_JOB
 from lekto.core.services.objects import original_key
 from lekto.core.services.pipeline import (
     CATCH_UP_JOB,
+    FACTS_JOB,
     REPARSE_JOB,
     MetadataResult,
     PipelineService,
@@ -114,7 +117,7 @@ async def test_receive_stores_original_document_events_and_job(world: World) -> 
             "size": len(PDF),
             "media_type": "application/pdf",
         }
-        assert entry.pipeline_version == "test"
+        assert entry.pipeline_version == __version__
         job = await uow.jobs.claim(now=NOW, lease=timedelta(minutes=1))
         assert await uow.jobs.claim(now=NOW, lease=timedelta(minutes=1)) is None
     assert job is not None and job.kind == NODE_JOB
@@ -526,11 +529,11 @@ async def test_only_admins_queue_the_maintenance_over_every_document(world: Worl
     assert await pipeline.request_relate(Actor(admin.id)) == 1
     assert await pipeline.request_relate(Actor(admin.id)) == 0  # queued already
     assert await pipeline.request_render_pages(Actor(admin.id)) == 1
-    assert await pipeline.request_read_facts(Actor(admin.id)) == 0  # no code reader in this world
+    assert await pipeline.request_read_facts(Actor(admin.id)) == 1
     kinds = sorted(
         job.kind for job in world.database.jobs.values() if job.status is JobStatus.QUEUED
     )
-    assert kinds == [CATCH_UP_JOB, RELATE_JOB]
+    assert kinds == [CATCH_UP_JOB, FACTS_JOB, RELATE_JOB]
 
 
 async def test_reprocess_from_a_step(world: World) -> None:
@@ -698,7 +701,7 @@ async def test_a_worker_that_lost_its_claim_stores_nothing(world: World) -> None
         """Runs longer than the lease; meanwhile another worker takes the job over."""
 
         async def run(self, document: Document) -> NodeResult:
-            world.clock.advance(timedelta(minutes=11))
+            world.clock.advance(node_lease(world.settings) + timedelta(minutes=1))
             async with world.uow() as uow:
                 assert await uow.jobs.claim(now=world.clock.now(), lease=timedelta(minutes=10))
                 await uow.commit()
@@ -726,8 +729,16 @@ async def test_invalid_job_payload_fails_the_job(world: World) -> None:
 
 async def test_every_step_needs_an_executor(world: World) -> None:
     with pytest.raises(ValueError, match="no executor"):
-        builders.pipeline_service(
-            world.uow, world.clock, world.object_store, {Node.OCR: PlaceholderNode()}
+        PipelineService(
+            world.uow,
+            world.clock,
+            world.object_store,
+            {Node.OCR: PlaceholderNode()},
+            pipeline_version="test",
+            suggest_contact=builders.THRESHOLDS.suggest,
+            retry=builders.RETRY,
+            poor_reading=builders.DEFAULT_SETTINGS.ocr_poor_reading_threshold,
+            zone=world.zone,
         )
 
 
@@ -864,7 +875,7 @@ class VanishingStore(MemoryObjectStore):
 
 
 async def test_an_upload_stores_the_original_again_if_it_vanished(world: World) -> None:
-    world.object_store = VanishingStore()
+    world.swap(object_store=VanishingStore())
     owner = await world.user()
     document = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1.7 x"), filename="x.pdf"

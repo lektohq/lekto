@@ -16,7 +16,6 @@ from lekto.adapters.outbound.memory.intake_folders import (
     MemoryFolderRuleRepository,
 )
 from lekto.core.domain.condition_tree import Group
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.events import IntakeFolderScanned
 from lekto.core.domain.folder_intake import (
@@ -46,7 +45,6 @@ from lekto.core.domain.users import Role, User
 from lekto.core.services import _channel as channel_module
 from lekto.core.services._push_queue import PUSH_JOB, queue_push
 from lekto.core.services.folder_intake import SCAN_JOB, FolderIntakeService, scan_key
-from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.rules.management import RuleService
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests.builders import TEMPLATES, drain
@@ -227,7 +225,7 @@ async def test_a_pattern_runs_through_the_pattern_matcher_and_out_of_time_matche
 ) -> None:
     matcher = FakeMatcher()
     matcher.slow.add(path_regex("**/archiv"))
-    world.patterns = matcher
+    world.swap(patterns=matcher)
     admin, person, folder = await _setup(world, everything=False)
     for name, pattern in (("Archiv", "**/archiv"), ("Post", "**/post")):
         await world.folder_rules.create(
@@ -337,7 +335,7 @@ async def test_a_file_lekto_cannot_take_goes_to_the_failed_ones(
 
 async def test_a_file_too_large_goes_to_the_failed_ones(world: World) -> None:
     _, _, folder = await _setup(world)
-    service = world.folder_intake(max_file=10)
+    service = world.folder_intake(api_max_upload_size=10)
     _drop(world, "big.pdf", b"%PDF-1.7 more than ten bytes")
 
     await _read(world, service)
@@ -511,13 +509,13 @@ async def test_a_document_rule_on_the_subfolder_takes_no_other_file_and_none_out
         TEMPLATES,
         max_text=200_000,
         pipeline_version="test",
-        zone=UTC_ZONE,
+        zone=world.zone,
     )
     pipeline = world.pipeline({Node.APPLY_RULES: step})
     _drop(world, "kunden/a/post/brief.pdf")
     _drop(world, "archiv/2026/akte.pdf")
     _drop(world, "scan.pdf")
-    await _read(world, world.folder_intake(pipeline))
+    await _read(world, world.folder_intake())
     await world.drain(pipeline)
     by_name = {document.original_filename: document for document in await world.visible(person.id)}
     assert tag.id in by_name["brief.pdf"].tag_ids
@@ -562,8 +560,8 @@ class TestFolderIntake(IntakeSuite):
     async def read_now(self, world: World, admin: User, channel: Any) -> None:
         await world.folder_intake().scan_now(Actor(admin.id), channel.id)
 
-    def service(self, world: World, pipeline: PipelineService | None = None) -> Any:
-        return world.folder_intake(pipeline)
+    def service(self, world: World) -> Any:
+        return world.folder_intake()
 
     def drop(self, world: World, number: int = 0) -> str:
         _drop(world, f"{number}.pdf")

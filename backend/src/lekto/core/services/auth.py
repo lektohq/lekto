@@ -366,11 +366,8 @@ class AuthService:
             user = await load_actor(uow, actor)
             credential = await uow.credentials.find(actor.id)
         new_password = check_new_password(new, user.username)  # before anything is counted
-        reserved, _ = await self._reserve(_throttles(user.username, None), now)
         stored = None if credential is None else credential.password_hash
-        if stored is None or not await self._hasher.verify(stored, normalize_password(current)):
-            _log_failure(actor.id, None)
-            raise PermissionDeniedError(because(ReasonCode.WRONG_PASSWORD))
+        reserved = await self._check_current(user, stored, current, now)
         new_hash = await self._hasher.hash(new_password)
         known = await self._known_devices(user.username, devices, now)
 
@@ -381,16 +378,10 @@ class AuthService:
                 await _release(uow, reserved)  # the current password was right
                 await uow.commit()
                 raise ConcurrencyError("the password was changed meanwhile")
-            credential.password_hash = new_hash
-            credential.password_changed_at = now
-            await uow.credentials.update(credential)
             await _release(uow, reserved)
-            await uow.sessions.remove_for_user(actor.id)
-            await uow.known_devices.remove_for_user(actor.id)
-            if revoke_tokens:
-                tokens = await uow.api_tokens.list_for(actor.id)
-                await remove_made_through(uow, [token.id for token in tokens], now)
-                await uow.api_tokens.remove_for_user(actor.id)
+            await set_password(
+                uow, actor.id, credential, new_hash, now, revoke_tokens=revoke_tokens
+            )
             signed_in = None
             if session is not None:
                 signed_in = await self._start_session(uow, user, LoginMethod.PASSWORD, now)
@@ -440,10 +431,7 @@ class AuthService:
             stored = await uow.credentials.find(actor.id)
         if stored is None or stored.password_hash is None:
             raise ConflictError(without)
-        reserved, _ = await self._reserve(_throttles(user.username, None), now)
-        if not await self._hasher.verify(stored.password_hash, normalize_password(password)):
-            _log_failure(actor.id, None)
-            raise PermissionDeniedError(because(ReasonCode.WRONG_PASSWORD))
+        reserved = await self._check_current(user, stored.password_hash, password, now)
         async with self._uow() as uow:
             await _release(uow, reserved)
             await uow.commit()
@@ -599,6 +587,18 @@ class AuthService:
             self._dummy_hash = await self._hasher.hash(secrets.token_urlsafe(16))
         return self._dummy_hash
 
+    async def _check_current(
+        self, user: User, stored: str | None, password: str, now: datetime
+    ) -> list[tuple[str, ThrottleRule]]:
+        """Count an attempt, then check `password` against the `stored` hash; what was counted,
+        for the caller to release. A wrong password, and an account without one, stay counted:
+        PermissionDeniedError."""
+        reserved, _ = await self._reserve(_throttles(user.username, None), now)
+        if stored is None or not await self._hasher.verify(stored, normalize_password(password)):
+            _log_failure(user.id, None)
+            raise PermissionDeniedError(because(ReasonCode.WRONG_PASSWORD))
+        return reserved
+
     async def _reserve(
         self, throttles: Sequence[tuple[str, ThrottleRule]], now: datetime
     ) -> tuple[list[tuple[str, ThrottleRule]], timedelta | None]:
@@ -619,6 +619,35 @@ class AuthService:
                     reserved.append((key, source_rule))
             await uow.commit()
         return reserved, source_blocked
+
+
+async def set_password(
+    uow: UnitOfWork,
+    user: UserId,
+    credential: Credential | None,
+    password_hash: str,
+    now: datetime,
+    *,
+    revoke_tokens: bool,
+) -> None:
+    """Store the user's password and end what the one before opened, in `uow`: their sessions
+    and known devices; with `revoke_tokens` also their API tokens, with what was made through
+    them (`remove_made_through`). `credential`: theirs as the caller read it in `uow`, None
+    without one; if it changed since, storing fails (ConcurrencyError)."""
+    if credential is None:
+        await uow.credentials.add(
+            Credential(user_id=user, password_hash=password_hash, password_changed_at=now)
+        )
+    else:
+        credential.password_hash = password_hash
+        credential.password_changed_at = now
+        await uow.credentials.update(credential)
+    await uow.sessions.remove_for_user(user)
+    await uow.known_devices.remove_for_user(user)
+    if revoke_tokens:
+        tokens = await uow.api_tokens.list_for(user)
+        await remove_made_through(uow, [token.id for token in tokens], now)
+        await uow.api_tokens.remove_for_user(user)
 
 
 def may_sign_in(user: User | None) -> User:

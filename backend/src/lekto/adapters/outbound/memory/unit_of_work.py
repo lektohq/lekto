@@ -3,7 +3,7 @@
 Behaves like a database transaction with read-committed isolation and optimistic locking:
 reads see committed data plus the unit's own changes; commit checks that every row written
 still has the version it had when the unit first touched it, that uniqueness holds, and that
-every reference points to a row, after removing what goes with a removed one
+every reference points to a row. What goes with a removed row goes at once
 (`references.REFERENCES`, as the SQL schema's foreign keys). Why it is built so:
 `.knowledge/architecture/lekto-reasons-memory.md`.
 """
@@ -203,6 +203,8 @@ class MemoryUnitOfWork(UnitOfWork):
         self._base_versions: dict[tuple[str, UUID], int | None] = {}
         # The timestamps only `_touch` moved forward, by row: laid on the row at the commit.
         self._touched: dict[tuple[str, UUID], dict[str, datetime]] = {}
+        # The references only `_cascade` emptied, by row: emptied in the row at the commit.
+        self._emptied: dict[tuple[str, UUID], list[tuple[Reference, set[UUID]]]] = {}
         self._log: list[NodeRun] = []
         self._events: list[DomainEvent] = []
         self._jobs: dict[JobId, Job] = {}
@@ -294,11 +296,11 @@ class MemoryUnitOfWork(UnitOfWork):
             self._release()
 
     def _commit(self) -> None:
-        self._settle_touches()
+        self._settle()
         self._check_versions()
+        self._cascade(self._removed(), committing=True)
         self._check_uniqueness()
         self._check_jobs()
-        self._cascade()
         self._check_references()
         for table_name, writes in self._writes.items():
             rows = self._db.tables.setdefault(table_name, {})
@@ -413,19 +415,23 @@ class MemoryUnitOfWork(UnitOfWork):
         self._tables[table.name] = table
         self._writes.setdefault(table.name, {})[id] = row
 
-    def _settle_touches(self) -> None:
-        """The rows only touched as the commit writes them: the committed row with the touched
-        timestamps moved forward, or none if it is gone (`_touch`)."""
-        for (name, id), fields in self._touched.items():
+    def _settle(self) -> None:
+        """The rows only touched or with a reference only emptied as the commit writes them: the
+        committed row with the touched timestamps moved forward (`_touch`) and without those
+        references (`_cascade`), or none if it is gone."""
+        for name, id in self._touched.keys() | self._emptied.keys():
             committed = self._db.tables.get(name, {}).get(id)
             if committed is None:
                 del self._writes[name][id]
                 continue
             changed = _copy(committed)
-            for name_of, value in fields.items():
+            for name_of, value in self._touched.get((name, id), {}).items():
                 current = getattr(changed, name_of)
                 if current is None or current < value:
                     setattr(changed, name_of, value)
+            for reference, ids in self._emptied.get((name, id), []):
+                if reference.empty is not None and not ids.isdisjoint(reference.ids(changed)):
+                    changed = reference.empty(changed, ids)
             self._writes[name][id] = changed
 
     def _write[E: Identified[UUID]](self, table: Table[E], id: UUID, row: E | None) -> None:
@@ -433,11 +439,14 @@ class MemoryUnitOfWork(UnitOfWork):
         key = (table.name, id)
         self._touched.pop(key, None)  # written as a whole: the version counts
         if key not in self._base_versions:
-            committed = self._db.tables.get(table.name, {}).get(id)
+            # Of a row with an emptied reference the version read, not one committed since.
+            rows = self._writes if self._emptied.pop(key, None) else self._db.tables
             # Rows that only insert (`Identified`) have no version: None, as absent ones.
-            self._base_versions[key] = getattr(committed, "version", None)
+            self._base_versions[key] = getattr(rows.get(table.name, {}).get(id), "version", None)
         self._tables[table.name] = table
         self._writes.setdefault(table.name, {})[id] = row
+        if row is _REMOVED:
+            self._cascade({table.name: {id}})
 
     def _check_unreferenced[E: Identified[UUID]](self, table: Table[E], id: UUID) -> None:
         """ConflictError if a row refers to the row `id` of `table`: the SQL schema's foreign
@@ -457,22 +466,37 @@ class MemoryUnitOfWork(UnitOfWork):
                 removed[name] = ids
         return removed
 
-    def _cascade(self) -> None:
-        """Remove the rows that refer to a row this unit removed where the foreign key cascades
-        (`OnDelete.CASCADE`), also those other units committed meanwhile, as the database does
-        on the removal. Without a base version: a cascade conflicts with no change."""
-        gone = self._removed()
+    def _cascade(self, gone: dict[str, set[UUID]], *, committing: bool = False) -> None:
+        """Remove the rows that refer to a row of `gone` (removed ids, by table) where the
+        foreign key cascades (`OnDelete.CASCADE`), and empty the reference where it is set to
+        null (`OnDelete.SET_NULL`), as the database does on the removal: at once, so that this
+        unit does not read them any more, and again when `committing`, for those other units
+        committed meanwhile; a row this unit wrote after the removal stays then, for
+        `_check_references` to refuse. Without a base version: a cascade conflicts with no
+        change."""
         while gone:
             more: dict[str, set[UUID]] = {}
             for reference in REFERENCES:
                 ids = gone.get(reference.target.name)
-                if not ids or reference.on_delete is not OnDelete.CASCADE:
+                if not ids or reference.on_delete is OnDelete.RESTRICT:
                     continue
+                name = reference.table.name
                 for row in self._rows(reference.table):
-                    if not ids.isdisjoint(reference.ids(row)):
-                        self._tables[reference.table.name] = reference.table
-                        self._writes.setdefault(reference.table.name, {})[row.id] = _REMOVED
-                        more.setdefault(reference.table.name, set()).add(row.id)
+                    key = (name, row.id)
+                    if ids.isdisjoint(reference.ids(row)):
+                        continue
+                    if committing and key in self._base_versions:
+                        continue
+                    self._tables[name] = reference.table
+                    if reference.empty is not None:
+                        self._writes.setdefault(name, {})[row.id] = reference.empty(row, ids)
+                        if key not in self._base_versions:
+                            self._emptied.setdefault(key, []).append((reference, ids))
+                        continue
+                    self._touched.pop(key, None)
+                    self._emptied.pop(key, None)
+                    self._writes.setdefault(name, {})[row.id] = _REMOVED
+                    more.setdefault(name, set()).add(row.id)
             gone = more
 
     def _check_references(self) -> None:
@@ -591,17 +615,6 @@ class MemoryRoleRepository(MemoryRepository[RoleId, CustomRole], RoleRepository)
         key = name_key(name)
         return next((_copy(row) for row in self._all() if name_key(row.name) == key), None)
 
-    async def remove(self, id: RoleId) -> None:
-        """Takes the role from its users without a new version of them, as the SQL schema's
-        cascade does."""
-        await self.get(id)
-        for user in self._uow._rows(USERS):
-            if id in user.roles:
-                changed = _copy(user)
-                changed.roles = user.roles - {id}
-                self._uow._write(USERS, user.id, changed)
-        self._uow._write(self._table, id, None)
-
 
 class MemoryProposalRepository(MemoryRepository[ProposalId, Proposal], ProposalRepository):
     async def find_by_name(self, kind: ProposalKind, name: str) -> Proposal | None:
@@ -641,30 +654,14 @@ class MemorySpaceRepository(MemoryRepository[SpaceId, Space], SpaceRepository):
     async def list_accessible(self, user: UserId) -> list[Space]:
         return [_copy(row) for row in self._all() if user in row.members]
 
-    async def remove(self, id: SpaceId) -> None:
-        """With its rules, as the SQL schema's ON DELETE CASCADE."""
-        await self.get(id)
-        self._uow._check_unreferenced(self._table, id)
-        await self._uow.rules.remove_for_space(id)
-        self._uow._write(self._table, id, _REMOVED)
-
 
 class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentRepository):
     async def remove(self, id: DocumentId) -> None:
-        """With its versions, as the SQL schema's ON DELETE CASCADE; one in the trash too."""
+        """One in the trash too."""
         if await self.find_with_trash(id) is None:
             raise NotFoundError("document", id)
         self._uow._check_unreferenced(self._table, id)
         self._uow._write(self._table, id, _REMOVED)
-        for row in self._uow._rows(DOCUMENT_VERSIONS):
-            if row.version.document_id == id:
-                self._uow._write(DOCUMENT_VERSIONS, row.id, _REMOVED)
-        # Out of its proposals without a new version of them, as the schema's cascade does.
-        for proposal in self._uow._rows(PROPOSALS):
-            if proposal.at(id) is not None:
-                kept = _copy(proposal)
-                kept.documents = tuple(item for item in kept.documents if item.document_id != id)
-                self._uow._write(PROPOSALS, proposal.id, kept)
 
     def _all(self) -> list[Document]:
         """The documents in use: what every lookup sees unless it asks for the trash."""
@@ -1059,6 +1056,9 @@ def _trashed_at(document: Document) -> datetime:
 
 
 class MemoryProcessingLog(ProcessingLog):
+    """The log is a list, not a table of `REFERENCES`: no cascade takes the entries of a
+    document this unit removed. The reads leave them out, the commit drops them."""
+
     def __init__(self, uow: MemoryUnitOfWork) -> None:
         self._uow = uow
 
@@ -1149,14 +1149,9 @@ class MemoryDocumentRelationRepository(DocumentRelationRepository):
     def __init__(self, uow: MemoryUnitOfWork) -> None:
         self._uow = uow
 
-    def _live(self) -> list[Relation]:
-        """The relations whose documents are both there (the database cascades), copied."""
-        return [
-            copy.deepcopy(row.relation)
-            for row in self._uow._rows(DOCUMENT_RELATIONS)
-            if self._uow._row(DOCUMENTS, row.relation.newer) is not _REMOVED
-            and self._uow._row(DOCUMENTS, row.relation.older) is not _REMOVED
-        ]
+    def _relations(self) -> list[Relation]:
+        """The relations, copied."""
+        return [copy.deepcopy(row.relation) for row in self._uow._rows(DOCUMENT_RELATIONS)]
 
     async def of_document(self, document: DocumentId) -> list[Relation]:
         return await self.of_documents([document])
@@ -1164,12 +1159,12 @@ class MemoryDocumentRelationRepository(DocumentRelationRepository):
     async def of_documents(self, documents: Collection[DocumentId]) -> list[Relation]:
         self._uow._check_open()
         wanted = set(documents)
-        found = [item for item in self._live() if item.newer in wanted or item.older in wanted]
+        found = [item for item in self._relations() if item.newer in wanted or item.older in wanted]
         return sorted(found, key=lambda item: (item.created_at, item.key), reverse=True)
 
     async def find(self, newer: DocumentId, older: DocumentId) -> Relation | None:
         self._uow._check_open()
-        return next((item for item in self._live() if item.key == (newer, older)), None)
+        return next((item for item in self._relations() if item.key == (newer, older)), None)
 
     async def put(self, relation: Relation) -> None:
         self._uow._check_open()
@@ -1191,8 +1186,6 @@ class MemoryDocumentFactRepository(DocumentFactRepository):
 
     async def of_document(self, document: DocumentId) -> list[DocumentFact]:
         self._uow._check_open()
-        if self._uow._row(DOCUMENTS, document) is _REMOVED:
-            return []  # its facts go with it, as the database cascades
         row = self._uow._row(DOCUMENT_FACTS, document)
         return [] if row is _REMOVED else list(row.facts)
 

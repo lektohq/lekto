@@ -9,7 +9,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
 """
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Self
 from uuid import UUID
@@ -272,6 +272,18 @@ class FieldCheck:
             raise ValidationError(f"uncertain field {self.field} needs a reason")
         if not 0 <= self.confidence <= 1:
             raise ValidationError(f"confidence must be between 0 and 1, got {self.confidence}")
+
+    def suggested(self, reasons: tuple[Reason, ...]) -> FieldCheck:
+        """This check with its value only suggested for `reasons`: uncertain, confidence 0.
+        A check that did not pass keeps its suggestion."""
+        return replace(
+            self,
+            outcome=Outcome.UNCERTAIN,
+            confidence=0,
+            reasons=reasons,
+            suggestion=self.value if self.ok else self.suggestion,
+            value=None,
+        )
 
     @property
     def ok(self) -> bool:

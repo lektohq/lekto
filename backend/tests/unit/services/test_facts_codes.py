@@ -164,7 +164,7 @@ async def test_read_codes_reads_the_facts_of_documents_from_before(world: World)
         await uow.documents.update(current)
         await uow.commit()
     reader = FakeCodeReader([FAKE_GIRO_CODE])
-    pipeline = world.pipeline(facts=FactsSignal(world.uow, world.object_store, reader))
+    pipeline = world.pipeline(codes=reader)
     assert await pipeline.request_facts() == 1
     assert await pipeline.request_facts() == 0  # queued already
     await world.drain(pipeline)

@@ -415,7 +415,7 @@ async def test_a_logo_that_breaks_the_normaliser_is_a_failed_fetch(world: World)
                 raise TypeError("bad operand type for abs(): 'str'")
             return await super().normalise(data)
 
-    world.images = Broken()
+    world.swap(images=Broken())
     other = Identifier(IdentifierKind.EMAIL_DOMAIN, "zz-nord.example")
     master, logos = world.fetching(FakeLogoFetcher({"nord.example": b"broken"}))
     contact = await master.create_contact(Actor(admin.id), "Nord", identifiers=[DOMAIN, other])
@@ -437,7 +437,7 @@ async def test_a_broken_job_is_tried_again_and_given_up(world: World) -> None:
         async def put(self, key: str, data: bytes, *, content_type: str) -> None:
             raise OSError("store down")
 
-    world.object_store = Down()
+    world.swap(object_store=Down())
     master, logos = world.fetching(FakeLogoFetcher({"nord.example": PNG}))
     await master.create_contact(Actor(admin.id), "Nord", identifiers=[DOMAIN])
     for attempt in range(3):
@@ -481,7 +481,7 @@ async def test_a_contact_changed_while_its_logo_is_stored_is_stored_again(world:
     admin = await world.user(role=Role.ADMIN)
     contact = await world.master_data.create_contact(Actor(admin.id), "Nord", identifiers=[DOMAIN])
     store = Meanwhile(world, admin.id, contact.id, "Nord AG")
-    world.object_store = store
+    world.swap(object_store=store)
     uploaded = await world.logos.upload(Actor(admin.id), contact.id, PNG)
     assert store.puts == 2
     final = await stored(world, contact.id)
@@ -493,7 +493,7 @@ async def test_a_contact_changed_while_its_logo_is_stored_is_stored_again(world:
     sued = Identifier(IdentifierKind.EMAIL_DOMAIN, "sued.example")
     other = await world.master_data.create_contact(Actor(admin.id), "Süd", identifiers=[sued])
     store = Meanwhile(world, admin.id, other.id, "Süd AG")
-    world.object_store = store
+    world.swap(object_store=store)
     _, logos = world.fetching(FakeLogoFetcher({"sued.example": PNG}))
     assert await logos.fetch(other.id, domain="sued.example")
     fetched = await stored(world, other.id)
@@ -511,7 +511,7 @@ async def test_the_row_is_written_before_the_file(world: World) -> None:
             order.append("put")
             await super().put(key, data, content_type=content_type)
 
-    world.object_store = Recording()
+    world.swap(object_store=Recording())
     factory = world.uow
 
     def recording() -> MemoryUnitOfWork:

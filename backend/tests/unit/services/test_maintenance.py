@@ -22,9 +22,9 @@ from lekto.core.services import maintenance
 from lekto.core.services.maintenance import CLEANUP_JOB
 from lekto.core.services.objects import REMOVE_FILES_JOB, derivative_keys, original_key
 from tests import builders
-from tests.builders import PASSWORD, incoming
+from tests.builders import PASSWORD, RETENTION, incoming
 from tests.contracts.mail_records import a_mailbox, a_record
-from tests.unit.services.support import MAINTENANCE_INTERVAL, RETENTION, World
+from tests.unit.services.support import MAINTENANCE_INTERVAL, World
 
 
 def cleanup_jobs(world: World) -> list[JobStatus]:

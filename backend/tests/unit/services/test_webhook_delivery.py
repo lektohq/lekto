@@ -570,7 +570,7 @@ async def test_it_gives_up_after_the_last_attempt(world: World) -> None:
     user = await world.user()
     document = await seed(world, user)
     webhook, _ = await hook(world, user)
-    service = world.webhook_delivery(replace(builders.WEBHOOKS, max_attempts=3))
+    service = world.webhook_delivery(webhook_max_attempts=3)
     await queue(world, document, service)
     for _ in range(3):
         await service.run_next_job()
@@ -607,7 +607,7 @@ async def test_a_webhook_is_switched_off_after_repeated_failures_and_success_res
     user = await world.user()
     document = await seed(world, user)
     webhook, _ = await hook(world, user)
-    service = world.webhook_delivery(replace(builders.WEBHOOKS, disable_after=3))
+    service = world.webhook_delivery(webhook_disable_after=3)
 
     async def deliver(answer: int) -> None:
         world.sender.answers = [answer]
@@ -658,7 +658,7 @@ async def test_a_webhook_that_takes_tasks_is_never_switched_off(world: World) ->
     )
     model = created.webhook
     events_only, _ = await hook(world, admin)
-    service = world.webhook_delivery(replace(builders.WEBHOOKS, disable_after=3))
+    service = world.webhook_delivery(webhook_disable_after=3)
     world.sender.answers = lambda request: 404
     for _ in range(4):
         await service.on_event(lane_changed(document))
@@ -1183,11 +1183,14 @@ async def test_the_owner_and_admins_test_a_webhook(world: World) -> None:
     assert len(world.sender.requests) == 1
 
 
-async def test_test_requests_are_limited_per_user_and_window(world: World) -> None:
+async def test_test_requests_are_limited_per_user_and_window(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
     owner, admin = await world.user(), await world.user(role=Role.ADMIN)
     webhook, _ = await hook(world, owner)
     policy = replace(builders.WEBHOOKS, test_requests=2, test_window=timedelta(minutes=1))
-    service = world.webhook_delivery(policy)
+    service = world.webhook_delivery()
+    monkeypatch.setattr(service, "_policy", policy)
     await service.send_test(Actor(owner.id), webhook.id)
     world.clock.advance(timedelta(seconds=20))
     await service.send_test(Actor(owner.id), webhook.id)

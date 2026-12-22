@@ -20,7 +20,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -29,7 +29,7 @@ from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import FieldId, SpaceId
+from lekto.core.domain.ids import FieldId
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.pipeline import (
     ACTOR,
@@ -41,8 +41,7 @@ from lekto.core.domain.pipeline import (
     ProcessingStatus,
     via_entry,
 )
-from lekto.core.domain.reasons import Reason
-from lekto.core.domain.rule_planner import Mode, RuleReport, given_fields
+from lekto.core.domain.rule_planner import Mode, given_fields
 from lekto.core.domain.rules import Rule, Trigger
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
@@ -51,12 +50,11 @@ from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.rules.running import (
+    ArrivalStep,
     Chain,
     Prepared,
     RuleRun,
-    act,
     active_rules,
-    apply_plan,
     checked_rules,
     corrected_fields,
     entry_beside,
@@ -65,28 +63,13 @@ from lekto.core.services.rules.running import (
     looped,
     person_record,
     prepare,
-    problem_output,
     provenance,
     reachable_rules,
-    send_now,
+    settle,
     space_choice,
     space_rules,
 )
 from lekto.core.services.rules.steps import run_rules
-
-
-@dataclass(frozen=True)
-class ArrivalStep:
-    """What the rules of one space did to a document that entered it (`after_arrival`): each
-    rule that holds (`reports`), the space they filed it into (`moved_to`), a space they would
-    file it into again (`looped_to`: the chain stops there), and why their change did not
-    apply (`problem`)."""
-
-    space_id: SpaceId
-    reports: tuple[RuleReport, ...]
-    moved_to: SpaceId | None
-    looped_to: SpaceId | None
-    problem: Reason | None
 
 
 class ChangeRules:
@@ -185,37 +168,25 @@ class ChangeRules:
                 now=now,
                 zone=self._zone,
             )
-            output: dict[str, JsonValue] = run.output()
             target = run.plan.space
             looping = target is not None and target != here and target in visited
-            plan = replace(run.plan, space=None) if looping else run.plan
-            problem = await apply_plan(uow, document, plan, definitions, now)
-            # Neither a change that does not fit nor rules that move it back send.
-            if problem is None and not looping:
-                output |= await send_now(uow, run.sends, document, now, plan.notices)
-                output |= await act(uow, document, now, hides=plan.hides, trashes=plan.trashes)
-            chain.record(plan, document)
-            if looping:
-                assert target is not None
-                problem = await looped(uow, visited, target)
-            if problem is not None:
-                output |= problem_output(problem)
-            await uow.processing_log.append(
-                entry_beside(
-                    document,
-                    node=Node.APPLY_RULES,
-                    model_version=RULES_CHANGE,
-                    input={
-                        TRIGGER: Trigger.INGEST.value,
-                        "space_id": str(here),
-                        "rules": checked_rules(rules),
-                        **({} if applier is None else {ACTOR: str(applier.id), **via_entry(via)}),
-                    },
-                    output=output,
-                    version=self._version,
-                    now=now,
-                )
+            settled = await settle(
+                uow,
+                document,
+                run,
+                definitions=definitions,
+                now=now,
+                version=self._version,
+                input={
+                    TRIGGER: Trigger.INGEST.value,
+                    "space_id": str(here),
+                    "rules": checked_rules(rules),
+                    **({} if applier is None else {ACTOR: str(applier.id), **via_entry(via)}),
+                },
+                loop=await looped(uow, visited, target) if looping and target else None,
+                chain=chain,
             )
+            problem = settled.problem
             moved_to = None if document.space_id == here else document.space_id
             if run.plan.reports or problem is not None or moved_to is not None:
                 steps.append(
@@ -281,79 +252,62 @@ class ChangeRules:
             **record,
         }
         rules = await self.rules(uow, document)
-        run: RuleRun | None = None
-        output: dict[str, JsonValue] = {}
-        if rules:
-            origin = provenance(await uow.processing_log.list_for(document.id), document)
-            origin = replace(
-                origin,
-                person=origin.person | changed,
-                model_values={
-                    name: value
-                    for name, value in origin.model_values.items()
-                    if name not in changed
-                },
-                model_tags=frozenset() if TAGS in changed else origin.model_tags,
-                machine_title=None if TITLE in changed else origin.machine_title,
-                tags_added=(origin.tags_added & document.tag_ids)
-                | (document.tag_ids - before.tag_ids),
-                tags_removed=(origin.tags_removed - document.tag_ids)
-                | (before.tag_ids - document.tag_ids),
-            )
-            # The facts stay as they are, unless the person decided one.
-            kept = await uow.document_facts.of_document(document.id)
-            earlier = kept if kept_before is None else kept_before
-            before_patterns, _ = await field_patterns(self._matcher, rules, before, earlier)
-            run = await run_rules(
-                uow,
-                self._matcher,
-                self._templates,
-                mode=Mode.CHANGE,
-                document=document,
-                rules=rules,
-                prepared=prepared,
-                origin=origin,
-                definitions=definitions,
-                before=(before, before_patterns),
-                kept_before=kept_before,
-                locked=origin.person,
-                now=now,
-                zone=self._zone,
-            )
-            input["rules"] = checked_rules(rules)
-            output = run.output()
-            unfit = await apply_plan(uow, document, run.plan, definitions, now)
-            if unfit is not None:
-                output |= problem_output(unfit)
-            else:
-                output |= await send_now(uow, run.sends, document, now, run.plan.notices)
-                output |= await act(
-                    uow, document, now, hides=run.plan.hides, trashes=run.plan.trashes
+        if not rules:
+            if log:
+                await uow.processing_log.append(
+                    entry_beside(
+                        document,
+                        node=Node.APPLY_RULES,
+                        model_version=RULES_CHANGE,
+                        input=input,
+                        output={},
+                        version=self._version,
+                        now=now,
+                    )
                 )
-        if log:
-            await uow.processing_log.append(
-                entry_beside(
-                    document,
-                    node=Node.APPLY_RULES,
-                    model_version=RULES_CHANGE,
-                    input=input,
-                    output=output,
-                    version=self._version,
-                    now=now,
-                )
-            )
-        if run is not None and document.space_id != before.space_id:
-            # The change rules filed it into another space: that space's rules run on it.
-            chain = Chain()
-            chain.record(run.plan, document)
-            await self.after_arrival(
-                uow,
-                document=document,
-                source=await uow.spaces.get(before.space_id),
-                prepared=prepared,
-                definitions=definitions,
-                now=now,
-                by_person=False,
-                chain=chain,
-            )
+            return None
+        origin = provenance(await uow.processing_log.list_for(document.id), document)
+        origin = replace(
+            origin,
+            person=origin.person | changed,
+            model_values={
+                name: value for name, value in origin.model_values.items() if name not in changed
+            },
+            model_tags=frozenset() if TAGS in changed else origin.model_tags,
+            machine_title=None if TITLE in changed else origin.machine_title,
+            tags_added=(origin.tags_added & document.tag_ids) | (document.tag_ids - before.tag_ids),
+            tags_removed=(origin.tags_removed - document.tag_ids)
+            | (before.tag_ids - document.tag_ids),
+        )
+        # The facts stay as they are, unless the person decided one.
+        kept = await uow.document_facts.of_document(document.id)
+        earlier = kept if kept_before is None else kept_before
+        before_patterns, _ = await field_patterns(self._matcher, rules, before, earlier)
+        run = await run_rules(
+            uow,
+            self._matcher,
+            self._templates,
+            mode=Mode.CHANGE,
+            document=document,
+            rules=rules,
+            prepared=prepared,
+            origin=origin,
+            definitions=definitions,
+            before=(before, before_patterns),
+            kept_before=kept_before,
+            locked=origin.person,
+            now=now,
+            zone=self._zone,
+        )
+        await settle(
+            uow,
+            document,
+            run,
+            definitions=definitions,
+            now=now,
+            version=self._version,
+            input=input | {"rules": checked_rules(rules)} if log else None,
+            arrival=self,
+            prepared=prepared,
+        )
         return run

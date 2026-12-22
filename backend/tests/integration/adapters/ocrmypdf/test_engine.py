@@ -13,18 +13,17 @@ import pytest
 
 from lekto.adapters.outbound.ocrmypdf import OcrmypdfEngine
 from lekto.adapters.outbound.ocrmypdf.engine import COLOUR_NOTE, UNREADABLE_NOTE
-from lekto.adapters.outbound.ocrmypdf.vision import VisionSettings
-from lekto.adapters.outbound.pdfium import PdfiumTextLocator, has_hidden_text
+from lekto.adapters.outbound.pdfium import has_hidden_text
 from lekto.adapters.outbound.pdfium.library import unreadable_share
-from lekto.composition.container import VISION_REQUEST_TIMEOUT
 from lekto.core.domain import media_types
 from lekto.core.domain.errors import LanguageModelError
 from lekto.core.domain.reading import words_at
 from lekto.core.domain.reasons import text_of as reasons_text
 from lekto.core.ports.ocr import VisionPages
 from tests import pdfs, probes
-from tests.builders import DEFAULT_SETTINGS, SAMPLES
+from tests.builders import SAMPLES
 from tests.contracts.processing import OcrContract
+from tests.integration.services import default_locator, ocr_engine
 from tests.vision_stub import VisionStub, serve
 
 pytestmark = probes.requires_ocr
@@ -33,21 +32,7 @@ pytestmark = probes.requires_ocr
 def engine(
     timeout: timedelta = timedelta(minutes=2), vision: VisionStub | None = None
 ) -> OcrmypdfEngine:
-    settings = None
-    if vision is not None:
-        settings = VisionSettings(
-            base_url=vision.url,
-            model=vision.model,
-            api_key="stub-key",
-            timeout=VISION_REQUEST_TIMEOUT,
-        )
-    return OcrmypdfEngine(
-        languages=["deu", "eng"],
-        timeout=timeout,
-        vision=settings,
-        vision_timeout=DEFAULT_SETTINGS.vision_timeout,
-        memory=int(DEFAULT_SETTINGS.worker_max_child_memory),  # as in production
-    )
+    return ocr_engine(vision, ocr_timeout=timeout)
 
 
 @pytest.fixture
@@ -130,7 +115,7 @@ async def test_the_words_stand_where_the_text_layer_puts_them(tmp_path: Path) ->
         ("Rechnung Nummer 4711", ["Rechnung", "Nummer", "4711"]),
         ("123,45 EUR", ["123,45", "EUR"]),
     ]:
-        ((location,),) = await PdfiumTextLocator().locate(target, [quote])
+        ((location,),) = await default_locator().locate(target, [quote])
         assert [word.text for word in words_at(location, page.words)] == words
 
 

@@ -35,12 +35,12 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 
 import math
 import re
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Literal, Self
+from typing import ClassVar, Literal, Self
 from uuid import UUID
 
 from lekto.core.domain.classification import field_key
@@ -467,25 +467,49 @@ def _step_value(op: Operator, value: JsonValue) -> None:
 
 
 @dataclass(frozen=True)
-class SetSpace:
+class _Step:
+    """What every action has: the templates it carries (Liquid, `domain.templates`)."""
+
+    TEMPLATES: ClassVar[tuple[str, ...]] = ()
+    """The fields that take a template, by their name, which is their key in JSON too."""
+
+    def templates(self) -> list[str]:
+        """The templates of the action, an empty one and a value that is no text left out."""
+        texts = (getattr(self, name) for name in self.TEMPLATES)
+        return [text for text in texts if isinstance(text, str) and text]
+
+    def with_templates(self, write: Callable[[str], str]) -> Self:
+        """The action with each of its `templates` as `write` gives it."""
+        return replace(
+            self,
+            **{
+                name: write(text)
+                for name in self.TEMPLATES
+                if isinstance(text := getattr(self, name), str) and text
+            },
+        )
+
+
+@dataclass(frozen=True)
+class SetSpace(_Step):
     space_id: SpaceId
     type: Literal["set_space"] = "set_space"
 
 
 @dataclass(frozen=True)
-class SetContact:
+class SetContact(_Step):
     contact_id: ContactId
     type: Literal["set_contact"] = "set_contact"
 
 
 @dataclass(frozen=True)
-class SetDocumentType:
+class SetDocumentType(_Step):
     document_type_id: DocumentTypeId
     type: Literal["set_document_type"] = "set_document_type"
 
 
 @dataclass(frozen=True)
-class SetTopic:
+class SetTopic(_Step):
     """The topic, if the document's contact (as the rules leave it) enables it."""
 
     topic_id: TagId
@@ -493,9 +517,11 @@ class SetTopic:
 
 
 @dataclass(frozen=True)
-class SetTitle:
+class SetTitle(_Step):
     """The title from a template (Liquid, `domain.templates`): `{{ contact }} {{ document_date
     | date: '%Y-%m' }}`. Its syntax and values are checked where the rule is saved."""
+
+    TEMPLATES = ("template",)
 
     template: str
     type: Literal["set_title"] = "set_title"
@@ -505,7 +531,7 @@ class SetTitle:
 
 
 @dataclass(frozen=True)
-class AddTags:
+class AddTags(_Step):
     tag_ids: frozenset[TagId]
     type: Literal["add_tags"] = "add_tags"
 
@@ -514,7 +540,7 @@ class AddTags:
 
 
 @dataclass(frozen=True)
-class RemoveTags:
+class RemoveTags(_Step):
     tag_ids: frozenset[TagId]
     type: Literal["remove_tags"] = "remove_tags"
 
@@ -523,13 +549,15 @@ class RemoveTags:
 
 
 @dataclass(frozen=True)
-class SetField:
+class SetField(_Step):
     """`value`: text is a template for any type, as the title's; what it renders is read as the
     field's type has it (`fields.read_written`), and what cannot be read sets nothing. Other
     values are fixed, in the JSON form of the field's type (`field_to_json`): an amount or a
     period as an object, yes or no as a boolean, a number as a JSON number. A fixed value that is
     text in its JSON form (`"12.50"`, `"2026-03-12"`, a choice, a link) is a template that writes
     itself and reads as it is."""
+
+    TEMPLATES = ("value",)
 
     field_id: FieldId
     value: JsonValue
@@ -539,11 +567,19 @@ class SetField:
         if self.value is None:
             raise ValidationError("set_field needs a value")
 
+    def with_templates(self, write: Callable[[str], str]) -> Self:
+        """A text without markup is a fixed value and stays."""
+        if TEMPLATE_MARKUP.search(str(self.value)) is None:
+            return self
+        return super().with_templates(write)
+
 
 @dataclass(frozen=True)
-class ForceReview:
+class ForceReview(_Step):
     """The document waits in the inbox with this reason (when it arrives), a template as the
     title's; the review holds even where the reason cannot be rendered."""
+
+    TEMPLATES = ("reason",)
 
     reason: str
     type: Literal["force_review"] = "force_review"
@@ -562,7 +598,7 @@ class Missing(StrEnum):
 
 
 @dataclass(frozen=True)
-class AskWebhook:
+class AskWebhook(_Step):
     """Ask through the webhook (of whoever saved the rule) and wait for the answer: a task
     (`domain.tasks`). The steps after it see the answer as `steps.<name>`. `timeout_seconds`:
     the time to answer from sending; `missing`: what the rule does without an answer. Only on
@@ -591,7 +627,7 @@ class AskWebhook:
 
 
 @dataclass(frozen=True)
-class StepCondition:
+class StepCondition(_Step):
     """The rule goes on only if the conditions hold, on the document as the rule's steps before
     left it and on `steps` (`ConditionField.STEP`); otherwise it ends here, and its steps
     before count.
@@ -604,7 +640,7 @@ class StepCondition:
 
 
 @dataclass(frozen=True)
-class SendWebhook:
+class SendWebhook(_Step):
     """A notification through the webhook (`webhooks.Webhook`, of whoever saved the rule) about
     the document as the rules leave it: on arrival when the document is filed, on a change once
     it is stored. Its owner must be able to read the document."""
@@ -621,12 +657,14 @@ class Recipients(StrEnum):
 
 
 @dataclass(frozen=True)
-class Notify:
+class Notify(_Step):
     """A notification on the devices of the editors of the document's space or of the persons
     `user_ids` names (web push, the kind `rule`): `title` and `text` are templates, as the
     title's, written at most `NOTICE_TITLE` and `NOTICE_TEXT` long. It goes as a webhook's
     request goes (`SendWebhook`): on arrival when the document is filed, otherwise once the run is
     stored; only to whoever may read the document then."""
+
+    TEMPLATES = ("title", "text")
 
     title: str
     text: str = ""
@@ -649,11 +687,13 @@ class Notify:
 
 
 @dataclass(frozen=True)
-class SetResubmission:
+class SetResubmission(_Step):
     """Set the document's resubmission (`domain.resubmission`): the day of `date`, a block of
     the trigger `date` whose base may also be the day of the run (`DateBase.RUN_DAY`), and the
     note, a template as the title's. A day before today becomes today; a resubmission a person
     set stays."""
+
+    TEMPLATES = ("note",)
 
     date: DateTrigger
     note: str = ""
@@ -665,7 +705,7 @@ class SetResubmission:
 
 
 @dataclass(frozen=True)
-class Hide:
+class Hide(_Step):
     """Hide the document (`domain.hiding`): on arrival when it is filed, as a webhook's request
     goes (`SendWebhook`), otherwise once the run is stored."""
 
@@ -673,7 +713,7 @@ class Hide:
 
 
 @dataclass(frozen=True)
-class MoveToTrash:
+class MoveToTrash(_Step):
     """Lay the document in the trash (`TrashReason.RULE`), when `Hide` would hide it. The last
     step of a rule; the other rules of the same run still act, those of a space it was filed
     into on the way do not."""
@@ -893,21 +933,9 @@ class RuleDefinition:
     def uses_codes(self) -> bool:
         """Whether the rule may need the codes on the document's pages: a template that names
         the facts (`facts.girocode`), or a step that asks a webhook (its body sees them)."""
-        for action in self.actions:
-            match action:
-                case (
-                    SetTitle(template=text)
-                    | ForceReview(reason=text)
-                    | SetField(value=str() as text)
-                ) if "fact" in text:
-                    return True
-                case Notify(title=title, text=text) if "fact" in title + text:
-                    return True
-                case SetResubmission(note=note) if "fact" in note:
-                    return True
-                case AskWebhook():
-                    return True
-        return False
+        return bool(self.asks) or any(
+            "fact" in text for action in self.actions for text in action.templates()
+        )
 
     @property
     def uses_text(self) -> bool:

@@ -48,22 +48,18 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.links import Links
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.permissions import Reach, can_edit_document, can_file_into, space_role
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import (
     MAX_TEXT,
-    TEMPLATE_MARKUP,
     AskWebhook,
-    ForceReview,
-    Notify,
     Rule,
     RuleDefinition,
     RuleScope,
     RuleVersion,
     SetField,
-    SetResubmission,
-    SetTitle,
     check_date_field,
     check_fields,
     is_template,
@@ -198,20 +194,17 @@ class RuleService:
 
     async def get(self, actor: Actor, id: RuleId) -> Rule:
         async with self._uow() as uow:
-            rule = await visible_rule(uow, await load_actor(uow, actor), id)
-            if rule.deleted_at is not None:
-                raise NotFoundError("rule", id)
-            return rule
+            return await visible_rule(uow, await load_actor(uow, actor), id)
 
     async def versions(self, actor: Actor, id: RuleId) -> list[RuleVersion]:
         """All versions, oldest first; also of a deleted rule."""
         async with self._uow() as uow:
-            await visible_rule(uow, await load_actor(uow, actor), id)
+            await visible_rule(uow, await load_actor(uow, actor), id, deleted=True)
             return await uow.rules.versions(id)
 
     async def version(self, actor: Actor, id: RuleId, number: int) -> RuleVersion:
         async with self._uow() as uow:
-            await visible_rule(uow, await load_actor(uow, actor), id)
+            await visible_rule(uow, await load_actor(uow, actor), id, deleted=True)
             return await uow.rules.get_version(id, number)
 
     async def create(
@@ -274,7 +267,7 @@ class RuleService:
             return await date_sample(
                 uow,
                 trigger,
-                today=self._clock.now().astimezone(self._zone).date(),
+                today=local_day(self._clock.now(), self._zone),
                 zone=self._zone,
                 reach=reach,
                 space=space,
@@ -476,7 +469,7 @@ class RuleService:
         it was); the new version is checked either way."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            rule = await _managed_rule(uow, user, id)
+            rule = await managed_rule(uow, user, id)
             if scope is None:
                 if space is not None:
                     raise ValidationError("space_id: give the scope with it")
@@ -509,7 +502,7 @@ class RuleService:
         """Enabling checks the references, recipients and templates again."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            rule = await _managed_rule(uow, user, id)
+            rule = await managed_rule(uow, user, id)
             if enabled:
                 await check_references(
                     uow,
@@ -529,7 +522,7 @@ class RuleService:
     async def delete(self, actor: Actor, id: RuleId) -> None:
         """Soft delete: the rule never runs again, its versions stay readable."""
         async with self._uow() as uow:
-            rule = await _managed_rule(uow, await load_actor(uow, actor), id)
+            rule = await managed_rule(uow, await load_actor(uow, actor), id)
             rule.delete(self._clock.now())
             await uow.rules.update(rule)
             await uow.commit()
@@ -669,17 +662,11 @@ def action_templates(
     by_id = None if fields is None else {field.id: field for field in fields}
     found: list[tuple[int, str]] = []
     for index, action in enumerate(definition.actions):
-        match action:
-            case SetTitle(template=template) | ForceReview(reason=template):
-                found.append((index, template))
-            case Notify(title=title, text=text):
-                found += [(index, template) for template in (title, text) if template]
-            case SetResubmission(note=note) if note:
-                found.append((index, note))
-            case SetField(field_id=field, value=str() as value):
-                definition_of = None if by_id is None else by_id.get(field)
-                if definition_of is None or is_template(definition_of, value):
-                    found.append((index, value))
+        if isinstance(action, SetField) and by_id is not None:
+            field = by_id.get(action.field_id)
+            if field is not None and not is_template(field, action.value):
+                continue
+        found += [(index, template) for template in action.templates()]
     return found
 
 
@@ -698,57 +685,43 @@ def uses_field(templates: TemplateRenderer, definition: RuleDefinition, key: str
 def renamed_field(definition: RuleDefinition, old: str, new: str) -> RuleDefinition:
     """The definition with `field.<old>` written `field.<new>` in its templates; a field's value
     without markup is a fixed one and stays."""
-    actions = []
-    for action in definition.actions:
-        match action:
-            case SetTitle(template=template):
-                action = replace(action, template=rename_field_key(template, old, new))
-            case ForceReview(reason=reason):
-                action = replace(action, reason=rename_field_key(reason, old, new))
-            case Notify(title=title, text=text):
-                action = replace(
-                    action,
-                    title=rename_field_key(title, old, new),
-                    text=rename_field_key(text, old, new),
-                )
-            case SetResubmission(note=note):
-                action = replace(action, note=rename_field_key(note, old, new))
-            case SetField(value=str() as value) if TEMPLATE_MARKUP.search(value):
-                action = replace(action, value=rename_field_key(value, old, new))
-        actions.append(action)
-    return replace(definition, actions=tuple(actions))
+    actions = tuple(
+        action.with_templates(lambda template: rename_field_key(template, old, new))
+        for action in definition.actions
+    )
+    return replace(definition, actions=actions)
 
 
-async def visible_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:
-    """Global rules and the rules of the spaces the caller edits; all rules for admins.
-    Includes deleted rules."""
+async def visible_rule(uow: UnitOfWork, user: User, id: RuleId, *, deleted: bool = False) -> Rule:
+    """Global rules and the rules of the spaces the caller edits; all rules for admins
+    (NotFoundError for any other). `deleted`: a deleted rule too, whose versions stay
+    readable."""
     rule = await uow.rules.find(id)
-    if rule is None or not (
-        rule.space_id is None
-        or user.may(TokenRight.ADMIN_DOCUMENTS_ALL)
-        or await _edits(uow, user, rule.space_id)
+    if (
+        rule is None
+        or (rule.deleted_at is not None and not deleted)
+        or not (
+            rule.space_id is None
+            or user.may(TokenRight.ADMIN_DOCUMENTS_ALL)
+            or await _edits(uow, user, rule.space_id)
+        )
     ):
         raise NotFoundError("rule", id)
     return rule
 
 
-async def _managed_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:
-    """The rule, if the user may change, switch or delete it; the rule of a title pattern
-    nobody does (ConflictError): it follows its document type."""
+async def managed_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:
+    """The rule, if the user may change, switch, delete or export it (a global one:
+    `admin_only`); the rule of a title pattern nobody does (ConflictError): it follows its
+    document type."""
     rule = await visible_rule(uow, user, id)
-    if rule.deleted_at is not None:
-        raise NotFoundError("rule", id)
     if rule.managed_by is not None:
         document_type = await uow.document_types.find(rule.managed_by)
         name = rule.definition.name if document_type is None else document_type.name
         raise ConflictError(because(ReasonCode.RULE_FOLLOWS_TYPE, type=name))
-    if rule.scope is not RuleScope.GLOBAL:
-        return rule  # visible: the caller edits its space, or reaches every space
-    if not user.may(TokenRight.ADMIN_MANAGE):
-        raise PermissionDeniedError(
-            because(ReasonCode.ADMINS_ONLY, action=Action.CHANGE_GLOBAL_RULES.value)
-        )
-    return rule
+    if rule.scope is RuleScope.GLOBAL:
+        admin_only(user, Action.CHANGE_GLOBAL_RULES)
+    return rule  # a space's is visible: the caller edits its space, or reaches every space
 
 
 async def _author(uow: UnitOfWork, rule: Rule) -> User | None:

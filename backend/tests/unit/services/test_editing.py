@@ -265,7 +265,7 @@ class Meddling(FakePageComposer):
 
 async def test_a_file_changed_meanwhile_stops_the_edit_and_leaves_nothing(world: World) -> None:
     owner, document = await received(world)
-    world.composer = Meddling(world, owner, document)
+    world.swap(composer=Meddling(world, owner, document))
     originals = world.object_store.keys("originals/")
     with pytest.raises(ConcurrencyError):
         await world.editing.edit(Actor(owner.id), document.id, [part(1), part(2, 3, replaces=True)])
@@ -344,6 +344,7 @@ async def test_the_pages_of_a_file_to_add_are_shown_before(world: World) -> None
     owner, document = await received(world)
     stranger = await world.user()
     before = world.object_store.keys()
+    world.swap(pages=FakePageRenderer(pages=2))
     pages = await world.editing.preview(Actor(owner.id), document.id, incoming(FORGOTTEN))
     assert len(pages) == 2 and all(page.startswith(b"RIFF") for page in pages)
     assert world.object_store.keys() == before

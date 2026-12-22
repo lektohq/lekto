@@ -2,25 +2,25 @@
 profiles (`identifiers.seen_by`): admins see all of them; anyone else what is
 everyone's, their own numbers and what was learned in their spaces. A conflict names another
 contact, or tells that a value is a person's, only to whoever sees that; others learn that the
-value is taken, not whose. And who knows a value, to learn it from its reference (`knows`).
+value is taken, not whose. What gives way to a new identifier, and what is a conflict
+(`give_way`). And who knows a value, to learn it from its reference (`knows`).
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.identifiers import (
-    Identifier,
     IdentifierKind,
     IdentifierSource,
     of_person,
     related_keys,
     seen_by,
 )
-from lekto.core.domain.ids import SpaceId
+from lekto.core.domain.ids import SpaceId, UserId
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight
@@ -81,6 +81,41 @@ def as_seen(contact: Contact, user: User, spaces: frozenset[SpaceId]) -> Contact
     return replace(contact, identifiers=shown)
 
 
+async def viewer_limit(
+    uow: UnitOfWork, viewer: User | None
+) -> tuple[UserId, frozenset[SpaceId]] | None:
+    """What bounds the identifiers `viewer` sees: their id and spaces (`seen_by`); None, they
+    see all (an admin, and no viewer)."""
+    if viewer is None or viewer.may(TokenRight.ADMIN_MANAGE):
+        return None
+    return viewer.id, await member_spaces(uow, viewer)
+
+
+def give_way(
+    contacts: Iterable[Contact],
+    matches: Callable[[tuple[IdentifierKind, str]], bool],
+    limit: tuple[UserId, frozenset[SpaceId]] | None,
+    *,
+    code: ReasonCode,
+) -> list[Contact]:
+    """Each of `contacts` gives up its identifiers that `matches`: a learned or rejected one is
+    dropped; one entered by hand is a ConflictError, `code` with its name where the viewer
+    (`viewer_limit`) sees it, else `identifier_taken`. The contacts that gave one up, changed
+    in place, for the caller to store: none where one of them conflicts."""
+    gave = []
+    for contact in contacts:
+        changed = False
+        for theirs in [item for item in contact.identifiers if matches(item.key)]:
+            if theirs.source is IdentifierSource.MANUAL:
+                if limit is not None and not seen_by(theirs, *limit):
+                    raise ConflictError(because(ReasonCode.IDENTIFIER_TAKEN, value=theirs.value))
+                raise ConflictError(because(code, value=theirs.value, contact=contact.name))
+            changed |= contact.drop_identifier(theirs.key)
+        if changed:
+            gave.append(contact)
+    return gave
+
+
 async def claim_identifiers(
     uow: UnitOfWork, contacts: Sequence[Contact], viewer: User | None = None
 ) -> None:
@@ -90,16 +125,11 @@ async def claim_identifiers(
     way to one another are changed in place, for the caller to store; the others are updated
     here. A conflict names the other contact, or the person's value, only where `viewer` sees
     it (None: an admin, who sees everything)."""
-    spaces = None
-    if viewer is not None and not viewer.may(TokenRight.ADMIN_MANAGE):
-        spaces = await member_spaces(uow, viewer)
+    limit = await viewer_limit(uow, viewer)
     persons = await person_identifiers(uow)
     own: set[tuple[IdentifierKind, str]] = set()
     if viewer is not None and (profile := await uow.profiles.find(viewer.id)) is not None:
         own = {item.key for item in profile.evidence()}
-
-    def sees(item: Identifier) -> bool:
-        return viewer is None or spaces is None or seen_by(item, viewer.id, spaces)
 
     changing = {contact.id: contact for contact in contacts}
     others = [changing.get(other.id, other) for other in await uow.contacts.list_all()]
@@ -110,28 +140,16 @@ async def claim_identifiers(
         personal = sorted(key for key in mine if of_person(key, persons))
         if personal:
             _, value = personal[0]
-            if spaces is not None and not of_person(personal[0], own):
+            if limit is not None and not of_person(personal[0], own):
                 raise ConflictError(because(ReasonCode.IDENTIFIER_TAKEN, value=value))
             raise ConflictError(because(ReasonCode.IDENTIFIER_OF_PERSON, value=value))
-        for other in others:
-            if other.id == contact.id:
-                continue
-            changed = False
-            for theirs in [item for item in other.identifiers if item.key in same]:
-                if theirs.source is IdentifierSource.MANUAL:
-                    if not sees(theirs):
-                        raise ConflictError(
-                            because(ReasonCode.IDENTIFIER_TAKEN, value=theirs.value)
-                        )
-                    raise ConflictError(
-                        because(
-                            ReasonCode.IDENTIFIER_OF_CONTACT,
-                            value=theirs.value,
-                            contact=other.name,
-                        )
-                    )
-                changed |= other.drop_identifier(theirs.key)
-            if changed and other.id not in changing and other not in dropped:
+        for other in give_way(
+            (other for other in others if other.id != contact.id),
+            same.__contains__,
+            limit,
+            code=ReasonCode.IDENTIFIER_OF_CONTACT,
+        ):
+            if other.id not in changing and other not in dropped:
                 dropped.append(other)
     for other in dropped:
         await uow.contacts.update(other)

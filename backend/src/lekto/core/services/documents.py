@@ -84,6 +84,7 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.master_data import Assignment, TagScope
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.permissions import (
     can_edit_document,
     can_read_document,
@@ -1632,7 +1633,7 @@ class DocumentService:
         return self._today(self._clock.now())
 
     def _today(self, now: datetime) -> date:
-        return now.astimezone(self._zone).date()
+        return local_day(now, self._zone)
 
     async def delete(self, actor: Actor, id: DocumentId) -> None:
         """Editors and admins: lay the document in the trash (`domain.trash`); it stays there

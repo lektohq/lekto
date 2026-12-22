@@ -178,6 +178,10 @@ async def test_today_is_the_day_in_the_caller_s_time_zone(world: World) -> None:
     (utc,) = await service.expected(Actor(owner.id))
     (berlin,) = await service.expected(Actor(owner.id), zone=ZoneInfo("Europe/Berlin"))
     assert (utc.state, berlin.state) == (SeriesState.SOON, SeriesState.OVERDUE)
+    newest = berlin.last.id
+    for zone, state in ((ZoneInfo("UTC"), utc.state), (ZoneInfo("Europe/Berlin"), berlin.state)):
+        place = await service.place(Actor(owner.id), newest, zone=zone)
+        assert place is not None and place.state is state
 
 
 async def test_a_hidden_document_is_no_part_of_a_series(world: World) -> None:

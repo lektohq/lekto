@@ -9,7 +9,9 @@ the new version; on SQLite, writers are serialized by the write lock. Why it is 
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import replace
+from itertools import batched
 from typing import Any, ClassVar
 from uuid import UUID
 
@@ -17,8 +19,10 @@ from sqlalchemy import ColumnElement, Row, Table, delete, insert, select, true, 
 
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.entity import Entity
-from lekto.core.domain.errors import ConcurrencyError, NotFoundError
+from lekto.core.domain.errors import ConcurrencyError, NotFoundError, ValidationError
 from lekto.core.domain.identity import ViaToken
+from lekto.core.domain.json_value import JsonObject, JsonValue, as_object, as_text
+from lekto.core.domain.reasons import Reason, reasons_from_json, written
 from lekto.core.domain.rights import TokenRight
 
 type Values = dict[str, Any]
@@ -34,6 +38,42 @@ def stored_rights(value: list[str] | None) -> frozenset[TokenRight] | None:
     return None if value is None else frozenset(TokenRight(item) for item in value)
 
 
+def reason_column(reason: Reason | None) -> JsonObject | None:
+    """A reason as stored; None for none."""
+    return None if reason is None else reason.to_json()
+
+
+def stored_reason(value: JsonValue, text: str | None = None) -> Reason | None:
+    """A reason as `reason_column` stored it, read by `read_reason`; None for none."""
+    return None if value is None else read_reason(value, text)
+
+
+def stored_reasons(value: JsonValue, text: str | None) -> tuple[Reason, ...]:
+    """The reasons stored next to their English `text` (`reasons_from_json`); each by
+    `read_reason` where they have no text."""
+    if value is None or text:
+        return reasons_from_json(value, text)
+    return tuple(read_reason(item) for item in (value if isinstance(value, list) else [value]))
+
+
+def read_reason(value: JsonValue, text: str | None = None) -> Reason:
+    """A stored reason. One this version cannot read (a code of a newer version, parameters
+    that do not fit) stays a reason, for what hangs on it: as written in `text`, the English
+    stored next to it, or else one that names its code, still with its subject, rule and field."""
+    try:
+        return Reason.from_json(value)
+    except ValidationError:
+        if text:
+            return written(text)
+    found = as_object(value) or {}
+    return replace(
+        written(f"a reason this version of Lekto cannot read: {found.get('code')}"),
+        subject=as_text(found.get("subject")),
+        rule=as_text(found.get("rule")),
+        field=as_text(found.get("field")),
+    )
+
+
 def via_columns(via: ViaToken | None) -> Values:
     """The columns of `tables._via_token` for `via`."""
     return {
@@ -44,6 +84,11 @@ def via_columns(via: ViaToken | None) -> Values:
 
 KEYS_PER_QUERY = 200
 """Keys a query takes as parameters at most."""
+
+
+def chunks[T](ids: Iterable[T]) -> Iterator[list[T]]:
+    """`ids` in pieces of at most `KEYS_PER_QUERY`, one for each query; none for no ids."""
+    return (list(piece) for piece in batched(ids, KEYS_PER_QUERY, strict=False))
 
 
 class SqlRepository[K: UUID, E: Entity[UUID]]:
@@ -133,9 +178,8 @@ class SqlRepository[K: UUID, E: Entity[UUID]]:
     ) -> dict[UUID, list[Row[Any]]]:
         """Rows of a child table, grouped by the parent column."""
         grouped: dict[UUID, list[Row[Any]]] = defaultdict(list)
-        id_list = list(ids)
-        if id_list:
-            column = table.c[parent]
-            for row in (await self._tx.read(select(table).where(column.in_(id_list)))).all():
+        column = table.c[parent]
+        for chunk in chunks(dict.fromkeys(ids)):
+            for row in (await self._tx.read(select(table).where(column.in_(chunk)))).all():
                 grouped[row._mapping[parent]].append(row)
         return grouped

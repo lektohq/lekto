@@ -161,6 +161,15 @@ async def test_the_months_begin_in_the_viewers_time_zone(world: World) -> None:
     assert report.since == datetime(2025, 10, 31, 23, tzinfo=UTC)  # 1 November in Berlin
 
 
+async def test_the_current_month_is_the_one_in_the_viewers_time_zone(world: World) -> None:
+    """At 23:30 on 30 September in UTC it is October in Berlin."""
+    owner = await world.user()
+    world.clock.set(datetime(2026, 9, 30, 23, 30, tzinfo=UTC))
+    for zone, month in ((UTC, 9), (BERLIN, 10)):
+        report = await service(world).report(Actor(owner.id), zone=zone)
+        assert report.months[-1].start == date(2026, month, 1)
+
+
 async def test_the_period_limits_what_is_counted(world: World) -> None:
     owner = await world.user()
     await seed(world, owner, stopped=NOW - timedelta(days=10))

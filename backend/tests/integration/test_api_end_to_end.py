@@ -14,7 +14,6 @@ import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.outbound.ocrmypdf import OcrmypdfEngine
-from lekto.adapters.outbound.pdfium import LayoutParser, PdfiumPageRenderer
 from lekto.adapters.outbound.sql import Database
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
@@ -23,8 +22,9 @@ from lekto.core.ports.ocr import OcrResult, VisionModel, VisionPages
 from lekto.core.services.objects import archive_key, preview_key, structure_key, text_key
 from tests import builders, probes
 from tests.api import Stream, auth, listen, until
-from tests.builders import DEFAULT_SETTINGS, SAMPLES
+from tests.builders import SAMPLES
 from tests.integration.e2e import DOCUMENTS, TUNING, System, running_system
+from tests.integration.services import default_parser, default_renderer, ocr_engine
 
 pytestmark = probes.requires_ocr
 
@@ -58,13 +58,7 @@ class ApiSystem(System):
 
 @pytest.fixture
 def ocr() -> Interruptible:
-    return Interruptible(
-        OcrmypdfEngine(
-            languages=["deu", "eng"],
-            timeout=timedelta(minutes=5),
-            vision_timeout=DEFAULT_SETTINGS.vision_timeout,
-        )
-    )
+    return Interruptible(ocr_engine(ocr_timeout=timedelta(minutes=5)))
 
 
 @pytest.fixture
@@ -73,7 +67,7 @@ async def system(
 ) -> AsyncIterator[ApiSystem]:
     settings = TUNING.model_copy(update={"pipeline_max_attempts": 1})  # a broken node fails at once
     async with running_system(
-        ApiSystem, stores, settings, ocr=ocr, parser=LayoutParser(), pages=PdfiumPageRenderer()
+        ApiSystem, stores, settings, ocr=ocr, parser=default_parser(), pages=default_renderer()
     ) as system:
         yield system
 

@@ -9,10 +9,14 @@ from sqlalchemy import Row, delete, func, insert, select
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.purging import delete_in_batches
-from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
-from lekto.core.domain.errors import NotFoundError, ValidationError
+from lekto.adapters.outbound.sql.repositories import (
+    SqlRepository,
+    Values,
+    reason_column,
+    stored_reason,
+)
+from lekto.core.domain.errors import NotFoundError
 from lekto.core.domain.ids import ApiTokenId, DeliveryId, DocumentId, EventId, UserId, WebhookId
-from lekto.core.domain.reasons import Reason
 from lekto.core.domain.webhooks import (
     BodyFormat,
     DeliveryOutcome,
@@ -101,7 +105,7 @@ class SqlWebhookRepository(SqlRepository[WebhookId, Webhook], WebhookRepository)
                 status_code=delivery.status_code,
                 error=delivery.error,
                 next_attempt_at=delivery.next_attempt_at,
-                reason=None if delivery.reason is None else delivery.reason.to_json(),
+                reason=reason_column(delivery.reason),
             )
         )
 
@@ -164,9 +168,7 @@ class SqlWebhookRepository(SqlRepository[WebhookId, Webhook], WebhookRepository)
             body=BodyFormat(row.body),
             body_template=row.body_template,
             active=row.active,
-            disabled_reason=(
-                None if row.disabled_reason is None else Reason.from_json(row.disabled_reason)
-            ),
+            disabled_reason=stored_reason(row.disabled_reason),
             failed_streak=row.failed_streak,
             previous_secret=None if row.previous_secret is None else bytes(row.previous_secret),
             previous_valid_until=row.previous_valid_until,
@@ -200,9 +202,7 @@ class SqlWebhookRepository(SqlRepository[WebhookId, Webhook], WebhookRepository)
                 else int(entity.model_call.timeout.total_seconds())
             ),
             "active": entity.active,
-            "disabled_reason": (
-                None if entity.disabled_reason is None else entity.disabled_reason.to_json()
-            ),
+            "disabled_reason": reason_column(entity.disabled_reason),
             "failed_streak": entity.failed_streak,
             "api_token_id": entity.api_token_id,
             "created_at": entity.created_at,
@@ -233,15 +233,5 @@ def _delivery(row: Row[Any]) -> WebhookDelivery:
         status_code=row.status_code,
         error=row.error,
         next_attempt_at=row.next_attempt_at,
-        reason=_reason(row.reason),
+        reason=stored_reason(row.reason, row.error),
     )
-
-
-def _reason(data: Any) -> Reason | None:
-    """A delivery's reason; none for one a newer version wrote (its `error` still says it)."""
-    if data is None:
-        return None
-    try:
-        return Reason.from_json(data)
-    except ValidationError:
-        return None

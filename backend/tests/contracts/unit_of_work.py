@@ -20,7 +20,6 @@ from lekto.core.domain.configuration import ConfigurationView, Setting, SettingV
 from lekto.core.domain.date_trigger import DateBase, DateRun, DateTrigger
 from lekto.core.domain.document_facts import (
     DocumentFact,
-    FactCriterion,
     FactOrigin,
     FactState,
     Holder,
@@ -35,7 +34,6 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url
-from lekto.core.domain.filters import Without
 from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
@@ -44,7 +42,6 @@ from lekto.core.domain.ids import (
     BulkOperationId,
     ContactId,
     DocumentId,
-    DocumentTypeId,
     FieldId,
     FolderRecordId,
     IntakeFolderId,
@@ -107,17 +104,15 @@ from lekto.core.ports.repository import (
     DocumentFilter,
     DocumentOrder,
     DocumentPosition,
-    Expiry,
     FacetBy,
-    Resubmitted,
-    SortKey,
-    TagSets,
     TrashPosition,
     Within,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
 from tests.builders import FAILED, NOW, OK, UNCERTAIN
+from tests.contracts import document_queries
+from tests.contracts.document_queries import EVERY, IDS, LIBRARY, names, store_library
 
 
 async def seed(
@@ -265,6 +260,18 @@ async def all_pages(
             found += page
             after = DocumentPosition.of(page[-1], order)
     return found
+
+
+async def refused(uow_factory: UnitOfWorkFactory, user: UserId, filter: DocumentFilter) -> None:
+    """`filter` holds what the core prepares first: no question about documents takes it."""
+    async with uow_factory() as uow:
+        for asked in (
+            uow.documents.query(filter, limit=9),
+            uow.documents.query_visible(user, filter, limit=9),
+            uow.documents.count(filter, user),
+        ):
+            with pytest.raises(ValueError, match="prepares"):
+                await asked
 
 
 class UnitOfWorkContract:
@@ -998,7 +1005,7 @@ class UnitOfWorkContract:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         """A contact keeps the topics it enables and the topic of each identifier; a document
-        keeps its topic, is found by it (one of a set) and counted by it."""
+        keeps its topic and is counted by it."""
         owner, space = await owner_with_space(uow_factory)
         stranger = builders.user()
         await seed(uow_factory, stranger)
@@ -1026,23 +1033,12 @@ class UnitOfWorkContract:
             for document in documents:
                 await uow.documents.add(document)
             await uow.commit()
-        numbers = {document.id: index for index, document in enumerate(documents)}
         async with uow_factory() as uow:
             stored = await uow.contacts.get(contact.id)
             assert stored == contact
             assert stored.topic_ids == {work.id, health.id}
             assert [item.topic_id for item in stored.identifiers] == [None, work.id, health.id]
             assert (await uow.documents.get(documents[0].id)).topic_id == work.id
-
-            async def found(topics: frozenset[TagId]) -> set[int]:
-                filter = DocumentFilter(topics=topics)
-                listed = await uow.documents.query(filter, limit=9)
-                assert listed == await uow.documents.query_visible(owner.id, filter, limit=9)
-                return {numbers[document.id] for document in listed}
-
-            assert await found(frozenset({work.id})) == {0}
-            assert await found(frozenset({work.id, health.id})) == {0, 1}
-            assert await found(frozenset({insurance.id})) == set()
             assert await uow.documents.count_by(CountBy.TOPIC, None) == {work.id: 1, health.id: 1}
             assert await uow.documents.count_by(CountBy.TOPIC, stranger.id) == {}
             assert (await uow.documents.confirmed_labels(owner.id)).topics == {work.id, health.id}
@@ -2070,7 +2066,7 @@ class UnitOfWorkContract:
             assert yellow_ids == {d.id for d in documents if d.lane is Lane.YELLOW}
 
     async def test_confirmed_documents(self, uow_factory: UnitOfWorkFactory) -> None:
-        """The time a person confirmed the metadata is kept; documents filter and count by it."""
+        """The time a person confirmed the metadata is kept; documents count by it."""
         owner, space = await owner_with_space(uow_factory)
         early, late, never = (builders.processed(owner, space) for _ in range(3))
         early.mark_confirmed(NOW)
@@ -2082,16 +2078,12 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             assert (await uow.documents.get(late.id)).confirmed_at == NOW + timedelta(hours=1)
             assert (await uow.documents.get(never.id)).confirmed_at is None
-            confirmed = await uow.documents.query(DocumentFilter(confirmed=True), limit=9)
-            assert {document.id for document in confirmed} == {early.id, late.id}
-            open_ = await uow.documents.query(DocumentFilter(confirmed=False), limit=9)
-            assert [document.id for document in open_] == [never.id]
             assert await uow.documents.count_confirmed() == 2
             assert await uow.documents.count_confirmed(after=NOW) == 1
             assert await uow.documents.count_all() == 3
 
-    async def test_dated_documents(self, uow_factory: UnitOfWorkFactory) -> None:
-        """`dated`: contact, type and document date are set, the documents a series can have."""
+    async def test_the_ages_of_documents(self, uow_factory: UnitOfWorkFactory) -> None:
+        """Where the documents of a filter stand in time, read without them."""
         owner, home = await owner_with_space(uow_factory)
         contact = Contact.create(name="Stadtwerke", now=NOW)
         kind = DocumentType.create(name="Rechnung", now=NOW)
@@ -2109,10 +2101,6 @@ class UnitOfWorkContract:
                 await uow.documents.add(document)
             await uow.commit()
         async with uow_factory() as uow:
-            dated = await uow.documents.query(DocumentFilter(dated=True), limit=9)
-            assert [item.id for item in dated] == [full.id]
-            assert len(await uow.documents.query(DocumentFilter(), limit=9)) == 4
-            # Where they stand in time, read without them.
             aged = await uow.documents.ages(DocumentFilter(dated=True), limit=9)
             assert aged == [(full.id, date(2026, 3, 1), full.created_at)]
             everyone = await uow.documents.ages(DocumentFilter(), limit=9)
@@ -2125,8 +2113,8 @@ class UnitOfWorkContract:
     async def test_a_document_keeps_its_resubmission_retention_and_hidden_state(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        """The resubmission, the retention date and the state hidden are stored, and documents
-        filter by them; types and tags keep their retention periods."""
+        """The resubmission, the retention date and the state hidden are stored, and conditions
+        ask for the first two; types and tags keep their retention periods."""
         owner, home = await owner_with_space(uow_factory)
         kind = DocumentType.create(name="Rechnung", now=NOW)
         kind.set_retention(RetentionPeriod(DateTrigger(base=DateBase.DOCUMENT_DATE)))
@@ -2158,10 +2146,6 @@ class UnitOfWorkContract:
                 await uow.documents.add(document)
             await uow.commit()
 
-        async def found(filter: DocumentFilter) -> set[DocumentId]:
-            async with uow_factory() as uow:
-                return {item.id for item in await uow.documents.query(filter, limit=9)}
-
         async with uow_factory() as uow:
             assert (await uow.document_types.get(kind.id)).retention == kind.retention
             assert (await uow.tags.get(tag.id)).retention == RetentionPeriod.never()
@@ -2174,58 +2158,40 @@ class UnitOfWorkContract:
             )
             assert (await uow.documents.get(bare.id)).hidden is None
         everyone = {due.id, ahead.id, kept.id, hidden.id, bare.id}
-        assert await found(DocumentFilter(hidden=True)) == {hidden.id}
-        assert await found(DocumentFilter(hidden=False)) == everyone - {hidden.id}
-        assert await found(DocumentFilter()) == everyone
-        # Expired on the day itself; kept for good never.
-        today = date(2026, 3, 15)
-        assert await found(DocumentFilter(expiry=Expiry(today, expired=True))) == {due.id}
-        assert await found(DocumentFilter(expiry=Expiry(today, expired=False))) == everyone - {
-            due.id
-        }
-        assert await found(DocumentFilter(expiry=Expiry(date(2026, 3, 14), True))) == set()
-        # A resubmission counts only in the spaces the caller edits.
-        assert await found(DocumentFilter(resubmission=Resubmitted(True))) == {due.id}
-        mine = frozenset({home.id})
-        assert await found(DocumentFilter(resubmission=Resubmitted(True, mine))) == {due.id}
-        assert await found(DocumentFilter(resubmission=Resubmitted(True, frozenset()))) == set()
-        assert await found(DocumentFilter(resubmission=Resubmitted(False, mine))) == everyone - {
-            due.id
-        }
-        assert await found(DocumentFilter(resubmission=Resubmitted(False, frozenset()))) == everyone
 
-        def dated(
+        async def dated(
             field: ConditionField,
             op: Operator,
             value: str | None = None,
             spaces: frozenset[SpaceId] | None = None,
-        ) -> DocumentFilter:
+        ) -> set[DocumentId]:
             check = Check(condition=Condition(field=field, op=op, value=value), spaces=spaces)
-            return DocumentFilter(checks=Group(mode="all", items=(check,)))
+            filter = DocumentFilter(checks=Group(mode="all", items=(check,)))
+            async with uow_factory() as uow:
+                return {item.id for item in await uow.documents.query(filter, limit=9)}
 
+        mine = frozenset({home.id})
         resubmission, retention = ConditionField.RESUBMISSION, ConditionField.RETENTION
         # As the rules compare the days: kept for good is set and after every day, before none.
-        assert await found(dated(retention, Operator.PRESENT)) == {due.id, ahead.id, kept.id}
-        assert await found(dated(retention, Operator.MISSING)) == {hidden.id, bare.id}
-        assert await found(dated(retention, Operator.GT, "2030-01-01")) == {ahead.id, kept.id}
-        assert await found(dated(retention, Operator.LT, "2030-01-01")) == {due.id}
-        assert await found(dated(retention, Operator.IS, "2026-03-15")) == {due.id}
-        assert await found(dated(retention, Operator.GT, "2026-03-15")) == {ahead.id, kept.id}
-        assert await found(dated(retention, Operator.LT, "2026-03-15")) == set()
+        assert await dated(retention, Operator.PRESENT) == {due.id, ahead.id, kept.id}
+        assert await dated(retention, Operator.MISSING) == {hidden.id, bare.id}
+        assert await dated(retention, Operator.GT, "2030-01-01") == {ahead.id, kept.id}
+        assert await dated(retention, Operator.LT, "2030-01-01") == {due.id}
+        assert await dated(retention, Operator.IS, "2026-03-15") == {due.id}
+        assert await dated(retention, Operator.GT, "2026-03-15") == {ahead.id, kept.id}
+        assert await dated(retention, Operator.LT, "2026-03-15") == set()
         # Only a resubmission is seen by the spaces the caller edits, not a retention date.
-        assert await found(dated(retention, Operator.PRESENT, spaces=frozenset())) == {
+        assert await dated(retention, Operator.PRESENT, spaces=frozenset()) == {
             due.id,
             ahead.id,
             kept.id,
         }
-        assert await found(dated(resubmission, Operator.IS, "2026-03-01")) == {due.id}
-        assert await found(dated(resubmission, Operator.LT, "2026-03-01")) == set()
+        assert await dated(resubmission, Operator.IS, "2026-03-01") == {due.id}
+        assert await dated(resubmission, Operator.LT, "2026-03-01") == set()
         # Outside the spaces the caller edits a document has none.
-        assert await found(dated(resubmission, Operator.PRESENT, spaces=mine)) == {due.id}
-        assert await found(dated(resubmission, Operator.PRESENT, spaces=frozenset())) == set()
-        assert await found(dated(resubmission, Operator.MISSING, spaces=frozenset())) == everyone
-        async with uow_factory() as uow:
-            assert await uow.documents.count(DocumentFilter(hidden=False), None) == 4
+        assert await dated(resubmission, Operator.PRESENT, spaces=mine) == {due.id}
+        assert await dated(resubmission, Operator.PRESENT, spaces=frozenset()) == set()
+        assert await dated(resubmission, Operator.MISSING, spaces=frozenset()) == everyone
 
     async def test_a_resubmission_a_rule_set_keeps_its_rule(
         self, uow_factory: UnitOfWorkFactory
@@ -2462,10 +2428,6 @@ class UnitOfWorkContract:
             assert (await uow.documents.get(placed.id)).space_confirmed_at == NOW + timedelta(
                 hours=2
             )
-            labelled = await uow.documents.query(DocumentFilter(labelled=True), limit=9)
-            assert {item.id for item in labelled} == {placed.id, kept.id, confirmed.id, foreign.id}
-            unlabelled = await uow.documents.query(DocumentFilter(labelled=False), limit=9)
-            assert [item.id for item in unlabelled] == [plain.id]
             assert await uow.documents.count_confirmed() == 4
             assert await uow.documents.count_confirmed(after=NOW - timedelta(minutes=1)) == 3
             # The other user reads the shared space (green documents) and their own: John's
@@ -2629,49 +2591,51 @@ class UnitOfWorkContract:
                 await uow.classifier_models.add(again)
                 await uow.commit()
 
-    async def test_query_filters_and_pages(self, uow_factory: UnitOfWorkFactory) -> None:
+    async def test_the_table_of_filters_and_orders(
+        self, uow_factory: UnitOfWorkFactory, subtests: pytest.Subtests
+    ) -> None:
+        """Each row of `document_queries`: as a list in pages of two, over every document as over
+        those the owner reads, counted, and asked of given documents."""
+        await store_library(uow_factory)
+        owner = document_queries.OWNER
+        async with uow_factory() as uow:
+            stored = await uow.documents.query(DocumentFilter(), limit=9)
+        assert {document.title: document.created_at for document in stored} == {
+            name: traits.came_in for name, traits in LIBRARY.items()
+        }
+        for row in document_queries.ROWS:
+            with subtests.test(row.name):
+                if row.finds is None:
+                    await refused(uow_factory, owner, row.filter)
+                    continue
+                order = row.order or NEWEST_FIRST
+                listed = await all_pages(uow_factory, owner, order, row.filter)
+                found = names(document.id for document in listed)
+                newest_first = [name for name in EVERY[::-1] if name in row.finds]
+                assert found == (row.finds if row.order else tuple(newest_first))
+                async with uow_factory() as uow:
+                    every = await uow.documents.query(row.filter, order=order, limit=9)
+                    assert names(document.id for document in every) == found
+                    ids = list(IDS.values())
+                    for user in (owner, None):
+                        assert await uow.documents.count(row.filter, user) == len(found)
+                        matching = await uow.documents.matching_ids(row.filter, user, ids)
+                        assert matching == {IDS[name] for name in found}
+
+    async def test_query_pages(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
         other = builders.space(owner, "Other")
         await seed(uow_factory, spaces=(other,))
-        contact = Contact.create(name="ACME", now=NOW)
-        invoice = DocumentType.create(name="Invoice", now=NOW)
-        tax, paid = Tag.create(name="tax", now=NOW), Tag.create(name="paid", now=NOW)
-        documents = []
-        for number in range(6):
-            document = builders.processed(
-                owner,
-                other if number == 5 else space,
-                {Node.JUDGE: UNCERTAIN} if number == 4 else None,
-            )
-            tags = frozenset({tax.id, paid.id} if number < 2 else {tax.id} if number < 4 else set())
-            document.apply_changes(
-                DocumentChanges(
-                    contact_id=contact.id if number % 2 == 0 else None,
-                    document_type_id=invoice.id if number < 3 else None,
-                    tag_ids=tags,
-                ),
-                {},
-                NOW,
-            )
-            documents.append(document)
-        processing = builders.document(owner, space)
+        documents = [builders.processed(owner, other if n == 5 else space) for n in range(7)]
         async with uow_factory() as uow:
-            for item in (contact, invoice, tax, paid):
-                await getattr(uow, _repository_of(item)).add(item)
-            for document in [*documents, processing]:
+            for document in documents:
                 await uow.documents.add(document)
             await uow.commit()
-
-        numbers = {document.id: number for number, document in enumerate(documents)}
-
-        def ids(found: list[Document]) -> list[int]:
-            return [numbers.get(document.id, -1) for document in found]
 
         async with uow_factory() as uow:
             query = uow.documents.query_visible
             everything = await query(owner.id, DocumentFilter(), limit=100)
-            all_ids = [d.id for d in [*documents, processing]]
-            assert [d.id for d in everything] == sorted(all_ids, reverse=True)
+            assert [d.id for d in everything] == sorted((d.id for d in documents), reverse=True)
             # Pages by number: skip so many, in the same order.
             second = await query(owner.id, DocumentFilter(), limit=3, offset=3)
             assert [d.id for d in second] == [d.id for d in everything[3:6]]
@@ -2679,53 +2643,6 @@ class UnitOfWorkContract:
             assert [
                 d.id for d in await uow.documents.query(DocumentFilter(), limit=2, offset=1)
             ] == [d.id for d in everything[1:3]]
-            by_contact = DocumentFilter(contacts=frozenset({contact.id}))
-            assert set(ids(await query(owner.id, by_contact, limit=9))) == {0, 2, 4}
-            by_type = DocumentFilter(document_types=frozenset({invoice.id}))
-            assert set(ids(await query(owner.id, by_type, limit=9))) == {0, 1, 2}
-            # Several contacts, types or spaces: one of them.
-            unknown = new_id()
-            either_contact = DocumentFilter(contacts=frozenset({contact.id, ContactId(unknown)}))
-            assert set(ids(await query(owner.id, either_contact, limit=9))) == {0, 2, 4}
-            either_type = DocumentFilter(
-                document_types=frozenset({invoice.id, DocumentTypeId(unknown)})
-            )
-            assert set(ids(await query(owner.id, either_type, limit=9))) == {0, 1, 2}
-            either_space = DocumentFilter(spaces=frozenset({space.id, other.id}))
-            assert set(ids(await query(owner.id, either_space, limit=9))) == {-1, 0, 1, 2, 3, 4, 5}
-            both_tags = DocumentFilter(tags=(frozenset({tax.id}), frozenset({paid.id})))
-            assert set(ids(await query(owner.id, both_tags, limit=9))) == {0, 1}
-            either_tag = DocumentFilter(tags=(frozenset({tax.id, paid.id}),))
-            assert set(ids(await query(owner.id, either_tag, limit=9))) == {0, 1, 2, 3}
-            assert set(
-                ids(await query(owner.id, DocumentFilter(spaces=frozenset({other.id})), limit=9))
-            ) == {5}
-            yellow = DocumentFilter(lanes=frozenset({Lane.YELLOW}))
-            assert set(ids(await query(owner.id, yellow, limit=9))) == {4}
-            in_processing = await query(owner.id, DocumentFilter(lanes=frozenset({None})), limit=9)
-            assert [d.id for d in in_processing] == [processing.id]
-            combined = DocumentFilter(
-                contacts=frozenset({contact.id}),
-                document_types=frozenset({invoice.id}),
-                tags=(frozenset({paid.id}),),
-            )
-            assert set(ids(await query(owner.id, combined, limit=9))) == {0}
-            # By id: a short id (its end, any case), the whole id with or without hyphens; an
-            # end that is no document's finds none.
-            by_id = DocumentFilter(
-                ids=frozenset(
-                    {
-                        short_id(documents[1].id),
-                        documents[3].id.hex,
-                        str(documents[5].id).replace("-", "")[-12:],
-                        "00000000",
-                    }
-                )
-            )
-            assert set(ids(await query(owner.id, by_id, limit=9))) == {1, 3, 5}
-            assert set(ids(await uow.documents.query(by_id, limit=9))) == {1, 3, 5}
-            with_type = replace(by_id, document_types=frozenset({invoice.id}))
-            assert set(ids(await query(owner.id, with_type, limit=9))) == {1}
 
             # Pages of two, following the last id.
             pages: list[DocumentId] = []
@@ -2736,10 +2653,7 @@ class UnitOfWorkContract:
                 after = DocumentPosition(page[-1].id)
             assert pages == [d.id for d in everything]
 
-            # Over every document: the same filters and paging.
-            assert [d.id for d in await query(owner.id, both_tags, limit=9)] == [
-                d.id for d in await uow.documents.query(both_tags, limit=9)
-            ]
+            # Over every document, within a filter: the same paging.
             in_space = [d.id for d in everything if d.space_id == space.id]
             first = await uow.documents.query(DocumentFilter(spaces=frozenset({space.id})), limit=2)
             rest = await uow.documents.query(
@@ -2749,68 +2663,27 @@ class UnitOfWorkContract:
             )
             assert [d.id for d in [*first, *rest]] == in_space
 
-    async def test_query_by_groups_and_counts_of_tag_sets(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
+    async def test_counts_of_tag_sets(self, uow_factory: UnitOfWorkFactory) -> None:
+        """Documents that carry a tag of a set; the groups of their contacts are none of theirs."""
         owner, space = await owner_with_space(uow_factory)
         stranger = builders.user()
         await seed(uow_factory, stranger)
         insurer = Tag.create(name="Insurer", now=NOW, scope=TagScope.CONTACT)
-        employer = Tag.create(name="Employer", now=NOW, scope=TagScope.CONTACT)
-        bills = Tag.create(name="Bills", now=NOW, scope=TagScope.DOCUMENT_TYPE)
         tax, paid = Tag.create(name="tax", now=NOW), Tag.create(name="paid", now=NOW)
-        nord, sued = Contact.create(name="Nord", now=NOW), Contact.create(name="Süd", now=NOW)
-        nord.set_groups([insurer.id, employer.id])
-        sued.set_groups([employer.id])
-        invoice = DocumentType.create(name="Invoice", now=NOW)
-        invoice.set_groups([bills.id])
-        documents = []
-        for contact, kind, tags in (
-            (nord, invoice, {tax.id, paid.id}),
-            (sued, None, {tax.id}),
-            (None, None, set()),
-        ):
-            document = builders.processed(owner, space)
-            changes = DocumentChanges(
-                contact_id=None if contact is None else contact.id,
-                document_type_id=None if kind is None else kind.id,
-                tag_ids=frozenset(tags),
-            )
-            document.apply_changes(changes, {}, NOW)
-            documents.append(document)
+        nord = Contact.create(name="Nord", now=NOW)
+        nord.set_groups([insurer.id])
         async with uow_factory() as uow:
-            for tag in (insurer, employer, bills, tax, paid):
+            for tag in (insurer, tax, paid):
                 await uow.tags.add(tag)
             await uow.contacts.add(nord)
-            await uow.contacts.add(sued)
-            await uow.document_types.add(invoice)
-            for document in documents:
+            for contact, tags in ((nord.id, {tax.id, paid.id}), (None, {tax.id}), (None, set())):
+                document = builders.processed(owner, space)
+                changes = DocumentChanges(contact_id=contact, tag_ids=frozenset(tags))
+                document.apply_changes(changes, {}, NOW)
                 await uow.documents.add(document)
             await uow.commit()
-        numbers = {document.id: number for number, document in enumerate(documents)}
 
         async with uow_factory() as uow:
-
-            async def found(
-                contacts: TagSets = (), types: TagSets = (), tags: TagSets = ()
-            ) -> set[int]:
-                filter = DocumentFilter(
-                    contact_groups=contacts, document_type_groups=types, tags=tags
-                )
-                listed = await uow.documents.query(filter, limit=9)
-                assert listed == await uow.documents.query_visible(owner.id, filter, limit=9)
-                return {numbers[document.id] for document in listed}
-
-            assert await found(contacts=(frozenset({insurer.id}),)) == {0}
-            assert await found(contacts=(frozenset({employer.id}),)) == {0, 1}
-            assert await found(contacts=(frozenset({insurer.id, employer.id}),)) == {0, 1}
-            assert await found(contacts=(frozenset({insurer.id}), frozenset({employer.id}))) == {0}
-            assert await found(types=(frozenset({bills.id}),)) == {0}
-            assert await found(
-                contacts=(frozenset({employer.id}),), tags=(frozenset({paid.id}),)
-            ) == {0}
-            assert await found(types=(frozenset({employer.id}),)) == set()
-
             either, only_paid, none = (TagId(new_id()) for _ in range(3))
             sets: dict[UUID, Collection[TagId]] = {
                 either: {tax.id, paid.id},
@@ -2821,80 +2694,22 @@ class UnitOfWorkContract:
             assert await uow.documents.count_tagged(sets, owner.id) == {either: 2, only_paid: 1}
             assert await uow.documents.count_tagged(sets, stranger.id) == {}
 
-    async def test_query_leaves_out_values_and_takes_documents_without(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
+    async def test_which_of_given_documents_match(self, uow_factory: UnitOfWorkFactory) -> None:
+        """Of those asked about alone, and of those the user reads."""
         owner, space = await owner_with_space(uow_factory)
         stranger = builders.user()
         await seed(uow_factory, stranger)
-        insurer = Tag.create(name="Insurer", now=NOW, scope=TagScope.CONTACT)
-        employer = Tag.create(name="Employer", now=NOW, scope=TagScope.CONTACT)
-        bills = Tag.create(name="Bills", now=NOW, scope=TagScope.DOCUMENT_TYPE)
-        tax, paid = Tag.create(name="tax", now=NOW), Tag.create(name="paid", now=NOW)
-        nord, sued = Contact.create(name="Nord", now=NOW), Contact.create(name="Süd", now=NOW)
-        nord.set_groups([insurer.id, employer.id])
-        sued.set_groups([employer.id])
-        invoice = DocumentType.create(name="Invoice", now=NOW)
-        invoice.set_groups([bills.id])
-        documents = []
-        for contact, kind, tags in (
-            (nord, invoice, {tax.id, paid.id}),
-            (sued, None, {tax.id}),
-            (None, None, set()),
-        ):
-            document = builders.processed(owner, space)
-            changes = DocumentChanges(
-                contact_id=None if contact is None else contact.id,
-                document_type_id=None if kind is None else kind.id,
-                tag_ids=frozenset(tags),
-            )
-            document.apply_changes(changes, {}, NOW)
-            documents.append(document)
+        paid = Tag.create(name="paid", now=NOW)
+        tagged, plain, unasked = (builders.processed(owner, space) for _ in range(3))
+        tagged.tag_ids = {paid.id}
         async with uow_factory() as uow:
-            for tag in (insurer, employer, bills, tax, paid):
-                await uow.tags.add(tag)
-            await uow.contacts.add(nord)
-            await uow.contacts.add(sued)
-            await uow.document_types.add(invoice)
-            for document in documents:
+            await uow.tags.add(paid)
+            for document in (tagged, plain, unasked):
                 await uow.documents.add(document)
             await uow.commit()
-        numbers = {document.id: number for number, document in enumerate(documents)}
 
         async with uow_factory() as uow:
-
-            async def found(**criteria: Any) -> set[int]:
-                filter = DocumentFilter(**criteria)
-                listed = await uow.documents.query(filter, limit=9)
-                assert listed == await uow.documents.query_visible(owner.id, filter, limit=9)
-                assert await uow.documents.count(filter, owner.id) == len(listed)
-                return {numbers[document.id] for document in listed}
-
-            assert await found(not_contacts=frozenset({nord.id})) == {1, 2}
-            assert await found(without=frozenset({Without.CONTACT})) == {2}
-            assert await found(
-                contacts=frozenset({nord.id}), without=frozenset({Without.CONTACT})
-            ) == {0, 2}
-            assert await found(not_document_types=frozenset({invoice.id})) == {1, 2}
-            assert await found(
-                document_types=frozenset({invoice.id}),
-                without=frozenset({Without.DOCUMENT_TYPE}),
-            ) == {0, 1, 2}
-            assert await found(not_tags=frozenset({paid.id})) == {1, 2}
-            assert await found(not_tags=frozenset({tax.id})) == {2}
-            assert await found(without=frozenset({Without.TAGS})) == {2}
-            assert await found(tags=(frozenset({paid.id}),), without=frozenset({Without.TAGS})) == {
-                0,
-                2,
-            }
-            assert await found(tags=(frozenset({tax.id}),), not_tags=frozenset({paid.id})) == {1}
-            assert await found(not_contact_groups=frozenset({insurer.id})) == {1, 2}
-            assert await found(not_contact_groups=frozenset({employer.id})) == {2}
-            assert await found(not_document_type_groups=frozenset({bills.id})) == {1, 2}
-            assert await found(not_spaces=frozenset({space.id})) == set()
-            assert await found(without=frozenset({Without.TOPIC})) == {0, 1, 2}
-
-            first, second = documents[0].id, documents[1].id
+            first, second = tagged.id, plain.id
             left_out = DocumentFilter(not_tags=frozenset({paid.id}))
             assert await uow.documents.matching_ids(left_out, owner.id, [first, second]) == {second}
             assert await uow.documents.matching_ids(left_out, None, [first, second]) == {second}
@@ -3149,274 +2964,6 @@ class UnitOfWorkContract:
             assert await found_by(
                 Within(filter=by_nord, inside=False), on(amount, Operator.PRESENT)
             ) == {1, 2}
-
-            # Conditions as a person writes them are the core's to prepare first.
-            unprepared = DocumentFilter(conditions=tree(on(amount, Operator.PRESENT).condition))
-            with pytest.raises(ValueError, match="prepares"):
-                await uow.documents.count(unprepared, owner.id)
-
-    @pytest.mark.parametrize(
-        "unprepared", [DocumentFilter(expired=True), DocumentFilter(resubmitted=True)]
-    )
-    async def test_a_state_the_core_did_not_prepare_is_refused(
-        self, uow_factory: UnitOfWorkFactory, unprepared: DocumentFilter
-    ) -> None:
-        owner, space = await owner_with_space(uow_factory)
-        async with uow_factory() as uow:
-            await uow.documents.add(builders.processed(owner, space))
-            await uow.commit()
-        async with uow_factory() as uow:
-            with pytest.raises(ValueError, match="prepares"):
-                await uow.documents.query(unprepared, limit=9)
-            with pytest.raises(ValueError, match="prepares"):
-                await uow.documents.count(unprepared, owner.id)
-
-    async def test_query_sorts_by_date_and_title_and_filters_by_field(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        owner, space = await owner_with_space(uow_factory)
-        note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
-        rows = [  # title, document date, note; in the order they come in
-            ("Ärztebrief", date(2026, 3, 1), "a"),
-            ("arzt", date(2026, 3, 1), None),
-            ("Zahnarzt", None, "z"),
-            ("bank", date(2025, 12, 24), None),
-            ("Abrechnung", None, None),
-        ]
-        documents = []
-        for title, day, value in rows:
-            document = builders.processed(owner, space)
-            values = {note.id: value} if value else {}
-            changes = DocumentChanges(title=title, document_date=day, fields=values)
-            document.apply_changes(changes, {note.id: note}, NOW)
-            documents.append(document)
-        async with uow_factory() as uow:
-            await uow.fields.add(note)
-            for document in documents:
-                await uow.documents.add(document)
-            await uow.commit()
-        titles = {document.id: document.title for document in documents}
-
-        async def paged(order: DocumentOrder, filter: DocumentFilter | None = None) -> list[str]:
-            found = await all_pages(uow_factory, owner.id, order, filter or DocumentFilter())
-            return [titles[document.id] for document in found]
-
-        def by_id(*names: str, descending: bool = False) -> list[str]:
-            ids = {title: id for id, title in titles.items()}
-            return sorted(names, key=lambda name: ids[name], reverse=descending)
-
-        # By date, ties by id the same way; without a date last in both directions.
-        newest = await paged(DocumentOrder(SortKey.DOCUMENT_DATE))
-        assert newest == [
-            *by_id("arzt", "Ärztebrief", descending=True),
-            "bank",
-            *by_id("Abrechnung", "Zahnarzt", descending=True),
-        ], newest
-        oldest = await paged(DocumentOrder(SortKey.DOCUMENT_DATE, ascending=True))
-        assert oldest == [
-            "bank",
-            *by_id("arzt", "Ärztebrief"),
-            *by_id("Abrechnung", "Zahnarzt"),
-        ], oldest
-        # By title: case and accents aside.
-        by_title = ["Abrechnung", "arzt", "Ärztebrief", "bank", "Zahnarzt"]
-        assert await paged(DocumentOrder(SortKey.TITLE, ascending=True)) == by_title
-        assert await paged(DocumentOrder(SortKey.TITLE)) == by_title[::-1]
-        assert await paged(DocumentOrder(SortKey.CREATED, ascending=True)) == by_id(
-            *(title for title, _, _ in rows)
-        )
-        # Documents with a value for the field.
-        with_note = DocumentFilter(field=note.id)
-        assert await paged(NEWEST_FIRST, with_note) == by_id(
-            "Zahnarzt", "Ärztebrief", descending=True
-        )
-        async with uow_factory() as uow:
-            assert len(await uow.documents.query(with_note, limit=9)) == 2
-        # Documents dated within a period, both days included; one without a date never.
-        march = DocumentFilter(document_dates=Period.month(2026, 3))
-        assert sorted(await paged(NEWEST_FIRST, march)) == ["arzt", "Ärztebrief"]
-        since_christmas = DocumentFilter(document_dates=Period(date(2025, 12, 24), date.max))
-        assert sorted(await paged(NEWEST_FIRST, since_christmas)) == ["arzt", "bank", "Ärztebrief"]
-        before = DocumentFilter(document_dates=Period(date.min, date(2025, 12, 23)))
-        assert await paged(NEWEST_FIRST, before) == []
-
-    async def test_query_filters_by_a_fields_value_within_a_period(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        """A period shares a day with the one asked for, a date lies in it, both days included;
-        a value of another type, or of another field, never matches."""
-        owner, space = await owner_with_space(uow_factory)
-        period = FieldDefinition.create(name="Period", data_type=FieldType.PERIOD, now=NOW)
-        due = FieldDefinition.create(name="Due", data_type=FieldType.DATE, now=NOW)
-        note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
-        definitions = {field.id: field for field in (period, due, note)}
-        rows: dict[str, dict[FieldId, object]] = {
-            "september": {period.id: Period.month(2026, 9), due.id: date(2026, 12, 31)},
-            "summer": {period.id: Period.quarter(2026, 3)},
-            "last year": {period.id: Period.year(2025), note.id: "2026-09"},
-            "none": {},
-        }
-        titles = {}
-        async with uow_factory() as uow:
-            for field in definitions.values():
-                await uow.fields.add(field)
-            for title, values in rows.items():
-                document = builders.processed(owner, space)
-                document.apply_changes(
-                    DocumentChanges(title=title, fields=values), definitions, NOW
-                )
-                await uow.documents.add(document)
-                titles[document.id] = title
-            await uow.commit()
-
-        async def within(field: FieldDefinition, values: Period) -> set[str]:
-            filter = DocumentFilter(field=field.id, field_values=values)
-            found = await all_pages(uow_factory, owner.id, NEWEST_FIRST, filter)
-            async with uow_factory() as uow:
-                assert await uow.documents.count(filter, owner.id) == len(found)
-            return {titles[document.id] for document in found}
-
-        assert await within(period, Period.day(date(2026, 9, 15))) == {"september", "summer"}
-        assert await within(period, Period(date(2026, 7, 1), date(2026, 8, 31))) == {"summer"}
-        assert await within(period, Period(date(2026, 9, 30), date.max)) == {"september", "summer"}
-        assert await within(period, Period(date(2026, 10, 1), date.max)) == set()
-        assert await within(period, Period(date.min, date(2025, 1, 1))) == {"last year"}
-        assert await within(due, Period.quarter(2026, 4)) == {"september"}
-        assert await within(due, Period(date.min, date(2026, 12, 30))) == set()
-        assert await within(note, Period.year(2026)) == set()
-
-    async def test_query_finds_documents_by_their_facts(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        """A fact by kind, value and role, or a part of it; none a person rejected."""
-        owner, space = await owner_with_space(uow_factory)
-        reminder, invoice, other = (builders.processed(owner, space) for _ in range(3))
-        number = found(IdentifierKind.INVOICE_NUMBER, "4711", position=1)
-        async with uow_factory() as uow:
-            for document in (reminder, invoice, other):
-                await uow.documents.add(document)
-            await uow.document_facts.replace_found(reminder.id, [replace(number)])
-            await uow.document_facts.replace_found(invoice.id, [number])
-            await uow.document_facts.replace_found(other.id, [number])
-            await uow.document_facts.decide(other.id, replace(number, state=FactState.REJECTED))
-            await uow.commit()
-
-        async def having(*criteria: FactCriterion) -> set[DocumentId]:
-            async with uow_factory() as uow:
-                listed = await uow.documents.query(DocumentFilter(facts=criteria), limit=9)
-                visible = await uow.documents.query_visible(
-                    owner.id, DocumentFilter(facts=criteria), limit=9
-                )
-            assert {item.id for item in listed} == {item.id for item in visible}
-            return {item.id for item in listed}
-
-        kind = IdentifierKind.INVOICE_NUMBER
-        assert await having(FactCriterion(kind, "4711")) == {reminder.id, invoice.id}
-        assert await having(FactCriterion(kind)) == {reminder.id, invoice.id}
-        assert await having(FactCriterion(kind, "4712")) == set()
-
-    async def test_query_sorts_by_when_documents_came_in_and_by_arrival(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        owner, space = await owner_with_space(uow_factory)
-        # In the order they reach Lekto; two came in at the same moment, the last long before
-        # (a migration took over the source system's date).
-        came_in = [
-            datetime(2026, 5, 1, 9, 0, tzinfo=UTC),
-            datetime(2026, 7, 1, 9, 0, tzinfo=UTC),
-            datetime(2026, 5, 1, 9, 0, tzinfo=UTC),
-            datetime(2023, 1, 2, 8, 30, tzinfo=UTC),
-        ]
-        documents = []
-        for at in came_in:
-            document = builders.processed(owner, space)
-            document.apply_changes(DocumentChanges(created_at=at), {}, NOW)
-            documents.append(document)
-        async with uow_factory() as uow:
-            for document in documents:
-                await uow.documents.add(document)
-            await uow.commit()
-        index = {document.id: number for number, document in enumerate(documents)}
-
-        async def paged(order: DocumentOrder) -> list[int]:
-            found = await all_pages(uow_factory, owner.id, order)
-            return [index[document.id] for document in found]
-
-        def by_id(*numbers: int, descending: bool = False) -> list[int]:
-            # Ids of one millisecond need not grow in the order they were made.
-            return sorted(numbers, key=lambda number: documents[number].id, reverse=descending)
-
-        # By when they came in, ties by id the same way.
-        newest = await paged(DocumentOrder(SortKey.CREATED))
-        assert newest == [1, *by_id(0, 2, descending=True), 3], newest
-        oldest = await paged(DocumentOrder(SortKey.CREATED, ascending=True))
-        assert oldest == [3, *by_id(0, 2), 1], oldest
-        # By when they reached Lekto: their ids, whatever date they carry.
-        assert await paged(NEWEST_FIRST) == by_id(0, 1, 2, 3, descending=True)
-        assert await paged(DocumentOrder(SortKey.ARRIVAL, ascending=True)) == by_id(0, 1, 2, 3)
-        async with uow_factory() as uow:
-            assert (await uow.documents.get(documents[3].id)).created_at == came_in[3]
-
-    async def test_query_sorts_by_the_value_of_a_field(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        owner, space = await owner_with_space(uow_factory)
-        due = FieldDefinition.create(name="Due", data_type=FieldType.DATE, now=NOW)
-        total = FieldDefinition.create(name="Total", data_type=FieldType.AMOUNT, now=NOW)
-        span = FieldDefinition.create(name="Span", data_type=FieldType.PERIOD, now=NOW)
-        definitions = {item.id: item for item in (due, total, span)}
-        rows = [  # title, due, total, span; in the order they come in
-            ("a", date(2026, 11, 1), Money(Decimal("100"), "EUR"), Period.year(2025)),
-            ("b", date(2026, 10, 1), Money(Decimal("9.50"), "EUR"), None),
-            ("c", None, Money(Decimal("10.00"), "EUR"), Period.month(2024, 5)),
-            ("d", date(2026, 10, 1), Money(Decimal("10"), "USD"), Period.month(2025, 1)),
-            ("e", date(2027, 1, 1), None, None),
-        ]
-        documents = []
-        for title, day, amount, period in rows:
-            document = builders.processed(owner, space)
-            values = {due.id: day, total.id: amount, span.id: period}
-            changes = DocumentChanges(
-                title=title,
-                fields={id: value for id, value in values.items() if value is not None},
-            )
-            document.apply_changes(changes, definitions, NOW)
-            documents.append(document)
-        async with uow_factory() as uow:
-            for definition in definitions.values():
-                await uow.fields.add(definition)
-            for document in documents:
-                await uow.documents.add(document)
-            await uow.commit()
-        titles = {document.id: document.title for document in documents}
-
-        async def paged(field: FieldDefinition, *, ascending: bool) -> list[str]:
-            order = DocumentOrder(SortKey.FIELD, ascending=ascending, field=field.id)
-            found = await all_pages(uow_factory, owner.id, order)
-            return [titles[document.id] for document in found]
-
-        def by_id(*names: str, descending: bool = False) -> list[str]:
-            ids = {title: id for id, title in titles.items()}
-            return sorted(names, key=lambda name: ids[name], reverse=descending)
-
-        # Ties by id the same way, without a value last in both directions.
-        assert await paged(due, ascending=True) == [*by_id("b", "d"), "a", "e", "c"]
-        assert await paged(due, ascending=False) == [
-            "e",
-            "a",
-            *by_id("b", "d", descending=True),
-            "c",
-        ]
-        # Amounts by value, whatever the currency; 9.50 before 10 before 100, not as text.
-        assert await paged(total, ascending=True) == ["b", *by_id("c", "d"), "a", "e"]
-        assert await paged(total, ascending=False) == [
-            "a",
-            *by_id("c", "d", descending=True),
-            "b",
-            "e",
-        ]
-        # Periods by their first day: January 2025 and the year 2025 tie.
-        assert await paged(span, ascending=True) == ["c", *by_id("a", "d"), *by_id("b", "e")]
 
     async def test_fields_are_added_up_exactly_by_currency_within_filter_and_reach(
         self, uow_factory: UnitOfWorkFactory

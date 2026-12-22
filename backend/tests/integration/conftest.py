@@ -6,13 +6,18 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from lekto.adapters.outbound.filesystem import FilesystemObjectStore
 from lekto.adapters.outbound.sql import Database, migrate
 from lekto.composition.settings import Settings, load_settings
 from lekto.core.ports.object_store import ObjectStore
 from tests import probes
 from tests.builders import SECRET_KEY, TRUSTED_PROXY
-from tests.integration.services import create_database, drop_database, postgres, s3_test_store
+from tests.integration.services import (
+    create_database,
+    drop_database,
+    folder_store,
+    postgres,
+    s3_test_store,
+)
 
 
 @pytest.fixture(scope="session")
@@ -77,7 +82,7 @@ async def stores(
     if request.param == "sqlite+filesystem":
         database = Database.sqlite(tmp_path / "lekto.db")
         await migrate(database)
-        yield database, FilesystemObjectStore(tmp_path / "objects")
+        yield database, folder_store(tmp_path / "objects")
         await database.dispose()
         return
     settings: Settings = request.getfixturevalue("postgres_settings")

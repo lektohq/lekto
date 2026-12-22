@@ -107,27 +107,10 @@ class MemoryMailOriginRepository(MemoryRows[DocumentId, MailOrigin], MailOriginR
             raise self._uow._violated("mail origin: no such document")  # as the foreign key
         await super().add(origin)
 
-    async def find(self, document: DocumentId) -> MailOrigin | None:
-        if self._uow._row(DOCUMENTS, document) is None:
-            return None
-        return await super().find(document)
-
     async def of_record(self, record: MailRecordId) -> list[MailOrigin]:
-        rows = [
-            row
-            for row in self._all()
-            if row.record_id == record and self._uow._row(DOCUMENTS, row.document_id) is not None
-        ]
+        rows = [row for row in self._all() if row.record_id == record]
         rows.sort(key=lambda row: (row.letter, row.role != "cover", row.document_id))
         return [_copy(row) for row in rows]
-
-    async def list_all(self) -> list[MailOrigin]:
-        """Every origin of a document still there, in no order (the unit of work's filter)."""
-        return [
-            _copy(row)
-            for row in self._all()
-            if self._uow._row(DOCUMENTS, row.document_id) is not None
-        ]
 
     async def texts(self, trait: str) -> dict[DocumentId, tuple[str, ...]]:
         return {

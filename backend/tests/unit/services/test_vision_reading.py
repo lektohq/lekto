@@ -8,6 +8,7 @@ import pytest
 
 from lekto.adapters.outbound.memory import FAKE_VISION, FakeOcr, FakePageRenderer, FakeParser
 from lekto.adapters.outbound.memory.processing import FAKE_READING, FAKE_VISION_WORDS
+from lekto.composition.container import node_lease, vision_lease
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
     InvalidTransitionError,
@@ -26,8 +27,12 @@ from lekto.core.ports.ocr import OcrResult, VisionPages
 from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode
 from lekto.core.services.objects import archive_key, exchanges_key, original_key
 from lekto.core.services.pipeline import PipelineService
+from tests import builders
 from tests.builders import Returns
 from tests.unit.services.support import World, ingest
+
+MODEL = {"vision_base_url": "https://vlm.example/v1", "vision_model": "fake-vlm"}
+"""The settings of a vision language model."""
 
 
 def pipeline(world: World, ocr: FakeOcr, text: str = "Rechnung") -> PipelineService:
@@ -38,7 +43,7 @@ def pipeline(world: World, ocr: FakeOcr, text: str = "Rechnung") -> PipelineServ
             Node.PAGES: PagesNode(store, FakePageRenderer()),
             Node.PARSE: ParseNode(store, FakeParser(text)),
         },
-        vision=ocr.vision,
+        ocr=ocr,
     )
 
 
@@ -140,14 +145,15 @@ async def test_the_ocr_the_model_reads_holds_its_job_longer(world: World) -> Non
             Node.PAGES: PagesNode(store, FakePageRenderer()),
             Node.PARSE: ParseNode(store, FakeParser("Rechnung")),
         },
-        vision=ocr.vision,
-        vision_lease=timedelta(minutes=32),
+        ocr=ocr,
+        settings=MODEL,
     )
     owner, document = await ingest(world, service)
     await service.read_with_vision(Actor(owner.id), document.id)
     await world.drain(service)
-    # Tesseract within the lease of every node (the service's default), the model with its own.
-    assert held == [timedelta(minutes=10), timedelta(minutes=32)]
+    # Tesseract within the lease of every node, the model with its own.
+    settings = builders.service_settings(**MODEL)
+    assert held == [node_lease(settings), vision_lease(settings)]
 
 
 async def test_reprocessing_reads_with_tesseract_again(world: World) -> None:
@@ -311,7 +317,7 @@ async def test_nothing_recognised_in_the_text_advises_the_model(world: World) ->
             Node.PARSE: ParseNode(world.object_store, FakeParser("Danke")),
             Node.JUDGE: Returns(nothing),
         },
-        vision=ocr.vision,
+        ocr=ocr,
     )
     owner, document = await ingest(world, service)
     assert document.lane is Lane.RED
@@ -326,7 +332,7 @@ async def test_nothing_recognised_in_the_text_advises_the_model(world: World) ->
             Node.PARSE: ParseNode(world.object_store, FakeParser("Danke")),
             Node.JUDGE: Returns(other),
         },
-        vision=ocr.vision,
+        ocr=ocr,
     )
     owner, document = await ingest(world, service, "photo.jpg")
     assert document.lane is Lane.RED

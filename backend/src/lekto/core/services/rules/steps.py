@@ -36,6 +36,7 @@ from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.ids import FieldId, RuleId, SpaceId, UserId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.links import Links
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.permissions import edits_in_reach
 from lekto.core.domain.pipeline import PERSON, Node, NodeRun
 from lekto.core.domain.reasons import Reason
@@ -498,7 +499,7 @@ async def run_rules(
         actions={walk.rule.id: walk.actions for walk in acting if walk.ended_early},
         steps=template_steps(acting),
         triggers=dict(triggers or {}),
-        today=(now or document.updated_at).astimezone(zone).date(),
+        today=local_day(now or document.updated_at, zone),
     )
     sends = tuple(
         Send(

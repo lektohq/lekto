@@ -22,7 +22,6 @@ from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain import mail_intake as intake_domain
 from lekto.core.domain import mail_message
 from lekto.core.domain.condition_tree import Group
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
 from lekto.core.domain.events import MailboxFetched
@@ -231,7 +230,7 @@ async def test_a_forward_is_unwrapped_and_a_known_attachment_related(world: Worl
     outer.set_content("")
     outer.add_attachment(inner)
     _deliver(world, bytes(outer))
-    await _fetch(world, world.mail_intake(pipeline))
+    await _fetch(world, world.mail_intake())
     async with world.uow() as uow:
         (record,) = await uow.mail_records.page(mailbox.id, limit=5)
         (origin,) = await uow.mail_origins.of_record(record.id)
@@ -386,7 +385,7 @@ async def test_a_mail_too_large_is_left_out_and_shows_at_the_mailbox(world: Worl
     _, person, mailbox = await _setup(world)
     _deliver(world, mails.plain_mail("Fotos", "x" * (1024 * 1024 + 10)))
     _deliver(world, mails.plain_mail("Klein"))
-    await _fetch(world, world.mail_intake(max_attachment=1))  # limit: 1 MB and a byte
+    await _fetch(world, world.mail_intake(api_max_upload_size=1))  # limit: 1 MB and a byte
     async with world.uow() as uow:
         records = {
             record.subject: record for record in await uow.mail_records.page(mailbox.id, limit=5)
@@ -1001,11 +1000,11 @@ async def test_the_mail_text_gets_the_type_of_its_rule(world: World) -> None:
         TEMPLATES,
         max_text=200_000,
         pipeline_version="test",
-        zone=UTC_ZONE,
+        zone=world.zone,
     )
     pipeline = world.pipeline({Node.APPLY_RULES: rules})
     _deliver(world, mails.rich_mail())
-    await _fetch(world, world.mail_intake(pipeline))
+    await _fetch(world, world.mail_intake())
     await world.drain(pipeline)
     documents = {document.media_type: document for document in await world.visible(person.id)}
     assert documents["message/rfc822"].document_type_id == letter.id
@@ -1293,7 +1292,7 @@ async def test_an_attachment_larger_than_an_upload_is_left_out(world: World) -> 
         mails.PDF + b"x" * 3000, maintype="application", subtype="pdf", filename="Gross.pdf"
     )
     _deliver(world, bytes(message))
-    await _fetch(world, world.mail_intake(max_attachment=2000))
+    await _fetch(world, world.mail_intake(api_max_upload_size=2000))
     names = [d.original_filename for d in await world.visible(person.id)]
     assert names == ["Fotos.eml"]  # the text, without the attachment
     (record,) = await _records(world, mailbox)
@@ -1337,8 +1336,8 @@ class TestMailIntake(IntakeSuite):
     async def read_now(self, world: World, admin: User, channel: Any) -> None:
         await world.mail_intake().fetch_now(Actor(admin.id), channel.id)
 
-    def service(self, world: World, pipeline: PipelineService | None = None) -> Any:
-        return world.mail_intake(pipeline)
+    def service(self, world: World) -> Any:
+        return world.mail_intake()
 
     def drop(self, world: World, number: int = 0) -> str:
         _deliver(world, mails.plain_mail(f"Mail {number}"))

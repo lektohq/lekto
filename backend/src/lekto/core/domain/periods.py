@@ -3,7 +3,7 @@
 import calendar
 import re
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, tzinfo
 from enum import StrEnum
 from typing import Self
 
@@ -15,6 +15,27 @@ _NOTATION = re.compile(
     r"|(?P<year>\d{4})(?:-Q(?P<quarter>\d)|-W(?P<week>\d{2})|-(?P<month>\d{2}))?"
 )
 """The forms of `Period.notation`."""
+
+
+def local_day(moment: datetime, zone: tzinfo) -> date:
+    """The day of `moment` in `zone`."""
+    return moment.astimezone(zone).date()
+
+
+def last_day(year: int, month: int) -> date:
+    """The last day of the month. ValueError if the calendar has no such month."""
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
+def add_months(day: date, months: int, *, keep_end: bool) -> date:
+    """`day` `months` later (earlier if negative): the same day of the month where that month
+    has it, else its last. With `keep_end`, the last day of a month stays the last day of a
+    month. ValueError if the result lies outside the years 1 to 9999."""
+    index = day.month - 1 + months
+    last = last_day(day.year + index // 12, index % 12 + 1)
+    if keep_end and day == last_day(day.year, day.month):
+        return last
+    return last.replace(day=min(day.day, last.day))
 
 
 class PeriodKind(StrEnum):
@@ -67,14 +88,14 @@ class Period:
 
     @classmethod
     def month(cls, year: int, month: int) -> Self:
-        return cls(date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1]))
+        return cls(date(year, month, 1), last_day(year, month))
 
     @classmethod
     def quarter(cls, year: int, quarter: int) -> Self:
         if not 1 <= quarter <= 4:
             raise ValidationError(f"no quarter {quarter}")
         last = quarter * 3
-        return cls(date(year, last - 2, 1), date(year, last, calendar.monthrange(year, last)[1]))
+        return cls(date(year, last - 2, 1), last_day(year, last))
 
     @classmethod
     def year(cls, year: int) -> Self:

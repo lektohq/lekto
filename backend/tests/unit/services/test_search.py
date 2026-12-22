@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory import FakeEmbeddings, ManualClock
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
@@ -89,7 +88,7 @@ class Scene:
             self.setup.index,
             policy or builders.SEARCH,
             embeddings=used,
-            zone=UTC_ZONE,
+            zone=self.setup.world.zone,
         )
 
     async def ids(
@@ -246,6 +245,18 @@ async def test_the_search_tells_hidden_and_expired_documents_apart(scene: Scene)
     assert await scene.ids(scene.owner, "Mietvertrag", kept) == {scene.private_document.id}
 
 
+async def test_the_search_counts_expired_from_the_day_in_the_zone_of_tz(scene: Scene) -> None:
+    """Kept until 7 October, it has expired at `LATE`, in UTC still the 6th."""
+    world, document = scene.setup.world, scene.private_document
+    until = date(2026, 10, 7)
+    await world.documents.set_retention(Actor(scene.owner.id), document.id, until)
+    await scene.setup.settle()
+    expired = DocumentFilter(expired=True)
+    assert await scene.ids(scene.owner, "Mietvertrag", expired) == set()
+    world.clock.set(builders.LATE)
+    assert await scene.ids(scene.owner, "Mietvertrag", expired) == {document.id}
+
+
 async def test_a_deactivated_user_finds_nothing(scene: Scene) -> None:
     admin = await scene.setup.world.user(role=Role.ADMIN)
     await scene.setup.world.users.update(Actor(admin.id), scene.reader.id, active=False)
@@ -392,7 +403,11 @@ async def test_a_checked_search_counts_the_hits_of_the_words_it_keeps(scene: Sce
 
     index: Any = Spy()
     service = SearchService(
-        scene.setup.world.uow, scene.setup.world.clock, index, builders.SEARCH, zone=UTC_ZONE
+        scene.setup.world.uow,
+        scene.setup.world.clock,
+        index,
+        builders.SEARCH,
+        zone=scene.setup.world.zone,
     )
     actor = Actor(scene.owner.id)
     kept = await service.search(
@@ -442,7 +457,7 @@ async def test_a_search_with_meaning_pages_on_whatever_the_words_estimate(scene:
         index,
         builders.SEARCH,
         embeddings=scene.setup.embeddings,
-        zone=UTC_ZONE,
+        zone=scene.setup.world.zone,
     )
     with_meaning = await service.search(
         Actor(scene.owner.id), "Rechnung", limit=1, semantic_ratio=0.5
@@ -543,7 +558,12 @@ async def test_the_meaning_of_a_query_is_kept_a_while(scene: Scene) -> None:
     embeddings = FakeEmbeddings()
     clock = ManualClock(builders.NOW)
     service = SearchService(
-        scene.setup.world.uow, clock, scene.setup.index, builders.SEARCH, embeddings, zone=UTC_ZONE
+        scene.setup.world.uow,
+        clock,
+        scene.setup.index,
+        builders.SEARCH,
+        embeddings,
+        zone=scene.setup.world.zone,
     )
     for offset in (0, 1):
         page = await service.search(Actor(scene.owner.id), "Rechnung", offset=offset, limit=1)
@@ -558,7 +578,12 @@ async def test_warming_loads_the_model_at_most_once_a_minute(scene: Scene) -> No
     embeddings = FakeEmbeddings()
     clock = ManualClock(builders.NOW)
     service = SearchService(
-        scene.setup.world.uow, clock, scene.setup.index, builders.SEARCH, embeddings, zone=UTC_ZONE
+        scene.setup.world.uow,
+        clock,
+        scene.setup.index,
+        builders.SEARCH,
+        embeddings,
+        zone=scene.setup.world.zone,
     )
     assert await service.warm(Actor(scene.owner.id))
     assert not await service.warm(Actor(scene.reader.id))
@@ -580,7 +605,7 @@ async def test_an_unreachable_index_raises(scene: Scene) -> None:
         scene.setup.world.clock,
         Down(),  # type: ignore[arg-type]
         builders.SEARCH,
-        zone=UTC_ZONE,
+        zone=scene.setup.world.zone,
     )
     with pytest.raises(SearchUnavailableError) as raised:
         await service.search(Actor(scene.owner.id), "Strom")
@@ -613,7 +638,7 @@ async def test_the_index_never_sees_a_query_without_the_callers_rights(scene: Sc
         scene.setup.world.clock,
         Spy(),  # type: ignore[arg-type]
         builders.SEARCH,
-        zone=UTC_ZONE,
+        zone=scene.setup.world.zone,
     )
     await service.search(Actor(scene.reader.id), "Strom")
     (query,) = seen
@@ -639,7 +664,7 @@ async def test_the_floor_of_the_meaning_goes_to_the_index(scene: Scene) -> None:
     index: Any = Spy()
     policy = replace(builders.SEARCH, meaning_min_score=0.7)
     page = await SearchService(
-        scene.setup.world.uow, scene.setup.world.clock, index, policy, zone=UTC_ZONE
+        scene.setup.world.uow, scene.setup.world.clock, index, policy, zone=scene.setup.world.zone
     ).search(Actor(scene.owner.id), "x")
     assert seen[0].meaning_min_score == 0.7
     assert page.word_total == 3
@@ -737,7 +762,7 @@ async def test_the_places_of_a_hit_leave_out_leftovers_and_mark_the_best(scene: 
         index,
         builders.SEARCH,
         store=store,
-        zone=UTC_ZONE,
+        zone=scene.setup.world.zone,
     )
     places = await service.places(Actor(scene.owner.id), document, "Weihnachtsgeld HU")
     assert places.matched == 4  # the leftover is no place

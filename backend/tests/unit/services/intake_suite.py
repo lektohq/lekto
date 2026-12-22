@@ -19,7 +19,6 @@ from uuid import uuid4
 import pytest
 
 from lekto.adapters.outbound.regex import RegexPatternMatcher
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import (
     ConcurrencyError,
@@ -87,7 +86,7 @@ class IntakeSuite:
         """Ask for the channel's run at once."""
         raise NotImplementedError
 
-    def service(self, world: World, pipeline: PipelineService | None = None) -> Any:
+    def service(self, world: World) -> Any:
         raise NotImplementedError
 
     def drop(self, world: World, number: int = 0) -> str:
@@ -524,14 +523,14 @@ class IntakeSuite:
             TEMPLATES,
             max_text=200_000,
             pipeline_version="test",
-            zone=UTC_ZONE,
+            zone=world.zone,
         )
         pipeline = world.pipeline({Node.APPLY_RULES: step})
         uploaded = await pipeline.receive(
             Actor(person.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
         )
         self.drop_for_the_rule(world)
-        await self.read(world, self.service(world, pipeline))
+        await self.read(world, self.service(world))
         await world.drain(pipeline)
         by_channel = {document.channel: document for document in await world.visible(person.id)}
         (came,) = [channel for channel in by_channel if channel is not Channel.API]

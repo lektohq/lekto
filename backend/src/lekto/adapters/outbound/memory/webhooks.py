@@ -34,19 +34,10 @@ class MemoryWebhookRepository(MemoryRepository[WebhookId, Webhook], WebhookRepos
         self._deliveries = MemoryRepository[UUID, DeliveryRow](uow, WEBHOOK_DELIVERIES)
 
     async def remove(self, id: WebhookId) -> None:
-        self._deliveries._remove_rows(
-            [row for row in self._deliveries._all() if row.item.webhook_id == id]
-        )
-        if self._uow._row(self._table, id) is not _REMOVED:
-            self._uow._write(self._table, id, _REMOVED)
+        self._remove_rows([row for row in self._all() if row.id == id])
 
     async def remove_for_owner(self, owner: UserId) -> int:
-        webhooks = [row for row in self._all() if row.owner_id == owner]
-        ids = {row.id for row in webhooks}
-        self._deliveries._remove_rows(
-            [row for row in self._deliveries._all() if row.item.webhook_id in ids]
-        )
-        return self._remove_rows(webhooks)
+        return self._remove_rows([row for row in self._all() if row.owner_id == owner])
 
     async def list_for_owner(self, owner: UserId) -> list[Webhook]:
         return self._oldest_first(row for row in self._all() if row.owner_id == owner)

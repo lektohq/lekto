@@ -11,7 +11,7 @@ from lekto.core.domain.classification import CandidateSource, FieldCheck
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
 from lekto.core.domain.pipeline import Outcome
-from lekto.core.domain.reasons import written
+from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.verdict import (
     ClassifierView,
     FactsView,
@@ -621,3 +621,51 @@ def test_only_the_contacts_topics_that_the_classification_sets_count() -> None:
         assert (check.value, check.suggestion, check.candidates) == (None, None, ())
     check = judge(Signals(model=model(topic="Arbeit"), facts=pair(WORK)), NONE)
     assert (check.outcome, check.value, check.suggestion) == (Outcome.OK, None, None)
+
+
+# --- a recipient two contacts match alike -----------------------------------------------------
+
+GMBH = Contact.create(name="Nordlicht GmbH", now=NOW)
+AG = Contact.create(name="Nordlicht AG", now=NOW)
+
+
+@pytest.mark.parametrize("contacts", [[GMBH, AG], [AG, GMBH]], ids=["gmbh-first", "ag-first"])
+def test_a_recipient_two_contacts_match_alike_is_neither_of_them(contacts: list[Contact]) -> None:
+    signals = Signals(
+        model=model(recipient="Nordlicht"),
+        classifier=classifier(AG.id),
+        facts=FactsView(named=frozenset({AG.id})),
+    )
+    check = judge_contact(signals, contacts)
+    assert (check.outcome, check.value) == (Outcome.OK, str(AG.id))
+
+
+FIRST = Contact.create(name="Musterbau Objektgesellschaft 1 GmbH", now=NOW)
+SECOND = Contact.create(name="Musterbau Objektgesellschaft 2 GmbH", now=NOW)
+
+
+@pytest.mark.parametrize("contacts", [[FIRST, SECOND], [SECOND, FIRST]], ids=["first", "second"])
+@pytest.mark.parametrize(
+    "recipient", [FIRST.name, "Musterbau Objektgeselschaft 1"], ids=["exact", "misread"]
+)
+def test_a_recipient_is_the_contact_it_matches_best_however_close_another_is(
+    contacts: list[Contact], recipient: str
+) -> None:
+    signals = Signals(
+        model=model(recipient=recipient),
+        classifier=classifier(FIRST.id),
+        facts=FactsView(named=frozenset({FIRST.id})),
+    )
+    check = judge_contact(signals, contacts)
+    assert (check.outcome, check.value) == (Outcome.UNCERTAIN, None)
+    assert [reason.code for reason in check.reasons] == [ReasonCode.CONTACT_IS_RECIPIENT]
+
+
+def test_a_contact_only_somewhat_like_the_recipient_is_not_it() -> None:
+    signals = Signals(
+        model=model(recipient="Nordstern"),
+        classifier=classifier(AG.id),
+        facts=FactsView(named=frozenset({AG.id})),
+    )
+    check = judge_contact(signals, [AG])
+    assert (check.outcome, check.value) == (Outcome.OK, str(AG.id))

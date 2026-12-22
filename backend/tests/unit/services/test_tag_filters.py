@@ -5,7 +5,6 @@ from dataclasses import dataclass
 
 import pytest
 
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.filters import Without
 from lekto.core.domain.ids import DocumentId, FieldId, TagId, new_id
@@ -47,7 +46,7 @@ class Tags:
             self.setup.world.clock,
             self.setup.index,
             builders.SEARCH,
-            zone=UTC_ZONE,
+            zone=self.setup.world.zone,
         )
         page = await search.search(Actor(self.owner.id), "Schreiben", filter)
         return {item.document.id for item in page.items}

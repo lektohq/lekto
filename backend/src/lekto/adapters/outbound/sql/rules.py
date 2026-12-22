@@ -11,10 +11,13 @@ from sqlalchemy import Row, and_, delete, insert, or_, select, true, tuple_
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import (
-    KEYS_PER_QUERY,
     SqlRepository,
     Values,
+    chunks,
+    read_reason,
+    reason_column,
     rights_column,
+    stored_reasons,
     stored_rights,
     via_columns,
 )
@@ -31,13 +34,7 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.progress import ProgressStatus
-from lekto.core.domain.reasons import (
-    Reason,
-    ReasonCode,
-    because,
-    reasons_from_json,
-    reasons_to_json,
-)
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rules import (
     Rule,
     RuleApplication,
@@ -120,11 +117,11 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
         marks = t.rule_date_marks
         found: list[DateMark] = []
         ids = sorted(set(documents))
-        for start in range(0, len(ids), KEYS_PER_QUERY):
+        for chunk in chunks(ids):
             rows = await self._tx.read(
                 select(marks).where(
                     marks.c.rule_id == rule,
-                    marks.c.document_id.in_(ids[start : start + KEYS_PER_QUERY]),
+                    marks.c.document_id.in_(chunk),
                 )
             )
             found += [_mark(row) for row in rows]
@@ -203,7 +200,7 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
                 current=current[(row.id, row.current_version)],
                 enabled=row.enabled,
                 disabled_reason=next(
-                    iter(reasons_from_json(row.disabled_reasons, row.disabled_reason)), None
+                    iter(stored_reasons(row.disabled_reasons, row.disabled_reason)), None
                 ),
                 deleted_at=row.deleted_at,
                 created_at=row.created_at,
@@ -224,7 +221,7 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
             "current_version": entity.current.number,
             "enabled": entity.enabled,
             "disabled_reason": None if reason is None else reason.text,
-            "disabled_reasons": None if reason is None else reasons_to_json([reason]),
+            "disabled_reasons": None if reason is None else [reason_column(reason)],
             "deleted_at": entity.deleted_at,
             "dates_since": entity.dates_since,
             "created_at": entity.created_at,
@@ -321,7 +318,7 @@ class SqlRuleApplicationRepository(
     def _values(self, entity: RuleApplication) -> Values:
         # An entry from before codes has the document and the text only.
         skipped: list[JsonValue] = [
-            [str(id), reason.text, reason.to_json()] for id, reason in entity.skipped
+            [str(id), reason.text, reason_column(reason)] for id, reason in entity.skipped
         ]
         return {
             "id": entity.id,
@@ -347,5 +344,5 @@ class SqlRuleApplicationRepository(
 def _skipped(item: list[Any]) -> tuple[DocumentId, Reason]:
     """A skipped document of a rule application as stored: id, text and the reason with its
     code (an entry from before codes has the text alone)."""
-    reasons = reasons_from_json(item[2:], str(item[1]))
-    return DocumentId(UUID(item[0])), reasons[0]
+    id, text, *reason = item
+    return DocumentId(UUID(id)), read_reason(reason[0] if reason else None, text)

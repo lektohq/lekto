@@ -37,6 +37,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.events import SearchMeaningReady
 from lekto.core.domain.ids import DocumentId, SpaceId, UserId
 from lekto.core.domain.occurrences import Occurrence
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.permissions import Reach, document_access, reach_access
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
@@ -283,7 +284,7 @@ class SearchService:
             raise ValidationError("sort: the search cannot sort by a field")
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.SEARCH_ALL_DOCUMENTS)
-            today = self._clock.now().astimezone(self._zone).date()
+            today = local_day(self._clock.now(), self._zone)
             filter = await check_filter(uow, user, filter, today)
             spaces = await uow.spaces.list_accessible(actor.id)
             filter = await expanded(

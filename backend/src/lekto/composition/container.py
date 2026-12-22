@@ -870,7 +870,13 @@ def classification_nodes(
         Node.JUDGE: ImportedJudgeNode(
             uow,
             JudgeNode(
-                uow, store, clock, policy, thresholds=thresholds_of(settings), locator=locator
+                uow,
+                store,
+                clock,
+                policy,
+                thresholds=thresholds_of(settings),
+                zone=settings.zone,
+                locator=locator,
             ),
         ),
         Node.FIELDS: ImportedFieldsNode(
@@ -881,6 +887,7 @@ def classification_nodes(
                 model,
                 clock,
                 policy,
+                zone=settings.zone,
                 locator=locator,
                 desk=desk,
                 pages=container.pages,
@@ -917,6 +924,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
     """
     settings = settings or Settings.model_construct()
     uow, clock, store = container.unit_of_work, container.clock, container.object_store
+    language = container.templates.writing.language
     vision_read = VisionRead(settings.vision_read)
     classifier = (
         None
@@ -1014,7 +1022,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             links=links,
             store=store,
             zone=settings.zone,
-            language=settings.locale_code.split("_")[0].lower(),
+            language=language,
         )
 
     def webhooks_on(unit: UnitOfWorkFactory) -> WebhookService:
@@ -1102,7 +1110,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         ),
         roles=RoleService(uow, clock, groups=settings.provider_groups),
         proposals=ProposalService(uow, clock, documents),
-        profiles=ProfileService(uow, clock),
+        profiles=ProfileService(uow, clock, zone=settings.zone),
         spaces=SpaceService(uow, clock),
         master_data=master_data,
         open_identifiers=OpenIdentifierService(uow, store, master_data),
@@ -1151,7 +1159,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             max_documents=settings.rule_max_apply_documents,
             pipeline_version=__version__,
             zone=settings.zone,
-            language=settings.locale_code.split("_")[0].lower(),
+            language=language,
         ),
         dates=DateRules(
             uow,
@@ -1161,7 +1169,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.templates,
             zone=settings.zone,
             at=settings.rule_date_time,
-            language=settings.locale_code.split("_")[0].lower(),
+            language=language,
             max_text=settings.rule_max_text,
             pipeline_version=__version__,
         ),

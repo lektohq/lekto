@@ -6,12 +6,14 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from typing import Any
 
 import pytest
 
 from lekto.adapters.outbound.memory import FakePasswordHasher
 from lekto.core.domain.errors import (
     AuthenticationError,
+    ConcurrencyError,
     ConflictError,
     NotFoundError,
     PermissionDeniedError,
@@ -23,12 +25,13 @@ from lekto.core.domain.identity import (
     KNOWN_DEVICE_LIFETIME,
     KNOWN_DEVICES_PER_BROWSER,
     KNOWN_DEVICES_PER_USER,
+    Credential,
     TokenScope,
     ViaToken,
     csrf_token,
     hash_token,
 )
-from lekto.core.domain.ids import ApiTokenId, new_id
+from lekto.core.domain.ids import ApiTokenId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
@@ -590,6 +593,71 @@ async def test_a_new_password_ends_sessions_and_known_devices_and_on_request_rev
         assert (await world.webhooks.get(Actor(user.id), created.webhook.id)).name == "made"
 
 
+async def _with_the_account(world: World) -> User:
+    admin = await world.account("root", Role.ADMIN)
+    return await world.users.create_user(Actor(admin.id), "alice", Role.USER, NEW_PASSWORD)
+
+
+async def _as_the_first_admin(world: World) -> User:
+    user = await world.users.bootstrap_admin("alice", NEW_PASSWORD)
+    assert user is not None
+    return user
+
+
+async def _by_an_admin(world: World) -> User:
+    user = await world.account("alice")
+    await _reset_by_an_admin(world, user, revoke_tokens=False)
+    return user
+
+
+async def _for_the_first_time_by_an_admin(world: World) -> User:
+    user = await world.user("alice")
+    await _reset_by_an_admin(world, user, revoke_tokens=False)
+    return user
+
+
+async def _by_the_user(world: World) -> User:
+    user = await world.account("alice")
+    await _changed_by_the_user(world, user, revoke_tokens=False)
+    return user
+
+
+@pytest.mark.parametrize(
+    "set_it",
+    [
+        _with_the_account,
+        _as_the_first_admin,
+        _by_an_admin,
+        _for_the_first_time_by_an_admin,
+        _by_the_user,
+    ],
+)
+async def test_every_way_to_set_a_password_stores_it_with_its_time(
+    world: World, set_it: Callable[[World], Awaitable[User]]
+) -> None:
+    world.clock.advance(timedelta(hours=1))
+    user = await set_it(world)
+    async with world.uow() as uow:
+        credential = await uow.credentials.get(user.id)
+    assert credential.password_changed_at == world.clock.now()
+    await world.auth.login("alice", NEW_PASSWORD)
+
+
+async def test_without_a_password_changing_it_fails_and_counts_confirming_it_does_neither(
+    world: World,
+) -> None:
+    user = await world.user("alice")
+    with pytest.raises(ConflictError):
+        await world.auth.begin_totp(Actor(user.id), PASSWORD)
+    async with world.uow() as uow:
+        assert await uow.login_failures.find("account:alice") is None
+    with pytest.raises(PermissionDeniedError) as refused:
+        await world.auth.change_password(Actor(user.id), PASSWORD, NEW_PASSWORD)
+    assert refused.value.reason.code is ReasonCode.WRONG_PASSWORD
+    async with world.uow() as uow:
+        assert await uow.login_failures.find("account:alice") is not None
+
+
 async def test_changing_the_password_needs_the_current_one_and_the_policy(world: World) -> None:
     user = await world.account("alice")
     with pytest.raises(PermissionDeniedError):
@@ -663,6 +731,45 @@ async def test_a_sign_in_does_not_outlive_a_reset_or_deactivation(
         assert await uow.sessions.remove_for_user(user.id) == 0
     if change == "reset":
         await world.auth.login("alice", NEW_PASSWORD)  # the reset was not undone
+
+
+BY_ADMIN = "set by the admin meanwhile"
+
+
+async def test_a_change_of_the_password_does_not_undo_a_reset_during_its_check(
+    world: World,
+) -> None:
+    admin, user = await world.account("root", Role.ADMIN), await world.account("alice")
+    hasher = ChangingHasher(world.hasher)
+    hasher.meanwhile = lambda: world.users.reset_password(Actor(admin.id), user.id, BY_ADMIN)
+    auth = world.wired(password_hasher=hasher).auth
+    with pytest.raises(ConcurrencyError):
+        await auth.change_password(Actor(user.id), PASSWORD, NEW_PASSWORD)
+    await world.auth.login("alice", BY_ADMIN)
+
+
+async def test_a_change_of_the_password_does_not_undo_a_reset_before_it_is_stored(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reset commits once the change has seen that the password is still the one checked."""
+    admin, user = await world.account("root", Role.ADMIN), await world.account("alice")
+    async with world.uow() as uow:
+        credentials: Any = type(uow.credentials)
+    get = credentials.get
+    seen: list[UserId] = []
+
+    async def then_reset(repository: Any, id: UserId) -> Credential:
+        found: Credential = await get(repository, id)
+        if not seen:
+            seen.append(id)
+            await world.users.reset_password(Actor(admin.id), user.id, BY_ADMIN)
+        return found
+
+    monkeypatch.setattr(credentials, "get", then_reset)
+    with pytest.raises(ConcurrencyError):
+        await world.auth.change_password(Actor(user.id), PASSWORD, NEW_PASSWORD)
+    assert seen == [user.id]
+    await world.auth.login("alice", BY_ADMIN)
 
 
 # --- TOTP ---------------------------------------------------------------------------------------

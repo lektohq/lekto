@@ -31,7 +31,14 @@ from sqlalchemy import (
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.conditions import among as among_ids
 from lekto.adapters.outbound.sql.conditions import checks_criterion
-from lekto.adapters.outbound.sql.repositories import KEYS_PER_QUERY, SqlRepository, Values
+from lekto.adapters.outbound.sql.repositories import (
+    SqlRepository,
+    Values,
+    chunks,
+    read_reason,
+    reason_column,
+    stored_reasons,
+)
 from lekto.adapters.outbound.sql.spaces import member_space_ids, visible_to
 from lekto.adapters.outbound.sql.tables import ValueKind
 from lekto.adapters.outbound.sql.transaction import Transaction
@@ -40,6 +47,7 @@ from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.documents import (
     Channel,
     Document,
+    RuleReview,
     Sha256,
     is_done,
     reviews_from_json,
@@ -71,7 +79,7 @@ from lekto.core.domain.pipeline import (
     Processing,
     ProcessingStatus,
 )
-from lekto.core.domain.reasons import reasons_from_json, reasons_to_json
+from lekto.core.domain.reasons import reasons_to_json
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.retention_periods import RetentionBasis
@@ -106,8 +114,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
     ) -> dict[DocumentId, Document]:
         keys = list(dict.fromkeys(ids))
         found: dict[DocumentId, Document] = {}
-        for start in range(0, len(keys), KEYS_PER_QUERY):
-            chunk = keys[start : start + KEYS_PER_QUERY]
+        for chunk in chunks(keys):
             loaded = await self._load(
                 self.table.c.id.in_(chunk), trash=None if with_trash else False
             )
@@ -462,8 +469,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         criteria = _criteria(user, filter)
         keys = list(sets)
         counts: dict[UUID, int] = {}
-        for start in range(0, len(keys), KEYS_PER_QUERY):
-            batch = keys[start : start + KEYS_PER_QUERY]
+        for batch in chunks(keys):
             columns = [
                 func.count(
                     distinct(case((tags.c.tag_id.in_(sorted(sets[key])), tags.c.document_id)))
@@ -649,7 +655,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
                 space_confirmed_at=row.space_confirmed_at,
                 new_at=row.new_at,
                 trash=_trash(row),
-                reviews=reviews_from_json(row.reviews),
+                reviews=_reviews(row.reviews),
                 resubmission=_resubmission(row),
                 retention=_retention(row),
                 hidden=_hidden(row),
@@ -747,6 +753,13 @@ _DATE_COLUMNS = {
     DateColumn.RETENTION: t.documents.c.retain_until,
 }
 _IN_TRASH = t.documents.c.trashed_at.is_not(None)
+
+
+def _reviews(value: list[dict[str, Any]] | None) -> tuple[RuleReview, ...]:
+    """The reviews as stored, each with its reason as `read_reason` reads it."""
+    return reviews_from_json(
+        [{**item, "reason": reason_column(read_reason(item.get("reason")))} for item in value or ()]
+    )
 
 
 def _trash(row: Row[Any]) -> Trash | None:
@@ -955,7 +968,7 @@ def _node_run(row: Row[Any]) -> NodeRun:
         run=row.run,
         result=NodeResult(
             outcome=Outcome(row.outcome),
-            reasons=reasons_from_json(row.reasons, row.reason),
+            reasons=stored_reasons(row.reasons, row.reason),
             confidence=row.confidence,
             model_version=row.model_version,
             input=row.input,

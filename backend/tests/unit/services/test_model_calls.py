@@ -166,7 +166,9 @@ async def calls(world: World, *kinds: ModelCallKind, text: str = INVOICE) -> Cal
             Node.PAGES: Rendered(world),
             Node.SIGNAL_LLM: LlmSignal(world.uow, store, None, world.clock, policy, desk=desk),
             Node.JUDGE: Typed(seeded.types["Rechnung"].id),
-            Node.FIELDS: FieldsNode(world.uow, store, None, world.clock, policy, desk=desk),
+            Node.FIELDS: FieldsNode(
+                world.uow, store, None, world.clock, policy, zone=world.zone, desk=desk
+            ),
         }
     )
     return Calls(world, admin, seeded, webhooks, pipeline)

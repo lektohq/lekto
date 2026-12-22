@@ -83,6 +83,15 @@ class WebhookSenderContract:
         assert (allowed.status_code, allowed.refused) == (200, False)
         assert receiver.hits("/status/200") == 1
 
+    @pytest.mark.parametrize(
+        "host", ["localhost", "localhost.", "hooks.localhost", "127.0.0.1", "[::1]", "10.0.0.5"]
+    )
+    async def test_a_private_host_is_refused_however_it_is_written(
+        self, sender: WebhookSender, host: str
+    ) -> None:
+        response = await sender.send(request(f"http://{host}/status/200", private=False))
+        assert (response.status_code, response.refused) == (None, True)
+
     @pytest.mark.parametrize("code", [204, 400, 404, 410, 429, 500, 503])
     async def test_a_status_is_an_answer_not_an_error(
         self, sender: WebhookSender, receiver: Receiver, code: int

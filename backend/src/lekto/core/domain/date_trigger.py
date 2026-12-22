@@ -22,7 +22,7 @@ from lekto.core.domain.dates import End, Shift, end_of
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId
-from lekto.core.domain.periods import Period
+from lekto.core.domain.periods import Period, local_day
 from lekto.core.domain.templates import TRIGGER_VALUES, TemplateValue
 
 
@@ -147,7 +147,7 @@ class DateTrigger:
             case DateBase.DOCUMENT_DATE:
                 return document_date
             case DateBase.ADDED:
-                return added.astimezone(zone).date()
+                return local_day(added, zone)
             case DateBase.RESUBMISSION:
                 return resubmission
             case DateBase.RETENTION:
@@ -245,9 +245,9 @@ def day_start(day: date, zone: ZoneInfo) -> datetime:
 def next_run(now: datetime, at: time, zone: ZoneInfo) -> datetime:
     """The next time of day `at` in `zone` after `now` (UTC). A time the clock skips when it
     changes comes an hour later that day, one it repeats comes the first time."""
-    local = now.astimezone(zone)
+    today = local_day(now, zone)
     for offset in range(3):
-        day = date.fromordinal(local.date().toordinal() + offset)
+        day = date.fromordinal(today.toordinal() + offset)
         moment = datetime.combine(day, at, zone).astimezone(ZoneInfo("UTC"))
         if moment > now:
             return moment

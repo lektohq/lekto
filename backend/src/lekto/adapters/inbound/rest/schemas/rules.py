@@ -61,8 +61,8 @@ from lekto.core.domain.tasks import DEFAULT_TIMEOUT, MAX_TIMEOUT, MIN_TIMEOUT
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.domain.webhooks import MAX_BODY_TEMPLATE
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
-from lekto.core.services.rules.changes import ArrivalStep
 from lekto.core.services.rules.retroactive import MAX_APPLY_DOCUMENTS, Outcome, TextHit
+from lekto.core.services.rules.running import ArrivalStep
 
 MAX_APPLIED = MAX_APPLY_DOCUMENTS
 """Documents one application of a rule names (`ApplyRequest`): as many as

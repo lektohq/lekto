@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import Row, and_, delete, insert, or_, select
 
 from lekto.adapters.outbound.sql import tables as t
-from lekto.adapters.outbound.sql.repositories import KEYS_PER_QUERY, via_columns
+from lekto.adapters.outbound.sql.repositories import chunks, via_columns
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, UserId
@@ -25,8 +25,7 @@ class SqlDocumentRelationRepository(DocumentRelationRepository):
         table = t.document_relations
         ids = sorted(set(documents))
         found: dict[tuple[DocumentId, DocumentId], Relation] = {}
-        for start in range(0, len(ids), KEYS_PER_QUERY):
-            chunk = ids[start : start + KEYS_PER_QUERY]
+        for chunk in chunks(ids):
             rows = await self._tx.read(
                 select(table).where(or_(table.c.newer_id.in_(chunk), table.c.older_id.in_(chunk)))
             )

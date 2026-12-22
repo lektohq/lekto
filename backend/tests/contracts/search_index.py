@@ -6,40 +6,35 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."
 
 from collections.abc import Iterable
 from dataclasses import replace
-from datetime import UTC, date, datetime
 from typing import Any
 
 import pytest
 
-from lekto.core.domain.document_facts import (
-    DocumentFact,
-    FactCriterion,
-    FactOrigin,
-    fact_tokens,
-)
 from lekto.core.domain.errors import SearchIndexError
-from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
     ContactId,
     DocumentId,
-    DocumentTypeId,
-    FieldId,
     SpaceId,
-    TagId,
     new_id,
 )
-from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.search import EmbeddingStamp, IndexDocument, Visibility
 from lekto.core.ports.repository import (
     DocumentFilter,
     DocumentOrder,
-    Expiry,
     SortKey,
-    TagSets,
 )
 from lekto.core.ports.search_index import MAX_LIMIT, SearchIndex, SearchQuery, SimilarQuery
 from tests.builders import index_document, search_query
+from tests.contracts.document_queries import (
+    HOME,
+    PROCESSED,
+    ROWS,
+    SHARED,
+    TEXT,
+    library_entries,
+    names,
+)
 
 DIMENSIONS = 3
 STAMP = EmbeddingStamp("test-model", "abc")
@@ -319,41 +314,49 @@ class SearchIndexContract:
 
     # --- filters --------------------------------------------------------------------------------
 
-    async def test_filters(self, search_index: SearchIndex) -> None:
-        space_a, space_b = SpaceId(new_id()), SpaceId(new_id())
-        contact, kind = ContactId(new_id()), DocumentTypeId(new_id())
-        tag_1, tag_2 = TagId(new_id()), TagId(new_id())
-        base = {"text": "Rechnung"}
-        both = index_document(
-            **base, space_id=space_a, contact_id=contact, document_type_id=kind,
-            tag_ids=(tag_1, tag_2), lane=Lane.GREEN,
-        )  # fmt: skip
-        one_tag = index_document(**base, space_id=space_b, tag_ids=(tag_1,), lane=Lane.YELLOW)
-        processing = index_document(**base, space_id=space_b, lane=None)
-        await search_index.upsert([both, one_tag, processing])
-        who = visibility(space_a, space_b)
+    async def test_the_table_of_filters_and_orders(
+        self, search_index: SearchIndex, subtests: pytest.Subtests
+    ) -> None:
+        """Each row of `document_queries` the index is asked; without an order the hits come by
+        relevance, so only which they are counts."""
+        await search_index.upsert(library_entries())
+        who = visibility(HOME, SHARED)
+        for row in ROWS:
+            expected = row.finds if row.index is None else row.index.finds
+            if expected is None:
+                continue
+            with subtests.test(row.name):
+                result = await search_index.search(
+                    query(TEXT, who, filter=row.filter, order=row.order)
+                )
+                hits = names(hit.id for hit in result.hits)
+                if row.order is None:
+                    assert sorted(hits) == sorted(expected)
+                else:
+                    assert hits == expected
 
-        async def with_filter(**fields: object) -> set[DocumentId]:
-            return await found(search_index, "Rechnung", who, filter=DocumentFilter(**fields))  # type: ignore[arg-type]
-
-        assert await with_filter() == {both.id, one_tag.id, processing.id}
-        assert await with_filter(contacts=frozenset({contact})) == {both.id}
-        assert await with_filter(document_types=frozenset({kind})) == {both.id}
-        assert await with_filter(tags=(frozenset({tag_1}),)) == {both.id, one_tag.id}
-        assert await with_filter(tags=(frozenset({tag_1}), frozenset({tag_2}))) == {both.id}
-        assert await with_filter(tags=(frozenset({tag_2, TagId(new_id())}),)) == {both.id}
-        assert await with_filter(spaces=frozenset({space_b})) == {one_tag.id, processing.id}
-        assert await with_filter(lanes=frozenset({Lane.GREEN})) == {both.id}
-        assert await with_filter(lanes=frozenset({Lane.GREEN, Lane.YELLOW})) == {
-            both.id,
-            one_tag.id,
-        }
-        assert await with_filter(lanes=frozenset({None})) == {processing.id}
-        assert await with_filter(lanes=frozenset({None, Lane.RED})) == {processing.id}
-        assert await with_filter(
-            tags=(frozenset({tag_1}),), spaces=frozenset({space_b}), lanes=frozenset({Lane.YELLOW})
-        ) == {one_tag.id}
-        assert await with_filter(contacts=frozenset({ContactId(new_id())})) == set()
+    async def test_words_and_meaning_together_keep_the_order(
+        self, search_index: SearchIndex
+    ) -> None:
+        await search_index.upsert(library_entries())
+        who, vector = visibility(HOME, SHARED), (1.0, 0.0, 0.0)
+        result = await search_index.search(
+            query(
+                TEXT,
+                who,
+                vector=vector,
+                semantic_ratio=0.5,
+                filter=PROCESSED,
+                order=DocumentOrder(SortKey.DOCUMENT_DATE),
+            )
+        )
+        assert result.semantic
+        assert names(hit.id for hit in result.hits) == (
+            "arzt",
+            "Ärztebrief",
+            "bank",
+            "Abrechnung",
+        )
 
     async def test_tags_with_their_ancestors_and_groups_are_found_by_name(
         self, search_index: SearchIndex
@@ -373,216 +376,23 @@ class SearchIndexContract:
             assert await found(search_index, word, who) == {grouped.id}
         assert await found(search_index, "Schreiben", who) == {grouped.id, other.id}
 
-    async def test_groups_of_contact_and_type(self, search_index: SearchIndex) -> None:
+    async def test_a_topic_is_found_by_the_name_of_the_one_above(
+        self, search_index: SearchIndex
+    ) -> None:
         owner = SpaceId(new_id())
-        insurer, employer, bills = (TagId(new_id()) for _ in range(3))
-        both = index_document(
-            space_id=owner,
-            text="Rechnung",
-            contact_group_ids=(insurer, employer),
-            document_type_group_ids=(bills,),
-        )
-        employed = index_document(space_id=owner, text="Rechnung", contact_group_ids=(employer,))
-        neither = index_document(space_id=owner, text="Rechnung")
-        await search_index.upsert([both, employed, neither])
-
-        async def with_filter(contacts: TagSets = (), types: TagSets = ()) -> set[DocumentId]:
-            filter = DocumentFilter(contact_groups=contacts, document_type_groups=types)
-            return await found(search_index, "Rechnung", visibility(owner), filter=filter)
-
-        assert await with_filter(contacts=(frozenset({employer}),)) == {both.id, employed.id}
-        assert await with_filter(contacts=(frozenset({insurer}), frozenset({employer}))) == {
-            both.id
-        }
-        assert await with_filter(types=(frozenset({bills}),)) == {both.id}
-        assert await with_filter(types=(frozenset({insurer}),)) == set()
-
-    async def test_a_topic_with_those_above_it(self, search_index: SearchIndex) -> None:
-        owner = SpaceId(new_id())
-        insurance, health, work = (TagId(new_id()) for _ in range(3))
         insured = index_document(
-            space_id=owner,
-            text="Schreiben",
-            topic_ids=(health, insurance),
-            topics=("Krankenversicherung", "Versicherungen"),
+            space_id=owner, text="Schreiben", topics=("Krankenversicherung", "Versicherungen")
         )
-        working = index_document(space_id=owner, text="Schreiben", topic_ids=(work,))
-        neither = index_document(space_id=owner, text="Schreiben")
-        await search_index.upsert([insured, working, neither])
-        who = visibility(owner)
-        assert await found(search_index, "Versicherungen", who) == {insured.id}
+        other = index_document(space_id=owner, text="Schreiben")
+        await search_index.upsert([insured, other])
+        assert await found(search_index, "Versicherungen", visibility(owner)) == {insured.id}
 
-        async def with_topics(*topics: TagId) -> set[DocumentId]:
-            filter = DocumentFilter(topics=frozenset(topics))
-            return await found(search_index, "Schreiben", who, filter=filter)
-
-        assert await with_topics(insurance) == {insured.id}
-        assert await with_topics(work, health) == {insured.id, working.id}
-        assert await with_topics(TagId(new_id())) == set()
-
-    async def test_a_field_with_a_value(self, search_index: SearchIndex) -> None:
-        owner, field = SpaceId(new_id()), FieldId(new_id())
-        with_value = index_document(space_id=owner, text="Rechnung", field_ids=(field,))
-        without = index_document(space_id=owner, text="Rechnung")
-        await search_index.upsert([with_value, without])
-        assert await found(
-            search_index, "Rechnung", visibility(owner), filter=DocumentFilter(field=field)
-        ) == {with_value.id}
-
-    async def test_a_fields_value_within_a_period(self, search_index: SearchIndex) -> None:
-        """A period shares a day with the one asked for, a date (as its day) lies in it; the
-        value of another field does not count."""
-        owner, period, due = SpaceId(new_id()), FieldId(new_id()), FieldId(new_id())
-
-        def valued(*dates: tuple[FieldId, Period]) -> IndexDocument:
-            return index_document(
-                space_id=owner,
-                text="Abrechnung",
-                field_ids=tuple(field for field, _ in dates),
-                field_dates=dates,
-            )
-
-        september = valued((period, Period.month(2026, 9)), (due, Period.day(date(2026, 12, 31))))
-        summer = valued((period, Period.quarter(2026, 3)))
-        last_year = valued((period, Period.year(2025)))
-        none = index_document(space_id=owner, text="Abrechnung")
-        await search_index.upsert([september, summer, last_year, none])
-
-        async def overlapping(field: FieldId, values: Period) -> set[DocumentId]:
-            criteria = DocumentFilter(field=field, field_values=values)
-            return await found(search_index, "Abrechnung", visibility(owner), filter=criteria)
-
-        assert await overlapping(period, Period.day(date(2026, 9, 15))) == {september.id, summer.id}
-        assert await overlapping(period, Period(date(2026, 7, 1), date(2026, 8, 31))) == {summer.id}
-        assert await overlapping(period, Period(date(2026, 10, 1), date.max)) == set()
-        assert await overlapping(period, Period(date.min, date(2025, 1, 1))) == {last_year.id}
-        assert await overlapping(due, Period.quarter(2026, 4)) == {september.id}
-        assert await overlapping(due, Period(date.min, date(2026, 12, 30))) == set()
-
-    async def test_by_facts_and_their_values(self, search_index: SearchIndex) -> None:
-        """A fact by kind and value, or by kind alone; its value as a word, normalised."""
+    async def test_the_value_of_a_fact_is_found_as_a_word(self, search_index: SearchIndex) -> None:
         owner = SpaceId(new_id())
-        invoice = DocumentFact(
-            kind=IdentifierKind.INVOICE_NUMBER,
-            value="R20260815",
-            origins=frozenset({FactOrigin.MODEL}),
-        )
-        reminder = index_document(
-            space_id=owner,
-            text="Mahnung",
-            facts=tuple(sorted(fact_tokens([invoice]))),
-            fact_values=(invoice.value,),
-        )
+        reminder = index_document(space_id=owner, text="Mahnung", fact_values=("R20260815",))
         other = index_document(space_id=owner, text="Mahnung")
         await search_index.upsert([reminder, other])
-        who = visibility(owner)
-
-        async def having(*criteria: FactCriterion) -> set[DocumentId]:
-            filter = DocumentFilter(facts=criteria)
-            return await found(search_index, "Mahnung", who, filter=filter)
-
-        kind = IdentifierKind.INVOICE_NUMBER
-        assert await having(FactCriterion(kind, "R20260815")) == {reminder.id}
-        assert await having(FactCriterion(kind)) == {reminder.id}
-        assert await having(FactCriterion(kind, "R20260816")) == set()
-        assert (
-            await having(FactCriterion(kind), FactCriterion(IdentifierKind.ORDER_NUMBER)) == set()
-        )
-        assert await found(search_index, "R20260815", who) == {reminder.id}
-
-    async def test_dated_within_a_period(self, search_index: SearchIndex) -> None:
-        owner = SpaceId(new_id())
-        first = index_document(space_id=owner, text="Rechnung", document_date=date(2026, 9, 1))
-        last = index_document(space_id=owner, text="Rechnung", document_date=date(2026, 9, 30))
-        october = index_document(space_id=owner, text="Rechnung", document_date=date(2026, 10, 1))
-        undated = index_document(space_id=owner, text="Rechnung")
-        await search_index.upsert([first, last, october, undated])
-
-        async def within(period: Period) -> set[DocumentId]:
-            criteria = DocumentFilter(document_dates=period)
-            return await found(search_index, "Rechnung", visibility(owner), filter=criteria)
-
-        assert await within(Period.month(2026, 9)) == {first.id, last.id}
-        assert await within(Period(date(2026, 9, 30), date.max)) == {last.id, october.id}
-        assert await within(Period.year(2025)) == set()
-
-    async def test_sorted_by_arrival_is_by_id_not_by_created_at(
-        self, search_index: SearchIndex
-    ) -> None:
-        owner = SpaceId(new_id())
-        older_id, newer_id = sorted(
-            (DocumentId(new_id()), DocumentId(new_id())), key=lambda i: i.int
-        )
-        # The document with the older id carries the later `created_at`, as an import may set it.
-        older = index_document(
-            id=older_id,
-            space_id=owner,
-            text="Rechnung",
-            created_at=datetime(2026, 9, 1, tzinfo=UTC),
-        )
-        newer = index_document(
-            id=newer_id,
-            space_id=owner,
-            text="Rechnung",
-            created_at=datetime(2020, 1, 1, tzinfo=UTC),
-        )
-        await search_index.upsert([older, newer])
-
-        async def ordered(order: DocumentOrder) -> list[DocumentId]:
-            result = await search_index.search(query("Rechnung", visibility(owner), order=order))
-            return [hit.id for hit in result.hits]
-
-        assert await ordered(DocumentOrder(SortKey.ARRIVAL)) == [newer.id, older.id]
-        assert await ordered(DocumentOrder(SortKey.ARRIVAL, ascending=True)) == [
-            older.id,
-            newer.id,
-        ]
-        assert await ordered(DocumentOrder(SortKey.CREATED)) == [older.id, newer.id]
-
-    async def test_sorted_by_date_and_title_without_a_date_last(
-        self, search_index: SearchIndex
-    ) -> None:
-        owner = SpaceId(new_id())
-        march = index_document(
-            space_id=owner, title="Ärztebrief", text="Rechnung", document_date=date(2026, 3, 1)
-        )
-        december = index_document(
-            space_id=owner, title="bank", text="Rechnung", document_date=date(2025, 12, 24)
-        )
-        undated = index_document(space_id=owner, title="Abrechnung", text="Rechnung")
-        await search_index.upsert([march, december, undated])
-        who = visibility(owner)
-
-        async def ordered(order: DocumentOrder, **fields: object) -> list[DocumentId]:
-            result = await search_index.search(query("Rechnung", who, order=order, **fields))
-            return [hit.id for hit in result.hits]
-
-        newest = DocumentOrder(SortKey.DOCUMENT_DATE)
-        assert await ordered(newest) == [march.id, december.id, undated.id]
-        oldest = DocumentOrder(SortKey.DOCUMENT_DATE, ascending=True)
-        assert await ordered(oldest) == [december.id, march.id, undated.id]
-        by_title = DocumentOrder(SortKey.TITLE, ascending=True)
-        assert await ordered(by_title) == [undated.id, march.id, december.id]
-        # By when they came in, which a migration or a person may have set: not the ids'.
-        came_in = {
-            march.id: datetime(2026, 3, 2, 9, 0, tzinfo=UTC),
-            december.id: datetime(2023, 1, 5, 8, 0, tzinfo=UTC),
-            undated.id: datetime(2026, 9, 1, 7, 0, tzinfo=UTC),
-        }
-        await search_index.upsert(
-            [replace(item, created_at=came_in[item.id]) for item in (march, december, undated)]
-        )
-        latest = DocumentOrder(SortKey.CREATED)
-        assert await ordered(latest) == [undated.id, march.id, december.id]
-        earliest = DocumentOrder(SortKey.CREATED, ascending=True)
-        assert await ordered(earliest) == [december.id, march.id, undated.id]
-        # Words and meaning together keep the order.
-        if (await search_index.search(query("Rechnung", who, vector=(1.0, 0.0, 0.0)))).semantic:
-            assert await ordered(newest, vector=(1.0, 0.0, 0.0), semantic_ratio=0.5) == [
-                march.id,
-                december.id,
-                undated.id,
-            ]
+        assert await found(search_index, "R20260815", visibility(owner)) == {reminder.id}
 
     # --- rights ---------------------------------------------------------------------------------
 
@@ -620,34 +430,6 @@ class SearchIndexContract:
             in_read[Lane.YELLOW].id,
             in_foreign[Lane.YELLOW].id,
         }
-
-    async def test_the_states_hidden_and_expired_filter_the_hits(
-        self, search_index: SearchIndex
-    ) -> None:
-        space = SpaceId(new_id())
-        shown, hidden, due, ahead = (
-            index_document(space_id=space, text="Vertrag", **fields)
-            for fields in (
-                {},
-                {"hidden": True},
-                {"retain_until": date(2026, 3, 15)},
-                {"retain_until": date(2026, 3, 16)},
-            )
-        )
-        await search_index.upsert([shown, hidden, due, ahead])
-        who = visibility(reads=[space])
-        everyone = {shown.id, hidden.id, due.id, ahead.id}
-
-        async def find(**states: object) -> set[DocumentId]:
-            return await found(search_index, "Vertrag", who, filter=DocumentFilter(**states))  # type: ignore[arg-type]
-
-        assert await find(hidden=True) == {hidden.id}
-        assert await find(hidden=False) == everyone - {hidden.id}
-        assert await find() == everyone
-        today = date(2026, 3, 15)
-        assert await find(expiry=Expiry(today, expired=True)) == {due.id}
-        assert await find(expiry=Expiry(today, expired=False)) == everyone - {due.id}
-        assert await find(expiry=Expiry(date(2026, 3, 14), expired=True)) == set()
 
     async def test_the_rights_filter_applies_with_every_other_filter(
         self, search_index: SearchIndex

@@ -4,7 +4,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`.""
 
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 
@@ -450,12 +450,28 @@ async def test_deleting_a_user_removes_their_actions_on_many_documents(world: Wo
         assert await uow.bulk_operations.find(operation.id) is None
 
 
+async def test_a_birth_date_is_past_or_today_in_the_zone_of_tz(world: World) -> None:
+    """At `LATE` the 7th is today, in UTC still tomorrow."""
+    alice = await world.account("alice")
+    world.clock.set(builders.LATE)
+    profiles = ProfileService(world.uow, world.clock, zone=world.zone)
+    today = date(2026, 10, 7)
+    changed = await profiles.update(Actor(alice.id), alice.id, ProfileChanges(birth_date=today))
+    assert changed.profile.birth_date == today
+    with pytest.raises(ValidationError) as future:
+        await profiles.update(
+            Actor(alice.id), alice.id, ProfileChanges(birth_date=today + timedelta(days=1))
+        )
+    assert future.value.reason is not None
+    assert future.value.reason.code is ReasonCode.BIRTH_DATE_IN_FUTURE
+
+
 async def test_a_deleted_user_keeps_their_names_and_changes_nothing(world: World) -> None:
     """Their username and display name stay taken; role, state, password, profile and another
     deletion wait until an admin restores them (409)."""
     admin = await world.account("root", Role.ADMIN)
     alice = await world.account("alice")
-    profiles = ProfileService(world.uow, world.clock)
+    profiles = ProfileService(world.uow, world.clock, zone=world.zone)
     await profiles.update(Actor(alice.id), alice.id, ProfileChanges(display_name="Jane Doe"))
     await world.users.delete_user(Actor(admin.id), alice.id)
     as_admin = Actor(admin.id)

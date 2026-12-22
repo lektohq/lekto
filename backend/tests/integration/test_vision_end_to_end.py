@@ -12,13 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from lekto.adapters.outbound.filesystem import FilesystemObjectStore
 from lekto.adapters.outbound.memory import FakeLanguageModel
-from lekto.adapters.outbound.ocrmypdf import OcrmypdfEngine
-from lekto.adapters.outbound.ocrmypdf.vision import VisionSettings
-from lekto.adapters.outbound.pdfium import LayoutParser, PdfiumPageRenderer, PdfiumTextLocator
 from lekto.composition.container import (
-    VISION_REQUEST_TIMEOUT,
     Container,
     Services,
     build_memory_container,
@@ -35,7 +30,14 @@ from lekto.core.domain.users import User
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.services.objects import text_key
 from tests import builders, probes
-from tests.builders import DEFAULT_SETTINGS, NOW, SAMPLES, incoming, settings_of
+from tests.builders import NOW, SAMPLES, incoming, settings_of
+from tests.integration.services import (
+    default_locator,
+    default_parser,
+    default_renderer,
+    folder_store,
+    ocr_engine,
+)
 from tests.vision_stub import Lines, VisionStub, serve
 
 pytestmark = probes.requires_ocr
@@ -140,21 +142,13 @@ async def scene(tmp_path: Path, stub: VisionStub, case: Case, read: str = "reque
     """Lekto with real OCR and the stub as its vision model (reading as `read` says), the
     contact, type and field of `case`, and a user."""
     stub.pages = [case.lines]
-    settings = VisionSettings(
-        base_url=stub.url, model=stub.model, api_key="stub-key", timeout=VISION_REQUEST_TIMEOUT
-    )
     container = replace(
         build_memory_container(),
-        object_store=FilesystemObjectStore(tmp_path / "objects"),
-        ocr=OcrmypdfEngine(
-            languages=["deu", "eng"],
-            timeout=timedelta(minutes=5),
-            vision=settings,
-            vision_timeout=DEFAULT_SETTINGS.vision_timeout,
-        ),
-        parser=LayoutParser(),
-        pages=PdfiumPageRenderer(),
-        locator=PdfiumTextLocator(),
+        object_store=folder_store(tmp_path / "objects"),
+        ocr=ocr_engine(stub, ocr_timeout=timedelta(minutes=5)),
+        parser=default_parser(),
+        pages=default_renderer(),
+        locator=default_locator(),
         language_model=answers(case),
     )
     configured = settings_of(vision_base_url=stub.url, vision_model=stub.model, vision_read=read)

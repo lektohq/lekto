@@ -5,7 +5,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judgin
 
 import json
 import threading
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -14,7 +14,13 @@ from typing import Any
 
 import pytest
 
-from lekto.adapters.outbound.memory import FakeLanguageModel, FakeOcr, FakeParser, FakeTextLocator
+from lekto.adapters.outbound.memory import (
+    FakeLanguageModel,
+    FakeOcr,
+    FakeParser,
+    FakeTextLocator,
+    MemoryObjectStore,
+)
 from lekto.adapters.outbound.memory.processing import FAKE_PDF
 from lekto.adapters.outbound.ocrmypdf.hocr import hocr_words
 from lekto.core.domain.classification import (
@@ -36,12 +42,14 @@ from lekto.core.domain.document_facts import (
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges
 from lekto.core.domain.errors import LanguageModelError
 from lekto.core.domain.events import DocumentFiled
+from lekto.core.domain.evidence import DocumentText
 from lekto.core.domain.exchanges import RunExchange, exchanges_from_json
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identifiers import identifiers_in as identifiers_in
 from lekto.core.domain.ids import TagId, new_id
 from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.labels import LabelCheck, LabelOutcome
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
 from lekto.core.domain.pipeline import (
@@ -62,6 +70,7 @@ from lekto.core.domain.webhooks import ModelCallKind, ModelCallRole
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.services._rejudge import RejudgeJob, rejudge_entry
 from lekto.core.services.classification import nodes
+from lekto.core.services.classification.answers import Proposal
 from lekto.core.services.classification.nodes import (
     MOST_MODEL_CALLS,
     FieldsNode,
@@ -884,6 +893,46 @@ async def test_a_date_equal_to_the_document_date_is_only_suggested(world: World)
     assert seeded.fields["Fällig am"].id not in result.changes.fields
 
 
+@pytest.mark.parametrize(("day", "plausible"), [("2027-10-08", True), ("2027-10-09", False)])
+async def test_a_date_lies_at_most_366_days_after_today_in_the_zone_of_tz(
+    world: World, day: str, plausible: bool
+) -> None:
+    """The document date, a date field and a period field, read at `LATE`: today is the 7th, in
+    UTC still the 6th."""
+    seeded = await seed(world)
+    invoice = seeded.types["Rechnung"]
+    period = FieldDefinition.create(
+        name="Zeitraum", data_type=FieldType.PERIOD, document_type_ids=[invoice.id], now=NOW
+    )
+    async with world.uow() as uow:
+        await uow.fields.add(period)
+        await uow.commit()
+    world.clock.set(builders.LATE)
+    stated, span = f"Stand: {day}", f"Zeitraum: 2027-10-01 bis {day}"
+    read: JsonObject = {"value": day, "evidence": stated}
+    document = await document_with(world, f"{INVOICE}\n{stated}\n\n{span}\n", invoice)
+    # Keys by name: a2 Fällig am, a5 Zeitraum.
+    answer = extraction(
+        a2=read, a5={"value": {"start": "2027-10-01", "end": day}, "evidence": span}
+    )
+    fields = await fields_step(world, model(answer)).run(document)
+    judged = await judge(world, document, model(proposal(document_date=read)))
+    assert isinstance(fields, MetadataResult) and isinstance(judged, MetadataResult)
+    found = [
+        checks(judged.result)["document_date"],
+        field_check(seeded, fields, "Fällig am"),
+        checks(fields.result)[field_key(period.id)],
+    ]
+    if plausible:
+        assert [check.ok for check in found] == [True] * 3, [check.reason for check in found]
+    else:
+        assert [[reason.code for reason in check.reasons] for check in found] == [
+            [ReasonCode.DATE_IMPLAUSIBLE],
+            [ReasonCode.DATE_IMPLAUSIBLE],
+            [ReasonCode.PERIOD_IMPLAUSIBLE],
+        ]
+
+
 async def test_values_are_read_leniently(world: World) -> None:
     seeded, result = await extract(
         world,
@@ -950,6 +999,7 @@ async def test_an_amount_without_any_currency_in_the_text_is_in_the_default_one(
         model(answer),
         world.clock,
         policy_with(default_currency=currency),
+        zone=world.zone,
     )
     result = await step.run(document)
     assert isinstance(result, MetadataResult)
@@ -1011,6 +1061,7 @@ async def test_a_number_the_model_gives_as_a_json_number_is_read_as_written(
         model(answer),
         world.clock,
         policy_with(default_currency="EUR"),
+        zone=world.zone,
     )
     result = await step.run(document)
     assert isinstance(result, MetadataResult)
@@ -1036,6 +1087,7 @@ async def test_a_long_number_the_model_gives_with_an_exponent_is_no_value(world:
         model(answer.replace('"AMOUNT"', "1.234567890123456725E+16")),
         world.clock,
         policy_with(default_currency="EUR"),
+        zone=world.zone,
     )
     result = await step.run(document)
     assert isinstance(result, MetadataResult)
@@ -1109,6 +1161,7 @@ async def test_a_value_on_a_poorly_read_page_is_only_suggested(
         model(extraction()),
         world.clock,
         builders.CLASSIFICATION,
+        zone=world.zone,
         locator=FakeTextLocator(pages),
     )
     result = await step.run(document)
@@ -1280,6 +1333,7 @@ async def test_reprocessing_after_the_ocr_judges_the_kept_words_again(world: Wor
                 world.clock,
                 builders.CLASSIFICATION,
                 thresholds=builders.THRESHOLDS,
+                zone=world.zone,
                 locator=FakeTextLocator([PAYSLIP_TEXT]),
             ),
         }
@@ -1439,6 +1493,7 @@ async def extracted(world: World, document: Document, amount: str, quote: str) -
         model(answer),
         world.clock,
         builders.CLASSIFICATION,
+        zone=world.zone,
         locator=FakeTextLocator([PAYSLIP_TEXT]),
     )
     result = await step.run(document)
@@ -1511,6 +1566,7 @@ async def test_a_period_is_matched_as_the_quote_check_reads_it(
         model(answer),
         world.clock,
         builders.CLASSIFICATION,
+        zone=world.zone,
         locator=FakeTextLocator([PAYSLIP_TEXT]),
     )
     result = await step.run(document)
@@ -1786,7 +1842,13 @@ async def test_judging_again_asks_for_no_field(world: World, webhook: bool) -> N
         )
     fake = model(extraction())
     step = FieldsNode(
-        world.uow, world.object_store, fake, world.clock, policy_with(), desk=world.desk()
+        world.uow,
+        world.object_store,
+        fake,
+        world.clock,
+        policy_with(),
+        zone=world.zone,
+        desk=world.desk(),
     )
     outcome = await step.run(document)
 
@@ -1898,6 +1960,7 @@ def pipeline_of(world: World, fake: FakeLanguageModel) -> PipelineService:
             world.clock,
             builders.CLASSIFICATION,
             thresholds=builders.THRESHOLDS,
+            zone=world.zone,
         ),
         Node.FIELDS: fields_step(world, fake),
     }
@@ -2365,6 +2428,7 @@ async def test_an_identifier_only_the_model_read_backs_the_contact(
         world.clock,
         policy_with(),
         thresholds=builders.THRESHOLDS,
+        zone=world.zone,
     ).run(document)
     assert isinstance(judged, MetadataResult)
     contact = checks(judged.result)["contact"]
@@ -2418,3 +2482,88 @@ def test_only_identifiers_the_signal_does_not_find_join_its_view() -> None:
     }
     assert joined.topics == {utility.id: {topic: ("customer_number",)}}
     assert with_read_identifiers(None, facts, [utility], text) is None  # the signal had no text
+
+
+# --- a passed value that is only suggested ----------------------------------------------------
+
+_DAY = date(2026, 3, 1)
+_PASSED = FieldCheck(field="due", outcome=Outcome.OK, confidence=1, value="2026-03-01")
+
+
+def _of_type(data_type: FieldType) -> FieldDefinition:
+    return FieldDefinition.create(name="Due", data_type=data_type, now=NOW)
+
+
+async def demoted_date_of_the_document(monkeypatch: pytest.MonkeyPatch) -> FieldCheck:
+    return nodes._check_field(
+        _of_type(FieldType.DATE),
+        Proposal(value="2026-03-01", evidence="Due 01.03.2026"),
+        DocumentText("Due 01.03.2026"),
+        _DAY,
+        _DAY,
+        required=True,
+    )
+
+
+async def demoted_period_of_the_document_day(monkeypatch: pytest.MonkeyPatch) -> FieldCheck:
+    return nodes._check_period(
+        _of_type(FieldType.PERIOD),
+        Proposal(value={"start": "2026-03-01", "end": "2026-03-01"}, evidence="Due 01.03.2026"),
+        DocumentText("Due 01.03.2026"),
+        _DAY,
+        _DAY,
+    )
+
+
+async def demoted_poorly_read(monkeypatch: pytest.MonkeyPatch) -> FieldCheck:
+    reading = nodes._Reading((PageReading(page=1, words=10, unsure=10),))
+    return nodes._readable(_PASSED, reading, 0.2, None)
+
+
+async def demoted_apart_from_its_label(monkeypatch: pytest.MonkeyPatch) -> FieldCheck:
+    monkeypatch.setattr(nodes, "check_label", lambda text, *_: LabelCheck(text, LabelOutcome.APART))
+    definition = _of_type(FieldType.DATE)
+    (check,) = await nodes._labelled(
+        MemoryObjectStore(),
+        builders.received(),
+        [_PASSED],
+        [definition],
+        {definition.id: Proposal(value="01.03.2026", evidence=None, label="Due")},
+    )
+    return check
+
+
+def _confirmed_before_the_new_version() -> Document:
+    document = builders.received()
+    document.confirmed_at = NOW
+    document.processing.new_version = True
+    return document
+
+
+async def demoted_differs_in_a_new_version(monkeypatch: pytest.MonkeyPatch) -> FieldCheck:
+    return nodes._kept(_PASSED, _confirmed_before_the_new_version(), "2026-02-01")
+
+
+async def demoted_tag_added_in_a_new_version(monkeypatch: pytest.MonkeyPatch) -> FieldCheck:
+    check = replace(_PASSED, value=[str(new_id())])
+    return nodes._kept_tags(check, _confirmed_before_the_new_version())
+
+
+@pytest.mark.parametrize(
+    "demoted",
+    [
+        demoted_date_of_the_document,
+        demoted_period_of_the_document_day,
+        demoted_poorly_read,
+        demoted_apart_from_its_label,
+        demoted_differs_in_a_new_version,
+        demoted_tag_added_in_a_new_version,
+    ],
+)
+async def test_a_passed_value_that_is_only_suggested_has_no_confidence(
+    demoted: Callable[[pytest.MonkeyPatch], Awaitable[FieldCheck]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    check = await demoted(monkeypatch)
+    assert (check.outcome, check.confidence, check.value) == (Outcome.UNCERTAIN, 0, None)
+    assert check.suggestion is not None

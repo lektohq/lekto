@@ -3,17 +3,12 @@ the in-memory unit of work."""
 
 from collections import Counter
 from collections.abc import Collection, Iterable
-from typing import Any
 from uuid import UUID
 
 from lekto.adapters.outbound.memory.database import (
     DOCUMENTS,
-    FOLDER_RECORDS,
-    FOLDER_RULES,
-    FOLDER_SIGHTINGS,
     INTAKE_FOLDERS,
     SightingRow,
-    Table,
     sighting_row_id,
 )
 from lekto.adapters.outbound.memory.rows import _REMOVED, MemoryRepository, MemoryRows, _copy
@@ -42,15 +37,6 @@ class MemoryIntakeFolderRepository(
 ):
     async def list_all(self) -> list[IntakeFolder]:
         return [_copy(row) for row in self._all()]
-
-    async def remove(self, id: IntakeFolderId) -> None:
-        """Its rules, records and sightings go with it, as the foreign keys' cascades do."""
-        await super().remove(id)
-        tables: tuple[Table[Any], ...] = (FOLDER_RULES, FOLDER_RECORDS, FOLDER_SIGHTINGS)
-        for table in tables:
-            for row in self._uow._rows(table):
-                if row.folder_id == id:
-                    self._uow._write(table, row.id, _REMOVED)
 
 
 class MemoryFolderRuleRepository(MemoryRepository[FolderRuleId, FolderRule], FolderRuleRepository):
@@ -139,16 +125,3 @@ class MemoryFolderOriginRepository(MemoryRows[DocumentId, FolderOrigin], FolderO
         if self._uow._row(DOCUMENTS, origin.document_id) is _REMOVED:
             raise self._uow._violated("folder origin: no such document")  # as the foreign key
         await super().add(origin)
-
-    async def find(self, document: DocumentId) -> FolderOrigin | None:
-        if self._uow._row(DOCUMENTS, document) is _REMOVED:
-            return None
-        return await super().find(document)
-
-    async def list_all(self) -> list[FolderOrigin]:
-        return [
-            origin
-            for origin in await super().list_all()
-            if (document := self._uow._row(DOCUMENTS, origin.document_id)) is not None
-            and document is not _REMOVED
-        ]

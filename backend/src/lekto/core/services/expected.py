@@ -13,7 +13,7 @@ from lekto.core.domain.document_facts import DocumentFact, FactState, HolderKind
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identifiers import TARGET_KINDS, IdentifierKind, type_of
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
-from lekto.core.domain.periods import Period
+from lekto.core.domain.periods import Period, local_day
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import Action
 from lekto.core.domain.relations import age
@@ -68,7 +68,7 @@ class ExpectedService:
             types = {item.id: item.name for item in await uow.document_types.list_all()}
         by_id = {item.id: item for item in documents}
         groups = series_groups(documents, facts)
-        today = self._clock.now().astimezone(zone).date()
+        today = local_day(self._clock.now(), zone)
         found = []
         for key, items in groups.items():
             series = series_of(key, items)
@@ -124,7 +124,7 @@ class ExpectedService:
             )
             at = next(index for index, item in enumerate(ordered) if item.id == id)
             newest = at == len(ordered) - 1
-            today = self._clock.now().astimezone(zone).date()
+            today = local_day(self._clock.now(), zone)
             return Place(
                 series=series,
                 previous=ordered[at - 1] if at > 0 else None,

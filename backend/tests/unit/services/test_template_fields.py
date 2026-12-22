@@ -385,7 +385,7 @@ async def test_a_template_field_keeps_the_resubmission_from_readers(setup: Setup
     document = await setup.document(kind=invoice.id, space=shared.id)
     other = await setup.document(kind=reminder_type.id, space=shared.id)
     await setup.relate(other, document)
-    day = builders.NOW.date() + timedelta(days=7)
+    day = setup.world.documents.today() + timedelta(days=7)
     await setup.world.documents.resubmit(Actor(owner.id), document.id, day, "Kündigung prüfen")
     await setup.settle()
     read = await setup.world.documents.get(Actor(reader.id), document.id)

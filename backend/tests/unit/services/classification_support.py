@@ -11,7 +11,6 @@ from typing import Any
 from lekto.adapters.outbound.memory import FakeLanguageModel, FakeTextLocator
 from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain.classification import FieldCheck, checks_from_json
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.json_value import JsonObject, JsonValue
@@ -188,7 +187,7 @@ def rules_step(world: World) -> ApplyRulesNode:
         builders.TEMPLATES,
         max_text=200_000,
         pipeline_version="test",
-        zone=UTC_ZONE,
+        zone=world.zone,
     )
 
 
@@ -213,7 +212,9 @@ def signal_step(world: World, fake: FakeLanguageModel | None, **policy: Any) -> 
 
 
 def fields_step(world: World, fake: FakeLanguageModel | None) -> FieldsNode:
-    return FieldsNode(world.uow, world.object_store, fake, world.clock, builders.CLASSIFICATION)
+    return FieldsNode(
+        world.uow, world.object_store, fake, world.clock, builders.CLASSIFICATION, zone=world.zone
+    )
 
 
 async def record(world: World, document: Document, node: Node, result: NodeResult) -> None:
@@ -259,6 +260,7 @@ async def judge(
         world.clock,
         chosen,
         thresholds=builders.THRESHOLDS,
+        zone=world.zone,
         locator=locator,
     )
     return await step.run(document)

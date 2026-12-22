@@ -7,7 +7,7 @@ from typing import Any
 from sqlalchemy import Row, and_, delete, insert, or_, select
 
 from lekto.adapters.outbound.sql import tables as t
-from lekto.adapters.outbound.sql.repositories import KEYS_PER_QUERY
+from lekto.adapters.outbound.sql.repositories import chunks
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.document_facts import (
     DocumentFact,
@@ -44,9 +44,7 @@ class SqlDocumentFactRepository(DocumentFactRepository):
     ) -> dict[DocumentId, list[DocumentFact]]:
         table = t.document_facts
         found: dict[DocumentId, list[DocumentFact]] = {}
-        ids = list(documents)
-        for start in range(0, len(ids), KEYS_PER_QUERY):
-            chunk = ids[start : start + KEYS_PER_QUERY]
+        for chunk in chunks(documents):
             for row in await self._tx.read(select(table).where(table.c.document_id.in_(chunk))):
                 found.setdefault(DocumentId(row.document_id), []).append(_fact(row))
         return {id: sorted(facts, key=reading_order) for id, facts in found.items()}
@@ -99,12 +97,9 @@ class SqlDocumentFactRepository(DocumentFactRepository):
         table, documents = t.document_facts, t.documents
         found: dict[Key, set[ContactId]] = defaultdict(set)
         keys = sorted(set(identifiers))
-        for start in range(0, len(keys), KEYS_PER_QUERY):
+        for chunk in chunks(keys):
             wanted = or_(
-                *(
-                    and_(table.c.kind == kind.value, table.c.value == value)
-                    for kind, value in keys[start : start + KEYS_PER_QUERY]
-                )
+                *(and_(table.c.kind == kind.value, table.c.value == value) for kind, value in chunk)
             )
             query = (
                 select(table.c.kind, table.c.value, documents.c.contact_id)

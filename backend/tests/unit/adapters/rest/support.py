@@ -136,10 +136,10 @@ async def api_with(
     **options: Any,
 ) -> AsyncIterator[Api]:
     """The API as the fixture `api` builds it, with what a test changes: the container's
-    `adapters`, the `settings` of the services, services `replaced`, and the options of
-    `make_app`. Its client speaks HTTPS, plain HTTP with insecure cookies."""
+    `adapters`, the `settings` of the container and the services, services `replaced`, and the
+    options of `make_app`. Its client speaks HTTPS, plain HTTP with insecure cookies."""
     clock = ManualClock(builders.NOW)
-    container = replace(build_memory_container(clock), **(adapters or {}))
+    container = replace(build_memory_container(clock, settings), **(adapters or {}))
     services = replace(build_services(container, settings), **(replaced or {}))
     builders.skip_classification(services.pipeline)
     app = make_app(container, services, **options)

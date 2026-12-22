@@ -23,6 +23,7 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.classification import CONTACT
@@ -35,12 +36,11 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.identifiers import (
     Identifier,
     IdentifierKind,
-    IdentifierSource,
     of_person,
-    seen_by,
 )
 from lekto.core.domain.ids import ContactId, UserId
 from lekto.core.domain.master_data import Contact
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.profiles import Person, Profile
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -49,7 +49,7 @@ from lekto.core.domain.validation import name_key
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor
-from lekto.core.services._identifiers import claim_identifiers, member_spaces
+from lekto.core.services._identifiers import claim_identifiers, give_way, viewer_limit
 from lekto.core.services._rejudge import new_identifiers, queue_rejudge
 
 log = logging.getLogger(__name__)
@@ -103,9 +103,11 @@ class ProfileChanges:
 
 
 class ProfileService:
-    def __init__(self, uow: UnitOfWorkFactory, clock: Clock) -> None:
+    def __init__(self, uow: UnitOfWorkFactory, clock: Clock, *, zone: ZoneInfo) -> None:
+        """`zone` (`TZ`): in which today, the latest birth date, is counted."""
         self._uow = uow
         self._clock = clock
+        self._zone = zone
 
     async def get(self, actor: Actor, id: UserId) -> UserProfile:
         """The user themself or an active admin (PermissionDeniedError otherwise), with a
@@ -159,7 +161,8 @@ class ProfileService:
                 declined=old.declined,
                 version=old.version,
             )
-            if profile.birth_date is not None and profile.birth_date > self._clock.now().date():
+            today = local_day(self._clock.now(), self._zone)
+            if profile.birth_date is not None and profile.birth_date > today:
                 raise ValidationError(because(ReasonCode.BIRTH_DATE_IN_FUTURE))
             if display_name != user.display_name or not isinstance(changes.aliases, Unset):
                 await check_display_name(uow, id, display_name, profile.aliases)
@@ -312,29 +315,14 @@ async def check_person_identifiers(
     mine = {item.key for item in identifiers}
     if not mine:
         return
-    spaces = None
-    if viewer is not None and not viewer.may(TokenRight.ADMIN_MANAGE):
-        spaces = await member_spaces(uow, viewer)
-    for contact in await uow.contacts.list_all():
-        changed = False
-        for theirs in [item for item in contact.identifiers if of_person(item.key, mine)]:
-            if theirs.source is IdentifierSource.MANUAL:
-                if (
-                    viewer is not None
-                    and spaces is not None
-                    and not seen_by(theirs, viewer.id, spaces)
-                ):
-                    raise ConflictError(because(ReasonCode.IDENTIFIER_TAKEN, value=theirs.value))
-                raise ConflictError(
-                    because(
-                        ReasonCode.PROFILE_IDENTIFIER_OF_CONTACT,
-                        value=theirs.value,
-                        contact=contact.name,
-                    )
-                )
-            changed |= contact.drop_identifier(theirs.key)
-        if changed:
-            await uow.contacts.update(contact)
+    limit = await viewer_limit(uow, viewer)
+    for contact in give_way(
+        await uow.contacts.list_all(),
+        lambda key: of_person(key, mine),
+        limit,
+        code=ReasonCode.PROFILE_IDENTIFIER_OF_CONTACT,
+    ):
+        await uow.contacts.update(contact)
 
 
 async def matching_persons(uow: UnitOfWork, viewer: User | None = None) -> list[Person]:

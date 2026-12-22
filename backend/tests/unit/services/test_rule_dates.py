@@ -237,6 +237,26 @@ async def test_the_run_is_due_at_the_time_of_day_in_the_zone_and_counts_its_days
     assert job.run_at == datetime(2026, 10, 8, 5, tzinfo=ZoneInfo("UTC"))
 
 
+async def test_a_run_late_by_utc_takes_the_day_in_the_time_zone(world: World) -> None:
+    """The run of 6 October, 07:00, held up until `LATE`: it is the run of the 7th."""
+    r = await rule_world(world)
+    owner = await world.user()
+    due = await field(r, "Due")
+    urgent = await r.tag("Urgent")
+    await r.global_rule(by_date("Due", before(due, 0), add_tags(urgent.id)))
+    document = await dated(r, owner, due, date(2026, 10, 7))
+    dates = dates_of(r)
+    world.clock.set(datetime(2026, 10, 6, 4, tzinfo=ZoneInfo("UTC")))
+    await dates.schedule()
+    world.clock.set(builders.LATE)
+
+    assert await builders.drain(dates) == 1
+
+    async with world.uow() as uow:
+        assert await uow.instance.date_run() == DateRun(date(2026, 10, 7), builders.LATE)
+    assert await tagged(r, document) == [True]
+
+
 async def test_a_time_set_earlier_brings_the_queued_run_forward(world: World) -> None:
     r = await rule_world(world)
     await dates_of(r).schedule()
@@ -558,6 +578,30 @@ async def test_the_dry_run_reaches_the_dates_that_passed_and_applying_marks_them
     await run_on(r, date(2026, 10, 7))
     assert await date_entries(r, today) == []  # applied today already
     assert (await r.applications.preview(Actor(owner.id), rule.id)).items == ()
+
+
+async def test_applying_leaves_the_day_to_the_run_where_the_change_does_not_fit(
+    world: World,
+) -> None:
+    """A title too long: applying skips the document and marks nothing, so the run of the dates
+    runs the rule on it and logs why."""
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    world.clock.set(datetime(2026, 10, 7, 6, tzinfo=BERLIN).astimezone(ZoneInfo("UTC")))
+    today = await dated(r, owner, notice, date(2026, 10, 21))  # its day: today
+    too_long = SetTitle("{% for i in (1..501) %}x{% endfor %}")
+    rule = await global_by_date(r, before(notice, 14), too_long)
+
+    started = await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[today.id])
+    await builders.drain(r.applications)
+
+    done = await r.applications.get(Actor(owner.id), started.id)
+    assert [id for id, _ in done.skipped] == [today.id]
+    async with world.uow() as uow:
+        assert not await uow.rules.date_marks(rule.id, [today.id])
+    await run_on(r, date(2026, 10, 7))
+    assert len(await date_entries(r, today)) == 1
 
 
 async def test_a_rule_applied_while_the_run_goes_does_not_run_there_again(

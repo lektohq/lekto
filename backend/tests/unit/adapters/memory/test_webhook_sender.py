@@ -3,8 +3,9 @@
 import pytest
 
 from lekto.adapters.outbound.memory import FakeWebhookSender
+from lekto.core.domain.webhooks import names_private_address
 from lekto.core.ports.webhook_sender import WebhookRequest, WebhookSender
-from tests.contracts.webhook_sender import Receiver, WebhookSenderContract
+from tests.contracts.webhook_sender import Receiver, WebhookSenderContract, request
 from tests.webhook_receiver import Received, default_answer
 
 BASE = "http://receiver.test"
@@ -51,3 +52,22 @@ class TestFakeWebhookSender(WebhookSenderContract):
     def receiver(self, sender: WebhookSender) -> Receiver:
         assert isinstance(sender, FakeWebhookSender)
         return _Receiver(sender)
+
+
+@pytest.mark.parametrize(
+    ("url", "private"),
+    [
+        ("http://localhost./hook", True),
+        ("http://hooks.localhost/hook", True),
+        ("http://192.168.0.10/hook", True),
+        ("http://hooks.example.org/hook", False),
+        ("http://hooks.example.org./hook", False),
+        ("http://93.184.216.34/hook", False),
+    ],
+)
+async def test_it_calls_the_targets_private_that_the_domain_calls_private(
+    url: str, private: bool
+) -> None:
+    response = await FakeWebhookSender().send(request(url, private=False))
+    assert names_private_address(url) is private
+    assert response.refused is private

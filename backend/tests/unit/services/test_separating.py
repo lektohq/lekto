@@ -347,12 +347,7 @@ async def test_parts_stored_as_storing_was_cancelled_keep_their_files(world: Wor
             cancelled.armed = True  # the next commit stores the result
             return result
 
-    pipeline = builders.pipeline_service(
-        cancelled,
-        world.clock,
-        world.object_store,
-        {**world.executors, Node.SEPARATE: ThenCancelled()},
-    )
+    pipeline = world.pipeline({Node.SEPARATE: ThenCancelled()}, unit_of_work=cancelled)
     owner = await world.user(role=Role.ADMIN)
     await pipeline.receive(Actor(owner.id), incoming(STACK), filename="scan_2026-11-10.pdf")
     with pytest.raises(asyncio.CancelledError):

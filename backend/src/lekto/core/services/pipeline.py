@@ -50,6 +50,7 @@ from lekto.core.domain.imports import IMPORTED, ImportedMetadata
 from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.permissions import (
     can_file_into,
     document_access,
@@ -807,7 +808,7 @@ class PipelineService:
             tags_before = frozenset(document.tag_ids)
             space_decided = document.space_confirmed_at is not None
             overruled = document.confirm(resume_at, now)
-            document.clear_due_resubmission(now.astimezone(self._zone).date(), now)
+            document.clear_due_resubmission(local_day(now, self._zone), now)
             await uow.inbox.record_confirmation(id, Confirmation(user.id, now, via))
             definitions = await field_definitions(uow)
             # A suggested space the person may not move the document into is kept with the
@@ -909,7 +910,7 @@ class PipelineService:
         before = copy.deepcopy(document)
         result = review_confirmation(document, user.id, via)
         document.confirm_review(now)
-        document.clear_due_resubmission(now.astimezone(self._zone).date(), now)
+        document.clear_due_resubmission(local_day(now, self._zone), now)
         await uow.inbox.record_confirmation(document.id, Confirmation(user.id, now, via))
         await keep_verdicts(
             uow,
