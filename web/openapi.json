@@ -64658,6 +64658,32 @@
       ]
     }
   },
+  "x-legal-forms": [
+    "ag",
+    "bv",
+    "co",
+    "corp",
+    "eg",
+    "ek",
+    "ev",
+    "gbr",
+    "ggmbh",
+    "gmbh",
+    "inc",
+    "kg",
+    "kgaa",
+    "llc",
+    "ltd",
+    "mbh",
+    "nv",
+    "ohg",
+    "partg",
+    "plc",
+    "sa",
+    "sarl",
+    "se",
+    "ug"
+  ],
   "x-mail-operators": {
     "sender": [
       "contains",

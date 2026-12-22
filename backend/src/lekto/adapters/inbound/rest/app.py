@@ -79,6 +79,7 @@ from lekto.core.domain.folder_rules import OPERATORS as FOLDER_OPERATORS
 from lekto.core.domain.identifiers import catalog as identifier_kinds
 from lekto.core.domain.links import TASK_RESULT
 from lekto.core.domain.mail_rules import OPERATORS as MAIL_OPERATORS
+from lekto.core.domain.names import LEGAL_FORMS
 from lekto.core.domain.reasons import Action, Thing
 from lekto.core.domain.reasons import catalog as reasons_catalog
 from lekto.core.ports.wakeup import Channel
@@ -326,6 +327,8 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         schema["x-things"] = sorted(thing.value for thing in Thing)
         # The kinds of identifiers and whose they are (clients offer them by these).
         schema["x-identifier-kinds"] = identifier_kinds()
+        # The legal forms a name is compared without (clients leave them out of initials).
+        schema["x-legal-forms"] = sorted(LEGAL_FORMS)
         # The operators each field of a mail takes in a condition (`mail_rules.OPERATORS`).
         schema["x-mail-operators"] = {
             field.value: sorted(op.value for op in ops) for field, ops in MAIL_OPERATORS.items()
