@@ -2,24 +2,20 @@
 `Raises`. The `world` fixture is in `conftest.py`."""
 
 import asyncio
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
-from typing import Self
+from typing import Any, Self
 from zoneinfo import ZoneInfo
 
 from lekto.adapters.outbound.memory import (
     FakeCipher,
-    FakeImageNormaliser,
     FakeOidcProvider,
-    FakePageComposer,
-    FakePageRenderer,
     FakePasswordHasher,
     FakeTotp,
     FakeWebhookSender,
     ManualClock,
     MemoryDatabase,
-    MemoryEventBus,
     MemoryFolderFiles,
     MemoryMailServer,
     MemoryObjectStore,
@@ -27,7 +23,12 @@ from lekto.adapters.outbound.memory import (
     MemoryUnitOfWorkFactory,
     fake_pdf,
 )
-from lekto.adapters.outbound.regex import RegexPatternMatcher
+from lekto.composition.container import (
+    Services,
+    build_memory_container,
+    build_services,
+    links_of,
+)
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.editing import EditPart, PagePick
 from lekto.core.domain.events import DomainEvent
@@ -36,51 +37,67 @@ from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
 from lekto.core.domain.links import Links
 from lekto.core.domain.master_data import Contact, DocumentType
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome, ProcessingHistory
-from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
+from lekto.core.ports.composer import PageComposer
+from lekto.core.ports.event_bus import EventBus
+from lekto.core.ports.images import ImageNormaliser
 from lekto.core.ports.logos import LogoFetcher
-from lekto.core.ports.ocr import VisionModel
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
 from lekto.core.services.auth import AuthService
+from lekto.core.services.automation import AutomationService
+from lekto.core.services.bulk import BulkService
+from lekto.core.services.classifier import ClassifierService
+from lekto.core.services.configuration import ConfigurationService
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.editing import EditingService
+from lekto.core.services.expected import ExpectedService
 from lekto.core.services.folder_intake import FolderIntakeService
 from lekto.core.services.folder_rules import FolderRuleService
 from lekto.core.services.inbox import InboxService
+from lekto.core.services.indexing import IndexingService
 from lekto.core.services.intake_folders import IntakeFolderService
+from lekto.core.services.jobs import JobsService
 from lekto.core.services.lenses import LensService
 from lekto.core.services.logos import LogoService
 from lekto.core.services.mail_intake import MailIntakeService
 from lekto.core.services.mail_rules import MailRuleService
 from lekto.core.services.mailboxes import MailboxService
 from lekto.core.services.maintenance import MaintenanceService
-from lekto.core.services.master_data import NORMALISE_BATCH, MasterDataService
+from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.oidc import OidcService
 from lekto.core.services.open_identifiers import OpenIdentifierService
 from lekto.core.services.pipeline import NodeExecutor, PipelineService
+from lekto.core.services.presets import PresetService
+from lekto.core.services.profiles import ProfileService
 from lekto.core.services.proposals import ProposalService
+from lekto.core.services.push import PushService
+from lekto.core.services.relations import RelationService
 from lekto.core.services.retention import RetentionService
 from lekto.core.services.roles import RoleService
-from lekto.core.services.rules.nodes import ApplyRulesNode
+from lekto.core.services.rules import RuleService
+from lekto.core.services.rules.dates import DateRules
+from lekto.core.services.rules.retroactive import RuleApplicationService
+from lekto.core.services.search import SearchService
 from lekto.core.services.spaces import SpaceService
+from lekto.core.services.stream import StreamService
 from lekto.core.services.tasks.desk import TaskDesk
 from lekto.core.services.tasks.service import TaskService
 from lekto.core.services.template_fields import TemplateFieldsService
 from lekto.core.services.trash import TrashService
+from lekto.core.services.updates import UpdateService
 from lekto.core.services.users import UserService
-from lekto.core.services.webhooks import WebhookDeliveryService, WebhookPolicy, WebhookService
+from lekto.core.services.webhooks import WebhookDeliveryService, WebhookService
 from tests import builders
-from tests.builders import SAMPLES, TEMPLATES, PlaceholderNode, incoming
+from tests.builders import SAMPLES, PlaceholderNode, incoming
 
 LINK_BASE = builders.PUBLIC_URL
 """`LEKTO_PUBLIC_URL` of the services that need it."""
-MAINTENANCE_INTERVAL = timedelta(hours=1)
-RETENTION = timedelta(days=7)
-TRASH_DAYS = 30
+MAINTENANCE_INTERVAL = builders.DEFAULT_SETTINGS.cleanup_interval
+TRASH_DAYS = builders.DEFAULT_SETTINGS.trash_days
 STACK = fake_pdf(3, "three payslips")
 """A document of three pages (`received`)."""
 
@@ -121,253 +138,324 @@ class CancelledCommit:
         return work
 
 
-@dataclass
-class World:
-    """Services on in-memory adapters, plus helpers to seed and inspect state."""
+def _fake[T](kind: type[T], adapter: object) -> T:
+    """An adapter of the container as the fake it is."""
+    assert isinstance(adapter, kind)
+    return adapter
 
-    clock: ManualClock = field(default_factory=lambda: ManualClock(builders.NOW))
-    zone: ZoneInfo = builders.ZONE
-    """The zone of `TZ`: what today is for the services."""
-    database: MemoryDatabase = field(default_factory=MemoryDatabase)
-    object_store: MemoryObjectStore = field(default_factory=MemoryObjectStore)
-    executors: dict[Node, NodeExecutor] = field(
-        default_factory=lambda: {
-            node: PlaceholderNode() for node in NODES if node is not Node.RECEIVE
-        }
-    )
-    hasher: FakePasswordHasher = field(default_factory=FakePasswordHasher)
-    cipher: FakeCipher = field(default_factory=FakeCipher)
-    totp: FakeTotp = field(default_factory=FakeTotp)
-    idp: FakeOidcProvider = field(default_factory=FakeOidcProvider)
-    sender: FakeWebhookSender = field(default_factory=FakeWebhookSender)
-    mail_server: MemoryMailServer = field(default_factory=MemoryMailServer)
-    folder_files: MemoryFolderFiles = field(default_factory=MemoryFolderFiles)
-    patterns: PatternMatcher = field(default_factory=lambda: RegexPatternMatcher(0.2))
-    images: FakeImageNormaliser = field(default_factory=FakeImageNormaliser)
-    composer: FakePageComposer = field(default_factory=FakePageComposer)
-    normalise_batch: int = NORMALISE_BATCH
-    groups: ProviderGroups | None = None
-    """Set: the identity provider's groups give roles."""
+
+class World:
+    """The services as `build_services` wires them, on the adapters of `build_memory_container`,
+    plus helpers to seed and inspect state. The nodes of its pipeline do nothing and pass; what
+    a test replaces it names: an adapter of the container (`swap`, for good), or nodes, settings
+    and adapters of services built anew (`wired`). `test_world_wiring.py` holds it to the
+    container."""
+
+    def __init__(self, *, groups: ProviderGroups | None = None) -> None:
+        """`groups`: the identity provider's groups give roles."""
+        self._values: dict[str, Any] = {"public_url": LINK_BASE}
+        if groups is not None:
+            self._values |= {
+                "oidc_issuer": "https://idp.example.org",
+                "oidc_groups_claim": groups.claim,
+                "oidc_admin_group": groups.admin_group,
+            }
+        self.settings = builders.service_settings(**self._values)
+        self.clock = ManualClock(builders.NOW)
+        self.container = replace(
+            build_memory_container(self.clock, self.settings), oidc=FakeOidcProvider()
+        )
+        self.services = self.wired()
+
+    def swap(self, **adapters: Any) -> None:
+        """Put `adapters` in the place of the container's, for every service from now on."""
+        self.container = replace(self.container, **adapters)
+        self.services = self.wired()
+
+    def wired(
+        self,
+        executors: Mapping[Node, NodeExecutor] | None = None,
+        *,
+        keep: Collection[Node] = (),
+        settings: Mapping[str, Any] | None = None,
+        **adapters: Any,
+    ) -> Services:
+        """The services built anew on what is stored here, with `executors` for their nodes,
+        `settings` of the services (not one the container's adapters take) and `adapters` in
+        the place of the world's. The nodes in `keep` are those the container has; any other
+        does nothing and passes."""
+        services = build_services(
+            replace(self.container, **adapters),
+            builders.service_settings(**self._values | dict(settings or {})),
+        )
+        given = executors or {}
+        for node in NODES:
+            if node is not Node.RECEIVE and (node in given or node not in keep):
+                services.pipeline.replace_executor(node, given.get(node, PlaceholderNode()))
+        return services
+
+    # --- what the container has ------------------------------------------------------------------
+
+    @property
+    def zone(self) -> ZoneInfo:
+        """The zone of `TZ`: what today is for the services."""
+        return self.settings.zone
 
     @property
     def uow(self) -> MemoryUnitOfWorkFactory:
-        return MemoryUnitOfWorkFactory(self.database)
+        return _fake(MemoryUnitOfWorkFactory, self.container.unit_of_work)
 
     @property
-    def users(self) -> UserService:
-        return UserService(self.uow, self.clock, self.hasher, groups=self.groups)
+    def database(self) -> MemoryDatabase:
+        return self.uow._database
 
     @property
-    def roles(self) -> RoleService:
-        return RoleService(self.uow, self.clock, groups=self.groups)
+    def object_store(self) -> MemoryObjectStore:
+        return _fake(MemoryObjectStore, self.container.object_store)
+
+    @property
+    def hasher(self) -> FakePasswordHasher:
+        return _fake(FakePasswordHasher, self.container.password_hasher)
+
+    @property
+    def cipher(self) -> FakeCipher:
+        return _fake(FakeCipher, self.container.cipher)
+
+    @property
+    def totp(self) -> FakeTotp:
+        return _fake(FakeTotp, self.container.totp)
+
+    @property
+    def idp(self) -> FakeOidcProvider:
+        return _fake(FakeOidcProvider, self.container.oidc)
+
+    @property
+    def sender(self) -> FakeWebhookSender:
+        return _fake(FakeWebhookSender, self.container.webhook_sender)
+
+    @property
+    def mail_server(self) -> MemoryMailServer:
+        return _fake(MemoryMailServer, self.container.mail_server)
+
+    @property
+    def folder_files(self) -> MemoryFolderFiles:
+        return _fake(MemoryFolderFiles, self.container.folder_files)
+
+    @property
+    def patterns(self) -> PatternMatcher:
+        return self.container.patterns
+
+    @property
+    def images(self) -> ImageNormaliser:
+        return self.container.images
+
+    @property
+    def composer(self) -> PageComposer:
+        return self.container.composer
+
+    # --- the services -----------------------------------------------------------------------------
 
     @property
     def auth(self) -> AuthService:
-        return AuthService(
-            self.uow,
-            self.clock,
-            hasher=self.hasher,
-            cipher=self.cipher,
-            totp=self.totp,
-            sessions=builders.SESSIONS,
-        )
-
-    def oidc(self, *, auto_create: bool = False) -> OidcService:
-        return OidcService(
-            self.uow,
-            self.clock,
-            self.auth,
-            self.idp,
-            self.cipher,
-            display_name="Test IdP",
-            auto_create=auto_create,
-            groups=self.groups,
-        )
+        return self.services.auth
 
     @property
-    def spaces(self) -> SpaceService:
-        return SpaceService(self.uow, self.clock)
+    def users(self) -> UserService:
+        return self.services.users
 
     @property
-    def master_data(self) -> MasterDataService:
-        return MasterDataService(
-            self.uow,
-            self.clock,
-            builders.TEMPLATES,
-            store=self.object_store,
-            normalise_batch=self.normalise_batch,
-        )
-
-    @property
-    def open_identifiers(self) -> OpenIdentifierService:
-        return OpenIdentifierService(self.uow, self.object_store, self.master_data)
-
-    @property
-    def logos(self) -> LogoService:
-        return LogoService(self.uow, self.clock, self.object_store, self.images)
-
-    def fetching(self, fetcher: LogoFetcher) -> tuple[MasterDataService, LogoService]:
-        """Master data and logos with fetching on."""
-        master = MasterDataService(
-            self.uow, self.clock, builders.TEMPLATES, store=self.object_store, fetch_logos=True
-        )
-        return master, LogoService(self.uow, self.clock, self.object_store, self.images, fetcher)
-
-    @property
-    def documents(self) -> DocumentService:
-        return DocumentService(
-            self.uow,
-            self.clock,
-            self.object_store,
-            templates=builders.TEMPLATES,
-            pipeline_version="test",
-            zone=self.zone,
-        )
+    def roles(self) -> RoleService:
+        return self.services.roles
 
     @property
     def proposals(self) -> ProposalService:
-        return ProposalService(self.uow, self.clock, self.documents)
+        return self.services.proposals
 
     @property
-    def template_fields(self) -> TemplateFieldsService:
-        return TemplateFieldsService(
-            self.uow, self.clock, builders.TEMPLATES, pipeline_version="test"
-        )
+    def profiles(self) -> ProfileService:
+        return self.services.profiles
 
     @property
-    def retention(self) -> RetentionService:
-        return RetentionService(self.uow, self.clock, zone=self.zone)
+    def spaces(self) -> SpaceService:
+        return self.services.spaces
 
     @property
-    def editing(self) -> EditingService:
-        return EditingService(
-            self.uow,
-            self.clock,
-            self.object_store,
-            self.composer,
-            FakePageRenderer(pages=2),
-            pipeline_version="test",
-        )
+    def master_data(self) -> MasterDataService:
+        return self.services.master_data
 
     @property
-    def inbox(self) -> InboxService:
-        return InboxService(self.uow, self.clock)
+    def open_identifiers(self) -> OpenIdentifierService:
+        return self.services.open_identifiers
+
+    @property
+    def logos(self) -> LogoService:
+        return self.services.logos
+
+    @property
+    def rules(self) -> RuleService:
+        return self.services.rules
+
+    @property
+    def rule_applications(self) -> RuleApplicationService:
+        return self.services.rule_applications
+
+    @property
+    def dates(self) -> DateRules:
+        return self.services.dates
+
+    @property
+    def bulk(self) -> BulkService:
+        return self.services.bulk
 
     @property
     def webhooks(self) -> WebhookService:
-        return WebhookService(
-            self.uow,
-            self.clock,
-            self.cipher,
-            builders.WEBHOOKS,
-            builders.TEMPLATES,
-            retention=builders.RETENTION,
-            links=builders.LINKS,
-        )
+        return self.services.webhooks
 
     @property
-    def lenses(self) -> LensService:
-        return LensService(self.uow, self.clock, zone=self.zone)
-
-    @property
-    def mailboxes(self) -> MailboxService:
-        return MailboxService(self.uow, self.clock, self.cipher, self.mail_server)
-
-    @property
-    def mail_rules(self) -> MailRuleService:
-        return MailRuleService(self.uow, self.clock)
-
-    def mail_intake(
-        self, pipeline: PipelineService | None = None, *, max_attachment: int = 10_000_000
-    ) -> MailIntakeService:
-        return MailIntakeService(
-            self.uow,
-            self.clock,
-            self.cipher,
-            self.mail_server,
-            pipeline or self.pipeline(),
-            max_attachment=max_attachment,
-        )
-
-    @property
-    def intake_folders(self) -> IntakeFolderService:
-        return IntakeFolderService(self.uow, self.clock, self.folder_files, self.patterns)
-
-    @property
-    def folder_rules(self) -> FolderRuleService:
-        return FolderRuleService(self.uow, self.clock, self.patterns)
-
-    def folder_intake(
-        self, pipeline: PipelineService | None = None, *, max_file: int = 10_000_000
-    ) -> FolderIntakeService:
-        return FolderIntakeService(
-            self.uow,
-            self.clock,
-            self.folder_files,
-            pipeline or self.pipeline(),
-            patterns=self.patterns,
-            max_file=max_file,
-        )
-
-    def webhook_delivery(self, policy: WebhookPolicy | None = None) -> WebhookDeliveryService:
-        return WebhookDeliveryService(
-            self.uow,
-            self.clock,
-            self.cipher,
-            self.sender,
-            policy or builders.WEBHOOKS,
-            builders.TEMPLATES,
-            links=builders.LINKS,
-            store=self.object_store,
-        )
-
-    def maintenance(self, bus: MemoryEventBus | None = None) -> MaintenanceService:
-        """The cleanup, every `MAINTENANCE_INTERVAL`, keeping what ended `RETENTION` long and
-        what lies in the trash `TRASH_DAYS` long."""
-        return MaintenanceService(
-            self.uow,
-            self.clock,
-            bus or MemoryEventBus(self.database, clock=self.clock, retry=builders.EVENT_RETRY),
-            interval=MAINTENANCE_INTERVAL,
-            retention=RETENTION,
-            session_idle=builders.DEFAULT_SETTINGS.session_idle_timeout,
-            object_store=self.object_store,
-            trash=self.trash,
-        )
-
-    @property
-    def trash(self) -> TrashService:
-        """Keeping a document `TRASH_DAYS` long."""
-        return TrashService(self.uow, self.clock, days=TRASH_DAYS)
+    def push(self) -> PushService:
+        return self.services.push
 
     @property
     def tasks(self) -> TaskService:
-        return TaskService(self.uow, self.clock, self.cipher, self.object_store)
+        return self.services.tasks
 
-    def desk(self, links: Links | None = None) -> TaskDesk:
-        """Places tasks; without `links` at `builders.LINKS`."""
-        return TaskDesk(self.cipher, builders.TEMPLATES, links=links or builders.LINKS)
+    @property
+    def lenses(self) -> LensService:
+        return self.services.lenses
+
+    @property
+    def mailboxes(self) -> MailboxService:
+        return self.services.mailboxes
+
+    @property
+    def mail_rules(self) -> MailRuleService:
+        return self.services.mail_rules
+
+    @property
+    def intake_folders(self) -> IntakeFolderService:
+        return self.services.intake_folders
+
+    @property
+    def folder_rules(self) -> FolderRuleService:
+        return self.services.folder_rules
+
+    @property
+    def relations(self) -> RelationService:
+        return self.services.relations
+
+    @property
+    def expected(self) -> ExpectedService:
+        return self.services.expected
+
+    @property
+    def stream(self) -> StreamService:
+        return self.services.stream
+
+    @property
+    def documents(self) -> DocumentService:
+        return self.services.documents
+
+    @property
+    def inbox(self) -> InboxService:
+        return self.services.inbox
+
+    @property
+    def template_fields(self) -> TemplateFieldsService:
+        return self.services.template_fields
+
+    @property
+    def retention(self) -> RetentionService:
+        return self.services.retention
+
+    @property
+    def editing(self) -> EditingService:
+        return self.services.editing
+
+    @property
+    def trash(self) -> TrashService:
+        return self.services.trash
+
+    @property
+    def updates(self) -> UpdateService:
+        return self.services.updates
+
+    @property
+    def presets(self) -> PresetService:
+        return self.services.presets
+
+    @property
+    def configuration(self) -> ConfigurationService:
+        return self.services.configuration
+
+    @property
+    def jobs(self) -> JobsService:
+        return self.services.jobs
+
+    @property
+    def automation(self) -> AutomationService:
+        return self.services.automation
+
+    @property
+    def indexing(self) -> IndexingService | None:
+        return self.services.indexing
+
+    @property
+    def search(self) -> SearchService | None:
+        return self.services.search
+
+    @property
+    def classifier(self) -> ClassifierService | None:
+        return self.services.classifier
 
     def pipeline(
         self,
         executors: Mapping[Node, NodeExecutor] | None = None,
         *,
-        vision: VisionModel | None = None,
-        vision_read: VisionRead = VisionRead.REQUEST,
-        vision_lease: timedelta | None = None,
-        facts: NodeExecutor | None = None,
+        keep: Collection[Node] = (),
+        settings: Mapping[str, Any] | None = None,
+        **adapters: Any,
     ) -> PipelineService:
-        return builders.pipeline_service(
-            self.uow,
-            self.clock,
-            self.object_store,
-            {**self.executors, **(executors or {})},
-            vision=vision,
-            vision_read=vision_read,
-            vision_lease=vision_lease,
-            facts=facts,
-            zone=self.zone,
+        """The pipeline; built anew where a test names something (`wired`)."""
+        if not (executors or keep or settings or adapters):
+            return self.services.pipeline
+        return self.wired(executors, keep=keep, settings=settings, **adapters).pipeline
+
+    def oidc(self, **settings: Any) -> OidcService:
+        service = self._with(settings).oidc
+        assert service is not None
+        return service
+
+    def mail_intake(self, **settings: Any) -> MailIntakeService:
+        return self._with(settings).mail_intake
+
+    def folder_intake(self, **settings: Any) -> FolderIntakeService:
+        return self._with(settings).folder_intake
+
+    def webhook_delivery(self, **settings: Any) -> WebhookDeliveryService:
+        return self._with(settings).webhook_delivery
+
+    def maintenance(self, bus: EventBus | None = None) -> MaintenanceService:
+        """The cleanup, every `MAINTENANCE_INTERVAL`, keeping what ended `builders.RETENTION`
+        long and what lies in the trash `TRASH_DAYS` long."""
+        return (self.services if bus is None else self.wired(event_bus=bus)).maintenance
+
+    def fetching(self, fetcher: LogoFetcher) -> tuple[MasterDataService, LogoService]:
+        """Master data and logos with fetching on."""
+        services = self.wired(logo_fetcher=fetcher)
+        return services.master_data, services.logos
+
+    def desk(self, links: Links | None = None) -> TaskDesk:
+        """Places tasks; without `links` at those of the settings."""
+        return TaskDesk(
+            self.container.cipher,
+            self.container.templates,
+            links=links or links_of(self.settings),
         )
+
+    def _with(self, settings: Mapping[str, Any]) -> Services:
+        return self.wired(settings=settings) if settings else self.services
+
+    # --- seeding and inspecting ------------------------------------------------------------------
 
     async def user(self, name: str | None = None, role: Role = Role.USER) -> User:
         """A user with their personal space, seeded directly."""
@@ -513,16 +601,8 @@ async def confirmed(world: World) -> Confirmed:
         document.id,
         DocumentChanges(contact_id=contact.id, document_date=CONFIRMED_ON),
     )
-    rules = ApplyRulesNode(
-        world.uow,
-        world.object_store,
-        RegexPatternMatcher(0.2),
-        TEMPLATES,
-        max_text=200_000,
-        pipeline_version="test",
-        zone=world.zone,
-    )
-    return Confirmed(owner, document, contact.id, world.pipeline({Node.APPLY_RULES: rules}))
+    pipeline = world.pipeline(keep={Node.APPLY_RULES})
+    return Confirmed(owner, document, contact.id, pipeline)
 
 
 async def held_as_a_new_version(world: World, owner: User, document: Document) -> bool:

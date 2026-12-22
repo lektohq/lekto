@@ -41,7 +41,6 @@ from lekto.core.domain.search import LAYOUT, EmbeddingStamp, IndexDocument
 from lekto.core.domain.users import Role
 from lekto.core.services import indexing
 from lekto.core.services._rejudge import REJUDGE_JOB
-from lekto.core.services.classification.signals import FactsSignal
 from lekto.core.services.fact_decisions import FactAction, FactDecision
 from lekto.core.services.indexing import (
     _RETRIES,
@@ -434,8 +433,9 @@ async def test_an_entry_holds_the_topic_with_those_above_it(setup: Setup) -> Non
 
 async def test_renaming_queues_nothing_without_a_search_index(world: World) -> None:
     admin = await world.user(role=Role.ADMIN)
-    contact = await world.master_data.create_contact(Actor(admin.id), "Stadtwerke")
-    await world.master_data.change_contact(Actor(admin.id), contact.id, name="Energie AG")
+    master = world.wired(search_index=None).master_data
+    contact = await master.create_contact(Actor(admin.id), "Stadtwerke")
+    await master.change_contact(Actor(admin.id), contact.id, name="Energie AG")
     # Only judging again what proposed the names (`services._rejudge`).
     assert {job.kind for job in world.database.jobs.values()} == {REJUDGE_JOB}
 
@@ -1010,8 +1010,7 @@ async def test_the_facts_read_outside_processing_reach_the_index(setup: Setup) -
     await setup.world.object_store.put(
         archive_key(document.id), FAKE_PDF, content_type="application/pdf"
     )
-    facts = FactsSignal(setup.world.uow, setup.world.object_store, FakeCodeReader([FAKE_GIRO_CODE]))
-    pipeline = setup.world.pipeline(facts=facts)
+    pipeline = setup.world.pipeline(codes=FakeCodeReader([FAKE_GIRO_CODE]))
     async with setup.world.uow() as uow:
         current = await uow.documents.get(document.id)
         current.mark_confirmed(NOW)

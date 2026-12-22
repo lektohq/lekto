@@ -86,7 +86,7 @@ class IntakeSuite:
         """Ask for the channel's run at once."""
         raise NotImplementedError
 
-    def service(self, world: World, pipeline: PipelineService | None = None) -> Any:
+    def service(self, world: World) -> Any:
         raise NotImplementedError
 
     def drop(self, world: World, number: int = 0) -> str:
@@ -530,7 +530,7 @@ class IntakeSuite:
             Actor(person.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
         )
         self.drop_for_the_rule(world)
-        await self.read(world, self.service(world, pipeline))
+        await self.read(world, self.service(world))
         await world.drain(pipeline)
         by_channel = {document.channel: document for document in await world.visible(person.id)}
         (came,) = [channel for channel in by_channel if channel is not Channel.API]

@@ -1682,6 +1682,11 @@ environment's. The development instance in the devcontainer runs with
 
 The markers are applied by directory, so new tests only need to be placed in the right folder.
 
+The tests of the services (`tests/unit/services`) take them from `World` (`support.py`): what
+`build_services()` builds on the memory container. A test names what it replaces
+(`World.swap`, `World.wired`); `test_world_wiring.py` compares every service with the
+container's, field by field.
+
 `tests/contracts` holds the contract suites (classes such as `UnitOfWorkContract`). An adapter's
 test module subclasses each suite as `Test...` and provides the adapter fixture
 (`uow_factory`, `event_bus_factory`, `object_store`, `clock`, `ocr`, `parser`,

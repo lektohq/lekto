@@ -25,7 +25,6 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.services.classification.nodes import _kept
 from lekto.core.services.objects import archive_key, derivative_keys, original_key, page_key
-from tests import builders
 from tests.builders import FAILED, Returns, incoming
 from tests.unit.services.support import (
     CONFIRMED_ON,
@@ -229,9 +228,7 @@ async def test_a_new_version_stored_as_it_was_cancelled_keeps_its_file(world: Wo
     )
     await world.drain()
     cancelled = CancelledCommit(world.uow)
-    pipeline = builders.pipeline_service(
-        cancelled, world.clock, world.object_store, world.executors
-    )
+    pipeline = world.pipeline(unit_of_work=cancelled)
     cancelled.armed = True
     with pytest.raises(asyncio.CancelledError):
         await pipeline.new_version(

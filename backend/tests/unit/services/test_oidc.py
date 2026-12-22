@@ -74,7 +74,7 @@ async def test_unknown_accounts_are_refused_by_default(world: World) -> None:
 
 
 async def test_accounts_can_be_created_at_first_sign_in(world: World) -> None:
-    service = world.oidc(auto_create=True)
+    service = world.oidc(oidc_auto_create=True)
     outcome = await round_trip(service, world, await service.begin(), "sub-bob", username="bob")
     assert outcome.signed_in is not None
     bob = outcome.signed_in.user
@@ -92,7 +92,7 @@ async def test_accounts_can_be_created_at_first_sign_in(world: World) -> None:
 
 async def test_a_new_account_takes_the_name_and_e_mail_given(world: World) -> None:
     """Only at creation, and only what is free and valid."""
-    service = world.oidc(auto_create=True)
+    service = world.oidc(oidc_auto_create=True)
     start = await service.begin()
     code = world.idp.consent(
         start.url, "sub-bob", username="bob", name="Bob Example", email="Bob@Mail.Example"

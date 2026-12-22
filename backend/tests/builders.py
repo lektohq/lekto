@@ -39,22 +39,17 @@ from lekto.core.domain.identity import Credential, ViaToken, check_new_password
 from lekto.core.domain.ids import ApiTokenId, DocumentId, SpaceId, UserId, new_id
 from lekto.core.domain.jobs import Job, JobState
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, Outcome
-from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.reasons import written
 from lekto.core.domain.search import IndexDocument, Visibility
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.text_match import path_regex, path_subject
 from lekto.core.domain.users import Role, User
-from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import PasswordHasher
-from lekto.core.ports.object_store import ObjectStore
-from lekto.core.ports.ocr import VisionModel
 from lekto.core.ports.search_index import SearchQuery
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services.pipeline import (
     DeferredResult,
     IncomingFile,
-    NodeExecutor,
     PipelineService,
 )
 
@@ -119,34 +114,11 @@ ZONE = ZoneInfo("Europe/Berlin")
 """The zone of `TZ` in the service tests."""
 
 
-def pipeline_service(
-    uow: UnitOfWorkFactory,
-    clock: Clock,
-    store: ObjectStore,
-    executors: Mapping[Node, NodeExecutor],
-    *,
-    vision: VisionModel | None = None,
-    vision_read: VisionRead = VisionRead.REQUEST,
-    vision_lease: timedelta | None = None,
-    facts: NodeExecutor | None = None,
-    zone: ZoneInfo = ZONE,
-) -> PipelineService:
-    """A pipeline with the shipped defaults for its tuning."""
-    return PipelineService(
-        uow,
-        clock,
-        store,
-        executors,
-        pipeline_version="test",
-        suggest_contact=DEFAULT_SETTINGS.master_data_contact_suggest_threshold,
-        retry=RETRY,
-        poor_reading=DEFAULT_SETTINGS.ocr_poor_reading_threshold,
-        vision=vision,
-        vision_read=vision_read,
-        vision_lease=vision_lease,
-        facts=facts,
-        zone=zone,
-    )
+def service_settings(**values: Any) -> Settings:
+    """The shipped defaults with `values` (`settings_of`), the days counted in `ZONE`."""
+    settings = settings_of(**values)
+    settings._time_zone = ZONE.key
+    return settings
 
 
 NOW = datetime(2026, 10, 6, 12, 0, tzinfo=UTC)

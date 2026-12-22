@@ -13,6 +13,7 @@ from datetime import timedelta
 import pytest
 
 from lekto.adapters.outbound.memory import FAKE_VISION, FakeOcr, FakePageRenderer, FakeParser
+from lekto.composition.container import node_lease, vision_lease
 from lekto.core.domain.bulk import BulkAction, BulkKind
 from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import LanguageModelError
@@ -29,6 +30,7 @@ from lekto.core.services.bulk import BulkService, Selection
 from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode
 from lekto.core.services.objects import reading_key
 from lekto.core.services.pipeline import PipelineService
+from tests import builders
 from tests.builders import DEFAULT_SETTINGS, SAMPLES, drain, incoming
 from tests.unit.services.support import World, ingest
 
@@ -37,9 +39,22 @@ POOR = PageReading(page=1, words=40, unsure=10)  # a quarter of its words unsure
 WELL = PageWords(1, (ReadWord("Rechnung", 96, Box(0.1, 0.1, 0.2, 0.02), 0.02),))
 
 
-def pipeline(
-    world: World, ocr: FakeOcr, read: VisionRead, lease: timedelta | None = None
-) -> PipelineService:
+def settings(read: VisionRead) -> dict[str, str]:
+    """The settings of a vision language model that reads as `read` says."""
+    return {
+        "vision_base_url": "https://vlm.example/v1",
+        "vision_model": MODEL["model"],
+        "vision_read": read.value,
+    }
+
+
+def leases(read: VisionRead) -> tuple[timedelta, timedelta | None]:
+    """How long the job of a node is held, and that of an OCR the model may read."""
+    configured = builders.service_settings(**settings(read))
+    return node_lease(configured), vision_lease(configured)
+
+
+def pipeline(world: World, ocr: FakeOcr, read: VisionRead) -> PipelineService:
     store = world.object_store
     return world.pipeline(
         {
@@ -49,9 +64,8 @@ def pipeline(
             Node.PAGES: PagesNode(store, FakePageRenderer()),
             Node.PARSE: ParseNode(store, FakeParser("Rechnung 4711")),
         },
-        vision=ocr.vision,
-        vision_read=read,
-        vision_lease=lease,
+        ocr=ocr,
+        settings=settings(read),
     )
 
 
@@ -265,7 +279,7 @@ async def test_the_model_s_words_are_checked_off_the_event_loop(
 
 def watched(world: World, read: VisionRead) -> tuple[PipelineService, list[timedelta]]:
     """A pipeline whose vision model reads as `read` says, and how long the worker holds the
-    job of each OCR it runs, where the lease of one the model may read is 42 minutes."""
+    job of each OCR it runs."""
     held: list[timedelta] = []
 
     class Watched(OcrNode):
@@ -278,7 +292,7 @@ def watched(world: World, read: VisionRead) -> tuple[PipelineService, list[timed
             return await super().run(document)
 
     ocr = FakeOcr(vision=FAKE_VISION, words=(WELL,))
-    service = pipeline(world, ocr, read, lease=timedelta(minutes=42))
+    service = pipeline(world, ocr, read)
     node = Watched(world.object_store, ocr, read=read, poor_reading=0.08)
     service.replace_executor(Node.OCR, node)
     return service, held
@@ -290,7 +304,8 @@ async def test_the_ocr_the_model_may_read_holds_its_job_longer(world: World) -> 
     request, asked_only = watched(world, VisionRead.REQUEST)
     await ingest(world, request, "photo.jpg")
     # Fallback: the model may read, whatever Tesseract does; on request only when a person asks.
-    assert (may, asked_only) == ([timedelta(minutes=42)], [timedelta(minutes=10)])
+    node, vision = leases(VisionRead.FALLBACK)
+    assert (may, asked_only) == ([vision], [node])
 
 
 async def test_the_ocr_of_a_migration_holds_its_job_no_longer(world: World) -> None:
@@ -307,7 +322,7 @@ async def test_the_ocr_of_a_migration_holds_its_job_no_longer(world: World) -> N
     await world.drain(service)
     await service.reprocess_from(Actor(admin.id), migrated.id, Node.OCR)
     await world.drain(service)
-    assert held == [timedelta(minutes=10), timedelta(minutes=42)]
+    assert held == list(leases(VisionRead.PRIMARY))
 
 
 def test_fallback_needs_the_threshold_of_a_poor_reading(world: World) -> None:

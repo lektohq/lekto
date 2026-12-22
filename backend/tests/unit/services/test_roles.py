@@ -252,7 +252,7 @@ async def test_a_new_or_newly_linked_account_takes_its_groups() -> None:
     world = World(groups=ProviderGroups(claim="groups"))
     admin = await world.account("admin", role=Role.ADMIN)
     intake = await world.roles.create(Actor(admin.id), "Intake", [TokenRight.MANAGE_INTAKE])
-    service = world.oidc(auto_create=True)
+    service = world.oidc(oidc_auto_create=True)
 
     outcome = await round_trip(
         service, world, await service.begin(), "sub-bob", username="bob", groups=("Intake",)
