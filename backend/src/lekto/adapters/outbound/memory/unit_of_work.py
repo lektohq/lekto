@@ -164,6 +164,7 @@ from lekto.core.ports.event_bus import Outbox
 from lekto.core.ports.job_queue import JobQueue
 from lekto.core.ports.repository import (
     NEWEST_FIRST,
+    Check,
     ContactRepository,
     CountBy,
     DateColumn,
@@ -934,14 +935,19 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             groups,
             conditions=True,
             kept_facts={row.id: tuple(row.facts) for row in self._uow._rows(DOCUMENT_FACTS)},
-            referred=await self._referred(user),
+            referred=await self._referred(user, _zone_of(filter)),
             mails={row.document_id: row for row in await self._uow.mail_origins.list_all()},
             folders={row.document_id: row for row in await self._uow.folder_origins.list_all()},
         )
 
-    async def _referred(self, user: UserId | None) -> dict[UUID, list[DocumentTypeId | None]]:
+    async def _referred(
+        self, user: UserId | None, zone: ZoneInfo | None
+    ) -> dict[UUID, list[DocumentTypeId | None]]:
         """The types of the documents each refers to by a set relation, the direction as
-        their dates are now, those in use within `user`'s reach (None: anyone's)."""
+        their dates are now in `zone`, those in use within `user`'s reach (None: anyone's).
+        Nothing without a zone: no condition asks for them."""
+        if zone is None:
+            return {}
         in_use = {row.id: row for row in self._all()}
         reach = in_use if user is None else {item.id for item in await self._visible_to(user)}
         referred: dict[UUID, list[DocumentTypeId | None]] = {}
@@ -953,6 +959,7 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             newer, older = ordered(
                 (first.id, first.document_date, first.created_at),
                 (second.id, second.document_date, second.created_at),
+                zone,
             )
             if older in reach:
                 referred.setdefault(newer, []).append(in_use[older].document_type_id)
@@ -1605,6 +1612,22 @@ def _inboxes(
 
     gather(filter)
     return {inbox: open_for(criterion) for inbox, criterion in asked.items()} or None
+
+
+def _zone_of(filter: DocumentFilter) -> ZoneInfo | None:
+    """The zone in which the conditions of `filter` and its lenses on the relations count, one
+    for all (`Check.zone`); None where none asks."""
+    for item in filter.checks.conditions() if filter.checks is not None else ():
+        zone = (
+            item.zone
+            if isinstance(item, Check)
+            else None
+            if item.filter is None
+            else _zone_of(item.filter)
+        )
+        if zone is not None:
+            return zone
+    return None
 
 
 def _query(

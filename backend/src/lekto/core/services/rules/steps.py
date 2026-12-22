@@ -432,11 +432,14 @@ async def run_rules(
     arrival; without it, no step asks (`links`: where consumers answer). `triggers`: what the
     templates of each rule with the trigger `date` see as `trigger` (`Situation.triggers`).
     `zone` (`TZ`): in which today, the day of `now` (or of the document's last change), is
-    counted for the resubmission the rules set (`Situation.today`)."""
+    counted for the resubmission the rules set (`Situation.today`), and the day a document
+    without a date came in for the relations."""
     kept = tuple(await uow.document_facts.of_document(document.id))
     patterns, problems = await field_patterns(matcher, rules, document, kept)
     loaded = await taxonomy(uow, [document, *([] if before is None else [before[0]])], rules)
-    referred = await referred_types(uow, document, {rule.current.created_by for rule in rules})
+    referred = await referred_types(
+        uow, document, {rule.current.created_by for rule in rules}, zone=zone
+    )
     mail = MailOf.of(await uow.mail_origins.find(document.id))
     folder = FolderOf.of(await uow.folder_origins.find(document.id))
     if folder is not None:

@@ -1239,7 +1239,9 @@ class PipelineService:
                 await uow.lock(RELATIONS_LOCK)
                 document = await uow.documents.find(document_id)
                 now = self._clock.now()
-                related = None if document is None else await relate(uow, document, now)
+                related = (
+                    None if document is None else await relate(uow, document, now, zone=self._zone)
+                )
                 # The run over the stock (`relate`, `QUIET`) raises no events.
                 if related is not None and job.payload.get(QUIET) is not True:
                     await uow.outbox.add(relation_events(related.changed, now))

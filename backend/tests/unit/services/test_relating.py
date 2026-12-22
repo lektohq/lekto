@@ -93,7 +93,7 @@ class Scene(StoredScene):
     async def relate(self, document: Document) -> list[Relation]:
         async with self.world.uow() as uow:
             await uow.lock(RELATIONS_LOCK)
-            related = await relate(uow, document, NOW)
+            related = await relate(uow, document, NOW, zone=self.world.zone)
             await uow.commit()
         return list(related.made)
 
@@ -270,7 +270,7 @@ async def test_an_older_letter_starts_the_matter_anew(world: World) -> None:
     first = await s.document(contact=insurer, dated=date(2026, 3, 2), facts=claim)
     async with world.uow() as uow:
         await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, first, NOW)
+        related = await relate(uow, first, NOW, zone=world.zone)
         await uow.commit()
     assert pairs(list(related.made)) == {
         (second.id, first.id, RelationState.SET),
@@ -298,7 +298,7 @@ async def test_a_first_letter_dated_later_hands_the_matter_on(world: World) -> N
     async with world.uow() as uow:
         await uow.documents.update(first)
         await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, first, NOW)
+        related = await relate(uow, first, NOW, zone=world.zone)
         await uow.commit()
     assert pairs(list(related.dropped)) == {(third.id, first.id, RelationState.SET)}
     queued = [job.payload for job in world.database.jobs.values() if job.kind == RELATE_JOB]
@@ -354,7 +354,7 @@ async def test_starting_a_matter_anew_keeps_what_another_source_finds(world: Wor
     await s.facts(fourth, (*claim, (K.INVOICE_NUMBER, "VB889911")))
     first = await s.document(contact=insurer, dated=date(2026, 3, 2), facts=claim)
     async with world.uow() as uow:
-        result = await relating.RelateResult().apply(uow, first, NOW)
+        result = await relating.RelateResult(world.zone).apply(uow, first, NOW)
         await uow.commit()
     assert pairs(await s.relations(third)) == {(third.id, first.id, RelationState.SET)}
     assert (fourth.id, second.id, RelationState.SET) in pairs(await s.relations(fourth))
@@ -423,7 +423,7 @@ async def test_a_pay_slip_refers_to_the_contract_in_force_on_its_date(world: Wor
     )
     async with world.uow() as uow:
         await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, amendment, NOW)
+        related = await relate(uow, amendment, NOW, zone=world.zone)
         await uow.commit()
     assert pairs(list(related.made)) == {
         (slips[1].id, amendment.id, RelationState.SET),
@@ -533,7 +533,7 @@ async def test_a_document_of_another_type_and_the_same_period_is_a_companion(
 
 async def _recognise(world: World, document: Document) -> list[relating_sources.Found]:
     async with world.uow() as uow:
-        return await relating.recognise(uow, document)
+        return await relating.recognise(uow, document, world.zone)
 
 
 async def test_a_correction_refers_to_the_original_of_the_same_period(world: World) -> None:
@@ -632,7 +632,7 @@ async def test_what_a_person_decided_stays(world: World) -> None:
         contact=shop, dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "R1001"),)
     )
     await s.relate(reminder)
-    await RelationService(world.uow, world.clock).unrelate(
+    await RelationService(world.uow, world.clock, zone=world.zone).unrelate(
         Actor(s.owner.id), reminder.id, invoice.id
     )
     assert await s.relate(reminder) == []
@@ -658,7 +658,7 @@ async def test_what_a_person_decided_stays_without_its_decider(world: World) -> 
     async with world.uow() as uow:
         await uow.documents.update(reminder)
         await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, reminder, NOW)
+        related = await relate(uow, reminder, NOW, zone=world.zone)
         await uow.commit()
     assert related.dropped == ()
     assert await s.relations(reminder) == [accepted]
@@ -777,7 +777,7 @@ async def test_a_relation_lekto_made_goes_when_no_source_finds_it_any_more(world
     async with world.uow() as uow:
         await uow.documents.update(reminder)
         await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, reminder, NOW)
+        related = await relate(uow, reminder, NOW, zone=world.zone)
         await uow.commit()
     assert (related.made, len(related.dropped)) == ((), 1)
     assert await s.relations(reminder) == []
@@ -824,7 +824,7 @@ async def test_a_suggestion_without_a_contact_stays_when_the_other_end_looks_aga
     assert pairs(await s.relate(reminder)) == suggested
     async with world.uow() as uow:
         await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, invoice, NOW)
+        related = await relate(uow, invoice, NOW, zone=world.zone)
         await uow.commit()
     assert (related.made, related.dropped) == ((), ())
     assert pairs(await s.relations(invoice)) == suggested
@@ -978,10 +978,10 @@ async def test_a_conflict_while_relating_aside_is_tried_again(
         await uow.commit()
     conflicts = [ConcurrencyError("could not serialize access")]
 
-    async def relating(*args: Any) -> Any:
+    async def relating(*args: Any, **named: Any) -> Any:
         if conflicts:
             raise conflicts.pop()
-        return await relate(*args)
+        return await relate(*args, **named)
 
     monkeypatch.setattr(pipeline_module, "relate", relating)
     await world.drain(pipeline)

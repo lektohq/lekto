@@ -525,7 +525,7 @@ async def test_the_documents_of_a_mail_relate_and_stay_related(world: World) -> 
         cover, pdf, inner = (
             item.document_id for item in await uow.mail_origins.of_record(record.id)
         )
-        made = await relate(uow, await uow.documents.get(cover), world.clock.now())
+        made = await relate(uow, await uow.documents.get(cover), world.clock.now(), zone=world.zone)
         await uow.commit()
     assert {frozenset(relation.key) for relation in made.made} == {
         frozenset((cover, pdf)),
@@ -533,7 +533,7 @@ async def test_the_documents_of_a_mail_relate_and_stay_related(world: World) -> 
     }
     assert {relation.evidence["kind"] for relation in made.made} == {"mail"}
     async with world.uow() as uow:
-        again = await relate(uow, await uow.documents.get(pdf), world.clock.now())
+        again = await relate(uow, await uow.documents.get(pdf), world.clock.now(), zone=world.zone)
         await uow.commit()
     assert again.dropped == ()
 

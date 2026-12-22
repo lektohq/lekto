@@ -11,7 +11,7 @@ before (`.knowledge/plans/template-fields.md`, decision 10)."""
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -39,7 +39,7 @@ from lekto.core.domain.pipeline import (
     Outcome,
 )
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.relations import RelationState, age
+from lekto.core.domain.relations import Aged, RelationState, age
 from lekto.core.domain.spaces import Space, space_label
 from lekto.core.domain.template_fields import (
     CAUSE,
@@ -67,7 +67,7 @@ from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import field_definitions
 from lekto.core.services._jobs import document_payload
 from lekto.core.services._templates import document_values
-from lekto.core.services.expected import series_numbers
+from lekto.core.services.expected import in_series, series_numbers
 
 COMPUTE_JOB = "fields.compute"
 """Compute the template fields of one document (`document`), for a `Cause` (`cause`; a document
@@ -273,16 +273,9 @@ class _Seen:
         return self.contacts[id]
 
 
-def _age(document: Document) -> tuple[date, datetime, str]:
-    return age((document.id, document.document_date, document.created_at))
-
-
-type _Aged = tuple[DocumentId, date | None, datetime]
-
-
-async def _series(uow: UnitOfWork, document: Document) -> list[_Aged]:
+async def _series(uow: UnitOfWork, document: Document) -> list[Aged]:
     """The series of `document` (of its contact and type, and number, `expected.series_numbers`),
-    oldest first (`relations.age`), `document` in it; over every document through processing,
+    oldest first (`expected.in_series`), `document` in it; over every document through processing,
     read without loading them. Empty for one that is in none (no contact, type or document
     date)."""
     contact, kind, day = document.contact_id, document.document_type_id, document.document_date
@@ -299,7 +292,7 @@ async def _series(uow: UnitOfWork, document: Document) -> list[_Aged]:
     facts = await uow.document_facts.of_documents(list(aged))
     numbers = series_numbers([(id, contact, kind) for id in aged], facts)
     mine = numbers[document.id]
-    return sorted((item for id, item in aged.items() if numbers[id] == mine), key=age)
+    return sorted((item for id, item in aged.items() if numbers[id] == mine), key=in_series)
 
 
 async def previous_in_series(uow: UnitOfWork, document: Document) -> Document | None:
@@ -333,7 +326,10 @@ async def related_by_type(
         if key is not None and seen.counts(other, document):
             grouped.setdefault(key, []).append(other)
     for items in grouped.values():
-        items.sort(key=_age, reverse=True)
+        items.sort(
+            key=lambda item: age((item.id, item.document_date, item.created_at), seen.zone),
+            reverse=True,
+        )
     return grouped
 
 

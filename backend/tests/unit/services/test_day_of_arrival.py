@@ -5,28 +5,41 @@ date, and by which a two-digit year is read."""
 import json
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from lekto.core.domain.classification import FieldCheck, field_key
+from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.events import LaneChanged
 from lekto.core.domain.fields import FieldType
+from lekto.core.domain.first_runs import RELATIONS
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.ids import ContactId
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import ReasonCode
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import EvidenceKind, Relation, RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import AskWebhook, SetField, SetTitle, Trigger
+from lekto.core.domain.rules import (
+    AskWebhook,
+    Condition,
+    ConditionField,
+    Operator,
+    SetField,
+    SetTitle,
+    Trigger,
+)
 from lekto.core.domain.users import Role
 from lekto.core.domain.webhooks import BodyFormat
 from lekto.core.ports.repository import DocumentFilter
+from lekto.core.services.classification.signals import FactsSignal
 from lekto.core.services.pipeline import MetadataResult
+from lekto.core.services.relating import queue_relate, recognise, relate
 from tests import builders
 from tests.unit.services.classification_support import (
     FIELDS,
@@ -40,7 +53,7 @@ from tests.unit.services.classification_support import (
     proposal,
 )
 from tests.unit.services.classification_support import seed as seed_master_data
-from tests.unit.services.rules_support import channel_api, definition, rule_world
+from tests.unit.services.rules_support import Classifies, channel_api, definition, rule_world
 from tests.unit.services.support import StoredScene, World
 from tests.unit.services.test_model_calls import body, calls, ok
 
@@ -422,3 +435,180 @@ async def test_the_stream_lays_a_document_without_a_date_at_the_day(
     expected = [arrived, dated] if arrival.day == arrival.between else [dated, arrived]
     assert [item.id for item in single.documents] == [item.id for item in expected]
     assert stream.days == {arrived.id: arrival.day, dated.id: arrival.between}
+
+
+async def _with_a_letter(
+    scene: Scene, arrival: Arrival, **parts: Any
+) -> tuple[Document, Document, Document, Document]:
+    """One without a date, a letter of the earlier of its two days that came in an hour later,
+    and which of the two is the newer and which the older by the day."""
+    arrived = await scene.document(**parts)
+    letter = await scene.document(day=arrival.between, after=timedelta(hours=1), **parts)
+    newer, older = (letter, arrived) if arrival.day == arrival.between else (arrived, letter)
+    return arrived, letter, newer, older
+
+
+async def test_a_document_refers_to_the_older_by_the_day(
+    world: World, scene: Scene, arrival: Arrival
+) -> None:
+    """Related by a person: in the document, whose relations the verdict is about, in the list
+    and the count, and in a template that takes the newest related one."""
+    arrived, letter, newer, older = await _with_a_letter(scene, arrival)
+    await world.relations.relate(scene.actor, arrived.id, letter.id)
+    seen = await world.relations.relations(scene.actor, newer.id)
+    assert [item.other.id for item in seen.refers_to] == [older.id]
+    async with world.uow() as uow:
+        judged = {
+            id: [item.field for item in await uow.processing_facts.verdicts(id)]
+            for id in (newer.id, older.id)
+        }
+    assert judged == {newer.id: [RELATIONS], older.id: []}
+    refers = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
+    filter = DocumentFilter(conditions=Group(mode="all", items=(refers,)))
+    views = await world.documents.query(scene.actor, filter)
+    assert [view.document.id for view in views] == [newer.id]
+    assert await world.documents.count(scene.actor, filter) == 1
+
+    kind = await scene.stored.document_type("Brief")
+    cover = await scene.document()
+    async with world.uow() as uow:
+        for id, title in ((newer.id, "newer"), (older.id, "older")):
+            stored = await uow.documents.get(id)
+            stored.document_type_id, stored.title = kind, title
+            await uow.documents.update(stored)
+        await uow.commit()
+    for other in (arrived, letter):
+        await world.relations.relate(scene.actor, cover.id, other.id)
+    shown = await world.rules.preview_template(
+        scene.actor,
+        "{{ related.brief.title }}",
+        document=cover.id,
+        template_field=True,
+        data_type=FieldType.TEXT,
+    )
+    assert shown.rendered == "newer"
+
+
+async def test_what_is_found_related_counts_the_day(
+    world: World, scene: Scene, arrival: Arrival
+) -> None:
+    """A later document of the matter relates to its first, and the first of another contact's
+    matter to it."""
+    shop, collector = [await scene.stored.contact(name) for name in ("Versandhaus", "Inkasso")]
+    matter: dict[str, Any] = {"facts": ((IdentifierKind.INVOICE_NUMBER, "R1001-26"),)}
+    *_, older = await _with_a_letter(scene, arrival, contact=shop, **matter)
+    later = date(2026, 10, 20)
+    reminder = await scene.document(contact=shop, day=later, after=timedelta(days=14), **matter)
+    claim = await scene.document(contact=collector, day=later, after=timedelta(days=15), **matter)
+    async with world.uow() as uow:
+        for document in (reminder, claim):
+            found = await recognise(uow, document, world.zone)
+            assert [item.other.id for item in found] == [older.id]
+
+
+async def test_the_first_of_a_matter_is_told_by_the_day_when_one_comes_in_later(
+    world: World, scene: Scene, arrival: Arrival
+) -> None:
+    """By the job that relates a stored document: it takes the later ones over from the letter
+    if it is the older by its day, else they stay with the letter."""
+    shop = await scene.stored.contact("Versandhaus")
+    matter: dict[str, Any] = {"facts": ((IdentifierKind.INVOICE_NUMBER, "R1001-26"),)}
+    arrived, letter, newer, older = await _with_a_letter(scene, arrival, contact=shop, **matter)
+    reminder = await scene.document(contact=shop, day=date(2026, 10, 20), **matter)
+    async with world.uow() as uow:
+        await uow.document_relations.put(_by_lekto(reminder, letter, EvidenceKind.FACT, arrival))
+        await queue_relate(uow, arrived.id, arrival.at)
+        await uow.commit()
+    await world.drain()
+    async with world.uow() as uow:
+        related = {
+            relation.key
+            for document in (arrived, letter, reminder)
+            for relation in await uow.document_relations.of_document(document.id)
+        }
+    assert related == {(newer.id, older.id), (reminder.id, older.id)}
+
+
+async def test_a_relation_no_day_supports_any_more_goes(
+    world: World, scene: Scene, arrival: Arrival
+) -> None:
+    """Of a letter to a contract that came in without a date: it stays if the contract was in
+    force on the letter's day."""
+    insurer = await scene.stored.contact("Nord Versicherung")
+    policy = await scene.stored.document_type("Police", target=True)
+    before = await scene.document(contact=insurer, day=date(2026, 1, 5), facts=(CONTRACT,))
+    arrived, letter, *_ = await _with_a_letter(scene, arrival, contact=insurer, facts=(CONTRACT,))
+    async with world.uow() as uow:
+        for id in (before.id, arrived.id):
+            stored = await uow.documents.get(id)
+            stored.document_type_id = policy
+            await uow.documents.update(stored)
+        await uow.document_relations.put(_by_lekto(letter, arrived, EvidenceKind.TARGET, arrival))
+        await uow.commit()
+    async with world.uow() as uow:
+        related = await relate(
+            uow, await uow.documents.get(arrived.id), arrival.at, zone=world.zone
+        )
+        await uow.commit()
+    in_force = arrival.day == arrival.between
+    assert [relation.key for relation in related.dropped] == (
+        [] if in_force else [(letter.id, arrived.id)]
+    )
+
+
+def _by_lekto(newer: Document, older: Document, kind: EvidenceKind, arrival: Arrival) -> Relation:
+    return Relation(
+        newer=newer.id,
+        older=older.id,
+        origin=RelationOrigin.LEKTO,
+        state=RelationState.SET,
+        evidence={"kind": kind.value},
+        created_at=arrival.at,
+    )
+
+
+async def test_the_contract_in_force_is_told_by_the_day(
+    world: World, scene: Scene, arrival: Arrival
+) -> None:
+    """For a letter of the earlier day: a contract that came in without a date is in force if
+    its day is that day too, else the one before."""
+    insurer = await scene.stored.contact("Nord Versicherung")
+    policy = await scene.stored.document_type("Police", target=True)
+    before = await scene.document(contact=insurer, day=date(2026, 1, 5), facts=(CONTRACT,))
+    arrived, letter, *_ = await _with_a_letter(scene, arrival, contact=insurer, facts=(CONTRACT,))
+    async with world.uow() as uow:
+        for id in (before.id, arrived.id):
+            stored = await uow.documents.get(id)
+            stored.document_type_id = policy
+            await uow.documents.update(stored)
+        await uow.commit()
+    async with world.uow() as uow:
+        found = [item.other.id for item in await recognise(uow, letter, world.zone)]
+    assert found == [arrived.id if arrival.day == arrival.between else before.id]
+
+
+async def test_a_rule_sees_what_an_arriving_document_refers_to_by_the_day(
+    world: World, arrival: Arrival
+) -> None:
+    """The node relates it to the letter there, and the rule asks whether it refers to one."""
+    r = await rule_world(world)
+    owner = await world.user()
+    scene = Scene(StoredScene(world, owner, await world.personal_space(owner)), arrival)
+    shop = await r.contact("Versandhaus")
+    refers = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
+    await r.personal_rule(owner, definition("Bezug", refers, SetTitle("Bezieht sich")))
+    number = (IdentifierKind.INVOICE_NUMBER, "VB889911")
+    letter = await scene.document(
+        contact=shop.id, day=arrival.between, after=timedelta(hours=1), facts=(number,)
+    )
+    arrived = await r.arrive(
+        owner,
+        text="Rechnungsnummer: VB-889911",
+        facts=FactsSignal(world.uow, world.object_store),
+        classify=Classifies(contact=shop.id),
+    )
+    async with world.uow() as uow:
+        (relation,) = await uow.document_relations.of_document(arrived.id)
+    is_newer = arrival.day != arrival.between
+    assert relation.newer == (arrived.id if is_newer else letter.id)
+    assert (arrived.title == "Bezieht sich") is is_newer

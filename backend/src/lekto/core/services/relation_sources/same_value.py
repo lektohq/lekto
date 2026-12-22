@@ -15,7 +15,7 @@ from lekto.core.domain.relations import EvidenceKind, RelationState
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.relation_sources import base
-from lekto.core.services.relation_sources.base import Found, Seen, age_of, fits, older, sure
+from lekto.core.services.relation_sources.base import Found, Seen, fits, sure
 
 LINKING_KINDS = frozenset(kinds_with(Capability.LINKS_DOCUMENTS))
 """The numbers the same on several documents make one matter: invoice, order, file number."""
@@ -51,21 +51,22 @@ class SameValue:
                 for item in shared
                 if item.id != document.id and fits(document, item) is not False
             ]
-            first = min(others, key=age_of) if others else None
-            if first is not None and not older(document, first):
+            first = min(others, key=seen.age) if others else None
+            if first is not None and seen.age(first) <= seen.age(document):
                 found.append(Found(first, sure(fits(document, first), True), evidence))
                 continue
             found += [Found(item, sure(fits(document, item), True), evidence) for item in others]
             found += [
                 Found(item, RelationState.SUGGESTED, evidence)
-                for item in await _across(uow, document, fact)
+                for item in await _across(uow, seen, fact)
             ]
         return found
 
 
-async def _across(uow: UnitOfWork, document: Document, fact: DocumentFact) -> list[Document]:
+async def _across(uow: UnitOfWork, seen: Seen, fact: DocumentFact) -> list[Document]:
     """For the first document of its contact with `fact`: the first of the one other contact
     whose documents carry it too, if the number is long enough to tell (`ACROSS_LENGTH`)."""
+    document = seen.document
     if document.contact_id is None or len(fact.value) < ACROSS_LENGTH:
         return []
     anywhere = await uow.documents.query(
@@ -79,4 +80,4 @@ async def _across(uow: UnitOfWork, document: Document, fact: DocumentFact) -> li
     ]
     if len(anywhere) >= base.LIMIT or len({item.contact_id for item in elsewhere}) != 1:
         return []
-    return [min(elsewhere, key=age_of)]
+    return [min(elsewhere, key=seen.age)]

@@ -131,7 +131,7 @@ class Setup:
         return stored.fields.get(field.id)
 
     async def relate(self, first: Document, second: Document) -> None:
-        await RelationService(self.world.uow, self.world.clock).relate(
+        await RelationService(self.world.uow, self.world.clock, zone=self.world.zone).relate(
             Actor(self.owner.id), first.id, second.id
         )
 
@@ -265,7 +265,7 @@ async def test_a_relation_that_goes_or_a_document_in_the_trash_empties_it(setup:
     await setup.world.trash.restore(Actor(setup.owner.id), found.invoice.id)
     await setup.settle()
     assert await setup.value(found.reminder, found.open) == Decimal(100)
-    await RelationService(setup.world.uow, setup.world.clock).unrelate(
+    await RelationService(setup.world.uow, setup.world.clock, zone=setup.world.zone).unrelate(
         Actor(setup.owner.id), found.reminder.id, found.invoice.id
     )
     await setup.settle()

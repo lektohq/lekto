@@ -5,13 +5,16 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 import asyncio
 import random
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import Column, Integer, MetaData, Table, Text, func, select
+from sqlalchemy import Column, Integer, MetaData, Table, Text, func, literal, select
 
 from lekto.adapters.outbound.sql import Database, SqlWakeup
 from lekto.adapters.outbound.sql import tables as t
+from lekto.adapters.outbound.sql.local_day import LocalDay
+from lekto.adapters.outbound.sql.types import UtcDateTime
 from lekto.adapters.outbound.sql.unit_of_work import SqlOutbox
 from lekto.composition.settings import Settings
 from lekto.core.domain.errors import ConcurrencyError
@@ -366,3 +369,16 @@ class TestPostgresPushDevices(PushDeviceRepositoryContract):
 
 class TestPostgresPushPreferences(PushPreferencesRepositoryContract):
     pass
+
+
+class _Unknown(ZoneInfo):
+    """A zone by a name the server does not know (an older one, where its `tzdata` has none)."""
+
+    key = "Nowhere/Older_Name"
+
+
+async def test_the_server_need_not_know_the_name_of_the_zone(database: Database) -> None:
+    at = datetime(2026, 10, 6, 0, 30, tzinfo=UTC)
+    day = LocalDay(literal(at, UtcDateTime()), _Unknown("America/New_York"))
+    async with database.engine.connect() as connection:
+        assert (await connection.execute(select(day))).scalar_one() == date(2026, 10, 5)

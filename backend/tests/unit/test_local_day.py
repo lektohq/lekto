@@ -5,9 +5,8 @@ import ast
 
 from tests.source_files import CORE, CORE_FILES, python_files
 
-BY_UTC = {"domain/relations.py": "age", "services/mail_intake.py": "_search"}
-"""The functions that count in UTC: which of two related documents is the older, as the
-database compares them, and from which day a mailbox is searched, as a mail server dates."""
+BY_UTC = {"services/mail_intake.py": "_search"}
+"""The function that counts in UTC: from which day a mailbox is searched."""
 
 
 def test_the_core_takes_a_day_with_local_day() -> None:

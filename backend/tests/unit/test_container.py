@@ -95,6 +95,7 @@ from lekto.core.services.imports import ImportedFieldsNode, ImportedJudgeNode, I
 from lekto.core.services.indexing import INDEX_ROUNDS
 from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.pipeline import PipelineService
+from lekto.core.services.relating import RelateNode
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests import builders, mails
 from tests.builders import NOW, SAMPLES, incoming
@@ -787,8 +788,9 @@ def test_the_policies_take_each_setting_as_set() -> None:
 def test_the_services_count_days_in_the_zone_of_tz() -> None:
     """Today for the resubmission and the retention: setting and confirming, the rules on
     arrival and on a change, the outlook of a period; the state of a series in the stream and a
-    relative period of a lens; the latest birth date, the dates read from a document and the day
-    one came in. No service has a zone of its own."""
+    relative period of a lens; which of two related documents is the older; the latest birth
+    date, the dates read from a document and the day one came in. No service has a zone of its
+    own."""
     values = settings()
     values._time_zone = "Europe/Berlin"
     services = build_services(build_memory_container(), values)
@@ -801,6 +803,8 @@ def test_the_services_count_days_in_the_zone_of_tz() -> None:
     assert isinstance(proposing, ImportedSignal) and isinstance(proposing._inner, LlmSignal)
     change_rules = services.documents._rules
     assert change_rules is not None
+    relating = services.pipeline.executor(Node.RELATE)
+    assert isinstance(relating, RelateNode)
     zones = {
         "documents": services.documents._zone,
         "change rules": change_rules._zone,
@@ -818,6 +822,8 @@ def test_the_services_count_days_in_the_zone_of_tz() -> None:
         "webhook delivery": services.webhook_delivery._zone,
         "open identifiers": services.open_identifiers._zone,
         "holders": services.automation._zone,
+        "relations": services.relations._zone,
+        "relations found": relating._zone,
     }
     assert {name: zone.key for name, zone in zones.items()} == dict.fromkeys(zones, "Europe/Berlin")
 

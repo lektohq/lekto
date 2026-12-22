@@ -101,7 +101,7 @@ class StreamService:
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
             today = local_day(self._clock.now(), self._zone)
-            filter = await check_filter(uow, user, filter, today)
+            filter = await check_filter(uow, user, filter, today, zone=self._zone)
             filter = await expanded(
                 uow, inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
             )

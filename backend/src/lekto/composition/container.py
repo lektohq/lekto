@@ -979,7 +979,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             locator=container.locator,
             desk=desk,
         ),
-        Node.RELATE: RelateNode(),
+        Node.RELATE: RelateNode(zone=settings.zone),
         Node.APPLY_RULES: ApplyRulesNode(
             uow,
             store,
@@ -1140,7 +1140,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         ),
         push=PushService(uow, clock, container.push_sender, inbox, links=links),
         mailboxes=MailboxService(uow, clock, container.cipher, container.mail_server),
-        relations=RelationService(uow, clock),
+        relations=RelationService(uow, clock, zone=settings.zone),
         expected=ExpectedService(uow, clock),
         stream=StreamService(uow, clock, zone=settings.zone),
         tasks=TaskService(uow, clock, container.cipher, store),
