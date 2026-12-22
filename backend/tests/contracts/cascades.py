@@ -16,7 +16,7 @@ from lekto.adapters.outbound.memory.database import USERS
 from lekto.adapters.outbound.memory.references import REFERENCES, OnDelete, Reference
 from lekto.core.domain.date_trigger import DateMark
 from lekto.core.domain.documents import Document, Sha256
-from lekto.core.domain.errors import ConflictError, NotFoundError
+from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
 from lekto.core.domain.folder_intake import FolderOrigin, FolderSighting
 from lekto.core.domain.folder_rules import FolderRuleChanges
 from lekto.core.domain.identifiers import IdentifierKind
@@ -696,6 +696,35 @@ class CascadeContract:
             assert not await scene.left(uow)
             assert scene.kept is None or await scene.kept(uow)
 
+    async def test_a_row_written_while_another_unit_removes_its_target_first(
+        self, uow_factory: UnitOfWorkFactory, case: str
+    ) -> None:
+        """One unit writes or changes the referring row, another removes its target and commits
+        before it, if it need not wait for it: the first one's commit fails, or what it wrote
+        goes with the target."""
+        scene = await SCENES[case](uow_factory)
+        if scene.change is not None:
+            await _run(uow_factory, scene.write)
+        written = asyncio.Event()
+
+        async def write() -> None:
+            with contextlib.suppress(ConflictError, ConcurrencyError, NotFoundError):
+                async with uow_factory() as uow:
+                    await (scene.change or scene.write)(uow)
+                    written.set()
+                    await asyncio.sleep(WAIT)  # the other unit removes it meanwhile, or waits
+                    await uow.commit()
+
+        async def remove() -> None:
+            await written.wait()
+            await _run(uow_factory, scene.remove)
+
+        async with asyncio.timeout(10), asyncio.TaskGroup() as tasks:
+            tasks.create_task(write())
+            tasks.create_task(remove())
+        async with uow_factory() as uow:
+            assert not await scene.left(uow)
+
     async def test_the_removing_unit_sees_the_reference_no_more(
         self, uow_factory: UnitOfWorkFactory, case: str
     ) -> None:
@@ -719,3 +748,39 @@ class CascadeContract:
                 await scene.remove(uow)
                 await scene.write(uow)
                 await uow.commit()
+
+
+class AddedAgainContract:
+    """A row removed and added again by one unit: what went with it on the removal does not come
+    back with it, as the database's cascade took it then."""
+
+    async def test_a_role_added_again_is_no_user_s(self, uow_factory: UnitOfWorkFactory) -> None:
+        member = await a_user(uow_factory)
+        role = CustomRole.create(name="Contacts", rights=[TokenRight.MANAGE_CONTACTS], now=NOW)
+        async with uow_factory() as uow:
+            await uow.roles.add(role)
+            stored = await uow.users.get(member.id)
+            stored.roles = frozenset({role.id})
+            await uow.users.update(stored)
+            await uow.commit()
+        async with uow_factory() as uow:
+            await uow.roles.remove(role.id)
+            await uow.roles.add(role)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.roles.find(role.id) is not None
+            assert (await uow.users.get(member.id)).roles == frozenset()
+
+    async def test_a_space_added_again_has_none_of_its_rules(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        owner, space = await owner_with_space(uow_factory)
+        rule = space_rule(owner, space.id)
+        await _run(uow_factory, lambda uow: uow.rules.add(rule))
+        async with uow_factory() as uow:
+            await uow.spaces.remove(space.id)
+            await uow.spaces.add(space)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.spaces.find(space.id) is not None
+            assert await uow.rules.find(rule.id) is None

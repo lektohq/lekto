@@ -22,7 +22,7 @@ from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.ports.wakeup import Channel, Signal, Wakeup
 from tests import builders
 from tests.api import until
-from tests.contracts.cascades import CascadeContract
+from tests.contracts.cascades import AddedAgainContract, CascadeContract
 from tests.contracts.date_events import DateEventMarkRepositoryContract
 from tests.contracts.event_bus import EventBusContract, Recorder, publish, received
 from tests.contracts.identity import IdentityRepositoriesContract
@@ -68,6 +68,10 @@ class TestPostgresUnitOfWork(UnitOfWorkContract):
 
 
 class TestPostgresCascades(CascadeContract):
+    pass
+
+
+class TestPostgresAddedAgain(AddedAgainContract):
     pass
 
 

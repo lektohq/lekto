@@ -20,7 +20,7 @@ from lekto.core.domain.fields import FieldDefinition, FieldType, Money
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import NOW
-from tests.contracts.cascades import CascadeContract
+from tests.contracts.cascades import AddedAgainContract, CascadeContract
 from tests.contracts.date_events import DateEventMarkRepositoryContract
 from tests.contracts.event_bus import EventBusContract
 from tests.contracts.identity import IdentityRepositoriesContract
@@ -58,6 +58,10 @@ class TestSqliteUnitOfWork(UnitOfWorkContract):
 
 
 class TestSqliteCascades(CascadeContract):
+    pass
+
+
+class TestSqliteAddedAgain(AddedAgainContract):
     pass
 
 

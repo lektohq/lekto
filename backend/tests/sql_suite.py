@@ -96,6 +96,7 @@ DECLINED = Identifier(IdentifierKind.IBAN, "DE02120300000000202051")
 
 SQL_SUITES = frozenset(
     {
+        "AddedAgainContract",
         "CascadeContract",
         "DateEventMarkRepositoryContract",
         "EventBusContract",
