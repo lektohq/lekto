@@ -14,6 +14,7 @@ import time
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+from typing import Protocol
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -91,12 +92,15 @@ from lekto.core.domain.rule_planner import (
     Notice,
     RuleAct,
     RulePlan,
+    RuleReport,
     Situation,
     SpaceTarget,
     reviewing_rules,
 )
 from lekto.core.domain.rules import TEXT_TARGET, Recipients, Rule, SetSpace, Trigger
+from lekto.core.domain.spaces import Space
 from lekto.core.domain.trash import TrashReason
+from lekto.core.domain.users import User
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.templates import TemplateRenderer
@@ -858,10 +862,11 @@ async def send_now(
     document: Document,
     now: datetime,
     notices: Iterable[Notice] = (),
-) -> JsonObject:
+) -> tuple[JsonObject, list[Send], list[Reason]]:
     """Outside processing (a change, a move, a date, applying a rule to existing documents):
     queue the requests that may go, and report those that may not (nothing turns yellow there);
-    send the notifications (`notify`). The part of the log entry's output that says so."""
+    send the notifications (`notify`). The part of the log entry's output that says so, the
+    requests that go and why the others do not."""
     ok, refused = await deliverable(uow, sends, document)
     await queue_sends(uow, ok, document, now)
     output: JsonObject = {}
@@ -869,7 +874,7 @@ async def send_now(
         output[SENDS] = [send.to_json() for send in ok]
     if refused:
         output[SENDS_REFUSED] = reasons_to_json(refused)
-    return output | await notify(uow, notices, document, now)
+    return output | await notify(uow, notices, document, now), ok, refused
 
 
 async def act(
@@ -1003,3 +1008,122 @@ async def apply_plan(
         if arrive:
             await arrived(uow, document, source, now)
     return None
+
+
+# --- after the plan ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ArrivalStep:
+    """What the rules of one space did to a document that entered it (`after_arrival`): each
+    rule that holds (`reports`), the space they filed it into (`moved_to`), a space they would
+    file it into again (`looped_to`: the chain stops there), and why their change did not
+    apply (`problem`)."""
+
+    space_id: SpaceId
+    reports: tuple[RuleReport, ...]
+    moved_to: SpaceId | None
+    looped_to: SpaceId | None
+    problem: Reason | None
+
+
+class Arrival(Protocol):
+    """Runs the rules of the spaces a document enters (`ChangeRules.after_arrival`)."""
+
+    async def after_arrival(
+        self,
+        uow: UnitOfWork,
+        *,
+        document: Document,
+        source: Space,
+        prepared: Prepared,
+        definitions: Mapping[FieldId, FieldDefinition],
+        now: datetime,
+        by_person: bool,
+        applier: User | None = None,
+        via: ViaToken | None = None,
+        chain: Chain | None = None,
+    ) -> list[ArrivalStep]: ...
+
+
+@dataclass(frozen=True)
+class Settled:
+    """What followed a rule run (`settle`): why its change did not apply (`problem`), the
+    requests that went and why others did not (`refused`), and what the rules of the spaces it
+    filed the document into did (`steps`)."""
+
+    problem: Reason | None = None
+    sends: tuple[Send, ...] = ()
+    refused: tuple[Reason, ...] = ()
+    steps: tuple[ArrivalStep, ...] = ()
+
+
+async def settle(
+    uow: UnitOfWork,
+    document: Document,
+    run: RuleRun,
+    *,
+    definitions: Mapping[FieldId, FieldDefinition],
+    now: datetime,
+    version: str,
+    input: JsonObject | None,
+    model_version: str = RULES_CHANGE,
+    log_unfit: bool = True,
+    loop: Reason | None = None,
+    chain: Chain | None = None,
+    arrival: Arrival | None = None,
+    prepared: Prepared | None = None,
+    applier: User | None = None,
+    via: ViaToken | None = None,
+) -> Settled:
+    """What follows a rule run outside processing, the same wherever one runs: apply its plan;
+    if it fits, send, notify, hide and lay in the trash; write the log entry with `input`
+    (None: none; without `log_unfit` none either for a change that does not fit); and, where
+    the plan filed the document into another space, run that space's rules through `arrival`
+    with what the chain carries (`prepared`, `applier` and `via` are theirs).
+
+    `loop`: the plan would file the document into a space it was in (`looped`); its space is
+    left out then, and it sends and does nothing. `chain`: the chain the run belongs to, which
+    goes on in the caller (without `arrival`); without it one begins here."""
+    source = document.space_id
+    plan = run.plan if loop is None else replace(run.plan, space=None)
+    output = run.output()
+    sends: list[Send] = []
+    refused: list[Reason] = []
+    unfit = await apply_plan(uow, document, plan, definitions, now)
+    problem = unfit if loop is None else loop
+    if problem is None:
+        sent, sends, refused = await send_now(uow, run.sends, document, now, plan.notices)
+        output |= sent
+        output |= await act(uow, document, now, hides=plan.hides, trashes=plan.trashes)
+    else:
+        output |= problem_output(problem)
+    if input is not None and (problem is None or log_unfit):
+        await uow.processing_log.append(
+            entry_beside(
+                document,
+                node=Node.APPLY_RULES,
+                model_version=model_version,
+                input=input,
+                output=output,
+                version=version,
+                now=now,
+            )
+        )
+    chain = Chain() if chain is None else chain
+    chain.record(plan, document)
+    steps: list[ArrivalStep] = []
+    if arrival is not None and document.space_id != source:
+        steps = await arrival.after_arrival(
+            uow,
+            document=document,
+            source=await uow.spaces.get(source),
+            prepared=prepared or Prepared(),
+            definitions=definitions,
+            now=now,
+            by_person=False,
+            applier=applier,
+            via=via,
+            chain=chain,
+        )
+    return Settled(problem, tuple(sends), tuple(refused), tuple(steps))

@@ -59,9 +59,7 @@ from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.periods import local_day
 from lekto.core.domain.pipeline import (
-    RULES_CHANGE,
     TRIGGER,
-    Node,
     ProcessingStatus,
 )
 from lekto.core.domain.rule_planner import Mode
@@ -79,17 +77,12 @@ from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.date_sample import dated_documents
 from lekto.core.services.rules.running import (
-    Chain,
     Prepared,
-    act,
-    apply_plan,
     checked_rules,
-    entry_beside,
     following_rules,
     prepare,
-    problem_output,
     provenance,
-    send_now,
+    settle,
 )
 from lekto.core.services.rules.steps import run_rules
 
@@ -380,42 +373,21 @@ class DateRules:
         await uow.rules.mark_dates([DateMark(item.rule.id, id, item.reached) for item in items])
         if not run.plan.reports:
             return  # no rule holds on the day
-        output: dict[str, JsonValue] = run.output()
-        problem = await apply_plan(uow, document, run.plan, definitions, now)
-        if problem is not None:
-            output |= problem_output(problem)
-        else:
-            output |= await send_now(uow, run.sends, document, now, run.plan.notices)
-            output |= await act(uow, document, now, hides=run.plan.hides, trashes=run.plan.trashes)
-        await uow.processing_log.append(
-            entry_beside(
-                document,
-                node=Node.APPLY_RULES,
-                model_version=RULES_CHANGE,
-                input={
-                    TRIGGER: Trigger.DATE.value,
-                    "rules": checked_rules(rules),
-                    DATES: [dates_entry(item.rule.id, item.base, item.reached) for item in items],
-                },
-                output=output,
-                version=self._version,
-                now=now,
-            )
+        await settle(
+            uow,
+            document,
+            run,
+            definitions=definitions,
+            now=now,
+            version=self._version,
+            input={
+                TRIGGER: Trigger.DATE.value,
+                "rules": checked_rules(rules),
+                DATES: [dates_entry(item.rule.id, item.base, item.reached) for item in items],
+            },
+            arrival=self._arrival,
+            prepared=prepared,
         )
-        if document.space_id != before.space_id:
-            # The rules filed it into another space: that space's rules run on it.
-            chain = Chain()
-            chain.record(run.plan, document)
-            await self._arrival.after_arrival(
-                uow,
-                document=document,
-                source=await uow.spaces.get(before.space_id),
-                prepared=prepared,
-                definitions=definitions,
-                now=now,
-                by_person=False,
-                chain=chain,
-            )
         if relates_between(before, document):
             await queue_relate(uow, document.id, now)
         await uow.documents.update(document)

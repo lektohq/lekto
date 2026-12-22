@@ -580,6 +580,30 @@ async def test_the_dry_run_reaches_the_dates_that_passed_and_applying_marks_them
     assert (await r.applications.preview(Actor(owner.id), rule.id)).items == ()
 
 
+async def test_applying_leaves_the_day_to_the_run_where_the_change_does_not_fit(
+    world: World,
+) -> None:
+    """A title too long: applying skips the document and marks nothing, so the run of the dates
+    runs the rule on it and logs why."""
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    world.clock.set(datetime(2026, 10, 7, 6, tzinfo=BERLIN).astimezone(ZoneInfo("UTC")))
+    today = await dated(r, owner, notice, date(2026, 10, 21))  # its day: today
+    too_long = SetTitle("{% for i in (1..501) %}x{% endfor %}")
+    rule = await global_by_date(r, before(notice, 14), too_long)
+
+    started = await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[today.id])
+    await builders.drain(r.applications)
+
+    done = await r.applications.get(Actor(owner.id), started.id)
+    assert [id for id, _ in done.skipped] == [today.id]
+    async with world.uow() as uow:
+        assert not await uow.rules.date_marks(rule.id, [today.id])
+    await run_on(r, date(2026, 10, 7))
+    assert len(await date_entries(r, today)) == 1
+
+
 async def test_a_rule_applied_while_the_run_goes_does_not_run_there_again(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:

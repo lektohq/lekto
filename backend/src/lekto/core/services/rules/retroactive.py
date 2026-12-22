@@ -53,10 +53,9 @@ from lekto.core.domain.pipeline import (
     TRIGGER,
     TRIGGER_APPLY,
     Lane,
-    Node,
     via_entry,
 )
-from lekto.core.domain.reasons import Reason, ReasonCode, because, reasons_to_json
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rule_planner import Effect, Mode, Note, NoteKind
 from lekto.core.domain.rules import (
@@ -89,28 +88,22 @@ from lekto.core.services._jobs import CONFLICT_ATTEMPTS, LEASE, JobRunner, reaso
 from lekto.core.services._tags import tag_tree
 from lekto.core.services.objects import load_layout, load_text
 from lekto.core.services.relating import queue_relate, relates_between
-from lekto.core.services.rules.changes import ArrivalStep, ChangeRules
+from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.dates import DATES, date_reached, dates_entry, trigger_values
 from lekto.core.services.rules.management import visible_rule
 from lekto.core.services.rules.prefilter import prefilter
 from lekto.core.services.rules.running import (
-    SENDS,
-    SENDS_REFUSED,
-    Chain,
+    ArrivalStep,
     PatternBudget,
     Prepared,
     RuleRun,
     Send,
-    act,
-    apply_plan,
+    Settled,
     checked_rules,
-    deliverable,
-    entry_beside,
     following_rules,
-    notify,
     prepare,
     provenance,
-    queue_sends,
+    settle,
 )
 from lekto.core.services.rules.steps import run_rules
 
@@ -174,14 +167,11 @@ class PreviewItem:
 
 @dataclass(frozen=True)
 class _Played:
-    """The rule played on a document (`RuleApplicationService._play`): its run, why its change
-    did not apply, and the chain after it."""
+    """The rule played on a document (`RuleApplicationService._play`): its run and what
+    followed it."""
 
     run: RuleRun
-    problem: Reason | None
-    chain: tuple[ArrivalStep, ...]
-    sends: tuple[Send, ...] = ()
-    refused: tuple[Reason, ...] = ()
+    settled: Settled
 
 
 @dataclass(frozen=True)
@@ -350,7 +340,7 @@ class RuleApplicationService:
             shown = copy.deepcopy(current)
             played = await self._play(uow, user, rule, current, prepared, accept=False)
             outcome = _as_seen(
-                Outcome(current.space_id, () if played is None else played.chain), edited
+                Outcome(current.space_id, () if played is None else played.settled.steps), edited
             )
         if played is None:
             return None
@@ -361,8 +351,8 @@ class RuleApplicationService:
         if not (
             report.applied
             or conflicts
-            or played.sends
-            or played.refused
+            or played.settled.sends
+            or played.settled.refused
             or plan.asked
             or plan.notices
         ):
@@ -374,7 +364,8 @@ class RuleApplicationService:
                 if current is not None:
                     other = await self._play(uow, user, rule, current, prepared, accept=True)
                     accepted = _as_seen(
-                        Outcome(current.space_id, () if other is None else other.chain), edited
+                        Outcome(current.space_id, () if other is None else other.settled.steps),
+                        edited,
                     )
         day = date_reached(rule, shown, self._zone)
         return PreviewItem(
@@ -384,8 +375,8 @@ class RuleApplicationService:
             others,
             outcome,
             accepted,
-            played.sends,
-            played.refused,
+            played.settled.sends,
+            played.settled.refused,
             None if day is None else day[1],
         )
 
@@ -620,12 +611,12 @@ class RuleApplicationService:
         if (
             played is None
             or plan is None
-            or not (plan.effects or played.sends or plan.asked or plan.notices)
+            or not (plan.effects or played.settled.sends or plan.asked or plan.notices)
         ):
             application.record_unchanged()
             return
-        if played.problem is not None:
-            application.record_skipped(id, played.problem)
+        if played.settled.problem is not None:
+            application.record_skipped(id, played.settled.problem)
             return
         if relates_between(before, document):  # the rule, or a space it filed into, changed it
             await queue_relate(uow, document.id, self._clock.now())
@@ -655,21 +646,9 @@ class RuleApplicationService:
         if run is None:
             return None
         if not (run.plan.effects or run.sends or run.plan.asked or run.plan.notices):
-            return _Played(run, None, ())
+            return _Played(run, Settled())
         now = self._clock.now()
         definitions = await field_definitions(uow)
-        source = await uow.spaces.get(document.space_id)
-        problem = await apply_plan(uow, document, run.plan, definitions, now)
-        if problem is not None:
-            return _Played(run, problem, ())
-        sends, refused = await deliverable(uow, run.sends, document)
-        await queue_sends(uow, sends, document, now)
-        output = run.output() | await notify(uow, run.plan.notices, document, now)
-        output |= await act(uow, document, now, hides=run.plan.hides, trashes=run.plan.trashes)
-        if sends:
-            output[SENDS] = [send.to_json() for send in sends]
-        if refused:
-            output[SENDS_REFUSED] = reasons_to_json(refused)
         input: dict[str, JsonValue] = {
             TRIGGER: TRIGGER_APPLY,
             ACTOR: str(user.id),
@@ -679,37 +658,25 @@ class RuleApplicationService:
         if application is not None:
             input["application_id"] = str(application)
         if day is not None:
-            base, reached = day
-            input[DATES] = [dates_entry(rule.id, base, reached)]
-            await uow.rules.mark_dates([DateMark(rule.id, document.id, reached)])
-        await uow.processing_log.append(
-            entry_beside(
-                document,
-                node=Node.APPLY_RULES,
-                model_version=RULES_APPLY,
-                input=input,
-                output=output,
-                version=self._version,
-                now=now,
-            )
+            input[DATES] = [dates_entry(rule.id, *day)]
+        settled = await settle(
+            uow,
+            document,
+            run,
+            definitions=definitions,
+            now=now,
+            version=self._version,
+            input=input,
+            model_version=RULES_APPLY,
+            log_unfit=False,
+            arrival=self._arrival,
+            prepared=prepared,
+            applier=user,
+            via=via,
         )
-        chain: list[ArrivalStep] = []
-        if document.space_id != source.id:
-            carried = Chain()
-            carried.record(run.plan, document)
-            chain = await self._arrival.after_arrival(
-                uow,
-                document=document,
-                source=source,
-                prepared=prepared,
-                definitions=definitions,
-                now=now,
-                by_person=False,
-                applier=user,
-                via=via,
-                chain=carried,
-            )
-        return _Played(run, None, tuple(chain), tuple(sends), tuple(refused))
+        if day is not None and settled.problem is None:
+            await uow.rules.mark_dates([DateMark(rule.id, document.id, day[1])])
+        return _Played(run, settled)
 
     async def _evaluate(
         self,
