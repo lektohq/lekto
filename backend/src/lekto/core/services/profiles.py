@@ -36,9 +36,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.identifiers import (
     Identifier,
     IdentifierKind,
-    IdentifierSource,
     of_person,
-    seen_by,
 )
 from lekto.core.domain.ids import ContactId, UserId
 from lekto.core.domain.master_data import Contact
@@ -51,7 +49,7 @@ from lekto.core.domain.validation import name_key
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor
-from lekto.core.services._identifiers import claim_identifiers, member_spaces
+from lekto.core.services._identifiers import claim_identifiers, give_way, viewer_limit
 from lekto.core.services._rejudge import new_identifiers, queue_rejudge
 
 log = logging.getLogger(__name__)
@@ -317,29 +315,14 @@ async def check_person_identifiers(
     mine = {item.key for item in identifiers}
     if not mine:
         return
-    spaces = None
-    if viewer is not None and not viewer.may(TokenRight.ADMIN_MANAGE):
-        spaces = await member_spaces(uow, viewer)
-    for contact in await uow.contacts.list_all():
-        changed = False
-        for theirs in [item for item in contact.identifiers if of_person(item.key, mine)]:
-            if theirs.source is IdentifierSource.MANUAL:
-                if (
-                    viewer is not None
-                    and spaces is not None
-                    and not seen_by(theirs, viewer.id, spaces)
-                ):
-                    raise ConflictError(because(ReasonCode.IDENTIFIER_TAKEN, value=theirs.value))
-                raise ConflictError(
-                    because(
-                        ReasonCode.PROFILE_IDENTIFIER_OF_CONTACT,
-                        value=theirs.value,
-                        contact=contact.name,
-                    )
-                )
-            changed |= contact.drop_identifier(theirs.key)
-        if changed:
-            await uow.contacts.update(contact)
+    limit = await viewer_limit(uow, viewer)
+    for contact in give_way(
+        await uow.contacts.list_all(),
+        lambda key: of_person(key, mine),
+        limit,
+        code=ReasonCode.PROFILE_IDENTIFIER_OF_CONTACT,
+    ):
+        await uow.contacts.update(contact)
 
 
 async def matching_persons(uow: UnitOfWork, viewer: User | None = None) -> list[Person]:
