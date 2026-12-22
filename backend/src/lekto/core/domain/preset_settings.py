@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import date
 from enum import StrEnum
 from functools import partial
-from typing import Any
+from typing import Any, get_args
 from uuid import UUID
 
 from lekto.core.domain.appearance import checked_color, checked_icon
@@ -70,6 +70,7 @@ from lekto.core.domain.retention_periods import RetentionPeriod, period_from_jso
 from lekto.core.domain.rules import (
     DEFAULT_PRIORITY,
     DEFAULT_TRIGGERS,
+    Action,
     Rule,
     RuleDefinition,
     RuleScope,
@@ -254,12 +255,9 @@ _TEMPLATES: Mapping[PresetKind, str] = {
     PresetKind.WEBHOOK: "body_template",
 }
 _ACTION_TEMPLATES: Mapping[str, tuple[str, ...]] = {
-    "set_title": ("template",),
-    "set_field": ("value",),
-    "force_review": ("reason",),
-    "notify": ("title", "text"),
-    "set_resubmission": ("note",),
+    action.type: action.TEMPLATES for action in get_args(Action.__value__) if action.TEMPLATES
 }
+"""The keys of the templates in a rule action's JSON, by the action's type."""
 
 
 def templates(kind: PresetKind, settings: JsonObject) -> list[tuple[str, str]]:

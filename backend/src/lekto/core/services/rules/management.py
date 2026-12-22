@@ -54,17 +54,12 @@ from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import (
     MAX_TEXT,
-    TEMPLATE_MARKUP,
     AskWebhook,
-    ForceReview,
-    Notify,
     Rule,
     RuleDefinition,
     RuleScope,
     RuleVersion,
     SetField,
-    SetResubmission,
-    SetTitle,
     check_date_field,
     check_fields,
     is_template,
@@ -667,17 +662,11 @@ def action_templates(
     by_id = None if fields is None else {field.id: field for field in fields}
     found: list[tuple[int, str]] = []
     for index, action in enumerate(definition.actions):
-        match action:
-            case SetTitle(template=template) | ForceReview(reason=template):
-                found.append((index, template))
-            case Notify(title=title, text=text):
-                found += [(index, template) for template in (title, text) if template]
-            case SetResubmission(note=note) if note:
-                found.append((index, note))
-            case SetField(field_id=field, value=str() as value):
-                definition_of = None if by_id is None else by_id.get(field)
-                if definition_of is None or is_template(definition_of, value):
-                    found.append((index, value))
+        if isinstance(action, SetField) and by_id is not None:
+            field = by_id.get(action.field_id)
+            if field is not None and not is_template(field, action.value):
+                continue
+        found += [(index, template) for template in action.templates()]
     return found
 
 
@@ -696,25 +685,11 @@ def uses_field(templates: TemplateRenderer, definition: RuleDefinition, key: str
 def renamed_field(definition: RuleDefinition, old: str, new: str) -> RuleDefinition:
     """The definition with `field.<old>` written `field.<new>` in its templates; a field's value
     without markup is a fixed one and stays."""
-    actions = []
-    for action in definition.actions:
-        match action:
-            case SetTitle(template=template):
-                action = replace(action, template=rename_field_key(template, old, new))
-            case ForceReview(reason=reason):
-                action = replace(action, reason=rename_field_key(reason, old, new))
-            case Notify(title=title, text=text):
-                action = replace(
-                    action,
-                    title=rename_field_key(title, old, new),
-                    text=rename_field_key(text, old, new),
-                )
-            case SetResubmission(note=note):
-                action = replace(action, note=rename_field_key(note, old, new))
-            case SetField(value=str() as value) if TEMPLATE_MARKUP.search(value):
-                action = replace(action, value=rename_field_key(value, old, new))
-        actions.append(action)
-    return replace(definition, actions=tuple(actions))
+    actions = tuple(
+        action.with_templates(lambda template: rename_field_key(template, old, new))
+        for action in definition.actions
+    )
+    return replace(definition, actions=actions)
 
 
 async def visible_rule(uow: UnitOfWork, user: User, id: RuleId, *, deleted: bool = False) -> Rule:
