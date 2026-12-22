@@ -23,7 +23,6 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.identity import (
-    Credential,
     ExternalIdentity,
     ProviderGroups,
     check_new_password,
@@ -51,6 +50,7 @@ from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor, require_admin
 from lekto.core.services._moves import check_receiver, move_by_person
 from lekto.core.services._pages import documents_in
+from lekto.core.services.auth import set_password
 from lekto.core.services.profiles import USER_NAMES_LOCK, check_display_name, check_username
 from lekto.core.services.roles import linked_users
 from lekto.core.services.rules.changes import ChangeRules
@@ -63,7 +63,7 @@ from lekto.core.services.rules.references import (
 )
 from lekto.core.services.rules.running import Prepared
 from lekto.core.services.tasks.settling import drop_queued
-from lekto.core.services.webhooks.management import disable_sending_rules, remove_made_through
+from lekto.core.services.webhooks.management import disable_sending_rules
 
 log = logging.getLogger(__name__)
 
@@ -190,11 +190,7 @@ class UserService:
             await require_admin(uow, actor, Action.MANAGE_USERS)
             user = await add_user(uow, username, role, now, display_name=display_name)
             if password_hash is not None:
-                await uow.credentials.add(
-                    Credential(
-                        user_id=user.id, password_hash=password_hash, password_changed_at=now
-                    )
-                )
+                await set_password(uow, user.id, password_hash, now, revoke_tokens=False)
             await uow.commit()
         log.info("user created", extra={"user_id": str(user.id), "role": role.value})
         return user
@@ -280,21 +276,7 @@ class UserService:
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
             (await uow.users.get(id)).require_undeleted()
-            credential = await uow.credentials.find(id)
-            if credential is None:
-                await uow.credentials.add(
-                    Credential(user_id=id, password_hash=password_hash, password_changed_at=now)
-                )
-            else:
-                credential.password_hash = password_hash
-                credential.password_changed_at = now
-                await uow.credentials.update(credential)
-            await uow.sessions.remove_for_user(id)
-            await uow.known_devices.remove_for_user(id)
-            if revoke_tokens:
-                tokens = await uow.api_tokens.list_for(id)
-                await remove_made_through(uow, [token.id for token in tokens], now)
-                await uow.api_tokens.remove_for_user(id)
+            await set_password(uow, id, password_hash, now, revoke_tokens=revoke_tokens)
             await uow.commit()
         log.info("password reset", extra={"user_id": str(id), "tokens_revoked": revoke_tokens})
 
@@ -504,9 +486,7 @@ class UserService:
             if any(user.is_active_admin for user in await uow.users.list_all()):
                 return None
             user = await add_user(uow, username, Role.ADMIN, now)
-            await uow.credentials.add(
-                Credential(user_id=user.id, password_hash=password_hash, password_changed_at=now)
-            )
+            await set_password(uow, user.id, password_hash, now, revoke_tokens=False)
             await uow.commit()
         log.info("first admin created", extra={"user_id": str(user.id)})
         return user
