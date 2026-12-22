@@ -13,8 +13,8 @@ correspondent, document type, tag, custom field and storage path, you decide in 
 
 Not taken over: Paperless' text (Lekto reads every document itself), notes (counted at each
 document), history, share links, saved views, workflows, mail rules and accounts, matching
-rules, documents in the trash and further versions of a file. Files Lekto does not take
-(anything but PDF, JPEG, PNG, TIFF and mails stored as `.eml`) are listed with the reason.
+rules, documents in the trash and further versions of a file. Files of a type
+[Lekto does not take](../use/adding.md#file-types) are listed with the reason.
 
 ## What you need
 

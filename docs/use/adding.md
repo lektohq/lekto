@@ -4,10 +4,21 @@ A document comes in through the web UI, the share menu of a phone or computer, a
 folder, or the API. Wherever it comes from, it lands in the personal space of whoever brought it, and Lekto
 processes it ([How a document is processed](processing.md)); the rules of the space file it on.
 
-Lekto takes PDF, JPEG, PNG, TIFF and mails saved as `.eml`, each file up to
-`LEKTO_API_MAX_UPLOAD_SIZE` (100 MiB). Every file exists once: a file that lies in Lekto already is a
-**Duplicate**, and the upload names **The document already there**, or says that it lies in a
-space you cannot see.
+Lekto takes files of the [types below](#file-types), each up to `LEKTO_API_MAX_UPLOAD_SIZE`
+(100 MiB). Every file exists once: a file that lies in Lekto already is a **Duplicate**, and the
+upload names **The document already there**, or says that it lies in a space you cannot see.
+
+## File types
+
+| File type | Media type |
+| --- | --- |
+| PDF | `application/pdf` |
+| JPEG | `image/jpeg` |
+| PNG | `image/png` |
+| TIFF | `image/tiff` |
+| Mail saved as `.eml` | `message/rfc822` |
+
+Lekto recognises the type from the content, not from the file name.
 
 ## Upload
 
@@ -77,7 +88,7 @@ or a folder another program fills, brings its files in so.
   once; with **Read subfolders too** it reads the folders below it as well. A file counts once it
   has stood still for two looks and at least 30 seconds, so a scan still being written is not
   taken half. Hidden and temporary files, such as `.*`, `~*`, `*.tmp` and `*.part`, do not count.
-- It takes PDF, JPEG, PNG, TIFF and `.eml` (read as a mail), as an upload does.
+- It takes the same [file types](#file-types) as an upload; an `.eml` is read as a mail.
 - The first folder rule of the folder that matches decides **For** whom and into which space. A
   rule's conditions look at the **Subfolder**, the **File name** and the **File type**. The
   subfolder and the file name can be compared with **matches the path pattern**: `*` stands for
