@@ -2,13 +2,23 @@
 are, the paths of the values they name and how a path is written anew.
 
 A revision that uses this module relies on what it does as it stands; it grows by new functions
-and keeps what each does (`migrations/__init__.py`: revisions keep their own copies).
+and keeps what each does (`migrations/__init__.py`: revisions keep their own copies). What a
+name ends in is the revision whose schema it knows; a revision takes the latest one before it.
+When a template joins the schema, a new list and a new function join these.
+
+As of revision 0099 (`ACTION_TEMPLATES`, `action_templates`, `renamed_actions`,
+`rewrite_templates`, `current_templates`):
 
 - Rule actions, in every version of a rule: a title's template (`set_title`), a review's reason
   (`force_review`), a field's value given as text (`set_field`).
 - A webhook's body (`webhooks.body_template`).
 - A document type's title pattern (`document_types.title_pattern`); the type's rule carries it
   as its title's template (`title_pattern_rules`).
+
+As of revision 0105 (`ACTION_TEMPLATES_0105`, `rewrite_templates_0105`), besides:
+
+- A notification's title and text (`notify`) and a resubmission's note (`set_resubmission`).
+- The template of a computed field (`field_definitions.template`).
 """
 
 import re
@@ -34,7 +44,15 @@ ACTION_TEMPLATES: Mapping[str, str] = {
     "force_review": "reason",
     "set_field": "value",
 }
-"""The key of the template in a stored rule action, by the action's type."""
+"""The key of the template in a stored rule action, by the action's type, as of revision 0099."""
+
+ACTION_TEMPLATES_0105: Mapping[str, tuple[str, ...]] = {
+    **{action: (key,) for action, key in ACTION_TEMPLATES.items()},
+    "notify": ("title", "text"),
+    "set_resubmission": ("note",),
+}
+"""The keys of the templates in a stored rule action, by the action's type, as of revision
+0105."""
 
 _NAME = re.compile(r"[A-Za-z_][\w-]*")
 _SEGMENT = re.compile(
@@ -90,31 +108,37 @@ def renamed_actions(actions: Any, rename: Rename) -> Any:
 
 
 def rewrite_templates(bind: sa.Connection, rename: Rename) -> None:
-    """Every stored template with the paths `rename` gives anew: the actions of every version of
-    every rule, every webhook's body and every document type's title pattern."""
-    versions = sa.table(
-        "rule_versions",
-        sa.column("rule_id"),
-        sa.column("number", sa.Integer()),
-        sa.column("actions", types.json_type()),
+    """Every template stored as of revision 0099 with the paths `rename` gives anew: the actions
+    of every version of every rule, every webhook's body and every document type's title
+    pattern."""
+    _rewrite_actions(bind, lambda actions: renamed_actions(actions, rename))
+    _rewrite_column(bind, "webhooks", "body_template", rename)
+    _rewrite_column(bind, "document_types", "title_pattern", rename)
+
+
+def rewrite_templates_0105(bind: sa.Connection, rename: Rename) -> None:
+    """Every template stored as of revision 0105 with the paths `rename` gives anew: those of
+    `rewrite_templates`, the actions by `ACTION_TEMPLATES_0105`, and every field's template."""
+
+    def write(action: Any) -> Any:
+        if not isinstance(action, dict):
+            return action
+        keys = ACTION_TEMPLATES_0105.get(str(action.get("type")), ())
+        texts = {key: text for key in keys if isinstance(text := action.get(key), str)}
+        return {**action, **{key: renamed(text, rename) for key, text in texts.items()}}
+
+    _rewrite_actions(
+        bind,
+        lambda actions: [write(item) for item in actions] if isinstance(actions, list) else actions,
     )
-    query = sa.select(versions.c.rule_id, versions.c.number, versions.c.actions)
-    for version in bind.execute(query).all():
-        actions = renamed_actions(version.actions, rename)
-        if actions != version.actions:
-            where = (versions.c.rule_id == version.rule_id) & (versions.c.number == version.number)
-            bind.execute(versions.update().where(where).values(actions=actions))
-    for name, column in (("webhooks", "body_template"), ("document_types", "title_pattern")):
-        table = sa.table(name, sa.column("id"), sa.column(column, sa.Text()))
-        texts = sa.select(table.c.id, table.c[column]).where(table.c[column].is_not(None))
-        for id, text in bind.execute(texts).all():
-            new = renamed(text, rename)
-            if new != text:
-                bind.execute(table.update().where(table.c.id == id).values({column: new}))
+    _rewrite_column(bind, "webhooks", "body_template", rename)
+    _rewrite_column(bind, "document_types", "title_pattern", rename)
+    _rewrite_column(bind, "field_definitions", "template", rename)
 
 
 def current_templates(bind: sa.Connection) -> Iterator[tuple[Any, list[str]]]:
-    """Each rule that is not deleted, with the templates of its current version."""
+    """Each rule that is not deleted, with the templates of its current version, as of revision
+    0099."""
     rules = sa.table(
         "rules", sa.column("id"), sa.column("current_version"), sa.column("deleted_at")
     )
@@ -137,6 +161,32 @@ def current_templates(bind: sa.Connection) -> Iterator[tuple[Any, list[str]]]:
     for row in bind.execute(query).all():
         actions = row.actions if isinstance(row.actions, list) else []
         yield row.id, [text for action in actions for text in action_templates(action).values()]
+
+
+def _rewrite_actions(bind: sa.Connection, write: Callable[[Any], Any]) -> None:
+    """Store the actions of every version of every rule as `write` gives them."""
+    versions = sa.table(
+        "rule_versions",
+        sa.column("rule_id"),
+        sa.column("number", sa.Integer()),
+        sa.column("actions", types.json_type()),
+    )
+    query = sa.select(versions.c.rule_id, versions.c.number, versions.c.actions)
+    for version in bind.execute(query).all():
+        actions = write(version.actions)
+        if actions != version.actions:
+            where = (versions.c.rule_id == version.rule_id) & (versions.c.number == version.number)
+            bind.execute(versions.update().where(where).values(actions=actions))
+
+
+def _rewrite_column(bind: sa.Connection, name: str, column: str, rename: Rename) -> None:
+    """Store the templates in `column` of the table `name` `renamed`."""
+    table = sa.table(name, sa.column("id"), sa.column(column, sa.Text()))
+    texts = sa.select(table.c.id, table.c[column]).where(table.c[column].is_not(None))
+    for id, text in bind.execute(texts).all():
+        new = renamed(text, rename)
+        if new != text:
+            bind.execute(table.update().where(table.c.id == id).values({column: new}))
 
 
 def _places(template: str) -> Iterable[tuple[Path, int]]:
