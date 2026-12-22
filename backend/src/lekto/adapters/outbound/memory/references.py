@@ -1,8 +1,8 @@
 """The foreign keys of the SQL schema as the in-memory rows hold them: which rows of
 which table a row refers to, and what removing one of those does. The unit of work refuses to
 remove a row a `RESTRICT` reference still points to, removes what a `CASCADE` one points from
-with it, and refuses a commit that leaves a reference pointing to no row; a `SET_NULL` one
-the repository's `remove` empties.
+with it, empties a `SET_NULL` one, and refuses a commit that leaves a reference pointing to no
+row.
 
 What a row embeds refers as the row (a space's members, a contact's identifiers, a document's
 tags and fields). The processing log, a store outside the tables, checks its references at the
@@ -10,7 +10,7 @@ commit. Why they are built so:
 `.knowledge/architecture/lekto-reasons-memory.md`."""
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any
 from uuid import UUID
@@ -72,12 +72,19 @@ class OnDelete(Enum):
 
 @dataclass(frozen=True)
 class Reference:
-    """Rows of `table` refer to rows of `target` by the ids `ids` gives (None: none)."""
+    """Rows of `table` refer to rows of `target` by the ids `ids` gives (None: none). `empty`
+    gives a row that refers to some of the removed ids as it is without them; a `SET_NULL`
+    reference has it, no other."""
 
     table: Table[Any]
     target: Table[Any]
     ids: Callable[[Any], Iterable[UUID | None]]
     on_delete: OnDelete = OnDelete.RESTRICT
+    empty: Callable[[Any, set[UUID]], Any] | None = None
+
+    def __post_init__(self) -> None:
+        if (self.empty is not None) != (self.on_delete is OnDelete.SET_NULL):
+            raise ValueError("a SET_NULL reference, and no other, says how it is emptied")
 
 
 def _one(read: Callable[[Any], UUID | None]) -> Callable[[Any], Iterable[UUID | None]]:
@@ -90,8 +97,14 @@ REFERENCES: tuple[Reference, ...] = (
     # The users': as the schema's keys; no user row is removed (`UserRepository`), deleting one
     # removes what goes with them (`UserService.delete_user`).
     Reference(PROFILES, USERS, _one(lambda profile: profile.id), _CASCADE),
-    # A removed role goes from its users (`MemoryRoleRepository.remove`).
-    Reference(USERS, ROLES, lambda user: user.roles, _SET_NULL),
+    # A removed role goes from its users.
+    Reference(
+        USERS,
+        ROLES,
+        lambda user: user.roles,
+        _SET_NULL,
+        lambda user, gone: replace(user, roles=user.roles - gone),
+    ),
     Reference(SPACES, USERS, _one(lambda space: space.personal_of)),
     Reference(SPACES, USERS, lambda space: space.members),
     Reference(CREDENTIALS, USERS, _one(lambda credential: credential.user_id), _CASCADE),
@@ -112,10 +125,46 @@ REFERENCES: tuple[Reference, ...] = (
         USERS,
         lambda contact: (item.user_id for item in contact.identifiers),
         _SET_NULL,  # the identifier goes, the contact stays (`remove_identifiers_of`)
+        lambda contact, gone: replace(
+            contact, identifiers=[item for item in contact.identifiers if item.user_id not in gone]
+        ),
     ),
-    Reference(DOCUMENTS, USERS, _one(lambda document: document.uploaded_by), _SET_NULL),
-    Reference(DOCUMENT_RELATIONS, USERS, _one(lambda row: row.relation.decided_by), _SET_NULL),
-    Reference(DOCUMENT_VERSIONS, USERS, _one(lambda row: row.version.created_by), _SET_NULL),
+    Reference(
+        DOCUMENTS,
+        USERS,
+        _one(lambda document: document.uploaded_by),
+        _SET_NULL,
+        lambda document, _: replace(document, uploaded_by=None),
+    ),
+    Reference(
+        DOCUMENT_RELATIONS,
+        USERS,
+        _one(lambda row: row.relation.decided_by),
+        _SET_NULL,
+        lambda row, _: replace(row, relation=replace(row.relation, decided_by=None)),
+    ),
+    Reference(
+        DOCUMENT_VERSIONS,
+        USERS,
+        _one(lambda row: row.version.created_by),
+        _SET_NULL,
+        lambda row, _: replace(row, version=replace(row.version, created_by=None)),
+    ),
+    # The API tokens': revoking one deletes both first (the service does).
+    Reference(
+        PUSH_DEVICES,
+        API_TOKENS,
+        _one(lambda device: device.api_token_id),
+        _SET_NULL,
+        lambda device, _: replace(device, api_token_id=None),
+    ),
+    Reference(
+        WEBHOOKS,
+        API_TOKENS,
+        _one(lambda webhook: webhook.api_token_id),
+        _SET_NULL,
+        lambda webhook, _: replace(webhook, api_token_id=None),
+    ),
     # The master data's.
     Reference(TAGS, TAGS, _one(lambda tag: tag.parent_id)),
     Reference(CONTACTS, TAGS, lambda contact: contact.group_ids),
@@ -125,7 +174,13 @@ REFERENCES: tuple[Reference, ...] = (
     Reference(FIELDS, DOCUMENT_TYPES, lambda field: field.document_type_ids or ()),
     Reference(MAILBOXES, DOCUMENT_TYPES, _one(lambda mailbox: mailbox.body_type_id)),
     # `title_pattern_rules` keeps a type's rule; its cascade empties the rule's `managed_by`.
-    Reference(RULES, DOCUMENT_TYPES, _one(lambda rule: rule.managed_by), _SET_NULL),
+    Reference(
+        RULES,
+        DOCUMENT_TYPES,
+        _one(lambda rule: rule.managed_by),
+        _SET_NULL,
+        lambda rule, _: replace(rule, managed_by=None),
+    ),
     # The documents'.
     Reference(DOCUMENTS, SPACES, _one(lambda document: document.space_id)),
     Reference(DOCUMENTS, CONTACTS, _one(lambda document: document.contact_id)),
@@ -148,9 +203,15 @@ REFERENCES: tuple[Reference, ...] = (
     Reference(CONFIRMATIONS, DOCUMENTS, _one(lambda row: row.id), _CASCADE),
     Reference(FIRST_RUNS, DOCUMENTS, _one(lambda row: row.id), _CASCADE),
     Reference(FIELD_VERDICTS, DOCUMENTS, _one(lambda row: row.verdict.document_id), _CASCADE),
-    # A document deleted for good goes from its proposals (`MemoryDocumentRepository.remove`).
+    # A document deleted for good goes from its proposals.
     Reference(
-        PROPOSALS, DOCUMENTS, lambda row: (item.document_id for item in row.documents), _SET_NULL
+        PROPOSALS,
+        DOCUMENTS,
+        lambda row: (item.document_id for item in row.documents),
+        _SET_NULL,
+        lambda row, gone: replace(
+            row, documents=tuple(item for item in row.documents if item.document_id not in gone)
+        ),
     ),
     Reference(PROPOSALS, USERS, lambda row: (item.user_id for item in row.documents)),
     Reference(PROPOSALS, USERS, _one(lambda row: row.decided_by)),

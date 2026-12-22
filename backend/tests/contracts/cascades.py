@@ -1,6 +1,6 @@
-"""Contract suite for what goes with a removed row: each reference of `REFERENCES` that cascades,
-as the foreign keys of the SQL schema do. A case per reference has a scene in `SCENES`;
-`tests/unit/adapters/memory/test_references.py` checks that none is left out."""
+"""Contract suite for what goes with a removed row: each reference of `REFERENCES` that cascades
+or is emptied, as the foreign keys of the SQL schema do. A case per reference has a scene in
+`SCENES`; `tests/unit/adapters/memory/test_references.py` checks that none is left out."""
 
 import asyncio
 import contextlib
@@ -20,11 +20,17 @@ from lekto.core.domain.errors import ConflictError, NotFoundError
 from lekto.core.domain.folder_intake import FolderOrigin, FolderSighting
 from lekto.core.domain.folder_rules import FolderRuleChanges
 from lekto.core.domain.identifiers import IdentifierKind
+from lekto.core.domain.identity import ApiToken
 from lekto.core.domain.ids import FolderRecordId, MailRecordId, new_id
 from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.mail_intake import MailOrigin, MailOutcome, OriginRole
 from lekto.core.domain.mail_rules import MailRule, MailRuleChanges
+from lekto.core.domain.master_data import DocumentType
+from lekto.core.domain.proposals import Proposal, ProposalKind
+from lekto.core.domain.push import PushDevice
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.rights import TokenRight
+from lekto.core.domain.roles import CustomRole
 from lekto.core.domain.rules import Rule
 from lekto.core.domain.users import User
 from lekto.core.domain.versions import DocumentVersion, VersionKind
@@ -38,7 +44,8 @@ from tests.contracts.intake_folders import stored_folder
 from tests.contracts.mail_records import a_mailbox
 from tests.contracts.mail_records import a_record as a_mail_record
 from tests.contracts.processing_facts import first_run, verdict
-from tests.contracts.rules import application, simple, space_rule
+from tests.contracts.push import a_device
+from tests.contracts.rules import application, global_rule, simple, space_rule
 from tests.contracts.unit_of_work import a_user, found, owner_with_space
 from tests.contracts.webhooks import a_delivery, a_webhook
 
@@ -52,12 +59,14 @@ type Step = Callable[[UnitOfWork], Awaitable[None]]
 class Scene:
     """A stored row and one that refers to it. `write` stores the referring row, `change` is
     another change of it (None: it is only ever added), `remove` removes the row it refers to,
-    `left` reads what the ports show of the reference: nothing once it is gone."""
+    `left` reads what the ports show of the reference: nothing once it is gone or emptied.
+    `kept` tells whether `change` is still there, where the row stays."""
 
     write: Step
     remove: Step
     left: Callable[[UnitOfWork], Awaitable[object]]
     change: Step | None = None
+    kept: Callable[[UnitOfWork], Awaitable[bool]] | None = None
 
 
 type Build = Callable[[UnitOfWorkFactory], Awaitable[Scene]]
@@ -428,6 +437,172 @@ async def _delivery(uow_factory: UnitOfWorkFactory) -> Scene:
     )
 
 
+# --- what stays without its reference -----------------------------------------------------------
+
+
+async def _user_role(uow_factory: UnitOfWorkFactory) -> Scene:
+    member = await a_user(uow_factory)
+    gone, kept = (
+        CustomRole.create(name=name, rights=[right], now=NOW)
+        for name, right in (
+            ("Contacts", TokenRight.MANAGE_CONTACTS),
+            ("Tags", TokenRight.MANAGE_TAGS),
+        )
+    )
+
+    async def add(uow: UnitOfWork) -> None:
+        await uow.roles.add(gone)
+        await uow.roles.add(kept)
+
+    async def give(uow: UnitOfWork) -> None:
+        stored = await uow.users.get(member.id)
+        stored.roles = frozenset({gone.id, kept.id})
+        await uow.users.update(stored)
+
+    async def rename(uow: UnitOfWork) -> None:
+        stored = await uow.users.get(member.id)
+        stored.display_name = "Erika Mustermann"
+        await uow.users.update(stored)
+
+    async def left(uow: UnitOfWork) -> object:
+        stored = await uow.users.get(member.id)
+        return stored.roles - {kept.id} or stored.granted - set(kept.rights)
+
+    async def renamed(uow: UnitOfWork) -> bool:
+        stored = await uow.users.get(member.id)
+        return stored.display_name == "Erika Mustermann" and stored.roles == {kept.id}
+
+    await _run(uow_factory, add)
+    return Scene(
+        write=give,
+        change=rename,
+        remove=lambda uow: uow.roles.remove(gone.id),
+        left=left,
+        kept=renamed,
+    )
+
+
+async def _title_rule(uow_factory: UnitOfWorkFactory) -> Scene:
+    kind = DocumentType.create(name="Invoice", now=NOW)
+    await _run(uow_factory, lambda uow: uow.document_types.add(kind))
+    rule = global_rule(await a_user(uow_factory))
+    rule.managed_by = kind.id
+
+    async def disable(uow: UnitOfWork) -> None:
+        stored = await uow.rules.get(rule.id)
+        stored.disable(NOW + HOUR)
+        await uow.rules.update(stored)
+
+    async def left(uow: UnitOfWork) -> object:
+        return (await uow.rules.get(rule.id)).managed_by
+
+    async def disabled(uow: UnitOfWork) -> bool:
+        return not (await uow.rules.get(rule.id)).enabled
+
+    return Scene(
+        write=lambda uow: uow.rules.add(rule),
+        change=disable,
+        remove=lambda uow: uow.document_types.remove(kind.id),
+        left=left,
+        kept=disabled,
+    )
+
+
+async def _proposal(uow_factory: UnitOfWorkFactory) -> Scene:
+    owner, gone, kept = await _documents(uow_factory)
+    proposal = Proposal.create(
+        kind=ProposalKind.CONTACT,
+        name="Muster Verkehr",
+        document=gone.id,
+        user=owner.id,
+        now=NOW,
+    )
+
+    async def propose(uow: UnitOfWork) -> None:
+        stored = await uow.proposals.get(proposal.id)
+        stored.propose(kept.id, owner.id, NOW + HOUR)
+        await uow.proposals.update(stored)
+
+    async def left(uow: UnitOfWork) -> object:
+        stored = await uow.proposals.get(proposal.id)
+        return stored.at(gone.id) or await uow.proposals.list_for_document(gone.id)
+
+    async def proposed(uow: UnitOfWork) -> bool:
+        stored = await uow.proposals.get(proposal.id)
+        return [item.document_id for item in stored.documents] == [kept.id]
+
+    return Scene(
+        write=lambda uow: uow.proposals.add(proposal),
+        change=propose,
+        remove=lambda uow: uow.documents.remove(gone.id),
+        left=left,
+        kept=proposed,
+    )
+
+
+async def _token(uow_factory: UnitOfWorkFactory) -> tuple[User, ApiToken]:
+    user = await a_user(uow_factory)
+    token, _ = ApiToken.issue(
+        user_id=user.id, name="n8n", rights=frozenset({TokenRight.DOCUMENTS_READ}), now=NOW
+    )
+    await _run(uow_factory, lambda uow: uow.api_tokens.add(token))
+    return user, token
+
+
+async def _webhook_token(uow_factory: UnitOfWorkFactory) -> Scene:
+    user, token = await _token(uow_factory)
+    webhook = a_webhook(user, api_token_id=token.id)
+
+    async def rename(uow: UnitOfWork) -> None:
+        stored = await uow.webhooks.get(webhook.id)
+        stored.change(now=NOW + HOUR, name="Home")
+        await uow.webhooks.update(stored)
+
+    async def left(uow: UnitOfWork) -> object:
+        stored = await uow.webhooks.get(webhook.id)
+        return stored.api_token_id or await uow.webhooks.list_for_token(token.id)
+
+    async def renamed(uow: UnitOfWork) -> bool:
+        return (await uow.webhooks.get(webhook.id)).name == "Home"
+
+    return Scene(
+        write=lambda uow: uow.webhooks.add(webhook),
+        change=rename,
+        remove=lambda uow: uow.api_tokens.remove(token.id),
+        left=left,
+        kept=renamed,
+    )
+
+
+async def _push_device_token(uow_factory: UnitOfWorkFactory) -> Scene:
+    user, token = await _token(uow_factory)
+    device = a_device(user.id, api_token_id=token.id)
+
+    async def stored(uow: UnitOfWork) -> PushDevice:
+        found = await uow.push_devices.find(device.id)
+        assert found is not None
+        return found
+
+    async def fail(uow: UnitOfWork) -> None:
+        changed = await stored(uow)
+        changed.failures = 3
+        await uow.push_devices.update(changed)
+
+    async def left(uow: UnitOfWork) -> object:
+        return (await stored(uow)).api_token_id
+
+    async def failed(uow: UnitOfWork) -> bool:
+        return (await stored(uow)).failures == 3
+
+    return Scene(
+        write=lambda uow: uow.push_devices.add(device),
+        change=fail,
+        remove=lambda uow: uow.api_tokens.remove(token.id),
+        left=left,
+        kept=failed,
+    )
+
+
 SCENES: Mapping[str, Build] = {
     "document facts of document": _facts,
     "document relation of document": _relation(newer_goes=True),
@@ -451,6 +626,11 @@ SCENES: Mapping[str, Build] = {
     "folder rule of intake folder": _folder_rule,
     "folder sighting of intake folder": _folder_sighting,
     "webhook delivery of webhook": _delivery,
+    "user of role": _user_role,
+    "rule of document type": _title_rule,
+    "proposal of document": _proposal,
+    "webhook of API token": _webhook_token,
+    "push device of API token": _push_device_token,
 }
 """The scene of each case, by the name `cascades` gives its reference."""
 
@@ -466,7 +646,7 @@ def cascades() -> dict[str, Reference]:
     named: dict[str, Reference] = {}
     count: Counter[str] = Counter()
     for reference in REFERENCES:
-        if reference.on_delete is OnDelete.CASCADE:
+        if reference.on_delete is not OnDelete.RESTRICT:
             name = f"{reference.table.name} of {reference.target.name}"
             count[name] += 1
             named[name if count[name] == 1 else f"{name} {count[name]}"] = reference
@@ -484,7 +664,8 @@ class CascadeContract:
         self, uow_factory: UnitOfWorkFactory, case: str
     ) -> None:
         """One unit changes the referring row, another removes its target before that is
-        committed: both commit, and the change does not keep the row."""
+        committed: both commit, and the change does not keep the row; a row that stays without
+        its reference keeps the change."""
         scene = await SCENES[case](uow_factory)
         if scene.change is not None:
             await _run(uow_factory, scene.write)
@@ -513,6 +694,7 @@ class CascadeContract:
             tasks.create_task(remove())
         async with uow_factory() as uow:
             assert not await scene.left(uow)
+            assert scene.kept is None or await scene.kept(uow)
 
     async def test_the_removing_unit_sees_the_reference_no_more(
         self, uow_factory: UnitOfWorkFactory, case: str
