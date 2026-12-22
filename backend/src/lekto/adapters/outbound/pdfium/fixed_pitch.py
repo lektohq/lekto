@@ -6,7 +6,8 @@ edge of the block), and a wider gap between two lines becomes one blank line.
 
 Whether a font is fixed-pitch is measured: all its characters on the page have the same advance
 (PDFium's loose character box), over at least `_LETTERS` different letters. With fewer letters,
-the FixedPitch flag of its font descriptor decides, as long as the advances agree. The text layer
+the FixedPitch flag of its font descriptor decides, as long as the advances agree. A ligature
+takes one column or several: all its letters are kept, and so is a space after it. The text layer
 OCR puts on a scan is set in a proportional font: a scan has no blocks. The characters are those
 of `chars`, on the page as shown and turned the way most of its text runs.
 
@@ -77,11 +78,20 @@ def fixed_pitch_fonts(chars: list[Char]) -> dict[Font, float]:
         flagged[char.font] = flagged.get(char.font, False) or char.flagged
     fixed = {}
     for font, advances in widths.items():
-        if not same(min(advances.values()), max(advances.values())):
+        single = {text: width for text, width in advances.items() if len(text) == 1}
+        if not single or not same(min(single.values()), max(single.values())):
             continue
-        if flagged[font] or sum(text.isalpha() for text in advances) >= _LETTERS:
-            fixed[font] = statistics.median(advances.values())
+        advance = statistics.median(single.values())
+        if not all(same(width, _span(width, advance) * advance) for width in advances.values()):
+            continue  # a ligature as wide as no number of columns
+        if flagged[font] or sum(text.isalpha() for text in single) >= _LETTERS:
+            fixed[font] = advance
     return fixed
+
+
+def _span(width: float, advance: float) -> int:
+    """The columns a glyph of `width` takes."""
+    return max(round(width / advance), 1)
 
 
 def _continues(last: Line, line: Line) -> bool:
@@ -130,13 +140,16 @@ def _pitch(lines: list[Line]) -> float:
 
 
 def _columns(line: Line, origin: float, pitch: float) -> str:
-    cells: dict[int, str] = {}
+    text = ""
+    end = 0  # the column after the last glyph
+    struck: dict[int, set[str]] = defaultdict(set)
     for char in line.chars:
         column = round((char.left - origin) / pitch)
-        if cells.get(column) == char.text:
+        if char.text in struck[column]:
             continue  # struck twice for bold
-        for letter in char.text:  # a ligature: its letters in the columns it spans
-            while column in cells:
-                column += 1
-            cells[column] = letter
-    return "".join(cells.get(column, " ") for column in range(max(cells) + 1)).rstrip()
+        struck[column].add(char.text)
+        if column > end:  # a space at least, also where a ligature has more letters than columns
+            text += " " * max(column - len(text), 1)
+        text += char.text
+        end = max(end, column + _span(char.right - char.left, pitch))
+    return text
