@@ -765,8 +765,6 @@ async def _applicable_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:
     """A space rule the editors of its space or an admin apply; a global rule anyone
     applies."""
     rule = await visible_rule(uow, user, id)
-    if rule.deleted_at is not None:
-        raise NotFoundError("rule", id)
     _not_asking(rule.definition)
     check_rule_facts(user, rule.definition)
     if rule.space_id is not None:

@@ -23,7 +23,6 @@ from uuid import UUID, uuid4
 
 from lekto.core.domain import preset_settings as settings_
 from lekto.core.domain.errors import (
-    ConflictError,
     NotFoundError,
     PermissionDeniedError,
     PresetsUnavailableError,
@@ -74,7 +73,7 @@ from lekto.core.services._access import admin_only, check_right, load_actor, mas
 from lekto.core.services._shared_unit import shared
 from lekto.core.services.lenses import LensService
 from lekto.core.services.master_data import MASTER_DATA_LOCK, MasterDataService
-from lekto.core.services.rules.management import RuleService, check_edited_space, visible_rule
+from lekto.core.services.rules.management import RuleService, check_edited_space, managed_rule
 from lekto.core.services.webhooks.management import WebhookService, manageable_webhook
 
 CATALOG_FOR = timedelta(hours=1)
@@ -650,16 +649,7 @@ async def _exportable(uow: UnitOfWork, user: User, kind: PresetKind, id: UUID) -
         return found.item
     match kind:
         case PresetKind.RULE:
-            rule = await visible_rule(uow, user, RuleId(id))
-            if rule.deleted_at is not None:
-                raise NotFoundError("rule", id)
-            if rule.managed_by is not None:
-                document_type = await uow.document_types.find(rule.managed_by)
-                name = rule.definition.name if document_type is None else document_type.name
-                raise ConflictError(because(ReasonCode.RULE_FOLLOWS_TYPE, type=name))
-            if rule.scope is RuleScope.GLOBAL:
-                admin_only(user, Action.CHANGE_GLOBAL_RULES)
-            return rule
+            return await managed_rule(uow, user, RuleId(id))
         case PresetKind.WEBHOOK:
             return await manageable_webhook(uow, user, WebhookId(id))
         case PresetKind.LENS:

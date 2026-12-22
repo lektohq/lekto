@@ -199,20 +199,17 @@ class RuleService:
 
     async def get(self, actor: Actor, id: RuleId) -> Rule:
         async with self._uow() as uow:
-            rule = await visible_rule(uow, await load_actor(uow, actor), id)
-            if rule.deleted_at is not None:
-                raise NotFoundError("rule", id)
-            return rule
+            return await visible_rule(uow, await load_actor(uow, actor), id)
 
     async def versions(self, actor: Actor, id: RuleId) -> list[RuleVersion]:
         """All versions, oldest first; also of a deleted rule."""
         async with self._uow() as uow:
-            await visible_rule(uow, await load_actor(uow, actor), id)
+            await visible_rule(uow, await load_actor(uow, actor), id, deleted=True)
             return await uow.rules.versions(id)
 
     async def version(self, actor: Actor, id: RuleId, number: int) -> RuleVersion:
         async with self._uow() as uow:
-            await visible_rule(uow, await load_actor(uow, actor), id)
+            await visible_rule(uow, await load_actor(uow, actor), id, deleted=True)
             return await uow.rules.get_version(id, number)
 
     async def create(
@@ -477,7 +474,7 @@ class RuleService:
         it was); the new version is checked either way."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            rule = await _managed_rule(uow, user, id)
+            rule = await managed_rule(uow, user, id)
             if scope is None:
                 if space is not None:
                     raise ValidationError("space_id: give the scope with it")
@@ -510,7 +507,7 @@ class RuleService:
         """Enabling checks the references, recipients and templates again."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            rule = await _managed_rule(uow, user, id)
+            rule = await managed_rule(uow, user, id)
             if enabled:
                 await check_references(
                     uow,
@@ -530,7 +527,7 @@ class RuleService:
     async def delete(self, actor: Actor, id: RuleId) -> None:
         """Soft delete: the rule never runs again, its versions stay readable."""
         async with self._uow() as uow:
-            rule = await _managed_rule(uow, await load_actor(uow, actor), id)
+            rule = await managed_rule(uow, await load_actor(uow, actor), id)
             rule.delete(self._clock.now())
             await uow.rules.update(rule)
             await uow.commit()
@@ -720,36 +717,36 @@ def renamed_field(definition: RuleDefinition, old: str, new: str) -> RuleDefinit
     return replace(definition, actions=tuple(actions))
 
 
-async def visible_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:
-    """Global rules and the rules of the spaces the caller edits; all rules for admins.
-    Includes deleted rules."""
+async def visible_rule(uow: UnitOfWork, user: User, id: RuleId, *, deleted: bool = False) -> Rule:
+    """Global rules and the rules of the spaces the caller edits; all rules for admins
+    (NotFoundError for any other). `deleted`: a deleted rule too, whose versions stay
+    readable."""
     rule = await uow.rules.find(id)
-    if rule is None or not (
-        rule.space_id is None
-        or user.may(TokenRight.ADMIN_DOCUMENTS_ALL)
-        or await _edits(uow, user, rule.space_id)
+    if (
+        rule is None
+        or (rule.deleted_at is not None and not deleted)
+        or not (
+            rule.space_id is None
+            or user.may(TokenRight.ADMIN_DOCUMENTS_ALL)
+            or await _edits(uow, user, rule.space_id)
+        )
     ):
         raise NotFoundError("rule", id)
     return rule
 
 
-async def _managed_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:
-    """The rule, if the user may change, switch or delete it; the rule of a title pattern
-    nobody does (ConflictError): it follows its document type."""
+async def managed_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:
+    """The rule, if the user may change, switch, delete or export it (a global one:
+    `admin_only`); the rule of a title pattern nobody does (ConflictError): it follows its
+    document type."""
     rule = await visible_rule(uow, user, id)
-    if rule.deleted_at is not None:
-        raise NotFoundError("rule", id)
     if rule.managed_by is not None:
         document_type = await uow.document_types.find(rule.managed_by)
         name = rule.definition.name if document_type is None else document_type.name
         raise ConflictError(because(ReasonCode.RULE_FOLLOWS_TYPE, type=name))
-    if rule.scope is not RuleScope.GLOBAL:
-        return rule  # visible: the caller edits its space, or reaches every space
-    if not user.may(TokenRight.ADMIN_MANAGE):
-        raise PermissionDeniedError(
-            because(ReasonCode.ADMINS_ONLY, action=Action.CHANGE_GLOBAL_RULES.value)
-        )
-    return rule
+    if rule.scope is RuleScope.GLOBAL:
+        admin_only(user, Action.CHANGE_GLOBAL_RULES)
+    return rule  # a space's is visible: the caller edits its space, or reaches every space
 
 
 async def _author(uow: UnitOfWork, rule: Rule) -> User | None:
