@@ -204,6 +204,7 @@ from lekto.core.services.objects import (
 )
 from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.profiles import matching_persons
+from lekto.core.services.rules.running import given_before_reading
 from lekto.core.services.tasks.desk import TaskDesk
 from lekto.core.services.titles import has_machine_title
 
@@ -1181,18 +1182,17 @@ class FieldsNode(_ModelStep):
                 return images.told(self._unfit(error, input))
             given |= {keys[key].id: value for key, value in proposals.items()}
         checks = await self._checked(document, log, definitions, given, unread, text, proposal)
-        # A new version of the original keeps what a person confirmed (`_kept`); a field set by
-        # hand is never read, its value stays anyway.
+        # What a person entered on the confirmation before is decided (`_entered`), and a new
+        # version of the original keeps what they confirmed (`_kept`); a field set by hand is
+        # never read, its value stays anyway.
+        entered = given_before_reading(log, document.processing.run)
+        held = {id: field_to_json(value) for id, value in document.fields.items()}
         checks = [
-            _kept(
-                check,
-                document,
-                None
-                if definition.id not in document.fields
-                else field_to_json(document.fields[definition.id]),
-            )
-            if definition.is_read
-            else check
+            check
+            if not definition.is_read
+            else _entered(check, held.get(definition.id))
+            if check.field in entered
+            else _kept(check, document, held.get(definition.id))
             for check, definition in zip(checks, definitions, strict=True)
         ]
         values: dict[FieldId, object] = {}
@@ -1926,6 +1926,22 @@ def _listed_contacts(contacts: Sequence[Contact], facts: DocumentText, limit: in
 
 def _by_id[T: Contact | DocumentType | Tag](items: Sequence[T], id: JsonValue) -> T:
     return next(item for item in items if str(item.id) == id)
+
+
+def _entered(check: FieldCheck, current: JsonValue | None) -> FieldCheck:
+    """The check of a field a person decided on the confirmation this reading follows
+    (`given_before_reading`): as sure as they are, with their value (`current`, None if they left
+    it empty), whatever was read. The quote and the remarks tell of the value read; they stay
+    only if it is the same."""
+    if current is not None and (check.value if check.ok else check.suggestion) == current:
+        return replace(check, outcome=Outcome.OK, value=current, suggestion=None, confidence=1.0)
+    return FieldCheck(
+        field=check.field,
+        outcome=Outcome.OK,
+        confidence=1.0,
+        proposed=check.proposed,
+        value=current,
+    )
 
 
 def _kept(check: FieldCheck, document: Document, current: JsonValue | None) -> FieldCheck:

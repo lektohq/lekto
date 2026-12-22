@@ -48,7 +48,7 @@ from lekto.core.domain.fields import FieldDefinition, FieldType, Money
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identifiers import identifiers_in as identifiers_in
 from lekto.core.domain.ids import TagId, new_id
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.json_value import JsonObject, require_object
 from lekto.core.domain.labels import LabelCheck, LabelOutcome
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
@@ -86,6 +86,7 @@ from lekto.core.services.classification.signals import (
     NeighboursSignal,
     with_read_identifiers,
 )
+from lekto.core.services.inbox import field_checks
 from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.objects import (
     archive_key,
@@ -2132,6 +2133,48 @@ async def test_a_value_given_on_confirming_stays_when_the_fields_are_read_again(
 
     await pipeline.reprocess_from(actor, document.id, Node.FIELDS)
     assert await held(pipeline) == (ProcessingStatus.COMPLETED, "R-2026-0815", read)
+
+
+@pytest.mark.parametrize(
+    ("entered", "evidence"),
+    [("R-ENTERED", None), ("R-UNSHOWN", "Rechnung Nr. R-UNSHOWN"), (None, None)],
+    ids=["read otherwise", "read the same", "left empty"],
+)
+async def test_what_a_person_entered_on_confirming_is_not_asked_again(
+    world: World, entered: str | None, evidence: str | None
+) -> None:
+    """A required field Lekto reads a value for that the text does not show: the person entered
+    theirs, or none, with the type, so the document is filed without a second confirmation. The
+    quote stays with the value it stands for."""
+    seeded, owner, document = await typed_otherwise(world)
+    async with world.uow() as uow:
+        number = replace(
+            seeded.fields["Rechnungsnummer"],
+            required_types=frozenset({seeded.types["Rechnung"].id}),
+        )
+        await uow.fields.update(number)
+        await uow.commit()
+    fields = require_object(INVOICE_READ["fields"], "fields")
+    unshown: JsonObject = {"value": "R-UNSHOWN", "evidence": "Rechnung Nr. R-UNSHOWN"}
+    answer: JsonObject = {"fields": {**fields, "a3": unshown}}
+    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), answer)))
+    await pipeline.confirm(
+        Actor(owner.id),
+        document.id,
+        DocumentChanges(
+            contact_id=None,
+            document_type_id=seeded.types["Rechnung"].id,
+            fields={number.id: entered},
+        ),
+    )
+    await world.drain(pipeline)
+
+    now = await world.documents.get(Actor(owner.id), document.id)
+    assert (now.lane, now.fields.get(number.id)) == (Lane.GREEN, entered)
+    log = await world.documents.processing_log(Actor(owner.id), document.id)
+    check = field_checks(log)[field_key(number.id)]
+    assert (check.ok, check.value, check.proposed) == (True, entered, "R-UNSHOWN")
+    assert check.evidence == evidence
 
 
 # --- quotes on the page ---------------------------------------------------------------------

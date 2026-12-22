@@ -823,7 +823,7 @@ The fields node reads the fields of the decided type and the global ones. If the
 type the judge decided, its values are taken over; otherwise (after a type correction, with which a
 confirmation resumes here: `inbox.resumption`) it asks the model for the missing ones (prompt
 `extract-6`, the same system prompt and document as the signal's, its own task). A field the person
-set on the confirmation the reading follows is read too, but keeps their value (`MetadataResult`).
+set on the confirmation the reading follows is read too, but counts as decided with their value.
 Each field is required or optional per type it is assigned to, a global one by its own switch:
 
 | Field | Check | Not passed |
