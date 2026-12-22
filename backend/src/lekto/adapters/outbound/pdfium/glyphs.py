@@ -12,7 +12,7 @@ marks aside; punctuation at the ends of the word does not count), and each gap i
 letters read for it are (`_Widths`). A gap that does not fit, or that Tesseract cannot read (an
 error, its time is up), stands as one `REPLACEMENT`. A word without a sure letter or digit (an
 icon, a word in a font without any character map) keeps what PDFium gives; whether a page is read
-from its image instead is the OCR's rule (`library.has_unreadable_text`).
+from its image instead is the OCR's rule (`legible.illegible`).
 
 Tesseract has `READING_SHARE` of the child's time for a PDF, so that a long one is parsed with
 gaps rather than not at all.

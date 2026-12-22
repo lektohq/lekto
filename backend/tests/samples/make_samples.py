@@ -242,17 +242,21 @@ def text_lines(font: str, size: float, leading: float, x: float, y: float, lines
     return f"BT /{font} {size} Tf {x} {y} Td {shown} ET"
 
 
-def unmapped_pdf(lines: list[str], first: int = 1) -> bytes:
-    """The page of `lines` as an image, and over it text in a Type3 font whose 30 glyphs draw
-    nothing, named only by codes `first` to `first` + 29, without a character map. From 1 the
-    codes come out as control characters; from 65 as `ABC...`, which PDFium cannot vouch
-    for."""
+def unmapped_pdf(lines: list[str], over: str | None = None, mode: int = 0) -> bytes:
+    """The page of `lines` as an image, and over it text in a Type3 font whose glyphs draw
+    nothing, named only by their codes, without a character map. The codes 1 to 30, which come out
+    as control characters; or `over`, set over the first line in render mode `mode`: PDFium gives
+    its codes as they are and marks that it cannot vouch for them."""
     image = page(lines)
     data = zlib.compress(image.tobytes()).decode("latin-1")
     width, height = image.size
-    numbers = range(first, first + 30)
-    codes = "".join(f"{code:02x}" for code in numbers) * 3
-    content = f"q 595 0 0 842 0 0 cm /Im1 Do Q BT /F1 10 Tf 60 80 Td <{codes}> Tj ET"
+    text = bytes(range(1, 31)) * 3 if over is None else over.encode("latin-1")
+    first, last = min(text), max(text)
+    numbers = range(first, last + 1)
+    place = "/F1 10 Tf 60 80 Td"
+    if over is not None:  # as wide as the first line
+        place = f"{mode} Tr {304 / (13.5 * len(text)) * 100:.1f} Tz /F1 27 Tf 58 722 Td"
+    content = f"q 595 0 0 842 0 0 cm /Im1 Do Q BT {place} <{text.hex()}> Tj ET"
     glyph = "500 0 d0"
     names = " ".join(f"/g{code}" for code in numbers)
     procs = " ".join(f"/g{code} 6 0 R" for code in numbers)
@@ -264,7 +268,7 @@ def unmapped_pdf(lines: list[str], first: int = 1) -> bytes:
         "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 500 700] "
         f"/FontMatrix [0.001 0 0 0.001 0 0] /CharProcs << {procs} >> "
         f"/Encoding << /Type /Encoding /Differences [{first} {names}] >> "
-        f"/FirstChar {first} /LastChar {first + 29} /Widths [{' '.join(['500'] * 30)}] "
+        f"/FirstChar {first} /LastChar {last} /Widths [{' '.join(['500'] * len(numbers))}] "
         "/Resources << >> >>",
         f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",
         f"<< /Length {len(glyph)} >>\nstream\n{glyph}\nendstream",
