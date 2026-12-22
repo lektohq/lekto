@@ -691,15 +691,14 @@ describe('the design system (web/DESIGN.md)', () => {
 		// DESIGN.md, "Master data tabs": a page at a time through `MasterPages`; the tags whole.
 		for (const panel of ['MasterDataList', 'FieldsPanel']) {
 			expect(sources[`/src/lib/components/${panel}.svelte`]).toContain('<MasterPages');
+			// A contact's row, a type's and a field's line up as one: one component.
+			expect(tags(sources[`/src/lib/components/${panel}.svelte`], 'MasterItemRow')).toHaveLength(1);
 		}
 		expect(sources['/src/lib/components/TagsPanel.svelte']).not.toContain('<MasterPages');
 		expect(tags(sources[MASTER_PAGE], 'SortMenu')).toHaveLength(1);
-		// A contact's row and a type's line up as one.
-		expect(
-			tags(sources['/src/lib/components/MasterDataList.svelte'], 'MasterRow').every((tag) =>
-				/\scolumns\b/.test(tag)
-			)
-		).toBe(true);
+		expect(tags(sources['/src/lib/components/MasterItemRow.svelte'], 'MasterRow')).toEqual([
+			expect.stringMatching(/\scolumns\b/)
+		]);
 	});
 
 	it('draws a type at the start of its row as TypeAvatar, round as a contact’s avatar', () => {

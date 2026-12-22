@@ -312,6 +312,7 @@ the building blocks.
 | ---------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------ |
 | `MasterDataList`       | Contacts or document types as a list                                    | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `MasterPages`          | One page of a master data list at a time                                | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `MasterItemRow`        | The row of a contact, a type or a field: name, chips, what it holds     | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `MasterRow`            | A row of a master data list                                             | [Master data tabs](DESIGN.md#master-data-tabs)               |
 | `PanelState`           | A master data panel's problem, loading or nothing to list               | [States](DESIGN.md#states)                                   |
 | `FactLine`             | What else an item holds, in one line                                    | [Master data tabs](DESIGN.md#master-data-tabs)               |

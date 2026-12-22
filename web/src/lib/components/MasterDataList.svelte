@@ -7,18 +7,14 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import { BASE } from '#lib/base.ts';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
-	import CutText from '#lib/components/CutText.svelte';
-	import FactLine, { type Fact } from '#lib/components/FactLine.svelte';
+	import type { Fact } from '#lib/components/FactLine.svelte';
 	import { periodLong, periodShort } from '#lib/resubmission.ts';
 	import MasterPages from '#lib/components/MasterPages.svelte';
-	import MasterRow from '#lib/components/MasterRow.svelte';
+	import MasterItemRow from '#lib/components/MasterItemRow.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
-	import Tip from '#lib/components/Tip.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
-	import { desktop } from '#lib/desktop.svelte.ts';
-	import { describeError } from '#lib/errors.ts';
-	import { latest } from '#lib/latest.ts';
+	import { loader } from '#lib/loader.svelte.ts';
 	import { sortItems, type MasterSort } from '#lib/master-pages.ts';
 	import { contactMatches, typeMatches } from '#lib/master-search.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -26,7 +22,6 @@
 	import { session } from '#lib/session.svelte.ts';
 	import type { FieldDefinition, Tag, TagScope } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { phone } from '#lib/phone.svelte.ts';
 	import { scope } from '#lib/scope.svelte.ts';
 	import { below, pathLabel } from '#lib/tags.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -38,10 +33,8 @@
 	// (`MasterPages`). A link from the Tags tab lists the contacts of a group or topic, the types
 	// of a group (`?group=`, `?topic=`, with the ones below it). A row opens the editor.
 	//
-	// Both rows are built alike: the avatar, the name and under it what the
-	// item is (a contact's other spelling, a type's description); on a desktop its groups and
-	// what else it holds in columns of their own that line up from row to row, narrower all of it
-	// in the line under the name; on a phone the first group and what it is.
+	// Both rows are built alike (`MasterItemRow`): the avatar, what the item is (a contact's other
+	// spelling, a type's description), its groups and what else it holds.
 	let {
 		kind,
 		query = '',
@@ -54,7 +47,6 @@
 	let items = $state<Item[] | null>(null);
 	let tags = $state<Tag[]>([]);
 	let fields = $state<FieldDefinition[]>([]);
-	let problem = $state<string | null>(null);
 
 	const byId = $derived(new Map(tags.map((tag) => [tag.id, tag])));
 	/** `id` if it names a tag of `scope`; else null: the filter is ignored. */
@@ -90,22 +82,15 @@
 		return sortItems(list, sort);
 	});
 
-	const begin = latest();
-	async function load() {
-		const current = begin();
-		try {
-			const found = await Promise.all([
+	const list = loader(
+		() =>
+			Promise.all([
 				ops.list({ counts: true, allUsers: scope.allUsers }),
 				unwrap(api.GET('/api/v1/tags')),
 				kind === 'document-types' ? unwrap(api.GET('/api/v1/fields')) : Promise.resolve([])
-			]);
-			if (!current()) return;
-			[items, tags, fields] = found;
-			problem = null;
-		} catch (error) {
-			if (current()) problem = describeError(error);
-		}
-	}
+			]),
+		(found) => ([items, tags, fields] = found)
+	);
 
 	// Once the tags are there, a filter naming no tag of its kind (deleted, mistyped) leaves the
 	// URL instead of emptying the list without a chip to remove.
@@ -130,7 +115,7 @@
 	$effect(() => {
 		void masterDataDialogs.changed;
 		void scope.allUsers;
-		void load();
+		void list.load();
 	});
 
 	/** An item's groups, by path. */
@@ -229,32 +214,34 @@
 		</div>
 	{/if}
 	<PanelState
-		{problem}
+		problem={list.problem}
 		loading={!items}
 		empty={listed.length > 0
 			? null
 			: items?.length === 0
 				? m.master_none()
 				: m.assignment_none_found()}
-		onretry={load}
+		onretry={list.load}
 	>
 		<MasterPages items={listed} table={kind} {query}>
 			{#snippet children(shown)}
 				<Card.Root as="ul" size="flush" class="divide-y overflow-hidden" aria-label={ops.title()}>
 					{#each shown as item (item.id)}
-						{@const groups = groupsOf(item)}
-						{@const about = aboutOf(item)}
-						{@const facts = factsOf(item)}
-						<MasterRow
-							columns
-							onopen={() => masterDataDialogs.open(kind, item)}
-							editLabel={viewing
-								? m.master_view({ name: item.name })
-								: m.master_edit({ name: item.name })}
+						<MasterItemRow
+							name={item.name}
+							about={aboutOf(item)}
+							facts={factsOf(item)}
+							chips={groupsOf(item)}
+							{chip}
+							rest={(groups) => groups.map(pathLabel).join(', ')}
+							chipsWidth="w-50"
+							factsWidth="w-60"
 							{viewing}
-							usage={[
-								{ count: item.document_count, href: `${BASE}/documents?${ops.filter}=${item.id}` }
-							]}
+							usage={{
+								count: item.document_count,
+								href: `${BASE}/documents?${ops.filter}=${item.id}`
+							}}
+							onopen={() => masterDataDialogs.open(kind, item)}
 						>
 							{#snippet lead()}
 								{#if kind === 'contacts'}
@@ -263,53 +250,7 @@
 									<TypeAvatar icon={item.icon} class="max-sm:size-10 max-sm:[&_svg]:size-5" />
 								{/if}
 							{/snippet}
-							{#if phone.current}
-								<span class="line-clamp-2 break-words">{item.name}</span>
-								{#if groups.length > 0 || about}
-									<span
-										class="flex min-h-6 w-full min-w-0 items-center gap-1.5 text-sm text-muted-foreground"
-									>
-										{#if groups.length > 0}
-											<span class="flex max-w-2/3 shrink-0 items-center gap-1.5">
-												{@render groupChips(groups, 1)}
-											</span>
-										{/if}
-										{#if about}<span class="min-w-0 truncate">{about}</span>{/if}
-									</span>
-								{/if}
-							{:else if desktop.current}
-								<span class="flex w-full min-w-0 items-center gap-3">
-									<span class="flex min-w-0 flex-1 flex-col gap-1">
-										<CutText text={item.name} class="truncate" />
-										{#if about}
-											<span class="truncate text-sm text-muted-foreground">{about}</span>
-										{/if}
-									</span>
-									<span class="flex w-50 shrink-0 items-center gap-1.5 overflow-hidden">
-										{@render groupChips(groups, 2)}
-									</span>
-									<span class="w-60 shrink-0 truncate text-sm text-muted-foreground">
-										<FactLine {facts} />
-									</span>
-								</span>
-							{:else}
-								<CutText text={item.name} class="w-full truncate" />
-								{#if groups.length > 0 || about || facts.length > 0}
-									<span
-										class="flex min-h-6 w-full min-w-0 items-center gap-2 text-sm text-muted-foreground"
-									>
-										{#if groups.length > 0}
-											<span class="flex max-w-2/3 shrink-0 items-center gap-1.5">
-												{@render groupChips(groups, 2)}
-											</span>
-										{/if}
-										<span class="min-w-0 truncate">
-											<FactLine facts={about ? [{ text: about }, ...facts] : facts} />
-										</span>
-									</span>
-								{/if}
-							{/if}
-						</MasterRow>
+						</MasterItemRow>
 					{/each}
 				</Card.Root>
 			{/snippet}
@@ -317,16 +258,4 @@
 	</PanelState>
 </div>
 
-<!-- The first `room` groups as chips, the count of the others after them. -->
-{#snippet groupChips(groups: Tag[], room: number)}
-	{#each groups.slice(0, room) as tag (tag.id)}<TagChip {tag} group size="sm" />{/each}
-	{#if groups.length > room}
-		<Tip text={groups.slice(room).map(pathLabel).join(', ')}>
-			{#snippet children(props)}
-				<span {...props} class="shrink-0 text-xs">
-					{m.master_groups_more({ count: formatNumber(groups.length - room) })}
-				</span>
-			{/snippet}
-		</Tip>
-	{/if}
-{/snippet}
+{#snippet chip(tag: Tag)}<TagChip {tag} group size="sm" />{/snippet}

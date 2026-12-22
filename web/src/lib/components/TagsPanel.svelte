@@ -30,8 +30,7 @@
 	import MasterRow, { type Usage } from '#lib/components/MasterRow.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
-	import { describeError } from '#lib/errors.ts';
-	import { latest } from '#lib/latest.ts';
+	import { loader } from '#lib/loader.svelte.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { KINDS, rightOf, TAG_KINDS } from '#lib/masterdata-api.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -64,7 +63,6 @@
 
 	let tags = $state<Tag[] | null>(null);
 	let types = $state<DocumentType[]>([]);
-	let problem = $state<string | null>(null);
 	const collapsedKinds = new SvelteSet<TagKind>(rememberedCollapsed());
 	const collapsedTags = new SvelteSet<string>();
 	const NO_COLLAPSE: ReadonlySet<string> = new Set();
@@ -109,31 +107,24 @@
 		searching ? sections.filter((section) => section.rows.length > 0) : sections
 	);
 
-	const begin = latest();
-	async function load() {
-		const current = begin();
-		try {
-			const found = await Promise.all([
+	const list = loader(
+		() =>
+			Promise.all([
 				unwrap(
 					api.GET('/api/v1/tags', {
 						params: { query: { document_counts: true, all_users: scope.query } }
 					})
 				),
 				unwrap(api.GET('/api/v1/document-types'))
-			]);
-			if (!current()) return;
-			[tags, types] = found;
-			problem = null;
-		} catch (error) {
-			if (current()) problem = describeError(error);
-		}
-	}
+			]),
+		(found) => ([tags, types] = found)
+	);
 
 	// Again after a dialog saved (wherever it was opened), and with another scope.
 	$effect(() => {
 		void masterDataDialogs.changed;
 		void scope.allUsers;
-		void load();
+		void list.load();
 	});
 
 	function choose(kind: TagKind | null) {
@@ -232,10 +223,10 @@
 	/>
 
 	<PanelState
-		{problem}
+		problem={list.problem}
 		loading={!tags}
 		empty={shown.length === 0 ? m.assignment_none_found() : null}
-		onretry={load}
+		onretry={list.load}
 	>
 		{#each shown as { kind, rows, open } (kind)}
 			{@const Icon = SECTIONS[kind].icon}
