@@ -13,6 +13,7 @@
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { formatNumber } from '#lib/i18n.ts';
+	import { matchesAllWords } from '#lib/picking.ts';
 	import { refOf } from '#lib/fact-refs.svelte.ts';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
@@ -105,18 +106,18 @@
 	const contactOptions = $derived(
 		(contacts ?? []).map((contact) => ({ value: contact.id, label: contact.name }))
 	);
-	const compact = (text: string) => text.replace(/\s+/g, '').toLocaleLowerCase();
-	const found = $derived.by(() => {
-		const wanted = compact(query);
-		if (wanted === '') return rows;
-		return rows.filter((item) =>
-			compact(
-				`${item.value} ${kindLabel(item.kind)} ${topicOf(item.topic_id)?.name ?? ''} ${
-					contactOf(item)?.name ?? ''
-				}`
-			).includes(wanted)
-		);
-	});
+	// The value also run together: "de893704" finds it however it is written.
+	const found = $derived(
+		rows.filter((item) =>
+			matchesAllWords(query, [
+				item.value,
+				item.value.replace(/\s+/g, ''),
+				kindLabel(item.kind),
+				topicOf(item.topic_id)?.name,
+				contactOf(item)?.name
+			])
+		)
+	);
 	const shown = $derived(
 		contacts && source !== '' ? found.filter((item) => item.source === source) : found
 	);
