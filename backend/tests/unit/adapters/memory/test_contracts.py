@@ -54,6 +54,7 @@ from lekto.core.ports.releases import ReleaseFeed
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import DEFAULT_SETTINGS
+from tests.contracts.cascades import CascadeContract
 from tests.contracts.classifier import ClassifierContract
 from tests.contracts.clock import ClockContract
 from tests.contracts.date_events import DateEventMarkRepositoryContract
@@ -156,6 +157,10 @@ def clock() -> Clock:
 
 
 class TestMemoryUnitOfWork(UnitOfWorkContract):
+    pass
+
+
+class TestMemoryCascades(CascadeContract):
     pass
 
 

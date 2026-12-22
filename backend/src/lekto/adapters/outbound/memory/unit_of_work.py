@@ -3,7 +3,7 @@
 Behaves like a database transaction with read-committed isolation and optimistic locking:
 reads see committed data plus the unit's own changes; commit checks that every row written
 still has the version it had when the unit first touched it, that uniqueness holds, and that
-every reference points to a row, after removing what goes with a removed one
+every reference points to a row. What goes with a removed row goes at once
 (`references.REFERENCES`, as the SQL schema's foreign keys). Why it is built so:
 `.knowledge/architecture/lekto-reasons-memory.md`.
 """
@@ -296,9 +296,9 @@ class MemoryUnitOfWork(UnitOfWork):
     def _commit(self) -> None:
         self._settle_touches()
         self._check_versions()
+        self._cascade(self._removed(), committing=True)
         self._check_uniqueness()
         self._check_jobs()
-        self._cascade()
         self._check_references()
         for table_name, writes in self._writes.items():
             rows = self._db.tables.setdefault(table_name, {})
@@ -438,6 +438,8 @@ class MemoryUnitOfWork(UnitOfWork):
             self._base_versions[key] = getattr(committed, "version", None)
         self._tables[table.name] = table
         self._writes.setdefault(table.name, {})[id] = row
+        if row is _REMOVED:
+            self._cascade({table.name: {id}})
 
     def _check_unreferenced[E: Identified[UUID]](self, table: Table[E], id: UUID) -> None:
         """ConflictError if a row refers to the row `id` of `table`: the SQL schema's foreign
@@ -457,11 +459,13 @@ class MemoryUnitOfWork(UnitOfWork):
                 removed[name] = ids
         return removed
 
-    def _cascade(self) -> None:
-        """Remove the rows that refer to a row this unit removed where the foreign key cascades
-        (`OnDelete.CASCADE`), also those other units committed meanwhile, as the database does
-        on the removal. Without a base version: a cascade conflicts with no change."""
-        gone = self._removed()
+    def _cascade(self, gone: dict[str, set[UUID]], *, committing: bool = False) -> None:
+        """Remove the rows that refer to a row of `gone` (removed ids, by table) where the
+        foreign key cascades (`OnDelete.CASCADE`), as the database does on the removal: at once,
+        so that this unit does not read them any more, and again when `committing`, for those
+        other units committed meanwhile; a row this unit wrote after the removal stays then, for
+        `_check_references` to refuse. Without a base version: a cascade conflicts with no
+        change."""
         while gone:
             more: dict[str, set[UUID]] = {}
             for reference in REFERENCES:
@@ -469,10 +473,15 @@ class MemoryUnitOfWork(UnitOfWork):
                 if not ids or reference.on_delete is not OnDelete.CASCADE:
                     continue
                 for row in self._rows(reference.table):
-                    if not ids.isdisjoint(reference.ids(row)):
-                        self._tables[reference.table.name] = reference.table
-                        self._writes.setdefault(reference.table.name, {})[row.id] = _REMOVED
-                        more.setdefault(reference.table.name, set()).add(row.id)
+                    key = (reference.table.name, row.id)
+                    if ids.isdisjoint(reference.ids(row)):
+                        continue
+                    if committing and key in self._base_versions:
+                        continue
+                    self._touched.pop(key, None)
+                    self._tables[reference.table.name] = reference.table
+                    self._writes.setdefault(reference.table.name, {})[row.id] = _REMOVED
+                    more.setdefault(reference.table.name, set()).add(row.id)
             gone = more
 
     def _check_references(self) -> None:
@@ -640,13 +649,6 @@ class MemorySpaceRepository(MemoryRepository[SpaceId, Space], SpaceRepository):
 
     async def list_accessible(self, user: UserId) -> list[Space]:
         return [_copy(row) for row in self._all() if user in row.members]
-
-    async def remove(self, id: SpaceId) -> None:
-        """With its rules, as the SQL schema's ON DELETE CASCADE."""
-        await self.get(id)
-        self._uow._check_unreferenced(self._table, id)
-        await self._uow.rules.remove_for_space(id)
-        self._uow._write(self._table, id, _REMOVED)
 
 
 class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentRepository):

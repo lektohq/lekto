@@ -1,7 +1,7 @@
 """The foreign keys of the SQL schema as the in-memory rows hold them: which rows of
 which table a row refers to, and what removing one of those does. The unit of work refuses to
-remove a row a `RESTRICT` reference still points to, removes what a `CASCADE` one points from at
-the commit, and refuses a commit that leaves a reference pointing to no row; a `SET_NULL` one
+remove a row a `RESTRICT` reference still points to, removes what a `CASCADE` one points from
+with it, and refuses a commit that leaves a reference pointing to no row; a `SET_NULL` one
 the repository's `remove` empties.
 
 What a row embeds refers as the row (a space's members, a contact's identifiers, a document's
