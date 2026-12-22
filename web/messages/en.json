@@ -4008,7 +4008,7 @@
 	"folder_rule_field_subfolder": "Subfolder",
 	"folder_rule_field_filename": "File name",
 	"rule_op_path_matches": "matches the path pattern",
-	"rule_error_pattern": "Fill in a pattern such as **/post, with no . or .. as a level.",
+	"rule_error_pattern": "Fill in a pattern such as **/post, with no . or .. as a level and at most {max} * in one level.",
 	"rule_error_shift": "From 1 to {max}.",
 	"rule_error_after_trash": "No step comes after “Move to trash”.",
 	"rule_prefilled_resubmission": "Filled in for the resubmission: on its day the document waits for its editors under Review, its note as the reason. Nothing is saved yet.",

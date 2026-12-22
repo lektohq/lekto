@@ -83,6 +83,7 @@ from lekto.core.domain.mail_rules import OPERATORS as MAIL_OPERATORS
 from lekto.core.domain.names import LEGAL_FORMS
 from lekto.core.domain.reasons import Action, Thing
 from lekto.core.domain.reasons import catalog as reasons_catalog
+from lekto.core.domain.text_match import MAX_STARS
 from lekto.core.ports.wakeup import Channel
 
 __all__ = ["PREFIX", "create_app"]
@@ -339,6 +340,10 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         # The operators each field of a file takes in a condition (`folder_rules.OPERATORS`).
         schema["x-folder-operators"] = {
             field.value: sorted(op.value for op in ops) for field, ops in FOLDER_OPERATORS.items()
+        }
+        # The limits no field of a schema can say, by name (clients check their forms by them).
+        schema["x-limits"] = {
+            "pattern_stars": MAX_STARS,  # `*` in one level of a pattern of paths
         }
         for route_context in iter_route_contexts(app.routes):
             route = route_context.original_route

@@ -4008,7 +4008,7 @@
 	"folder_rule_field_subfolder": "Unterordner",
 	"folder_rule_field_filename": "Dateiname",
 	"rule_op_path_matches": "passt auf Muster",
-	"rule_error_pattern": "Gib ein Muster wie **/post ein, ohne . und .. als Ebene.",
+	"rule_error_pattern": "Gib ein Muster wie **/post ein, ohne . und .. als Ebene und mit höchstens {max} * je Ebene.",
 	"rule_error_shift": "Von 1 bis {max}.",
 	"rule_error_after_trash": "Nach „In den Papierkorb“ kommt kein Schritt.",
 	"rule_prefilled_resubmission": "Vorbefüllt für die Wiedervorlage: An ihrem Tag wartet das Dokument bei seinen Bearbeitern unter Prüfen, mit ihrer Notiz als Grund. Noch nichts gespeichert.",

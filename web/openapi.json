@@ -64760,5 +64760,8 @@
     "file_type": [
       "is"
     ]
+  },
+  "x-limits": {
+    "pattern_stars": 4
   }
 }

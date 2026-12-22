@@ -203,6 +203,13 @@ const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
 	// LIMITS.pattern, MAX_DOCUMENTS (lib/bulk.ts).
 ];
 
+/** The limits no field of a schema can say (`x-limits` of the API). */
+const NAMED: [label: string, ours: number, name: string][] = [
+	['LIMITS.stars', LIMITS.stars, 'pattern_stars']
+];
+
+const named = (openapi as unknown as { 'x-limits': Record<string, number> })['x-limits'];
+
 /** A field that is a number or a length of its own and no limit of the API (`#rrggbb`, an ISO
  * 4217 currency, a port, a sign-in code). This list may only shrink. */
 const FORMATS = new Set([
@@ -252,6 +259,14 @@ describe('the limits of the forms', () => {
 	it.each(PAIRS)('%s is the API’s (%s %s)', (_, ours, path, key) => {
 		// A default stands at the property itself, before a nullable branch is resolved.
 		expect(ours).toBe(at(path, key)[key]);
+	});
+
+	it.each(NAMED)('%s is the API’s (x-limits %s)', (_, ours, name) => {
+		expect(ours).toBe(named[name]);
+	});
+
+	it('holds each limit the API names', () => {
+		expect(NAMED.map(([, , name]) => name).sort()).toEqual(Object.keys(named).sort());
 	});
 
 	it('holds every exported limit to the API, and lists none that is gone', () => {

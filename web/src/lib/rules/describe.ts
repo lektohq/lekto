@@ -33,6 +33,7 @@ import {
 	dateFromApi,
 	isTagField,
 	isTemplated,
+	LIMITS,
 	PATH_FIELDS,
 	type Source
 } from '#lib/rules/model.ts';
@@ -350,7 +351,7 @@ const PROBLEMS: Record<Problem['code'], (params: Record<string, string | number>
 	timeout: (params) => m.rule_error_timeout({ max: formatNumber(Number(params.max)) }),
 	path: () => m.rule_error_path(),
 	step_unknown: () => m.rule_error_step_unknown(),
-	pattern: () => m.rule_error_pattern(),
+	pattern: () => m.rule_error_pattern({ max: formatNumber(LIMITS.stars) }),
 	shift: (params) => m.rule_error_shift({ max: formatNumber(Number(params.max)) }),
 	after_trash: () => m.rule_error_after_trash()
 };
