@@ -87,6 +87,11 @@ def test_bitmaps_are_released_under_the_lock(
 
 
 class _Reader:
+    spent = False
+
+    def line(self, image: Image.Image) -> str | None:
+        return None
+
     def word(self, image: Image.Image) -> str | None:
         return None
 

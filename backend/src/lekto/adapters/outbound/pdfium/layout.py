@@ -47,7 +47,7 @@ from lekto.adapters.outbound.pdfium.chars import (
 )
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
 from lekto.adapters.outbound.pdfium.fixed_pitch import FixedPitchBlock, blocks_of, page_lines
-from lekto.adapters.outbound.pdfium.glyphs import Reader, Tesseract, filled
+from lekto.adapters.outbound.pdfium.glyphs import Reader, Tesseract, filled, reading
 from lekto.adapters.outbound.pdfium.library import LOCK, MODULE
 from lekto.core.domain.errors import UnprocessableDocumentError, ValidationError
 from lekto.core.domain.json_value import JsonValue
@@ -99,7 +99,7 @@ class LayoutParser(DocumentParser):
                 [str(source), str(text), str(structure)],
                 timeout=self._timeout,
                 memory=self._memory,
-                input={"languages": list(self._languages)},
+                input=reading(self._languages, self._timeout),
             )
         except BaseException:
             for path in (text, structure):
@@ -120,14 +120,12 @@ class LayoutParser(DocumentParser):
 
 
 def parse_task(args: Sequence[str], input: JsonValue) -> JsonValue:
-    """The child's task `parse SOURCE TEXT STRUCTURE`, `{"languages": [...]}` on its standard
-    input (Tesseract's language codes)."""
+    """The child's task `parse SOURCE TEXT STRUCTURE`, on its standard input what
+    `glyphs.reading` gives."""
     source, text, structure = args
-    languages = input.get("languages") if isinstance(input, dict) else None
-    if not isinstance(languages, list) or not all(isinstance(code, str) for code in languages):
-        raise ValueError("parse needs the languages")
-    reader = Tesseract(tuple(str(code) for code in languages))
-    result = parse(Path(source), text=Path(text), structure=Path(structure), reader=reader)
+    result = parse(
+        Path(source), text=Path(text), structure=Path(structure), reader=Tesseract.of(input)
+    )
     return {
         "pages": result.pages,
         "parser": result.parser,

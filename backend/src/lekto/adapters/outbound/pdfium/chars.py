@@ -10,7 +10,7 @@ the margin) comes apart, with its angle.
 Spaces are left out, also those PDFium adds between words; the gaps between the boxes tell
 where a word ends (`WORD_GAP`).
 
-A visible glyph with ink whose letters the PDF does not give is `unsure` (`unsure`): its font's
+A visible glyph with ink whose letters the PDF does not give is `unsure` (`doubtful`): its font's
 character map has no entry for it (PDFium then gives its code), or an entry PDFium cannot use (a
 private or invalid code point), or a space although the glyph has ink. `glyphs` reads such
 glyphs from the image of their word; a glyph that draws nothing keeps what PDFium gives.
@@ -22,6 +22,7 @@ import math
 import statistics
 import unicodedata
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 import pypdfium2
@@ -50,7 +51,7 @@ class Char:
     bottom: float
     right: float
     top: float
-    unsure: bool = False  # the PDF gives no usable letters for the glyph (`unsure`)
+    unsure: bool = False  # the PDF gives no usable letters for the glyph (`doubtful`)
 
     @property
     def middle(self) -> float:
@@ -184,49 +185,35 @@ def page_chars(
     angle, on the page as shown.
 
     The letters of one glyph (a ligature such as `tt`, whose character map holds both) come from
-    PDFium one after the other with the glyph's box: here they are one `Char`. The two halves of
-    a surrogate pair are one `REPLACEMENT`. An upright visible glyph without usable letters is
-    `unsure`, a space among them too (`glyphs.filled` settles them)."""
-    found: list[tuple[int, Char, float]] = []  # index of the last letter, character, angle
-    flags = ctypes.c_int()
-    for index in range(textpage.count_chars()):
-        if pdfium_c.FPDFText_IsGenerated(textpage, index) == 1:
-            continue
-        code = pdfium_c.FPDFText_GetUnicode(textpage, index)
-        if code == 0:
-            continue
-        text = REPLACEMENT if 0xD800 <= code <= 0xDFFF or code > 0x10FFFF else chr(code)
-        doubt = (
-            unsure(textpage, index, text)
-            and visible(textpage, index)
-            and (text.isspace() or _inked(textpage, index))
-        )
+    PDFium one after the other with the glyph's box: here they are one `Char`. An upright visible
+    glyph without usable letters is `unsure`, a space among them too (`glyphs.filled` settles
+    them)."""
+    found: list[tuple[int, Char, float]] = []  # index after the last letter, character, angle
+    for index, after, text in letters(textpage):
+        doubt = doubtful(textpage, index, text)
         if text.isspace() and not doubt:
             continue
         box = textpage.get_charbox(index, loose=True)
         left, bottom, right, top = geometry.turn(*box)
         if right <= left or top <= bottom:
             continue
-        if found and found[-1][0] == index - 1 and _box(found[-1][1]) == (left, bottom, right, top):
+        if found and found[-1][0] == index and _box(found[-1][1]) == (left, bottom, right, top):
             _, glyph, angle = found[-1]
-            if not (text == REPLACEMENT and glyph.text.endswith(REPLACEMENT)):
-                glyph = dataclasses.replace(glyph, text=glyph.text + text)
-            found[-1] = (index, dataclasses.replace(glyph, unsure=glyph.unsure or doubt), angle)
+            glyph = dataclasses.replace(glyph, text=glyph.text + text, unsure=glyph.unsure or doubt)
+            found[-1] = (after, glyph, angle)
             continue
-        size = pdfium_c.FPDFText_GetFontInfo(textpage, index, None, 0, ctypes.byref(flags))
-        name = ctypes.create_string_buffer(max(size, 1))
-        pdfium_c.FPDFText_GetFontInfo(textpage, index, name, size, ctypes.byref(flags))
+        name, bits = _font(textpage, index)
         char = Char(
             text=text,
-            font=(name.value.decode("utf-8", "replace"), round(top - bottom, 1)),
-            flagged=bool(flags.value & _FIXED_PITCH_FLAG),
+            font=(name, round(top - bottom, 1)),
+            flagged=bool(bits & _FIXED_PITCH_FLAG),
             left=left,
             bottom=bottom,
             right=right,
             top=top,
             unsure=doubt,
         )
-        found.append((index, char, _angle(textpage, index, geometry)))
+        found.append((after, char, _angle(textpage, index, geometry)))
     upright = [char for _, char, angle in found if min(angle, 360 - angle) < UPRIGHT]
     angled = [  # read as PDFium gives them (`glyphs` reads upright words)
         Angled(dataclasses.replace(char, unsure=False), angle)
@@ -236,21 +223,71 @@ def page_chars(
     return upright, angled
 
 
+def font_name(textpage: pypdfium2.PdfTextPage, index: int) -> str:
+    """The name of the font of the character at `index`, as in `Char.font`."""
+    return _font(textpage, index)[0]
+
+
+def _font(textpage: pypdfium2.PdfTextPage, index: int) -> tuple[str, int]:
+    """Name and flags of the font of the character at `index`."""
+    flags = ctypes.c_int()
+    size = pdfium_c.FPDFText_GetFontInfo(textpage, index, None, 0, ctypes.byref(flags))
+    name = ctypes.create_string_buffer(max(size, 1))
+    pdfium_c.FPDFText_GetFontInfo(textpage, index, name, size, ctypes.byref(flags))
+    return name.value.decode("utf-8", "replace"), flags.value
+
+
 def _box(char: Char) -> tuple[float, float, float, float]:
     return char.left, char.bottom, char.right, char.top
 
 
-def unsure(textpage: pypdfium2.PdfTextPage, index: int, text: str) -> bool:
+def letters(textpage: pypdfium2.PdfTextPage) -> Iterator[tuple[int, int, str]]:
+    """The characters the PDF sets, without those PDFium adds: PDFium's index of each, the index
+    after it, and its text. The two halves PDFium gives of a character beyond the first plane (an
+    emoji, a mathematical letter) are one; what is no character, or a private one there, is
+    `REPLACEMENT`."""
+    count = textpage.count_chars()
+    index = 0
+    while index < count:
+        first = index
+        index += 1
+        if pdfium_c.FPDFText_IsGenerated(textpage, first) == 1:
+            continue
+        code = pdfium_c.FPDFText_GetUnicode(textpage, first)
+        if code == 0:
+            continue
+        if 0xD800 <= code < 0xDC00 and index < count:
+            low = pdfium_c.FPDFText_GetUnicode(textpage, index)
+            if 0xDC00 <= low < 0xE000:
+                index += 1
+                code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                if unicodedata.category(chr(code)) in ("Cn", "Co"):
+                    code = ord(REPLACEMENT)
+        character = code <= 0x10FFFF and not 0xD800 <= code < 0xE000
+        yield first, index, chr(code) if character else REPLACEMENT
+
+
+def doubtful(textpage: pypdfium2.PdfTextPage, index: int, text: str) -> bool:
     """Whether the PDF gives no usable letters for the glyph at `index`, which PDFium reads as
-    `text`: no entry in its font's character map, an entry PDFium cannot use (a private or
-    invalid code point), or a space although the glyph has ink."""
-    if text.isspace():
-        return _inked(textpage, index)
+    `text`, and the page shows it, with ink: no entry in its font's character map (`unmapped`), an
+    entry PDFium cannot use (a private or invalid code point), or a space although the glyph has
+    ink."""
     return (
-        pdfium_c.FPDFText_HasUnicodeMapError(textpage, index) == 1
-        or text == REPLACEMENT
-        or unicodedata.category(text) == "Co"
+        (
+            text.isspace()
+            or text == REPLACEMENT
+            or unicodedata.category(text) == "Co"
+            or unmapped(textpage, index)
+        )
+        and visible(textpage, index)
+        and _inked(textpage, index)
     )
+
+
+def unmapped(textpage: pypdfium2.PdfTextPage, index: int) -> bool:
+    """Whether PDFium found no entry for the glyph at `index` in its font's character map and
+    gives its code."""
+    return bool(pdfium_c.FPDFText_HasUnicodeMapError(textpage, index) == 1)
 
 
 def _inked(textpage: pypdfium2.PdfTextPage, index: int) -> bool:

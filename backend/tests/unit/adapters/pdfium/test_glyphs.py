@@ -4,6 +4,7 @@ their word, kept only where they fit, else shown as �. Tesseract is a stand-in
 
 import os
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 
 import pikepdf
@@ -11,9 +12,10 @@ import pytest
 from PIL import Image
 
 from lekto.adapters.outbound.pdfium import glyphs
-from lekto.adapters.outbound.pdfium.glyphs import Pixels, Tesseract
+from lekto.adapters.outbound.pdfium.glyphs import Pixels, Tesseract, reading
 from lekto.adapters.outbound.pdfium.layout import Page, glyph_reasons, read_pages
 from lekto.adapters.outbound.pdfium.locator import locate
+from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import ReasonCode, because
 from tests.builders import SAMPLES
 from tests.samples.make_samples import remapped
@@ -36,6 +38,10 @@ class Reader:
     said: list[str | None] = field(default_factory=list)
     page: list[tuple[str, Pixels]] | None = None
     asked: list[str] = field(default_factory=list)
+    spent: bool = False
+
+    def line(self, image: Image.Image) -> str | None:
+        raise AssertionError("the parser and the locator read words")
 
     def word(self, image: Image.Image) -> str | None:
         self.asked.append("word")
@@ -69,6 +75,8 @@ def test_a_gap_that_fits_takes_the_letters_tesseract_reads(tmp_path: Path, name:
     "said",
     [
         ["Rabbit", "Bitter"],  # the letters around the gap differ
+        ["Rabat", "Bite"],  # one letter in a glyph as wide as two
+        ["Rabat «", "Bit | e"],  # a mark that is no letter
         ["Rabatttttttt", "Bitttttttte"],  # more letters than the glyph is wide
         [None, None],  # Tesseract failed
     ],
@@ -93,6 +101,39 @@ def test_without_a_reader_every_gap_stands_open(tmp_path: Path, name: str) -> No
 def test_punctuation_at_the_ends_of_a_word_does_not_count(tmp_path: Path) -> None:
     page = first(case(tmp_path, "private"), Reader(["„Rabatt", "Bitte.“"]))
     assert page.text.splitlines()[0] == WHOLE
+
+
+def test_a_symbol_in_a_gap_at_the_end_of_a_word_is_kept(tmp_path: Path) -> None:
+    page = first(case(tmp_path, "private"), Reader(["Raba%", "Bitte"]))
+    assert page.text.splitlines()[0] == "Raba% und Bitte"
+
+
+def test_the_form_of_a_hyphen_does_not_count(tmp_path: Path) -> None:
+    """Word writes a non-breaking hyphen, Tesseract reads a plain one; the PDF's stays."""
+    path = case(tmp_path, "private")
+    with pikepdf.open(path, allow_overwriting_input=True) as document:
+        letters = document.pages[0].Resources.Font.F1.ToUnicode
+        letters.write(letters.read_bytes().replace(b"<0A> <0069>", b"<0A> <2011>"))
+        document.save(path)
+    page = first(path, Reader(["Rabatt", "B-tte"]))
+    assert page.text.splitlines()[0] == "Rabatt und B\u2011tte"
+
+
+def test_a_word_outside_the_visible_page_is_not_read(tmp_path: Path) -> None:
+    """The text keeps it, as it keeps a word there without a gap."""
+    path = case(tmp_path, "private")
+    with pikepdf.open(path, allow_overwriting_input=True) as document:
+        document.pages[0].CropBox = pikepdf.Array([400, 0, 595, 842])
+        document.save(path)
+    reader = Reader(["Rabatt", "Bitte"])
+    page = first(path, reader)
+    assert reader.asked == [] and page.text.splitlines()[0].strip() == "Raba� und Bi�e"
+
+
+def test_a_reader_whose_time_is_up_is_not_asked(tmp_path: Path) -> None:
+    reader = Reader(["Rabatt", "Bitte"], spent=True)
+    page = first(case(tmp_path, "private"), reader)
+    assert reader.asked == [] and page.unrepaired == 2
 
 
 def test_the_words_of_a_page_with_many_gaps_come_from_one_reading(
@@ -173,5 +214,21 @@ def test_tesseract_missing_reads_nothing(tmp_path: Path, monkeypatch: pytest.Mon
     monkeypatch.setenv("PATH", str(tmp_path))
     assert "tesseract" not in os.listdir(tmp_path)
     image = Image.new("L", (40, 20), 255)
-    assert Tesseract(("eng",)).word(image) is None
-    assert Tesseract(("eng",)).words(image) is None
+    reader = Tesseract(("eng",))
+    assert (reader.word(image), reader.line(image), reader.words(image)) == (None, None, None)
+
+
+def test_tesseract_takes_a_share_of_the_childs_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = [100.0]
+    monkeypatch.setattr(glyphs, "monotonic", lambda: clock[0])
+    reader = Tesseract.of(reading(["deu", "eng"], timedelta(minutes=10)))
+    assert reader.languages == ("deu", "eng") and not reader.spent
+    clock[0] += 450
+    assert reader.spent
+    assert reader.word(Image.new("L", (40, 20), 255)) is None
+
+
+@pytest.mark.parametrize("input", [None, {"languages": ["deu"]}, {"seconds": 1.0}])
+def test_a_child_needs_languages_and_seconds(input: JsonValue) -> None:
+    with pytest.raises(ValueError, match="languages and seconds"):
+        Tesseract.of(input)

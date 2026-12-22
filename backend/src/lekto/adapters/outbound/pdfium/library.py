@@ -12,7 +12,7 @@ from pathlib import Path
 import pypdfium2
 import pypdfium2.raw as pdfium_c
 
-from lekto.adapters.outbound.pdfium.chars import REPLACEMENT, unsure, visible
+from lekto.adapters.outbound.pdfium.chars import doubtful, letters, unmapped, visible
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode, because
@@ -39,7 +39,7 @@ def count_pages(path: Path) -> int:
 
 # A page's text cannot be read when this share of its characters (whitespace aside) maps to
 # nothing: control characters, private use, unassigned code points, the replacement character,
-# and glyphs PDFium finds no letters for (`chars.unsure`).
+# and glyphs PDFium finds no letters for (`chars.unmapped`).
 UNREADABLE_SHARE = 0.3
 _UNMAPPED = frozenset({"Cc", "Co", "Cn", "Cs"})
 
@@ -58,21 +58,16 @@ def unreadable_share(text: str) -> float:
 
 def page_unreadable_share(textpage: pypdfium2.PdfTextPage) -> float:
     """The share of a page's characters that map to nothing (`unreadable_share`) or whose glyph
-    PDFium finds no letters for (`chars.unsure`); whitespace aside, but a visible space with
+    PDFium finds no letters for (`chars.unmapped`); whitespace aside, but a visible space with
     ink counts. 0 without any."""
     total = unreadable = 0
-    for index in range(textpage.count_chars()):
-        if pdfium_c.FPDFText_IsGenerated(textpage, index) == 1:
-            continue
-        code = pdfium_c.FPDFText_GetUnicode(textpage, index)
-        if code == 0:
-            continue
-        text = REPLACEMENT if 0xD800 <= code <= 0xDFFF or code > 0x10FFFF else chr(code)
-        doubt = unsure(textpage, index, text)
-        if text.isspace() and not (doubt and visible(textpage, index)):
+    for index, _, text in letters(textpage):
+        doubt = doubtful(textpage, index, text)
+        if text.isspace() and not doubt:
             continue
         total += 1
-        unreadable += doubt or unreadable_share(text) > 0
+        unmarked = unmapped(textpage, index) and visible(textpage, index)
+        unreadable += doubt or unmarked or unreadable_share(text) > 0
     return unreadable / total if total else 0.0
 
 

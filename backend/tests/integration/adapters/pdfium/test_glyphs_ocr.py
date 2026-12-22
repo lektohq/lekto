@@ -5,6 +5,7 @@ locator read the word whole, and the log says so. Skips if the OCR programs are 
 import time
 from pathlib import Path
 
+import pikepdf
 import pytest
 
 from lekto.adapters.outbound.pdfium import LayoutParser, PdfiumTextLocator, glyphs
@@ -40,6 +41,22 @@ async def test_the_parser_reads_the_word_whole_and_logs_it(tmp_path: Path, name:
     )
     assert text.read_text(encoding="utf-8").splitlines()[0] == "Rabatt und Bitte"
     assert result.reasons == (because(ReasonCode.GLYPHS_REPAIRED, count=4, pages="1"),)
+
+
+@pytest.mark.parametrize("size", [9, 10, 11])
+def test_a_letter_tesseract_drops_leaves_the_gap_open(tmp_path: Path, size: int) -> None:
+    """Tesseract reads "Profit" for "Profitt", the word it knows, and marks from the neighbour of
+    a word: the word stands whole or with its gap, never with another letter."""
+    path = case(tmp_path, "private")
+    with pikepdf.open(path, allow_overwriting_input=True) as document:
+        document.pages[0].Contents = document.make_stream(  # "Profitt a", "Rabatt la"
+            b"BT /F1 %d Tf 16 TL 57 700 Td <1A130E1B04> Tj <0502> Tj "
+            b"T* <0102030204> Tj <051C02> Tj ET" % size
+        )
+        document.save(path)
+    (page,) = read_pages(path, Tesseract(LANGUAGES))
+    profit, rabatt = page.text.strip().splitlines()
+    assert profit in ("Profitt a", "Profi� a") and rabatt in ("Rabatt la", "Raba� la")
 
 
 async def test_the_locator_finds_the_quote(tmp_path: Path) -> None:
