@@ -123,6 +123,19 @@ async def test_a_webhook_whose_owner_cannot_read_the_document_turns_it_yellow(
     assert latest.result.output[SENDS_REFUSED] != []
 
 
+async def test_the_preview_says_why_a_webhook_would_not_be_asked(world: World) -> None:
+    """A user applies a global rule to their own document, which its webhook's owner, an admin,
+    does not reach."""
+    r = await rule_world(world)
+    owner = await world.user()
+    webhook = await hook(world, r.admin)
+    document = await r.arrive(owner)
+    rule = await r.global_rule(definition("Everything", channel_api(), SendWebhook(webhook.id)))
+    (item,) = (await r.applications.preview(Actor(owner.id), rule.id)).items
+    assert (item.document.id, item.sends) == (document.id, ())
+    assert [reason.code for reason in item.refused] == [ReasonCode.RULE_WEBHOOK_UNREADABLE]
+
+
 async def test_a_rule_sends_only_through_webhooks_of_whoever_saves_it(world: World) -> None:
     r = await rule_world(world)
     owner, other = await world.user(), await world.user()
