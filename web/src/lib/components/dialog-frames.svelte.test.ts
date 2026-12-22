@@ -4,7 +4,9 @@ import { createRawSnippet } from 'svelte';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { ReasonError } from '#lib/errors.ts';
 import { phone } from '#lib/phone.svelte.ts';
+import { reasonText, type Reason } from '#lib/reasons.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import EditorShell from './EditorShell.svelte';
 import FormDialog from './FormDialog.svelte';
@@ -402,25 +404,54 @@ describe('a second way to finish a dialog', () => {
 		});
 		await screen.findByRole('dialog');
 		await user.click(button('Reject'));
-		// It runs once; beside it "Create" is off, on a phone's bar not.
-		expect(button('Reject').disabled).toBe(true);
-		expect(button('Create').disabled).toBe(!small);
-		expect(button(m.cancel()).getAttribute('aria-disabled')).not.toBe('true');
+		await user.click(button('Reject'));
 		expect(action).toHaveBeenCalledOnce();
+		// Held as while the dialog saves: not disabled, so it keeps the focus.
+		for (const name of ['Reject', 'Create', m.cancel()]) {
+			expect(button(name).getAttribute('aria-disabled'), name).toBe('true');
+			expect(button(name).disabled, name).toBe(false);
+		}
+		expect(document.activeElement).toBe(button('Reject'));
+		await user.click(button('Create'));
 		expect(props.open).toBe(true);
 		finish();
 		await waitFor(() => expect(props.open).toBe(false));
 		expect(saved).not.toHaveBeenCalled();
 	});
 
-	it.each(SIZES)('%s: the dialog can be left while it runs', async (_where, small) => {
+	it.each(SIZES)('%s: nothing closes the dialog while it runs', async (_where, small) => {
 		phone.override(small);
 		const alternative = { label: 'Reject', action: () => new Promise<void>(() => {}) };
 		const props = show(FormDialog, { ...form, alternative });
 		await screen.findByRole('dialog');
 		await user.click(button('Reject'));
+		await user.click(button(m.cancel()));
+		if (!small) await user.click(button(m.close()));
 		await user.keyboard('{Escape}');
-		await waitFor(() => expect(props.open).toBe(false));
+		expect(props.open).toBe(true);
+	});
+
+	it.each(SIZES)('%s: only why the last one failed is said', async (_where, small) => {
+		phone.override(small);
+		const [missing, unknown] = ['input_missing', 'input_unknown'].map(
+			(code) => ({ code, params: {} }) as Reason
+		);
+		const refused = (reason: Reason) => () => Promise.reject(new ReasonError(reason));
+		show(FormDialog, {
+			...form,
+			action: refused(missing),
+			alternative: { label: 'Reject', action: refused(unknown) }
+		});
+		const said = () => screen.queryAllByRole('alert').map((alert) => alert.textContent?.trim());
+		await screen.findByRole('dialog');
+		for (const [name, reason] of [
+			['Create', missing],
+			['Reject', unknown],
+			['Create', missing]
+		] as const) {
+			await user.click(button(name));
+			await waitFor(() => expect(said()).toEqual([reasonText(reason)]));
+		}
 	});
 
 	it.each(SIZES)('%s: refused, it says why and can be tried again', async (_where, small) => {

@@ -60,13 +60,10 @@
 	const uid = $props.id();
 	const errorId = `${uid}-error`;
 
-	const saving = new FormRun();
-	const second = new FormRun();
+	// One run for both ways to finish: neither starts while the other runs, nothing closes the
+	// dialog meanwhile, and the error is that of the last one.
+	const run = new FormRun();
 	const close = () => void (open = false);
-
-	$effect(() => {
-		if (open) second.clear();
-	});
 </script>
 
 {#snippet other(busy: boolean)}
@@ -76,8 +73,7 @@
 			variant="outline"
 			class={phone.current ? 'mt-2' : ''}
 			{busy}
-			disabled={second.busy}
-			onclick={() => second.start(alternative.action, close)}
+			onclick={() => run.start(alternative.action, close)}
 		>
 			{alternative.label}
 		</Button>
@@ -86,7 +82,7 @@
 
 <GuardedDialog
 	bind:open
-	held={saving.busy}
+	held={run.busy}
 	dirty={guarded ? undefined : false}
 	ondelete={ondelete &&
 		(async () => {
@@ -105,12 +101,11 @@
 			<AsyncForm
 				class={cn('flex min-h-0 flex-col gap-4', phone.current && 'flex-1 gap-0')}
 				{action}
-				run={saving}
+				{run}
 				onchanged={changed}
 				ondone={close}
 			>
 				{#snippet children({ busy, error })}
-					{@const said = error ?? second.error}
 					{#if phone.current}
 						<!-- On a phone the editor pattern of web/DESIGN.md: full screen, a bar on top. -->
 						<PhoneEditorBar
@@ -124,7 +119,7 @@
 						<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
 							{#if description}<p class="text-sm text-muted-foreground">{description}</p>{/if}
 							{@render fields(error, errorId)}
-							{#if said}<Field.Error id={errorId}>{said}</Field.Error>{/if}
+							{#if error}<Field.Error id={errorId}>{error}</Field.Error>{/if}
 							{@render other(busy)}
 							{@render remove?.()}
 						</div>
@@ -139,14 +134,8 @@
 						>
 							{@render fields(error, errorId)}
 						</div>
-						{#if said}<Field.Error id={errorId}>{said}</Field.Error>{/if}
-						<DialogFooter
-							{submitLabel}
-							{destructive}
-							disabled={second.busy || disabled}
-							{busy}
-							oncancel={close}
-						>
+						{#if error}<Field.Error id={errorId}>{error}</Field.Error>{/if}
+						<DialogFooter {submitLabel} {destructive} {disabled} {busy} oncancel={close}>
 							{#snippet start()}
 								{@render other(busy)}
 								{@render remove?.()}
