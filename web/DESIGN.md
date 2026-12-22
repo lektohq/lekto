@@ -844,9 +844,10 @@ list pages the same way (see [Lists](#lists)).
 - **Widths** come from the `size` prop (`sm` 384 px, `md` 512 px, `lg` 672 px, `xl` 768 px), a
   `FormDialog`'s too (`md` unless a form needs fields side by side, `lg`). A
   `class="max-w-*"` on dialog content is not used.
-- **Phone editor bar:** "Abbrechen" · title · "Speichern", fixed on top. The body scrolls. The
-  action is a short verb there: a longer label of the desktop ("Ins Profil von Erika") becomes its
-  verb ("Übernehmen"), and the body names the rest. It is `PhoneEditorBar`, in
+- **Phone editor bar:** "Abbrechen" · title · the action, fixed on top. The body scrolls. The
+  action is the desktop's word, "Anlegen" for something new, "Speichern" for a change. One longer
+  than 15 characters ("Ins Profil von Erika") has its short verb there ("Übernehmen",
+  `shortSubmitLabel`), and the body names the rest. It is `PhoneEditorBar`, in
   `FormDialog` and `EditorShell` alike, with `FULL_SCREEN` for the dialog; a picker's "Fertig" on
   a phone takes its `BAR_ACTION`. An editor whose parts save themselves (`EditorShell` without
   `action`, the account dialog) has no form around them and no footer; its bar shows the title

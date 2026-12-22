@@ -25,6 +25,7 @@
 		title,
 		description,
 		submitLabel,
+		shortSubmitLabel = submitLabel,
 		disabled = false,
 		destructive = false,
 		size = 'md',
@@ -40,6 +41,8 @@
 		title: string;
 		description?: string;
 		submitLabel: string;
+		/** The submit in the phone's bar, a short verb, where `submitLabel` is longer. */
+		shortSubmitLabel?: string;
 		/** Submitting is not possible yet (a name is missing). */
 		disabled?: boolean;
 		destructive?: boolean;
@@ -110,7 +113,7 @@
 						<!-- On a phone the editor pattern of web/DESIGN.md: full screen, a bar on top. -->
 						<PhoneEditorBar
 							{title}
-							{submitLabel}
+							submitLabel={shortSubmitLabel}
 							{destructive}
 							{disabled}
 							{busy}

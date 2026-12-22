@@ -204,7 +204,7 @@
 	bind:open
 	title={initial ? m.lens_edit() : m.lens_create()}
 	shortTitle={m.lens_short()}
-	submitLabel={m.save()}
+	submitLabel={initial ? m.save() : m.create()}
 	disabled={name.trim() === '' || (!initial && !draft.ready)}
 	action={save}
 	ondelete={initial ? remove : undefined}

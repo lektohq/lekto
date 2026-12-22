@@ -236,6 +236,7 @@
 	title={m.oidc_link()}
 	description={m.oidc_link_password_hint()}
 	submitLabel={m.oidc_link()}
+	shortSubmitLabel={m.oidc_link_short()}
 	onsubmit={link}
 />
 <ConfirmDialog

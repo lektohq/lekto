@@ -97,7 +97,7 @@ describe('the lens editor', () => {
 		await choose(user, within(dialog).getByLabelText(m.lens_due()), 'due');
 		expect(within(dialog).queryByText(m.lens_grouping_due_hint())).toBeNull();
 		await user.click(byDue);
-		await user.click(within(dialog).getByRole('button', { name: m.save() }));
+		await user.click(within(dialog).getByRole('button', { name: m.create() }));
 		await waitFor(() => expect(onsaved).toHaveBeenCalled());
 		expect(requests[0]).toMatchObject({
 			method: 'POST',
@@ -196,7 +196,7 @@ describe('the lens editor', () => {
 		const dialog = screen.getByRole('dialog');
 		await user.type(within(dialog).getByLabelText(m.lens_name()), 'Zu bezahlen');
 		expect(within(dialog).getByText(m.lens_conditions_unreadable())).toBeTruthy();
-		const save = within(dialog).getByRole('button', { name: m.save() }) as HTMLButtonElement;
+		const save = within(dialog).getByRole('button', { name: m.create() }) as HTMLButtonElement;
 		expect(save.disabled || save.getAttribute('aria-disabled') === 'true').toBe(true);
 	});
 });

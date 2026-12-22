@@ -8,8 +8,10 @@ import { ReasonError } from '#lib/errors.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import { reasonText, type Reason } from '#lib/reasons.ts';
 import { leave } from '#lib/testing/leaving.ts';
+import CodeDialog from './CodeDialog.svelte';
 import EditorShell from './EditorShell.svelte';
 import FormDialog from './FormDialog.svelte';
+import PasswordDialog from './PasswordDialog.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 
@@ -129,7 +131,7 @@ describe('the buttons of a dialog', () => {
 			EditorShell,
 			{ ...form, ...deleting },
 			true,
-			[m.cancel(), m.editor_save_short(), DELETE]
+			[m.cancel(), 'Create', DELETE]
 		],
 		[
 			'EditorShell on a phone, a later step',
@@ -171,6 +173,27 @@ describe('the buttons of a dialog', () => {
 			await user.keyboard('{Control>}{Enter}{/Control}');
 			await waitFor(() => expect(props.open).toBe(false));
 			expect(action).toHaveBeenCalledOnce();
+		}
+	);
+});
+
+describe('the word on the button of a dialog', () => {
+	// The dialogs that ask for the password or a code hand it on to theirs.
+	const asking = { title: 'Codes', description: 'Confirm it.', onsubmit: () => Promise.resolve() };
+	const all: [string, Frame['frame'] | typeof PasswordDialog, Record<string, unknown>][] = [
+		...FORMS.map(({ name, frame, given }): (typeof all)[number] => [name, frame, given]),
+		['PasswordDialog', PasswordDialog, asking],
+		['CodeDialog', CodeDialog, asking]
+	];
+	it.each(all.flatMap((each) => SIZES.map((size) => [...each, ...size] as const)))(
+		'%s: the short one stands only in the bar of a phone (%#)',
+		async (_name, frame, given, _where, small) => {
+			phone.override(small);
+			const labels = { submitLabel: 'Generate new codes', shortSubmitLabel: 'Generate' };
+			show(frame as Frame['frame'], { ...given, ...labels });
+			await screen.findByRole('dialog');
+			const submit = document.querySelector('button[type="submit"]');
+			expect(submit?.textContent?.trim()).toBe(small ? 'Generate' : 'Generate new codes');
 		}
 	);
 });

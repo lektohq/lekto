@@ -88,7 +88,7 @@
 		stay?: boolean;
 		/** Back to the step before ("Zurück"). */
 		back?: () => void;
-		/** The submit in the phone's bar, a short verb ("Weiter"); default "Speichern". */
+		/** The submit in the phone's bar, a short verb, where `submitLabel` is longer ("Weiter"). */
 		shortSubmitLabel?: string;
 		/** Fixed under the title: tools, the parts of a selection. */
 		top?: Snippet;
@@ -121,7 +121,7 @@
 	{#if phone.current}
 		<PhoneEditorBar
 			title={shortTitle}
-			submitLabel={action ? (shortSubmitLabel ?? m.editor_save_short()) : undefined}
+			submitLabel={action ? (shortSubmitLabel ?? submitLabel) : undefined}
 			{disabled}
 			{busy}
 			cancelLabel={back ? m.editor_back() : undefined}

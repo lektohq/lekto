@@ -20,6 +20,7 @@
 		title,
 		description,
 		submitLabel,
+		shortSubmitLabel,
 		destructive = false,
 		onsubmit
 	}: {
@@ -27,6 +28,8 @@
 		title: string;
 		description: string;
 		submitLabel: string;
+		/** The submit in the phone's bar (`FormDialog`). */
+		shortSubmitLabel?: string;
 		destructive?: boolean;
 		onsubmit: (code: string) => Promise<void>;
 	} = $props();
@@ -45,6 +48,7 @@
 	{title}
 	{description}
 	{submitLabel}
+	{shortSubmitLabel}
 	{destructive}
 	disabled={code.trim() === ''}
 	action={() => onsubmit(code.replace(/\s+/g, ''))}

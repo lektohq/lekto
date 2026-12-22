@@ -1527,6 +1527,31 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('names the action of a dialog short enough for the bar of a phone', () => {
+		// "Phone editor bar": a longer label of the desktop has its short verb
+		// (`shortSubmitLabel`); it would take the title's room.
+		const LONGEST = 15;
+		const frames = [
+			'FormDialog',
+			'EditorShell',
+			'PasswordDialog',
+			'CodeDialog',
+			'MasterDataDialog'
+		];
+		const long = offenders((source) => {
+			for (const tag of frames.flatMap((frame) => tags(source, frame))) {
+				const said = /\bshortSubmitLabel=\{([\s\S]*?)\}\s*(?:\w[\w:-]*|\/?>|\{)/.exec(tag);
+				const label = said ?? /\bsubmitLabel=\{([\s\S]*?)\}\s*(?:\w[\w:-]*|\/?>|\{)/.exec(tag);
+				for (const [, key] of (label?.[1] ?? '').matchAll(/\bm\.(\w+)\(/g)) {
+					const texts = [de, en].map((messages) => (messages as Record<string, string>)[key]);
+					if (texts.some((text) => text.length > LONGEST)) return `${key} (${texts.join(', ')})`;
+				}
+			}
+			return null;
+		});
+		expect(long).toEqual([]);
+	});
+
 	it('draws the bar of an editor on a phone once', () => {
 		// "Abbrechen", the title, the submit (DESIGN.md, "Dialogs, sheets, editors").
 		expect(
