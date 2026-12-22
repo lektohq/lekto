@@ -621,3 +621,20 @@ def test_only_the_contacts_topics_that_the_classification_sets_count() -> None:
         assert (check.value, check.suggestion, check.candidates) == (None, None, ())
     check = judge(Signals(model=model(topic="Arbeit"), facts=pair(WORK)), NONE)
     assert (check.outcome, check.value, check.suggestion) == (Outcome.OK, None, None)
+
+
+# --- a recipient two contacts match alike -----------------------------------------------------
+
+GMBH = Contact.create(name="Nordlicht GmbH", now=NOW)
+AG = Contact.create(name="Nordlicht AG", now=NOW)
+
+
+@pytest.mark.parametrize("contacts", [[GMBH, AG], [AG, GMBH]], ids=["gmbh-first", "ag-first"])
+def test_a_recipient_two_contacts_match_alike_is_neither_of_them(contacts: list[Contact]) -> None:
+    signals = Signals(
+        model=model(recipient="Nordlicht"),
+        classifier=classifier(AG.id),
+        facts=FactsView(named=frozenset({AG.id})),
+    )
+    check = judge_contact(signals, contacts)
+    assert (check.outcome, check.value) == (Outcome.OK, str(AG.id))

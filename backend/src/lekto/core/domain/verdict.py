@@ -80,7 +80,7 @@ from lekto.core.domain.facts import Strength
 from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId, UserId
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.master_data import Contact, DocumentType, Tag
-from lekto.core.domain.names import best_match, match_key, mentions, related
+from lekto.core.domain.names import NameMatch, best_match, match_key, mentions, related
 from lekto.core.domain.pipeline import Node, Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.sorting import sort_key
@@ -471,6 +471,24 @@ def judge_contact(
     )
 
 
+def _close_second(match: NameMatch[object], thresholds: Thresholds) -> bool:
+    """Whether another candidate matches the name about as well (within `ambiguity`)."""
+    return match.runner_up >= match.score - thresholds.ambiguity
+
+
+def _names(match: NameMatch[object], thresholds: Thresholds) -> bool:
+    """Whether the name names its best match: similar by at least `accept`, and no other
+    candidate about as well."""
+    return match.score >= thresholds.accept and not _close_second(match, thresholds)
+
+
+def _named_by[T](name: str, pairs: Iterable[tuple[T, str]], thresholds: Thresholds) -> T | None:
+    """The candidate `name` names (`pairs`: candidates with their names, as `best_match` takes
+    them), or None (`_names`)."""
+    match = best_match(name, pairs)
+    return match.best if _names(match, thresholds) else None
+
+
 def _contact_view(
     signals: Signals, contacts: Sequence[Contact], thresholds: Thresholds
 ) -> _ContactView:
@@ -484,13 +502,10 @@ def _contact_view(
         match = best_match(sender, pairs)
         if match.best is not None and match.score >= thresholds.suggest:
             matched, match_score = match.best.id, match.score
-            ambiguous = match.runner_up >= match.score - thresholds.ambiguity
-            model_names = match.score >= thresholds.accept and not ambiguous
-    recipient: ContactId | None = None
-    if model and model.recipient:
-        found = best_match(model.recipient, pairs)
-        if found.best is not None and found.score >= thresholds.accept:
-            recipient = found.best.id
+            ambiguous = _close_second(match, thresholds)
+            model_names = _names(match, thresholds)
+    addressed = _named_by(model.recipient, pairs, thresholds) if model and model.recipient else None
+    recipient = None if addressed is None else addressed.id
     names = {contact.id: contact for contact in contacts}
     answer: dict[ContactId, CandidateSource] = {}
     if matched is not None:
@@ -900,11 +915,9 @@ def recipient_persons(
     }
     if found:
         return found
-    match = best_match(recipient, [(user, name) for user, names in named for name in names])
-    ambiguous = match.runner_up >= match.score - thresholds.ambiguity
-    if match.best is not None and match.score >= thresholds.accept and not ambiguous:
-        return {match.best: Strength.MEDIUM}
-    return {}
+    pairs = [(user, name) for user, names in named for name in names]
+    one = _named_by(recipient, pairs, thresholds)
+    return {} if one is None else {one: Strength.MEDIUM}
 
 
 def named_persons(*sources: Mapping[UserId, Strength]) -> dict[UserId, Strength]:
