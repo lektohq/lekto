@@ -190,7 +190,7 @@ class UserService:
             await require_admin(uow, actor, Action.MANAGE_USERS)
             user = await add_user(uow, username, role, now, display_name=display_name)
             if password_hash is not None:
-                await set_password(uow, user.id, password_hash, now, revoke_tokens=False)
+                await set_password(uow, user.id, None, password_hash, now, revoke_tokens=False)
             await uow.commit()
         log.info("user created", extra={"user_id": str(user.id), "role": role.value})
         return user
@@ -276,7 +276,8 @@ class UserService:
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
             (await uow.users.get(id)).require_undeleted()
-            await set_password(uow, id, password_hash, now, revoke_tokens=revoke_tokens)
+            credential = await uow.credentials.find(id)
+            await set_password(uow, id, credential, password_hash, now, revoke_tokens=revoke_tokens)
             await uow.commit()
         log.info("password reset", extra={"user_id": str(id), "tokens_revoked": revoke_tokens})
 
@@ -486,7 +487,7 @@ class UserService:
             if any(user.is_active_admin for user in await uow.users.list_all()):
                 return None
             user = await add_user(uow, username, Role.ADMIN, now)
-            await set_password(uow, user.id, password_hash, now, revoke_tokens=False)
+            await set_password(uow, user.id, None, password_hash, now, revoke_tokens=False)
             await uow.commit()
         log.info("first admin created", extra={"user_id": str(user.id)})
         return user

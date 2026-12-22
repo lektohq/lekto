@@ -6,12 +6,14 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from typing import Any
 
 import pytest
 
 from lekto.adapters.outbound.memory import FakePasswordHasher
 from lekto.core.domain.errors import (
     AuthenticationError,
+    ConcurrencyError,
     ConflictError,
     NotFoundError,
     PermissionDeniedError,
@@ -23,12 +25,13 @@ from lekto.core.domain.identity import (
     KNOWN_DEVICE_LIFETIME,
     KNOWN_DEVICES_PER_BROWSER,
     KNOWN_DEVICES_PER_USER,
+    Credential,
     TokenScope,
     ViaToken,
     csrf_token,
     hash_token,
 )
-from lekto.core.domain.ids import ApiTokenId, new_id
+from lekto.core.domain.ids import ApiTokenId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
@@ -728,6 +731,45 @@ async def test_a_sign_in_does_not_outlive_a_reset_or_deactivation(
         assert await uow.sessions.remove_for_user(user.id) == 0
     if change == "reset":
         await world.auth.login("alice", NEW_PASSWORD)  # the reset was not undone
+
+
+BY_ADMIN = "set by the admin meanwhile"
+
+
+async def test_a_change_of_the_password_does_not_undo_a_reset_during_its_check(
+    world: World,
+) -> None:
+    admin, user = await world.account("root", Role.ADMIN), await world.account("alice")
+    hasher = ChangingHasher(world.hasher)
+    hasher.meanwhile = lambda: world.users.reset_password(Actor(admin.id), user.id, BY_ADMIN)
+    auth = world.wired(password_hasher=hasher).auth
+    with pytest.raises(ConcurrencyError):
+        await auth.change_password(Actor(user.id), PASSWORD, NEW_PASSWORD)
+    await world.auth.login("alice", BY_ADMIN)
+
+
+async def test_a_change_of_the_password_does_not_undo_a_reset_before_it_is_stored(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reset commits once the change has seen that the password is still the one checked."""
+    admin, user = await world.account("root", Role.ADMIN), await world.account("alice")
+    async with world.uow() as uow:
+        credentials: Any = type(uow.credentials)
+    get = credentials.get
+    seen: list[UserId] = []
+
+    async def then_reset(repository: Any, id: UserId) -> Credential:
+        found: Credential = await get(repository, id)
+        if not seen:
+            seen.append(id)
+            await world.users.reset_password(Actor(admin.id), user.id, BY_ADMIN)
+        return found
+
+    monkeypatch.setattr(credentials, "get", then_reset)
+    with pytest.raises(ConcurrencyError):
+        await world.auth.change_password(Actor(user.id), PASSWORD, NEW_PASSWORD)
+    assert seen == [user.id]
+    await world.auth.login("alice", BY_ADMIN)
 
 
 # --- TOTP ---------------------------------------------------------------------------------------

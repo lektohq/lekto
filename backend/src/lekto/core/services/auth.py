@@ -379,7 +379,9 @@ class AuthService:
                 await uow.commit()
                 raise ConcurrencyError("the password was changed meanwhile")
             await _release(uow, reserved)
-            await set_password(uow, actor.id, new_hash, now, revoke_tokens=revoke_tokens)
+            await set_password(
+                uow, actor.id, credential, new_hash, now, revoke_tokens=revoke_tokens
+            )
             signed_in = None
             if session is not None:
                 signed_in = await self._start_session(uow, user, LoginMethod.PASSWORD, now)
@@ -620,12 +622,18 @@ class AuthService:
 
 
 async def set_password(
-    uow: UnitOfWork, user: UserId, password_hash: str, now: datetime, *, revoke_tokens: bool
+    uow: UnitOfWork,
+    user: UserId,
+    credential: Credential | None,
+    password_hash: str,
+    now: datetime,
+    *,
+    revoke_tokens: bool,
 ) -> None:
     """Store the user's password and end what the one before opened, in `uow`: their sessions
     and known devices; with `revoke_tokens` also their API tokens, with what was made through
-    them (`remove_made_through`)."""
-    credential = await uow.credentials.find(user)
+    them (`remove_made_through`). `credential`: theirs as the caller read it in `uow`, None
+    without one; if it changed since, storing fails (ConcurrencyError)."""
     if credential is None:
         await uow.credentials.add(
             Credential(user_id=user, password_hash=password_hash, password_changed_at=now)
