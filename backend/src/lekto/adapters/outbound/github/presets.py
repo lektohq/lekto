@@ -43,7 +43,7 @@ class GitHubPresetSource(PresetSource):
     async def _download(self) -> bytes:
         try:
             async with asyncio.timeout(TIMEOUT):
-                async with async_client(TIMEOUT, self._transport, proxy=False) as client:
+                async with async_client(TIMEOUT, self._transport, proxy=True) as client:
                     headers = {"User-Agent": self._user_agent}
                     async with client.stream("GET", self._url, headers=headers) as response:
                         if response.status_code != 200:

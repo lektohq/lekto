@@ -214,9 +214,9 @@ CLIENTS = [
     Client(vision_model, "ocrmypdf/vision.py", "vlm.example", True, 300, 300),
     Client(webhook, "webhooks/sender.py", "hook.example", False, 10, CONNECT_TIMEOUT),
     Client(webhook_to_public_targets, "webhooks/sender.py", PUBLIC, False, 10, CONNECT_TIMEOUT),
-    Client(push, "webpush/sender.py", "web.push.apple.com", False, 10, CONNECT_TIMEOUT),
-    Client(presets, "github/presets.py", "codeload.github.com", False, 10, CONNECT_TIMEOUT),
-    Client(releases, "github/releases.py", "api.github.com", False, 15, CONNECT_TIMEOUT),
+    Client(push, "webpush/sender.py", "web.push.apple.com", True, 10, CONNECT_TIMEOUT),
+    Client(presets, "github/presets.py", "codeload.github.com", True, 10, CONNECT_TIMEOUT),
+    Client(releases, "github/releases.py", "api.github.com", True, 15, CONNECT_TIMEOUT),
     Client(logos, "logos/fetcher.py", PUBLIC, False, 10, CONNECT_TIMEOUT),
 ]
 every_client = pytest.mark.parametrize("client", CLIENTS, ids=lambda client: client.ask.__name__)

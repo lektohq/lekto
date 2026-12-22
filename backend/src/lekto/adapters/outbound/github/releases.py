@@ -42,7 +42,7 @@ class GitHubReleaseFeed(ReleaseFeed):
         try:
             async with asyncio.timeout(TIMEOUT):
                 async with (
-                    async_client(TIMEOUT, self._transport, proxy=False) as client,
+                    async_client(TIMEOUT, self._transport, proxy=True) as client,
                     client.stream("GET", self._url, headers=headers) as response,
                 ):
                     status = response.status_code

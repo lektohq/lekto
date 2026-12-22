@@ -64,8 +64,8 @@ does not answer holds up deliveries for up to `LEKTO_WEBHOOK_TIMEOUT` each, at m
 ## Outgoing proxy
 
 With `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` in the environment of the API and the worker, some
-connections go through that proxy. The others ignore it: they always connect directly, so what
-they reach must be reachable without a proxy.
+connections go through that proxy. Webhooks and logos ignore it: they always connect directly, to
+the address Lekto checked, so what they reach must be reachable without a proxy.
 
 | Connection | With a proxy in the environment | Time to connect, at most |
 | --- | --- | --- |
@@ -73,9 +73,9 @@ they reach must be reachable without a proxy.
 | Vision model | through the proxy | the time a page may take (300 seconds, or `LEKTO_VISION_TIMEOUT` if that is less) |
 | Search index (Meilisearch) | through the proxy | `LEKTO_MEILISEARCH_TIMEOUT` |
 | Identity provider (OpenID Connect) | through the proxy | 10 seconds |
+| Notifications (push services) | through the proxy | 5 seconds |
+| GitHub (updates and presets) | through the proxy | 5 seconds |
 | Webhooks | directly | 5 seconds |
-| Notifications (push services) | directly | 5 seconds |
-| GitHub (updates and presets) | directly | 5 seconds |
 | Logos of contacts | directly | 5 seconds |
 
 Name in `NO_PROXY` what Lekto reaches in your own network, above all Meilisearch and local models;
