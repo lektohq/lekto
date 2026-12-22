@@ -11,9 +11,9 @@ from sqlalchemy import Row, and_, delete, insert, or_, select, true, tuple_
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import (
-    KEYS_PER_QUERY,
     SqlRepository,
     Values,
+    chunks,
     rights_column,
     stored_rights,
     via_columns,
@@ -120,11 +120,11 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
         marks = t.rule_date_marks
         found: list[DateMark] = []
         ids = sorted(set(documents))
-        for start in range(0, len(ids), KEYS_PER_QUERY):
+        for chunk in chunks(ids):
             rows = await self._tx.read(
                 select(marks).where(
                     marks.c.rule_id == rule,
-                    marks.c.document_id.in_(ids[start : start + KEYS_PER_QUERY]),
+                    marks.c.document_id.in_(chunk),
                 )
             )
             found += [_mark(row) for row in rows]

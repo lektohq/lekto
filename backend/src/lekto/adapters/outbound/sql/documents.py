@@ -31,7 +31,7 @@ from sqlalchemy import (
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.conditions import among as among_ids
 from lekto.adapters.outbound.sql.conditions import checks_criterion
-from lekto.adapters.outbound.sql.repositories import KEYS_PER_QUERY, SqlRepository, Values
+from lekto.adapters.outbound.sql.repositories import SqlRepository, Values, chunks
 from lekto.adapters.outbound.sql.spaces import member_space_ids, visible_to
 from lekto.adapters.outbound.sql.tables import ValueKind
 from lekto.adapters.outbound.sql.transaction import Transaction
@@ -106,8 +106,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
     ) -> dict[DocumentId, Document]:
         keys = list(dict.fromkeys(ids))
         found: dict[DocumentId, Document] = {}
-        for start in range(0, len(keys), KEYS_PER_QUERY):
-            chunk = keys[start : start + KEYS_PER_QUERY]
+        for chunk in chunks(keys):
             loaded = await self._load(
                 self.table.c.id.in_(chunk), trash=None if with_trash else False
             )
@@ -462,8 +461,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         criteria = _criteria(user, filter)
         keys = list(sets)
         counts: dict[UUID, int] = {}
-        for start in range(0, len(keys), KEYS_PER_QUERY):
-            batch = keys[start : start + KEYS_PER_QUERY]
+        for batch in chunks(keys):
             columns = [
                 func.count(
                     distinct(case((tags.c.tag_id.in_(sorted(sets[key])), tags.c.document_id)))

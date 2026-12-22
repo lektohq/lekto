@@ -26,7 +26,7 @@ from sqlalchemy import (
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.documents import SqlDocumentRepository
 from lekto.adapters.outbound.sql.purging import delete_in_batches
-from lekto.adapters.outbound.sql.repositories import KEYS_PER_QUERY, via_columns
+from lekto.adapters.outbound.sql.repositories import chunks, via_columns
 from lekto.adapters.outbound.sql.spaces import member_space_ids
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.identity import ViaToken
@@ -148,10 +148,10 @@ class SqlInboxRepository(InboxRepository):
     ) -> dict[DocumentId, datetime]:
         ids = sorted(set(documents))
         found: dict[DocumentId, datetime] = {}
-        for start in range(0, len(ids), KEYS_PER_QUERY):
+        for chunk in chunks(ids):
             statement = select(_seen.c.document_id, _seen.c.seen_at).where(
                 _seen.c.user_id == viewer,
-                _seen.c.document_id.in_(ids[start : start + KEYS_PER_QUERY]),
+                _seen.c.document_id.in_(chunk),
             )
             found.update(
                 (DocumentId(row.document_id), row.seen_at) for row in await self._tx.read(statement)
@@ -176,8 +176,8 @@ class SqlInboxRepository(InboxRepository):
             select(_documents.c.id).select_from(_joined(viewer)).where(_new(), *_whose(editor))
         )
         new = [DocumentId(row.id) for row in await self._tx.read(statement)]
-        for start in range(0, len(new), KEYS_PER_QUERY):
-            await self._mark(new[start : start + KEYS_PER_QUERY], viewer, at, via=via)
+        for chunk in chunks(new):
+            await self._mark(chunk, viewer, at, via=via)
         return len(new)
 
     async def unmark_seen(self, viewer: UserId, document: DocumentId) -> None:

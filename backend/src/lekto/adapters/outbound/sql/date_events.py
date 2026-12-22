@@ -8,7 +8,7 @@ from uuid import UUID
 from sqlalchemy import Row, delete, select
 
 from lekto.adapters.outbound.sql import tables as t
-from lekto.adapters.outbound.sql.repositories import KEYS_PER_QUERY
+from lekto.adapters.outbound.sql.repositories import chunks
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.ids import DocumentId, FieldId
 from lekto.core.ports.repository import (
@@ -36,10 +36,8 @@ class SqlDateEventMarkRepository(DateEventMarkRepository):
             {"document_id": mark.document_id, "source": _source(mark.source), "day": mark.day}
             for mark in marks
         ]
-        for start in range(0, len(values), KEYS_PER_QUERY):
-            statement = self._tx.database.insert(table).values(
-                values[start : start + KEYS_PER_QUERY]
-            )
+        for chunk in chunks(values):
+            statement = self._tx.database.insert(table).values(chunk)
             await self._tx.write(statement.on_conflict_do_nothing())
 
     async def purge(self, before: date) -> int:

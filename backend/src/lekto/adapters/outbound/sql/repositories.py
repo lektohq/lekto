@@ -9,7 +9,8 @@ the new version; on SQLite, writers are serialized by the write lock. Why it is 
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from itertools import batched
 from typing import Any, ClassVar
 from uuid import UUID
 
@@ -44,6 +45,11 @@ def via_columns(via: ViaToken | None) -> Values:
 
 KEYS_PER_QUERY = 200
 """Keys a query takes as parameters at most."""
+
+
+def chunks[T](ids: Iterable[T]) -> Iterator[list[T]]:
+    """`ids` in pieces of at most `KEYS_PER_QUERY`, one for each query; none for no ids."""
+    return (list(piece) for piece in batched(ids, KEYS_PER_QUERY, strict=False))
 
 
 class SqlRepository[K: UUID, E: Entity[UUID]]:
@@ -133,9 +139,8 @@ class SqlRepository[K: UUID, E: Entity[UUID]]:
     ) -> dict[UUID, list[Row[Any]]]:
         """Rows of a child table, grouped by the parent column."""
         grouped: dict[UUID, list[Row[Any]]] = defaultdict(list)
-        id_list = list(ids)
-        if id_list:
-            column = table.c[parent]
-            for row in (await self._tx.read(select(table).where(column.in_(id_list)))).all():
+        column = table.c[parent]
+        for chunk in chunks(dict.fromkeys(ids)):
+            for row in (await self._tx.read(select(table).where(column.in_(chunk)))).all():
                 grouped[row._mapping[parent]].append(row)
         return grouped
