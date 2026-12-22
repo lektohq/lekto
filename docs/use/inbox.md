@@ -33,6 +33,9 @@ continues the processing from there up to filing, with the rules. A field Lekto 
 stays open until you do: **These fields still need a decision: …** names them. With **Then open
 the next document**, the next document of the inbox opens after confirming.
 
+If you change the document type, Lekto first reads the fields of the new type from the document.
+Fields only the old type has go; a value you entered yourself for a field of the new type stays.
+
 A contact or document type Lekto does not know yet stands among the suggestions as new. Who may
 create it gets **Create “…” …**, which opens its dialog with the name filled in and takes what it
 creates into the field; who may not gets **Propose “…” …**

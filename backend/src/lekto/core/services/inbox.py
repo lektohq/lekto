@@ -9,16 +9,18 @@ of the judge and the fields node). These functions read it from there; the rules
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-inbox.md`.
 """
 
+import contextlib
 import logging
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from lekto.core.domain.classification import (
     CHANGE_FIELDS,
     CONTACT,
+    DOCUMENT_TYPE,
     REVIEW,
     SPACE,
     TITLE,
@@ -26,6 +28,7 @@ from lekto.core.domain.classification import (
     FieldCheck,
     checks_of,
     field_id_of,
+    field_key,
     nothing_recognised,
     open_checks,
 )
@@ -55,6 +58,7 @@ from lekto.core.domain.inbox import (
     worst_lane,
 )
 from lekto.core.domain.json_value import JsonObject, JsonValue
+from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.permissions import can_edit_document, document_access
 from lekto.core.domain.pipeline import (
     ACCEPTED,
@@ -315,6 +319,101 @@ def decide(
         kept={node: tuple(fields) for node, fields in kept.items()},
         space=space,
     )
+
+
+@dataclass(frozen=True)
+class Resumption:
+    """How processing goes on after a person confirms: from `node`, once they decided the checks
+    of `open` with `changes`."""
+
+    node: Node
+    open: tuple[OpenNode, ...]
+    changes: DocumentChanges
+
+
+def resumption(
+    open: Sequence[OpenNode],
+    document: Document,
+    changes: DocumentChanges,
+    *,
+    resume_at: Node | None,
+    accept_suggestions: bool,
+    definitions: Mapping[FieldId, FieldDefinition],
+) -> Resumption:
+    """From `resume_at`, as the caller says: the checks of the nodes before it are decided, and
+    the rules' when they come next. None: from the rules, but from `fields` if the person gives
+    the document another type than it has and it has a text, so that the fields of that type are
+    read. Then no custom field needs a decision, a value `changes` only carries along for one
+    falls (`_falls`), and the rules' other checks are decided as when the rules come next."""
+    node = resume_at or Node.APPLY_RULES
+    if resume_at is None and document.processing.has_text:
+        kind = _type_after(open, document, changes, accept_suggestions, definitions)
+        if kind != document.document_type_id:
+            node = Node.FIELDS
+            kept = {
+                id: value
+                for id, value in changes.fields.items()
+                if id not in definitions
+                or not _falls(definitions[id], value, document, kind, _asked(open, field_key(id)))
+            }
+            changes = replace(changes, fields=kept)
+    again = {node, *node.descendants}
+    decided = []
+    for item in open:
+        if item.node not in again or item.node is node is Node.APPLY_RULES:
+            decided.append(item)
+        elif item.node is Node.APPLY_RULES and resume_at is None:
+            rest = tuple(check for check in item.fields if field_id_of(check.field) is None)
+            decided.append(replace(item, fields=rest))
+    return Resumption(node, tuple(decided), changes)
+
+
+def _asked(open: Sequence[OpenNode], field: str) -> list[FieldCheck]:
+    """The checks that leave `field` open."""
+    return [check for item in open for check in item.fields if check.field == field]
+
+
+def _type_after(
+    open: Sequence[OpenNode],
+    document: Document,
+    changes: DocumentChanges,
+    accept_suggestions: bool,
+    definitions: Mapping[FieldId, FieldDefinition],
+) -> DocumentTypeId | None:
+    """The document's type once the person's decision applies (`decide`): the one in `changes`,
+    else the one it has, else the suggestion accepted with the others."""
+    if not isinstance(changes.document_type_id, Unset):
+        return changes.document_type_id
+    if document.document_type_id is not None or not accept_suggestions:
+        return document.document_type_id
+    asked = _asked(open, DOCUMENT_TYPE)
+    if not asked or any(check.suggestion is None for check in asked):
+        return None
+    return cast(DocumentTypeId, _suggested(asked[-1], None, definitions))
+
+
+def _falls(
+    definition: FieldDefinition,
+    value: object,
+    document: Document,
+    kind: DocumentTypeId | None,
+    asked: Sequence[FieldCheck],
+) -> bool:
+    """Whether `value`, given for a field together with the new type `kind`, falls: the field
+    is one of the old type and not of `kind`; or it is open (`asked`), not set by hand, and the
+    value is not the person's own: none, the one the document has or the suggestion, or any for
+    a template field."""
+    if not definition.applies_to(kind):
+        return definition.applies_to(document.document_type_id)
+    if not asked or definition.assignment is Assignment.MANUAL:
+        return False
+    if definition.is_computed or value in (None, document.fields.get(definition.id)):
+        return True
+    for check in asked:
+        with contextlib.suppress(ValidationError):
+            if value == field_from_json(definition, check.suggestion):
+                return True
+    return False
 
 
 def suggested_spaces(open: Sequence[OpenNode]) -> list[SpaceId]:

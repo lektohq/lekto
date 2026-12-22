@@ -145,8 +145,9 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
         "is confirmed as it is, without changes. A yellow or red one: every open field needs a "
         "decision. changes: the values you decide, keys as in documents_update; "
         "accept_suggestions takes the suggestions for the rest; a value it has is kept. "
-        "Processing goes on to filing. Where it belongs (space) is the person's to decide in "
-        "the web UI.",
+        "Processing goes on to filing; with another document type the fields of that type are "
+        "read first, and the old one's are dropped. Where it belongs (space) is the person's to "
+        "decide in the web UI.",
         idempotent=False,
         needs=TokenRight.DOCUMENTS_WRITE,
     )

@@ -2,15 +2,17 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 import pytest
 
 from lekto.core.domain.classification import FieldCheck, checks_to_json, field_key
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import UNSET, Document, DocumentChanges, Unset
 from lekto.core.domain.errors import (
     InvalidTransitionError,
     NotFoundError,
@@ -20,9 +22,10 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import DocumentConfirmed, DocumentFiled, DocumentMoved
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money
-from lekto.core.domain.ids import ContactId, SpaceId, UserId
+from lekto.core.domain.ids import ContactId, DocumentId, SpaceId, UserId
 from lekto.core.domain.inbox import Confirmation
-from lekto.core.domain.master_data import Assignment, Contact
+from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.master_data import Assignment, Contact, DocumentType
 from lekto.core.domain.pipeline import PERSON, Lane, Node, NodeResult, Outcome, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rights import Actor
@@ -30,6 +33,7 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services.inbox import OpenNode, decide, field_checks
 from lekto.core.services.pipeline import MetadataResult, PipelineService
+from lekto.core.services.relating import RELATE_JOB
 from tests.builders import FAILED, NOW, Returns, document, incoming
 from tests.unit.services.support import World
 
@@ -481,6 +485,237 @@ async def test_after_a_type_correction_fields_are_extracted_again(world: World) 
         Node.JUDGE,
         Node.APPLY_RULES,
     ]
+
+
+@dataclass
+class Typed:
+    """A yellow document with fields of a contract, of an invoice and of both: those of the type
+    it has are open with a suggestion."""
+
+    owner: User
+    pipeline: PipelineService
+    id: DocumentId
+    types: dict[str, DocumentType]
+    fields: dict[str, FieldDefinition]
+
+    async def confirm(
+        self,
+        kind: str | Unset | None,
+        fields: Mapping[str, object] | None = None,
+        **options: Any,
+    ) -> Document:
+        """Confirm it with the type named `kind` (UNSET: none named) and `fields` by name."""
+        view = await self.pipeline.confirm(
+            Actor(self.owner.id),
+            self.id,
+            DocumentChanges(
+                document_date=date(2026, 3, 31),
+                document_type_id=self.types[kind].id if isinstance(kind, str) else kind,
+                fields={self.fields[name].id: value for name, value in (fields or {}).items()},
+            ),
+            **options,
+        )
+        assert view is not None
+        return view.document
+
+
+def unsure(field: str, suggestion: JsonValue = None) -> FieldCheck:
+    return FieldCheck(
+        field=field,
+        outcome=Outcome.UNCERTAIN,
+        confidence=0.5,
+        reasons=(written(UNSURE),),
+        suggestion=suggestion,
+    )
+
+
+def asking(*checks: FieldCheck) -> NodeResult:
+    return NodeResult(
+        outcome=Outcome.UNCERTAIN if checks else Outcome.OK,
+        reasons=tuple(written(check.field) for check in checks),
+        model_version="fake-llm 1",
+        output={"fields": checks_to_json(list(checks))},
+    )
+
+
+async def typed(
+    world: World,
+    holds: str | None,
+    suggested: str | None = None,
+    *,
+    owner: User | None = None,
+    parsed: NodeResult = OK,
+    rules_ask: Sequence[FieldCheck] = (),
+    computed_open: bool = False,
+) -> Typed:
+    """The document `holds` one type; the judge suggests another (`suggested`). Its template
+    fields are open too with `computed_open`, as when a field became one meanwhile."""
+    owner = owner or await world.user()
+    types = {name: DocumentType.create(name=name, now=NOW) for name in ("Contract", "Invoice")}
+    old, new = types["Contract"].id, types["Invoice"].id
+    fields = {
+        f"{whose} {assignment.value}": FieldDefinition.create(
+            name=f"{whose} {assignment.value}",
+            data_type=FieldType.TEXT,
+            document_type_ids=kinds,
+            assignment=assignment,
+            template="{{ title }}" if assignment is Assignment.TEMPLATE else None,
+            now=NOW,
+        )
+        for whose, kinds in {"old": [old], "new": [new], "both": [old, new]}.items()
+        for assignment in Assignment
+    }
+    async with world.uow() as uow:
+        for kind in types.values():
+            await uow.document_types.add(kind)
+        for definition in fields.values():
+            await uow.fields.add(definition)
+        await uow.commit()
+    judged = asking(
+        unsure("document_date", "2026-03-31"),
+        *([] if suggested is None else [unsure("document_type", str(types[suggested].id))]),
+    )
+    held = None if holds is None else types[holds].id
+    opened = [
+        unsure(field_key(item.id), f"{name} suggested")
+        for name, item in fields.items()
+        if item.applies_to(held) and (computed_open or not item.is_computed)
+    ]
+    pipeline = world.pipeline(
+        {
+            Node.PARSE: Returns(parsed),
+            Node.JUDGE: Returns(MetadataResult(judged, DocumentChanges(document_type_id=held))),
+            Node.FIELDS: Returns(asking(*opened)),
+            Node.APPLY_RULES: Returns(asking(*rules_ask)),
+        }
+    )
+    received = await pipeline.receive(
+        Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
+    )
+    await world.drain(pipeline)
+    return Typed(owner, pipeline, received.id, types, fields)
+
+
+@pytest.mark.parametrize(
+    ("holds", "suggested", "chosen", "accept", "resumes"),
+    [
+        pytest.param("Contract", None, "Invoice", False, Node.FIELDS, id="another type"),
+        pytest.param("Contract", None, None, False, Node.FIELDS, id="no type any more"),
+        pytest.param(None, None, "Invoice", False, Node.FIELDS, id="a first type"),
+        pytest.param(None, "Invoice", "Invoice", False, Node.FIELDS, id="the suggested type"),
+        pytest.param(None, "Invoice", UNSET, True, Node.FIELDS, id="the suggestion accepted"),
+        pytest.param("Contract", None, "Contract", True, Node.APPLY_RULES, id="the same type"),
+        pytest.param("Contract", None, UNSET, True, Node.APPLY_RULES, id="no type named"),
+        pytest.param(None, "Invoice", None, True, Node.APPLY_RULES, id="none, as before"),
+        pytest.param(
+            "Contract", "Invoice", UNSET, True, Node.APPLY_RULES, id="a suggestion beside a type"
+        ),
+        pytest.param(
+            "Contract", "Invoice", "Contract", True, Node.APPLY_RULES, id="the suggestion refused"
+        ),
+    ],
+)
+async def test_the_fields_are_read_again_when_the_type_differs_from_the_documents(
+    world: World,
+    holds: str | None,
+    suggested: str | None,
+    chosen: str | Unset | None,
+    accept: bool,
+    resumes: Node,
+) -> None:
+    s = await typed(world, holds, suggested)
+    confirmed = await s.confirm(chosen, accept_suggestions=accept)
+    assert confirmed.processing.due() == (resumes,)
+    named = suggested if isinstance(chosen, Unset) and holds is None else chosen
+    after = holds if isinstance(named, Unset) else named
+    assert confirmed.document_type_id == (None if after is None else s.types[after].id)
+
+
+@pytest.mark.parametrize(("kind", "jobs"), [("Contract", 1), ("Invoice", 0)])
+async def test_its_relations_are_found_again(world: World, kind: str, jobs: int) -> None:
+    """From the rules on a job finds them; from the fields on, a node does."""
+    document = await typed(world, "Contract")
+    await document.confirm(kind, accept_suggestions=True)
+
+    queued = [job for job in world.database.jobs.values() if job.kind == RELATE_JOB]
+    assert len(queued) == jobs
+
+
+async def test_with_another_type_only_what_the_person_entered_for_it_stays(world: World) -> None:
+    """The fields of the old type fall, whoever sets them, and so does what a form sends along
+    for an open field without the person entering anything."""
+    s = await typed(world, "Contract", computed_open=True)
+    sent = {name: f"{name} suggested" for name in s.fields if not name.startswith("new")}
+    entered = {"new auto": "entered", "new manual": "entered"}
+    confirmed = await s.confirm("Invoice", {**sent, **entered})
+    assert {name: confirmed.fields.get(item.id) for name, item in s.fields.items()} == {
+        "old auto": None,
+        "old manual": None,
+        "old template": None,
+        "new auto": "entered",
+        "new manual": "entered",
+        "new template": None,
+        "both auto": None,
+        "both manual": "both manual suggested",
+        "both template": None,
+    }
+
+
+@pytest.mark.parametrize("value", ["entered", None])
+async def test_an_open_field_of_both_types_keeps_an_entered_value_only(
+    world: World, value: str | None
+) -> None:
+    s = await typed(world, "Contract")
+    await s.confirm("Invoice", {"both auto": value})
+    log = await world.documents.processing_log(Actor(s.owner.id), s.id)
+    changed = log[-1].result.output["changed"]
+    assert isinstance(changed, list)
+    assert (field_key(s.fields["both auto"].id) in changed) is (value is not None)
+
+
+async def test_a_field_of_neither_type_is_refused(world: World) -> None:
+    s = await typed(world, None)
+    with pytest.raises(ValidationError) as error:
+        await s.confirm(None, {"old auto": "entered"})
+    assert error.value.reason is not None
+    assert error.value.reason.code is ReasonCode.FIELD_NOT_FOR_TYPE
+
+
+async def test_naming_the_node_to_resume_at_overrides_what_lekto_chooses(world: World) -> None:
+    s = await typed(world, "Contract")
+    with pytest.raises(OpenFieldsError):
+        await s.confirm("Invoice", resume_at=Node.APPLY_RULES)
+    with pytest.raises(ValidationError):
+        await s.confirm("Invoice", {"old manual": "entered"}, resume_at=Node.FIELDS)
+    confirmed = await s.confirm("Contract", resume_at=Node.FIELDS)
+    assert confirmed.processing.due() == (Node.FIELDS,)
+
+
+async def test_a_document_without_a_text_goes_on_with_the_rules(world: World) -> None:
+    s = await typed(world, None, parsed=FAILED)
+    with pytest.raises(InvalidTransitionError):
+        await s.confirm("Invoice", resume_at=Node.FIELDS)
+    confirmed = await s.confirm("Invoice")
+    assert confirmed.processing.due() == (Node.APPLY_RULES,)
+    assert confirmed.document_type_id == s.types["Invoice"].id
+
+
+async def test_with_another_type_what_the_rules_left_open_is_decided_too(world: World) -> None:
+    s = await typed(world, "Contract", rules_ask=[unsure("topic")])
+    with pytest.raises(OpenFieldsError) as error:
+        await s.confirm("Invoice")
+    assert error.value.fields == ("topic",)
+
+
+async def test_with_another_type_the_space_the_rules_suggest_can_be_accepted(
+    world: World,
+) -> None:
+    owner = await world.user()
+    archive = await world.spaces.create(Actor(owner.id), "Archive")
+    s = await typed(world, "Contract", owner=owner, rules_ask=[unsure("space", str(archive.id))])
+    confirmed = await s.confirm("Invoice", accept_suggestions=True)
+    assert confirmed.processing.due() == (Node.FIELDS,)
+    assert confirmed.space_id == archive.id
 
 
 async def test_a_red_document_can_be_taken_over(world: World) -> None:

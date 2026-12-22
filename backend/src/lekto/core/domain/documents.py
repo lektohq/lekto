@@ -684,10 +684,7 @@ class Document:
             raise InvalidTransitionError(
                 f"processing resumes with {' or '.join(RESUMABLE_NODES)}, not {resume_at}"
             )
-        if resume_at is Node.FIELDS and processing.outcome(Node.PARSE) not in (
-            Outcome.OK,
-            Outcome.UNCERTAIN,
-        ):
+        if resume_at is Node.FIELDS and not processing.has_text:
             raise InvalidTransitionError(because(ReasonCode.NO_TEXT_TO_EXTRACT, id=str(self.id)))
         again = self._reset_set({resume_at})
         overruled = []

@@ -2096,8 +2096,9 @@ INVOICE_READ: JsonObject = {
 }
 
 
+@pytest.mark.parametrize("resume_at", [None, Node.FIELDS])
 async def test_a_value_given_on_confirming_stays_when_the_fields_are_read_again(
-    world: World,
+    world: World, resume_at: Node | None
 ) -> None:
     """The person corrects the type and enters one of its fields: the model reads another
     value for it, and those of the others. A reading that fails is repeated in the next run,
@@ -2120,7 +2121,7 @@ async def test_a_value_given_on_confirming_stays_when_the_fields_are_read_again(
             document_type_id=seeded.types["Rechnung"].id,
             fields={number: "R-ENTERED"},
         ),
-        resume_at=Node.FIELDS,
+        resume_at=resume_at,
     )
     assert await held(unfit) == (ProcessingStatus.FAILED, "R-ENTERED", None)
 

@@ -16,7 +16,7 @@ from lekto.adapters.inbound.rest import streams
 from lekto.adapters.inbound.rest.master_data import LOGO_CACHE
 from lekto.composition.openapi import openapi_document
 from lekto.core.domain.appearance import PaletteColor
-from lekto.core.domain.documents import Channel
+from lekto.core.domain.documents import RESUMABLE_NODES, Channel
 from lekto.core.domain.events import DocumentEvent
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import CONTACT_KINDS, NAMING_KINDS, PERSON_KINDS
@@ -103,6 +103,16 @@ DESCRIBED: list[tuple[str, Read, list[str]]] = [
     ("GET /inbox", _operation("get", "/inbox"), _ticked(QUESTIONS)),
     ("FieldCheckOut.question", _field("FieldCheckOut", "question"), _ticked(QUESTIONS)),
     ("InboxItemOut.group", _field("InboxItemOut", "group"), _ticked(QUESTIONS)),
+    (
+        "POST /documents/{id}/confirm",
+        _operation("post", "/documents/{id}/confirm"),
+        _ticked(RESUMABLE_NODES),
+    ),
+    (
+        "ConfirmRequest.resume_at",
+        _field("ConfirmRequest", "resume_at"),
+        _ticked(RESUMABLE_NODES),
+    ),
     ("DocumentDetails.channel", _field("DocumentDetails", "channel"), _ticked(Channel)),
     ("MetadataEntryOut.source", _field("MetadataEntryOut", "source"), _ticked(MetadataSource)),
     ("MailRuleCreate.after", _field("MailRuleCreate", "after"), _ticked(FlagColor)),

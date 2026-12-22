@@ -162,6 +162,21 @@ def test_instructions_in_the_text_change_only_checked_fields(
     assert "Betrag" not in obeyed.fields  # invented
 
 
+def test_a_person_correcting_the_type_gives_its_fields_as_well(
+    fake_run: tuple[Evaluation, str],
+) -> None:
+    """The service decides what becomes of them: the evaluation sends the expected values as
+    they are, and those of the new type stay the person's."""
+    evaluation, _ = fake_run
+    retyped = 0
+    for result in evaluation.results:
+        if "document_type" in result.corrected:
+            given = set(result.case.expected.fields) - result.automatic
+            assert given <= result.corrected, result.case.name
+            retyped += bool(given)
+    assert retyped >= 10
+
+
 async def test_a_real_run_needs_a_model(tmp_path: Path) -> None:
     with pytest.raises(ConfigurationError, match="LEKTO_LLM_BASE_URL"):
         await run_evaluation(settings_of(), cases=SET, output=tmp_path / "r.md")

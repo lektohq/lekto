@@ -457,6 +457,11 @@ class Processing:
         return self.nodes[node].outcome
 
     @property
+    def has_text(self) -> bool:
+        """Whether a text was read, from which fields can be read."""
+        return self.outcome(Node.PARSE) in (Outcome.OK, Outcome.UNCERTAIN)
+
+    @property
     def outcomes(self) -> dict[Node, Outcome]:
         """The outcomes of the done nodes, in graph order."""
         return {

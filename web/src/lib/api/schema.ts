@@ -2768,7 +2768,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Confirm a document from the inbox
-		 * @description Editors of the document's space and admins, for yellow and red documents that are not being processed, and for green ones under a review rules asked for (`reviews`): such a one is confirmed as it is, without `changes` or `space_id` (422 otherwise); the review ends and nothing runs again. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has, but not those `changes` sets; otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green. Confirming ends the reviews rules asked for as well.
+		 * @description Editors of the document's space and admins, for yellow and red documents that are not being processed, and for green ones under a review rules asked for (`reviews`): such a one is confirmed as it is, without `changes` or `space_id` (422 otherwise); the review ends and nothing runs again. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Without `resume_at` processing resumes with `apply_rules`, or with `fields` if the document has a text and gets another type than it has (in `changes`, or with the suggestion accepted where it has none): the fields of that type are read. Lekto then drops from `changes` the values of fields that only the old type has and, for an open field not set by hand, a value that is just its suggestion. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. Where Lekto chose `fields`, those of `apply_rules` need one too, and custom fields none. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has, but not those `changes` sets; otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green. Confirming ends the reviews rules asked for as well.
 		 */
 		post: operations['confirm_api_v1_documents__id__confirm_post'];
 		delete?: never;
@@ -5601,8 +5601,7 @@ export interface components {
 		 *       "accept_suggestions": true,
 		 *       "changes": {
 		 *         "document_date": "2026-03-31"
-		 *       },
-		 *       "resume_at": "apply_rules"
+		 *       }
 		 *     }
 		 */
 		ConfirmRequest: {
@@ -5615,10 +5614,10 @@ export interface components {
 			 */
 			accept_suggestions: boolean;
 			/**
-			 * @description `fields` after correcting the document type: the fields of the new type are read.
-			 * @default apply_rules
+			 * Resume At
+			 * @description Where processing goes on. Without it: from `apply_rules`, or from `fields` if the document gets another type than it has, so that the fields of that type are read.
 			 */
-			resume_at: components['schemas']['ResumeNode'];
+			resume_at?: components['schemas']['ResumeNode'];
 			/**
 			 * Space Id
 			 * @description Move the document into this space (one the caller edits, or another user's personal space); decides the rules' open field `space`. Default: it stays where it is.

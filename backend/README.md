@@ -819,12 +819,12 @@ The judge's rule:
 Without the model's proposal the judge is uncertain; it fails (red) only if the model answered
 and no signal recognised anything.
 
-The fields node reads the fields of the decided type and the global ones. If the model asked
-for the type the judge decided, its values are taken over; otherwise (after a type correction) it
-asks the model for the missing ones (prompt `extract-6`, the same system prompt and document as the
-signal's, its own task). A field the person set on the confirmation the reading follows is read too,
-but keeps their value (`MetadataResult`). Each field is required or optional per type it is assigned to, a global one
-by its own switch:
+The fields node reads the fields of the decided type and the global ones. If the model asked for the
+type the judge decided, its values are taken over; otherwise (after a type correction, with which a
+confirmation resumes here: `inbox.resumption`) it asks the model for the missing ones (prompt
+`extract-6`, the same system prompt and document as the signal's, its own task). A field the person
+set on the confirmation the reading follows is read too, but keeps their value (`MetadataResult`).
+Each field is required or optional per type it is assigned to, a global one by its own switch:
 
 | Field | Check | Not passed |
 | --- | --- | --- |

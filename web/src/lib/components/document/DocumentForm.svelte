@@ -460,12 +460,10 @@
 
 	/**
 	 * The confirmation: every change, and a decision for every open field (its value, or null
-	 * for none). After a corrected document type the fields of the new type are extracted
-	 * again, so their open values are not sent.
+	 * for none). What becomes of the fields when the document type changes, the API decides.
 	 */
 	function buildConfirm(): Confirm {
 		const changes = buildPatch();
-		const typeChanged = 'document_type_id' in changes;
 		const fields: Record<string, ApiValue | null> = { ...(changes.fields ?? {}) } as Record<
 			string,
 			ApiValue | null
@@ -474,11 +472,8 @@
 			const id = fieldId(check.field);
 			if (id !== null) {
 				const field = lookup.fields.find((entry) => entry.id === id);
-				// Extracted again for the new type: not sent. A field set by hand is never
-				// extracted: what the owner entered is sent.
 				// A template field is Lekto's: never sent.
 				if (field?.assignment === 'template') delete fields[id];
-				else if (typeChanged && field?.assignment !== 'manual') delete fields[id];
 				else if (field) fields[id] = toApi(field.data_type, values[id]);
 			} else if (check.field === 'contact') changes.contact_id = contact || null;
 			else if (check.field === 'topic') changes.topic_id = topic || null;
@@ -490,13 +485,11 @@
 		else delete changes.fields;
 		const moving = hasSpace && spaceTarget !== '' && spaceTarget !== document.space_id;
 		// The suggested space is accepted as the suggestion; every other field has its decision
-		// in `changes` then. After a corrected type the fields are extracted again and have none:
-		// the space goes by name.
-		const accepting = moving && spaceTarget === spaceSuggestion && !typeChanged;
+		// in `changes` then.
+		const accepting = moving && spaceTarget === spaceSuggestion;
 		return {
 			changes,
 			accept_suggestions: accepting,
-			resume_at: typeChanged ? 'fields' : 'apply_rules',
 			...(moving && !accepting ? { space_id: spaceTarget } : {})
 		};
 	}
@@ -540,7 +533,7 @@
 			await unwrap(
 				api.POST('/api/v1/documents/{id}/confirm', {
 					params: { path: { id: document.id } },
-					body: { accept_suggestions: false, resume_at: 'apply_rules' }
+					body: { accept_suggestions: false }
 				})
 			);
 			baseline = null;

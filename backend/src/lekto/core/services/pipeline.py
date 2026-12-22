@@ -133,6 +133,7 @@ from lekto.core.services.inbox import (
     confirmed_into,
     decide,
     open_nodes,
+    resumption,
     review_confirmation,
     suggested_spaces,
 )
@@ -766,18 +767,19 @@ class PipelineService:
         changes: DocumentChanges,
         *,
         accept_suggestions: bool = False,
-        resume_at: Node = Node.APPLY_RULES,
+        resume_at: Node | None = None,
         space: SpaceId | None = None,
         via: ViaToken | None = None,
     ) -> DocumentView | None:
         """Editors and admins, for a document in the inbox: decide its open fields, apply
         `changes` (as a metadata change), move it into `space` (as `DocumentService.move`: one
         the caller edits, or another user's personal space; an admin chooses any space), or
-        with `accept_suggestions` into a suggested space, and let processing continue from
-        `resume_at`, up to filing. Its space counts as a person's decision then (kept or
-        chosen).
+        with `accept_suggestions` into a suggested space, and let processing continue up to
+        filing: from `resume_at`, or else from the rules, but from the fields if the document
+        gets another type (`inbox.resumption`). Its space counts as a person's decision then
+        (kept or chosen).
 
-        Each uncertain field of the nodes before `resume_at`, and of the rules when processing
+        Each uncertain field of the nodes that do not run again, and of the rules when processing
         resumes with them, needs a decision (see `inbox.decide`). The nodes whose results the
         person overruled get a log entry; so do the rules, with what the person decided and
         changed: the rules that run next leave it as it is.
@@ -808,21 +810,23 @@ class PipelineService:
                 return await self._confirm_review(uow, user, document, source, via)
             log = await uow.processing_log.list_for(id)
             outcomes = dict(document.processing.outcomes)
-            again = {resume_at, *resume_at.descendants}
-            open = [
-                item
-                for item in open_nodes(document, log)
-                if item.node not in again
-                or (item.node is Node.APPLY_RULES and resume_at is Node.APPLY_RULES)
-            ]
+            definitions = await field_definitions(uow)
+            resumed = resumption(
+                open_nodes(document, log),
+                document,
+                changes,
+                resume_at=resume_at,
+                accept_suggestions=accept_suggestions,
+                definitions=definitions,
+            )
+            open = resumed.open
             target = None if space is None else await move_target(uow, user, space)
             now = self._clock.now()
             tags_before = frozenset(document.tag_ids)
             space_decided = document.space_confirmed_at is not None
-            overruled = document.confirm(resume_at, now)
+            overruled = document.confirm(resumed.node, now)
             document.clear_due_resubmission(local_day(now, self._zone), now)
             await uow.inbox.record_confirmation(id, Confirmation(user.id, now, via))
-            definitions = await field_definitions(uow)
             # A suggested space the person may not move the document into is kept with the
             # suggestions, not taken: the rest is confirmed.
             movable = [
@@ -835,7 +839,7 @@ class PipelineService:
             decision = decide(
                 open,
                 document,
-                changes,
+                resumed.changes,
                 accept_suggestions=accept_suggestions,
                 definitions=definitions,
                 given=() if target is None else (SPACE,),
@@ -902,7 +906,7 @@ class PipelineService:
             access = document_access(user, document, source if target is None else target)
             # Its relations are found again (from the fields on, the node `relate` runs again
             # anyway).
-            if resume_at is Node.APPLY_RULES:
+            if resumed.node is Node.APPLY_RULES:
                 await queue_relate(uow, document.id, now)
             await self._restart(uow, document)
         return None if access is None else DocumentView(document, access)

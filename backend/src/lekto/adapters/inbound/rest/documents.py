@@ -1380,10 +1380,17 @@ async def review(id: UUID, user: CurrentUser, context: Context) -> ReviewOut:
         "`POST /documents/{id}/move` "
         "does: into a space the caller edits, or another user's personal space; an admin "
         "chooses any space. "
+        "Without `resume_at` processing resumes with `apply_rules`, or with `fields` if the "
+        "document has a text and gets another type than it has (in `changes`, or with the "
+        "suggestion accepted where it has none): the fields of that type are read. Lekto then "
+        "drops from `changes` the values of fields that only the old type has and, for an open "
+        "field not set by hand, a value that is just its suggestion. "
         "Every open field of the nodes before `resume_at` (and of `apply_rules` when processing "
         "resumes with it) needs a decision: a value or null in `changes`, a value the document "
         "already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 "
-        "lists the open fields in `open_fields`. The fields `space`, `title` and `review` always "
+        "lists the open fields in `open_fields`. Where Lekto chose `fields`, those of "
+        "`apply_rules` need one too, and custom fields none. "
+        "The fields `space`, `title` and `review` always "
         "have a value: confirming keeps it, `space_id` moves the document, and an open `space` "
         "the judge suggested another one for moves there with `accept_suggestions` (it may "
         "show the document to more people). The "
@@ -1409,7 +1416,7 @@ async def confirm(
         DocumentId(id),
         changes,
         accept_suggestions=body.accept_suggestions,
-        resume_at=Node(body.resume_at.value),
+        resume_at=None if body.resume_at is None else Node(body.resume_at.value),
         space=None if body.space_id is None else SpaceId(body.space_id),
         via=via,
     )
