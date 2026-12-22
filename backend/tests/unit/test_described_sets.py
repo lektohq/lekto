@@ -4,14 +4,27 @@ the MCP server give them: each holds every value."""
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from lekto.adapters.inbound.limits import in_words
 from lekto.adapters.inbound.rest import streams
+from lekto.adapters.inbound.rest.master_data import LOGO_CACHE
 from lekto.composition.openapi import openapi_document
+from lekto.core.domain.appearance import PaletteColor
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.events import DocumentEvent
 from lekto.core.domain.identifiers import CONTACT_KINDS, NAMING_KINDS, PERSON_KINDS
+from lekto.core.domain.intake_folders import DEFAULT_FAILED_TO, DEFAULT_MOVE_TO
+from lekto.core.domain.intake_folders import DEFAULT_INTERVAL as FOLDER_INTERVAL
+from lekto.core.domain.mail import DEFAULT_FOLDER
+from lekto.core.domain.mail import DEFAULT_INTERVAL as MAILBOX_INTERVAL
+from lekto.core.domain.mail_traits import FlagColor, Importance
+from lekto.core.domain.presets import PLACEHOLDERS, Section
 from lekto.core.domain.rights import TokenRight
+from lekto.core.domain.rules import DEFAULT_PRIORITY
+from lekto.core.domain.tag_tree import MAX_LEVELS
+from lekto.core.domain.text_match import MAX_STARS
 from lekto.core.ports.metadata import MetadataSource
-from lekto.core.services.automation import DEFAULT_CHANNELS
+from lekto.core.services.automation import DEFAULT_CHANNELS, HISTORY_MONTHS
+from lekto.core.services.presets import CATALOG_FOR
 
 type Read = Callable[[dict[str, Any]], str]
 
@@ -22,6 +35,21 @@ def _field(schema: str, name: str) -> Read:
 
 def _operation(method: str, path: str) -> Read:
     return lambda api: api["paths"][f"/api/v1{path}"][method]["description"]
+
+
+def _model(schema: str) -> Read:
+    return lambda api: api["components"]["schemas"][schema]["description"]
+
+
+def _color(schema: str) -> Read:
+    return lambda api: api["components"]["schemas"][schema]["properties"]["color"]["anyOf"][0][
+        "description"
+    ]
+
+
+def _every(seconds: float) -> str:
+    minutes = int(seconds // 60)
+    return "every minute" if minutes == 1 else f"every {minutes} minutes"
 
 
 def _ticked(values: Iterable[str]) -> list[str]:
@@ -49,6 +77,63 @@ DESCRIBED: list[tuple[str, Read, list[str]]] = [
     ),
     ("DocumentDetails.channel", _field("DocumentDetails", "channel"), _ticked(Channel)),
     ("MetadataEntryOut.source", _field("MetadataEntryOut", "source"), _ticked(MetadataSource)),
+    ("MailRuleCreate.after", _field("MailRuleCreate", "after"), _ticked(FlagColor)),
+    (
+        "MailRuleCreate.conditions",
+        _field("MailRuleCreate", "conditions"),
+        _ticked([*FlagColor, *Importance]),
+    ),
+    (
+        "ConditionSchema",
+        _model("ConditionSchema"),
+        [*_ticked([*FlagColor, *Importance]), f"at most {in_words(MAX_STARS)} `*`"],
+    ),
+    ("FolderRuleCreate", _model("FolderRuleCreate"), [f"priority {DEFAULT_PRIORITY}"]),
+    ("MailRuleCreate", _model("MailRuleCreate"), [f"priority {DEFAULT_PRIORITY}"]),
+    (
+        "MailboxCreate",
+        _model("MailboxCreate"),
+        [f"folder `{DEFAULT_FOLDER}`", _every(MAILBOX_INTERVAL.total_seconds())],
+    ),
+    (
+        "IntakeFolderCreate",
+        _model("IntakeFolderCreate"),
+        [
+            _every(FOLDER_INTERVAL.total_seconds()),
+            f"`{DEFAULT_MOVE_TO}` and `{DEFAULT_FAILED_TO}`",
+        ],
+    ),
+    ("FolderCheckBody.move_to", _field("FolderCheckBody", "move_to"), _ticked([DEFAULT_MOVE_TO])),
+    (
+        "FolderCheckBody.failed_to",
+        _field("FolderCheckBody", "failed_to"),
+        _ticked([DEFAULT_FAILED_TO]),
+    ),
+    ("TagCreate", _model("TagCreate"), [f"at most {in_words(MAX_LEVELS)} levels"]),
+    ("TagCreate.color", _color("TagCreate"), [f"the {in_words(len(PaletteColor))} colours"]),
+    ("POST /presets/preview", _operation("post", "/presets/preview"), _ticked(Section)),
+    (
+        "POST /presets/preview, placeholders",
+        _operation("post", "/presets/preview"),
+        _ticked(PLACEHOLDERS),
+    ),
+    ("an export", _operation("get", "/rules/{id}/export"), _ticked(PLACEHOLDERS)),
+    (
+        "PresetReferenceOut.placeholder",
+        _field("PresetReferenceOut", "placeholder"),
+        _ticked(PLACEHOLDERS),
+    ),
+    (
+        "GET /presets",
+        _operation("get", "/presets"),
+        [f"held for {int(CATALOG_FOR.total_seconds() // 60)} minutes"],
+    ),
+    ("AutomationOut.months", _field("AutomationOut", "months"), [f"last {HISTORY_MONTHS} months"]),
+    (
+        "GET /contacts/{id}/logo",
+        _operation("get", "/contacts/{id}/logo"),
+        [f"`Cache-Control: {LOGO_CACHE}`"],
+    ),
 ]
 
 
@@ -58,12 +143,12 @@ def test_every_description_holds_the_set_it_names() -> None:
     read = 0
     for name, text_of, values in DESCRIBED:
         assert values, f"nothing to look for in {name}"
-        text = text_of(api)
+        text = " ".join(text_of(api).split())  # a docstring breaks its lines anywhere
         read += len(values)
         if absent := sorted(value for value in values if value not in text):
             missing[name] = absent
     assert not missing
-    assert read >= 40
+    assert read >= 90
 
 
 def test_every_document_event_has_its_words_in_the_stream() -> None:

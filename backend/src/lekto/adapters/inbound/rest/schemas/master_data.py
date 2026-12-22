@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
+from lekto.adapters.inbound.limits import in_words
 from lekto.adapters.inbound.rest.paths import logo_url
 from lekto.adapters.inbound.rest.schemas.common import Name, NameIn, each_once
 from lekto.adapters.inbound.rest.schemas.date_trigger import DateTriggerSchema
@@ -54,7 +55,7 @@ from lekto.core.domain.master_data import (
     Tag,
     TagScope,
 )
-from lekto.core.domain.tag_tree import TagTree
+from lekto.core.domain.tag_tree import MAX_LEVELS, TagTree
 from lekto.core.domain.template_fields import Cause
 from lekto.core.domain.validation import MAX_NAME, MAX_REFERENCES
 from lekto.core.ports.images import LOGO_SIZE
@@ -195,7 +196,8 @@ Color = Annotated[
     Field(
         pattern=rf"^({'|'.join(PaletteColor)}|#[0-9a-fA-F]{{6}})$",
         description=(
-            "One of the twelve colours of the palette, which clients tune for light and dark "
+            f"One of the {in_words(len(PaletteColor))} colours of the palette, which clients tune "
+            "for light and dark "
             "themes, or an own colour as `#rrggbb` (stored in lower case; clients mix it with "
             "their background and text colours). Null removes it."
         ),
@@ -567,8 +569,8 @@ Shown = Annotated[
 
 
 class TagCreate(NameIn):
-    """Names are unique per scope. `parent_id`: a tag of the same scope; at most five levels.
-    `assignment` and `shown` follow the scope unless given."""
+    __doc__ = f"""Names are unique per scope. `parent_id`: a tag of the same scope; at most
+    {in_words(MAX_LEVELS)} levels. `assignment` and `shown` follow the scope unless given."""
 
     model_config = ConfigDict(
         json_schema_extra={

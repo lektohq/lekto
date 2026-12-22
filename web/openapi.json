@@ -7575,7 +7575,7 @@
           "master data"
         ],
         "summary": "Export a document type as a preset",
-        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it. With `fields` (the default) the fields of the type come along, naming only the types the preset holds.",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it. With `fields` (the default) the fields of the type come along, naming only the types the preset holds.",
         "operationId": "export_document_type_api_v1_document_types__id__export_get",
         "parameters": [
           {
@@ -8548,7 +8548,7 @@
           "master data"
         ],
         "summary": "Export a tag as a preset",
-        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.",
         "operationId": "export_tag_api_v1_tags__id__export_get",
         "parameters": [
           {
@@ -9832,7 +9832,7 @@
           "master data"
         ],
         "summary": "Export a field definition as a preset",
-        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.",
         "operationId": "export_field_api_v1_fields__id__export_get",
         "parameters": [
           {
@@ -13856,7 +13856,7 @@
           "rules"
         ],
         "summary": "Export a rule as a preset",
-        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.",
         "operationId": "export_rule_api_v1_rules__id__export_get",
         "parameters": [
           {
@@ -28870,7 +28870,7 @@
           "webhooks"
         ],
         "summary": "Export a webhook as a template as a preset",
-        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.",
         "operationId": "export_webhook_api_v1_webhooks__id__export_get",
         "parameters": [
           {
@@ -30004,7 +30004,7 @@
           "lenses"
         ],
         "summary": "Export a lens as a preset",
-        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.",
+        "description": "The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.",
         "operationId": "export_lens_api_v1_lenses__id__export_get",
         "parameters": [
           {
@@ -36053,7 +36053,7 @@
           "presets"
         ],
         "summary": "The catalog",
-        "description": "The presets of the public repository `lektohq/lekto-presets`, read from GitHub (the archive of `main`, held an hour). 503 while `LEKTO_PRESETS_ENABLED` is off (`preset_source_off`) or GitHub cannot be reached (`preset_source_unreachable`). A file that cannot be read is left out.",
+        "description": "The presets of the public repository `lektohq/lekto-presets`, read from GitHub (the archive of `main`, held for 60 minutes). 503 while `LEKTO_PRESETS_ENABLED` is off (`preset_source_off`) or GitHub cannot be reached (`preset_source_unreachable`). A file that cannot be read is left out.",
         "operationId": "catalog_api_v1_presets_get",
         "responses": {
           "200": {
@@ -36136,7 +36136,7 @@
           "presets"
         ],
         "summary": "Preview an import",
-        "description": "What importing the preset with `decisions` would do, storing nothing: each thing with its target (by default the one here of the same name, else a new one), how it compares with the one here (`same`, `different` and the settings that differ), the settings not taken and why it is not taken (`refused`); what the things name that the preset does not hold (`references`, assigned to the one here of the same name by default). A preset holds the sections `tags`, `document_types`, `fields`, `webhooks`, `rules` and `lenses`, each a list of things with the keys of this API and names instead of ids. Contacts, spaces, users, mailboxes and intake folders stand by name as placeholders: assigned to one here, never created; a field a template writes (`field.<key>`) is named too. Every thing may carry a `description`; of tags, rules, lenses and webhooks, which keep none, the catalog shows it and an import leaves it. An unknown section or setting and a value that does not fit are left out with why (`preset_*` codes), the rest is read. At most 1048576 bytes and 500 things (422). Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.",
+        "description": "What importing the preset with `decisions` would do, storing nothing: each thing with its target (by default the one here of the same name, else a new one), how it compares with the one here (`same`, `different` and the settings that differ), the settings not taken and why it is not taken (`refused`); what the things name that the preset does not hold (`references`, assigned to the one here of the same name by default). A preset holds the sections `tags`, `document_types`, `fields`, `webhooks`, `rules`, `lenses`, each a list of things with the keys of this API and names instead of ids. What stands by name as a placeholder (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) is assigned to one here, never created; a field a template writes (`field.<key>`) is named too. Every thing may carry a `description`; of tags, rules, lenses and webhooks, which keep none, the catalog shows it and an import leaves it. An unknown section or setting and a value that does not fit are left out with why (`preset_*` codes), the rest is read. At most 1048576 bytes and 500 things (422). Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.",
         "operationId": "preview_api_v1_presets_preview_post",
         "requestBody": {
           "content": {
@@ -39655,7 +39655,7 @@
           "op"
         ],
         "title": "ConditionSchema",
-        "description": "`field` `op` `value`. Operators by field: contact, document_type: `is`, `in`, `present`,\n`missing`; topic: the same, where a topic matches the ones below it too (unknown while the\nmodel set it and nobody confirmed it); tags (document tags), contact_group (the groups of\nthe document's contact),\ndocument_type_group (those of its type): `contains` (this one), `in` (one of), `present`\n(any), `missing` (none), where a tag or group matches the ones below it too; channel:\n`is`, `in`; text: `contains`, `matches` (regular expression); document_date,\nresubmission, retention (kept for good is `present` and after every date, never before\none) and number, amount, date fields: `is`, `gt`, `lt`, `present`, `missing`; hidden:\n`is` true or false; text and link\nfields: `is`, `in`, `contains`, `matches`, `present`, `missing`; choice: `is`, `in`,\n`present`, `missing`; boolean: `is`, `present`, `missing`; period fields: `is`,\n`overlaps` (shares a day with the given period), `gt` (starts after the date), `lt` (ends\nbefore the date), `present`, `missing`; step (in a condition step only: what a step that\nasks brought, at `path`): `is`, `in` (texts without case, numbers as numbers, true or\nfalse), `contains` (a text in a text, an item of a list), `gt`, `lt` (a number or a date),\n`present`, `missing`; fact (`fact_kind`; facts a person rejected do\nnot count): `is`, `in` (the values as written, compared as Lekto compares them), `matches`\n(against each value as the text writes it; `^` and `$` mark its ends), `present`,\n`missing`; relation (the documents it refers to by a set relation; suggestions do not\ncount): `present` (any), `missing` (none), `is`, `in` (one of the document type ids); the\nmail a document came with (none: every mail condition fails): mail_mailbox: `is`, `in`,\n`present`, `missing`; mail_sender, mail_recipient (To or Cc), mail_to, mail_cc,\nmail_subject: `contains`, `is`, `starts_with`, `ends_with` (regardless of case);\nmail_importance: `is` (`high`, `normal`, `low`); mail_keyword: `contains` (an IMAP keyword\nthe mail had, regardless of case), `present`, `missing`; mail_flag: `present`, `missing`,\n`is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`); the intake\nfolder a document came from (none: every folder condition fails): folder: `is`, `in` (the\nfolder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in\nthe folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`\n(regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name, at\nmost four `*` in one, `**` over folders; no regular expression).",
+        "description": "`field` `op` `value`. Operators by field: contact, document_type: `is`, `in`,\n`present`, `missing`; topic: the same, where a topic matches the ones below it too (unknown\nwhile the model set it and nobody confirmed it); tags (document tags), contact_group\n(the groups of the document's contact),\ndocument_type_group (those of its type): `contains` (this one), `in` (one of), `present`\n(any), `missing` (none), where a tag or group matches the ones below it too; channel:\n`is`, `in`; text: `contains`, `matches` (regular expression); document_date,\nresubmission, retention (kept for good is `present` and after every date, never before\none) and number, amount, date fields: `is`, `gt`, `lt`, `present`, `missing`; hidden:\n`is` true or false; text and link\nfields: `is`, `in`, `contains`, `matches`, `present`, `missing`; choice: `is`, `in`,\n`present`, `missing`; boolean: `is`, `present`, `missing`; period fields: `is`,\n`overlaps` (shares a day with the given period), `gt` (starts after the date), `lt` (ends\nbefore the date), `present`, `missing`; step (in a condition step only: what a step that\nasks brought, at `path`): `is`, `in` (texts without case, numbers as numbers, true or\nfalse), `contains` (a text in a text, an item of a list), `gt`, `lt` (a number or a date),\n`present`, `missing`; fact (`fact_kind`; facts a person rejected do\nnot count): `is`, `in` (the values as written, compared as Lekto compares them), `matches`\n(against each value as the text writes it; `^` and `$` mark its ends), `present`,\n`missing`; relation (the documents it refers to by a set relation; suggestions do not\ncount): `present` (any), `missing` (none), `is`, `in` (one of the document type ids); the\nmail a document came with (none: every mail condition fails): mail_mailbox: `is`, `in`,\n`present`, `missing`; mail_sender, mail_recipient (To or Cc), mail_to, mail_cc,\nmail_subject: `contains`, `is`, `starts_with`, `ends_with` (regardless of case);\nmail_importance: `is` (`high`, `normal`, `low`); mail_keyword: `contains` (an IMAP keyword\nthe mail had, regardless of case), `present`, `missing`; mail_flag: `present`, `missing`,\n`is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`); the intake\nfolder a document came from (none: every folder condition fails): folder: `is`, `in` (the\nfolder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in\nthe folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`\n(regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name, at\nmost four `*` in one, `**` over folders; no regular expression).",
         "examples": [
           {
             "field": "contact",
@@ -45504,7 +45504,7 @@
           "user_id"
         ],
         "title": "FolderRuleCreate",
-        "description": "A new rule of a folder; what is left out gets the default (priority 100, no conditions:\nevery file, the person's personal space, active).",
+        "description": "A new rule of a folder; what is left out gets the default (priority\n100, no conditions: every file, the person's personal space, active).",
         "examples": [
           {
             "conditions": {
@@ -47355,7 +47355,7 @@
           "path"
         ],
         "title": "IntakeFolderCreate",
-        "description": "A new folder; what is left out gets the default (with its subfolders, every minute,\nnothing without a rule, files deleted once taken, `done` and `failed` as targets,\nenabled).",
+        "description": "A new folder; what is left out gets the default (with its subfolders,\nevery minute, nothing without a rule, files deleted once taken, `done`\nand `failed` as targets, enabled).",
         "examples": [
           {
             "after": "move",
@@ -50646,7 +50646,7 @@
           "name"
         ],
         "title": "MailRuleCreate",
-        "description": "A new mail rule of a mailbox; what is left out gets the default (priority 100, no\nconditions: every mail, takes the attachments and the text, leaves the mail, active).",
+        "description": "A new mail rule of a mailbox; what is left out gets the default (priority\n100, no conditions: every mail, takes the attachments and the text, leaves the\nmail, active).",
         "examples": [
           {
             "after": [
@@ -51396,7 +51396,7 @@
           "password"
         ],
         "title": "MailboxCreate",
-        "description": "A new mailbox; what is left out gets the default (folder `INBOX`, every 5 minutes, since\nit was set up, nothing without a rule, no type for the mail text, enabled).",
+        "description": "A new mailbox; what is left out gets the default (folder `INBOX`,\nevery 5 minutes, since it was set up, nothing without a rule, no type for the mail\ntext, enabled).",
         "examples": [
           {
             "folders": [
@@ -54149,7 +54149,7 @@
           "placeholder": {
             "type": "boolean",
             "title": "Placeholder",
-            "description": "A contact, space, user, mailbox or intake folder: only ever assigned."
+            "description": "One of `contact`, `folder`, `mailbox`, `space`, `user` (a folder is an intake folder): only ever assigned."
           },
           "existing_id": {
             "anyOf": [
@@ -60172,7 +60172,7 @@
               {
                 "type": "string",
                 "pattern": "^(gray|red|orange|amber|lime|green|teal|sky|blue|violet|fuchsia|pink|#[0-9a-fA-F]{6})$",
-                "description": "One of the twelve colours of the palette, which clients tune for light and dark themes, or an own colour as `#rrggbb` (stored in lower case; clients mix it with their background and text colours). Null removes it.",
+                "description": "One of the 12 colours of the palette, which clients tune for light and dark themes, or an own colour as `#rrggbb` (stored in lower case; clients mix it with their background and text colours). Null removes it.",
                 "examples": [
                   "teal",
                   "#b45309"
@@ -60232,7 +60232,7 @@
           "name"
         ],
         "title": "TagCreate",
-        "description": "Names are unique per scope. `parent_id`: a tag of the same scope; at most five levels.\n`assignment` and `shown` follow the scope unless given.",
+        "description": "Names are unique per scope. `parent_id`: a tag of the same scope; at most\nfive levels. `assignment` and `shown` follow the scope unless given.",
         "examples": [
           {
             "name": "Health insurance",
@@ -60500,7 +60500,7 @@
               {
                 "type": "string",
                 "pattern": "^(gray|red|orange|amber|lime|green|teal|sky|blue|violet|fuchsia|pink|#[0-9a-fA-F]{6})$",
-                "description": "One of the twelve colours of the palette, which clients tune for light and dark themes, or an own colour as `#rrggbb` (stored in lower case; clients mix it with their background and text colours). Null removes it.",
+                "description": "One of the 12 colours of the palette, which clients tune for light and dark themes, or an own colour as `#rrggbb` (stored in lower case; clients mix it with their background and text colours). Null removes it.",
                 "examples": [
                   "teal",
                   "#b45309"

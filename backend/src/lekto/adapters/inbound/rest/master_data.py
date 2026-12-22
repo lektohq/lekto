@@ -416,12 +416,16 @@ async def fetch_logo(id: UUID, user: CurrentUser, context: Context) -> Response:
     return Response(status_code=202)
 
 
+LOGO_CACHE = "private, max-age=86400"
+"""How long a logo may be cached; its URL carries its version."""
+
+
 @contacts.get(
     "/{id}/logo",
     summary="A contact's logo",
     description=(
         f"Everyone reads it: WebP, up to {LOGO_SIZE} px. Unlike the API's other answers it may "
-        "be cached (`Cache-Control: private, max-age=86400`): its URL in `ContactOut.logo.url` "
+        f"be cached (`Cache-Control: {LOGO_CACHE}`): its URL in `ContactOut.logo.url` "
         "carries its version. 404 without a logo."
     ),
     response_class=Response,
@@ -435,7 +439,7 @@ async def get_logo(id: UUID, user: CurrentUser, context: Context) -> Response:
     return Response(
         stored.data,
         media_type=LOGO_TYPE,
-        headers={"Cache-Control": "private, max-age=86400"},
+        headers={"Cache-Control": LOGO_CACHE},
     )
 
 

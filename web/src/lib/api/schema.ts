@@ -883,7 +883,7 @@ export interface paths {
 		};
 		/**
 		 * Export a document type as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it. With `fields` (the default) the fields of the type come along, naming only the types the preset holds.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it. With `fields` (the default) the fields of the type come along, naming only the types the preset holds.
 		 */
 		get: operations['export_document_type_api_v1_document_types__id__export_get'];
 		put?: never;
@@ -972,7 +972,7 @@ export interface paths {
 		};
 		/**
 		 * Export a tag as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.
 		 */
 		get: operations['export_tag_api_v1_tags__id__export_get'];
 		put?: never;
@@ -1121,7 +1121,7 @@ export interface paths {
 		};
 		/**
 		 * Export a field definition as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.
 		 */
 		get: operations['export_field_api_v1_fields__id__export_get'];
 		put?: never;
@@ -1610,7 +1610,7 @@ export interface paths {
 		};
 		/**
 		 * Export a rule as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.
 		 */
 		get: operations['export_rule_api_v1_rules__id__export_get'];
 		put?: never;
@@ -3102,7 +3102,7 @@ export interface paths {
 		};
 		/**
 		 * Export a webhook as a template as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.
 		 */
 		get: operations['export_webhook_api_v1_webhooks__id__export_get'];
 		put?: never;
@@ -3236,7 +3236,7 @@ export interface paths {
 		};
 		/**
 		 * Export a lens as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.
 		 */
 		get: operations['export_lens_api_v1_lenses__id__export_get'];
 		put?: never;
@@ -3976,7 +3976,7 @@ export interface paths {
 		};
 		/**
 		 * The catalog
-		 * @description The presets of the public repository `lektohq/lekto-presets`, read from GitHub (the archive of `main`, held an hour). 503 while `LEKTO_PRESETS_ENABLED` is off (`preset_source_off`) or GitHub cannot be reached (`preset_source_unreachable`). A file that cannot be read is left out.
+		 * @description The presets of the public repository `lektohq/lekto-presets`, read from GitHub (the archive of `main`, held for 60 minutes). 503 while `LEKTO_PRESETS_ENABLED` is off (`preset_source_off`) or GitHub cannot be reached (`preset_source_unreachable`). A file that cannot be read is left out.
 		 */
 		get: operations['catalog_api_v1_presets_get'];
 		put?: never;
@@ -3998,7 +3998,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Preview an import
-		 * @description What importing the preset with `decisions` would do, storing nothing: each thing with its target (by default the one here of the same name, else a new one), how it compares with the one here (`same`, `different` and the settings that differ), the settings not taken and why it is not taken (`refused`); what the things name that the preset does not hold (`references`, assigned to the one here of the same name by default). A preset holds the sections `tags`, `document_types`, `fields`, `webhooks`, `rules` and `lenses`, each a list of things with the keys of this API and names instead of ids. Contacts, spaces, users, mailboxes and intake folders stand by name as placeholders: assigned to one here, never created; a field a template writes (`field.<key>`) is named too. Every thing may carry a `description`; of tags, rules, lenses and webhooks, which keep none, the catalog shows it and an import leaves it. An unknown section or setting and a value that does not fit are left out with why (`preset_*` codes), the rest is read. At most 1048576 bytes and 500 things (422). Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.
+		 * @description What importing the preset with `decisions` would do, storing nothing: each thing with its target (by default the one here of the same name, else a new one), how it compares with the one here (`same`, `different` and the settings that differ), the settings not taken and why it is not taken (`refused`); what the things name that the preset does not hold (`references`, assigned to the one here of the same name by default). A preset holds the sections `tags`, `document_types`, `fields`, `webhooks`, `rules`, `lenses`, each a list of things with the keys of this API and names instead of ids. What stands by name as a placeholder (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) is assigned to one here, never created; a field a template writes (`field.<key>`) is named too. Every thing may carry a `description`; of tags, rules, lenses and webhooks, which keep none, the catalog shows it and an import leaves it. An unknown section or setting and a value that does not fit are left out with why (`preset_*` codes), the rest is read. At most 1048576 bytes and 500 things (422). Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.
 		 */
 		post: operations['preview_api_v1_presets_preview_post'];
 		delete?: never;
@@ -5367,10 +5367,10 @@ export interface components {
 			| 'hidden';
 		/**
 		 * ConditionSchema
-		 * @description `field` `op` `value`. Operators by field: contact, document_type: `is`, `in`, `present`,
-		 *     `missing`; topic: the same, where a topic matches the ones below it too (unknown while the
-		 *     model set it and nobody confirmed it); tags (document tags), contact_group (the groups of
-		 *     the document's contact),
+		 * @description `field` `op` `value`. Operators by field: contact, document_type: `is`, `in`,
+		 *     `present`, `missing`; topic: the same, where a topic matches the ones below it too (unknown
+		 *     while the model set it and nobody confirmed it); tags (document tags), contact_group
+		 *     (the groups of the document's contact),
 		 *     document_type_group (those of its type): `contains` (this one), `in` (one of), `present`
 		 *     (any), `missing` (none), where a tag or group matches the ones below it too; channel:
 		 *     `is`, `in`; text: `contains`, `matches` (regular expression); document_date,
@@ -8267,8 +8267,8 @@ export interface components {
 		FolderOutcome: 'taken' | 'no_rule' | 'known' | 'failed';
 		/**
 		 * FolderRuleCreate
-		 * @description A new rule of a folder; what is left out gets the default (priority 100, no conditions:
-		 *     every file, the person's personal space, active).
+		 * @description A new rule of a folder; what is left out gets the default (priority
+		 *     100, no conditions: every file, the person's personal space, active).
 		 * @example {
 		 *       "conditions": {
 		 *         "all": [
@@ -9168,9 +9168,9 @@ export interface components {
 		};
 		/**
 		 * IntakeFolderCreate
-		 * @description A new folder; what is left out gets the default (with its subfolders, every minute,
-		 *     nothing without a rule, files deleted once taken, `done` and `failed` as targets,
-		 *     enabled).
+		 * @description A new folder; what is left out gets the default (with its subfolders,
+		 *     every minute, nothing without a rule, files deleted once taken, `done`
+		 *     and `failed` as targets, enabled).
 		 * @example {
 		 *       "after": "move",
 		 *       "fallback": "everything",
@@ -10577,8 +10577,9 @@ export interface components {
 		MailParts: 'all' | 'attachments' | 'text' | 'nothing';
 		/**
 		 * MailRuleCreate
-		 * @description A new mail rule of a mailbox; what is left out gets the default (priority 100, no
-		 *     conditions: every mail, takes the attachments and the text, leaves the mail, active).
+		 * @description A new mail rule of a mailbox; what is left out gets the default (priority
+		 *     100, no conditions: every mail, takes the attachments and the text, leaves the
+		 *     mail, active).
 		 * @example {
 		 *       "after": [
 		 *         {
@@ -10896,8 +10897,9 @@ export interface components {
 		};
 		/**
 		 * MailboxCreate
-		 * @description A new mailbox; what is left out gets the default (folder `INBOX`, every 5 minutes, since
-		 *     it was set up, nothing without a rule, no type for the mail text, enabled).
+		 * @description A new mailbox; what is left out gets the default (folder `INBOX`,
+		 *     every 5 minutes, since it was set up, nothing without a rule, no type for the mail
+		 *     text, enabled).
 		 * @example {
 		 *       "folders": [
 		 *         "INBOX",
@@ -12365,7 +12367,7 @@ export interface components {
 			name: string;
 			/**
 			 * Placeholder
-			 * @description A contact, space, user, mailbox or intake folder: only ever assigned.
+			 * @description One of `contact`, `folder`, `mailbox`, `space`, `user` (a folder is an intake folder): only ever assigned.
 			 */
 			placeholder: boolean;
 			/**
@@ -15607,8 +15609,8 @@ export interface components {
 		Strength: 'weak' | 'medium' | 'hard';
 		/**
 		 * TagCreate
-		 * @description Names are unique per scope. `parent_id`: a tag of the same scope; at most five levels.
-		 *     `assignment` and `shown` follow the scope unless given.
+		 * @description Names are unique per scope. `parent_id`: a tag of the same scope; at most
+		 *     five levels. `assignment` and `shown` follow the scope unless given.
 		 * @example {
 		 *       "name": "Health insurance",
 		 *       "parent_id": "01999d5e-2222-7c1e-b6a3-2f4d5e6f7a8b"
