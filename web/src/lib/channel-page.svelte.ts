@@ -131,7 +131,7 @@ export class ChannelPage<
 			untrack(() => {
 				this.view = 'all';
 				this.filter = '';
-				this.log.summary = null;
+				this.log.forget();
 			});
 			this.open(wanted);
 		});

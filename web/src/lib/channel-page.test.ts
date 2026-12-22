@@ -66,6 +66,9 @@ interface IntakePageCase extends ChannelPageCase {
 	run: string;
 	/** The event that tells a run of the channel `id` ended. */
 	ended: (id: string) => [type: string, data: object];
+	/** An item of its log that waits for a rule, and what the page says of it. */
+	waiting: object;
+	waitingText: () => string;
 	/** What its dialog asks for besides the channel. */
 	dialog: Routes;
 }
@@ -163,6 +166,9 @@ const INTAKE: IntakePageCase[] = [
 		runLabel: m.mailbox_fetch,
 		run: 'fetch',
 		ended: (id) => ['mailbox.fetched', { mailbox_id: id }],
+		waiting: { rule: RULE, mails: 1 },
+		waitingText: () =>
+			m.mailbox_waiting_note_one({ rules: m.mailbox_waiting_rule({ name: 'Post', count: '1' }) }),
 		dialog: { 'GET /api/v1/users': () => [], 'GET /api/v1/document-types': () => [] }
 	},
 	{
@@ -187,6 +193,9 @@ const INTAKE: IntakePageCase[] = [
 		runLabel: m.folder_scan,
 		run: 'scan',
 		ended: (id) => ['intake_folder.scanned', { folder_id: id }],
+		waiting: { rule: RULE, files: 1 },
+		waitingText: () =>
+			m.folder_waiting_note_one({ rules: m.mailbox_waiting_rule({ name: 'Post', count: '1' }) }),
 		dialog: { 'GET /api/v1/users': () => [] }
 	}
 ];
@@ -452,6 +461,22 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		render(Page);
 		expect(await screen.findByText(page.logTitle())).toBeTruthy();
 		expect(tip()).toBeNull();
+	});
+
+	it('shows no waiting items of the channel before, whose log answers late', async () => {
+		const { promise, resolve } = Promise.withResolvers<unknown>();
+		const api = serve(page, {
+			[`GET ${page.api}/c1/${page.items}/summary`]: () => promise,
+			[`GET ${page.api}/c2`]: () => problem(404)
+		});
+		render(Page);
+		await waitFor(() => expect(logReads(api, page)).toHaveLength(1));
+		move(page, OTHER);
+		await screen.findByText(page.notFoundText());
+		resolve({ ...page.summary, waiting: [page.waiting] });
+		await settled();
+		expect(screen.queryByText(page.waitingText())).toBeNull();
+		expect(screen.getAllByRole('alert')).toHaveLength(1);
 	});
 
 	it('reads the channel and its log again when a run of it ends, not when one of another does', async () => {
