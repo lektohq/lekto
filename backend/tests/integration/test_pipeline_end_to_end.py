@@ -9,9 +9,6 @@ from pathlib import Path
 
 import pytest
 
-from lekto.adapters.outbound.filesystem import FilesystemObjectStore
-from lekto.adapters.outbound.ocrmypdf import OcrmypdfEngine
-from lekto.adapters.outbound.pdfium import LayoutParser, PdfiumPageRenderer
 from lekto.composition.container import build_memory_container, build_services
 from lekto.composition.settings import Settings
 from lekto.core.domain import media_types
@@ -20,8 +17,14 @@ from lekto.core.domain.rights import Actor
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.services.objects import archive_key, preview_key, structure_key, text_key
 from tests import builders, probes
-from tests.builders import DEFAULT_SETTINGS, SAMPLES, incoming
-from tests.integration.services import s3_test_store
+from tests.builders import SAMPLES, incoming
+from tests.integration.services import (
+    default_parser,
+    default_renderer,
+    folder_store,
+    ocr_engine,
+    s3_test_store,
+)
 
 pytestmark = probes.requires_ocr
 
@@ -31,7 +34,7 @@ async def object_store(
     request: pytest.FixtureRequest, tmp_path: Path
 ) -> AsyncIterator[ObjectStore]:
     if request.param == "filesystem":
-        yield FilesystemObjectStore(tmp_path / "objects")
+        yield folder_store(tmp_path / "objects")
         return
     settings: Settings = request.getfixturevalue("s3_settings")
     async with s3_test_store(settings) as store:
@@ -47,13 +50,9 @@ async def test_scan_and_photo_are_processed(
     container = replace(
         build_memory_container(),
         object_store=object_store,
-        ocr=OcrmypdfEngine(
-            languages=["deu", "eng"],
-            timeout=timedelta(minutes=5),
-            vision_timeout=DEFAULT_SETTINGS.vision_timeout,
-        ),
-        parser=LayoutParser(),
-        pages=PdfiumPageRenderer(),
+        ocr=ocr_engine(ocr_timeout=timedelta(minutes=5)),
+        parser=default_parser(),
+        pages=default_renderer(),
     )
     services = build_services(container)
     builders.skip_classification(services.pipeline)
