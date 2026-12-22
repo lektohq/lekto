@@ -36522,7 +36522,7 @@
           "automation"
         ],
         "summary": "How the automation did",
-        "description": "The documents by the lane their first run stopped in, what became of them, the history by month, how long the first runs took and worked (per step too), and how people judged what the automation set, per field, at their first decision on it. For the documents of the channels given (by default `web` and `api`) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.",
+        "description": "The documents by the lane their first run stopped in, what became of them, the history by month, how long the first runs took and worked (per step too), and how people judged what the automation set, per field, at their first decision on it. For the documents of the channels given (by default `web`, `api`, `mail`, `folder`) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.",
         "operationId": "automation_api_v1_automation_get",
         "parameters": [
           {
@@ -36667,7 +36667,7 @@
           "automation"
         ],
         "summary": "How often each signal hit",
-        "description": "Per field and signal (language model, classifier, similar documents, facts in the text), how often the signal's best value was the one a person decided at their first decision on the field, and how often another. For the documents of the channels given (by default `web` and `api`) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.",
+        "description": "Per field and signal (language model, classifier, similar documents, facts in the text), how often the signal's best value was the one a person decided at their first decision on the field, and how often another. For the documents of the channels given (by default `web`, `api`, `mail`, `folder`) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.",
         "operationId": "signals_api_v1_automation_signals_get",
         "parameters": [
           {
@@ -40172,7 +40172,7 @@
           },
           "kind": {
             "$ref": "#/components/schemas/IdentifierKind",
-            "description": "`customer_number` (also a contract or policy number) or `personnel_number`; other kinds name nobody (422)."
+            "description": "One of `contract_number`, `customer_number`, `personnel_number`; other kinds name nobody (422). A contract number also stands for an insurance policy, a membership or a loan."
           },
           "value": {
             "type": "string",
@@ -53542,7 +53542,7 @@
         "properties": {
           "kind": {
             "$ref": "#/components/schemas/IdentifierKind",
-            "description": "`iban`, `tax_id` (11 digits with check digit), `social_security_number`, `health_insurance_number` (a letter and nine digits) or `email_address`; other kinds are a contact's (422)."
+            "description": "One of `child_benefit_number`, `email_address`, `health_insurance_number`, `iban`, `social_security_number`, `tax_id`; other kinds are a contact's (422). A tax id has 11 digits with a check digit, a health insurance number a letter and nine digits."
           },
           "value": {
             "type": "string",

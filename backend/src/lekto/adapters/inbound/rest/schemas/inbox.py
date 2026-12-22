@@ -9,6 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails, DocumentPatch
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.classification import Candidate, CandidateSource, FieldCheck
@@ -45,7 +46,7 @@ Question = StrEnum(  # type: ignore[misc]
 )
 """The questions a yellow document leaves open (`inbox.QUESTIONS`): what a check can ask."""
 
-QUESTIONS_LISTED = ", ".join(f"`{question.value}`" for question in QUESTIONS)
+QUESTIONS_LISTED = listed(question.value for question in QUESTIONS)
 """The questions of a yellow document in their order, for the texts of the API."""
 
 
