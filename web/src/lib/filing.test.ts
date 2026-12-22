@@ -6,13 +6,13 @@ import {
 	initialChoice,
 	memberChips,
 	openFiling,
-	openSpaceCheck,
 	readersLaterText,
 	visibleText,
 	whereText
 } from '#lib/filing.ts';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { openSpaceCheck } from '#lib/space-suggestion.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 
 type Check = components['schemas']['FieldCheckOut'];
@@ -157,7 +157,7 @@ describe('filing', () => {
 			tone: 'warning'
 		});
 		expect(confirmHint(ERIKAS, MINE, lookup, { id: JOHN, admin: true })?.text).toBe(
-			m.filing_hint_hand_over_admin({ name: 'Jane Doe' })
+			m.filing_hint_hand_over_seen({ name: 'Jane Doe' })
 		);
 		expect(confirmHint(HOME, MINE, lookup, john)).toEqual({
 			text: m.filing_hint_move_readers({ space: 'Haushalt', names: 'Jane Doe' }),

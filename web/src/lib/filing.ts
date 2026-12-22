@@ -10,9 +10,8 @@ import type { components } from '#lib/api/schema.ts';
 import { formatList, formatPercent } from '#lib/i18n.ts';
 import { holderOf, spaceNameFor, userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { knownSpace, newReaders } from '#lib/space-suggestion.ts';
+import { knownSpace, newReaders, receiverOf } from '#lib/space-suggestion.ts';
 
-type OpenNode = components['schemas']['OpenNodeOut'];
 type Check = components['schemas']['FieldCheckOut'];
 type Source = components['schemas']['CandidateSourceOut'];
 type Member = components['schemas']['SpaceOut']['members'][number];
@@ -55,25 +54,6 @@ export interface Filing {
 	options: FilingOption[];
 }
 
-/** The open `space` check among the open nodes; null without one. */
-export function openSpaceCheck(open: readonly OpenNode[]): Check | null {
-	for (const node of open) {
-		const check = node.fields.find((field) => field.field === 'space');
-		if (check) return check;
-	}
-	return null;
-}
-
-/** The user whose personal space `target` is, unless the caller is a member of it (then it is
- * one of their spaces); null for any other space. */
-function receiverOf(target: string, lookup: Lookup, viewer: Viewer) {
-	const holder = holderOf(lookup.users, target);
-	if (!holder || holder.id === viewer.id) return null;
-	const space = lookup.spaces.find((entry) => entry.id === target);
-	if (space?.members.some((member) => member.user_id === viewer.id)) return null;
-	return holder;
-}
-
 /** What leading the document to `target` does, seen from where it lies (`current`). */
 export function filingKind(
 	target: string,
@@ -93,8 +73,15 @@ export function spaceName(target: string, lookup: Lookup, viewer: Viewer): strin
 /** Whose personal space `target` is, by name, unless it is the caller's own; null for a shared
  * space. The space of another person reads as theirs: "Bei Jane Doe lassen", "Zu Jane Doe". */
 function personOf(target: string, lookup: Lookup, viewer: Viewer): string | null {
-	const holder = holderOf(lookup.users, target);
-	return holder && holder.id !== viewer.id ? userLabel(holder) : null;
+	const holder = receiverOf(target, lookup, viewer);
+	return holder ? userLabel(holder) : null;
+}
+
+/** Whether the caller still sees a document after handing it over to `target`: as an admin or
+ * a member of that space. */
+function keepsSight(target: string, lookup: Lookup, viewer: Viewer): boolean {
+	const space = lookup.spaces.find((entry) => entry.id === target);
+	return viewer.admin || (space?.members.some((member) => member.user_id === viewer.id) ?? false);
 }
 
 /** The members who are not deactivated, by the member's own mark and, where given, by the
@@ -132,13 +119,12 @@ export function choiceTitle(
 		const receiver = receiverOf(target, lookup, viewer);
 		return m.move_hand_over({ name: receiver ? userLabel(receiver) : m.space_unseen() });
 	}
-	const person = personOf(target, lookup, viewer);
 	if (kind === 'stay') {
+		const person = personOf(target, lookup, viewer);
 		return person
 			? m.filing_stay_with({ name: person })
 			: m.filing_stay({ space: spaceName(target, lookup, viewer) });
 	}
-	if (person) return m.filing_move_person({ name: person });
 	if (!knownSpace(target, lookup)) return m.filing_move_unseen();
 	return m.filing_move({ space: spaceName(target, lookup, viewer) });
 }
@@ -154,8 +140,8 @@ function consequence(
 	if (kind === 'hand_over') {
 		const receiver = receiverOf(target, lookup, viewer);
 		const name = receiver ? userLabel(receiver) : m.space_unseen();
-		return viewer.admin
-			? m.filing_hand_over_admin({ name })
+		return keepsSight(target, lookup, viewer)
+			? m.filing_hand_over_seen({ name })
 			: m.filing_hand_over_consequence({ name });
 	}
 	const added = newReaders(target, current, lookup);
@@ -242,10 +228,7 @@ export function openFiling(
 		const receiver = receiverOf(suggested.value, lookup, viewer);
 		lead = m.filing_lead_hand_over({ name: receiver ? userLabel(receiver) : m.space_unseen() });
 	} else if (suggested?.kind === 'move') {
-		const person = personOf(suggested.value, lookup, viewer);
-		lead = person
-			? m.filing_lead_move_person({ name: person })
-			: m.filing_lead_move({ space: spaceName(suggested.value, lookup, viewer) });
+		lead = m.filing_lead_move({ space: spaceName(suggested.value, lookup, viewer) });
 	} else if (disagree) lead = m.filing_lead_disagree();
 	else lead = m.filing_lead_choose();
 	return {
@@ -374,24 +357,14 @@ export function confirmHint(
 		const receiver = receiverOf(target, lookup, viewer);
 		const name = receiver ? userLabel(receiver) : m.space_unseen();
 		return {
-			text: viewer.admin
-				? m.filing_hint_hand_over_admin({ name })
+			text: keepsSight(target, lookup, viewer)
+				? m.filing_hint_hand_over_seen({ name })
 				: m.filing_hint_hand_over({ name }),
 			tone: 'warning'
 		};
 	}
 	const added = newReaders(target, current, lookup);
 	const names = formatList(added);
-	const person = personOf(target, lookup, viewer);
-	if (person) {
-		return {
-			text:
-				added.length > 0
-					? m.filing_hint_move_person_readers({ name: person, names })
-					: m.filing_hint_move_person({ name: person }),
-			tone: 'hint'
-		};
-	}
 	const space = spaceName(target, lookup, viewer);
 	return {
 		text:

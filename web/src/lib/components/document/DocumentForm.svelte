@@ -53,14 +53,7 @@
 	import TrashTwin from '#lib/components/document/TrashTwin.svelte';
 	import { trashTwin } from '#lib/trash.ts';
 	import { factsSummary } from '#lib/facts.ts';
-	import {
-		confirmHint,
-		initialChoice,
-		openFiling,
-		openSpaceCheck,
-		type Filing,
-		type Viewer
-	} from '#lib/filing.ts';
+	import { confirmHint, initialChoice, openFiling, type Filing, type Viewer } from '#lib/filing.ts';
 	import { sameValue, toApi, toInput, type ApiValue, type InputValue } from '#lib/fields.ts';
 	import {
 		fieldsFor,
@@ -87,7 +80,7 @@
 	import { quoted, formatNumber } from '#lib/i18n.ts';
 	import { fieldId, initialValue, isRuleField, readAnew, type ReviewValue } from '#lib/review.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { suggestedSpace, unseenBy, unseenHere } from '#lib/space-suggestion.ts';
+	import { openSpaceCheck, suggestedSpace, unseenBy, unseenHere } from '#lib/space-suggestion.ts';
 	import { cn } from '#lib/utils.ts';
 	import { above, normalise, ofScope } from '#lib/tags.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';

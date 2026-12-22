@@ -5,7 +5,6 @@ import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import {
-	handedTo,
 	newReaders,
 	onlySpace,
 	suggestedSpace,
@@ -50,6 +49,8 @@ const lookup = lookupOf({
 	]
 });
 
+const me = { id: 'u1' };
+
 const node = (fields: { field: string; suggestion?: unknown; unseen_by?: string[] }[]) =>
 	({ node: 'judge', outcome: 'uncertain', reason: null, fields }) as unknown as OpenNode;
 
@@ -66,6 +67,13 @@ describe('the suggested space', () => {
 				node([{ field: 'space', suggestion: 'house' }])
 			])
 		).toBe('house');
+		// A later node's suggestion counts where the first space check has none.
+		expect(
+			suggestedSpace([
+				node([{ field: 'space', suggestion: null }]),
+				node([{ field: 'space', suggestion: 'house' }])
+			])
+		).toBe('house');
 		expect(onlySpace([node([{ field: 'space', suggestion: 'house' }])])).toBe(true);
 		expect(onlySpace([node([{ field: 'space' }, { field: 'contact' }])])).toBe(false);
 		expect(onlySpace([])).toBe(false);
@@ -75,10 +83,10 @@ describe('the suggested space', () => {
 	});
 
 	it('does not name a space the caller cannot see', () => {
-		expect(suggestionText('elsewhere', 'mine', lookup)).toBe(
+		expect(suggestionText('elsewhere', 'mine', lookup, me)).toBe(
 			m.space_suggestion({ space: m.space_unseen() })
 		);
-		expect(suggestionText('elsewhere', 'mine', lookup)).not.toContain('elsewhere');
+		expect(suggestionText('elsewhere', 'mine', lookup, me)).not.toContain('elsewhere');
 	});
 
 	it('names who sees the document there anew', () => {
@@ -114,28 +122,27 @@ describe('the suggested space', () => {
 			users: [{ id: 'u1', username: 'john', role: 'user', personal_space_id: 'mine' }]
 		});
 		expect(newReaders('house', 'mine', sleeping)).toEqual(['erika']);
-		expect(suggestionText('house', 'mine', sleeping)).toBe(
+		expect(suggestionText('house', 'mine', sleeping, me)).toBe(
 			m.space_suggestion_for({ space: 'Haushalt', names: 'erika' })
 		);
 	});
 
 	it('reads as a suggestion with the new readers', () => {
-		expect(suggestionText('house', 'mine', lookup)).toBe(
+		expect(suggestionText('house', 'mine', lookup, me)).toBe(
 			m.space_suggestion_for({ space: 'Haushalt', names: formatList(['erika', 'jane']) })
 		);
-		expect(suggestionText('mine', 'house', lookup)).toBe(
+		expect(suggestionText('mine', 'house', lookup, me)).toBe(
 			m.space_suggestion({ space: m.space_personal() })
 		);
 	});
 
 	it('reads a suggested personal space of another user as a hand-over', () => {
-		expect(handedTo('erikas', 'mine', lookup)).toBe('erika');
-		expect(suggestionText('erikas', 'mine', lookup)).toBe(
+		expect(suggestionText('erikas', 'mine', lookup, me)).toBe(
 			m.space_suggestion_hand_over({ name: 'erika' })
 		);
-		// Erika reads Haushalt already: her personal space is no hand-over from there.
-		expect(handedTo('erikas', 'house', lookup)).toBeNull();
-		expect(handedTo('house', 'mine', lookup)).toBeNull();
+		expect(suggestionText('erikas', 'house', lookup, me)).toBe(
+			m.space_suggestion_hand_over({ name: 'erika' })
+		);
 	});
 
 	it('names those the document names who would not see it there', () => {
