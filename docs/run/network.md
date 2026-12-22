@@ -61,3 +61,35 @@ Lekto follows no redirects of a webhook and ignores the proxy variables of the e
 (`HTTP_PROXY` and the like): the targets must be reachable directly from the worker. A target that
 does not answer holds up deliveries for up to `LEKTO_WEBHOOK_TIMEOUT` each, at most
 `LEKTO_WEBHOOK_CONCURRENCY` at a time; processing documents is not affected.
+
+## Outgoing proxy
+
+With `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` in the environment of the API and the worker, some
+connections go through that proxy. The others ignore it: they always connect directly, so what
+they reach must be reachable without a proxy.
+
+| Connection | With a proxy in the environment | Time to connect, at most |
+| --- | --- | --- |
+| Language model and embeddings | through the proxy | 5 seconds |
+| Vision model | through the proxy | the time a page may take (300 seconds, or `LEKTO_VISION_TIMEOUT` if that is less) |
+| Search index (Meilisearch) | through the proxy | `LEKTO_MEILISEARCH_TIMEOUT` |
+| Identity provider (OpenID Connect) | through the proxy | 10 seconds |
+| Webhooks | directly | 5 seconds |
+| Notifications (push services) | directly | 5 seconds |
+| GitHub (updates and presets) | directly | 5 seconds |
+| Logos of contacts | directly | 5 seconds |
+
+Name in `NO_PROXY` what Lekto reaches in your own network, above all Meilisearch and local models;
+without that, Lekto asks the proxy for them too. An entry is a host name, which also covers the
+names below it, an address or a range of addresses, each without a port:
+
+```sh
+HTTPS_PROXY=http://proxy.example.org:3128
+HTTP_PROXY=http://proxy.example.org:3128
+NO_PROXY=meilisearch,ollama,192.168.0.0/16
+```
+
+An S3 object store follows `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, but not `ALL_PROXY`.
+
+The certificates in `SSL_CERT_FILE` count for the four connections that take the proxy and for the
+[mailboxes](#mailboxes). The four that connect directly accept only certificates the system trusts.

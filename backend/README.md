@@ -1379,7 +1379,7 @@ What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#logos
     certificate). HTTPS on port 443 only, at most three redirects (each checked again), at most
     1 MB and 10 s per request (30 s per fetch), only the content types asked for, no encoding
     but gzip (decoded within the limit), no cookies, no proxies or `.netrc` from the
-    environment (`trust_env=False`).
+    environment (`proxy=False`).
 
 ## REST API
 

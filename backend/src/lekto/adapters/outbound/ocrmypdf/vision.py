@@ -40,7 +40,13 @@ from typing import Any, Literal
 import httpx2
 from PIL import Image
 
-from lekto.adapters.outbound.http_client import ProtocolError, anthropic, response_object
+from lekto.adapters.outbound.http_client import (
+    ProtocolError,
+    anthropic,
+    failure_text,
+    response_object,
+    sync_client,
+)
 from lekto.adapters.outbound.http_client.openai import answer_content, auth_headers, chat_url
 from lekto.adapters.outbound.imaging import at_model_size
 from lekto.core.domain.exchanges import ModelCall
@@ -451,7 +457,7 @@ def _ask(
     client = (
         contextlib.nullcontext(_client(timeout))
         if transport is None
-        else httpx2.Client(transport=transport, timeout=timeout)
+        else _new_client(timeout, transport)
     )
     try:
         with client as http:
@@ -461,9 +467,7 @@ def _ask(
             None
         )
     except httpx2.HTTPError as failure:
-        raise VisionError(
-            f"the vision language model cannot be reached: {type(failure).__name__}"
-        ) from None
+        raise VisionError(failure_text(failure, "the vision language model")) from None
     try:
         data = response_object(response)
         if not messages:
@@ -480,4 +484,8 @@ def _ask(
 def _client(timeout: float) -> httpx2.Client:
     """One client per process (OCRmyPDF's workers each have theirs): its connections stay open
     from page to page."""
-    return httpx2.Client(timeout=timeout)
+    return _new_client(timeout, None)
+
+
+def _new_client(timeout: float, transport: httpx2.BaseTransport | None) -> httpx2.Client:
+    return sync_client(timeout, transport, proxy=True, connect=timeout)

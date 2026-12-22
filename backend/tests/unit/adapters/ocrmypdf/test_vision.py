@@ -308,7 +308,7 @@ def test_an_endpoint_that_cannot_be_reached(page: Path) -> None:
     def fail(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("refused", request=request)
 
-    with pytest.raises(VisionError, match="cannot be reached: ConnectError"):
+    with pytest.raises(VisionError, match=r"cannot reach .* model: cannot connect"):
         read_page(page, SETTINGS, 1, transport=httpx2.MockTransport(fail))
 
 

@@ -312,7 +312,7 @@ without them documents wait yellow for a person.
 | `LEKTO_LLM_API_KEY` | Worker | – | text, *secret* | Sent as bearer token, if set |
 | `LEKTO_LLM_TEMPERATURE` | Worker | `0` | 0–2 or `none` | 0 for repeatable answers; `none` sends none (for models that reject one, such as Claude Sonnet 5.5). OpenAI-compatible only; ignored with a warning for `anthropic` |
 | `LEKTO_LLM_SEED` | Worker | – | integer | Passed to the endpoint, if set. OpenAI-compatible only; ignored with a warning for `anthropic` |
-| `LEKTO_LLM_TIMEOUT` | Worker | `300` | duration | Time per request (`600` on a CPU) |
+| `LEKTO_LLM_TIMEOUT` | Worker | `300` | duration | Time per request (`600` on a CPU), of which connecting may take 5 seconds |
 | `LEKTO_LLM_RESPONSE_FORMAT` | Worker | `json_schema` | `json_schema`, `json_object` | `json_object` for providers without JSON Schema support; the schema then goes as a message after the task. The answer is checked either way. OpenAI-compatible only; ignored with a warning for `anthropic`, which always gets the schema as a message |
 | `LEKTO_LLM_ANTHROPIC_EFFORT` | Worker | – | `low`, `medium`, `high`, `xhigh`, `max` | With `anthropic`: how much the model thinks and writes (`output_config.effort`); unset sends none and leaves it to the model. Not every model takes every level, and older ones take none: the endpoint then answers each request with an error. Ignored with a warning for `openai-compatible` |
 | `LEKTO_LLM_MAX_TEXT` | Worker | `12000` | 1,000–1,000,000 | Characters of document text per request (a run of spaces counts once); longer documents are shortened |
@@ -329,7 +329,7 @@ for search by meaning and for similar documents. Set base URL and model together
 | `LEKTO_EMBEDDING_BASE_URL` | both | – | URL | The worker embeds sections, the API embeds queries |
 | `LEKTO_EMBEDDING_MODEL` | both | – | text | The model's name at the endpoint |
 | `LEKTO_EMBEDDING_API_KEY` | both | – | text, *secret* | Sent as bearer token, if set |
-| `LEKTO_EMBEDDING_TIMEOUT` | both | `60` | duration | Time per request |
+| `LEKTO_EMBEDDING_TIMEOUT` | both | `60` | duration | Time per request, of which connecting may take 5 seconds |
 | `LEKTO_EMBEDDING_DIMENSIONS` | both | – | 1–65,535 | Length of the vectors (Qwen3-Embedding 4B: 2560; `snowflake-arctic-embed2`, `bge-m3`: 1024); required with Meilisearch and an embedding endpoint. Another model needs a rebuild of the index |
 | `LEKTO_EMBEDDING_QUERY_PREFIX` | API | – | text | Put before queries, for models that ask for it (`query:`; Qwen3-Embedding an instruction and `Query:`); `\n` stands for a line break |
 | `LEKTO_EMBEDDING_DOCUMENT_PREFIX` | Worker | – | text | Put before document sections, for models that ask for it; `\n` stands for a line break |

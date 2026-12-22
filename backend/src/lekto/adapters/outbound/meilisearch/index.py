@@ -36,7 +36,7 @@ from uuid import UUID
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import excerpt
+from lekto.adapters.outbound.http_client import async_client, excerpt, failure_text
 from lekto.adapters.outbound.languages import stop_words, synonyms, words
 from lekto.core.domain.errors import SearchIndexError, SearchUnavailableError
 from lekto.core.domain.ids import DocumentId, FieldId
@@ -164,8 +164,8 @@ class MeilisearchIndex(SearchIndex):
         self._stop_words = frozenset(stop_words(self._locales))
         self._task_timeout = task_timeout
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-        self._client = httpx2.AsyncClient(
-            base_url=url, headers=headers, timeout=timeout, transport=transport
+        self._client = async_client(
+            timeout, transport, proxy=True, connect=timeout, base_url=url, headers=headers
         )
         self._ready_until = 0.0  # monotonic time until which the index counts as set up
         self._lock = asyncio.Lock()
@@ -624,9 +624,7 @@ class MeilisearchIndex(SearchIndex):
         except httpx2.TimeoutException:
             raise SearchUnavailableError("Meilisearch did not answer in time") from None
         except httpx2.HTTPError as failure:
-            raise SearchUnavailableError(
-                f"cannot reach Meilisearch: {type(failure).__name__}"
-            ) from None
+            raise SearchUnavailableError(failure_text(failure, "Meilisearch")) from None
         if response.status_code >= 500:
             raise SearchUnavailableError(f"Meilisearch: HTTP {response.status_code}")
         return response

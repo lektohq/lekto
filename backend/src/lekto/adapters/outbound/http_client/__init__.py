@@ -1,5 +1,6 @@
-"""What the adapters that speak HTTP over httpx2 share: describing a failure (without the URL),
-a shortened excerpt of a service's error message, the host and port of an endpoint, a
+"""What the adapters that speak HTTP over httpx2 share: the client itself, the one place that
+makes one (`async_client`, `sync_client`, `client_options`), the text of a failure (without the
+URL), a shortened excerpt of a service's error message, the host and port of an endpoint, a
 response's JSON object or the provider's error, a streamed body read with a limit, the protocols
 of OpenAI-compatible endpoints (`openai`) and of Anthropic's Messages API (`anthropic`), and what
 the adapters of model endpoints share (`model_api`).
@@ -8,7 +9,8 @@ Why it is built so: `.knowledge/architecture/security-baseline.md`.
 """
 
 import ssl
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, TypedDict
 from urllib.parse import urlsplit
 
 import httpx2
@@ -17,6 +19,58 @@ EXCERPT = 300
 """Characters of a service's error message kept in an error."""
 CONNECT_TIMEOUT = 5.0
 """Seconds to connect, within a request's limit."""
+
+
+class ClientOptions(TypedDict):
+    trust_env: bool
+    follow_redirects: bool
+    timeout: httpx2.Timeout
+
+
+def client_options(
+    timeout: float, *, proxy: bool, connect: float = CONNECT_TIMEOUT
+) -> ClientOptions:
+    """What every client is made with, also one that a library makes on top of httpx2: no
+    redirects, `timeout` seconds for each step of a request, connecting at most `connect` of
+    them. `proxy`: whether it goes through the proxy the environment names (`HTTP_PROXY`,
+    `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`); only such a client also takes the certificates of
+    `SSL_CERT_FILE` and `SSL_CERT_DIR`. Each client says so itself: there is no default."""
+    return {
+        "trust_env": proxy,
+        "follow_redirects": False,
+        "timeout": httpx2.Timeout(timeout, connect=min(connect, timeout)),
+    }
+
+
+def async_client(
+    timeout: float,
+    transport: httpx2.AsyncBaseTransport | None,
+    *,
+    proxy: bool,
+    connect: float = CONNECT_TIMEOUT,
+    base_url: str = "",
+    headers: Mapping[str, str] | None = None,
+) -> httpx2.AsyncClient:
+    """A client with `client_options`. `transport` replaces the network in tests."""
+    return httpx2.AsyncClient(
+        transport=transport,
+        base_url=base_url,
+        headers=headers,
+        **client_options(timeout, proxy=proxy, connect=connect),
+    )
+
+
+def sync_client(
+    timeout: float,
+    transport: httpx2.BaseTransport | None,
+    *,
+    proxy: bool,
+    connect: float = CONNECT_TIMEOUT,
+) -> httpx2.Client:
+    """As `async_client`, for code that runs without an event loop."""
+    return httpx2.Client(
+        transport=transport, **client_options(timeout, proxy=proxy, connect=connect)
+    )
 
 
 def excerpt(text: str) -> str:
@@ -41,6 +95,15 @@ def describe_failure(failure: httpx2.HTTPError) -> str:
     if isinstance(failure, httpx2.TooManyRedirects):
         return "too many redirects"
     return f"request failed: {type(failure).__name__}"
+
+
+def failure_text(failure: httpx2.HTTPError, service: str | None = None) -> str:
+    """The text of a failed request, the same for every client: that `service` cannot be reached,
+    and the kind of failure (`describe_failure`); the kind alone where the error already stands
+    beside the service's name. Nothing of the request or the exception's message, which may hold
+    an address or a secret."""
+    kind = describe_failure(failure)
+    return kind if service is None else f"cannot reach {service}: {kind}"
 
 
 async def read_bounded(response: httpx2.Response, limit: int) -> bytes | None:
