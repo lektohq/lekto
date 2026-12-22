@@ -18,6 +18,12 @@ describe('DateInput', () => {
 		expect(screen.getByRole('button')).toBeTruthy();
 	});
 
+	it('shows a day in another spelling of the API', () => {
+		render(DateInput, { value: '20261026', label: 'Document date' });
+		const field = screen.getByRole('group', { name: 'Document date' });
+		expect(field.querySelector('[data-segment="day"]')?.textContent?.trim()).toBe('26');
+	});
+
 	it('adds hour and minute with granularity minute and writes them back', async () => {
 		const onchange = vi.fn();
 		render(DateInput, {

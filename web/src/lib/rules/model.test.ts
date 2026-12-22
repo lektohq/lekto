@@ -1008,6 +1008,7 @@ describe('a field value as a template', () => {
 		expect(isTemplated(field(104), { amount: '1', currency: 'EUR' })).toBe(false);
 		expect(isTemplated(field(104), '12.50 EUR')).toBe(true);
 		expect(isTemplated(field(105), '2026-03-15')).toBe(false);
+		expect(isTemplated(field(105), '2026-02-30')).toBe(true);
 		expect(isTemplated(field(106), false)).toBe(false);
 		expect(isTemplated(field(107), 'yearly')).toBe(false);
 		expect(isTemplated(field(107), '{% if x %}yearly{% endif %}')).toBe(true);
@@ -1026,6 +1027,9 @@ describe('a field value as a template', () => {
 		expect(asFixed(field(106), '{{ x }}')).toBe(true);
 		expect(asFixed(field(103), '7')).toBe('7');
 		expect(asFixed(field(103), '7 Stück')).toBe('');
+		// A day the calendar has, as the date field shows it; another is none.
+		expect(asFixed(field(105), '20260315')).toBe('2026-03-15');
+		expect(asFixed(field(105), '2026-02-30')).toBe('');
 	});
 
 	it('sends the value, not how the builder edits it', () => {

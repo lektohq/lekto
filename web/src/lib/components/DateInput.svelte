@@ -6,6 +6,7 @@
 	import { parseDate, parseDateTime, type DateValue } from '@internationalized/date';
 	import { DatePicker } from 'bits-ui';
 	import { FIELD, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
+	import { readIsoDay } from '#lib/dates.ts';
 	import { getLocale, regionalLocale } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
@@ -48,7 +49,7 @@
 		try {
 			return granularity === 'minute'
 				? parseDateTime(text.slice(0, 16))
-				: parseDate(text.slice(0, 10));
+				: parseDate(readIsoDay(text.slice(0, 10)) ?? '');
 		} catch {
 			return undefined;
 		}
