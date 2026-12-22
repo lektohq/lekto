@@ -160,6 +160,8 @@ the building blocks.
 | `ui/command`      | A search with its list, in a picker                                     | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `FormDialog`      | A short form in a dialog: title, fields, footer                         | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `EditorShell`     | The frame of an editor: a form in a dialog whose body scrolls           | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `GuardedDialog`   | A dialog with a form: asks before it drops what was typed, and deletes  | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `DialogFooter`    | The footer of a dialog with a form: "Abbrechen", the submit, deleting   | [Footers](DESIGN.md#footers)                                 |
 | `PhoneEditorBar`  | The bar on top of an editor on a phone                                  | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `PhoneSheet`      | A sheet from the bottom on a phone                                      | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `ConfirmDialog`   | Asks before a destructive action                                        | [Destructive actions](DESIGN.md#destructive-actions)         |

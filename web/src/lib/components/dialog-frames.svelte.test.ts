@@ -1,0 +1,422 @@
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { createRawSnippet } from 'svelte';
+import { toast } from 'svelte-sonner';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
+import { phone } from '#lib/phone.svelte.ts';
+import EditorShell from './EditorShell.svelte';
+import FormDialog from './FormDialog.svelte';
+
+// What the frames of a dialog with a form do alike, and where each has its own way: which
+// buttons stand there and in which order, what deleting asks and does, when closing asks, and
+// where the focus goes; on a phone and wider.
+const children = createRawSnippet(() => ({ render: () => `<input aria-label="Name" />` }));
+
+const DELETE = 'Delete the space “Haushalt”';
+const deleting = {
+	ondelete: () => Promise.resolve(),
+	deleteTitle: DELETE,
+	deleteDescription: 'Only an empty space can be deleted.'
+};
+const form = { title: 'Space', submitLabel: 'Create', action: () => Promise.resolve(), children };
+
+interface Frame {
+	name: string;
+	frame: typeof FormDialog | typeof EditorShell;
+	/** What it needs to show, with deleting. */
+	given: Record<string, unknown>;
+	/** The word of its delete button beside the others and of the question. */
+	word: string;
+	/** Whether it closes itself once it deleted; else who uses it does. */
+	closes: boolean;
+}
+
+const FRAMES: Frame[] = [
+	{
+		name: 'FormDialog',
+		frame: FormDialog,
+		given: { ...form, ...deleting },
+		word: m.delete_title(),
+		closes: true
+	},
+	{
+		name: 'EditorShell',
+		frame: EditorShell,
+		given: { ...form, ...deleting },
+		word: m.delete_title(),
+		closes: false
+	},
+	{
+		name: 'EditorShell that saves nothing itself',
+		frame: EditorShell,
+		given: { title: 'Token', children, ...deleting, deleteLabel: 'Revoke' },
+		word: 'Revoke',
+		closes: false
+	}
+];
+const FORMS = FRAMES.filter(({ given }) => given.action);
+const SIZES = [
+	['wider', false],
+	['on a phone', true]
+] as const;
+/** Each of `frames` at each size: its name, where, the frame and whether that is a phone. */
+const each = (frames: Frame[]) =>
+	frames.flatMap((frame) =>
+		SIZES.map(([where, small]) => [frame.name, where, frame, small] as const)
+	);
+
+function show(frame: Frame['frame'], given: Record<string, unknown>) {
+	const props = $state({ open: true, ...given });
+	render(frame as never, props as never);
+	return props;
+}
+
+/** The buttons of the dialog in the order they stand: what is written on each, and the name a
+ * screen reader says where that is another. */
+const buttons = () =>
+	within(screen.getByRole('dialog'))
+		.getAllByRole('button')
+		.map((button) => {
+			const text = button.textContent.trim();
+			const label = button.getAttribute('aria-label');
+			return label ? `${text} (${label})` : text;
+		});
+
+const question = () => screen.findByRole('alertdialog');
+const unsaved = () => screen.queryByRole('alertdialog', { name: m.unsaved_title() });
+const press = (name: string) => screen.getByRole('button', { name });
+
+afterEach(() => {
+	phone.override(null);
+	vi.restoreAllMocks();
+});
+
+describe('the buttons of a dialog', () => {
+	const alternative = { label: 'Reject', action: () => Promise.resolve() };
+	const back = () => {};
+
+	it.each([
+		[
+			'FormDialog',
+			FormDialog,
+			{ ...form, ...deleting, alternative },
+			false,
+			['Reject', `${m.delete_title()} (${DELETE})`, m.cancel(), 'Create', m.close()]
+		],
+		[
+			'FormDialog on a phone',
+			FormDialog,
+			{ ...form, ...deleting, alternative },
+			true,
+			[m.cancel(), 'Create', 'Reject', DELETE]
+		],
+		[
+			'EditorShell',
+			EditorShell,
+			{ ...form, ...deleting, back },
+			false,
+			[m.editor_back(), `${m.delete_title()} (${DELETE})`, m.cancel(), 'Create', m.close()]
+		],
+		[
+			'EditorShell on a phone',
+			EditorShell,
+			{ ...form, ...deleting },
+			true,
+			[m.cancel(), m.editor_save_short(), DELETE]
+		],
+		[
+			'EditorShell on a phone, a later step',
+			EditorShell,
+			{ ...form, back, shortSubmitLabel: 'On' },
+			true,
+			[m.editor_back(), 'On']
+		],
+		[
+			'EditorShell that saves nothing itself',
+			EditorShell,
+			FRAMES[2].given,
+			false,
+			[`Revoke (${DELETE})`, m.picker_done(), m.close()]
+		],
+		[
+			'EditorShell that saves nothing itself, on a phone',
+			EditorShell,
+			FRAMES[2].given,
+			true,
+			[m.picker_done(), DELETE]
+		],
+		['EditorShell that only shows', EditorShell, { title: 'Token', children }, false, [m.close()]]
+	] as const)('%s', async (_name, frame, given, small, expected) => {
+		phone.override(small);
+		show(frame, given);
+		await screen.findByRole('dialog');
+		expect(buttons()).toEqual(expected);
+	});
+
+	it.each(each(FORMS))(
+		'%s, %s: Ctrl+Enter presses the submit',
+		async (_name, _where, { frame, given }, small) => {
+			phone.override(small);
+			const user = userEvent.setup();
+			const action = vi.fn(() => Promise.resolve());
+			const props = show(frame, { ...given, action });
+			await user.click(await screen.findByLabelText('Name'));
+			await user.keyboard('{Control>}{Enter}{/Control}');
+			await waitFor(() => expect(props.open).toBe(false));
+			expect(action).toHaveBeenCalledOnce();
+		}
+	);
+});
+
+describe('deleting in a dialog', () => {
+	it.each(each(FRAMES))(
+		'%s, %s: asks first',
+		async (_name, _where, { frame, given, word }, small) => {
+			phone.override(small);
+			const user = userEvent.setup();
+			const ondelete = vi.fn(() => Promise.resolve());
+			const props = show(frame, { ...given, ondelete });
+			await screen.findByRole('dialog');
+			await user.click(press(DELETE));
+			const asked = await question();
+			expect(within(asked).getByRole('heading', { name: DELETE })).toBeTruthy();
+			expect(asked.textContent).toContain(deleting.deleteDescription);
+			expect(
+				within(asked)
+					.getAllByRole('button')
+					.map((button) => button.textContent.trim())
+			).toEqual([m.cancel(), word]);
+			await user.click(within(asked).getByRole('button', { name: m.cancel() }));
+			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			expect(ondelete).not.toHaveBeenCalled();
+			expect(props.open).toBe(true);
+			// Back where the person was.
+			await waitFor(() => expect(document.activeElement).toBe(press(DELETE)));
+		}
+	);
+
+	it.each(each(FRAMES))(
+		'%s, %s: once deleted it closes itself, or leaves that to who uses it',
+		async (_name, _where, { frame, given, word, closes }, small) => {
+			phone.override(small);
+			const user = userEvent.setup();
+			let finish!: () => void;
+			const ondelete = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+			const props = show(frame, { ...given, ondelete });
+			await screen.findByRole('dialog');
+			await user.click(press(DELETE));
+			await user.click(within(await question()).getByRole('button', { name: word }));
+			expect(ondelete).toHaveBeenCalledOnce();
+			// Until it is done, both stand.
+			expect(screen.getByRole('alertdialog')).toBeTruthy();
+			expect(props.open).toBe(true);
+			finish();
+			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			expect(props.open).toBe(!closes);
+		}
+	);
+
+	it.each(each(FRAMES))(
+		'%s, %s: refused, the question stays with the reason as a toast',
+		async (_name, _where, { frame, given, word }, small) => {
+			phone.override(small);
+			const said = vi.spyOn(toast, 'error');
+			const user = userEvent.setup();
+			const props = show(frame, { ...given, ondelete: () => Promise.reject(new Error('in use')) });
+			await screen.findByRole('dialog');
+			await user.click(press(DELETE));
+			await user.click(within(await question()).getByRole('button', { name: word }));
+			await waitFor(() => expect(said).toHaveBeenCalledOnce());
+			expect(screen.getByRole('alertdialog')).toBeTruthy();
+			expect(props.open).toBe(true);
+		}
+	);
+});
+
+describe('closing a dialog with a form', () => {
+	async function typed(frame: Frame['frame'], given: Record<string, unknown>) {
+		const user = userEvent.setup();
+		const props = show(frame, given);
+		await user.type(await screen.findByLabelText('Name'), 'Haushalt');
+		return { user, props };
+	}
+
+	it.each(each(FORMS))(
+		'%s, %s: Escape asks over what was typed; kept, the focus is back in the field',
+		async (_name, _where, { frame, given }, small) => {
+			phone.override(small);
+			const { user, props } = await typed(frame, given);
+			await user.keyboard('{Escape}');
+			const asked = await question();
+			expect(within(asked).getByRole('heading', { name: m.unsaved_title() })).toBeTruthy();
+			expect(asked.textContent).toContain(m.unsaved_hint());
+			await user.click(within(asked).getByRole('button', { name: m.cancel() }));
+			await waitFor(() => expect(unsaved()).toBeNull());
+			expect(props.open).toBe(true);
+			await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Name')));
+			await user.keyboard('{Escape}');
+			await user.click(within(await question()).getByRole('button', { name: m.unsaved_discard() }));
+			await waitFor(() => expect(props.open).toBe(false));
+			await waitFor(() => expect(unsaved()).toBeNull());
+		}
+	);
+
+	it.each(FORMS)('$name: its X asks too', async ({ frame, given }) => {
+		const { user, props } = await typed(frame, given);
+		await user.click(press(m.close()));
+		expect(await screen.findByRole('alertdialog', { name: m.unsaved_title() })).toBeTruthy();
+		expect(props.open).toBe(true);
+	});
+
+	it.each(each(FORMS))(
+		'%s, %s: "Abbrechen" closes it at once',
+		async (_name, _where, { frame, given }, small) => {
+			phone.override(small);
+			const { user, props } = await typed(frame, given);
+			await user.click(press(m.cancel()));
+			await waitFor(() => expect(props.open).toBe(false));
+			expect(unsaved()).toBeNull();
+		}
+	);
+
+	it.each(each(FORMS))(
+		'%s, %s: with nothing typed Escape closes it, and the focus goes back',
+		async (_name, _where, { frame, given }, small) => {
+			phone.override(small);
+			const user = userEvent.setup();
+			const opener = document.body.appendChild(document.createElement('button'));
+			opener.focus();
+			const props = show(frame, given);
+			// The dialog takes the focus: its first field or button.
+			await waitFor(() =>
+				expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true)
+			);
+			await user.keyboard('{Escape}');
+			await waitFor(() => expect(props.open).toBe(false));
+			expect(unsaved()).toBeNull();
+			await waitFor(() => expect(document.activeElement).toBe(opener));
+			opener.remove();
+		}
+	);
+
+	it.each(FORMS)(
+		'$name: opened again, it says nothing of the last time',
+		async ({ frame, given }) => {
+			const action = () => Promise.reject(new Error('gone'));
+			const { user, props } = await typed(frame, { ...given, action });
+			await user.click(press('Create'));
+			await screen.findByRole('alert');
+			await user.click(press(m.cancel()));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			props.open = true;
+			await screen.findByRole('dialog');
+			expect(screen.queryByRole('alert')).toBeNull();
+			// Nor is what was typed then something to ask about now.
+			await user.keyboard('{Escape}');
+			await waitFor(() => expect(props.open).toBe(false));
+			expect(unsaved()).toBeNull();
+		}
+	);
+
+	it('goes by what an editor says of itself, not by what was typed (`dirty`)', async () => {
+		const clean = await typed(EditorShell, { ...form, dirty: false });
+		await clean.user.keyboard('{Escape}');
+		await waitFor(() => expect(clean.props.open).toBe(false));
+		expect(unsaved()).toBeNull();
+		cleanup();
+
+		const user = userEvent.setup();
+		const held = show(EditorShell, { ...form, dirty: true });
+		await screen.findByLabelText('Name');
+		await user.keyboard('{Escape}');
+		expect(await screen.findByRole('alertdialog', { name: m.unsaved_title() })).toBeTruthy();
+		expect(held.open).toBe(true);
+	});
+});
+
+describe('a second way to finish a dialog', () => {
+	let user: ReturnType<typeof userEvent.setup>;
+	beforeEach(() => (user = userEvent.setup()));
+
+	const button = (name: string) => press(name) as HTMLButtonElement;
+
+	it.each(SIZES)('%s: it closes the dialog once it is done', async (_where, small) => {
+		phone.override(small);
+		let finish!: () => void;
+		const action = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+		const saved = vi.fn(() => Promise.resolve());
+		const props = show(FormDialog, {
+			...form,
+			action: saved,
+			alternative: { label: 'Reject', action }
+		});
+		await screen.findByRole('dialog');
+		await user.click(button('Reject'));
+		// It runs once; beside it "Create" is off, on a phone's bar not.
+		expect(button('Reject').disabled).toBe(true);
+		expect(button('Create').disabled).toBe(!small);
+		expect(button(m.cancel()).getAttribute('aria-disabled')).not.toBe('true');
+		expect(action).toHaveBeenCalledOnce();
+		expect(props.open).toBe(true);
+		finish();
+		await waitFor(() => expect(props.open).toBe(false));
+		expect(saved).not.toHaveBeenCalled();
+	});
+
+	it.each(SIZES)('%s: the dialog can be left while it runs', async (_where, small) => {
+		phone.override(small);
+		const alternative = { label: 'Reject', action: () => new Promise<void>(() => {}) };
+		const props = show(FormDialog, { ...form, alternative });
+		await screen.findByRole('dialog');
+		await user.click(button('Reject'));
+		await user.keyboard('{Escape}');
+		await waitFor(() => expect(props.open).toBe(false));
+	});
+
+	it.each(SIZES)('%s: refused, it says why and can be tried again', async (_where, small) => {
+		phone.override(small);
+		let answer: () => Promise<void> = () => Promise.reject(new Error('gone'));
+		const props = show(FormDialog, {
+			...form,
+			alternative: { label: 'Reject', action: () => answer() }
+		});
+		await screen.findByRole('dialog');
+		await user.click(button('Reject'));
+		const alert = await screen.findByRole('alert');
+		expect(alert.textContent.trim()).not.toBe('');
+		expect(props.open).toBe(true);
+		expect(button('Reject').disabled).toBe(false);
+		// Tried again it says nothing until it has an answer.
+		answer = () => new Promise<void>(() => {});
+		await user.click(button('Reject'));
+		await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+	});
+
+	it('starts anew when the dialog opens again', async () => {
+		const alternative = { label: 'Reject', action: () => Promise.reject(new Error('gone')) };
+		const props = show(FormDialog, { ...form, alternative });
+		await screen.findByRole('dialog');
+		await user.click(button('Reject'));
+		await screen.findByRole('alert');
+		await user.click(button(m.cancel()));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		props.open = true;
+		await screen.findByRole('dialog');
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('is held while the dialog saves', async () => {
+		const rejected = vi.fn(() => Promise.resolve());
+		show(FormDialog, {
+			...form,
+			action: () => new Promise<void>(() => {}),
+			alternative: { label: 'Reject', action: rejected }
+		});
+		await screen.findByRole('dialog');
+		await user.click(button('Create'));
+		expect(button('Reject').getAttribute('aria-disabled')).toBe('true');
+		await user.click(button('Reject'));
+		expect(rejected).not.toHaveBeenCalled();
+	});
+});

@@ -3,9 +3,10 @@
  * leaving"). Escape, a click beside the dialog and its X ask first ("Verwerfen" goes on).
  * "Abbrechen" and saving close it at once.
  *
- * The frame of the dialog holds one guard: it hears what the form's fields are told (`changed`),
- * lets the dialog's own closing pass through `wants`, and shows the question while `asking`. A
- * form that knows better than its events whether anything changed says so itself (`dirty`).
+ * The dialog (`GuardedDialog`, the template editor) holds one guard: it hears what the form's
+ * fields are told (`changed`), lets the dialog's own closing pass through `wants`, and shows the
+ * question while `asking`. A form that knows better than its events whether anything changed
+ * says so itself (`dirty`).
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
