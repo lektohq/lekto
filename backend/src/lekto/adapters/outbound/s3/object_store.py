@@ -25,6 +25,7 @@ from lekto.core.domain.errors import NotFoundError
 from lekto.core.ports.object_store import ObjectStore, check_key, check_readable
 
 ATTEMPTS = 3
+"""How often a call is tried, the first time included."""
 READ_TIMEOUT = 30.0
 """Seconds the store may take between two pieces of an answer. With `CONNECT_TIMEOUT` and
 `ATTEMPTS`, a call to a store that does not answer ends after about 105 s, within
@@ -56,7 +57,7 @@ class S3ObjectStore(ObjectStore):
             s3={"addressing_style": "path" if path_style else "virtual"},
             request_checksum_calculation="when_required",
             response_checksum_validation="when_required",
-            retries={"mode": "standard", "max_attempts": ATTEMPTS},
+            retries={"mode": "standard", "total_max_attempts": ATTEMPTS},
             connect_timeout=CONNECT_TIMEOUT,
             read_timeout=READ_TIMEOUT,
         )
