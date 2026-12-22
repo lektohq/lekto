@@ -8,11 +8,12 @@ from pathlib import Path
 import pikepdf
 import pytest
 
-from lekto.adapters.outbound.pdfium import LayoutParser, PdfiumTextLocator, glyphs
+from lekto.adapters.outbound.pdfium import glyphs
 from lekto.adapters.outbound.pdfium.glyphs import Tesseract
 from lekto.adapters.outbound.pdfium.layout import read_pages
 from lekto.core.domain.reasons import ReasonCode, because
 from tests import probes
+from tests.integration.services import default_locator, default_parser
 from tests.samples.make_samples import remapped
 
 pytestmark = probes.requires_ocr
@@ -36,7 +37,7 @@ def case(tmp_path: Path, name: str) -> Path:
 @pytest.mark.parametrize("name", CASES)
 async def test_the_parser_reads_the_word_whole_and_logs_it(tmp_path: Path, name: str) -> None:
     text = tmp_path / "content.txt"
-    result = await LayoutParser(languages=LANGUAGES).parse(
+    result = await default_parser().parse(
         case(tmp_path, name), text=text, structure=tmp_path / "content.json"
     )
     assert text.read_text(encoding="utf-8").splitlines()[0] == "Rabatt und Bitte"
@@ -60,8 +61,7 @@ def test_a_letter_tesseract_drops_leaves_the_gap_open(tmp_path: Path, size: int)
 
 
 async def test_the_locator_finds_the_quote(tmp_path: Path) -> None:
-    locator = PdfiumTextLocator(languages=LANGUAGES)
-    (places,) = await locator.locate(case(tmp_path, "space"), ["Rabatt und Bitte"])
+    (places,) = await default_locator().locate(case(tmp_path, "space"), ["Rabatt und Bitte"])
     assert [place.page for place in places] == [1]
 
 
