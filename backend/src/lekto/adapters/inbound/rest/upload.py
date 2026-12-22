@@ -202,7 +202,7 @@ class _State:
     size: int = 0  # of all files
     files: list[_File] = field(default_factory=list)
     fields: dict[str, str] = field(default_factory=dict)
-    skipped: list[str] = field(default_factory=list)  # text fields not asked for
+    skipped: dict[str, None] = field(default_factory=dict)  # names of text fields not asked for
     finished: bool = False
     _pending: list[tuple[_File, bytes]] = field(default_factory=list)
     _headers: dict[str, str] = field(default_factory=dict)
@@ -291,8 +291,8 @@ class _State:
             self._part = self.files[-1]
         elif b"filename" in options or name not in self.wanted:
             self._part = None  # other files and unknown fields are skipped
-            if b"filename" not in options and name not in self.skipped:
-                self.skipped.append(name)  # named, for a route that refuses them
+            if b"filename" not in options:
+                self.skipped[name] = None  # named, for a route that refuses them
         else:
             self._part = name
 

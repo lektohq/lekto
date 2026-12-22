@@ -4,6 +4,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import json
 import tempfile
+import time
 from collections.abc import AsyncIterator
 from dataclasses import replace
 from pathlib import Path
@@ -266,6 +267,26 @@ async def test_the_form_fields_are_checked_like_a_body(api: Api) -> None:
     assert accepted.status_code == 202, accepted.text
     status = await api.client.get(accepted.json()["status_url"], headers=auth(owner))
     assert status.json()["channel"] == "api"
+
+
+async def test_a_form_of_many_unknown_fields_is_refused_in_time() -> None:
+    """Each distinct name costs the same, however many came before it."""
+    count = 60_000
+    names = b"".join(
+        b'--b\r\nContent-Disposition: form-data; name="%x"\r\n\r\n\r\n' % number
+        for number in range(count)
+    )
+    file = b'--b\r\nContent-Disposition: form-data; name="file"; filename="a"\r\n\r\nx\r\n'
+    async with api_with(max_upload=4 * MAX_UPLOAD) as api:
+        headers = {**auth(await api.user()), "Content-Type": "multipart/form-data; boundary=b"}
+        started = time.monotonic()
+        response = await api.client.post(
+            DOCUMENTS, content=names + file + b"--b--\r\n", headers=headers
+        )
+        seconds = time.monotonic() - started
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"].endswith(f"of {count} errors)")
+    assert seconds < 5
 
 
 def test_the_form_is_described_by_its_fields() -> None:
