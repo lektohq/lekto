@@ -48,6 +48,8 @@ describe('presets', () => {
 		expect(fileName('Café Crème')).toBe('cafe-creme.yaml');
 		expect(fileName('  Strom/Gas  ')).toBe('strom-gas.yaml');
 		expect(fileName('???')).toBe('preset.yaml');
+		// A decomposed umlaut (macOS file names, pasted text) is written out as a precomposed one.
+		expect(fileName('Fa\u0308llig am')).toBe('faellig-am.yaml');
 	});
 
 	it('keeps one decision per thing, names regardless of case, and leaves the old ones', () => {

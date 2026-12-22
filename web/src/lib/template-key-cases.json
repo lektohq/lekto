@@ -1,0 +1,18 @@
+[
+	{ "name": "Fällig am", "key": "faellig_am" },
+	{ "name": "Fa\u0308llig am", "key": "faellig_am" },
+	{ "name": "GRO\u0308SSE", "key": "groesse" },
+	{ "name": "Straße", "key": "strasse" },
+	{ "name": "STRAẞE", "key": "strasse" },
+	{ "name": "ﬁx", "key": "fix" },
+	{ "name": "İndex", "key": "index" },
+	{ "name": "INDEX", "key": "index" },
+	{ "name": "Café Crème", "key": "cafe_creme" },
+	{ "name": "LA_Brutto", "key": "la_brutto" },
+	{ "name": "  Strom/Gas  ", "key": "strom_gas" },
+	{ "name": "1. Mahnung", "key": "f_1_mahnung" },
+	{ "name": "½ Jahr", "key": "f_1_2_jahr" },
+	{ "name": "Nr.\u00a0№ 7", "key": "nr_no_7" },
+	{ "name": "Muster™", "key": "mustertm" },
+	{ "name": "!!", "key": "field" }
+]
