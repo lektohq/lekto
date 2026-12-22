@@ -3,7 +3,7 @@
 // `lib/channel-page.test.ts`.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
@@ -121,6 +121,33 @@ describe('the page of a webhook', () => {
 		).toBeTruthy();
 		expect(bodies).toEqual([{ active: true }]);
 		expect(screen.queryByText(m.webhook_failing({ count: 12 }))).toBeNull();
+	});
+
+	it('stays with the webhook it shows when switching the one before answers late', async () => {
+		const { promise, resolve } = Promise.withResolvers<unknown>();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/webhooks/hook': () => webhook,
+				'PATCH /api/v1/webhooks/hook': () => promise,
+				'GET /api/v1/webhooks/other': () => webhookOf({ id: 'other', name: 'Other' }),
+				'GET /api/v1/webhooks/hook/deliveries/summary': () => summary,
+				'GET /api/v1/webhooks/hook/deliveries': () => page([], 0),
+				'GET /api/v1/webhooks/other/deliveries/summary': () => summary,
+				'GET /api/v1/webhooks/other/deliveries': () => page([], 0)
+			})
+		);
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('switch', { name: m.webhook_switch_off({ name: 'Test' }) })
+		);
+		goTo('/ui/webhooks/other', { id: 'other' });
+		const other = m.webhook_switch_off({ name: 'Other' });
+		await screen.findByRole('switch', { name: other });
+		resolve({ ...webhook, active: false });
+		// The switch is free again once the answer is there.
+		await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('switch').disabled).toBe(false));
+		expect(screen.getByRole('switch', { name: other })).toBeTruthy();
 	});
 
 	it('shows the deliveries with their documents, counted by outcome', async () => {
