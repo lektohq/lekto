@@ -24,7 +24,7 @@ import asyncio
 import logging
 import tempfile
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from lekto.core.domain.documents import Channel, Document
@@ -65,6 +65,7 @@ from lekto.core.domain.mail_intake import (
 from lekto.core.domain.mail_message import MailMessage, address_line, read_mail
 from lekto.core.domain.mail_rules import MailFacts, MailRule, mail_facts, record_facts, unfit
 from lekto.core.domain.mail_traits import MailMarks
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
@@ -345,8 +346,8 @@ class MailIntakeService(
     ) -> list[MailInfo]:
         """The mails of `new` (not fetched before) this run takes: at most the room `MAX_PER_RUN`
         leaves; the rest waits for the next run, which comes at once. A mailbox that starts with
-        its setup leaves out the mails of that day that came before it; they get no record and
-        are left out before the room is cut."""
+        its setup leaves out the mails that came before it (the search goes by days, `_search`);
+        they get no record and are left out before the room is cut."""
         room = MAX_PER_RUN - count.mails
         if mailbox.start is FetchStart.SINCE_SETUP:
             infos = [
@@ -716,7 +717,9 @@ def _search(mailbox: Mailbox) -> MailSearch:
         return MailSearch(unseen=True)
     if mailbox.start is FetchStart.SINCE_DATE:
         return MailSearch(since=mailbox.since)
-    return MailSearch(since=mailbox.created_at.date())
+    # A server dates a mail in a zone of its own, west of UTC still the day before; `_due` then
+    # goes by the moment.
+    return MailSearch(since=local_day(mailbox.created_at, UTC) - timedelta(days=1))
 
 
 def _stem(subject: str) -> str:

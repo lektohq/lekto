@@ -6,7 +6,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`.""
 import asyncio
 import threading
 from dataclasses import replace
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta, timezone
 from email.message import EmailMessage
 from typing import Any
 
@@ -1231,6 +1231,23 @@ async def test_a_mailbox_that_starts_from_a_day(world: World) -> None:
     await _fetch(world, world.mail_intake())
     names = [d.original_filename for d in await world.visible(person.id)]
     assert names == ["Neuer.eml"]
+
+
+async def test_a_mail_after_the_setup_is_fetched_from_a_server_in_another_zone(
+    world: World,
+) -> None:
+    """Set up just after midnight by UTC: on a server five hours behind it is still the day
+    before, by which it searches. What came before the setup stays out."""
+    world.clock.set(datetime(2026, 10, 6, 0, 10, tzinfo=UTC))
+    _, person, _ = await _setup(world)
+    account = world.mail_server.servers[(LOGIN.host, LOGIN.port)][LOGIN.username]
+    server = timezone(timedelta(hours=-5))
+    for name, minutes in (("Davor", -1), ("Danach", 1)):
+        at = (world.clock.now() + timedelta(minutes=minutes)).astimezone(server)
+        assert at.date() == date(2026, 10, 5)
+        account.deliver("INBOX", mails.plain_mail(name), arrived_at=at)
+    await _fetch(world, world.mail_intake())
+    assert [d.original_filename for d in await world.visible(person.id)] == ["Danach.eml"]
 
 
 async def test_a_missing_folder_ends_the_fetch_after_the_others(world: World) -> None:
