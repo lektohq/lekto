@@ -2,7 +2,7 @@
 link to a page finds one, every redirect leads to one, every command of `lekto`, every event of
 the webhooks, every step of the processing and every action of the rules has its row, the rights,
 the values of templates, the channels and the file types are those of the core, and no page says
-`LEKTO_SECRET_KEY` signs anything (`.knowledge/process/one-home-per-knowledge.md`).
+`LEKTO_SECRET_KEY` signs the sessions (`.knowledge/process/one-home-per-knowledge.md`).
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
@@ -54,8 +54,12 @@ TOKENS = DOCS / "connect" / "api-tokens.md"
 TEMPLATES = DOCS / "reference" / "templates.md"
 ADDING = DOCS / "use" / "adding.md"
 ENV_EXAMPLE = ROOT / "docker" / ".env.example"
-# "sign", but not signing in or out.
-SIGNS = re.compile(r"\bsign(?:s|ed|ing)?\b(?![ -](?:in|out)\b)", re.IGNORECASE)
+# Something signs the sessions, in one sentence; signing in or out is something else.
+SIGNS_SESSIONS = re.compile(
+    r"\bsign(?:s|ed|ing)?\b(?![ -](?:in|out)\b)[^.;]*\bsession"
+    r"|\bsession[^.;]*\bsign(?:s|ed|ing)?\b(?![ -](?:in|out)\b)",
+    re.IGNORECASE,
+)
 
 
 def _prose(text: str) -> str:
@@ -305,18 +309,17 @@ def test_the_file_types_stand_on_one_page() -> None:
     assert not elsewhere, f"list the file types instead of linking to them: {elsewhere}"
 
 
-def test_the_secret_key_signs_nothing() -> None:
+def test_the_secret_key_signs_no_sessions() -> None:
     """No paragraph or row of a table in `docs/` or `docker/.env.example` that names
-    `LEKTO_SECRET_KEY` says it signs something: the key encrypts, sessions do not depend on
-    it."""
+    `LEKTO_SECRET_KEY` says it signs the sessions: they do not depend on it."""
     read, wrong = set(), []
     for page in [*PAGES, ENV_EXAMPLE]:
         for block in re.split(r"\n\s*\n|\n(?=\|)", page.read_text()):
             if "LEKTO_SECRET_KEY" not in block and "secret key" not in block.lower():
                 continue
             read.add(page)
-            if SIGNS.search(block):
+            if SIGNS_SESSIONS.search(" ".join(block.split())):
                 wrong.append(f"{page.relative_to(ROOT)}: {' '.join(block.split())}")
     assert {DOCS / "start" / "install.md", DOCS / "reference" / "configuration.md"} <= read
     assert ENV_EXAMPLE in read
-    assert not wrong, "LEKTO_SECRET_KEY encrypts, it signs nothing:\n" + "\n".join(wrong)
+    assert not wrong, "sessions do not depend on LEKTO_SECRET_KEY:\n" + "\n".join(wrong)

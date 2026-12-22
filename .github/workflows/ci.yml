@@ -148,7 +148,8 @@ jobs:
             matches "$migration" && echo "migration=true" >> "$GITHUB_OUTPUT"
           else
             matches "$backend_tests" && echo "backend=true" >> "$GITHUB_OUTPUT"
-            matches "$web" && echo "web=true" >> "$GITHUB_OUTPUT"
+            # The page of the keyboard shortcuts: a test of the web UI compares it with the keys.
+            matches "$web|^docs/use/keyboard\.md$" && echo "web=true" >> "$GITHUB_OUTPUT"
             matches "$e2e" && echo "e2e=true" >> "$GITHUB_OUTPUT"
             matches "$migration" && echo "migration=true" >> "$GITHUB_OUTPUT"
             matches "$release" && echo "release=true" >> "$GITHUB_OUTPUT"
