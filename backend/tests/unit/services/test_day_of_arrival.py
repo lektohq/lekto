@@ -417,6 +417,8 @@ async def test_the_stream_lays_a_document_without_a_date_at_the_day(
     first is first, else the day decides."""
     arrived = await scene.document()
     dated = await scene.document(day=arrival.between, after=timedelta(hours=1))
-    (single,) = (await world.stream.stream(scene.actor, DocumentFilter())).lanes
+    stream = await world.stream.stream(scene.actor, DocumentFilter())
+    (single,) = stream.lanes
     expected = [arrived, dated] if arrival.day == arrival.between else [dated, arrived]
     assert [item.id for item in single.documents] == [item.id for item in expected]
+    assert stream.days == {arrived.id: arrival.day, dated.id: arrival.between}

@@ -74,6 +74,8 @@ class Lane:
 class Stream:
     lanes: tuple[Lane, ...]
     truncated: bool  # more documents than `LIMIT`: the oldest are left out
+    days: Mapping[DocumentId, date]
+    """The day each document stands on: its document date, else the day it came in, in `TZ`."""
 
 
 class StreamService:
@@ -132,10 +134,12 @@ class StreamService:
             targets = frozenset(
                 item.id for item in await uow.document_types.list_all() if item.relation_target
             )
-        return Stream(
-            tuple(_lanes(documents, facts, relations, targets, today, self._zone)),
-            len(found) > LIMIT,
-        )
+        days = {
+            item.id: item.document_date or local_day(item.created_at, self._zone)
+            for item in documents
+        }
+        lanes = tuple(_lanes(documents, facts, relations, targets, today, days))
+        return Stream(lanes, len(found) > LIMIT, days)
 
 
 def _lanes(
@@ -144,12 +148,11 @@ def _lanes(
     relations: list[Relation],
     targets: frozenset[DocumentTypeId],
     today: date,
-    zone: ZoneInfo,
+    days: Mapping[DocumentId, date],
 ) -> list[Lane]:
     def when(document: Document) -> tuple[date, datetime, str]:
-        """Oldest first: by document date, else by when it came in."""
-        day = document.document_date or local_day(document.created_at, zone)
-        return (day, document.created_at, str(document.id))
+        """Oldest first: by the day it stands on, then by when it came in."""
+        return (days[document.id], document.created_at, str(document.id))
 
     by_id = {item.id: item for item in documents}
     linked: dict[DocumentId, set[DocumentId]] = {item.id: set() for item in documents}

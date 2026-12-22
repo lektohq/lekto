@@ -18,6 +18,7 @@ const doc = (id: string, date: string, lane: string | null = 'green') => ({
 	title: `Abschlag ${id}`,
 	document_date: date,
 	created_at: `${date}T10:00:00Z`,
+	day: date,
 	contact_id: 'c1',
 	document_type_id: 't1',
 	lane

@@ -59905,6 +59905,12 @@
             "format": "date-time",
             "title": "Created At"
           },
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day",
+            "description": "The day it stands on: its document date, else the day it came in, in the time zone of `TZ`."
+          },
           "contact_id": {
             "anyOf": [
               {
@@ -59946,6 +59952,7 @@
           "title",
           "document_date",
           "created_at",
+          "day",
           "contact_id",
           "document_type_id",
           "lane"

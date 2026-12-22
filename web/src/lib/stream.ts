@@ -20,11 +20,6 @@ export type AxisColumn =
 /** A stretch of this many months without documents folds into one gap column. */
 export const GAP_FROM = 3;
 
-/** The day a document stands on: its date, else when it came in. */
-export function dayOf(document: StreamDocument): string {
-	return document.document_date ?? document.created_at.slice(0, 10);
-}
-
 /** `YYYY-MM` of an ISO day. */
 export function monthOf(day: string): string {
 	return day.slice(0, 7);
@@ -42,8 +37,8 @@ function nextMonth(month: string): string {
 function occupiedMonths(stream: StreamOut): Set<string> {
 	const months = new Set<string>();
 	for (const lane of stream.lanes) {
-		for (const document of lane.documents) months.add(monthOf(dayOf(document)));
-		if (lane.target) months.add(monthOf(dayOf(lane.target)));
+		for (const document of lane.documents) months.add(monthOf(document.day));
+		if (lane.target) months.add(monthOf(lane.target.day));
 		if (lane.expected) months.add(monthOf(lane.expected.next_date));
 	}
 	return months;
@@ -85,10 +80,10 @@ export function openingMonth(stream: StreamOut, axis: AxisColumn[], today: strin
 	let newest = '';
 	for (const lane of stream.lanes) {
 		for (const document of lane.documents) {
-			newest = newest > monthOf(dayOf(document)) ? newest : monthOf(dayOf(document));
+			newest = newest > monthOf(document.day) ? newest : monthOf(document.day);
 		}
 		if (lane.target) {
-			newest = newest > monthOf(dayOf(lane.target)) ? newest : monthOf(dayOf(lane.target));
+			newest = newest > monthOf(lane.target.day) ? newest : monthOf(lane.target.day);
 		}
 	}
 	const wanted = today.slice(0, 7) > newest ? today.slice(0, 7) : newest;
@@ -114,10 +109,10 @@ export function laneTitle(lane: StreamLane, lookup: Lookup | null): string {
 	}
 	if (!first) return m.stream_related();
 	const name = typeName(first.document_type_id) ?? first.title;
-	return `${name} · ${formatDate(dayOf(first), { month: 'short', year: '2-digit' })}`;
+	return `${name} · ${formatDate(first.day, { month: 'short', year: '2-digit' })}`;
 }
 
 /** The documents of a lane in one month, oldest first. */
 export function inMonth(lane: StreamLane, month: string): StreamDocument[] {
-	return lane.documents.filter((document) => monthOf(dayOf(document)) === month);
+	return lane.documents.filter((document) => monthOf(document.day) === month);
 }

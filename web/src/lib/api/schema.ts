@@ -15542,6 +15542,12 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+			/**
+			 * Day
+			 * Format: date
+			 * @description The day it stands on: its document date, else the day it came in, in the time zone of `TZ`.
+			 */
+			day: string;
 			/** Contact Id */
 			contact_id: string | null;
 			/** Document Type Id */
