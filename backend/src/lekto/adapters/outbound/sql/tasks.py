@@ -7,10 +7,14 @@ from sqlalchemy import Row, func, select
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.purging import delete_in_batches
-from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
+from lekto.adapters.outbound.sql.repositories import (
+    SqlRepository,
+    Values,
+    reason_column,
+    stored_reason,
+)
 from lekto.core.domain.ids import DocumentId, TaskId, UserId, WebhookId
 from lekto.core.domain.pipeline import Node
-from lekto.core.domain.reasons import Reason
 from lekto.core.domain.tasks import Task, TaskKind, TaskStatus, TaskStep
 from lekto.core.ports.repository import TaskRepository
 
@@ -77,7 +81,7 @@ class SqlTaskRepository(SqlRepository[TaskId, Task], TaskRepository):
             context=dict(row.context),
             answer=row.answer,
             producer=row.producer,
-            reason=None if row.reason is None else Reason.from_json(row.reason),
+            reason=stored_reason(row.reason),
             created_at=row.created_at,
             opened_at=row.opened_at,
             deadline=row.deadline,
@@ -102,7 +106,7 @@ class SqlTaskRepository(SqlRepository[TaskId, Task], TaskRepository):
             "context": entity.context,
             "answer": entity.answer,
             "producer": entity.producer,
-            "reason": None if entity.reason is None else entity.reason.to_json(),
+            "reason": reason_column(entity.reason),
             "created_at": entity.created_at,
             "opened_at": entity.opened_at,
             "deadline": entity.deadline,

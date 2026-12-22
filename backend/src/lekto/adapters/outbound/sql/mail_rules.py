@@ -5,7 +5,12 @@ from typing import Any
 from sqlalchemy import Row, select
 
 from lekto.adapters.outbound.sql import tables as t
-from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
+from lekto.adapters.outbound.sql.repositories import (
+    SqlRepository,
+    Values,
+    reason_column,
+    stored_reason,
+)
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import DocumentTypeId, MailboxId, MailRuleId, SpaceId, UserId
 from lekto.core.domain.mail_intake import MailParts
@@ -17,7 +22,7 @@ from lekto.core.domain.mail_rules import (
     steps_from_json,
     steps_to_json,
 )
-from lekto.core.domain.reasons import Reason, ReasonCode, because
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.repository import MailRuleRepository
 
 
@@ -42,7 +47,7 @@ class SqlMailRuleRepository(SqlRepository[MailRuleId, MailRule], MailRuleReposit
 
     def _entity(self, row: Row[Any]) -> MailRule:
         enabled: bool = row.enabled
-        reason = None if row.disabled_reason is None else Reason.from_json(row.disabled_reason)
+        reason = stored_reason(row.disabled_reason)
         try:
             conditions = conditions_from_json(row.conditions)
             after = steps_from_json(row.steps)
@@ -82,9 +87,7 @@ class SqlMailRuleRepository(SqlRepository[MailRuleId, MailRule], MailRuleReposit
             "text_type_id": entity.text_type_id,
             "steps": steps_to_json(entity.after),
             "enabled": entity.enabled,
-            "disabled_reason": (
-                None if entity.disabled_reason is None else entity.disabled_reason.to_json()
-            ),
+            "disabled_reason": reason_column(entity.disabled_reason),
             "created_at": entity.created_at,
             "updated_at": entity.updated_at,
             "version": entity.version,

@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy import Row, delete, func, insert, select
 
 from lekto.adapters.outbound.sql import tables as t
+from lekto.adapters.outbound.sql.repositories import reason_column, stored_reason
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.folder_intake import (
     FileAfter,
@@ -21,7 +22,6 @@ from lekto.core.domain.ids import (
     FolderRuleId,
     IntakeFolderId,
 )
-from lekto.core.domain.reasons import Reason
 from lekto.core.ports.repository import (
     PAGE_SIZE,
     FolderOriginRepository,
@@ -121,7 +121,7 @@ def _values(record: FolderRecord) -> dict[str, Any]:
         "modified_at": record.modified_at,
         "file_type": None if record.file_type is None else record.file_type.value,
         "outcome": record.outcome.value,
-        "reason": None if record.reason is None else record.reason.to_json(),
+        "reason": reason_column(record.reason),
         "rule": record.rule,
         "rule_id": record.rule_id,
         "document_id": record.document_id,
@@ -143,7 +143,7 @@ def _record(row: Row[Any]) -> FolderRecord:
         modified_at=row.modified_at,
         file_type=None if row.file_type is None else FileType(row.file_type),
         outcome=FolderOutcome(row.outcome),
-        reason=None if row.reason is None else Reason.from_json(row.reason),
+        reason=stored_reason(row.reason),
         rule=row.rule,
         rule_id=None if row.rule_id is None else FolderRuleId(row.rule_id),
         document_id=None if row.document_id is None else DocumentId(row.document_id),

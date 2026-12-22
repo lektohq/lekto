@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import Row, func, insert, select, update
 
 from lekto.adapters.outbound.sql import tables as t
+from lekto.adapters.outbound.sql.repositories import reason_column, stored_reason
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.errors import NotFoundError
 from lekto.core.domain.ids import DocumentId, DocumentTypeId, MailboxId, MailRecordId, MailRuleId
@@ -22,7 +23,6 @@ from lekto.core.domain.mail_intake import (
 )
 from lekto.core.domain.mail_message import Address, address_texts
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
-from lekto.core.domain.reasons import Reason
 from lekto.core.ports.repository import PAGE_SIZE, MailOriginRepository, MailRecordRepository
 
 _records, _origins = t.mail_records, t.mail_origins
@@ -183,7 +183,7 @@ def _record(row: Row[Any]) -> MailRecord:
         arrived_at=row.arrived_at,
         size=int(row.size),
         outcome=MailOutcome(row.outcome),
-        reason=None if row.reason is None else Reason.from_json(row.reason),
+        reason=stored_reason(row.reason),
         rule=row.rule,
         documents=row.documents,
         fetched_at=row.fetched_at,
@@ -200,7 +200,7 @@ def _record(row: Row[Any]) -> MailRecord:
         steps=tuple(
             StepOutcome(
                 step_from_json(item),
-                None if item.get("failed") is None else Reason.from_json(item["failed"]),
+                stored_reason(item.get("failed")),
             )
             for item in row.steps or ()
         ),
@@ -221,14 +221,14 @@ def _settled(record: MailRecord) -> dict[str, Any]:
     """The columns of what became of the mail (`SETTLED`)."""
     return {
         "outcome": record.outcome.value,
-        "reason": None if record.reason is None else record.reason.to_json(),
+        "reason": reason_column(record.reason),
         "rule": record.rule,
         "rule_id": record.rule_id,
         "documents": record.documents,
         "decided_at": record.decided_at,
         "steps": [
             step_to_json(item.step)
-            | ({} if item.failed is None else {"failed": item.failed.to_json()})
+            | ({} if item.failed is None else {"failed": reason_column(item.failed)})
             for item in record.steps
         ]
         or None,

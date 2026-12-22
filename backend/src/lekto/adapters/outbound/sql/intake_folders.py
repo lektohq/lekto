@@ -6,13 +6,18 @@ from typing import Any
 from sqlalchemy import Row, select
 
 from lekto.adapters.outbound.sql import tables as t
-from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
+from lekto.adapters.outbound.sql.repositories import (
+    SqlRepository,
+    Values,
+    reason_column,
+    stored_reason,
+)
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.folder_rules import FolderRule, conditions_from_json, conditions_to_json
 from lekto.core.domain.ids import FolderRuleId, IntakeFolderId, SpaceId, UserId
 from lekto.core.domain.intake import Fallback, rule_order
 from lekto.core.domain.intake_folders import AfterTaking, IntakeFolder, IntakeFolderStatus
-from lekto.core.domain.reasons import Reason, ReasonCode, because
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.validation import name_key
 from lekto.core.ports.repository import FolderRuleRepository, IntakeFolderRepository
 
@@ -36,7 +41,7 @@ class SqlIntakeFolderRepository(
             interval=timedelta(seconds=row.interval_seconds),
             fallback=Fallback(row.fallback),
             fallback_user_id=None if row.fallback_user_id is None else UserId(row.fallback_user_id),
-            fallback_reason=_reason(row.fallback_reason),
+            fallback_reason=stored_reason(row.fallback_reason),
             after=AfterTaking(row.after),
             move_to=row.move_to,
             failed_to=row.failed_to,
@@ -44,11 +49,11 @@ class SqlIntakeFolderRepository(
             status=IntakeFolderStatus(
                 last_attempt_at=row.last_attempt_at,
                 last_success_at=row.last_success_at,
-                error=_reason(row.error),
+                error=stored_reason(row.error),
                 files=row.files,
                 documents=row.documents,
                 file_failed_at=row.file_failed_at,
-                file_failed=_reason(row.file_failed),
+                file_failed=stored_reason(row.file_failed),
             ),
             created_at=row.created_at,
             updated_at=row.updated_at,
@@ -66,20 +71,18 @@ class SqlIntakeFolderRepository(
             "interval_seconds": int(entity.interval.total_seconds()),
             "fallback": entity.fallback.value,
             "fallback_user_id": entity.fallback_user_id,
-            "fallback_reason": (
-                None if entity.fallback_reason is None else entity.fallback_reason.to_json()
-            ),
+            "fallback_reason": reason_column(entity.fallback_reason),
             "after": entity.after.value,
             "move_to": entity.move_to,
             "failed_to": entity.failed_to,
             "enabled": entity.enabled,
             "last_attempt_at": status.last_attempt_at,
             "last_success_at": status.last_success_at,
-            "error": None if status.error is None else status.error.to_json(),
+            "error": reason_column(status.error),
             "files": status.files,
             "documents": status.documents,
             "file_failed_at": status.file_failed_at,
-            "file_failed": None if status.file_failed is None else status.file_failed.to_json(),
+            "file_failed": reason_column(status.file_failed),
             "created_at": entity.created_at,
             "updated_at": entity.updated_at,
             "version": entity.version,
@@ -106,7 +109,7 @@ class SqlFolderRuleRepository(SqlRepository[FolderRuleId, FolderRule], FolderRul
 
     def _entity(self, row: Row[Any]) -> FolderRule:
         enabled: bool = row.enabled
-        reason = _reason(row.disabled_reason)
+        reason = stored_reason(row.disabled_reason)
         try:
             conditions = conditions_from_json(row.conditions)
         except ValidationError as error:
@@ -139,14 +142,8 @@ class SqlFolderRuleRepository(SqlRepository[FolderRuleId, FolderRule], FolderRul
             "user_id": entity.user_id,
             "space_id": entity.space_id,
             "enabled": entity.enabled,
-            "disabled_reason": (
-                None if entity.disabled_reason is None else entity.disabled_reason.to_json()
-            ),
+            "disabled_reason": reason_column(entity.disabled_reason),
             "created_at": entity.created_at,
             "updated_at": entity.updated_at,
             "version": entity.version,
         }
-
-
-def _reason(value: Any) -> Reason | None:
-    return None if value is None else Reason.from_json(value)

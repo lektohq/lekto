@@ -9,6 +9,8 @@ from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import (
     SqlRepository,
     Values,
+    read_reason,
+    reason_column,
     rights_column,
     stored_rights,
     via_columns,
@@ -18,7 +20,6 @@ from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import BulkOperationId, DocumentId, UserId
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.progress import ProgressStatus
-from lekto.core.domain.reasons import Reason
 from lekto.core.ports.repository import BulkOperationRepository
 
 
@@ -44,9 +45,7 @@ class SqlBulkOperationRepository(
             position=row.position,
             changed=row.changed,
             unchanged=row.unchanged,
-            skipped=[
-                (DocumentId(UUID(item[0])), Reason.from_json(item[1])) for item in row.skipped
-            ],
+            skipped=[(DocumentId(UUID(item[0])), read_reason(item[1])) for item in row.skipped],
             error=row.error,
             created_at=row.created_at,
             finished_at=row.finished_at,
@@ -69,7 +68,9 @@ class SqlBulkOperationRepository(
     def _changed(self, entity: BulkOperation) -> Values:
         """How far the operation is: the action and its documents (up to `MAX_DOCUMENTS` ids)
         are written once, not again with each document done."""
-        skipped: list[JsonValue] = [[str(id), reason.to_json()] for id, reason in entity.skipped]
+        skipped: list[JsonValue] = [
+            [str(id), reason_column(reason)] for id, reason in entity.skipped
+        ]
         return {
             "status": entity.status.value,
             "position": entity.position,
