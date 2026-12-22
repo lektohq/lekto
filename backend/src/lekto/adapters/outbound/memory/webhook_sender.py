@@ -1,9 +1,8 @@
 """A stand-in webhook receiver for tests: the test decides what each request is answered with."""
 
 from collections.abc import Callable
-from urllib.parse import urlsplit
 
-from lekto.core.domain.addresses import is_public, literal
+from lekto.core.domain.webhooks import names_private_address
 from lekto.core.ports.webhook_sender import REFUSED, WebhookRequest, WebhookResponse, WebhookSender
 
 type Answer = int | str | Exception
@@ -25,7 +24,7 @@ class FakeWebhookSender(WebhookSender):
         )
 
     async def send(self, request: WebhookRequest) -> WebhookResponse:
-        if not request.private and _private(request.url):
+        if not request.private and names_private_address(request.url):
             return WebhookResponse(status_code=None, duration_ms=0, error=REFUSED, refused=True)
         self.requests.append(request)
         if callable(self.answers):
@@ -36,11 +35,3 @@ class FakeWebhookSender(WebhookSender):
             return WebhookResponse(status_code=answer, duration_ms=5)
         text = type(answer).__name__ if isinstance(answer, Exception) else answer
         return WebhookResponse(status_code=None, duration_ms=5, error=text)
-
-
-def _private(url: str) -> bool:
-    host = urlsplit(url).hostname or ""
-    if host == "localhost" or host.endswith(".localhost"):
-        return True
-    address = literal(host)
-    return address is not None and not is_public(address)
