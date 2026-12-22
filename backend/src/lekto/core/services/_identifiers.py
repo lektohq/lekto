@@ -8,7 +8,7 @@ value is taken, not whose. What gives way to a new identifier, and what is a con
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
 """
 
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 
 from lekto.core.domain.document_facts import FactCriterion
@@ -97,11 +97,12 @@ def give_way(
     limit: tuple[UserId, frozenset[SpaceId]] | None,
     *,
     code: ReasonCode,
-) -> Iterator[Contact]:
+) -> list[Contact]:
     """Each of `contacts` gives up its identifiers that `matches`: a learned or rejected one is
-    dropped, and the contact yielded, changed in place; one entered by hand is a ConflictError,
-    `code` with its name where the viewer (`viewer_limit`) sees it, else `identifier_taken`.
-    A contact is examined only once the one yielded before it has been handled."""
+    dropped; one entered by hand is a ConflictError, `code` with its name where the viewer
+    (`viewer_limit`) sees it, else `identifier_taken`. The contacts that gave one up, changed
+    in place, for the caller to store: none where one of them conflicts."""
+    gave = []
     for contact in contacts:
         changed = False
         for theirs in [item for item in contact.identifiers if matches(item.key)]:
@@ -111,7 +112,8 @@ def give_way(
                 raise ConflictError(because(code, value=theirs.value, contact=contact.name))
             changed |= contact.drop_identifier(theirs.key)
         if changed:
-            yield contact
+            gave.append(contact)
+    return gave
 
 
 async def claim_identifiers(

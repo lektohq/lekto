@@ -112,9 +112,9 @@ async def test_a_learned_or_rejected_identifier_gives_way(
     assert await _identifiers(world, holder) == []
 
 
-async def test_what_gave_way_before_a_refused_hint_stays_given_way(world: World) -> None:
-    """A new user's hints are stored in part: each contact that gives way is stored as it does,
-    so one that came before the conflict stays changed."""
+async def test_a_refused_hint_leaves_the_contacts_as_they_were(world: World) -> None:
+    """A new user's hints are stored though one is refused: the contact that would have given
+    way before the conflict keeps its identifier."""
     user = await world.user("john")
     # A contact's number of an address: its letters and digits.
     number = "JOHNEXAMPLECOM"
@@ -130,5 +130,4 @@ async def test_what_gave_way_before_a_refused_hint_stays_given_way(world: World)
         await uow.commit()
     async with world.uow() as uow:
         assert await uow.profiles.find(user.id) is None
-    assert await _identifiers(world, contacts[0]) == []
-    assert await _identifiers(world, contacts[1]) != []
+    assert [len(await _identifiers(world, contact)) for contact in contacts] == [1, 1]
