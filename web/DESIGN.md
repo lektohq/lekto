@@ -1302,6 +1302,8 @@ the primary place. While the action runs, both buttons are held (`ConfirmFooter`
 never `disabled`. And
 nothing else closes the dialog either (the X, Escape, a click beside it). On
 the phone a full-screen editor carries the same two actions in its top bar.
+**Why it failed stands beside the button** that ran it and never scrolls away (`role="alert"`):
+above the footer, on the phone under the bar on top.
 
 ### Saving and leaving
 

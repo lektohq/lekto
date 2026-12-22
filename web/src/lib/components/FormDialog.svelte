@@ -5,16 +5,16 @@
 	import AsyncForm from '#lib/components/AsyncForm.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import * as Field from '#lib/components/ui/field/index.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
+	import DialogError from '#lib/components/DialogError.svelte';
 	import DialogFooter from '#lib/components/DialogFooter.svelte';
 	import GuardedDialog, { type Deleting } from '#lib/components/GuardedDialog.svelte';
 	import { FormRun } from '#lib/form-run.svelte.ts';
 
 	// A short form in a dialog (a space, a webhook, a code, a token): its title, the fields
-	// (`children`, told the error for `aria-invalid`), what the API answered below them, and
-	// "Cancel" before the submit button. On a phone it fills the screen with the bar of every
+	// (`children`, told the error for `aria-invalid`), what the API answered beside the submit
+	// button (`DialogError`), and "Cancel" before it. On a phone it fills the screen with the bar of every
 	// editor ("Cancel" · title · submit; web/DESIGN.md, "Dialogs"). `action` runs on submit; the dialog is busy meanwhile,
 	// closes when it resolves and stays open with the error when it throws. Closing over what was
 	// typed by Escape, a click beside it or the X asks first (`GuardedDialog`;
@@ -51,12 +51,12 @@
 		alternative?: { label: string; action: () => Promise<void> };
 		/** Ask before Escape, a click beside the dialog or its X drop what was typed. */
 		guarded?: boolean;
-		/** The fields, told the error and the id of the text below them that says it, for a field's
+		/** The fields, told the error and the id of the text that says it, for a field's
 		 * `aria-describedby`. */
 		children: Snippet<[string | null, string]>;
 	} & Omit<Deleting, 'deleteLabel'> = $props();
 
-	// The error below the fields, which a field it marks invalid names (`aria-describedby`).
+	// The error, which a field it marks invalid names (`aria-describedby`).
 	const uid = $props.id();
 	const errorId = `${uid}-error`;
 
@@ -116,10 +116,10 @@
 							{busy}
 							oncancel={close}
 						/>
+						<DialogError {error} id={errorId} />
 						<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain p-4">
 							{#if description}<p class="text-sm text-muted-foreground">{description}</p>{/if}
 							{@render fields(error, errorId)}
-							{#if error}<Field.Error id={errorId}>{error}</Field.Error>{/if}
 							{@render other(busy)}
 							{@render remove?.()}
 						</div>
@@ -134,7 +134,7 @@
 						>
 							{@render fields(error, errorId)}
 						</div>
-						{#if error}<Field.Error id={errorId}>{error}</Field.Error>{/if}
+						<DialogError {error} id={errorId} />
 						<DialogFooter {submitLabel} {destructive} {disabled} {busy} oncancel={close}>
 							{#snippet start()}
 								{@render other(busy)}

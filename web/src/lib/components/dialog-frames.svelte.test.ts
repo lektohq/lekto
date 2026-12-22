@@ -175,6 +175,26 @@ describe('the buttons of a dialog', () => {
 	);
 });
 
+describe('why the action of a dialog failed', () => {
+	it.each(each(FORMS))(
+		'%s, %s: stands beside the button that ran it and does not scroll away',
+		async (_name, _where, { frame, given }, small) => {
+			phone.override(small);
+			const reason: Reason = { code: 'input_missing', params: {} };
+			show(frame, { ...given, action: () => Promise.reject(new ReasonError(reason)) });
+			await screen.findByRole('dialog');
+			// The bar of a phone names an editor's button by a short verb.
+			const submit = document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+			await userEvent.setup().click(submit);
+			const alert = await screen.findByRole('alert');
+			expect(alert.textContent?.trim()).toBe(reasonText(reason));
+			expect(alert.closest('.overflow-y-auto')).toBeNull();
+			const beside = small ? alert.previousElementSibling : alert.nextElementSibling;
+			expect(beside?.contains(submit)).toBe(true);
+		}
+	);
+});
+
 describe('deleting in a dialog', () => {
 	it.each(each(FRAMES))(
 		'%s, %s: asks first',

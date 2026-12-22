@@ -10,6 +10,7 @@
 	import PhoneEditorBar, { FULL_SCREEN } from '#lib/components/PhoneEditorBar.svelte';
 	import type { Snippet } from 'svelte';
 	import AsyncForm from '#lib/components/AsyncForm.svelte';
+	import DialogError from '#lib/components/DialogError.svelte';
 	import DialogFooter from '#lib/components/DialogFooter.svelte';
 	import GuardedDialog, { type Deleting } from '#lib/components/GuardedDialog.svelte';
 	import Segmented, { type Segment } from '#lib/components/Segmented.svelte';
@@ -24,7 +25,7 @@
 	// and its footer (delete, cancel, save) stay; on a phone a sheet over the whole screen with a
 	// fixed bar on top ("Cancel" · title · "Save") and deleting at the end of the body. Saving
 	// runs `action`: the editor is busy meanwhile, closes when it resolves and shows the error
-	// above the body when it throws. Deleting asks first (`ondelete`, only for an item that
+	// beside its button when it throws (`DialogError`). Deleting asks first (`ondelete`, only for an item that
 	// exists; it closes the editor itself). A long editor has `tabs` under its
 	// title: the caller shows the part of `tab`, the body starts at its top
 	// again, and the dialog keeps one height (`class`, `TALL`), on a phone they share its width.
@@ -159,11 +160,7 @@
 	{:else if phone.current && headAction}
 		<div class="flex shrink-0 justify-end px-4 pt-2">{@render headAction()}</div>
 	{/if}
-	{#if error}
-		<p class="shrink-0 border-b bg-destructive/5 px-4 py-2 text-sm text-destructive" role="alert">
-			{error}
-		</p>
-	{/if}
+	{#if phone.current}<DialogError {error} />{/if}
 	{#if top}
 		<div
 			class={cn('flex shrink-0 flex-col gap-3 border-b bg-card px-4 pb-3', phone.current && 'pt-3')}
@@ -189,6 +186,7 @@
 		<div class="shrink-0">{@render bottom()}</div>
 	{/if}
 	{#if !phone.current && (action || ondelete)}
+		<DialogError {error} class="border-t bg-destructive/5 px-4 py-2" />
 		<!-- Without an action of its own but with deleting (an API token, which nobody changes):
 		     deleting at the start, "Fertig" at the end (web/DESIGN.md, "Dialogs"). -->
 		<DialogFooter
