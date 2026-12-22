@@ -200,12 +200,14 @@ class EditingService:
             with _readable():
                 counts = [await self._composer.count_pages(source) for source in sources]
                 check_parts(parts, counts, merged=len(documents))
-                made = []
-                for number, part in enumerate(parts, start=1):
-                    target_file = work / f"part-{number}.pdf"
-                    await self._composer.compose(sources, part.pages, target_file)
-                    file = await asyncio.to_thread(IncomingFile.of, target_file)
-                    made.append(_Part(part, file))
+                files = [work / f"part-{number}.pdf" for number in range(1, len(parts) + 1)]
+                await self._composer.compose(
+                    sources, {file: part.pages for file, part in zip(files, parts, strict=True)}
+                )
+                made = [
+                    _Part(part, await asyncio.to_thread(IncomingFile.of, file))
+                    for file, part in zip(files, parts, strict=True)
+                ]
             try:
                 for item in made:
                     key = original_key(item.file.sha256)

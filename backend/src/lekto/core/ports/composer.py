@@ -1,7 +1,7 @@
 """Making PDFs of the pages of files: what editing a document's pages writes
 (`domain.editing`)."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -31,10 +31,11 @@ class PageComposer(Protocol):
         ...
 
     async def compose(
-        self, sources: Sequence[PageSource], pages: Sequence[PagePick], target: Path
+        self, sources: Sequence[PageSource], parts: Mapping[Path, Sequence[PagePick]]
     ) -> None:
-        """Write a PDF of `pages` in their order to `target`: page `page` of `sources[source]`,
-        turned `rotate` degrees clockwise beyond its own rotation. The PDF is new every time,
-        so two of the same pages are two files. UnprocessableDocumentError if a source cannot
-        be read; ValueError for a page it does not have."""
+        """Write a PDF to every path of `parts`, of its pages in their order: page `page` of
+        `sources[source]`, turned `rotate` degrees clockwise beyond its own rotation. Each
+        source is opened once, however many parts take pages of it. A PDF is new every time, so
+        two of the same pages are two files. UnprocessableDocumentError if a source cannot be
+        read, ValueError for a page it does not have: the parts before it may be written."""
         ...

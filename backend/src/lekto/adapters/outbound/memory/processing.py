@@ -12,7 +12,7 @@ import asyncio
 import hashlib
 import json
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from lekto.core.domain import media_types
@@ -250,26 +250,28 @@ class FakePageComposer(PageComposer):
     turn. A random line makes every file new."""
 
     def __init__(self) -> None:
-        self.calls: list[list[PagePick]] = []
+        self.calls: list[list[list[PagePick]]] = []
+        """The pages of the parts of every call."""
 
     async def count_pages(self, source: PageSource) -> int:
         return _fake_pages(await asyncio.to_thread(source.path.read_bytes))
 
     async def compose(
-        self, sources: Sequence[PageSource], pages: Sequence[PagePick], target: Path
+        self, sources: Sequence[PageSource], parts: Mapping[Path, Sequence[PagePick]]
     ) -> None:
-        self.calls.append(list(pages))
-        lines = [b"%PDF-1.7", f"% lekto fake composition {uuid.uuid4().hex}".encode()]
-        for pick in pages:
-            if not 0 <= pick.source < len(sources):
-                raise ValueError(f"there is no source {pick.source}")
-            data = await asyncio.to_thread(sources[pick.source].path.read_bytes)
-            if pick.page > _fake_pages(data):
-                raise ValueError(f"source {pick.source} has no page {pick.page}")
-            name = hashlib.sha256(data).hexdigest()[:12]
-            lines.append(FAKE_PAGE + f" {name} {pick.page} {pick.rotate}".encode())
-        lines.append(b"%%EOF")
-        await asyncio.to_thread(target.write_bytes, b"\n".join(lines) + b"\n")
+        self.calls.append([list(pages) for pages in parts.values()])
+        for target, pages in parts.items():
+            lines = [b"%PDF-1.7", f"% lekto fake composition {uuid.uuid4().hex}".encode()]
+            for pick in pages:
+                if not 0 <= pick.source < len(sources):
+                    raise ValueError(f"there is no source {pick.source}")
+                data = await asyncio.to_thread(sources[pick.source].path.read_bytes)
+                if pick.page > _fake_pages(data):
+                    raise ValueError(f"source {pick.source} has no page {pick.page}")
+                name = hashlib.sha256(data).hexdigest()[:12]
+                lines.append(FAKE_PAGE + f" {name} {pick.page} {pick.rotate}".encode())
+            lines.append(b"%%EOF")
+            await asyncio.to_thread(target.write_bytes, b"\n".join(lines) + b"\n")
 
 
 def _fake_pages(data: bytes) -> int:

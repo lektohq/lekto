@@ -5,7 +5,7 @@ transaction, and every result waits in the inbox."""
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -126,6 +126,16 @@ async def test_pages_split_off_a_mailed_document_keep_its_mail(world: World) -> 
     assert new.channel is Channel.MAIL
     async with world.uow() as uow:
         assert await uow.mail_origins.find(new.id) == replace(origin, document_id=new.id)
+
+
+async def test_the_parts_are_made_in_one_go(world: World) -> None:
+    """The composer gets them all at once, to open each file once however many there are."""
+    composer = FakePageComposer()
+    world.swap(composer=composer)
+    owner, document = await received(world)
+    parts = [part(1, replaces=True), part(2, (1, 1)), part(3)]
+    await world.editing.edit(Actor(owner.id), document.id, parts, [added(FORGOTTEN)])
+    assert composer.calls == [[list(item.pages) for item in parts]]
 
 
 async def test_pages_split_off_a_migrated_document_are_read_as_set(world: World) -> None:
@@ -271,23 +281,22 @@ async def test_who_may_edit_and_what(world: World) -> None:
 
 
 class Meddling(FakePageComposer):
-    """Puts another file in the document's place while it makes the first part."""
+    """Puts another file in the document's place while it makes the parts."""
 
     def __init__(self, world: World, owner: User, document: Document) -> None:
         super().__init__()
         self.world, self.owner, self.document = world, owner, document
 
     async def compose(
-        self, sources: Sequence[PageSource], pages: Sequence[PagePick], target: Path
+        self, sources: Sequence[PageSource], parts: Mapping[Path, Sequence[PagePick]]
     ) -> None:
-        await super().compose(sources, pages, target)
-        if len(self.calls) == 1:
-            await self.world.pipeline().new_version(
-                Actor(self.owner.id),
-                self.document.id,
-                incoming(MEANWHILE),
-                filename="meanwhile.pdf",
-            )
+        await super().compose(sources, parts)
+        await self.world.pipeline().new_version(
+            Actor(self.owner.id),
+            self.document.id,
+            incoming(MEANWHILE),
+            filename="meanwhile.pdf",
+        )
 
 
 async def test_a_file_changed_meanwhile_stops_the_edit_and_leaves_nothing(world: World) -> None:
