@@ -56,7 +56,7 @@ from lekto.core.domain.evidence import (
     read_period,
     truth_value,
 )
-from lekto.core.domain.exchanges import ModelCall, SentImage, tokens_of
+from lekto.core.domain.exchanges import ModelCall, SentImage, retry_note, tokens_of
 from lekto.core.domain.facts import Strength
 from lekto.core.domain.fields import (
     FieldDefinition,
@@ -177,7 +177,6 @@ from lekto.core.services.classification.prompts import (
     facts_task,
     listed_name,
     propose_task,
-    retry_note,
     system_prompt,
 )
 from lekto.core.services.classification.signals import (
