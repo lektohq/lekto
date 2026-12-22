@@ -2070,6 +2070,69 @@ async def test_confirming_renders_the_title_pattern_with_the_decided_values(
     assert document.title == "Rechnung R-2026-0815"
 
 
+async def typed_otherwise(world: World) -> tuple[Seeded, Any, Document]:
+    """A yellow document the model took for a contract, though it is an invoice."""
+    seeded = await seed(world)
+    answer = proposal(
+        sender={"value": "AOK Bayern", "evidence": None}, document_type="Vertrag", fields=[]
+    )
+    owner, document = await run(world, FakeLanguageModel(responder(answer, INVOICE_READ)))
+    assert document.lane is Lane.YELLOW
+    assert document.document_type_id == seeded.types["Vertrag"].id
+    return seeded, owner, document
+
+
+INVOICE_READ: JsonObject = {
+    # The global field was given with the type; keys by name: a1 Fällig am, a2 Rechnungsbetrag,
+    # a3 Rechnungsnummer.
+    "fields": {
+        "a1": {"value": "2026-04-15", "evidence": "Zahlbar bis 15.04.2026."},
+        "a2": {
+            "value": {"amount": "84.20", "currency": "EUR"},
+            "evidence": "Gesamtbetrag | 84,20 €",
+        },
+        "a3": {"value": "R-2026-0815", "evidence": "Rechnung Nr. R-2026-0815"},
+    }
+}
+
+
+async def test_a_value_given_on_confirming_stays_when_the_fields_are_read_again(
+    world: World,
+) -> None:
+    """The person corrects the type and enters one of its fields: the model reads another
+    value for it, and those of the others. A reading that fails is repeated in the next run,
+    which leaves the value as well; processing again from the fields replaces it."""
+    seeded, owner, document = await typed_otherwise(world)
+    actor = Actor(owner.id)
+    number, amount = (seeded.fields[name].id for name in ("Rechnungsnummer", "Rechnungsbetrag"))
+
+    async def held(pipeline: PipelineService) -> tuple[ProcessingStatus, object, object]:
+        await world.drain(pipeline)
+        now = await world.documents.get(actor, document.id)
+        return now.processing.status, now.fields.get(number), now.fields.get(amount)
+
+    unfit = pipeline_of(world, FakeLanguageModel(lambda request: "no answer"))
+    await unfit.confirm(
+        actor,
+        document.id,
+        DocumentChanges(
+            contact_id=None,
+            document_type_id=seeded.types["Rechnung"].id,
+            fields={number: "R-ENTERED"},
+        ),
+        resume_at=Node.FIELDS,
+    )
+    assert await held(unfit) == (ProcessingStatus.FAILED, "R-ENTERED", None)
+
+    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
+    await pipeline.retry(actor, document.id)
+    read = Money(Decimal("84.20"), "EUR")
+    assert await held(pipeline) == (ProcessingStatus.COMPLETED, "R-ENTERED", read)
+
+    await pipeline.reprocess_from(actor, document.id, Node.FIELDS)
+    assert await held(pipeline) == (ProcessingStatus.COMPLETED, "R-2026-0815", read)
+
+
 # --- quotes on the page ---------------------------------------------------------------------
 
 

@@ -416,6 +416,28 @@ def provenance(log: Sequence[NodeRun], document: Document) -> Provenance:
     )
 
 
+def given_before_reading(log: Sequence[NodeRun], run: int) -> frozenset[str]:
+    """The fields the person named on the confirmation the reading of the fields in `run`
+    follows: that of `run` itself, or of the run before whose failed reading it repeats."""
+    while True:
+        for entry in log:
+            if (
+                entry.run == run
+                and entry.node is Node.APPLY_RULES
+                and entry.result.model_version == PERSON
+            ):
+                return frozenset(_strings(entry.result.output.get(CHANGED)))
+        failed = any(
+            entry.run == run - 1
+            and entry.node is Node.FIELDS
+            and entry.result.outcome is Outcome.FAILED
+            for entry in log
+        )
+        if not failed:
+            return frozenset()
+        run -= 1
+
+
 def _strings(value: JsonValue) -> list[str]:
     return [str(item) for item in as_list(value)]
 

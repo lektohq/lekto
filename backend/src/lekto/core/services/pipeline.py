@@ -20,6 +20,7 @@ from lekto.core.domain.classification import (
     CONTACT,
     SPACE,
     FieldCheck,
+    field_key,
     nothing_recognised,
 )
 from lekto.core.domain.documents import (
@@ -139,7 +140,11 @@ from lekto.core.services.master_data import learn_alias
 from lekto.core.services.objects import original_key, remove_unnamed
 from lekto.core.services.relating import RELATE_JOB, queue_relate, relate
 from lekto.core.services.relations import RELATIONS_LOCK, relation_events
-from lekto.core.services.rules.running import corrected_fields, person_record
+from lekto.core.services.rules.running import (
+    corrected_fields,
+    given_before_reading,
+    person_record,
+)
 from lekto.core.services.tasks.settling import Delegation, cancel_tasks
 
 log = logging.getLogger(__name__)
@@ -196,7 +201,9 @@ class MetadataResult:
     Both are stored in the same transaction. If the change no longer fits (master data was
     removed meanwhile), nothing is changed and the node is uncertain. `add_tags` are added to
     the tags the document has when the result is stored, so tags set meanwhile stay. A new
-    contact that does not enable the document's topic clears it (`checked_changes`).
+    contact that does not enable the document's topic clears it (`checked_changes`). A field
+    the person named on the confirmation the reading follows stays as they decided it
+    (`given_before_reading`).
 
     `confirms`: metadata taken over from the source system, which counts as confirmed;
     otherwise it is the pipeline's, and a document whose contact, type, topic or tags it
@@ -216,6 +223,11 @@ class MetadataResult:
         changes = self.changes
         if not self.add_tags <= document.tag_ids:
             changes = replace(changes, tag_ids=frozenset(document.tag_ids | self.add_tags))
+        if changes.fields:
+            log = await uow.processing_log.list_for(document.id)
+            given = given_before_reading(log, document.processing.run)
+            read = {id: item for id, item in changes.fields.items() if field_key(id) not in given}
+            changes = replace(changes, fields=read)
         try:
             changes = await checked_changes(uow, changes, document)
             definitions = await field_definitions(uow)
