@@ -48,8 +48,8 @@ A renamed or split variable stops the start with a message that names the new on
 
 ## Meilisearch
 
-A newer Meilisearch does not start on the data an older one wrote. The Compose examples set
-`MEILI_UPGRADE_DB=true`, so that it upgrades its data in place when its version changes. If that
-ever fails, or for a Meilisearch without the setting: stop it, remove its volume
+A newer Meilisearch does not start on the data an older one wrote. The Compose examples and the
+Helm chart set `MEILI_UPGRADE_DB=true`, so that it upgrades its data in place when its version
+changes. If that ever fails, or for a Meilisearch without the setting: stop it, remove its volume
 (`meilisearch-data`) and start it again. Lekto sets the index up anew, and `lekto reindex` fills it
 from the database; the index holds nothing Lekto does not have.
