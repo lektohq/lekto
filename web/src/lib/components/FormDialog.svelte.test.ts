@@ -218,6 +218,96 @@ describe('FormDialog', () => {
 	});
 });
 
+describe('the second way out of a FormDialog', () => {
+	const refused = (detail: string) => () =>
+		Promise.reject(new ApiError(409, problemOf(409, { detail }), null));
+
+	function both(action: () => Promise<void>, second: () => Promise<void>) {
+		const props = $state({
+			open: true,
+			title: 'Number',
+			submitLabel: 'Take',
+			action,
+			alternative: { label: 'Reject', action: second },
+			children
+		});
+		render(FormDialog, props);
+		return props;
+	}
+
+	afterEach(() => phone.override(null));
+
+	it.each([
+		['wider', false],
+		['on a phone', true]
+	])('%s: holds the dialog and the first way while it runs, then closes', async (_where, small) => {
+		phone.override(small);
+		const user = userEvent.setup();
+		let finish!: () => void;
+		const take = vi.fn(() => Promise.resolve());
+		const reject = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+		const props = both(take, reject);
+		const button = await screen.findByRole('button', { name: 'Reject' });
+		await user.click(button);
+		await user.click(button);
+		expect(reject).toHaveBeenCalledOnce();
+		// Held as the first way is: not disabled, so it keeps the focus.
+		expect(button.getAttribute('aria-disabled')).toBe('true');
+		expect(document.activeElement).toBe(button);
+
+		await user.click(screen.getByRole('button', { name: 'Take' }));
+		expect(take).not.toHaveBeenCalled();
+		await user.click(screen.getByRole('button', { name: m.cancel() }));
+		const close = screen.queryByRole('button', { name: m.close() });
+		if (close) await user.click(close);
+		await user.keyboard('{Escape}');
+		expect(props.open).toBe(true);
+
+		finish();
+		await waitFor(() => expect(props.open).toBe(false));
+	});
+
+	it('is held while the first way runs', async () => {
+		const user = userEvent.setup();
+		let finish!: () => void;
+		const reject = vi.fn(() => Promise.resolve());
+		const props = both(() => new Promise<void>((resolve) => (finish = resolve)), reject);
+		await user.click(await screen.findByRole('button', { name: 'Take' }));
+		await user.click(screen.getByRole('button', { name: 'Reject' }));
+		expect(reject).not.toHaveBeenCalled();
+		finish();
+		await waitFor(() => expect(props.open).toBe(false));
+	});
+
+	it.each([
+		['wider', false],
+		['on a phone', true]
+	])('%s: says why the last one failed, not the one before', async (_where, small) => {
+		phone.override(small);
+		const user = userEvent.setup();
+		both(refused('not taken'), refused('not rejected'));
+		const said = () => screen.getAllByRole('alert').map((alert) => alert.textContent?.trim());
+		await user.click(await screen.findByRole('button', { name: 'Take' }));
+		await waitFor(() => expect(said()).toEqual(['not taken']));
+		await user.click(screen.getByRole('button', { name: 'Reject' }));
+		await waitFor(() => expect(said()).toEqual(['not rejected']));
+		await user.click(screen.getByRole('button', { name: 'Take' }));
+		await waitFor(() => expect(said()).toEqual(['not taken']));
+	});
+
+	it('forgets why it failed once the dialog opens anew', async () => {
+		const user = userEvent.setup();
+		const props = both(() => Promise.resolve(), refused('not rejected'));
+		await user.click(await screen.findByRole('button', { name: 'Reject' }));
+		await screen.findByRole('alert');
+		await user.click(screen.getByRole('button', { name: m.cancel() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		props.open = true;
+		await screen.findByRole('button', { name: 'Reject' });
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+});
+
 describe('a dialog while its action runs', () => {
 	// "Abbrechen", the X and Escape leave the dialog open while "Speichern" runs.
 	const body = createRawSnippet(() => ({ render: () => `<p>What it is about</p>` }));
