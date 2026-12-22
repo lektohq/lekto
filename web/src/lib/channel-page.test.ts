@@ -17,6 +17,7 @@ import type { FolderFile } from '#lib/folder-log.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import type { MailItem } from '#lib/mail-log.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { type Reason, reasonText } from '#lib/reasons.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, noContent, problem, type Routes } from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
@@ -43,7 +44,7 @@ interface ChannelPageCase {
 	/** The channel is `<api>/c1` in the API, its log `<api>/c1/<items>`. */
 	api: string;
 	items: string;
-	channel: (id: string, name: string) => unknown;
+	channel: (id: string, name: string) => object;
 	/** An item of its log, and the text its row shows. */
 	item: unknown;
 	itemText: string;
@@ -69,6 +70,8 @@ interface IntakePageCase extends ChannelPageCase {
 	/** An item of its log that waits for a rule, and what the page says of it. */
 	waiting: object;
 	waitingText: () => string;
+	/** Why Lekto took from it what to do without a rule. */
+	fallback: Reason;
 	/** What its dialog asks for besides the channel. */
 	dialog: Routes;
 }
@@ -169,6 +172,7 @@ const INTAKE: IntakePageCase[] = [
 		waiting: { rule: RULE, mails: 1 },
 		waitingText: () =>
 			m.mailbox_waiting_note_one({ rules: m.mailbox_waiting_rule({ name: 'Post', count: '1' }) }),
+		fallback: { code: 'mail_fallback_person_gone', params: { user: 'anna' } },
 		dialog: { 'GET /api/v1/users': () => [], 'GET /api/v1/document-types': () => [] }
 	},
 	{
@@ -196,6 +200,7 @@ const INTAKE: IntakePageCase[] = [
 		waiting: { rule: RULE, files: 1 },
 		waitingText: () =>
 			m.folder_waiting_note_one({ rules: m.mailbox_waiting_rule({ name: 'Post', count: '1' }) }),
+		fallback: { code: 'folder_fallback_person_gone', params: { user: 'anna' } },
 		dialog: { 'GET /api/v1/users': () => [] }
 	}
 ];
@@ -357,7 +362,9 @@ describe.each(PAGES)('the page of $name', (page) => {
 		expect(await heading(OTHER.name)).toBeTruthy();
 		expect(screen.getByRole('table')).toBeTruthy();
 		expect(screen.queryByText(page.notFoundText())).toBeNull();
+		// No log of the one before, and the one shown not read again for it.
 		expect(readsOf(api, `${page.api}/c1/${page.items}`)).toEqual([]);
+		expect(readsOf(api, `${page.api}/c2/${page.items}?`)).toHaveLength(1);
 	});
 
 	it('narrows the log by a view and a choice, from its first page, and starts over with another channel', async () => {
@@ -493,14 +500,30 @@ describe.each(INTAKE)('the page of $name, which runs', (page) => {
 		expect(channelReads(api, page)).toHaveLength(2);
 	});
 
-	it('starts a run on demand', async () => {
+	it('says in its head what needs a look', async () => {
+		serve(page, {
+			[`GET ${page.api}/c1`]: () => ({
+				...page.channel('c1', FIRST.name),
+				fallback_reason: page.fallback
+			})
+		});
+		render(Page);
+		expect(await screen.findByText(reasonText(page.fallback))).toBeTruthy();
+	});
+
+	it('starts a run on demand, one at a time', async () => {
 		const run = `POST ${page.api}/c1/${page.run}`;
-		const api = serve(page, { [run]: () => new Response(null, { status: 202 }) });
+		const { promise, resolve } = Promise.withResolvers<Response>();
+		const api = serve(page, { [run]: () => promise });
 		render(Page);
 		await screen.findByRole('table');
 		const user = userEvent.setup();
-		await user.click(screen.getAllByRole('button', { name: page.runLabel() })[0]);
+		const start = screen.getAllByRole<HTMLButtonElement>('button', { name: page.runLabel() })[0];
+		await user.click(start);
 		await waitFor(() => expect(calls(api)).toContain(run));
+		expect(start.disabled).toBe(true);
+		resolve(new Response(null, { status: 202 }));
+		await waitFor(() => expect(start.disabled).toBe(false));
 	});
 
 	it('goes back to the intake channels after deleting the channel in its dialog, as from its head', async () => {

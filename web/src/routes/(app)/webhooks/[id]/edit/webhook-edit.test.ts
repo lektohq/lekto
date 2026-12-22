@@ -79,6 +79,20 @@ describe('the page that changes a webhook', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
+	it('shows no form of the webhook before while the next one loads', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				[`GET ${HOOK}`]: () => webhookOf({ name: 'Archiv' }),
+				'GET /api/v1/webhooks/other': () => new Promise(() => {})
+			})
+		);
+		render(Page);
+		await name();
+		move('other');
+		await waitFor(() => expect(screen.queryByDisplayValue('Archiv')).toBeNull());
+	});
+
 	it('keeps what is typed after a break of the stream', async () => {
 		const api = fakeApi({ [`GET ${HOOK}`]: () => webhookOf({ name: 'Archiv' }) });
 		vi.stubGlobal('fetch', api);
