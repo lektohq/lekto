@@ -6,7 +6,8 @@ from datetime import timedelta
 from typing import Annotated, ClassVar
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
+from pydantic_core import PydanticCustomError
 
 from lekto.adapters.inbound.schemas import RequestBody
 from lekto.core.domain.identifiers import IdentifierKind
@@ -28,6 +29,10 @@ class NameIn(RequestBody):
     name: Name
 
 
+SENT_AS_FILE = object()
+"""The value of a text field of a form that came as a file (`FormFields`)."""
+
+
 class FormFields(BaseModel):
     """The text fields of a multipart form: no field it does not know (`extra="forbid"`), as a
     JSON body (`RequestBody`). The form's field names, their OpenAPI schema (`form_schema`) and
@@ -37,6 +42,13 @@ class FormFields(BaseModel):
 
     LIMITS: ClassVar[Mapping[str, int]] = {}
     """Bytes a field may have; the others up to 1 KiB (`read_uploads`)."""
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _no_file(cls, value: object) -> object:
+        if value is SENT_AS_FILE:
+            raise PydanticCustomError("string_type", "Input should be a text field, not a file")
+        return value
 
     @classmethod
     def form_schema(cls) -> dict[str, JsonObject]:

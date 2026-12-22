@@ -13,6 +13,7 @@ from uuid import UUID
 
 import pytest
 
+from lekto.adapters.inbound.problems import MAX_INPUT_ERRORS
 from lekto.adapters.inbound.rest.schemas.documents import UploadFields
 from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import UnprocessableDocumentError
@@ -176,16 +177,16 @@ async def test_the_limit_holds_without_content_length(api: Api) -> None:
 
 
 async def test_fields_count_against_the_limit(api: Api) -> None:
-    """Many fields in a chunked body are neither kept nor read without end."""
+    """A field sent again and again in a chunked body is neither kept nor read without end."""
     owner = await api.user()
     boundary = "lekto-test-boundary"
     sent = 0
 
     async def body() -> AsyncIterator[bytes]:
         nonlocal sent
-        for number in range(100_000):
+        for _ in range(100_000):
             part = (
-                f'--{boundary}\r\nContent-Disposition: form-data; name="f{number}"\r\n\r\n'
+                f'--{boundary}\r\nContent-Disposition: form-data; name="space_id"\r\n\r\n'
                 f"{'x' * 100}\r\n"
             ).encode()
             sent += len(part)
@@ -204,7 +205,9 @@ async def test_fields_count_against_the_limit(api: Api) -> None:
 @pytest.mark.parametrize(
     ("kwargs", "status", "detail"),
     [
-        ({"files": {"other": ("a.pdf", b"%PDF-1.7")}}, 400, "no file part"),
+        ({"files": {"space_id": (None, "")}}, 400, "no file part"),
+        # A file under another name is named, before the one that is missing.
+        ({"files": {"other": ("a.pdf", b"%PDF-1.7")}}, 422, "other"),
         (
             {"content": b"%PDF-1.7", "headers": {"content-type": "application/pdf"}},
             400,
@@ -270,7 +273,7 @@ async def test_the_form_fields_are_checked_like_a_body(api: Api) -> None:
 
 
 async def test_a_form_of_many_unknown_fields_is_refused_in_time() -> None:
-    """Each distinct name costs the same, however many came before it."""
+    """However many come in one piece, the first are named and the others not kept."""
     count = 60_000
     names = b"".join(
         b'--b\r\nContent-Disposition: form-data; name="%x"\r\n\r\n\r\n' % number
@@ -285,7 +288,9 @@ async def test_a_form_of_many_unknown_fields_is_refused_in_time() -> None:
         )
         seconds = time.monotonic() - started
     assert response.status_code == 422, response.text
-    assert response.json()["detail"].endswith(f"of {count} errors)")
+    named = [item["field"] for item in response.json()["errors"]]
+    assert named == [f"{number:x}" for number in range(MAX_INPUT_ERRORS)]
+    assert "errors)" not in response.json()["detail"]  # no more of them counted
     assert seconds < 5
 
 

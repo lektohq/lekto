@@ -6,8 +6,7 @@ limits of larger ones).
 
 Expected form: file parts of one name with a filename (`read_upload`: one part `file`;
 `read_uploads`: up to a number of parts of a name of the caller's), and the text fields of the
-caller's `FormFields`, which refuse any other; `form_body` describes it. File parts of another
-name are skipped.
+caller's `FormFields`, which refuse any other, a text or a file; `form_body` describes it.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-rest.md`.
 """
@@ -27,7 +26,8 @@ from python_multipart.exceptions import MultipartParseError
 from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.requests import Request
 
-from lekto.adapters.inbound.rest.schemas.common import FormFields
+from lekto.adapters.inbound.problems import MAX_INPUT_ERRORS
+from lekto.adapters.inbound.rest.schemas.common import SENT_AS_FILE, FormFields, NoFields
 from lekto.core.domain.documents import Sha256
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.validation import clean_filename
@@ -116,8 +116,9 @@ async def read_uploads[F: FormFields](
 ) -> Uploads[F]:
     """Read the multipart body of `request`: `min_files` to `max_files` file parts named
     `file_field`, `max_size` bytes together, and the text `fields` (each up to 1 KiB, or its
-    limit in `fields.LIMITS`). RequestValidationError for a text field `fields` does not know or
-    a value it refuses, as for a JSON body. The caller removes the files when done
+    limit in `fields.LIMITS`). RequestValidationError for a field, text or file, neither names,
+    for a text field sent as a file and a value `fields` refuses, as for a JSON body; without
+    reading on at as many unknown ones as an answer names. The caller removes the files when done
     (`Uploads.remove`); on error nothing is left behind."""
     content_type, options = parse_options_header(request.headers.get("content-type"))
     boundary = options.get(b"boundary")
@@ -141,11 +142,15 @@ async def read_uploads[F: FormFields](
             except MultipartParseError as error:
                 raise MalformedUploadError(f"invalid multipart body: {error}") from None
             state.check()
+            if len(state.unknown) >= MAX_INPUT_ERRORS:
+                _checked(NoFields, state.unknown)  # refuses them all
             await state.flush()
         if not state.finished:
             raise MalformedUploadError("the multipart body is incomplete")
         await state.flush()
         await state.close()
+        # A file under a wrong name is named before the one that is missing.
+        read = _checked(fields, {**state.fields, **state.as_files, **state.unknown})
         if len(state.files) < min_files:
             raise MalformedUploadError(f"the form has no file part '{file_field}'")
         return Uploads(
@@ -160,18 +165,18 @@ async def read_uploads[F: FormFields](
                 )
                 for item in state.files
             ],
-            fields=_checked(fields, state),
+            fields=read,
         )
     except BaseException:
         await asyncio.shield(state.discard())
         raise
 
 
-def _checked[F: FormFields](fields: type[F], state: _State) -> F:
-    """The text fields of the form as `fields` reads them, those it does not know among them:
-    it refuses these."""
+def _checked[F: FormFields](fields: type[F], sent: Mapping[str, object]) -> F:
+    """What a form `sent` as `fields` reads it, the fields it does not know among it: it refuses
+    these."""
     try:
-        return fields.model_validate({**state.fields, **state.unknown})
+        return fields.model_validate(sent)
     except ValidationError as error:
         raise as_body(error) from None
 
@@ -206,13 +211,16 @@ class _State:
     size: int = 0  # of all files
     files: list[_File] = field(default_factory=list)
     fields: dict[str, str] = field(default_factory=dict)
-    unknown: dict[str, str] = field(default_factory=dict)  # text fields not wanted, all empty
+    as_files: dict[str, object] = field(default_factory=dict)
+    """The text fields wanted that came as a file (`SENT_AS_FILE`)."""
+    unknown: dict[str, str] = field(default_factory=dict)
+    """The fields not wanted, texts and files, all empty; the first `MAX_INPUT_ERRORS`."""
     finished: bool = False
     _pending: list[tuple[_File, bytes]] = field(default_factory=list)
     _headers: dict[str, str] = field(default_factory=dict)
     _header_field: bytearray = field(default_factory=bytearray)
     _header_value: bytearray = field(default_factory=bytearray)
-    _part: str | _File | None = None  # a file, the name of a text field, or None (ignored)
+    _part: str | _File | None = None  # a file, the name of a text field, or None (not kept)
     _value: bytearray = field(default_factory=bytearray)
     _error: Exception | None = None
 
@@ -293,10 +301,11 @@ class _State:
             raw = options.get(b"filename", b"").decode("utf-8", errors="replace")
             self.files.append(_File(clean_filename(raw) or "upload"))
             self._part = self.files[-1]
-        elif b"filename" in options or name not in self.wanted:
-            self._part = None  # other files are skipped, unknown fields only named
-            if b"filename" not in options:
+        elif name not in self.wanted:
+            if len(self.unknown) < MAX_INPUT_ERRORS:
                 self.unknown[name] = ""
+        elif b"filename" in options:
+            self.as_files[name] = SENT_AS_FILE
         else:
             self._part = name
 
