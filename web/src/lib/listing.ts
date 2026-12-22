@@ -31,6 +31,20 @@ export type Sort = ListSort | 'relevance';
 export type Layout = 'grid' | 'list' | 'stream';
 
 export const LAYOUTS: readonly Layout[] = ['grid', 'list', 'stream'];
+export const LAYOUT_LABELS: Record<Layout, () => string> = {
+	grid: m.layout_grid,
+	list: m.layout_list,
+	stream: m.layout_stream
+};
+
+/** The data types of the fields a list sorts by (`x-sortable-field-types` of the API, a test
+ * holds the two together). */
+export const SORTABLE_TYPES: readonly FieldDefinition['data_type'][] = [
+	'amount',
+	'date',
+	'number',
+	'period'
+];
 
 export const FIELD_SORTS: readonly FieldSort[] = ['field', '-field'];
 export const LIST_SORTS: readonly ListSort[] = [

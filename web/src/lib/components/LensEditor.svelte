@@ -39,7 +39,14 @@
 	import { fieldTypeLabel } from '#lib/fields.ts';
 	import { isFiltered } from '#lib/filters.ts';
 	import { filtersOf, type Grouping, type Lens, LENS_LIMITS } from '#lib/lenses.ts';
-	import { LIST_SORTS, sortLabel } from '#lib/listing.ts';
+	import {
+		FIELD_SORTS,
+		LAYOUT_LABELS,
+		LAYOUTS,
+		LIST_SORTS,
+		SORTABLE_TYPES,
+		sortLabel
+	} from '#lib/listing.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { QUICK_PICKS } from '#lib/period-label.ts';
@@ -123,9 +130,9 @@
 		...(query
 			? []
 			: fields
-					.filter((field) => ['date', 'period', 'number', 'amount'].includes(field.data_type))
+					.filter((field) => SORTABLE_TYPES.includes(field.data_type))
 					.flatMap((field) =>
-						(['field', '-field'] as const).map((value) => ({
+						FIELD_SORTS.map((value) => ({
 							value: `${value}:${field.id}`,
 							label: sortLabel(value, field)
 						}))
@@ -270,11 +277,7 @@
 					labelledby="lens-layout"
 					equal
 					value={layout}
-					options={[
-						{ value: 'grid', label: m.layout_grid() },
-						{ value: 'list', label: m.layout_list() },
-						{ value: 'stream', label: m.layout_stream() }
-					]}
+					options={LAYOUTS.map((value) => ({ value, label: LAYOUT_LABELS[value]() }))}
 					onchange={(next) => (layout = next as Layout)}
 				/>
 			</div>

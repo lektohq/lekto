@@ -100,6 +100,7 @@
 		rememberLayout,
 		rememberedFilters,
 		rememberedLayout,
+		LAYOUT_LABELS,
 		LAYOUTS,
 		sortFieldOf,
 		sortLabel,
@@ -177,10 +178,10 @@
 		if (asked) layout = asked;
 	});
 	// The stream shows the filters' documents in lanes; a search by words lists its hits.
-	const LAYOUT_LABELS: Record<Layout, () => string> = {
-		grid: m.layout_grid,
-		list: m.layout_list,
-		stream: m.layout_stream
+	const LAYOUT_ICONS: Record<Layout, typeof List> = {
+		grid: LayoutGrid,
+		list: List,
+		stream: Waypoints
 	};
 	const streaming = $derived(layout === 'stream' && !searching);
 	// Counts the events that change documents: the stream loads again.
@@ -1205,11 +1206,11 @@ is its own. -->
 				names="hidden"
 				label={m.layout_label()}
 				value={layout}
-				options={[
-					{ value: 'grid', label: m.layout_grid(), icon: LayoutGrid },
-					{ value: 'list', label: m.layout_list(), icon: List },
-					{ value: 'stream', label: m.layout_stream(), icon: Waypoints }
-				]}
+				options={LAYOUTS.map((value) => ({
+					value,
+					label: LAYOUT_LABELS[value](),
+					icon: LAYOUT_ICONS[value]
+				}))}
 				onchange={(next) => show(next as Layout)}
 			/>
 			{#if lens && lookup && roomy.current}
@@ -1305,6 +1306,7 @@ is its own. -->
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
+							{@const Shown = LAYOUT_ICONS[layout]}
 							<IconButton
 								{...props}
 								variant="outline"
@@ -1312,13 +1314,7 @@ is its own. -->
 								label={m.layout_current({ layout: LAYOUT_LABELS[layout]() })}
 								tooltip={false}
 							>
-								{#if layout === 'list'}
-									<List aria-hidden="true" />
-								{:else if layout === 'stream'}
-									<Waypoints aria-hidden="true" />
-								{:else}
-									<LayoutGrid aria-hidden="true" />
-								{/if}
+								<Shown aria-hidden="true" />
 							</IconButton>
 						{/snippet}
 					</DropdownMenu.Trigger>

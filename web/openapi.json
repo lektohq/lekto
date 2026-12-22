@@ -64684,6 +64684,12 @@
     "se",
     "ug"
   ],
+  "x-sortable-field-types": [
+    "amount",
+    "date",
+    "number",
+    "period"
+  ],
   "x-mail-operators": {
     "sender": [
       "contains",

@@ -5,7 +5,9 @@ import { fakeApi, json, notFound, recording, type Sent } from '#lib/testing/api.
 import { lensOf, listedOf } from '#lib/testing/documents.ts';
 import type { Lens } from '#lib/lenses.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { choose } from '#lib/testing/select.ts';
+import { LAYOUT_LABELS, LAYOUTS, SORTABLE_TYPES } from '#lib/listing.ts';
+import { choose, optionsOf } from '#lib/testing/select.ts';
+import openapi from '../../../openapi.json';
 import LensEditor, { type LensDraft } from './LensEditor.svelte';
 import { lookupOf } from '#lib/testing/master-data.ts';
 
@@ -110,6 +112,34 @@ describe('the lens editor', () => {
 			}
 		});
 		expect(onsaved.mock.calls[0][1]).toBe(true);
+	});
+
+	it('offers a sort by a field of each type a list sorts by, and no other', async () => {
+		api();
+		const types = (
+			openapi as unknown as { components: { schemas: { FieldType: { enum: string[] } } } }
+		).components.schemas.FieldType.enum;
+		render(LensEditor, {
+			open: true,
+			initial: null,
+			draft,
+			lookup: lookupOf({
+				fields: types.map((data_type) => ({ id: data_type, name: data_type, data_type }))
+			} as Parameters<typeof lookupOf>[0]),
+			today: TODAY,
+			onsaved: vi.fn(),
+			ondeleted: vi.fn()
+		});
+		const dialog = screen.getByRole('dialog');
+		const offered = (await optionsOf(within(dialog).getByLabelText(m.lens_sort())))
+			.map((option) => option.value)
+			.filter((value) => value.includes(':'));
+		expect(offered.sort()).toEqual(
+			SORTABLE_TYPES.flatMap((type) => [`-field:${type}`, `field:${type}`]).sort()
+		);
+		for (const layout of LAYOUTS) {
+			expect(within(dialog).getByRole('button', { name: LAYOUT_LABELS[layout]() })).toBeTruthy();
+		}
 	});
 
 	it('changes a lens: a sort by a field, card fields added and moved', async () => {

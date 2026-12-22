@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import openapi from '../../openapi.json';
 import { NO_FILTERS } from './filters.ts';
 import {
 	byMonth,
@@ -12,6 +13,7 @@ import {
 	rememberLayout,
 	rememberedFilters,
 	rememberedLayout,
+	SORTABLE_TYPES,
 	sortFieldOf,
 	sortOf
 } from './listing.ts';
@@ -181,5 +183,14 @@ describe('the short name of a sort', () => {
 			direction: 'down'
 		});
 		expect(sortShort('relevance').direction).toBeNull();
+	});
+});
+
+describe('the fields a list sorts by', () => {
+	it('are of the types the API sorts by', () => {
+		const sortable = (openapi as unknown as { 'x-sortable-field-types': string[] })[
+			'x-sortable-field-types'
+		];
+		expect([...SORTABLE_TYPES].sort()).toEqual(sortable);
 	});
 });

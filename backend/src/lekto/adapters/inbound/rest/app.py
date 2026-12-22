@@ -75,6 +75,7 @@ from lekto.adapters.inbound.rest.schemas.external import TaskAnswer
 from lekto.adapters.inbound.rest.ui import UI_PREFIX, ui_routes
 from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.adapters.inbound.waiting import dispatch_events
+from lekto.core.domain.fields import SORTABLE_TYPES
 from lekto.core.domain.folder_rules import OPERATORS as FOLDER_OPERATORS
 from lekto.core.domain.identifiers import catalog as identifier_kinds
 from lekto.core.domain.links import TASK_RESULT
@@ -329,6 +330,8 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         schema["x-identifier-kinds"] = identifier_kinds()
         # The legal forms a name is compared without (clients leave them out of initials).
         schema["x-legal-forms"] = sorted(LEGAL_FORMS)
+        # The data types of the fields a list sorts by (clients offer a sort by these).
+        schema["x-sortable-field-types"] = sorted(kind.value for kind in SORTABLE_TYPES)
         # The operators each field of a mail takes in a condition (`mail_rules.OPERATORS`).
         schema["x-mail-operators"] = {
             field.value: sorted(op.value for op in ops) for field, ops in MAIL_OPERATORS.items()
