@@ -36,7 +36,8 @@ kinds by it, with every token.
 
 - Errors are problem details (RFC 9457, `application/problem+json`). Most carry a `reason`, a
   code with its parameters, beside the English `detail`; the OpenAPI document lists every code
-  (`x-reasons`). A request that does not fit (`422`) lists each wrong part in `errors`.
+  (`x-reasons`). A request that does not fit (`422`) lists each wrong part in `errors`; a key of a
+  JSON body or a text field of a form that Lekto does not know is one (`input_unknown`).
 - A document or space the caller may not see is `404`, the same as a missing one. Lists, filters
   and pages only ever hold what the caller may read.
 - `401` comes with `WWW-Authenticate: Bearer`, `429` with `Retry-After`.

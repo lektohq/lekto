@@ -19,7 +19,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi import Path as FastApiPath
-from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from pydantic import ValidationError as PydanticValidationError
 from starlette.types import Receive, Scope, Send
@@ -46,6 +45,7 @@ from lekto.adapters.inbound.rest.cursors import (
 )
 from lekto.adapters.inbound.rest.params import AllDocuments, AllInboxes, InInbox, Listed
 from lekto.adapters.inbound.rest.problems import problem_responses
+from lekto.adapters.inbound.rest.schemas.common import NoFields
 from lekto.adapters.inbound.rest.schemas.conditions import (
     MAX_CONDITIONS_REF,
     ConditionsIn,
@@ -84,12 +84,10 @@ from lekto.adapters.inbound.rest.schemas.documents import (
 from lekto.adapters.inbound.rest.schemas.editing import (
     DOCUMENTS,
     PARTS,
-    PARTS_LIMIT,
     TARGET,
-    TARGET_LIMIT,
     EditedDocuments,
+    EditFields,
     PagePreviews,
-    parts_schema,
 )
 from lekto.adapters.inbound.rest.schemas.facts import FactDecisionIn, FactsOut
 from lekto.adapters.inbound.rest.schemas.files import DocumentFilesOut
@@ -104,7 +102,13 @@ from lekto.adapters.inbound.rest.schemas.inbox import (
 )
 from lekto.adapters.inbound.rest.schemas.open_identifiers import PlaceOut
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, opened
-from lekto.adapters.inbound.rest.upload import read_upload, read_uploads, upload_body
+from lekto.adapters.inbound.rest.upload import (
+    as_body,
+    form_body,
+    read_upload,
+    read_uploads,
+    upload_body,
+)
 from lekto.adapters.inbound.schemas import MAX_POSITION, RuleReportOut
 from lekto.core.domain.classification import field_id_of
 from lekto.core.domain.documents import (
@@ -114,7 +118,7 @@ from lekto.core.domain.documents import (
     Unset,
     changed_fields,
 )
-from lekto.core.domain.editing import MAX_ADDED, MAX_MERGED, MAX_PREVIEW_PAGES
+from lekto.core.domain.editing import MAX_ADDED, MAX_PREVIEW_PAGES
 from lekto.core.domain.errors import PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import MAX_SUMMED_FIELDS, FieldDefinition, field_from_input
 from lekto.core.domain.identifiers import IdentifierKind
@@ -184,7 +188,7 @@ def order_of(sort: str, field: FieldId | None = None) -> DocumentOrder:
 
 
 _UPLOAD_BODY = upload_body(
-    "PDF, JPEG, PNG, TIFF or a mail (`.eml`); recognised by content.", **UploadFields.form_schema()
+    "PDF, JPEG, PNG, TIFF or a mail (`.eml`); recognised by content.", UploadFields
 )
 
 
@@ -227,20 +231,9 @@ _UPLOAD_BODY = upload_body(
 async def upload(
     request: Request, response: Response, principal: Authenticated, context: Context
 ) -> DocumentAccepted:
-    received = await read_upload(
-        request,
-        max_size=context.max_upload_size,
-        fields=UploadFields.model_fields,
-        limits=UploadFields.LIMITS,
-    )
+    received = await read_upload(request, UploadFields, max_size=context.max_upload_size)
     try:
-        try:
-            # A field the form does not know is refused as `extra="forbid"` says.
-            form = UploadFields.model_validate(
-                {**received.fields, **dict.fromkeys(received.skipped, "")}
-            )
-        except PydanticValidationError as error:
-            raise _as_body(error) from None
+        form = received.fields
         # An upload token (a shortcut on a phone) uploads for its own user, as a user does.
         if principal.only_uploads:
             given = [name for name in ("uploaded_by", "channel", "metadata") if getattr(form, name)]
@@ -274,7 +267,7 @@ async def upload(
     return DocumentAccepted(id=document.id, status_url=url)
 
 
-_VERSION_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.")
+_VERSION_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.", NoFields)
 
 
 @router.post(
@@ -297,7 +290,7 @@ _VERSION_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.")
 async def new_version(
     id: UUID, request: Request, user: CurrentUser, context: Context
 ) -> DocumentDetails:
-    received = await read_upload(request, max_size=context.max_upload_size)
+    received = await read_upload(request, NoFields, max_size=context.max_upload_size)
     try:
         view = await context.pipeline.new_version(
             user, DocumentId(id), received.file, filename=received.filename
@@ -307,7 +300,7 @@ async def new_version(
     return await _details(context, view)
 
 
-_PREVIEW_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.")
+_PREVIEW_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.", NoFields)
 
 
 @router.post(
@@ -327,7 +320,7 @@ _PREVIEW_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.")
 async def preview_pages(
     id: UUID, request: Request, user: CurrentUser, context: Context
 ) -> PagePreviews:
-    received = await read_upload(request, max_size=context.max_upload_size)
+    received = await read_upload(request, NoFields, max_size=context.max_upload_size)
     try:
         images = await context.editing.preview(user, DocumentId(id), received.file)
     finally:
@@ -340,58 +333,21 @@ def _data_urls(images: list[bytes]) -> list[str]:
     return [f"data:{PAGE_MEDIA_TYPE};base64,{base64.b64encode(image).decode()}" for image in images]
 
 
-_EDIT_BODY = {
-    "requestBody": {
-        "required": True,
-        "content": {
-            "multipart/form-data": {
-                "schema": {
-                    "type": "object",
-                    "required": ["parts"],
-                    "properties": {
-                        "parts": {
-                            "type": "string",
-                            "contentMediaType": "application/json",
-                            "contentSchema": parts_schema(),
-                            "description": (
-                                f"JSON of the parts, up to {PARTS_LIMIT // 1024} KiB: each a "
-                                "list of pages, and whether it replaces the document."
-                            ),
-                        },
-                        "files": {
-                            "type": "array",
-                            "maxItems": MAX_ADDED,
-                            "items": {"type": "string", "format": "binary"},
-                            "description": (
-                                "Files whose pages the parts take (sources 1, 2, …): PDF, "
-                                "JPEG, PNG or TIFF, recognised by content. They become no "
-                                "originals of their own; together within the upload limit."
-                            ),
-                        },
-                        "documents": {
-                            "type": "string",
-                            "contentMediaType": "application/json",
-                            "contentSchema": DOCUMENTS.json_schema(),
-                            "description": (
-                                f"JSON of up to {MAX_MERGED} IDs of other documents whose "
-                                "pages the parts take (the sources after the files): a merge."
-                            ),
-                        },
-                        "target": {
-                            "type": "string",
-                            "format": "uuid",
-                            "description": (
-                                "In a merge, the document the part that replaces makes the "
-                                "next version of: this one (the default) or one of "
-                                "`documents`."
-                            ),
-                        },
-                    },
-                }
-            }
+_EDIT_BODY = form_body(
+    EditFields,
+    {
+        "files": {
+            "type": "array",
+            "maxItems": MAX_ADDED,
+            "items": {"type": "string", "format": "binary"},
+            "description": (
+                "Files whose pages the parts take (sources 1, 2, …): PDF, JPEG, PNG or TIFF, "
+                "recognised by content. They become no originals of their own; together within "
+                "the upload limit."
+            ),
         },
-    }
-}
+    },
+)
 
 
 @router.post(
@@ -423,20 +379,19 @@ async def edit_pages(
 ) -> EditedDocuments:
     received = await read_uploads(
         request,
+        EditFields,
         max_size=context.max_upload_size,
         file_field="files",
         max_files=MAX_ADDED,
-        fields=("parts", "documents", "target"),
-        limits={"parts": PARTS_LIMIT, "documents": PARTS_LIMIT, "target": TARGET_LIMIT},
     )
     try:
-        parts = _form_field(received.fields, "parts", PARTS.validate_json)
-        if parts is None:
-            raise RequestValidationError(
-                [{"type": "missing", "loc": ("body", "parts"), "msg": "Field required"}]
-            )
-        documents = _form_field(received.fields, "documents", DOCUMENTS.validate_json) or []
-        target = _form_field(received.fields, "target", TARGET.validate_python)
+        form = received.fields
+        parts = _form_field("parts", form.parts, PARTS.validate_json)
+        documents, target = [], None
+        if form.documents is not None:
+            documents = _form_field("documents", form.documents, DOCUMENTS.validate_json)
+        if form.target is not None:
+            target = _form_field("target", form.target, TARGET.validate_python)
         result = await context.editing.edit(
             user,
             DocumentId(id),
@@ -460,22 +415,13 @@ async def edit_pages(
     )
 
 
-def _form_field[T](fields: Mapping[str, str], name: str, read: Callable[[str], T]) -> T | None:
-    """The form field `name` read by `read`, None where it is missing. The form is the body:
-    its errors read as those of a JSON body."""
-    if name not in fields:
-        return None
+def _form_field[T](name: str, text: str, read: Callable[[str], T]) -> T:
+    """The form field `name` read from its `text` by `read`; its errors read as those of a JSON
+    body."""
     try:
-        return read(fields[name])
+        return read(text)
     except PydanticValidationError as error:
-        raise _as_body(error, name) from None
-
-
-def _as_body(error: PydanticValidationError, *where: str) -> RequestValidationError:
-    """A form's errors (at `where` in it) as those of a JSON body: the form is the body."""
-    return RequestValidationError(
-        [{**item, "loc": ("body", *where, *item["loc"])} for item in error.errors()]
-    )
+        raise as_body(error, name) from None
 
 
 @router.get(

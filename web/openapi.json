@@ -6183,6 +6183,7 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": [
                   "file"
                 ],
@@ -18647,6 +18648,7 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": [
                   "file"
                 ],
@@ -19612,6 +19614,7 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": [
                   "file"
                 ],
@@ -19803,6 +19806,7 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": [
                   "file"
                 ],
@@ -20010,10 +20014,20 @@
             "multipart/form-data": {
               "schema": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": [
                   "parts"
                 ],
                 "properties": {
+                  "files": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "format": "binary"
+                    },
+                    "description": "Files whose pages the parts take (sources 1, 2, …): PDF, JPEG, PNG or TIFF, recognised by content. They become no originals of their own; together within the upload limit."
+                  },
                   "parts": {
                     "type": "string",
                     "contentMediaType": "application/json",
@@ -20080,15 +20094,6 @@
                       "type": "array"
                     },
                     "description": "JSON of the parts, up to 256 KiB: each a list of pages, and whether it replaces the document."
-                  },
-                  "files": {
-                    "type": "array",
-                    "maxItems": 20,
-                    "items": {
-                      "type": "string",
-                      "format": "binary"
-                    },
-                    "description": "Files whose pages the parts take (sources 1, 2, …): PDF, JPEG, PNG or TIFF, recognised by content. They become no originals of their own; together within the upload limit."
                   },
                   "documents": {
                     "type": "string",

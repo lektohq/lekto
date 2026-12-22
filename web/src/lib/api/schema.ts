@@ -32579,10 +32579,10 @@ export interface operations {
 		requestBody: {
 			content: {
 				'multipart/form-data': {
-					/** @description JSON of the parts, up to 256 KiB: each a list of pages, and whether it replaces the document. */
-					parts: string;
 					/** @description Files whose pages the parts take (sources 1, 2, …): PDF, JPEG, PNG or TIFF, recognised by content. They become no originals of their own; together within the upload limit. */
 					files?: string[];
+					/** @description JSON of the parts, up to 256 KiB: each a list of pages, and whether it replaces the document. */
+					parts: string;
 					/** @description JSON of up to 20 IDs of other documents whose pages the parts take (the sources after the files): a merge. */
 					documents?: string;
 					/**

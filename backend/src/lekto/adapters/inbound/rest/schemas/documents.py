@@ -9,6 +9,7 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, Json, field_validator
 
 from lekto.adapters.inbound.limits import listed
+from lekto.adapters.inbound.rest.schemas.common import FormFields
 from lekto.adapters.inbound.rest.schemas.document_states import (
     HiddenOut,
     ResubmissionOut,
@@ -36,7 +37,6 @@ from lekto.core.domain.exchanges import ModelCall, RunExchange
 from lekto.core.domain.fields import decimal_text
 from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.imports import MAX_REVIEW_REASON, MAX_REVIEWS
-from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import (
     Lane,
     Node,
@@ -683,15 +683,10 @@ class ImportedMetadataIn(RequestBody):
 METADATA_LIMIT = 48 * 1024  # bytes of the metadata field
 
 
-class UploadFields(BaseModel):
-    """The text fields of the form of `POST /documents`; a blank one counts as not given. The
-    form's field names, their OpenAPI schema (`form_schema`) and size limits (`LIMITS`) are
-    taken from here."""
-
-    model_config = ConfigDict(extra="forbid")
+class UploadFields(FormFields):
+    """The text fields of the form of `POST /documents`; a blank one counts as not given."""
 
     LIMITS: ClassVar[Mapping[str, int]] = {"metadata": METADATA_LIMIT}
-    """Bytes a field may have; the others up to 1 KiB (`read_upload`)."""
 
     space_id: UUID | None = Field(
         default=None,
@@ -727,16 +722,6 @@ class UploadFields(BaseModel):
             "contentSchema": {"$ref": "#/components/schemas/ImportedMetadataIn"},
         },
     )
-
-    @classmethod
-    def form_schema(cls) -> dict[str, JsonObject]:
-        """The OpenAPI schema of each field (`upload_body`): text, as a form sends it."""
-        schemas: dict[str, JsonObject] = {}
-        for name, field in cls.model_fields.items():
-            extra = field.json_schema_extra
-            assert extra is None or isinstance(extra, dict)
-            schemas[name] = {"type": "string", **(extra or {}), "description": field.description}
-        return schemas
 
     @field_validator("*", mode="before")
     @classmethod

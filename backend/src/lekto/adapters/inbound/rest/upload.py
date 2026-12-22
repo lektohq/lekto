@@ -5,8 +5,9 @@ it (the body may exceed the file limit by `_OVERHEAD` for framing and small fiel
 limits of larger ones).
 
 Expected form: file parts of one name with a filename (`read_upload`: one part `file`;
-`read_uploads`: up to a number of parts of a name of the caller's), and optional text fields;
-only the fields the caller names are kept, others are skipped.
+`read_uploads`: up to a number of parts of a name of the caller's), and the text fields of the
+caller's `FormFields`, which refuse any other; `form_body` describes it. File parts of another
+name are skipped.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-rest.md`.
 """
@@ -15,15 +16,18 @@ import asyncio
 import hashlib
 import os
 import tempfile
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, BinaryIO, cast
 
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
 from python_multipart.exceptions import MultipartParseError
 from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.requests import Request
 
+from lekto.adapters.inbound.rest.schemas.common import FormFields
 from lekto.core.domain.documents import Sha256
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.validation import clean_filename
@@ -62,11 +66,10 @@ async def remove_files(paths: Collection[Path]) -> None:
 
 
 @dataclass
-class Upload:
+class Upload[F: FormFields]:
     file: IncomingFile
     filename: str
-    fields: dict[str, str]
-    skipped: tuple[str, ...] = ()  # text fields not asked for, by name
+    fields: F
 
     async def remove(self) -> None:
         """Remove the temporary file."""
@@ -80,68 +83,52 @@ class ReceivedFile:
 
 
 @dataclass
-class Uploads:
+class Uploads[F: FormFields]:
     files: list[ReceivedFile]
-    fields: dict[str, str]
-    skipped: tuple[str, ...] = ()  # text fields not asked for, by name
+    fields: F
 
     async def remove(self) -> None:
         """Remove the temporary files."""
         await remove_files([item.file.path for item in self.files])
 
 
-async def read_upload(
-    request: Request,
-    *,
-    max_size: int,
-    fields: Collection[str] = (),
-    limits: Mapping[str, int] | None = None,
-) -> Upload:
-    """Read the multipart body of `request` with one file part `file`, keeping the text fields
-    named in `fields` (each up to 1 KiB, or its limit in `limits`). The caller removes
-    `upload.file.path` when done; on error nothing is left behind."""
+async def read_upload[F: FormFields](
+    request: Request, fields: type[F], *, max_size: int
+) -> Upload[F]:
+    """Read the multipart body of `request` with one file part `file` and the text `fields`
+    (`read_uploads`). The caller removes `upload.file.path` when done; on error nothing is left
+    behind."""
     uploads = await read_uploads(
-        request,
-        max_size=max_size,
-        file_field=FILE_FIELD,
-        max_files=1,
-        fields=fields,
-        limits=limits,
+        request, fields, max_size=max_size, file_field=FILE_FIELD, min_files=1, max_files=1
     )
-    if not uploads.files:
-        raise MalformedUploadError(f"the form has no file part '{FILE_FIELD}'")
     (received,) = uploads.files
-    return Upload(
-        file=received.file,
-        filename=received.filename,
-        fields=uploads.fields,
-        skipped=uploads.skipped,
-    )
+    return Upload(file=received.file, filename=received.filename, fields=uploads.fields)
 
 
-async def read_uploads(
+async def read_uploads[F: FormFields](
     request: Request,
+    fields: type[F],
     *,
     max_size: int,
     file_field: str,
+    min_files: int = 0,
     max_files: int,
-    fields: Collection[str] = (),
-    limits: Mapping[str, int] | None = None,
-) -> Uploads:
-    """Read the multipart body of `request`: up to `max_files` file parts named `file_field`,
-    `max_size` bytes together, and the text fields named in `fields` (each up to 1 KiB, or its
-    limit in `limits`). The caller removes the files when done (`Uploads.remove`); on error
-    nothing is left behind."""
+) -> Uploads[F]:
+    """Read the multipart body of `request`: `min_files` to `max_files` file parts named
+    `file_field`, `max_size` bytes together, and the text `fields` (each up to 1 KiB, or its
+    limit in `fields.LIMITS`). RequestValidationError for a text field `fields` does not know or
+    a value it refuses, as for a JSON body. The caller removes the files when done
+    (`Uploads.remove`); on error nothing is left behind."""
     content_type, options = parse_options_header(request.headers.get("content-type"))
     boundary = options.get(b"boundary")
     if content_type != b"multipart/form-data" or not boundary:
         raise MalformedUploadError("expected multipart/form-data with a boundary")
-    limits = dict(limits or {})
+    limits = fields.LIMITS
     body_limit = max_size + _OVERHEAD + sum(limits.values())
     length = request.headers.get("content-length")
     if length is not None and length.isdigit() and int(length) > body_limit:
         raise UploadTooLargeError(max_size)
-    state = _State(file_field, max_files, max_size, frozenset(fields), limits)
+    state = _State(file_field, max_files, max_size, frozenset(fields.model_fields), limits)
     try:
         parser = MultipartParser(boundary, cast("MultipartCallbacks", state.callbacks()))
         received = 0
@@ -159,6 +146,8 @@ async def read_uploads(
             raise MalformedUploadError("the multipart body is incomplete")
         await state.flush()
         await state.close()
+        if len(state.files) < min_files:
+            raise MalformedUploadError(f"the form has no file part '{file_field}'")
         return Uploads(
             files=[
                 ReceivedFile(
@@ -171,12 +160,27 @@ async def read_uploads(
                 )
                 for item in state.files
             ],
-            fields=state.fields,
-            skipped=tuple(state.skipped),
+            fields=_checked(fields, state),
         )
     except BaseException:
         await asyncio.shield(state.discard())
         raise
+
+
+def _checked[F: FormFields](fields: type[F], state: _State) -> F:
+    """The text fields of the form as `fields` reads them, those it does not know among them:
+    it refuses these."""
+    try:
+        return fields.model_validate({**state.fields, **state.unknown})
+    except ValidationError as error:
+        raise as_body(error) from None
+
+
+def as_body(error: ValidationError, *where: str) -> RequestValidationError:
+    """A form's errors (at `where` in it) as those of a JSON body: the form is the body."""
+    return RequestValidationError(
+        [{**item, "loc": ("body", *where, *item["loc"])} for item in error.errors()]
+    )
 
 
 @dataclass
@@ -198,11 +202,11 @@ class _State:
     max_files: int
     max_size: int
     wanted: frozenset[str]
-    limits: dict[str, int]
+    limits: Mapping[str, int]
     size: int = 0  # of all files
     files: list[_File] = field(default_factory=list)
     fields: dict[str, str] = field(default_factory=dict)
-    skipped: dict[str, None] = field(default_factory=dict)  # names of text fields not asked for
+    unknown: dict[str, str] = field(default_factory=dict)  # text fields not wanted, all empty
     finished: bool = False
     _pending: list[tuple[_File, bytes]] = field(default_factory=list)
     _headers: dict[str, str] = field(default_factory=dict)
@@ -290,9 +294,9 @@ class _State:
             self.files.append(_File(clean_filename(raw) or "upload"))
             self._part = self.files[-1]
         elif b"filename" in options or name not in self.wanted:
-            self._part = None  # other files and unknown fields are skipped
+            self._part = None  # other files are skipped, unknown fields only named
             if b"filename" not in options:
-                self.skipped[name] = None  # named, for a route that refuses them
+                self.unknown[name] = ""
         else:
             self._part = name
 
@@ -325,9 +329,19 @@ class _State:
             self._error = error
 
 
-def upload_body(file: str, **fields: object) -> dict[str, Any]:
+def upload_body(file: str, fields: type[FormFields]) -> dict[str, Any]:
     """The OpenAPI request body (`openapi_extra`) of an upload read with `read_upload`: the file
-    part, described by `file`, and the optional text `fields` with their schemas."""
+    part, described by `file`, and the text `fields`."""
+    part = {"type": "string", "format": "binary", "description": file}
+    return form_body(fields, {FILE_FIELD: part}, required=[FILE_FIELD])
+
+
+def form_body(
+    fields: type[FormFields], files: Mapping[str, object], *, required: Sequence[str] = ()
+) -> dict[str, Any]:
+    """The OpenAPI request body (`openapi_extra`) of a form read with `read_uploads`: its file
+    parts `files` with their schemas (those `required`), its text `fields`, and nothing else."""
+    needed = [name for name, item in fields.model_fields.items() if item.is_required()]
     return {
         "requestBody": {
             "required": True,
@@ -335,11 +349,9 @@ def upload_body(file: str, **fields: object) -> dict[str, Any]:
                 "multipart/form-data": {
                     "schema": {
                         "type": "object",
-                        "required": [FILE_FIELD],
-                        "properties": {
-                            FILE_FIELD: {"type": "string", "format": "binary", "description": file},
-                            **fields,
-                        },
+                        "additionalProperties": False,
+                        "required": [*required, *needed],
+                        "properties": {**files, **fields.form_schema()},
                     }
                 }
             },

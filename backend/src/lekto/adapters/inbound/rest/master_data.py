@@ -25,6 +25,7 @@ from lekto.adapters.inbound.rest.params import (
 from lekto.adapters.inbound.rest.paths import PREFIX
 from lekto.adapters.inbound.rest.presets import EXPORT, export
 from lekto.adapters.inbound.rest.problems import problem_responses
+from lekto.adapters.inbound.rest.schemas.common import NoFields
 from lekto.adapters.inbound.rest.schemas.master_data import (
     ContactCreate,
     ContactOut,
@@ -352,7 +353,7 @@ async def attach_identifier(
 
 LOGO_PATH = f"{PREFIX}/contacts/{{id}}/logo"
 _LOGO_BODY = upload_body(
-    f"PNG, JPEG or WebP, recognised by content; at most {LOGO_MAX_SIZE} bytes."
+    f"PNG, JPEG or WebP, recognised by content; at most {LOGO_MAX_SIZE} bytes.", NoFields
 )
 
 
@@ -375,7 +376,7 @@ _LOGO_BODY = upload_body(
 async def upload_logo(
     id: UUID, request: Request, user: CurrentUser, context: Context
 ) -> ContactOut:
-    received = await read_upload(request, max_size=LOGO_MAX_SIZE)
+    received = await read_upload(request, NoFields, max_size=LOGO_MAX_SIZE)
     try:
         data = await asyncio.to_thread(received.file.path.read_bytes)
     finally:
