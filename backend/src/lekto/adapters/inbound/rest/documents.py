@@ -1269,7 +1269,8 @@ async def decide_document_fact(
         "Needs read access. When the document was added and last changed, its original's "
         "name and media type, and for the original and the archive (null while there is none) "
         "their size, SHA-256 and what they say about themselves: a PDF's version, PDF/A level, "
-        "pages, document information and XMP; an image's format, size, resolution and EXIF. "
+        "pages, document information and XMP; an image's format, size, resolution and EXIF; "
+        "a mail's header lines. "
         "The files are read for it, so it takes a moment for large ones."
     ),
     response_model=DocumentFilesOut,

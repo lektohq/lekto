@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, Json, field_validator
 
+from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.document_states import (
     HiddenOut,
     ResubmissionOut,
@@ -264,7 +265,7 @@ class DocumentDetails(BaseModel):
     original_filename: str
     media_type: str = Field(examples=["application/pdf"])
     channel: Channel = Field(
-        description="How the document arrived: `web` (web UI), `api`, `migration`, `mail`."
+        description=f"How the document arrived: {listed(Channel)}; `web` is the web UI."
     )
     sha256: str = Field(
         description="SHA-256 of the original file, in lower-case hex.",

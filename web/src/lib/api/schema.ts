@@ -1672,7 +1672,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Search documents
-		 * @description Full text and, if the installation has embeddings, meaning in one call. Finds the documents within the caller's reach, the same ones as `GET /documents` lists, with the same filters (they combine; `tag_id`, `contact_group_id`, `document_type_group_id`, `topic_id` and `lane` may repeat, a topic takes the topics below it); admins search every document with `all_users` (others: 403). Each hit is checked against the permissions once more before it is returned. The index follows the documents a moment later, so a new document may take a few seconds to turn up. Pages are by `offset`; at most 1000 hits can be reached. `sort`: by relevance (the default), or by a key as in `GET /documents`, relevance breaking ties. The words go in the body; the filters and the rest stay query parameters.
+		 * @description Full text and, if the installation has embeddings, meaning in one call. Finds the documents within the caller's reach, the same ones as `GET /documents` lists, with the same filters (`GET /documents` says how they combine and which may repeat); admins search every document with `all_users` (others: 403). Each hit is checked against the permissions once more before it is returned. The index follows the documents a moment later, so a new document may take a few seconds to turn up. Pages are by `offset`; at most 1000 hits can be reached. `sort`: by relevance (the default), or by a key as in `GET /documents`, relevance breaking ties. The words go in the body; the filters and the rest stay query parameters.
 		 */
 		post: operations['search_documents_api_v1_documents_search_post'];
 		delete?: never;
@@ -2662,7 +2662,7 @@ export interface paths {
 		};
 		/**
 		 * A document's files and their metadata
-		 * @description Needs read access. When the document was added and last changed, its original's name and media type, and for the original and the archive (null while there is none) their size, SHA-256 and what they say about themselves: a PDF's version, PDF/A level, pages, document information and XMP; an image's format, size, resolution and EXIF. The files are read for it, so it takes a moment for large ones.
+		 * @description Needs read access. When the document was added and last changed, its original's name and media type, and for the original and the archive (null while there is none) their size, SHA-256 and what they say about themselves: a PDF's version, PDF/A level, pages, document information and XMP; an image's format, size, resolution and EXIF; a mail's header lines. The files are read for it, so it takes a moment for large ones.
 		 */
 		get: operations['document_files_api_v1_documents__id__files_get'];
 		put?: never;
@@ -2946,7 +2946,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.hidden`, `document.unhidden`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review, `document.date_reached` of the date `resubmission` and `document.updated` of a changed resubmission reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; who holds `manage:intake` gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended; who may create a kind of master data, and who proposed the name, get `proposal.changed` (with the `proposal_id` and the `proposal_kind`) when a name was proposed, or its proposal rejected or created (`GET /proposals`). A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_delegated` (a step waits for an answer from outside), `document.node_completed`, `document.lane_changed`, `document.filed`, `document.review_required`, `document.date_reached` with its `date` and `day`, `document.confirmed`, `document.moved` (it lies in another space), `document.updated`, `document.deleted` (deleted for good), `document.trashed` (it went to the trash), `document.restored` (it came back out of the trash), `document.hidden`, `document.unhidden`), only for documents the caller may read at that moment (`document.deleted` and `document.trashed`: could read when it was deleted or went to the trash); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review, `document.date_reached` of the date `resubmission` and `document.updated` of a changed resubmission reach only who may edit it. A session, and a token with `system:read`, also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; who holds `manage:intake` gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended; who may create a kind of master data, and who proposed the name, get `proposal.changed` (with the `proposal_id` and the `proposal_kind`) when a name was proposed, or its proposal rejected or created (`GET /proposals`). A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -6129,7 +6129,7 @@ export interface components {
 			 * @example application/pdf
 			 */
 			media_type: string;
-			/** @description How the document arrived: `web` (web UI), `api`, `migration`, `mail`. */
+			/** @description How the document arrived: `web`, `api`, `migration`, `mail`, `folder`; `web` is the web UI. */
 			channel: components['schemas']['Channel'];
 			/**
 			 * Sha256
@@ -6298,7 +6298,7 @@ export interface components {
 			 * @example application/pdf
 			 */
 			media_type: string;
-			/** @description How the document arrived: `web` (web UI), `api`, `migration`, `mail`. */
+			/** @description How the document arrived: `web`, `api`, `migration`, `mail`, `folder`; `web` is the web UI. */
 			channel: components['schemas']['Channel'];
 			/**
 			 * Sha256
@@ -10065,7 +10065,7 @@ export interface components {
 			 * @example application/pdf
 			 */
 			media_type: string;
-			/** @description How the document arrived: `web` (web UI), `api`, `migration`, `mail`. */
+			/** @description How the document arrived: `web`, `api`, `migration`, `mail`, `folder`; `web` is the web UI. */
 			channel: components['schemas']['Channel'];
 			/**
 			 * Sha256
@@ -11238,7 +11238,7 @@ export interface components {
 		};
 		/** MetadataEntryOut */
 		MetadataEntryOut: {
-			/** @description `info`: a PDF's document information; `xmp`: its XMP packet (`prefix:name`); `exif`: an image's EXIF tags. */
+			/** @description `info`: a PDF's document information; `xmp`: its XMP packet (`prefix:name`); `exif`: an image's EXIF tags; `mail`: a mail's header lines. */
 			source: components['schemas']['MetadataSource'];
 			/**
 			 * Key
