@@ -203,6 +203,8 @@ A schema change needs both an edit of `tables.py` and a new
 revision; a test compares the migrated schema with the table definitions. On SQLite the
 migrations refuse to run with foreign keys on, which `lekto migrate` switches off; a revision
 that has to build a table anew there uses `rebuild` (`migrations/rebuild.py`).
+A revision that adds or drops a column of a table there is also gets its row in `_ADDED` or
+`_GONE` of `tests/sql_suite.py`, from which the tests take a table as it was before a revision.
 
 ## Object store
 
