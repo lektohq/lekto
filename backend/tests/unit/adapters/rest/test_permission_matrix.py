@@ -3,7 +3,9 @@ data or a user. Each case on a document runs on a fresh scene.
 
 Actors: the owner (who made the shared space and edits it); a reader of it (`read`); a second
 editor of it (`writer`, `edit`); a stranger; an admin (no member); the owner's `read` token; an
-expired token; a revoked token; a deactivated user who was an editor; a deactivated admin.
+expired token; a revoked token; a deactivated user who was an editor; a deactivated admin. Each
+acts with an API token. What needs a session is asked by the five who can sign in as well, signed
+in (`signed_in`).
 
 Documents in the shared space: green (its readers see it), yellow and in processing (its
 editors and admins only). Who uploaded a document has no rights for it. Admins have every
@@ -26,13 +28,16 @@ import httpx2
 import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.adapters.inbound.rest.auth import RIGHT_KEY, SESSION
 from lekto.composition.openapi import openapi_document
 from lekto.core.domain.encoding import base64url
 from lekto.core.domain.ids import new_id
+from lekto.core.domain.rights import Actor
 from tests.contracts.images import image
 from tests.unit.adapters.rest.support import (
     ACTORS,
     DENIED,
+    PEOPLE,
     Api,
     Scene,
     build_scene,
@@ -388,6 +393,7 @@ MATRIX_PREFIXES = (
     "/tags",
     "/fields",
     "/users",
+    "/roles",
 )
 """The paths the matrix holds: each with what lies below it."""
 
@@ -776,6 +782,13 @@ async def owners_account(scene: Scene) -> str:
     return str(scene.owner.id)
 
 
+async def a_role(scene: Scene) -> str:
+    """A role the admin makes."""
+    roles = scene.api.services.roles
+    made = await roles.create(Actor(scene.people["admin"].id), f"Role {new_id().hex[:12]}", [])
+    return str(made.role.id)
+
+
 EVERYONE: Mapping[str, int] = MappingProxyType(
     {
         "owner": 200,
@@ -795,8 +808,19 @@ def admins(done: int) -> Mapping[str, int]:
     return MappingProxyType({**NOT_ADMIN, "admin": done, **DENIED})
 
 
-SESSION_ONLY = admins(403)
-"""What needs a session: refused to every token, an admin's too."""
+def signed_in(person: str) -> str:
+    """The actor who is `person` in a session, not with their token."""
+    return f"{person}, signed in"
+
+
+SIGNED_IN = [signed_in(person) for person in PEOPLE]
+
+
+def admins_signed_in(done: int) -> Mapping[str, int]:
+    """What admins alone may do, and only in a session: refused to every token, an admin's
+    too, and to everyone else who is signed in; done with `done` by the admin who is."""
+    sessions = dict.fromkeys(SIGNED_IN, 403)
+    return MappingProxyType({**admins(403), **sessions, signed_in("admin"): done})
 
 
 def space_editors(done: int) -> Mapping[str, int]:
@@ -948,23 +972,51 @@ BEYOND: dict[str, tuple[At, Mapping[str, int]]] = {
     "user_create": (At("POST", "/users", {"username": "new"}), admins(201)),
     "user_read": (At("GET", "/users/{id}", target=owners_account), EVERYONE),
     "user_change": (At("PATCH", "/users/{id}", {}, owners_account), admins(200)),
-    "user_role": (At("PATCH", "/users/{id}", {"role": "admin"}, owners_account), SESSION_ONLY),
-    "user_delete": (At("DELETE", "/users/{id}", target=owners_account), SESSION_ONLY),
+    # A token changes no role and none of the following. Deleting stops at the owner's spaces
+    # and restoring at an account that is not deleted, both after the rights (409).
+    "user_role": (
+        At("PATCH", "/users/{id}", {"role": "admin"}, owners_account),
+        admins_signed_in(200),
+    ),
+    "user_delete": (At("DELETE", "/users/{id}", target=owners_account), admins_signed_in(409)),
     "user_password": (
         At("POST", "/users/{id}/password", {"password": "a long new password"}, owners_account),
-        SESSION_ONLY,
+        admins_signed_in(204),
     ),
-    "user_totp": (At("DELETE", "/users/{id}/totp", target=owners_account), SESSION_ONLY),
-    "user_oidc": (At("DELETE", "/users/{id}/oidc", target=owners_account), SESSION_ONLY),
-    "user_restore": (At("POST", "/users/{id}/restore", target=owners_account), SESSION_ONLY),
+    "user_totp": (At("DELETE", "/users/{id}/totp", target=owners_account), admins_signed_in(204)),
+    "user_oidc": (At("DELETE", "/users/{id}/oidc", target=owners_account), admins_signed_in(200)),
+    "user_restore": (
+        At("POST", "/users/{id}/restore", target=owners_account),
+        admins_signed_in(409),
+    ),
     "user_profile": (At("GET", "/users/{id}/profile", target=owners_account), admins(200)),
     "user_profile_change": (
         At("PATCH", "/users/{id}/profile", {"display_name": "Jane"}, owners_account),
         admins(200),
     ),
     "user_removal": (At("GET", "/users/{id}/removal", target=owners_account), admins(200)),
+    # Admins read the roles; they make, change and delete them signed in.
+    "roles_list": (At("GET", "/roles"), admins(200)),
+    "role_read": (At("GET", "/roles/{id}", target=a_role), admins(200)),
+    "role_create": (At("POST", "/roles", {"name": "Role"}), admins_signed_in(201)),
+    "role_change": (At("PATCH", "/roles/{id}", {"name": "Role"}, a_role), admins_signed_in(200)),
+    "role_delete": (At("DELETE", "/roles/{id}", target=a_role), admins_signed_in(204)),
 }
-"""For the spaces, the master data and the users, each with what every actor gets."""
+"""For the spaces, the master data, the users and the roles, each with what every actor gets."""
+
+SIGNED_IN_BY_THE_BODY = {
+    "user_role": "the service refuses a token by what the body asks (a role), so the "
+    "operation, which a token may call to deactivate a user, is not marked",
+}
+"""The rows asked in a session whose operation the API does not mark as needing one, each with
+why."""
+
+SESSIONS_ELSEWHERE = {
+    "/auth": "the caller's own sign-in, open to everyone who is signed in: "
+    "`test_authentication.py`, `test_resources.py`, `test_oidc.py`",
+}
+"""The paths outside the matrix that hold operations needing a session, each with where they
+are tested."""
 
 
 @pytest.mark.parametrize("operation", BEYOND)
@@ -974,7 +1026,53 @@ async def test_beyond_documents(api: Api, operation: str) -> None:
     answered = {}
     for actor in ACTORS:
         answered[actor] = (await at(scene, api.client, scene.headers[actor])).status_code
+    if expected.keys() - set(ACTORS):
+        # After the tokens, the admin last: what an admin does signed in changes the target.
+        for person in PEOPLE:
+            headers = await scene.session(person)
+            answered[signed_in(person)] = (await at(scene, api.client, headers)).status_code
     assert answered == expected
+
+
+def test_what_needs_a_session_is_asked_in_a_session(api: Api) -> None:
+    """Every operation the API marks as needing a session lies below `SESSIONS_ELSEWHERE` or
+    has a row in `BEYOND`, and every row on it asks each person signed in too: a row asked
+    with tokens alone says only that no token may. No other row asks signed in, but those of
+    `SIGNED_IN_BY_THE_BODY`."""
+    marked: set[str] = set()
+    elsewhere: dict[str, int] = dict.fromkeys(SESSIONS_ELSEWHERE, 0)
+    unasked = []
+    for full, operations in api.app.openapi()["paths"].items():
+        path = full.removeprefix(PREFIX)
+        pattern = re.compile(re.sub(r"\\{[a-z_]+\\}", "[^/]+", re.escape(path)))
+        for method, operation in operations.items():
+            if not isinstance(operation, dict) or operation.get(RIGHT_KEY) != SESSION:
+                continue
+            outside = next((p for p in elsewhere if path.startswith(f"{p}/")), None)
+            if outside is not None:
+                elsewhere[outside] += 1
+                continue
+            rows = {
+                name
+                for name, (at, _) in BEYOND.items()
+                if at.method == method.upper() and pattern.fullmatch(at.path)
+            }
+            if not rows:
+                unasked.append(f"{method.upper()} {path}")
+            marked |= rows
+    assert unasked == []
+    assert len(marked) >= 8, sorted(marked)
+    assert all(count >= 10 for count in elsewhere.values()), elsewhere
+    asked_signed_in = {
+        name for name, (_, expected) in BEYOND.items() if expected.keys() - set(ACTORS)
+    }
+    assert asked_signed_in == marked | SIGNED_IN_BY_THE_BODY.keys()
+    assert all(
+        expected.keys() == {*ACTORS, *SIGNED_IN}
+        for name, (_, expected) in BEYOND.items()
+        if name in asked_signed_in
+    )
+    assert all(SIGNED_IN_BY_THE_BODY.values()) and all(SESSIONS_ELSEWHERE.values())
 
 
 async def test_spaces(api: Api) -> None:

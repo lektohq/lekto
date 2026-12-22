@@ -241,12 +241,15 @@ ACTORS = [
     "deactivated_admin",
 ]
 DENIED = {"expired_token": 401, "revoked_token": 401, "deactivated": 401, "deactivated_admin": 401}
+PEOPLE = ["owner", "reader", "writer", "stranger", "admin"]
+"""The actors who can sign in. Each acts with their API token; `Scene.session` signs one in."""
 
 
 @dataclass
 class Scene:
     api: Api
     headers: dict[str, dict[str, str]]
+    people: dict[str, User]
     owner: User
     shared: Space
     own_space: Space  # another space of the owner, target for moving
@@ -257,6 +260,13 @@ class Scene:
 
     def document(self, which: str) -> str:
         return str(getattr(self, which))
+
+    async def session(self, person: str) -> dict[str, str]:
+        """What a browser signed in as `person` (one of `PEOPLE`) sends with a request: the
+        cookie of a new session and its CSRF token."""
+        async with self.api.sign_in(self.people[person]) as session:
+            cookie = "; ".join(f"{one.name}={one.value}" for one in session.client.cookies.jar)
+            return {"Cookie": cookie, **session.headers}
 
 
 async def build_scene(api: Api) -> Scene:
@@ -324,7 +334,10 @@ async def build_scene(api: Api) -> Scene:
         "deactivated": auth(gone),
         "deactivated_admin": auth(retired),
     }
-    return Scene(api, headers, owner, shared, own_space, green, yellow, processing, str(contact.id))
+    people = dict(zip(PEOPLE, (owner, reader, writer, stranger, admin), strict=True))
+    return Scene(
+        api, headers, people, owner, shared, own_space, green, yellow, processing, str(contact.id)
+    )
 
 
 async def indexed_scene(api: Api) -> Scene:
