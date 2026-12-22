@@ -20,7 +20,7 @@ from lekto.core.domain.documents import Channel
 from lekto.core.domain.events import DocumentEvent
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import CONTACT_KINDS, NAMING_KINDS, PERSON_KINDS
-from lekto.core.domain.inbox import InboxTab
+from lekto.core.domain.inbox import QUESTIONS, InboxTab
 from lekto.core.domain.intake_folders import DEFAULT_FAILED_TO, DEFAULT_MOVE_TO
 from lekto.core.domain.intake_folders import DEFAULT_INTERVAL as FOLDER_INTERVAL
 from lekto.core.domain.jobs import OPEN_STATES, JobState
@@ -100,6 +100,9 @@ DESCRIBED: list[tuple[str, Read, list[str]]] = [
         _operation("get", "/events"),
         _ticked([TokenRight.SYSTEM_READ]),
     ),
+    ("GET /inbox", _operation("get", "/inbox"), _ticked(QUESTIONS)),
+    ("FieldCheckOut.question", _field("FieldCheckOut", "question"), _ticked(QUESTIONS)),
+    ("InboxItemOut.group", _field("InboxItemOut", "group"), _ticked(QUESTIONS)),
     ("DocumentDetails.channel", _field("DocumentDetails", "channel"), _ticked(Channel)),
     ("MetadataEntryOut.source", _field("MetadataEntryOut", "source"), _ticked(MetadataSource)),
     ("MailRuleCreate.after", _field("MailRuleCreate", "after"), _ticked(FlagColor)),
@@ -187,7 +190,7 @@ async def test_every_description_holds_the_set_it_names() -> None:
         if absent := sorted(value for value in values if value not in text):
             missing[name] = absent
     assert not missing
-    assert read >= 115
+    assert read >= 130
 
 
 def test_every_document_event_has_its_words_in_the_stream() -> None:
