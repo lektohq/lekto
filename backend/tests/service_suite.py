@@ -5,30 +5,34 @@ references: run on the in-memory adapters, SQLite and Postgres alike (each needs
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
+from dataclasses import replace
 from datetime import date
 
 import pytest
 
-from lekto.adapters.outbound.memory import ManualClock, MemoryObjectStore
-from lekto.core.domain.dates import UTC_ZONE
+from lekto.adapters.outbound.memory import ManualClock
+from lekto.composition.container import Services, build_memory_container, build_services
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConcurrencyError, DuplicateDocumentError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.master_data import TagScope
-from lekto.core.domain.pipeline import NODES, Lane, Node
+from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.proposals import Proposal, ProposalKind
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._trash import purge_document
-from lekto.core.services.documents import DocumentService
-from lekto.core.services.master_data import MasterDataService
-from lekto.core.services.profiles import ContactNumber, ProfileChanges, ProfileService
-from lekto.core.services.users import UserService
+from lekto.core.services.profiles import ContactNumber, ProfileChanges
 from tests import builders
-from tests.builders import NOW, PlaceholderNode, incoming
+from tests.builders import NOW, incoming
 from tests.contracts.unit_of_work import owner_with_space, seed
+
+
+def services_on(uow: UnitOfWorkFactory) -> Services:
+    """The services as the composition wires them, on the persistence of `uow` and in-memory
+    adapters for the rest, with the shipped settings; the clock stands at `NOW`."""
+    return build_services(replace(build_memory_container(ManualClock(NOW)), unit_of_work=uow))
 
 
 async def _admin(uow_factory: UnitOfWorkFactory) -> User:
@@ -44,12 +48,7 @@ class ServicesOverPersistence:
         """Three uploads of the same file at once: one document, the others refused as
         duplicates."""
         owner, _ = await owner_with_space(uow_factory)
-        pipeline = builders.pipeline_service(
-            uow_factory,
-            ManualClock(NOW),
-            MemoryObjectStore(),
-            {node: PlaceholderNode() for node in NODES if node is not Node.RECEIVE},
-        )
+        pipeline = services_on(uow_factory).pipeline
 
         async def upload() -> Document:
             return await pipeline.receive(
@@ -66,7 +65,7 @@ class ServicesOverPersistence:
     async def test_concurrent_tag_moves_make_no_cycle(self, uow_factory: UnitOfWorkFactory) -> None:
         """Moving A under B and B under A at once: one move waits for the other and sees it."""
         admin = await _admin(uow_factory)
-        service = MasterDataService(uow_factory, ManualClock(NOW), builders.TEMPLATES)
+        service = services_on(uow_factory).master_data
         a = await service.create_tag(Actor(admin.id), "A")
         b = await service.create_tag(Actor(admin.id), "B")
         results = await asyncio.gather(
@@ -80,16 +79,15 @@ class ServicesOverPersistence:
         assert None in {tags[a.id].parent_id, tags[b.id].parent_id}
 
     async def test_a_moved_tag_leaves_documents_and_groups_the_tag_below(
-        self, uow_factory: UnitOfWorkFactory
+        self, uow_factory: UnitOfWorkFactory, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         """The job after a move, a page of documents at a time (each step queueing the next):
         what carries a tag and one now above it keeps the one below, as if set anew; the lane,
         the confirmation, other tags and other documents stay."""
         owner, space = await owner_with_space(uow_factory)
         admin = await _admin(uow_factory)
-        service = MasterDataService(
-            uow_factory, ManualClock(NOW), builders.TEMPLATES, normalise_batch=2
-        )
+        service = services_on(uow_factory).master_data
+        monkeypatch.setattr(service, "_normalise_batch", 2)
         insurance = await service.create_tag(Actor(admin.id), "Insurance")
         health = await service.create_tag(Actor(admin.id), "Health")
         dental = await service.create_tag(Actor(admin.id), "Dental", parent_id=health.id)
@@ -149,7 +147,7 @@ class ServicesOverPersistence:
         """Each contact (type) once at its group or topic and at those above it, from the
         stored groups and topics of contacts and types."""
         admin = await _admin(uow_factory)
-        service = MasterDataService(uow_factory, ManualClock(NOW), builders.TEMPLATES)
+        service = services_on(uow_factory).master_data
         insurer = await service.create_tag(Actor(admin.id), "Insurer", scope=TagScope.CONTACT)
         health = await service.create_tag(
             Actor(admin.id), "Health insurer", scope=TagScope.CONTACT, parent_id=insurer.id
@@ -188,10 +186,8 @@ class ServicesOverPersistence:
         topic its contact does not enable."""
         owner, space = await owner_with_space(uow_factory)
         admin = await _admin(uow_factory)
-        master = MasterDataService(uow_factory, ManualClock(NOW), builders.TEMPLATES)
-        documents = DocumentService(
-            uow_factory, ManualClock(NOW), MemoryObjectStore(), zone=UTC_ZONE
-        )
+        services = services_on(uow_factory)
+        master, documents = services.master_data, services.documents
         work = await master.create_tag(Actor(admin.id), "Work", scope=TagScope.TOPIC)
         nord = await master.create_contact(Actor(admin.id), "Nord", topic_ids=[work.id])
         document = builders.document(owner, space)
@@ -227,7 +223,8 @@ class ServicesOverPersistence:
         hers gives way at a third: what is given up is stored first."""
         owner, _ = await owner_with_space(uow_factory)
         admin = await _admin(uow_factory)
-        master = MasterDataService(uow_factory, ManualClock(NOW), builders.TEMPLATES)
+        services = services_on(uow_factory)
+        master = services.master_data
         hers = Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=owner.id)
         # Stored first, the one that gets the number is listed and changed first.
         second = await master.create_contact(Actor(admin.id), "Alpha")
@@ -244,7 +241,7 @@ class ServicesOverPersistence:
             ContactNumber(second.id, Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, value))
             for value in ("K4711", "K0815")
         ]
-        changed = await ProfileService(uow_factory, ManualClock(NOW), zone=UTC_ZONE).update(
+        changed = await services.profiles.update(
             Actor(owner.id), owner.id, ProfileChanges(numbers=numbers)
         )
         assert [(item.contact_id, item.identifier.value) for item in changed.numbers] == [
@@ -260,11 +257,10 @@ class ServicesOverPersistence:
     ) -> None:
         """Deleted, restored and activated, a user's new profile has none of the old aliases
         and identifiers, and an old alias may be given again."""
-        clock = ManualClock(NOW)
         admin = await builders.seed_user(uow_factory, role=Role.ADMIN)
         erika = await builders.seed_user(uow_factory)
-        profiles = ProfileService(uow_factory, clock, zone=UTC_ZONE)
-        users = UserService(uow_factory, clock)
+        services = services_on(uow_factory)
+        profiles, users = services.profiles, services.users
         iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
         await profiles.update(
             Actor(admin.id),
