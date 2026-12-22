@@ -8,6 +8,8 @@ import pytest
 
 from lekto.core.domain.dates import End, Shift, Unit, end_of, parse_end
 from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.periods import add_months
+from lekto.core.domain.series import Cadence, step
 
 
 @pytest.mark.parametrize(
@@ -82,3 +84,29 @@ def test_ends_of_periods() -> None:
     assert parse_end(" Quarter") is End.QUARTER
     with pytest.raises(ValidationError, match="no period"):
         parse_end("week")
+
+
+@pytest.mark.parametrize(
+    ("keep_end", "expected"), [(True, date(2026, 10, 31)), (False, date(2026, 10, 30))]
+)
+def test_the_last_day_of_a_month_stays_it_only_with_keep_end(
+    keep_end: bool, expected: date
+) -> None:
+    assert add_months(date(2026, 9, 30), 1, keep_end=keep_end) == expected
+
+
+@pytest.mark.parametrize("keep_end", [True, False])
+def test_a_day_the_month_has_stays_and_one_it_lacks_is_its_last(keep_end: bool) -> None:
+    assert add_months(date(2026, 1, 15), 13, keep_end=keep_end) == date(2027, 2, 15)
+    assert add_months(date(2026, 1, 29), 1, keep_end=keep_end) == date(2026, 2, 28)
+    assert add_months(date(2028, 3, 30), -1, keep_end=keep_end) == date(2028, 2, 29)
+
+
+def test_a_shift_keeps_the_month_end_and_a_series_step_only_at_the_ends_of_months() -> None:
+    day = date(2026, 9, 30)
+    assert Shift(1, Unit.MONTHS).of(day) == date(2026, 10, 31)
+    assert step(day, Cadence.MONTHLY, 30) == date(2026, 10, 30)
+    assert step(day, Cadence.MONTHLY, 30, month_end=True) == date(2026, 10, 31)
+    assert step(date(2026, 9, 28), Cadence.MONTHLY, 30, month_end=True) == date(2026, 10, 31)
+    assert Shift(1, Unit.MONTHS).of(date(2026, 2, 28)) == date(2026, 3, 31)
+    assert step(date(2026, 2, 28), Cadence.MONTHLY, 30) == date(2026, 3, 28)

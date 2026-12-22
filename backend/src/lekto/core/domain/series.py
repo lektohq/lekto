@@ -25,7 +25,7 @@ from statistics import median
 
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId
-from lekto.core.domain.periods import Period, PeriodKind
+from lekto.core.domain.periods import Period, PeriodKind, add_months, last_day
 
 MIN_DOCUMENTS = 3
 MIN_DAYS_DOCUMENTS = 4
@@ -190,13 +190,16 @@ def _series_of(key: SeriesKey, documents: Sequence[Dated]) -> Series | None:
     if spread * (5 if strict else 3) > length:
         return None
     last = members[-1]
+    next_date = step(last.document_date, cadence, interval, month_end)
+    # `Series.state` reckons a step past the next one: without it in the calendar, no series.
+    step(next_date, cadence, interval, month_end) + timedelta(days=spread)
     return Series(
         key=key,
         documents=tuple(members),
         cadence=cadence,
         interval=interval,
         spread=spread,
-        next_date=step(last.document_date, cadence, interval, month_end),
+        next_date=next_date,
         next_period=_next_period(last.period, cadence),
         month_end=month_end,
     )
@@ -208,8 +211,8 @@ def step(day: date, cadence: Cadence, interval: int, month_end: bool = False) ->
     months = _MONTHS.get(cadence)
     if months is None:
         return day + timedelta(days=7 if cadence is Cadence.WEEKLY else interval)
-    later = _plus_months(day, months)
-    return _plus_months(later.replace(day=1), 1) - timedelta(days=1) if month_end else later
+    later = add_months(day, months, keep_end=False)
+    return last_day(later.year, later.month) if month_end else later
 
 
 def _advance(day: date, steps: int, cadence: Cadence, interval: int, month_end: bool) -> date:
@@ -219,14 +222,7 @@ def _advance(day: date, steps: int, cadence: Cadence, interval: int, month_end: 
 
 
 def _last_of_month(day: date) -> bool:
-    return (day + timedelta(days=1)).month != day.month
-
-
-def _plus_months(day: date, months: int) -> date:
-    index = day.month - 1 + months
-    year, month = day.year + index // 12, index % 12 + 1
-    following = date(year + month // 12, month % 12 + 1, 1)
-    return date(year, month, min(day.day, (following - timedelta(days=1)).day))
+    return day == last_day(day.year, day.month)
 
 
 def _once(documents: Sequence[Dated]) -> list[Dated]:
@@ -250,5 +246,5 @@ def _next_period(period: Period | None, cadence: Cadence) -> Period | None:
     monthly periods)."""
     if period is None or _PERIOD_STEP.get(period.kind) is not cadence:
         return None
-    start = _plus_months(period.start, _MONTHS[cadence])
-    return Period(start, _plus_months(start, _MONTHS[cadence]) - timedelta(days=1))
+    start = add_months(period.start, _MONTHS[cadence], keep_end=False)
+    return Period(start, add_months(start, _MONTHS[cadence], keep_end=False) - timedelta(days=1))

@@ -17,6 +17,22 @@ _NOTATION = re.compile(
 """The forms of `Period.notation`."""
 
 
+def last_day(year: int, month: int) -> date:
+    """The last day of the month. ValueError if the calendar has no such month."""
+    return date(year, month, calendar.monthrange(year, month)[1])
+
+
+def add_months(day: date, months: int, *, keep_end: bool) -> date:
+    """`day` `months` later (earlier if negative): the same day of the month where that month
+    has it, else its last. With `keep_end`, the last day of a month stays the last day of a
+    month. ValueError if the result lies outside the years 1 to 9999."""
+    index = day.month - 1 + months
+    last = last_day(day.year + index // 12, index % 12 + 1)
+    if keep_end and day == last_day(day.year, day.month):
+        return last
+    return last.replace(day=min(day.day, last.day))
+
+
 class PeriodKind(StrEnum):
     """What a period is, by its ends: one day, a calendar week (Monday to Sunday), a month, a
     quarter, a year, or any other span."""
@@ -67,14 +83,14 @@ class Period:
 
     @classmethod
     def month(cls, year: int, month: int) -> Self:
-        return cls(date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1]))
+        return cls(date(year, month, 1), last_day(year, month))
 
     @classmethod
     def quarter(cls, year: int, quarter: int) -> Self:
         if not 1 <= quarter <= 4:
             raise ValidationError(f"no quarter {quarter}")
         last = quarter * 3
-        return cls(date(year, last - 2, 1), date(year, last, calendar.monthrange(year, last)[1]))
+        return cls(date(year, last - 2, 1), last_day(year, last))
 
     @classmethod
     def year(cls, year: int) -> Self:
