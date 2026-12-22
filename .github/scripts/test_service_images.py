@@ -4,10 +4,13 @@
 An image the devcontainer names (`.devcontainer/compose.yml`, the Dockerfiles below
 `.devcontainer/`) and an example under `docker/` names too (a Compose file, the `values.yaml` of
 the chart) has the same tag in all of them: the integration tests run on what the examples ship.
+Renovate raises them together (`renovate.json`), also the base of a `dockerfile_inline`.
 """
 
+import json
 import re
 import unittest
+from fnmatch import fnmatch
 from pathlib import Path
 
 from test_pinned_images import dockerfiles, images_of
@@ -88,6 +91,28 @@ def shared() -> dict[str, list[tuple[str, str]]]:
     return found
 
 
+def renovate() -> dict[str, list[dict[str, list[str] | str]]]:
+    config: dict[str, list[dict[str, list[str] | str]]] = json.loads(read(ROOT / "renovate.json"))
+    return config
+
+
+def pull_request(where: str, name: str, update: str) -> tuple[str, ...]:
+    """What tells the pull request of an image's update from others after the `packageRules`, a
+    later rule over an earlier one: the prefix of its branch, its group (without one its name) and
+    its labels. Rules by manager or kind of dependency set none of them for an image."""
+    settings: dict[str, list[str] | str] = {}
+    for rule in renovate()["packageRules"]:
+        if (
+            not {"matchManagers", "matchDepTypes"} & set(rule)
+            and any(fnmatch(name, one) for one in rule.get("matchPackageNames", ["*"]))
+            and any(fnmatch(where, one) for one in rule.get("matchFileNames", ["*"]))
+            and update in rule.get("matchUpdateTypes", [update])
+        ):
+            settings |= rule
+    prefix, group = settings.get("additionalBranchPrefix", ""), settings.get("groupSlug", name)
+    return (str(prefix), str(group), *settings.get("labels", []))
+
+
 class ServiceImagesTest(unittest.TestCase):
     def test_finds_the_images_both_sides_name(self) -> None:
         found = shared()
@@ -115,6 +140,43 @@ class ServiceImagesTest(unittest.TestCase):
         for name, named in shared().items():
             with self.subTest(image=name):
                 self.assertEqual(len({tag for _, tag in named}), 1, named)
+
+    def test_renovate_raises_a_service_in_one_pull_request(self) -> None:
+        together: set[tuple[str, ...]] = set()
+        majors: dict[str, set[tuple[str, ...]]] = {}
+        for where, image in devcontainer() + examples():
+            # As the file writes it: Renovate keeps `docker.io/` in the name.
+            written = image.split("@")[0].rsplit(":", 1)[0]
+            service = name_and_tag(image)[0]
+            if service in shared():
+                together.add(pull_request(where, written, "minor"))
+                majors.setdefault(service, set()).add(pull_request(where, written, "major"))
+        self.assertEqual(together, {("", "services", "dependencies")})
+        self.assertEqual({name: len(found) for name, found in majors.items() if len(found) > 1}, {})
+        # One by one: no two services share the pull request of a major.
+        self.assertEqual(len(set.union(*majors.values())), len(majors), majors)
+
+    def test_renovate_reads_the_base_of_a_dockerfile_inline(self) -> None:
+        patterns = [
+            re.compile(match.replace("(?<", "(?P<"))
+            for manager in renovate()["customManagers"]
+            if any("docker/compose" in file for file in manager["managerFilePatterns"])
+            for match in manager["matchStrings"]
+        ]
+        unread = []
+        inline = 0
+        for path in sorted((ROOT / "docker").glob("compose*.yml")):
+            text = read(path)
+            bases = images_of("\n".join(line.strip() for line in text.splitlines()))
+            read_by_renovate = {
+                f"{found['depName']}:{found['currentValue']}"
+                for pattern in patterns
+                for found in pattern.finditer(text)
+            }
+            inline += len(bases)
+            unread += [f"{path.name}: {base}" for base in bases if base not in read_by_renovate]
+        self.assertGreaterEqual(inline, 1)
+        self.assertEqual(unread, [])
 
 
 if __name__ == "__main__":

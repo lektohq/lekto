@@ -194,6 +194,60 @@
       ],
       "groupName": "GitHub Actions",
       "groupSlug": "actions"
+    },
+    {
+      "description": "The services of the devcontainer that the examples in docker/ run too: one label and one branch for every file (a test holds them to one tag, .github/scripts/test_service_images.py)",
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "alpine",
+        "dxflrs/garage",
+        "getmeili/meilisearch",
+        "docker.io/getmeili/meilisearch",
+        "postgres"
+      ],
+      "labels": [
+        "dependencies"
+      ],
+      "additionalBranchPrefix": ""
+    },
+    {
+      "description": "Collective PR: every non-major update of these services; majors come one by one",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "alpine",
+        "dxflrs/garage",
+        "getmeili/meilisearch",
+        "docker.io/getmeili/meilisearch",
+        "postgres"
+      ],
+      "groupName": "service images",
+      "groupSlug": "services"
+    },
+    {
+      "description": "A major of Meilisearch in one pull request: the chart names its registry, the Compose files do not",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "matchDatasources": [
+        "docker"
+      ],
+      "matchPackageNames": [
+        "getmeili/meilisearch",
+        "docker.io/getmeili/meilisearch"
+      ],
+      "groupName": "Meilisearch",
+      "groupSlug": "meilisearch"
     }
   ],
   "lockFileMaintenance": {
@@ -203,6 +257,16 @@
     ]
   },
   "customManagers": [
+    {
+      "description": "The base of an image a Compose example builds (`dockerfile_inline`), which the manager docker-compose does not read: the tag below the `# renovate:` comment",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)docker/compose[^/]*\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*FROM [^\\s:]+:(?<currentValue>[\\w.-]+)"
+      ]
+    },
     {
       "description": "Claude Code in the dev stage of the Dockerfile: the version after the `# renovate:` comment",
       "customType": "regex",
