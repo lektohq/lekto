@@ -22,7 +22,6 @@ from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain import mail_intake as intake_domain
 from lekto.core.domain import mail_message
 from lekto.core.domain.condition_tree import Group
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
 from lekto.core.domain.events import MailboxFetched
@@ -1001,7 +1000,7 @@ async def test_the_mail_text_gets_the_type_of_its_rule(world: World) -> None:
         TEMPLATES,
         max_text=200_000,
         pipeline_version="test",
-        zone=UTC_ZONE,
+        zone=world.zone,
     )
     pipeline = world.pipeline({Node.APPLY_RULES: rules})
     _deliver(world, mails.rich_mail())

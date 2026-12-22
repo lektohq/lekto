@@ -211,6 +211,23 @@ async def test_a_document_that_came_in_after_midnight_in_the_zone_is_added_on_th
     assert document.resubmission.day == date(2026, 10, 14)
 
 
+async def test_the_day_of_the_run_is_the_day_in_the_zone_of_tz(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    acme = await r.contact("ACME")
+    await r.personal_rule(
+        owner,
+        definition(
+            "Nachfassen", contact_is(acme.id), SetResubmission(in_days(14)), triggers=CHANGE
+        ),
+    )
+    document = await r.arrive(owner)
+    world.clock.set(builders.LATE)
+    document = await changed(r, owner, document, contact_id=acme.id)
+    assert document.resubmission is not None
+    assert document.resubmission.day == date(2026, 10, 21)
+
+
 async def test_rules_that_set_other_days_set_none(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
@@ -352,6 +369,38 @@ async def test_confirming_a_yellow_document_clears_the_due_resubmission(world: W
         Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True
     )
     await world.drain(r.pipeline())
+
+    assert (await r.stored(document)).resubmission is None
+
+
+@pytest.mark.parametrize("lane", [Lane.YELLOW, Lane.GREEN])
+async def test_confirming_clears_a_resubmission_due_today_in_the_zone_of_tz(
+    world: World, lane: Lane
+) -> None:
+    """A yellow document, and a green one under review: a day of the 7th is due at `LATE`."""
+    r = await rule_world(world)
+    owner = await world.user()
+    if lane is Lane.YELLOW:
+        for name in ("ACME", "Beta"):
+            contact = await r.contact(name)
+            await r.personal_rule(owner, definition(name, channel_api(), SetContact(contact.id)))
+    document = await r.arrive(owner)
+    if lane is Lane.GREEN:
+        async with world.uow() as uow:
+            stored = await uow.documents.get(document.id)
+            stored.ask_review(
+                [RuleReview(written("prüfen"), RuleId(new_id()), 1, builders.NOW)], builders.NOW
+            )
+            await uow.documents.update(stored)
+            await uow.commit()
+    document = await r.stored(document)
+    assert (document.lane, document.under_review) == (lane, lane is Lane.GREEN)
+    await r.documents.resubmit(Actor(owner.id), document.id, date(2026, 10, 7), "n")
+    world.clock.set(builders.LATE)
+
+    await r.pipeline().confirm(
+        Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True
+    )
 
     assert (await r.stored(document)).resubmission is None
 

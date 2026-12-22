@@ -237,6 +237,26 @@ async def test_the_run_is_due_at_the_time_of_day_in_the_zone_and_counts_its_days
     assert job.run_at == datetime(2026, 10, 8, 5, tzinfo=ZoneInfo("UTC"))
 
 
+async def test_a_run_late_by_utc_takes_the_day_in_the_time_zone(world: World) -> None:
+    """The run of 6 October, 07:00, held up until `LATE`: it is the run of the 7th."""
+    r = await rule_world(world)
+    owner = await world.user()
+    due = await field(r, "Due")
+    urgent = await r.tag("Urgent")
+    await r.global_rule(by_date("Due", before(due, 0), add_tags(urgent.id)))
+    document = await dated(r, owner, due, date(2026, 10, 7))
+    dates = dates_of(r)
+    world.clock.set(datetime(2026, 10, 6, 4, tzinfo=ZoneInfo("UTC")))
+    await dates.schedule()
+    world.clock.set(builders.LATE)
+
+    assert await builders.drain(dates) == 1
+
+    async with world.uow() as uow:
+        assert await uow.instance.date_run() == DateRun(date(2026, 10, 7), builders.LATE)
+    assert await tagged(r, document) == [True]
+
+
 async def test_a_time_set_earlier_brings_the_queued_run_forward(world: World) -> None:
     r = await rule_world(world)
     await dates_of(r).schedule()

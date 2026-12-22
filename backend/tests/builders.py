@@ -11,6 +11,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Protocol
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import TypeAdapter
@@ -33,7 +34,6 @@ from lekto.composition.container import (
     webhook_policy_of,
 )
 from lekto.composition.settings import Settings
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.identity import Credential, ViaToken, check_new_password
 from lekto.core.domain.ids import ApiTokenId, DocumentId, SpaceId, UserId, new_id
@@ -115,6 +115,8 @@ WEBHOOKS = webhook_policy_of(DEFAULT_SETTINGS)
 RETRY = retry_policy_of(DEFAULT_SETTINGS)
 SESSIONS = session_policy_of(DEFAULT_SETTINGS)
 EVENT_RETRY = event_retry_of(DEFAULT_SETTINGS)
+ZONE = ZoneInfo("Europe/Berlin")
+"""The zone of `TZ` in the service tests."""
 
 
 def pipeline_service(
@@ -127,6 +129,7 @@ def pipeline_service(
     vision_read: VisionRead = VisionRead.REQUEST,
     vision_lease: timedelta | None = None,
     facts: NodeExecutor | None = None,
+    zone: ZoneInfo = ZONE,
 ) -> PipelineService:
     """A pipeline with the shipped defaults for its tuning."""
     return PipelineService(
@@ -142,11 +145,13 @@ def pipeline_service(
         vision_read=vision_read,
         vision_lease=vision_lease,
         facts=facts,
-        zone=UTC_ZONE,
+        zone=zone,
     )
 
 
 NOW = datetime(2026, 10, 6, 12, 0, tzinfo=UTC)
+LATE = datetime(2026, 10, 6, 23, 30, tzinfo=UTC)
+"""Just before midnight by UTC: 01:30 on 7 October in `ZONE`."""
 VIA = ViaToken(ApiTokenId(uuid.UUID("00000000-0000-4000-8000-00000000c1a0")), "Claude")
 """An API token a person decided through."""
 HOUR = timedelta(hours=1)

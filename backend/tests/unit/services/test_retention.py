@@ -12,7 +12,7 @@ import pytest
 from lekto.adapters.outbound.memory import MemoryEventBus
 from lekto.adapters.outbound.memory.unit_of_work import MemoryDocumentRepository
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
-from lekto.core.domain.dates import UTC_ZONE, End, Shift, Unit
+from lekto.core.domain.dates import End, Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
 from lekto.core.domain.events import DocumentRestored, DocumentUpdated, LaneChanged
@@ -233,7 +233,7 @@ async def test_a_document_back_from_the_trash_gets_the_date_of_its_periods_now(
     await setup.run()
     async with setup.world.uow() as uow:
         trashed = await uow.documents.find_with_trash(document.id)
-        retainer = await Retainer.load(uow, UTC_ZONE)
+        retainer = await Retainer.load(uow, setup.world.zone)
     assert trashed is not None and trashed.trash is not None
     kept = trashed.retention
     assert kept is not None and kept.until == date(2035, 12, 31)
@@ -433,6 +433,18 @@ async def test_the_outlook_counts_the_documents_a_period_leaves_expired(setup: S
         await service.outlook(Actor(setup.owner.id), at_once, document_type=invoice.id)
 
 
+async def test_the_outlook_counts_what_expires_today_in_the_zone_of_tz(setup: Setup) -> None:
+    invoice = await setup.document_type("Rechnung", None)
+    at_once = RetentionPeriod(DateTrigger(base=DateBase.DOCUMENT_DATE))
+    await setup.document(invoice.id, day=date(2026, 10, 7))
+    for now, expired in ((builders.NOW, 0), (builders.LATE, 1)):
+        setup.world.clock.set(now)
+        found = await setup.world.retention.outlook(
+            Actor(setup.admin.id), at_once, document_type=invoice.id
+        )
+        assert found == Outlook(1, expired)
+
+
 async def test_the_outlook_of_a_tag_counts_its_documents_and_those_below_it(
     setup: Setup,
 ) -> None:
@@ -479,7 +491,7 @@ async def outlook_of_the_documents(
     """The outlook as the documents themselves, loaded whole, give it: those the period holds
     for, and of those done without a date by hand, those its date leaves expired today."""
     async with setup.world.uow() as uow:
-        retainer = (await Retainer.load(uow, UTC_ZONE)).with_period(
+        retainer = (await Retainer.load(uow, setup.world.zone)).with_period(
             period, document_type=document_type, tag=tag
         )
         if tag is None:
@@ -492,7 +504,7 @@ async def outlook_of_the_documents(
             else:
                 filter = DocumentFilter(tags=below)
         documents = await uow.documents.query(filter, limit=1000)
-    today = setup.world.clock.now().date()
+    today = setup.world.documents.today()
     expired = 0
     for document in documents:
         own = document.retention

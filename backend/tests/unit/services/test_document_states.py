@@ -1,10 +1,14 @@
 """The states of a document in the documents list: hidden, expired, with a resubmission."""
 
-from datetime import timedelta
+from datetime import date, timedelta
+
+import pytest
 
 from lekto.core.domain.condition_tree import Group
+from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.filters import FilterCondition
 from lekto.core.domain.hiding import Hidden
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor
@@ -24,7 +28,7 @@ async def test_the_list_finds_the_expired_and_resubmitted_documents_as_the_calle
     space = await world.personal_space(owner)
     await world.spaces.set_member(Actor(owner.id), space.id, reader.id, SpaceRole.READ)
     now = world.clock.now()
-    today = now.date()
+    today = world.documents.today()
     expired, later, resubmitted, hidden = (builders.processed(owner, space) for _ in range(4))
     expired.set_retention(
         Retention(until=today, origin=RetentionOrigin.MANUAL, by=owner.id, at=now), now
@@ -69,3 +73,31 @@ async def test_the_list_finds_the_expired_and_resubmitted_documents_as_the_calle
     assert await found(mine, DocumentFilter(hidden=True)) == {hidden.id}
     # Hidden, it is new for no one.
     assert hidden.new_at is None
+
+
+async def test_today_is_the_day_in_the_zone_of_tz(world: World) -> None:
+    """At `LATE` the 6th has passed: no resubmission is for it, and what is kept until the 7th
+    has expired."""
+    owner = await world.user()
+    space = await world.personal_space(owner)
+    document = builders.processed(owner, space)
+    until = Retention(
+        until=date(2026, 10, 7), origin=RetentionOrigin.MANUAL, by=owner.id, at=builders.NOW
+    )
+    document.set_retention(until, builders.NOW)
+    async with world.uow() as uow:
+        await uow.documents.add(document)
+        await uow.commit()
+    actor, expired = Actor(owner.id), DocumentFilter(expired=True)
+    assert await world.documents.count(actor, expired) == 0
+
+    world.clock.set(builders.LATE)
+
+    assert world.documents.today() == date(2026, 10, 7)
+    assert await world.documents.count(actor, expired) == 1
+    with pytest.raises(ValidationError) as past:
+        await world.documents.resubmit(actor, document.id, date(2026, 10, 6))
+    assert past.value.reason is not None
+    assert past.value.reason.code is ReasonCode.RESUBMISSION_IN_PAST
+    resubmitted = await world.documents.resubmit(actor, document.id, date(2026, 10, 7))
+    assert resubmitted.resubmission is not None

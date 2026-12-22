@@ -6,7 +6,6 @@ import re
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
-from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import FieldCheck, checks_to_json
 from lekto.core.domain.documents import Channel, Document, DocumentChanges
@@ -51,7 +50,7 @@ from tests.unit.services.support import World
 
 MAX_TEXT = 10_000
 MAX_DOCUMENTS = 100
-ZONE = ZoneInfo("Europe/Berlin")
+ZONE = builders.ZONE
 """The zone of `TZ`: what today is for the rules by date."""
 
 
@@ -222,7 +221,7 @@ class RuleWorld:
             self.matcher,
             links=builders.LINKS,
             store=self.world.object_store,
-            zone=ZONE,
+            zone=self.world.zone,
             language="en",
         )
 
@@ -237,7 +236,7 @@ class RuleWorld:
             max_text=MAX_TEXT,
             max_documents=MAX_DOCUMENTS,
             pipeline_version="test",
-            zone=ZONE,
+            zone=self.world.zone,
             language="en",
         )
 
@@ -249,7 +248,7 @@ class RuleWorld:
             TEMPLATES,
             max_text=MAX_TEXT,
             pipeline_version="test",
-            zone=ZONE,
+            zone=self.world.zone,
         )
 
     @property
@@ -261,7 +260,7 @@ class RuleWorld:
             rules=self.change_rules,
             templates=builders.TEMPLATES,
             pipeline_version="test",
-            zone=ZONE,
+            zone=self.world.zone,
         )
 
     @property
@@ -288,7 +287,7 @@ class RuleWorld:
                 pipeline_version="test",
                 desk=self.world.desk(),
                 links=builders.LINKS,
-                zone=ZONE,
+                zone=self.world.zone,
             ),
             Node.FILE: FileNode(),
         }

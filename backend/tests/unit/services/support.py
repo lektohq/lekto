@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Self
+from zoneinfo import ZoneInfo
 
 from lekto.adapters.outbound.memory import (
     FakeCipher,
@@ -27,7 +28,6 @@ from lekto.adapters.outbound.memory import (
     fake_pdf,
 )
 from lekto.adapters.outbound.regex import RegexPatternMatcher
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.editing import EditPart, PagePick
 from lekto.core.domain.events import DomainEvent
@@ -126,6 +126,8 @@ class World:
     """Services on in-memory adapters, plus helpers to seed and inspect state."""
 
     clock: ManualClock = field(default_factory=lambda: ManualClock(builders.NOW))
+    zone: ZoneInfo = builders.ZONE
+    """The zone of `TZ`: what today is for the services."""
     database: MemoryDatabase = field(default_factory=MemoryDatabase)
     object_store: MemoryObjectStore = field(default_factory=MemoryObjectStore)
     executors: dict[Node, NodeExecutor] = field(
@@ -219,7 +221,7 @@ class World:
             self.object_store,
             templates=builders.TEMPLATES,
             pipeline_version="test",
-            zone=UTC_ZONE,
+            zone=self.zone,
         )
 
     @property
@@ -234,7 +236,7 @@ class World:
 
     @property
     def retention(self) -> RetentionService:
-        return RetentionService(self.uow, self.clock, zone=UTC_ZONE)
+        return RetentionService(self.uow, self.clock, zone=self.zone)
 
     @property
     def editing(self) -> EditingService:
@@ -265,7 +267,7 @@ class World:
 
     @property
     def lenses(self) -> LensService:
-        return LensService(self.uow, self.clock, zone=UTC_ZONE)
+        return LensService(self.uow, self.clock, zone=self.zone)
 
     @property
     def mailboxes(self) -> MailboxService:
@@ -364,6 +366,7 @@ class World:
             vision_read=vision_read,
             vision_lease=vision_lease,
             facts=facts,
+            zone=self.zone,
         )
 
     async def user(self, name: str | None = None, role: Role = Role.USER) -> User:
@@ -517,7 +520,7 @@ async def confirmed(world: World) -> Confirmed:
         TEMPLATES,
         max_text=200_000,
         pipeline_version="test",
-        zone=UTC_ZONE,
+        zone=world.zone,
     )
     return Confirmed(owner, document, contact.id, world.pipeline({Node.APPLY_RULES: rules}))
 

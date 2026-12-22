@@ -16,7 +16,6 @@ from lekto.adapters.outbound.memory.intake_folders import (
     MemoryFolderRuleRepository,
 )
 from lekto.core.domain.condition_tree import Group
-from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.events import IntakeFolderScanned
 from lekto.core.domain.folder_intake import (
@@ -511,7 +510,7 @@ async def test_a_document_rule_on_the_subfolder_takes_no_other_file_and_none_out
         TEMPLATES,
         max_text=200_000,
         pipeline_version="test",
-        zone=UTC_ZONE,
+        zone=world.zone,
     )
     pipeline = world.pipeline({Node.APPLY_RULES: step})
     _drop(world, "kunden/a/post/brief.pdf")

@@ -10,7 +10,7 @@ import pytest
 from lekto.adapters.outbound.memory.presets import FakePresetSource
 from lekto.adapters.outbound.pyyaml.text import PyYamlText
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
-from lekto.core.domain.dates import UTC_ZONE, End, Shift, Unit
+from lekto.core.domain.dates import End, Shift, Unit
 from lekto.core.domain.errors import ConflictError, PresetsUnavailableError, ValidationError
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.filters import conditions_from_json
@@ -56,7 +56,7 @@ def presets(world: World, source: FakePresetSource | None = None) -> PresetServi
             world.patterns,
             links=builders.LINKS,
             store=world.object_store,
-            zone=UTC_ZONE,
+            zone=world.zone,
             language="en",
         )
 
@@ -72,7 +72,7 @@ def presets(world: World, source: FakePresetSource | None = None) -> PresetServi
         )
 
     def lenses(unit: UnitOfWorkFactory) -> LensService:
-        return LensService(unit, world.clock, zone=UTC_ZONE)
+        return LensService(unit, world.clock, zone=world.zone)
 
     return PresetService(
         world.uow,
@@ -322,7 +322,7 @@ def _rules(world: World) -> RuleService:
         world.patterns,
         links=builders.LINKS,
         store=world.object_store,
-        zone=UTC_ZONE,
+        zone=world.zone,
         language="en",
     )
 
