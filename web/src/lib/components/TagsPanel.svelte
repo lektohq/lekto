@@ -45,6 +45,7 @@
 		searched,
 		TAG_KIND_ORDER
 	} from '#lib/tag-kinds.ts';
+	import { SCOPE_RULES } from '#lib/tag-scopes.ts';
 	import { below, ofScope, visibleRows } from '#lib/tags.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -147,7 +148,7 @@
 	 * hand only or hidden, a group shown; its retention period. */
 	function hints(tag: Tag): string[] {
 		const short = phone.current;
-		const group = tag.scope === 'contact' || tag.scope === 'document_type';
+		const { group } = SCOPE_RULES[tag.scope];
 		const found: (string | null)[] = [
 			tag.closed ? m.tag_closed() : null,
 			!group && tag.assignment === 'manual'
@@ -326,7 +327,7 @@
 										<TagChip
 											tag={{ ...tag, path: [tag.name] }}
 											topic={tag.scope === 'topic'}
-											group={tag.scope === 'contact' || tag.scope === 'document_type'}
+											group={SCOPE_RULES[tag.scope].group}
 										/>
 										{#each hints(tag) as hint (hint)}
 											<Badge variant="muted">

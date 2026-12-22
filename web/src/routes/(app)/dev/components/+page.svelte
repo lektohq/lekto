@@ -1617,7 +1617,7 @@
 			<MasterDataDialog
 				bind:open={draftingType}
 				title={m.master_add_type()}
-				extra="description"
+				kind="document-types"
 				draft={{
 					id: '',
 					name: 'Rechnung',

@@ -203,7 +203,9 @@ button to add. The Tags tab holds every kind
 of tag (`TagsPanel`, `lib/tag-kinds.ts`): a filter by kind in `?kind=`, one section per kind
 with its tree, the collapsed sections remembered in this browser, and per tag its usage as a
 link (documents; a contact group's contacts and a type group's types, which the contact and type
-lists filter by `?group=` and `?topic=`). A new tag without a kind asks for it first.
+lists filter by `?group=` and `?topic=`). A new tag without a kind asks for it first. What holds
+for each scope of tags (a group, shown for a start, a retention period) stands in
+`lib/tag-scopes.ts`.
 
 On a phone (below `sm`, `lib/phone.svelte.ts`) a whole row opens the editor (`MasterRow`), and
 the editors fill the screen with a bar on top (`EditorShell`); wider, the editors are dialogs

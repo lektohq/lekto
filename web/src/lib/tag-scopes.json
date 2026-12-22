@@ -1,0 +1,6 @@
+{
+	"document": { "group": false, "shown": true, "retention": true },
+	"contact": { "group": true, "shown": false, "retention": false },
+	"document_type": { "group": true, "shown": false, "retention": true },
+	"topic": { "group": false, "shown": true, "retention": false }
+}

@@ -10,6 +10,17 @@ const topic = (id: string, name: string) =>
 	({ id, name, path: [name], scope: 'topic', parent_id: null }) as unknown as Tag;
 
 describe('TagPickerList', () => {
+	it.each([
+		['document', 'bg-secondary'],
+		['contact', 'bg-background'],
+		['document_type', 'bg-background'],
+		['topic', 'bg-primary/10']
+	] as const)('shows a tag of the scope %s as everywhere: %s', (scope, look) => {
+		const tags = [{ ...topic('t1', 'Bank'), scope }];
+		render(TagPickerList, { title: 'Tags', scope, tags, selected: [], onchange: () => {} });
+		expect([...screen.getByText('Bank').closest('.rounded-full')!.classList]).toContain(look);
+	});
+
 	const tags = [topic('t1', 'Wohnung'), topic('t2', 'Auto')];
 
 	it('tells a topic clicked once, not again by the change of its radio', async () => {

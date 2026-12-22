@@ -13,14 +13,12 @@
 	import { type MasterDataRequest, masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import type { DocumentType, FieldDefinition, Tag } from '#lib/masterdata.svelte.ts';
 	import {
-		isTagKind,
 		type Item,
 		KINDS,
 		kindOfScope,
 		loadLookups,
 		rightOf,
 		type SimpleKind,
-		TAG_KINDS,
 		type Values
 	} from '#lib/masterdata-api.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -213,13 +211,12 @@
 		bind:open={() => ready && request !== null, (value) => !value && masterDataDialogs.close()}
 		title={item ? (viewing ? item.name : m.master_edit({ name: item.name })) : KINDS[simple].add()}
 		shortTitle={item ? NOUN[simple]() : KINDS[simple].add()}
-		extra={KINDS[simple].extra}
+		kind={simple}
 		initial={item}
 		submitLabel={item ? m.save() : m.create()}
 		ruleHref={ruleId ? `${BASE}/rules/${ruleId}` : null}
 		{fields}
 		{tags}
-		scope={isTagKind(simple) ? TAG_KINDS[simple] : null}
 		{fetching}
 		onlogo={logoChanged}
 		ontagcreated={created}
@@ -233,10 +230,9 @@
 	<MasterDataDialog
 		bind:open={() => ready && request !== null, (value) => !value && masterDataDialogs.close()}
 		title={m.master_add_tag()}
-		extra="tag"
+		kind={null}
 		submitLabel={m.create()}
 		{tags}
-		chooseScope
 		{fields}
 		onsubmit={submit}
 	/>
