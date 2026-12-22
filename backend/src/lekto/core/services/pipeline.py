@@ -47,7 +47,7 @@ from lekto.core.domain.first_runs import FACTS, Decision
 from lekto.core.domain.identifiers import Identifier
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, SpaceId, TagId, UserId
-from lekto.core.domain.imports import IMPORTED, ImportedMetadata
+from lekto.core.domain.imports import IMPORTED, ImportedMetadata, imported_with
 from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
@@ -818,6 +818,7 @@ class PipelineService:
                 resume_at=resume_at,
                 accept_suggestions=accept_suggestions,
                 definitions=definitions,
+                imported=imported_with(log) is not None,
             )
             open = resumed.open
             target = None if space is None else await move_target(uow, user, space)

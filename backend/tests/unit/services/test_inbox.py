@@ -700,6 +700,25 @@ async def test_a_document_without_a_text_goes_on_with_the_rules(world: World) ->
     assert confirmed.document_type_id == s.types["Invoice"].id
 
 
+async def test_without_a_text_the_fields_of_the_old_type_fall_too(world: World) -> None:
+    """Nothing is read for the new type: what is sent for a field of both types stays, what is
+    sent for one of the old type falls."""
+    s = await typed(world, None, parsed=FAILED)
+    kind = DocumentChanges(document_type_id=s.types["Contract"].id)
+    await world.documents.change_metadata(Actor(s.owner.id), s.id, kind)
+
+    sent = {f"{whose} {how}": "sent" for whose in ("old", "both") for how in ("auto", "manual")}
+    confirmed = await s.confirm("Invoice", sent)
+    assert confirmed.processing.due() == (Node.APPLY_RULES,)
+    held = {name: confirmed.fields.get(s.fields[name].id) for name in sent}
+    assert held == {
+        "old auto": None,
+        "old manual": None,
+        "both auto": "sent",
+        "both manual": "sent",
+    }
+
+
 async def test_with_another_type_what_the_rules_left_open_is_decided_too(world: World) -> None:
     s = await typed(world, "Contract", rules_ask=[unsure("topic")])
     with pytest.raises(OpenFieldsError) as error:

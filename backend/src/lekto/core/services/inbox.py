@@ -339,29 +339,45 @@ def resumption(
     resume_at: Node | None,
     accept_suggestions: bool,
     definitions: Mapping[FieldId, FieldDefinition],
+    imported: bool,
 ) -> Resumption:
     """From `resume_at`, as the caller says: the checks of the nodes before it are decided, and
-    the rules' when they come next. None: from the rules, but from `fields` if the person gives
-    the document another type than it has and it has a text, so that the fields of that type are
-    read. Then no custom field needs a decision, a value `changes` only carries along for one
-    falls (`_falls`), and the rules' other checks are decided as when the rules come next."""
+    the rules' when they come next. None: from the rules, but if the person gives the document
+    another type than it has, the fields only the old type has fall, with their checks, and the
+    fields of the new type are read: from `fields`. Then no custom field needs a decision, a
+    value `changes` only carries along for one falls (`_carried`), and the rules' other checks
+    are decided as when the rules come next. A document without a text, or with the metadata of
+    another system (`imported`), has nothing to read: from the rules."""
     node = resume_at or Node.APPLY_RULES
-    if resume_at is None and document.processing.has_text:
-        kind = _type_after(open, document, changes, accept_suggestions, definitions)
-        if kind != document.document_type_id:
-            node = Node.FIELDS
+    gone: set[FieldId] = set()
+    if resume_at is None:
+        old = document.document_type_id
+        new = _type_after(open, document, changes, accept_suggestions, definitions)
+        if new != old:
+            gone = {
+                id
+                for id, item in definitions.items()
+                if item.applies_to(old) and not item.applies_to(new)
+            }
+            if document.processing.has_text and not imported:
+                node = Node.FIELDS
             kept = {
                 id: value
                 for id, value in changes.fields.items()
-                if id not in definitions
-                or not _falls(definitions[id], value, document, kind, _asked(open, field_key(id)))
+                if id not in gone
+                and not (
+                    node is Node.FIELDS
+                    and id in definitions
+                    and _carried(definitions[id], value, document, _asked(open, field_key(id)))
+                )
             }
             changes = replace(changes, fields=kept)
     again = {node, *node.descendants}
     decided = []
     for item in open:
         if item.node not in again or item.node is node is Node.APPLY_RULES:
-            decided.append(item)
+            rest = tuple(check for check in item.fields if field_id_of(check.field) not in gone)
+            decided.append(replace(item, fields=rest))
         elif item.node is Node.APPLY_RULES and resume_at is None:
             rest = tuple(check for check in item.fields if field_id_of(check.field) is None)
             decided.append(replace(item, fields=rest))
@@ -392,19 +408,12 @@ def _type_after(
     return cast(DocumentTypeId, _suggested(asked[-1], None, definitions))
 
 
-def _falls(
-    definition: FieldDefinition,
-    value: object,
-    document: Document,
-    kind: DocumentTypeId | None,
-    asked: Sequence[FieldCheck],
+def _carried(
+    definition: FieldDefinition, value: object, document: Document, asked: Sequence[FieldCheck]
 ) -> bool:
-    """Whether `value`, given for a field together with the new type `kind`, falls: the field
-    is one of the old type and not of `kind`; or it is open (`asked`), not set by hand, and the
-    value is not the person's own: none, the one the document has or the suggestion, or any for
-    a template field."""
-    if not definition.applies_to(kind):
-        return definition.applies_to(document.document_type_id)
+    """Whether `value`, given for a field together with a new type, is only carried along: the
+    field is open (`asked`), not set by hand, and the value is not the person's own: none, the
+    one the document has or the suggestion, or any for a template field."""
     if not asked or definition.assignment is Assignment.MANUAL:
         return False
     if definition.is_computed or value in (None, document.fields.get(definition.id)):
