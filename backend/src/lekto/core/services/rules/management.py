@@ -338,9 +338,13 @@ class RuleService:
             if found is None:
                 values = None
             elif webhook:
-                values = await webhook_values(uow, found, self._links, codes, editor=editor)
+                values = await webhook_values(
+                    uow, found, self._links, codes, zone=self._zone, editor=editor
+                )
             else:
-                values = await document_values(uow, found, kind, applying, codes, editor=editor)
+                values = await document_values(
+                    uow, found, kind, applying, codes, zone=self._zone, editor=editor
+                )
                 # Who only reads the document sees no resubmission, not as `trigger` either.
                 seen = editor or (date is not None and date.base is not DateBase.RESUBMISSION)
                 if date is not None and not template_field and seen:
@@ -352,7 +356,11 @@ class RuleService:
                 # Every other document it may read, for the values shown with it.
                 every = every_other(type_keys(type_names).values())
                 others = await other_documents(
-                    uow, found, [reads(template, self._paths(template)), every], definitions
+                    uow,
+                    found,
+                    [reads(template, self._paths(template)), every],
+                    definitions,
+                    zone=self._zone,
                 )
                 values |= others
                 assert written is not None
@@ -407,7 +415,7 @@ class RuleService:
             target,
             text,
             self._templates.writing,
-            received=None if found is None else found.created_at.date(),
+            received=None if found is None else local_day(found.created_at, self._zone),
         )
         return TemplatePreview(
             used=paths,

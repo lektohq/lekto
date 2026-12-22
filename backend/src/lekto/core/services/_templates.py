@@ -3,6 +3,7 @@ the document is now."""
 
 from collections.abc import Iterable
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.codes import Code
 from lekto.core.domain.documents import Document
@@ -10,6 +11,7 @@ from lekto.core.domain.fields import FieldDefinition, field_to_json
 from lekto.core.domain.ids import DocumentTypeId, EventId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.links import DOCUMENT, Links
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.templates import EVENT, TemplateValue, template_values
 from lekto.core.domain.webhooks import webhook_timestamp
 from lekto.core.ports.unit_of_work import UnitOfWork
@@ -23,6 +25,7 @@ async def document_values(
     fields: Iterable[FieldDefinition],
     codes: Iterable[Code] = (),
     *,
+    zone: ZoneInfo,
     editor: bool,
 ) -> dict[str, TemplateValue]:
     """The values a template sees of `document` as it is (`templates.template_values`), its
@@ -37,6 +40,7 @@ async def document_values(
     tags = [names[id] for id in document.tag_ids if id in names]
     return template_values(
         document,
+        zone=zone,
         editor=editor,
         contact=None if contact is None else contact.name,
         document_type=None if kind is None else kind.name,
@@ -80,6 +84,7 @@ async def webhook_values(
     links: Links | None,
     codes: Iterable[Code] = (),
     *,
+    zone: ZoneInfo,
     editor: bool,
 ) -> dict[str, TemplateValue]:
     """The values a webhook's template sees of `document`: those of a rule's template (the fields
@@ -89,7 +94,7 @@ async def webhook_values(
         item for item in await uow.fields.list_all() if item.applies_to(document.document_type_id)
     ]
     values = await document_values(
-        uow, document, document.document_type_id, fields, codes, editor=editor
+        uow, document, document.document_type_id, fields, codes, zone=zone, editor=editor
     )
     values["document_id"] = str(document.id)
     if document.lane is not None:
@@ -99,9 +104,12 @@ async def webhook_values(
     return values
 
 
-async def document_json(uow: UnitOfWork, document: Document, links: Links | None) -> JsonObject:
+async def document_json(
+    uow: UnitOfWork, document: Document, links: Links | None, *, zone: ZoneInfo
+) -> JsonObject:
     """The document as a webhook's `full` body shows it: ids with names, the fields of its type
-    with a value (by key, in their JSON form), its lane and link."""
+    with a value (by key, in their JSON form), its lane and link; `added` is the day in `zone`
+    (`TZ`)."""
     contact = None if document.contact_id is None else await uow.contacts.find(document.contact_id)
     kind = (
         None
@@ -138,7 +146,7 @@ async def document_json(uow: UnitOfWork, document: Document, links: Links | None
         "document_date": None
         if document.document_date is None
         else document.document_date.isoformat(),
-        "added": document.created_at.date().isoformat(),
+        "added": local_day(document.created_at, zone).isoformat(),
         "space": named(document.space_id, None if space is None else space_label(space, users)),
         "lane": None if document.lane is None else document.lane.value,
         "channel": document.channel.value,

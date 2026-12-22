@@ -794,7 +794,7 @@ class DocumentService:
             raise NotFoundError(
                 "fact", value, because(ReasonCode.FACT_NOT_FOUND, kind=kind.value, value=value)
             )
-        dated = document.document_date or document.created_at.date()
+        dated = document.document_date or local_day(document.created_at, self._zone)
         return await place_of(self._object_store, id, document.title, dated, fact)
 
     async def identifier_places(
@@ -818,7 +818,7 @@ class DocumentService:
             fact = _kept_fact(kept.get(document.id, []), kind, value)
             if fact is None:
                 continue
-            dated = document.document_date or document.created_at.date()
+            dated = document.document_date or local_day(document.created_at, self._zone)
             places.append(
                 await place_of(self._object_store, document.id, document.title, dated, fact)
             )
@@ -1433,7 +1433,9 @@ class DocumentService:
     ) -> Computed | None:
         if self._templates is None:
             return None
-        return await compute_document(uow, self._templates, document, now, definitions=definitions)
+        return await compute_document(
+            uow, self._templates, document, now, zone=self._zone, definitions=definitions
+        )
 
     async def move(
         self, actor: Actor, id: DocumentId, space: SpaceId, *, via: ViaToken | None = None

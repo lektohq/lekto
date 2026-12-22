@@ -280,10 +280,11 @@ class Walker:
         owner = await self.uow.users.find(webhook.owner_id)
         space = await self.uow.spaces.get(state.space_id)
         editor = owner is not None and edits_in_reach(owner, state, space)
+        zone = self.context.zone
         request = TaskRequest(
-            document=await document_json(self.uow, state, self.links),
+            document=await document_json(self.uow, state, self.links, zone=zone),
             values=await webhook_values(
-                self.uow, state, self.links, self.prepared.codes, editor=editor
+                self.uow, state, self.links, self.prepared.codes, zone=zone, editor=editor
             ),
             rule={"id": str(rule.id), "name": rule.definition.name},
             steps=dict(steps),

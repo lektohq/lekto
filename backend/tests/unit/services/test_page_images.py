@@ -65,6 +65,7 @@ def signal(world: World, fake: FakeLanguageModel, images: int) -> ModelSignal:
         fake,
         world.clock,
         policy_with(page_images=images),
+        zone=world.zone,
         pages=FakePageRenderer(),
     )
 

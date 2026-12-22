@@ -208,7 +208,9 @@ class RulesResult:
         definitions = await field_definitions(uow)
         typed = await _mail_type(uow, document, log, definitions, now)
         # The rules see the template fields computed; what they change computes them again.
-        await compute_document(uow, self.templates, document, now, definitions=definitions)
+        await compute_document(
+            uow, self.templates, document, now, zone=self.zone, definitions=definitions
+        )
         earlier = [space for space in chain_before(log) if space != document.space_id]
         visited = [*earlier, document.space_id]
         first = True
@@ -347,7 +349,7 @@ class RulesResult:
         else:
             result = NodeResult(outcome=Outcome.OK, model_version=RULES, input=input, output=output)
         computed = await compute_document(
-            uow, self.templates, document, now, definitions=definitions
+            uow, self.templates, document, now, zone=self.zone, definitions=definitions
         )
         if not probe:
             await log_computed(

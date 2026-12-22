@@ -58,7 +58,7 @@ from lekto.core.domain.mail_intake import MailOrigin, OriginRole
 from lekto.core.domain.mail_message import Address
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
-from lekto.core.domain.periods import Period
+from lekto.core.domain.periods import Period, local_day
 from lekto.core.domain.permissions import can_read_document
 from lekto.core.domain.pipeline import (
     NOT_GREEN,
@@ -110,7 +110,7 @@ from lekto.core.ports.repository import (
 )
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
-from tests.builders import FAILED, NOW, OK, UNCERTAIN
+from tests.builders import EARLY, FAILED, LATE, NOW, OK, UNCERTAIN, WEST, ZONE
 from tests.contracts import document_queries
 from tests.contracts.document_queries import EVERY, IDS, LIBRARY, names, store_library
 
@@ -1664,9 +1664,8 @@ class UnitOfWorkContract:
     async def test_document_facts_tell_where_they_stand_confirmed(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        """Only confirmed documents with a contact, facts not rejected, of the kinds asked; a
-        document without a date is dated by the day it came; the owner of the personal space it
-        lies in."""
+        """Only confirmed documents with a contact, facts not rejected, of the kinds asked; the
+        owner of the personal space they lie in."""
         owner, space = await owner_with_space(uow_factory)
         utility = Contact.create(name="Stadtwerke", now=NOW)
         iban = (IdentifierKind.IBAN, "DE02120300000000202051")
@@ -1692,9 +1691,9 @@ class UnitOfWorkContract:
             await uow.commit()
         async with uow_factory() as uow:
             seen = await uow.document_facts.sightings(
-                [IdentifierKind.IBAN, IdentifierKind.METER_NUMBER]
+                [IdentifierKind.IBAN, IdentifierKind.METER_NUMBER], zone=ZONE
             )
-            assert await uow.document_facts.sightings([]) == []
+            assert await uow.document_facts.sightings([], zone=ZONE) == []
         assert sorted((item.document, item.fact.key) for item in seen) == sorted(
             [(documents[0].id, iban), (documents[0].id, meter), (documents[1].id, iban)]
         )
@@ -1702,8 +1701,33 @@ class UnitOfWorkContract:
         assert {item.owner for item in seen} == {owner.id}  # their personal space
         dated = {item.document: item.dated for item in seen}
         assert dated[documents[0].id] == date(2026, 9, 30)
-        assert dated[documents[1].id] == documents[1].created_at.date()
+        assert dated[documents[1].id] == local_day(documents[1].created_at, ZONE)
         assert next(item.fact for item in seen if item.fact.key == meter).position == 40
+
+    async def test_a_document_without_a_date_is_seen_on_the_day_it_came_in(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """In the zone asked: at 00:30 and at 23:30 by UTC, east and west of it."""
+        owner, space = await owner_with_space(uow_factory)
+        utility = Contact.create(name="Stadtwerke", now=NOW)
+        iban = (IdentifierKind.IBAN, "DE02120300000000202051")
+        early, late = (builders.processed(owner, space) for _ in range(2))
+        early.created_at, late.created_at = EARLY, LATE
+        async with uow_factory() as uow:
+            await uow.contacts.add(utility)
+            for document in (early, late):
+                document.contact_id = utility.id
+                document.mark_confirmed(NOW)
+                await uow.documents.add(document)
+                await uow.document_facts.replace_found(document.id, [found(*iban)])
+            await uow.commit()
+        async with uow_factory() as uow:
+            for zone, days in ((ZONE, (6, 7)), (WEST, (5, 6))):
+                seen = await uow.document_facts.sightings([IdentifierKind.IBAN], zone=zone)
+                assert {item.document: item.dated for item in seen} == {
+                    document.id: date(2026, 10, day)
+                    for document, day in zip((early, late), days, strict=True)
+                }
 
     async def test_document_facts_keep_what_they_are_and_a_person_s_decision(
         self, uow_factory: UnitOfWorkFactory

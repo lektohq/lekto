@@ -3,6 +3,7 @@
 from collections import defaultdict
 from collections.abc import Collection
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Row, and_, delete, insert, or_, select
 
@@ -25,6 +26,7 @@ from lekto.core.domain.document_facts import (
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentId, UserId
 from lekto.core.domain.open_identifiers import Sighting
+from lekto.core.domain.periods import local_day
 from lekto.core.ports.repository import DocumentFactRepository
 
 type Key = tuple[IdentifierKind, str]
@@ -117,7 +119,9 @@ class SqlDocumentFactRepository(DocumentFactRepository):
                 found[(IdentifierKind(row.kind), row.value)].add(ContactId(row.contact_id))
         return {key: frozenset(contacts) for key, contacts in found.items()}
 
-    async def sightings(self, kinds: Collection[IdentifierKind]) -> list[Sighting]:
+    async def sightings(
+        self, kinds: Collection[IdentifierKind], *, zone: ZoneInfo
+    ) -> list[Sighting]:
         table, documents, spaces = t.document_facts, t.documents, t.spaces
         if not kinds:
             return []
@@ -143,7 +147,7 @@ class SqlDocumentFactRepository(DocumentFactRepository):
             Sighting(
                 document=DocumentId(row.document_id),
                 contact=ContactId(row.contact_id),
-                dated=row.document_date or row.created_at.date(),
+                dated=row.document_date or local_day(row.created_at, zone),
                 fact=_fact(row),
                 owner=None if row.personal_of is None else UserId(row.personal_of),
             )

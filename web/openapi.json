@@ -52178,7 +52178,8 @@
           "received": {
             "type": "string",
             "format": "date",
-            "title": "Received"
+            "title": "Received",
+            "description": "The day it came in, in the time zone of `TZ`."
           },
           "text": {
             "type": "string",
@@ -58639,7 +58640,7 @@
             "type": "string",
             "format": "date",
             "title": "Added",
-            "description": "When it came in."
+            "description": "The day it came in, in the time zone of `TZ`."
           },
           "space": {
             "anyOf": [

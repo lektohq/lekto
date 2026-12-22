@@ -18,6 +18,7 @@ from datetime import UTC, date, datetime, timedelta
 from types import TracebackType
 from typing import Any, Self, cast
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.adapters.outbound.memory.classifier_models import MemoryClassifierModelRepository
 from lekto.adapters.outbound.memory.database import (
@@ -143,7 +144,7 @@ from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.mail_intake import MailOrigin
 from lekto.core.domain.master_data import Contact, DocumentType, MasterData, Tag, TagScope
 from lekto.core.domain.open_identifiers import Sighting
-from lekto.core.domain.periods import Period
+from lekto.core.domain.periods import Period, local_day
 from lekto.core.domain.permissions import Reach
 from lekto.core.domain.pipeline import NodeRun
 from lekto.core.domain.profiles import Profile
@@ -1256,7 +1257,9 @@ class MemoryDocumentFactRepository(DocumentFactRepository):
                 found.setdefault(key, set()).add(document.contact_id)
         return {key: frozenset(contacts) for key, contacts in found.items()}
 
-    async def sightings(self, kinds: Collection[IdentifierKind]) -> list[Sighting]:
+    async def sightings(
+        self, kinds: Collection[IdentifierKind], *, zone: ZoneInfo
+    ) -> list[Sighting]:
         self._uow._check_open()
         wanted = set(kinds)
         seen = []
@@ -1266,7 +1269,7 @@ class MemoryDocumentFactRepository(DocumentFactRepository):
             row = self._uow._row(DOCUMENT_FACTS, document.id)
             for fact in () if row is _REMOVED else row.facts:
                 if fact.kind in wanted and fact.state is not FactState.REJECTED:
-                    dated = document.document_date or document.created_at.date()
+                    dated = document.document_date or local_day(document.created_at, zone)
                     space = self._uow._row(SPACES, document.space_id)
                     owner = None if space is _REMOVED or space is None else space.personal_of
                     seen.append(Sighting(document.id, document.contact_id, dated, fact, owner))

@@ -89,8 +89,9 @@ from lekto.core.services.classification.nodes import (
     ClassificationPolicy,
     FieldsNode,
     JudgeNode,
+    LlmSignal,
 )
-from lekto.core.services.imports import ImportedFieldsNode, ImportedJudgeNode
+from lekto.core.services.imports import ImportedFieldsNode, ImportedJudgeNode, ImportedSignal
 from lekto.core.services.indexing import INDEX_ROUNDS
 from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.pipeline import PipelineService
@@ -786,8 +787,8 @@ def test_the_policies_take_each_setting_as_set() -> None:
 def test_the_services_count_days_in_the_zone_of_tz() -> None:
     """Today for the resubmission and the retention: setting and confirming, the rules on
     arrival and on a change, the outlook of a period; the state of a series in the stream and a
-    relative period of a lens; the latest birth date and the dates read from a document. No
-    service has a zone of its own."""
+    relative period of a lens; the latest birth date, the dates read from a document and the day
+    one came in. No service has a zone of its own."""
     values = settings()
     values._time_zone = "Europe/Berlin"
     services = build_services(build_memory_container(), values)
@@ -796,12 +797,15 @@ def test_the_services_count_days_in_the_zone_of_tz() -> None:
     judge, fields = (services.pipeline.executor(node) for node in (Node.JUDGE, Node.FIELDS))
     assert isinstance(judge, ImportedJudgeNode) and isinstance(judge._inner, JudgeNode)
     assert isinstance(fields, ImportedFieldsNode) and isinstance(fields._inner, FieldsNode)
+    proposing = services.pipeline.executor(Node.SIGNAL_LLM)
+    assert isinstance(proposing, ImportedSignal) and isinstance(proposing._inner, LlmSignal)
     change_rules = services.documents._rules
     assert change_rules is not None
     zones = {
         "documents": services.documents._zone,
         "change rules": change_rules._zone,
         "rules on arrival": applying._zone,
+        "rules": services.rules._zone,
         "pipeline": services.pipeline._zone,
         "retention": services.retention._zone,
         "stream": services.stream._zone,
@@ -809,6 +813,11 @@ def test_the_services_count_days_in_the_zone_of_tz() -> None:
         "profiles": services.profiles._zone,
         "judge": judge._inner._zone,
         "fields": fields._inner._zone,
+        "signal": proposing._inner._zone,
+        "template fields": services.template_fields._zone,
+        "webhook delivery": services.webhook_delivery._zone,
+        "open identifiers": services.open_identifiers._zone,
+        "holders": services.automation._zone,
     }
     assert {name: zone.key for name, zone in zones.items()} == dict.fromkeys(zones, "Europe/Berlin")
 

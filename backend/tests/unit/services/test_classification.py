@@ -1949,7 +1949,9 @@ async def test_a_new_version_keeps_the_machine_s_title_a_person_confirmed(world:
 def pipeline_of(world: World, fake: FakeLanguageModel) -> PipelineService:
     """The pipeline with the signals, the judge, the fields node and the rules."""
     executors: dict[Node, NodeExecutor] = {
-        Node.SIGNAL_LLM: LlmSignal(world.uow, world.object_store, fake, world.clock, policy_with()),
+        Node.SIGNAL_LLM: LlmSignal(
+            world.uow, world.object_store, fake, world.clock, policy_with(), zone=world.zone
+        ),
         Node.SIGNAL_FACTS: FactsSignal(world.uow, world.object_store),
         Node.SIGNAL_CLASSIFIER: ClassifierSignal(world.object_store, None, world.uow),
         Node.SIGNAL_NEIGHBOURS: NeighboursSignal(
@@ -2348,7 +2350,12 @@ async def test_the_model_s_facts_join_the_patterns_whichever_signal_stores_first
     await seed(world)
     document = await document_with(world, REMINDER)
     signal = LlmSignal(
-        world.uow, world.object_store, model(proposal(), facts=REFERS), world.clock, policy_with()
+        world.uow,
+        world.object_store,
+        model(proposal(), facts=REFERS),
+        world.clock,
+        policy_with(),
+        zone=world.zone,
     )
     facts = FactsSignal(world.uow, world.object_store)
     steps: list[tuple[Node, Any]] = [(Node.SIGNAL_LLM, signal), (Node.SIGNAL_FACTS, facts)]
@@ -2377,7 +2384,12 @@ async def test_the_holder_of_an_iban_stays_whichever_signal_stores_last(
     await seed(world)
     document = await document_with(world, f"{INVOICE}\nUnsere Bankverbindung: IBAN {IBAN}\n")
     signal = LlmSignal(
-        world.uow, world.object_store, model(proposal(), facts=REFERS), world.clock, policy_with()
+        world.uow,
+        world.object_store,
+        model(proposal(), facts=REFERS),
+        world.clock,
+        policy_with(),
+        zone=world.zone,
     )
     facts = FactsSignal(world.uow, world.object_store)
     steps: list[tuple[Node, Any]] = [(Node.SIGNAL_LLM, signal), (Node.SIGNAL_FACTS, facts)]
@@ -2429,7 +2441,12 @@ async def test_the_holder_the_model_tells_joins_the_rule_s(
         ],
     }
     signal = LlmSignal(
-        world.uow, world.object_store, model(proposal(), facts=answer), world.clock, policy_with()
+        world.uow,
+        world.object_store,
+        model(proposal(), facts=answer),
+        world.clock,
+        policy_with(),
+        zone=world.zone,
     )
     facts = FactsSignal(world.uow, world.object_store)
     steps: list[tuple[Node, Any]] = [(Node.SIGNAL_FACTS, facts), (Node.SIGNAL_LLM, signal)]
@@ -2520,7 +2537,12 @@ async def test_an_identifier_only_the_model_read_backs_the_contact(
     document = await document_with(world, text)
     answer = proposal(sender={"value": "SWM", "evidence": None})
     signal = LlmSignal(
-        world.uow, world.object_store, model(answer, facts=READ_NUMBER), world.clock, policy_with()
+        world.uow,
+        world.object_store,
+        model(answer, facts=READ_NUMBER),
+        world.clock,
+        policy_with(),
+        zone=world.zone,
     )
     facts = FactsSignal(world.uow, world.object_store)
     steps: list[tuple[Node, Any]] = [(Node.SIGNAL_LLM, signal), (Node.SIGNAL_FACTS, facts)]

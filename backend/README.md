@@ -1122,7 +1122,8 @@ where it is and edits where it goes (global: admins); every version names its sp
   a field's value given as text and a review's reason are Liquid templates (`python-liquid`,
   `adapters/outbound/liquid`): `{{ contact }}`, `{% if field.la_brutto %}`,
   filters with `|`. They see `title`, `filename`, `original_filename`, `contact`, `topic`,
-  `document_type`, `document_date`, `added`, `tags` (those set), `contact_groups` and
+  `document_type`, `document_date`, `added` (the day it came in, in the time zone of `TZ`),
+  `tags` (those set), `contact_groups` and
   `document_type_groups` (the groups the contact and the type are in, by name, sorted), `space`
   (a personal space by its user's name), `uploaded_by` (who uploaded it, by display name, else username),
   `channel`, `pages` and
@@ -1150,7 +1151,8 @@ where it is and edits where it goes (global: admins); every version names its sp
   (`1234.5`, `2026-03-14`, `2026-Q3`, `true`, an amount with or without a currency code), else
   as a person writes it (`2.111,68 €`, `14. März 2026`, `KW 38/2026`, `ja`), an ambiguous
   number as `LEKTO_LOCALE_CODE`'s language means it, an amount without currency in
-  `LEKTO_LOCALE_CURRENCY`, a two-digit year nearest to the day the document came in; a number
+  `LEKTO_LOCALE_CURRENCY`, a two-digit year nearest to the day the document came in, in the
+  time zone of `TZ`; a number
   or an amount has no words but a currency's, a currency code is an ISO 4217 one, a period
   without a year is not read, nor one in ISO form that names none (`2026-Q5`). What cannot be read sets nothing (note `skipped`,
   `template_unreadable`, no yellow). An amount, a period or yes/no as JSON is a fixed value;

@@ -28,6 +28,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.aggregates import FieldSum
 from lekto.core.domain.bulk import BulkOperation
@@ -1161,9 +1162,12 @@ class DocumentFactRepository(Protocol):
         fact not rejected); one that no confirmed document with a contact shows is left out."""
         ...
 
-    async def sightings(self, kinds: Collection[IdentifierKind]) -> list[Sighting]:
+    async def sightings(
+        self, kinds: Collection[IdentifierKind], *, zone: ZoneInfo
+    ) -> list[Sighting]:
         """Every fact of one of `kinds` that a confirmed document with a contact shows (not
-        rejected), in no particular order."""
+        rejected), in no particular order; a document without a date is dated by the day in
+        `zone` it came in."""
         ...
 
 

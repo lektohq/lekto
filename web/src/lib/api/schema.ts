@@ -11275,6 +11275,7 @@ export interface components {
 			/**
 			 * Received
 			 * Format: date
+			 * @description The day it came in, in the time zone of `TZ`.
 			 */
 			received: string;
 			/**
@@ -14935,7 +14936,7 @@ export interface components {
 			/**
 			 * Added
 			 * Format: date
-			 * @description When it came in.
+			 * @description The day it came in, in the time zone of `TZ`.
 			 */
 			added: string;
 			space: components['schemas']['Named'] | null;

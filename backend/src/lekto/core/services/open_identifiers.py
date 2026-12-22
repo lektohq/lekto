@@ -14,6 +14,7 @@ from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.errors import (
     ConflictError,
@@ -110,11 +111,18 @@ class OpenDetail:
 
 class OpenIdentifierService:
     def __init__(
-        self, uow: UnitOfWorkFactory, store: ObjectStore, master_data: MasterDataService
+        self,
+        uow: UnitOfWorkFactory,
+        store: ObjectStore,
+        master_data: MasterDataService,
+        *,
+        zone: ZoneInfo,
     ) -> None:
+        """`zone` (`TZ`): of the day a document without a date came in."""
         self._uow = uow
         self._store = store
         self._master_data = master_data
+        self._zone = zone
 
     async def page(
         self,
@@ -132,7 +140,7 @@ class OpenIdentifierService:
         of a contact or a person, and with `recommended` only those with a recommendation."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.WORK_OPEN_IDENTIFIERS)
-            found, names, persons, _ = await _open(uow)
+            found, names, persons, _ = await _open(uow, self._zone)
         to_confirm = len([item for item in found if _to_confirm(item)])
         if words is not None and words.strip():
             found = [item for item in found if _matches(item, words, names, persons)]
@@ -175,7 +183,7 @@ class OpenIdentifierService:
         documents; NotFoundError if it is not open."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.WORK_OPEN_IDENTIFIERS)
-            found, names, persons, _ = await _open(uow)
+            found, names, persons, _ = await _open(uow, self._zone)
             item = next((each for each in found if each.key == (kind, value)), None)
             if item is None:
                 raise NotFoundError(
@@ -208,7 +216,7 @@ class OpenIdentifierService:
             raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_DECISIONS))
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.WORK_OPEN_IDENTIFIERS)
-            found, _, _, learned = await _open(uow)
+            found, _, _, learned = await _open(uow, self._zone)
         return await self._decide_all(actor, decisions, found, learned)
 
     async def _decide_all(
@@ -242,7 +250,7 @@ class OpenIdentifierService:
         many."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.WORK_OPEN_IDENTIFIERS)
-            found, _, _, learned = await _open(uow)
+            found, _, _, learned = await _open(uow, self._zone)
         decisions = [
             OpenDecision(kind=item.kind, value=item.value, action=OpenAction.CONFIRM)
             for item in found
@@ -305,12 +313,12 @@ class OpenIdentifierService:
 
 
 async def _open(
-    uow: UnitOfWork,
+    uow: UnitOfWork, zone: ZoneInfo
 ) -> tuple[list[OpenIdentifier], dict[ContactId, str], dict[UserId, str], dict[Key, Identifier]]:
     """The open identifiers, the names of the contacts and the persons (`User.label`, as
     everywhere), and the identifiers training learned by key (each at one contact)."""
     contacts = await uow.contacts.list_all()
-    sightings = await uow.document_facts.sightings(OPEN_KINDS)
+    sightings = await uow.document_facts.sightings(OPEN_KINDS, zone=zone)
     personal = await person_identifiers(uow)
     persons = await matching_persons(uow)
     declined = {

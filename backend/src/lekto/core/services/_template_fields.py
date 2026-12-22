@@ -13,6 +13,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ValidationError
@@ -28,6 +29,7 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import Contact, DocumentType
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.pipeline import (
     TEMPLATE_FIELDS,
     Lane,
@@ -213,6 +215,7 @@ class _Seen:
 
     uow: UnitOfWork
     definitions: Sequence[FieldDefinition]
+    zone: ZoneInfo
     types: dict[DocumentTypeId, DocumentType] = field(default_factory=dict)
     spaces: dict[SpaceId, Space] = field(default_factory=dict)
     users: dict[UserId, User] = field(default_factory=dict)
@@ -244,6 +247,7 @@ class _Seen:
         people = {id: user.label for id, user in self.users.items()}
         return template_values(
             document,
+            zone=self.zone,
             editor=False,
             contact=None if contact is None else contact.name,
             document_type=None if kind is None else kind.name,
@@ -338,6 +342,8 @@ async def other_documents(
     document: Document,
     wanted: Iterable[Reads],
     definitions: Mapping[FieldId, FieldDefinition],
+    *,
+    zone: ZoneInfo,
 ) -> dict[str, TemplateValue]:
     """What templates that read `wanted` see of other documents than `document`: the one
     before it in its series (`series.previous`), the related ones by their type
@@ -346,7 +352,7 @@ async def other_documents(
     wanted = list(wanted)
     if not any(item.others for item in wanted):
         return {}
-    seen = _Seen(uow, list(definitions.values()))
+    seen = _Seen(uow, list(definitions.values()), zone)
     await seen.load()
     values: dict[str, TemplateValue] = {}
     if any(item.series for item in wanted):
@@ -369,9 +375,11 @@ async def computed_for(
     templates: TemplateRenderer,
     document: Document,
     definitions: Mapping[FieldId, FieldDefinition],
+    *,
+    zone: ZoneInfo,
 ) -> Computed | None:
-    """What the template fields of `document` compute to (among `definitions`), nothing
-    written; None if none applies to it."""
+    """What the template fields of `document` compute to (among `definitions`), the day it came
+    in counted in `zone` (`TZ`), nothing written; None if none applies to it."""
     applying = [
         item
         for item in definitions.values()
@@ -382,9 +390,9 @@ async def computed_for(
     read = reading(templates, applying)
     # Every reader reads what they compute: they see the document as its readers do.
     values = await document_values(
-        uow, document, document.document_type_id, definitions.values(), editor=False
+        uow, document, document.document_type_id, definitions.values(), zone=zone, editor=False
     )
-    values |= await other_documents(uow, document, read.values(), definitions)
+    values |= await other_documents(uow, document, read.values(), definitions, zone=zone)
     return compute(
         list(definitions.values()),
         read,
@@ -392,7 +400,7 @@ async def computed_for(
         values,
         templates.render,
         templates.writing,
-        received=document.created_at.date(),
+        received=local_day(document.created_at, zone),
     )
 
 
@@ -402,12 +410,13 @@ async def compute_document(
     document: Document,
     now: datetime,
     *,
+    zone: ZoneInfo,
     definitions: Mapping[FieldId, FieldDefinition] | None = None,
 ) -> Computed | None:
     """Compute the template fields of `document` and write those whose value changed into it
     (`document.updated`; the caller stores it); None if none applies to it."""
     definitions = definitions if definitions is not None else await field_definitions(uow)
-    computed = await computed_for(uow, templates, document, definitions)
+    computed = await computed_for(uow, templates, document, definitions, zone=zone)
     if computed is None:
         return None
     changes = {

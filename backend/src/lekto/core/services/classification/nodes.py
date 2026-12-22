@@ -525,12 +525,15 @@ class LlmSignal(_ModelStep):
         clock: Clock,
         policy: ClassificationPolicy,
         *,
+        zone: ZoneInfo,
         desk: TaskDesk | None = None,
         pages: PageRenderer | None = None,
     ) -> None:
-        """`desk`: places the tasks of a model call a webhook takes over; without it, none
-        does (the evaluation). `pages`: the page images go with the text (`_ModelStep`)."""
+        """`zone` (`TZ`): of the day the document came in; `desk`: places the tasks of a model
+        call a webhook takes over; without it, none does (the evaluation). `pages`: the page
+        images go with the text (`_ModelStep`)."""
         super().__init__(uow, store, model, clock, policy, pages)
+        self._zone = zone
         self._desk = desk
 
     async def run(self, document: Document) -> NodeResult | ExternalCall | ModelFactsResult:
@@ -546,6 +549,7 @@ class LlmSignal(_ModelStep):
                 return propose_context(
                     document,
                     text,
+                    zone=self._zone,
                     contacts=offer.listed_contacts,
                     document_types=offer.typed,
                     general=offer.general,
@@ -912,7 +916,7 @@ class JudgeNode:
                 proposal.document_date,
                 facts,
                 self._today(),
-                document.created_at.date(),
+                local_day(document.created_at, self._zone),
             )
         # The persons the document names: the facts' and the model's recipient (only names
         # are matched here; the facts matched the rest of the profiles).
@@ -1134,7 +1138,7 @@ class FieldsNode(_ModelStep):
 
             async def context() -> ModelCallContext:
                 name = None if document_type is None else document_type.name
-                return extract_context(document, text, name, field_keys(missing))
+                return extract_context(document, text, name, field_keys(missing), zone=self._zone)
 
             called = await by_webhook(
                 outside, self._store, document, Node.FIELDS, text, context, values_of
@@ -1249,7 +1253,7 @@ class FieldsNode(_ModelStep):
                 required=definition.is_required_for(document.document_type_id),
                 language=language,
                 default_currency=self._policy.default_currency,
-                received=document.created_at.date(),
+                received=local_day(document.created_at, self._zone),
             )
             if definition.is_read
             else _set_by_hand(definition)

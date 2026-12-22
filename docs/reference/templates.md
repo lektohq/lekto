@@ -39,7 +39,7 @@ template field's, see [Template fields](#template-fields)), no attributes of obj
 | `document_type` | the type's name | `Rechnung` |
 | `topic` | the topic's name, not its path | `Arbeit` |
 | `document_date` | the document date | `2026-03-14` |
-| `added` | the day the document arrived | `2026-03-16` |
+| `added` | the day the document arrived, in the time zone of `TZ` ([Configuration](configuration.md#the-image)) | `2026-03-16` |
 | `tags` | the tags set on the document (not those above them), a list sorted by name | <code>{{ tags &#124; join: ', ' }}</code> → `Steuer, Wichtig` |
 | `contact_groups` | the groups the contact is in, a list | as `tags` |
 | `document_type_groups` | the groups the type is in, a list | as `tags` |
@@ -181,7 +181,7 @@ field's type has it, the way Lekto reads a value a document shows:
    `KW 38/2026`, `September 2026`, `ja`, `nein`. A number that reads two ways (`1.234`)
    counts as the language of `LEKTO_LOCALE_CODE` means it; an amount without a currency
    is in `LEKTO_LOCALE_CURRENCY`; a two-digit year is the reading nearest to the day the
-   document came in.
+   document came in, in the time zone of `TZ`.
 
 | Type | Template | The field gets |
 | --- | --- | --- |
