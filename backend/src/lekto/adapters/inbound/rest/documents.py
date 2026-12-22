@@ -112,6 +112,7 @@ from lekto.adapters.inbound.rest.upload import (
 from lekto.adapters.inbound.schemas import MAX_POSITION, RuleReportOut
 from lekto.core.domain.classification import field_id_of
 from lekto.core.domain.documents import (
+    MAX_DOCUMENT_PAGES,
     UNSET,
     Channel,
     DocumentChanges,
@@ -368,7 +369,8 @@ _EDIT_BODY = form_body(
         "mail and for a file that is no PDF or image; 422 for an empty "
         "file, for parts that do not fit the pages (a page twice, one a source does not have, "
         "more than one part that replaces the document, none in a merge, no page of a document "
-        "merged, or no change), a document twice or a target that is none of them."
+        f"merged, a part of more than {MAX_DOCUMENT_PAGES} pages and more than the document has, "
+        "or no change), a document twice or a target that is none of them."
     ),
     response_model=EditedDocuments,
     responses=problem_responses(400, 401, 403, 404, 409, 413, 415, 422),

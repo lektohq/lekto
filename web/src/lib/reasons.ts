@@ -189,6 +189,10 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 		pages: 'number',
 		max: 'number'
 	}),
+	edit_too_many_pages: entry(m.reason_edit_too_many_pages, {
+		pages: 'number',
+		max: 'number'
+	}),
 	preview_too_many_pages: entry(m.reason_preview_too_many_pages, {
 		pages: 'number',
 		max: 'number'

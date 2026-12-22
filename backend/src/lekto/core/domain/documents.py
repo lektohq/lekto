@@ -128,7 +128,7 @@ keep to it."""
 
 MAX_DOCUMENT_PAGES = 1_000
 """Pages a document has at most; the node `separate` fails a longer one before anything reads
-its pages."""
+its pages, and an edit makes no document longer (`editing.check_parts`)."""
 
 
 class Channel(StrEnum):

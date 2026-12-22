@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from lekto.adapters.outbound.memory import FakePageComposer, FakePageRenderer, fake_pdf
-from lekto.core.domain.documents import Channel, Document, Sha256
+from lekto.core.domain.documents import MAX_DOCUMENT_PAGES, Channel, Document, Sha256
 from lekto.core.domain.editing import MAX_ADDED, EditPart, PagePick
 from lekto.core.domain.errors import (
     ConcurrencyError,
@@ -23,6 +23,7 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.pipeline import Lane, Node, ProcessingHistory
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import Role, User
@@ -220,6 +221,32 @@ async def test_parts_must_fit_the_pages(
         await world.editing.edit(Actor(owner.id), document.id, parts, extra)
     assert world.object_store.keys() == before
     assert (await world.documents.get(Actor(owner.id), document.id)).sha256 == document.sha256
+
+
+async def test_a_document_longer_than_lekto_reads_can_be_edited_but_not_made_longer(
+    world: World,
+) -> None:
+    owner = await world.user()
+    pages = MAX_DOCUMENT_PAGES + 2
+    document = await world.pipeline().receive(
+        Actor(owner.id), incoming(fake_pdf(pages, "a whole folder")), filename="folder.pdf"
+    )
+    await world.drain()
+    before = world.object_store.keys()
+    every = [*range(1, pages + 1)]
+    with pytest.raises(ValidationError) as refused:
+        await world.editing.edit(
+            Actor(owner.id), document.id, [part(*every, (1, 1), replaces=True)], [added(FORGOTTEN)]
+        )
+    assert refused.value.reason == because(
+        ReasonCode.EDIT_TOO_MANY_PAGES, pages=pages + 1, max=pages
+    )
+    assert world.object_store.keys() == before
+    result = await world.editing.edit(
+        Actor(owner.id), document.id, [part(*every[1:], replaces=True)]
+    )
+    (edited,) = (view.document for view in result.documents)
+    assert edited.id == document.id and edited.sha256 != document.sha256
 
 
 async def test_who_may_edit_and_what(world: World) -> None:

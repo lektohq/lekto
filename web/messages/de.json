@@ -3291,6 +3291,7 @@
 	"reason_image_too_large": "das Bild hat {pixels} Megapixel; Lekto liest Bilder bis {max} Megapixel",
 	"reason_document_no_pages": "das Dokument hat keine Seiten",
 	"reason_document_too_many_pages": "das Dokument hat {pages} Seiten; Lekto liest Dokumente bis {max} Seiten",
+	"reason_edit_too_many_pages": "ein Teil hätte {pages} Seiten; höchstens {max} sind erlaubt",
 	"reason_preview_too_many_pages": "die Datei hat {pages} Seiten; die Vorschau zeigt Dateien bis {max} Seiten",
 	"reason_ocr_failed": "{problem}: {detail}",
 	"reason_text_unreadable": "der Text im PDF lässt sich nicht lesen (eine Schrift ohne Zeichentabelle); jede Seite wurde aus ihrem Bild erkannt",

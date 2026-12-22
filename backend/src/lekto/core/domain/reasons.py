@@ -156,6 +156,7 @@ class ReasonCode(StrEnum):
     IMAGE_TOO_LARGE = "image_too_large"
     DOCUMENT_NO_PAGES = "document_no_pages"
     DOCUMENT_TOO_MANY_PAGES = "document_too_many_pages"
+    EDIT_TOO_MANY_PAGES = "edit_too_many_pages"
     PREVIEW_TOO_MANY_PAGES = "preview_too_many_pages"
     OCR_FAILED = "ocr_failed"
     TEXT_UNREADABLE = "text_unreadable"
@@ -751,6 +752,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.DOCUMENT_NO_PAGES: "the document has no pages",
     ReasonCode.DOCUMENT_TOO_MANY_PAGES: (
         "the document has {pages:number} pages; Lekto reads documents of up to {max:number} pages"
+    ),
+    ReasonCode.EDIT_TOO_MANY_PAGES: (
+        "a part would have {pages:number} pages; at most {max:number} are allowed"
     ),
     ReasonCode.PREVIEW_TOO_MANY_PAGES: (
         "the file has {pages:number} pages; the preview shows files of up to {max:number} pages"
