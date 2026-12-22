@@ -14,7 +14,7 @@ from lekto.adapters.outbound.memory import FakeOidcProvider, ManualClock
 from lekto.composition.container import Services, build_memory_container, build_services
 from lekto.core.domain.pipeline import NODES, Node
 from tests import builders, service_suite
-from tests.unit.services import support
+from tests.unit.services import rules_support, support
 from tests.unit.services.support import World
 
 EXECUTORS = "PipelineService._executors"
@@ -24,7 +24,7 @@ REPLACED = {
 """What `World` has otherwise than the container, `Class.field`, and why."""
 SERVICES = 44
 """How many services there are to compare, at least."""
-WIRED = (builders, service_suite, support)
+WIRED = (builders, rules_support, service_suite, support)
 """The modules that take their services from the container."""
 
 

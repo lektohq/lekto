@@ -1,6 +1,5 @@
-"""Rules on in-memory adapters: the services wired as `build_services` wires them, a pattern
-matcher whose patterns can time out, a classification that sets values like the model, and
-builders for rule definitions."""
+"""Rules on the services of `World`: a pattern matcher whose patterns can time out, a
+classification that sets values like the model, and builders for rule definitions."""
 
 import re
 import uuid
@@ -38,18 +37,15 @@ from lekto.core.services.pipeline import (
     NodeExecutor,
     PipelineService,
 )
-from lekto.core.services.relating import RelateNode
 from lekto.core.services.rules import RuleService
-from lekto.core.services.rules.changes import ChangeRules
-from lekto.core.services.rules.nodes import ApplyRulesNode, FileNode
 from lekto.core.services.rules.retroactive import RuleApplicationService
 from lekto.core.services.users import UserService
 from tests import builders
-from tests.builders import TEMPLATES, incoming
+from tests.builders import incoming
 from tests.unit.services.support import World
 
-MAX_TEXT = 10_000
-MAX_DOCUMENTS = 100
+MAX_TEXT = builders.DEFAULT_SETTINGS.rule_max_text
+MAX_DOCUMENTS = builders.DEFAULT_SETTINGS.rule_max_apply_documents
 ZONE = builders.ZONE
 """The zone of `TZ`: what today is for the rules by date."""
 
@@ -205,70 +201,31 @@ def definition(
 
 @dataclass
 class RuleWorld:
-    """`World` with the rule services, an admin for master data and global rules, and a pattern
-    matcher under the test's control."""
+    """`World` with a pattern matcher under the test's control and an admin for master data and
+    global rules; its pipeline relates, runs the rules and files as the container's does."""
 
     world: World
     admin: User
     matcher: FakeMatcher = field(default_factory=FakeMatcher)
 
+    def __post_init__(self) -> None:
+        self.world.swap(patterns=self.matcher)
+
     @property
     def rules(self) -> RuleService:
-        return RuleService(
-            self.world.uow,
-            self.world.clock,
-            TEMPLATES,
-            self.matcher,
-            links=builders.LINKS,
-            store=self.world.object_store,
-            zone=self.world.zone,
-            language="en",
-        )
+        return self.world.rules
 
     @property
     def applications(self) -> RuleApplicationService:
-        return RuleApplicationService(
-            self.world.uow,
-            self.world.clock,
-            self.world.object_store,
-            self.matcher,
-            TEMPLATES,
-            max_text=MAX_TEXT,
-            max_documents=MAX_DOCUMENTS,
-            pipeline_version="test",
-            zone=self.world.zone,
-            language="en",
-        )
-
-    @property
-    def change_rules(self) -> ChangeRules:
-        return ChangeRules(
-            self.world.object_store,
-            self.matcher,
-            TEMPLATES,
-            max_text=MAX_TEXT,
-            pipeline_version="test",
-            zone=self.world.zone,
-        )
+        return self.world.rule_applications
 
     @property
     def documents(self) -> DocumentService:
-        return DocumentService(
-            self.world.uow,
-            self.world.clock,
-            self.world.object_store,
-            rules=self.change_rules,
-            templates=builders.TEMPLATES,
-            pipeline_version="test",
-            zone=self.world.zone,
-        )
+        return self.world.documents
 
     @property
     def users(self) -> UserService:
-        """Deleting a user moves documents as a person moves them, with the target's rules."""
-        return UserService(
-            self.world.uow, self.world.clock, self.world.hasher, rules=self.change_rules
-        )
+        return self.world.users
 
     def pipeline(
         self,
@@ -276,28 +233,11 @@ class RuleWorld:
         fields: NodeExecutor | None = None,
         facts: NodeExecutor | None = None,
     ) -> PipelineService:
-        executors: dict[Node, NodeExecutor] = {
-            Node.RELATE: RelateNode(),
-            Node.APPLY_RULES: ApplyRulesNode(
-                self.world.uow,
-                self.world.object_store,
-                self.matcher,
-                TEMPLATES,
-                max_text=MAX_TEXT,
-                pipeline_version="test",
-                desk=self.world.desk(),
-                links=builders.LINKS,
-                zone=self.world.zone,
-            ),
-            Node.FILE: FileNode(),
-        }
-        if classify is not None:
-            executors[Node.JUDGE] = classify
-        if fields is not None:
-            executors[Node.FIELDS] = fields
-        if facts is not None:
-            executors[Node.SIGNAL_FACTS] = facts
-        return self.world.pipeline(executors)
+        given = {Node.JUDGE: classify, Node.FIELDS: fields, Node.SIGNAL_FACTS: facts}
+        return self.world.pipeline(
+            {node: executor for node, executor in given.items() if executor is not None},
+            keep={Node.RELATE, Node.APPLY_RULES, Node.FILE},
+        )
 
     # --- seeding ---------------------------------------------------------------------------------
 
