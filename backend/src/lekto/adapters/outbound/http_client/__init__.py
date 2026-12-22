@@ -23,6 +23,7 @@ CONNECT_TIMEOUT = 5.0
 
 class ClientOptions(TypedDict):
     trust_env: bool
+    verify: ssl.SSLContext
     follow_redirects: bool
     timeout: httpx2.Timeout
 
@@ -32,11 +33,13 @@ def client_options(
 ) -> ClientOptions:
     """What every client is made with, also one that a library makes on top of httpx2: no
     redirects, `timeout` seconds for each step of a request, connecting at most `connect` of
-    them. `proxy`: whether it goes through the proxy the environment names (`HTTP_PROXY`,
-    `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`); only such a client also takes the certificates of
-    `SSL_CERT_FILE` and `SSL_CERT_DIR`. Each client says so itself: there is no default."""
+    them, trusting the system's certificates or those of `SSL_CERT_FILE` or `SSL_CERT_DIR`.
+    `proxy`: whether it goes through the proxy the environment names (`HTTP_PROXY`,
+    `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`); each client says so itself: there is no default."""
     return {
         "trust_env": proxy,
+        # Made here, as httpx2 reads the variables only with `trust_env`.
+        "verify": httpx2.create_ssl_context(),
         "follow_redirects": False,
         "timeout": httpx2.Timeout(timeout, connect=min(connect, timeout)),
     }

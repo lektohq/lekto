@@ -7,8 +7,9 @@ import json
 import ssl
 import tempfile
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,7 @@ from lekto.adapters.outbound.webpush.sender import WebPushSender, new_private_ke
 from lekto.core.domain.ids import UserId, new_id
 from lekto.core.domain.push import PushKind, PushMessage
 from lekto.core.ports.webhook_sender import REFUSED, WebhookRequest
+from tests.certificates import authority
 from tests.contracts.language_model import REQUEST
 from tests.contracts.push import a_device
 from tests.source_files import python_files
@@ -81,9 +83,9 @@ async def embeddings(transport: Transport, timeout: float = 60) -> None:
     ).embed(["one"])
 
 
-async def search_index(transport: Transport) -> None:
+async def search_index(transport: Transport, scheme: str = "http") -> None:
     await MeilisearchIndex(
-        url=f"http://user:{SECRET}@search.example:7700",
+        url=f"{scheme}://user:{SECRET}@search.example:7700",
         api_key=SECRET,
         index="documents",
         locales=["deu"],
@@ -283,6 +285,42 @@ async def test_a_client_takes_the_proxy_of_the_environment_or_not(
     await error_of(client, None, caplog)
     through = "proxy.example" if client.proxy else client.host
     assert [host for host, _ in network] == [client.host, through, client.host]
+
+
+class Handshake:
+    """A connection that ends with its TLS handshake and keeps whose certificates it takes. The
+    error comes with the call, so it stands for a stream of either kind, awaited or not."""
+
+    def __init__(self, trusted: list[Any]) -> None:
+        self._trusted = trusted
+
+    def start_tls(self, ssl_context: ssl.SSLContext, *_: Any, **__: Any) -> Any:
+        self._trusted.append([entry["subject"] for entry in ssl_context.get_ca_certs()])
+        raise httpcore2.ConnectError("refused")
+
+
+@every_client
+async def test_every_client_takes_the_certificates_of_the_environment(
+    client: Client,
+    environment: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    environment.setenv("SSL_CERT_FILE", str(authority(tmp_path / "bundle.crt")))
+    trusted: list[Any] = []
+
+    async def connect(*_: Any, **__: Any) -> Handshake:
+        return Handshake(trusted)
+
+    def connect_sync(*_: Any, **__: Any) -> Handshake:
+        return Handshake(trusted)
+
+    environment.setattr(httpcore2.AnyIOBackend, "connect_tcp", connect)
+    environment.setattr(httpcore2.SyncBackend, "connect_tcp", connect_sync)
+    if client.ask is search_index:
+        client = replace(client, ask=partial(search_index, scheme="https"))
+    await error_of(client, None, caplog)
+    assert trusted == [[((("commonName", "Example Root"),),)]]
 
 
 # --- how long it waits --------------------------------------------------------------------------

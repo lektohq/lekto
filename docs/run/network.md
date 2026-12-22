@@ -41,10 +41,9 @@ Without the two variables Lekto sends none.
 ## Mailboxes
 
 Lekto fetches mailboxes (**System › Intake channels › Mail**) over IMAP and checks the server's
-certificate against the system's store. For a mail server with a certificate of your own
-authority, mount that certificate and point `SSL_CERT_FILE` at a bundle that holds it together
-with the system's (`/etc/ssl/certs/ca-certificates.crt`). The encryption `none` is for a server in
-your own network only. `LEKTO_MAIL_TIMEOUT` (30 seconds) bounds connecting and every answer.
+certificate against the system's store, or against
+[your own authority's](#certificates-of-your-own-authority). The encryption `none` is for a server
+in your own network only. `LEKTO_MAIL_TIMEOUT` (30 seconds) bounds connecting and every answer.
 
 ## Webhooks
 
@@ -91,5 +90,11 @@ NO_PROXY=meilisearch,ollama,192.168.0.0/16
 
 An S3 object store follows `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, but not `ALL_PROXY`.
 
-The certificates in `SSL_CERT_FILE` count for the four connections that take the proxy and for the
-[mailboxes](#mailboxes). The four that connect directly accept only certificates the system trusts.
+## Certificates of your own authority
+
+For services with a certificate of your own authority, mount that certificate and point
+`SSL_CERT_FILE` at a bundle that holds it together with the system's
+(`/etc/ssl/certs/ca-certificates.crt`): the file replaces the system's certificates. It counts for
+every connection in the table above and for the [mailboxes](#mailboxes). An S3 object store takes
+its bundle from `AWS_CA_BUNDLE` instead. The Helm chart builds such a bundle and sets
+`SSL_CERT_FILE` ([Kubernetes](../start/kubernetes.md)).
