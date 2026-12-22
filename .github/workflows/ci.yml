@@ -82,14 +82,16 @@ jobs:
           migration="^migration/|^web/openapi\.json$|$ci"
           # The backend's unit tests run the migration client against the API, too, and read
           # files outside backend/: the pages the core links to (test_core_links), the job kinds'
-          # labels (test_job_kind_labels), the web UI's version (test_version), the example
-          # documents' manifest and search queries (test_search_evaluation), the documentation with
+          # labels (test_job_kind_labels), the web UI's tables of what the core knows
+          # (test_rule_operators_web, test_tag_scopes_web, test_template_names_web), its version
+          # (test_version), the example documents' manifest and search queries
+          # (test_search_evaluation), the documentation with
           # what it names (test_settings, test_docs: the pages, their redirects, the texts of the web
           # UI, the links to them from Compose files and READMEs), the files that name
           # variables of Lekto: Compose files, the devcontainer, the image test, the examples
           # (test_settings), the released APIs (test_api_history) and the release's script that
           # reads versions as the core does (test_image_versions).
-          read='^web/(src/routes/|src/lib/jobs\.ts$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^\.devcontainer/|(^|/)README\.md$|^\.github/scripts/image_tags\.py$'
+          read='^web/(src/routes/|src/lib/(jobs\.ts|folder-fields\.ts|mail-traits\.ts|rules/model\.ts|tag-scopes\.json|templates/values\.ts)$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^\.devcontainer/|(^|/)README\.md$|^\.github/scripts/image_tags\.py$'
           backend_tests="$code|^migration/|$read"
           web="^web/|^\.github/workflows/ci\.yml$"
           # The Playwright specs drive the real API and worker.
