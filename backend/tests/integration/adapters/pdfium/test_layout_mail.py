@@ -5,11 +5,11 @@ from pathlib import Path
 
 import pypdfium2
 
-from lekto.adapters.outbound.pdfium import LayoutParser
 from lekto.adapters.outbound.pdfium.chars import Geometry, page_chars
 from lekto.adapters.outbound.pdfium.library import LOCK
 from lekto.adapters.outbound.weasyprint import WeasyPrintMailRenderer
 from tests.builders import DEFAULT_SETTINGS
+from tests.integration.services import default_parser
 from tests.mails import plain_mail
 
 
@@ -19,7 +19,7 @@ async def test_the_ligatures_of_a_mail_keep_their_letters(tmp_path: Path) -> Non
     renderer = WeasyPrintMailRenderer("de", timeout=DEFAULT_SETTINGS.mail_render_timeout)
     await renderer.render(mail, pdf)
     text = tmp_path / "content.txt"
-    await LayoutParser().parse(pdf, text=text, structure=tmp_path / "content.json")
+    await default_parser().parse(pdf, text=text, structure=tmp_path / "content.json")
     content = text.read_text(encoding="utf-8")
     assert "Muster Schifffahrt" in content and "Kaffee offen, Effizienz und Rabatt" in content
     assert "ff" in _glyphs(pdf)  # the font set the ligature
