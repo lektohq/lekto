@@ -329,6 +329,7 @@ class ReasonCode(StrEnum):
     NO_TOTP_SETUP = "no_totp_setup"
     TOTP_OFF = "totp_off"
     CODE_INVALID = "code_invalid"
+    TOTP_SECRET_UNREADABLE = "totp_secret_unreadable"
     READ_ONLY_TOKEN = "read_only_token"
     UPLOAD_ONLY_TOKEN = "upload_only_token"
     UPLOAD_ONLY_TOKEN_FIELDS = "upload_only_token_fields"
@@ -1024,6 +1025,10 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NO_TOTP_SETUP: "no TOTP setup to confirm",
     ReasonCode.TOTP_OFF: "TOTP is off",
     ReasonCode.CODE_INVALID: "the code is not valid",
+    ReasonCode.TOTP_SECRET_UNREADABLE: (
+        "the secret of the second factor cannot be read (was the secret key changed?); use a "
+        "recovery code, have an admin turn it off, or set it up again"
+    ),
     ReasonCode.READ_ONLY_TOKEN: "this API token may only read",
     ReasonCode.UPLOAD_ONLY_TOKEN: "this API token may only upload documents",
     ReasonCode.UPLOAD_ONLY_TOKEN_FIELDS: (

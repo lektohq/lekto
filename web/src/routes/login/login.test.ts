@@ -141,6 +141,24 @@ describe('sign-in page', () => {
 		expect((await screen.findByRole('alert')).textContent).toContain(m.login_code_failed());
 	});
 
+	it('says why no code can be checked, and still takes a recovery code', async () => {
+		fetchMock
+			.mockResolvedValueOnce(secondFactor())
+			.mockResolvedValueOnce(problem(409, { code: 'totp_secret_unreadable' }));
+		render(Page, { data: { next: '/ui/', oidc: null, error: null } });
+
+		const user = await enterPassword();
+		await user.type(await screen.findByLabelText(m.login_totp_label()), '123456');
+		await user.click(screen.getByRole('button', { name: m.login_submit() }));
+
+		expect((await screen.findByRole('alert')).textContent).toContain(
+			m.reason_totp_secret_unreadable()
+		);
+		await user.click(screen.getByRole('button', { name: m.login_use_recovery() }));
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.getByLabelText(m.login_recovery_label())).toBeTruthy();
+	});
+
 	it('shows how long to wait after too many attempts', async () => {
 		fetchMock.mockResolvedValueOnce(
 			problem(429, { detail: 'too many failed attempts; try again later' }, { 'retry-after': '30' })

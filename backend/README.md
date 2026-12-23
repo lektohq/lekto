@@ -128,8 +128,10 @@ authenticate.
 - TOTP (RFC 6238, pyotp), optional per user: set up with a new secret, which takes effect when a
   code confirms it; then ten recovery codes (80 bits each) are shown once and stored as SHA-256
   hashes. Codes of the previous and next 30-second step are accepted, each step only once. The
-  secret is encrypted with AES-256-GCM (`LEKTO_SECRET_KEY`), bound to the user id. Turning TOTP
-  off needs a code or a recovery code, or an admin.
+  secret is encrypted with AES-256-GCM (`LEKTO_SECRET_KEY`), bound to the user id; one
+  that does not open with the key any more answers a code with 409 `totp_secret_unreadable` and a
+  line in the log, a recovery code still counts. Turning TOTP off needs a code or a recovery
+  code, or an admin.
 - Sessions: random 256-bit tokens, stored as SHA-256. They end after `LEKTO_SESSION_IDLE_TIMEOUT`
   without use, after `LEKTO_SESSION_MAX_AGE`, at sign-out, at deactivation and when the password
   changes or is reset (the caller's own session is renewed). Every sign-in starts a new session.

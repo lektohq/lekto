@@ -381,6 +381,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	no_totp_setup: entry(m.reason_no_totp_setup),
 	totp_off: entry(m.reason_totp_off),
 	code_invalid: entry(m.reason_code_invalid),
+	totp_secret_unreadable: entry(m.reason_totp_secret_unreadable),
 	read_only_token: entry(m.reason_read_only_token),
 	upload_only_token: entry(m.reason_upload_only_token),
 	upload_only_token_fields: entry(m.reason_upload_only_token_fields, { fields: 'list' }),

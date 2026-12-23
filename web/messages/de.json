@@ -3474,6 +3474,7 @@
 	"reason_no_totp_setup": "Es gibt keine Einrichtung des zweiten Faktors zu bestätigen.",
 	"reason_totp_off": "Der zweite Faktor ist aus.",
 	"reason_code_invalid": "Der Code ist nicht gültig.",
+	"reason_totp_secret_unreadable": "Das Geheimnis des zweiten Faktors ist nicht lesbar (wurde der geheime Schlüssel geändert?). Nimm einen Wiederherstellungscode, lass ihn von einem Admin ausschalten oder richte ihn neu ein.",
 	"reason_read_only_token": "Dieses API-Token darf nur lesen.",
 	"reason_upload_only_token": "Dieses API-Token darf nur Dokumente hochladen.",
 	"reason_upload_only_token_fields": "Dieses API-Token lädt nur für den eigenen Nutzer hoch, ohne {fields}.",

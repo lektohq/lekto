@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory import FakePasswordHasher
+from lekto.adapters.outbound.memory.crypto import FakeCipher
 from lekto.core.domain.errors import (
     AuthenticationError,
     ConcurrencyError,
@@ -862,6 +863,70 @@ async def test_turning_totp_off_needs_a_code(world: World) -> None:
     await world.auth.login("alice", PASSWORD)
     with pytest.raises(ConflictError):
         await world.auth.disable_totp(Actor(user.id), world.totp.code(secret, world.clock.now()))
+
+
+def with_another_key(world: World) -> AuthService:
+    """The sign-in as after a change of `LEKTO_SECRET_KEY`."""
+    return AuthService(
+        world.uow,
+        world.clock,
+        hasher=world.hasher,
+        cipher=FakeCipher(b"another key"),
+        totp=world.totp,
+        sessions=builders.SESSIONS,
+    )
+
+
+async def test_a_code_cannot_be_checked_once_the_secret_key_changed(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    user = await world.account("alice")
+    secret, codes = await enable_totp(world, user)
+    auth = with_another_key(world)
+    actor, code = Actor(user.id), world.totp.code(secret, world.clock.now())
+
+    for attempt in (
+        auth.login("alice", PASSWORD, code=code),
+        auth.login("alice", PASSWORD, code=code, recovery_code="0000-0000"),
+        auth.disable_totp(actor, code),
+        auth.renew_recovery_codes(actor, code),
+    ):
+        caplog.clear()
+        with pytest.raises(ConflictError) as refused:
+            await attempt
+        assert refused.value.reason is not None
+        assert refused.value.reason.code is ReasonCode.TOTP_SECRET_UNREADABLE
+        [record] = [each for each in caplog.records if each.levelno == logging.WARNING]
+        assert record.__dict__["user_id"] == str(user.id) and code not in record.getMessage()
+
+    # A recovery code still counts, also beside a code; with it the factor is turned off.
+    await auth.login("alice", PASSWORD, code=code, recovery_code=codes[0])
+    renewed = await auth.renew_recovery_codes(actor, codes[1])
+    await auth.disable_totp(actor, renewed[0])
+    await auth.login("alice", PASSWORD)
+
+
+async def test_codes_that_cannot_be_checked_count_as_failures(world: World) -> None:
+    user = await world.account("alice")
+    await enable_totp(world, user)
+    auth = with_another_key(world)
+    for _ in range(6):
+        with pytest.raises(ConflictError):
+            await auth.login("alice", PASSWORD, code="000000")
+    with pytest.raises(TooManyAttemptsError):
+        await auth.login("alice", PASSWORD, code="000000")
+
+
+async def test_a_setup_begun_with_another_key_is_set_up_again(world: World) -> None:
+    user = await world.account("alice")
+    setup = await world.auth.begin_totp(Actor(user.id), PASSWORD)
+    auth, actor = with_another_key(world), Actor(user.id)
+    with pytest.raises(ConflictError) as refused:
+        await auth.confirm_totp(actor, world.totp.code(setup.secret, world.clock.now()))
+    assert refused.value.reason is not None
+    assert refused.value.reason.code is ReasonCode.TOTP_SECRET_UNREADABLE
+    again = await auth.begin_totp(actor, PASSWORD)
+    await auth.confirm_totp(actor, world.totp.code(again.secret, world.clock.now()))
 
 
 async def test_another_setup_replaces_an_unconfirmed_one(world: World) -> None:

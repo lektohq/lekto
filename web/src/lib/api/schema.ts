@@ -15,7 +15,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Sign in with username and password
-		 * @description Starts a session: the cookie is HTTP-only, `SameSite=Lax` and, in production, `Secure`. With TOTP on, a correct password without `code` (or `recovery_code`) answers 401 with `second_factor_required: true`. A session this browser had ends. Failed attempts are counted per account and per address; too many answer 429 with `Retry-After`. A browser that signed in here before is a known device of the account (cookie `__Secure-lekto_device`, HTTP-only, sent only to this address; `lekto_device` without `Secure` cookies): its attempts count apart from the account's; failures from elsewhere do not lock it out.
+		 * @description Starts a session: the cookie is HTTP-only, `SameSite=Lax` and, in production, `Secure`. With TOTP on, a correct password without `code` (or `recovery_code`) answers 401 with `second_factor_required: true`. A session this browser had ends. Failed attempts are counted per account and per address; too many answer 429 with `Retry-After`. A browser that signed in here before is a known device of the account (cookie `__Secure-lekto_device`, HTTP-only, sent only to this address; `lekto_device` without `Secure` cookies): its attempts count apart from the account's; failures from elsewhere do not lock it out. A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; a recovery code still counts.
 		 */
 		post: operations['login_api_v1_auth_login_post'];
 		delete?: never;
@@ -239,7 +239,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Turn TOTP on
-		 * @description With a code from the authenticator; returns recovery codes, shown only now. Needs a session; API tokens are refused (403).
+		 * @description With a code from the authenticator; returns recovery codes, shown only now. A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; a recovery code still counts. Needs a session; API tokens are refused (403).
 		 */
 		post: operations['confirm_totp_api_v1_auth_totp_confirm_post'];
 		delete?: never;
@@ -259,7 +259,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Turn TOTP off
-		 * @description Needs a current code or a recovery code. Needs a session; API tokens are refused (403).
+		 * @description Needs a current code or a recovery code. A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; a recovery code still counts. Needs a session; API tokens are refused (403).
 		 */
 		post: operations['disable_totp_api_v1_auth_totp_disable_post'];
 		delete?: never;
@@ -279,7 +279,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * New recovery codes
-		 * @description Replaces the old ones; needs a current code or a recovery code. Needs a session; API tokens are refused (403).
+		 * @description Replaces the old ones; needs a current code or a recovery code. A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; a recovery code still counts. Needs a session; API tokens are refused (403).
 		 */
 		post: operations['renew_recovery_codes_api_v1_auth_totp_recovery_codes_post'];
 		delete?: never;
@@ -13287,6 +13287,7 @@ export interface components {
 			| 'no_totp_setup'
 			| 'totp_off'
 			| 'code_invalid'
+			| 'totp_secret_unreadable'
 			| 'read_only_token'
 			| 'upload_only_token'
 			| 'upload_only_token_fields'
@@ -17117,6 +17118,23 @@ export interface operations {
 					 *       "title": "Unauthorized",
 					 *       "status": 401,
 					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

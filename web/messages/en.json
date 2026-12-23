@@ -3474,6 +3474,7 @@
 	"reason_no_totp_setup": "There is no two-factor setup to confirm.",
 	"reason_totp_off": "Two-factor is off.",
 	"reason_code_invalid": "The code is not valid.",
+	"reason_totp_secret_unreadable": "The secret of the second factor cannot be read (was the secret key changed?). Use a recovery code, have an admin turn it off, or set it up again.",
 	"reason_read_only_token": "This API token may only read.",
 	"reason_upload_only_token": "This API token may only upload documents.",
 	"reason_upload_only_token_fields": "This API token uploads only for its own user, without {fields}.",

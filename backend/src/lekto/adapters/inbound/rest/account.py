@@ -98,6 +98,10 @@ async def _json_body(request: Request) -> None:
 
 # --- password sign-in ---------------------------------------------------------------------------
 
+UNREADABLE_NOTE = (
+    "A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; a "
+    "recovery code still counts."
+)
 LOGIN_MAX_BODY = 8 * 1024
 """Bytes of a sign-in's body: a username, a password and a code, each bounded, even with every
 character escaped."""
@@ -114,7 +118,7 @@ character escaped."""
         "`Retry-After`. A browser that signed in here before is a known device of the account "
         "(cookie `__Secure-lekto_device`, HTTP-only, sent only to this address; `lekto_device` "
         "without `Secure` cookies): its attempts count apart from the account's; failures from "
-        "elsewhere do not lock it out."
+        "elsewhere do not lock it out. " + UNREADABLE_NOTE
     ),
     response_model=SessionOut,
     responses={
@@ -123,7 +127,7 @@ character escaped."""
                 "Set-Cookie": {"description": "The session cookie and the known device's cookie."}
             }
         },
-        **problem_responses(401, 415, 422, 429),
+        **problem_responses(401, 409, 415, 422, 429),
     },
     dependencies=[Depends(_json_body)],
 )
@@ -310,7 +314,8 @@ async def begin_totp(
 @router.post(
     "/totp/confirm",
     summary="Turn TOTP on",
-    description="With a code from the authenticator; returns recovery codes, shown only now."
+    description="With a code from the authenticator; returns recovery codes, shown only now. "
+    + UNREADABLE_NOTE
     + SESSION_ONLY_NOTE,
     response_model=RecoveryCodes,
     responses=problem_responses(401, 403, 409, 422),
@@ -325,7 +330,7 @@ async def confirm_totp(
     "/totp/disable",
     status_code=204,
     summary="Turn TOTP off",
-    description="Needs a current code or a recovery code." + SESSION_ONLY_NOTE,
+    description="Needs a current code or a recovery code. " + UNREADABLE_NOTE + SESSION_ONLY_NOTE,
     responses=problem_responses(401, 403, 409, 422, 429),
 )
 async def disable_totp(body: CodeIn, principal: SessionPrincipal, context: Context) -> None:
@@ -335,7 +340,8 @@ async def disable_totp(body: CodeIn, principal: SessionPrincipal, context: Conte
 @router.post(
     "/totp/recovery-codes",
     summary="New recovery codes",
-    description="Replaces the old ones; needs a current code or a recovery code."
+    description="Replaces the old ones; needs a current code or a recovery code. "
+    + UNREADABLE_NOTE
     + SESSION_ONLY_NOTE,
     response_model=RecoveryCodes,
     responses=problem_responses(401, 403, 409, 422, 429),
