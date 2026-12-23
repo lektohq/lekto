@@ -4,14 +4,14 @@ may not write them, the master data around them, the jobs and the switch's numbe
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 
 from lekto.adapters.outbound.memory.event_bus import MemoryEventBus
-from lekto.core.domain.classification import field_key
+from lekto.core.domain.classification import CHECKS, FieldCheck, checks_to_json, field_key
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
     ConflictError,
@@ -22,8 +22,8 @@ from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId
 from lekto.core.domain.master_data import Assignment
-from lekto.core.domain.pipeline import TEMPLATE_FIELDS, Lane, Node, NodeRun
-from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.pipeline import TEMPLATE_FIELDS, Lane, Node, NodeRun, Outcome
+from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import (
     AddTags,
@@ -41,7 +41,7 @@ from lekto.core.services.relations import RelationService
 from lekto.core.services.template_fields import SUBSCRIBER
 from tests import builders
 from tests.unit.services.rules_support import Classifies, RuleWorld, all_of, definition
-from tests.unit.services.support import World
+from tests.unit.services.support import World, node_run
 
 INVOICE = "Rechnung"
 REMINDER = "Mahnung"
@@ -442,6 +442,31 @@ async def test_a_scope_sent_unchanged_computes_nothing_anew(setup: Setup) -> Non
     await setup.world.master_data.change_field(setup.admin, double.id, document_type_ids=None)
     await setup.settle()
     assert await setup.value(document, double) == Decimal(2)
+
+
+async def test_switching_a_field_the_model_reads_counts_the_values_of_people(setup: Setup) -> None:
+    """Also those they entered before the model looked again and left the field open."""
+    created = await setup.world.master_data.create_field(
+        setup.admin, "Notiz", FieldType.NUMBER, document_type_ids=None
+    )
+    assert created.assignment is Assignment.AUTO
+    theirs, before, read = [await setup.document(fields={created.id: Decimal(1)}) for _ in "123"]
+    await setup.change(theirs, notiz=Decimal(7))
+    await setup.change(before, notiz=Decimal(7))
+    async with setup.world.uow() as uow:
+        for document, value in ((before, None), (read, "1")):
+            check = FieldCheck(
+                field=field_key(created.id),
+                outcome=Outcome.OK if value else Outcome.UNCERTAIN,
+                confidence=1.0,
+                value=value,
+                reasons=() if value else (written("not found"),),
+            )
+            looked = node_run(document, Node.FIELDS, {CHECKS: checks_to_json([check])}, why="")
+            await uow.processing_log.append(replace(looked, run=2))
+        await uow.commit()
+    preview = await setup.world.template_fields.preview_switch(setup.admin, created.id, "{{ 1 }}")
+    assert (preview.checked, preview.by_person) == (3, 2)
 
 
 async def test_switching_to_a_template_says_what_changes_then_replaces_the_values(

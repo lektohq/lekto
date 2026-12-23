@@ -442,6 +442,13 @@ class RulePlan:
         }
 
 
+def applied_values(output: JsonValue) -> list[tuple[str, JsonValue]]:
+    """The fields the rules set and their values, in what `RulePlan.to_json` wrote."""
+    rules = [as_object(rule) or {} for rule in as_list((as_object(output) or {}).get("rules"))]
+    applied = [as_object(item) or {} for rule in rules for item in as_list(rule.get("applied"))]
+    return [(str(effect.get("field")), effect.get("new")) for effect in applied]
+
+
 def reviewing_rules(output: JsonValue) -> set[RuleId]:
     """The rules that forced a review, in what `RulePlan.to_json` wrote."""
     found: set[RuleId] = set()

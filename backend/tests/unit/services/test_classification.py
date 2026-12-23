@@ -97,7 +97,7 @@ from lekto.core.services.objects import (
 )
 from lekto.core.services.pipeline import MetadataResult, NodeExecutor, PipelineService
 from tests import builders
-from tests.builders import NOW, SAMPLES, PlaceholderNode, incoming
+from tests.builders import FAILED, NOW, SAMPLES, PlaceholderNode, Returns, incoming
 from tests.scans import BAD_TABLE, PAYSLIP, PAYSLIP_TEXT, ScanLine, hocr, scan
 from tests.unit.services.classification_support import (
     FIELDS,
@@ -2177,6 +2177,63 @@ async def test_what_a_person_entered_on_confirming_is_not_asked_again(
     check = field_checks(log)[field_key(number.id)]
     assert (check.ok, check.value, check.proposed) == (True, entered, "R-UNSHOWN")
     assert check.evidence == evidence
+
+
+@pytest.mark.parametrize("since", ["judged again", "read again", "read at last", "new version"])
+async def test_a_value_a_person_entered_stays_theirs_when_processing_ran_since(
+    world: World, since: str
+) -> None:
+    """The number belongs to both types; the model finds none for the contract and leaves it
+    open, the person enters it, and processing runs again. When they correct the type, the form
+    sends the number as it stands: it is no value that only comes along."""
+    seeded = await seed(world)
+    both = frozenset(kind.id for kind in seeded.types.values())
+    number = replace(seeded.fields["Rechnungsnummer"], document_type_ids=both, required_types=both)
+    async with world.uow() as uow:
+        await uow.fields.update(number)
+        await uow.commit()
+    contract = proposal(
+        sender={"value": "AOK Bayern", "evidence": None}, document_type="Vertrag", fields=[]
+    )
+    none: JsonObject = {"fields": {"a1": {"value": None, "evidence": None}}}
+    owner, document = await run(world, FakeLanguageModel(responder(contract, none)))
+    actor, mine = Actor(owner.id), DocumentChanges(fields={number.id: "R-ENTERED"})
+    pipeline = pipeline_of(world, FakeLanguageModel(responder(contract, none)))
+    if since == "new version":
+        await pipeline.confirm(actor, document.id, replace(mine, contact_id=None))
+        await world.drain(pipeline)
+        other: JsonObject = {"value": "R-2026-0815", "evidence": "Rechnung Nr. R-2026-0815"}
+        pipeline = pipeline_of(
+            world, FakeLanguageModel(responder(contract, {"fields": {"a1": other}}))
+        )
+        file = incoming(b"%PDF-1.7\nother\n%%EOF\n")
+        await pipeline.new_version(actor, document.id, file, filename="b.pdf")
+        await world.object_store.put(
+            text_key(document.id), INVOICE.encode(), content_type="text/markdown"
+        )
+    elif since == "read at last":
+        failing = pipeline_of(world, FakeLanguageModel(responder(contract, none)))
+        failing.replace_executor(Node.FIELDS, Returns(FAILED))
+        await failing.reprocess_from(actor, document.id, Node.FIELDS)
+        await world.drain(failing)
+        await world.documents.change_metadata(actor, document.id, mine)
+        await pipeline.retry(actor, document.id)
+    else:
+        await world.documents.change_metadata(actor, document.id, mine)
+        node = Node.JUDGE if since == "judged again" else Node.FIELDS
+        await pipeline.reprocess_from(actor, document.id, node)
+    await world.drain(pipeline)
+    now = await world.documents.get(actor, document.id)
+    assert (now.lane, now.fields.get(number.id)) == (Lane.YELLOW, "R-ENTERED")
+    log = await world.documents.processing_log(actor, document.id)
+    assert not field_checks(log)[field_key(number.id)].ok
+
+    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
+    invoice = replace(mine, contact_id=None, document_type_id=seeded.types["Rechnung"].id)
+    await pipeline.confirm(actor, document.id, invoice)
+    await world.drain(pipeline)
+    now = await world.documents.get(actor, document.id)
+    assert (now.lane, now.fields.get(number.id)) == (Lane.GREEN, "R-ENTERED")
 
 
 # --- quotes on the page ---------------------------------------------------------------------

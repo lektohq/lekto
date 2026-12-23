@@ -692,6 +692,16 @@ async def test_what_a_person_decided_before_counts_when_sent_again(
     assert field_key(both) in changed
 
 
+async def test_a_suggestion_only_comes_along_beside_what_a_person_decided(world: World) -> None:
+    """They changed another field by hand before."""
+    s = await typed(world, "Contract")
+    other = DocumentChanges(fields={s.fields["both manual"].id: "mine"})
+    await world.documents.change_metadata(Actor(s.owner.id), s.id, other)
+    confirmed = await s.confirm("Invoice", {"both auto": "both auto suggested"})
+    assert confirmed.processing.due() == (Node.FIELDS,)
+    assert confirmed.fields.get(s.fields["both auto"].id) is None
+
+
 async def test_a_value_the_document_has_from_the_model_only_comes_along(world: World) -> None:
     """As one of an earlier run that the last one left open: it is read again."""
     s = await typed(world, "Contract")

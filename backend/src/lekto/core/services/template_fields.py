@@ -60,7 +60,7 @@ from lekto.core.services._template_fields import (
     queue_recompute,
     reading,
 )
-from lekto.core.services.rules.running import provenance
+from lekto.core.services.rules.running import values_of_person
 
 log = logging.getLogger(__name__)
 
@@ -462,4 +462,4 @@ async def _by_person(uow: UnitOfWork, document: Document, field: FieldDefinition
     if field.assignment is Assignment.MANUAL:
         return True
     log = await uow.processing_log.list_for(document.id)
-    return field_key(field.id) in provenance(log, document).person
+    return field_key(field.id) in values_of_person(log, document)

@@ -27,6 +27,7 @@ from lekto.core.domain.classification import (
     TAGS,
     TITLE,
     TOPIC,
+    checks_of,
     field_key,
 )
 from lekto.core.domain.codes import Code
@@ -95,6 +96,7 @@ from lekto.core.domain.rule_planner import (
     RuleReport,
     Situation,
     SpaceTarget,
+    applied_values,
     reviewing_rules,
 )
 from lekto.core.domain.rules import TEXT_TARGET, Recipients, Rule, SetSpace, Trigger
@@ -374,9 +376,8 @@ def provenance(log: Sequence[NodeRun], document: Document) -> Provenance:
     for entry in log:
         if entry.run < model_run or entry.result.model_version not in _PERSON_ENTRIES:
             continue
+        person |= _decided(entry)
         record = {**entry.result.input, **entry.result.output}
-        for key in _DECISIONS:
-            person.update(_strings(record.get(key)))
         for tag in _strings(record.get(TAGS_ADDED)):
             added.add(TagId(UUID(tag)))
             removed.discard(TagId(UUID(tag)))
@@ -414,6 +415,30 @@ def provenance(log: Sequence[NodeRun], document: Document) -> Provenance:
         frozenset(removed),
         machine_title=given if TITLE not in person and document.title == given else None,
     )
+
+
+def values_of_person(log: Sequence[NodeRun], document: Document) -> frozenset[str]:
+    """The fields whose value on the document a person decided, in whatever run: neither the model
+    nor a rule set the one it has now after them. `Provenance.person` says less: what they decided
+    since the model's latest run, which rules leave alone."""
+    current = _current_values(document)
+    person: set[str] = set()
+    for entry in log:
+        result = entry.result
+        given = given_before_reading(log, entry.run) if entry.node is Node.FIELDS else frozenset()
+        checked = [(check.field, check.value) for check in checks_of(result)]
+        for name, value in (*checked, *applied_values(result.output)):
+            if name not in given and value is not None and same_json(current.get(name), value):
+                person.discard(name)
+        if result.model_version in _PERSON_ENTRIES:
+            person |= _decided(entry)
+    return frozenset(person)
+
+
+def _decided(entry: NodeRun) -> set[str]:
+    """The fields a person decided in an entry of theirs (`_PERSON_ENTRIES`)."""
+    record = {**entry.result.input, **entry.result.output}
+    return {name for key in _DECISIONS for name in _strings(record.get(key))}
 
 
 def given_before_reading(log: Sequence[NodeRun], run: int) -> frozenset[str]:
