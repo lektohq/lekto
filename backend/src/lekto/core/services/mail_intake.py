@@ -24,7 +24,7 @@ import asyncio
 import logging
 import tempfile
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from itertools import batched
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -723,7 +723,7 @@ def _search(mailbox: Mailbox) -> MailSearch:
     # A server dates a mail in a zone of its own, up to two days behind another; what is too early
     # `_due` leaves out.
     start = mailbox.since or local_day(mailbox.created_at, UTC)
-    return MailSearch(since=start - timedelta(days=2))
+    return MailSearch(since=start - min(timedelta(days=2), start - date.min))
 
 
 def _stem(subject: str) -> str:

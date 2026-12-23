@@ -1268,6 +1268,16 @@ async def test_the_day_a_mailbox_starts_from_counts_in_the_zone_of_tz(
     assert names == {"Nacht.eml", "Mittag.eml"}
 
 
+@pytest.mark.parametrize("since", [date.min, date(1, 1, 2), date(1, 1, 3)])
+async def test_a_mailbox_may_start_from_the_first_day_there_is(world: World, since: date) -> None:
+    """As one may write "from the beginning"."""
+    _, person, _ = await _setup(world, start=FetchStart.SINCE_DATE, since=since)
+    account = world.mail_server.servers[(LOGIN.host, LOGIN.port)][LOGIN.username]
+    account.deliver("INBOX", mails.plain_mail("Alt"), arrived_at=datetime(1999, 5, 1, tzinfo=UTC))
+    await _fetch(world, world.mail_intake())
+    assert [d.original_filename for d in await world.visible(person.id)] == ["Alt.eml"]
+
+
 async def test_the_server_is_asked_about_as_many_mails_as_a_run_takes(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
