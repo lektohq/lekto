@@ -114,7 +114,7 @@ export const CURATED: readonly { area: IconArea; icons: readonly string[] }[] = 
 			'eye',
 			'glasses',
 			'baby',
-			'accessibility',
+			'person-wheelchair-mobility',
 			'bone',
 			'ambulance'
 		]
@@ -150,7 +150,7 @@ export const CURATED: readonly { area: IconArea; icons: readonly string[] }[] = 
 		icons: [
 			'car',
 			'car-front',
-			'bike',
+			'person-cycling',
 			'bus',
 			'train-front',
 			'tram-front',
