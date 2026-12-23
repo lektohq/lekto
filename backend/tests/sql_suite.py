@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from itertools import batched
 from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -791,8 +792,8 @@ class SqlAdapterSuite(ServicesOverPersistence):
         assert await rows(staying) == kept
 
     async def test_a_day_is_counted_as_the_core_counts_it(self, database: Database) -> None:
-        """Around each change of a zone's offset and the midnights beside it, and beyond the
-        changes known."""
+        """Around each change of a zone's offset and the midnights beside it, late on a summer's
+        and a winter's day of each year, and beyond the changes known."""
         for name in (
             "Europe/Berlin",
             "America/New_York",
@@ -808,18 +809,29 @@ class SqlAdapterSuite(ServicesOverPersistence):
                 for at in (change, change.replace(hour=0), change.replace(hour=22, minute=30))
                 for seconds in (-1, 0, 1)
             }
-            moments |= {datetime(year, 7, 1, 23, 30, tzinfo=UTC) for year in (1969, 2026, 2101)}
+            # Not from `offset_changes`: a change it does not know is missing above too.
+            moments |= {
+                datetime(year, month, 1, hour, 30, tzinfo=UTC)
+                for year in range(1970, 2100)
+                for month in (1, 7)
+                for hour in (4, 22, 23)
+            }
+            moments |= {datetime(year, 7, 1, 23, 30, tzinfo=UTC) for year in (1969, 2101)}
             async with database.reading() as connection:
-                rows = await _read_all(
-                    connection,
-                    sa.union_all(
-                        *(
-                            select(column, LocalDay(column, zone))
-                            for at in sorted(moments)
-                            for column in (sa.literal(at, UtcDateTime()),)
-                        )
-                    ),
-                )
+                rows = [
+                    row
+                    for some in batched(sorted(moments), 400, strict=False)  # SQLite unites 500
+                    for row in await _read_all(
+                        connection,
+                        sa.union_all(
+                            *(
+                                select(column, LocalDay(column, zone))
+                                for at in some
+                                for column in (sa.literal(at, UtcDateTime()),)
+                            )
+                        ),
+                    )
+                ]
             assert len(rows) == len(moments)
             assert {at: day for at, day in rows} == {at: local_day(at, zone) for at in moments}
 
