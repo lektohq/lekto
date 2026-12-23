@@ -3,8 +3,9 @@
 
 An image the devcontainer names (`.devcontainer/compose.yml`, the Dockerfiles below
 `.devcontainer/`) and an example under `docker/` names too (a Compose file, the `values.yaml` of
-the chart) has the same tag in all of them: the integration tests run on what the examples ship.
-Renovate raises them together (`renovate.json`), also the base of a `dockerfile_inline`.
+the chart), or a command under `docs/run/`, has the same tag in all of them: the integration tests
+run on what the examples ship. Renovate raises them together (`renovate.json`), also the base of a
+`dockerfile_inline` and the image of a command.
 """
 
 import json
@@ -20,6 +21,9 @@ IMAGE = re.compile(r"""^\s*image:[ \t]+["']?([^\s"'#]+)""", re.MULTILINE)
 # The keys of an image of the chart: `image:`, then its own lines, indented further.
 CHART_IMAGE = re.compile(r"^( *)image:[ \t]*\n((?:\1 +.*\n|[ \t]*\n)+)", re.MULTILINE)
 CHART_KEY = re.compile(r"""^ *(registry|repository|tag):[ \t]*["']?([^\s"'#]+)""", re.MULTILINE)
+
+# The image of a command, by its version: `docker run --rm alpine:3.25.0 sh`, no `garage:3900`.
+COMMAND_IMAGE = re.compile(r"\s([a-z0-9][a-z0-9./-]*:\d+(?:\.\d+)+)\s")
 
 
 def compose_images(text: str) -> list[str]:
@@ -63,8 +67,14 @@ def devcontainer() -> list[tuple[str, str]]:
     return [(path.relative_to(ROOT).as_posix(), image) for path, image in found]
 
 
+def pages() -> list[Path]:
+    """The pages for operators, whose commands run images."""
+    return sorted((ROOT / "docs" / "run").glob("*.md"))
+
+
 def examples() -> list[tuple[str, str]]:
-    """Each image of the Compose examples and the chart with the file that names it."""
+    """Each image of the Compose examples, the chart and the documentation's commands with the
+    file that names it."""
     docker = ROOT / "docker"
     found = [
         (path, image)
@@ -76,6 +86,7 @@ def examples() -> list[tuple[str, str]]:
         for path in sorted(docker.glob("helm/*/values.yaml"))
         for image in chart_images(read(path))
     ]
+    found += [(path, image) for path in pages() for image in COMMAND_IMAGE.findall(read(path))]
     return [(path.relative_to(ROOT).as_posix(), image) for path, image in found]
 
 
@@ -94,6 +105,17 @@ def shared() -> dict[str, list[tuple[str, str]]]:
 def renovate() -> dict[str, list[dict[str, list[str] | str]]]:
     config: dict[str, list[dict[str, list[str] | str]]] = json.loads(read(ROOT / "renovate.json"))
     return config
+
+
+def read_by_renovate(file: str, text: str) -> set[str]:
+    """The images the `customManagers` for files such as `file` find in `text`."""
+    found = set()
+    for manager in renovate()["customManagers"]:
+        if any(re.search(one.strip("/"), file) for one in manager["managerFilePatterns"]):
+            for match in manager["matchStrings"]:
+                for hit in re.finditer(match.replace("(?<", "(?P<"), text):
+                    found.add(f"{hit['depName']}:{hit['currentValue']}")
+    return found
 
 
 def pull_request(where: str, name: str, update: str) -> tuple[str, ...]:
@@ -157,26 +179,21 @@ class ServiceImagesTest(unittest.TestCase):
         self.assertEqual(len(set.union(*majors.values())), len(majors), majors)
 
     def test_renovate_reads_the_base_of_a_dockerfile_inline(self) -> None:
-        patterns = [
-            re.compile(match.replace("(?<", "(?P<"))
-            for manager in renovate()["customManagers"]
-            if any("docker/compose" in file for file in manager["managerFilePatterns"])
-            for match in manager["matchStrings"]
-        ]
-        unread = []
-        inline = 0
+        inline = {}
         for path in sorted((ROOT / "docker").glob("compose*.yml")):
-            text = read(path)
-            bases = images_of("\n".join(line.strip() for line in text.splitlines()))
-            read_by_renovate = {
-                f"{found['depName']}:{found['currentValue']}"
-                for pattern in patterns
-                for found in pattern.finditer(text)
-            }
-            inline += len(bases)
-            unread += [f"{path.name}: {base}" for base in bases if base not in read_by_renovate]
-        self.assertGreaterEqual(inline, 1)
-        self.assertEqual(unread, [])
+            text = "\n".join(line.strip() for line in read(path).splitlines())
+            inline[path] = set(images_of(text))
+        self.assert_read(inline)
+
+    def test_renovate_reads_the_image_of_a_command_in_the_documentation(self) -> None:
+        self.assert_read({path: set(COMMAND_IMAGE.findall(read(path))) for path in pages()})
+
+    def assert_read(self, named: dict[Path, set[str]]) -> None:
+        self.assertGreaterEqual(sum(map(len, named.values())), 1)
+        for path, images in named.items():
+            where = path.relative_to(ROOT).as_posix()
+            with self.subTest(file=where):
+                self.assertEqual(images - read_by_renovate(where, read(path)), set())
 
 
 if __name__ == "__main__":

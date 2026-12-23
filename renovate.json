@@ -196,7 +196,7 @@
       "groupSlug": "actions"
     },
     {
-      "description": "The services of the devcontainer that the examples in docker/ run too: one label and one branch for every file (a test holds them to one tag, .github/scripts/test_service_images.py)",
+      "description": "The services of the devcontainer that the examples in docker/ and the commands in docs/run/ run too: one label and one branch for every file (a test holds them to one tag, .github/scripts/test_service_images.py)",
       "matchDatasources": [
         "docker"
       ],
@@ -266,6 +266,17 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*FROM [^\\s:]+:(?<currentValue>[\\w.-]+)"
       ]
+    },
+    {
+      "description": "Images the commands of the documentation run (`docker run … alpine:3.25.0 …`)",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)docs/run/[^/]+\\.md$/"
+      ],
+      "matchStrings": [
+        "\\s(?<depName>[a-z0-9][a-z0-9./-]*):(?<currentValue>\\d+(?:\\.\\d+)+)\\s"
+      ],
+      "datasourceTemplate": "docker"
     },
     {
       "description": "Claude Code in the dev stage of the Dockerfile: the version after the `# renovate:` comment",
