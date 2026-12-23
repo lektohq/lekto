@@ -1,6 +1,8 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
+	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -45,6 +47,7 @@
 	let userId = $state('');
 	let role = $state<Role>('read');
 	let busy = $state(false);
+	let title = $state<HTMLElement | null>(null);
 
 	const label = $derived(spaceLabel(space, users, session.user?.id));
 	// Members come with their names; others are named by the users list.
@@ -110,6 +113,9 @@
 			);
 			toast.success(m.members_removed());
 			onchanged(space.id, changed);
+			if (!changed) return;
+			await tick();
+			focusAfterDelete(document.getElementById('member-user'), title);
 		} finally {
 			busy = false;
 		}
@@ -119,7 +125,7 @@
 <Dialog.Root bind:open>
 	<Dialog.Content size="md">
 		<Dialog.Header>
-			<Dialog.Title>{m.members_title({ name: label })}</Dialog.Title>
+			<Dialog.Title bind:ref={title}>{m.members_title({ name: label })}</Dialog.Title>
 			<Dialog.Description>
 				{#if space.personal_of !== null}
 					{m.members_personal_hint({ name: name(space.personal_of) })}

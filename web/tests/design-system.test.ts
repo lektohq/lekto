@@ -1545,6 +1545,31 @@ describe('the design system (web/DESIGN.md)', () => {
 		for (const [path] of takers) {
 			expect(sources[PLACED_IN[path] ?? path], path).toMatch(/\bfocusAfterDelete\(/);
 		}
+		// So does a component that asks before it deletes something, also where the API answers what
+		// is left; but for these.
+		const ELSEWHERE = [
+			// The page goes with its entry.
+			'/src/lib/components/document/DocumentHeader.svelte',
+			'/src/lib/components/document/TrashBanner.svelte',
+			'/src/routes/(app)/rules/[id]/+page.svelte',
+			'/src/routes/(app)/system/folders/[id]/+page.svelte',
+			'/src/routes/(app)/system/mailboxes/[id]/+page.svelte',
+			'/src/routes/(app)/webhooks/[id]/+page.svelte',
+			// The list the field stands in places it (above).
+			'/src/lib/components/FieldDialog.svelte',
+			// No row goes: a user's second factor and linked account, the caller's own, the mark
+			// that a document was seen.
+			'/src/lib/components/UserManage.svelte',
+			'/src/routes/(app)/settings/+page.svelte',
+			'/src/routes/(app)/inbox/+page.svelte'
+		];
+		expect(
+			Object.entries(sources)
+				.filter(([, source]) => /<ConfirmDialog\b/.test(source) && /\bapi\.DELETE\(/.test(source))
+				.filter(([, source]) => !/\bfocusAfterDelete\(/.test(source))
+				.map(([path]) => path)
+				.sort()
+		).toEqual(ELSEWHERE.sort());
 	});
 
 	it('names the action of a dialog short enough for the bar of a phone', () => {

@@ -3,8 +3,9 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Link2 from '@lucide/svelte/icons/link-2';
 	import X from '@lucide/svelte/icons/x';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -107,16 +108,19 @@
 		untrack(() => void load());
 	});
 
-	async function act(call: () => Promise<Relations>, done: string) {
+	/** Whether it went through; its error is told here. */
+	async function act(call: () => Promise<Relations>, done: string): Promise<boolean> {
 		busy = true;
 		const current = newest();
 		try {
 			const changed = await call();
 			if (current()) relations = changed;
 			toast.success(done);
+			return true;
 		} catch (error) {
 			reportError(error);
 			await load(); // as it is now
+			return false;
 		} finally {
 			busy = false;
 		}
@@ -133,18 +137,29 @@
 				),
 			done
 		);
+	/** Whether a row with its buttons went: the focus goes on at the picker, else at the title. */
+	async function placeFocus(gone: boolean) {
+		if (!gone) return;
+		await tick();
+		focusAfterDelete(
+			document.getElementById('relations-add'),
+			document.getElementById('relations-title')
+		);
+	}
 	// Removing a relation asks first; rejecting a suggestion does not (web/DESIGN.md).
 	let removing = $state<{ id: string; title: string } | null>(null);
 
-	const unrelate = (other: string, done: string) =>
-		act(
-			() =>
-				unwrap(
-					api.DELETE('/api/v1/documents/{id}/relations/{other_id}', {
-						params: { path: { id: documentId, other_id: other } }
-					})
-				),
-			done
+	const unrelate = async (other: string, done: string) =>
+		placeFocus(
+			await act(
+				() =>
+					unwrap(
+						api.DELETE('/api/v1/documents/{id}/relations/{other_id}', {
+							params: { path: { id: documentId, other_id: other } }
+						})
+					),
+				done
+			)
 		);
 
 	// A document picked: related at once, the picker empty again; picked while another change
@@ -293,7 +308,7 @@
 						disabled={busy}
 						label={m.relations_accept({ title: item.document.title })}
 						hint={m.relations_accept_short()}
-						onclick={() => relate(item.document.id, m.relations_accepted())}
+						onclick={async () => placeFocus(await relate(item.document.id, m.relations_accepted()))}
 					>
 						<Check aria-hidden="true" />
 					</IconButton>
@@ -326,6 +341,7 @@
 				bind:value={adding}
 				preselect={false}
 				label={m.relations_add()}
+				id="relations-add"
 				exclude={documentId}
 			/>
 		</div>

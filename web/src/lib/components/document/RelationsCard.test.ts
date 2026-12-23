@@ -230,9 +230,33 @@ describe('RelationsCard', () => {
 		expect(new URL(posted!.url).pathname).toBe('/api/v1/documents/reminder/relations');
 		expect(await posted!.clone().json()).toEqual({ document_id: 'invoice' });
 		expect(screen.queryByText(m.relations_suggested())).toBeNull();
-		// The picker is named as it reads, and asks for nothing until it opens.
-		expect(screen.getByRole('button', { name: m.relations_add() })).toBeTruthy();
+		// The picker is named as it reads, and asks for nothing until it opens. The row with the
+		// button pressed is gone: the focus goes on there.
+		const add = screen.getByRole('button', { name: m.relations_add() });
+		await waitFor(() => expect(document.activeElement).toBe(add));
 		expect(fetchMock.mock.calls.some(([request]) => request.url.includes('limit=50'))).toBe(false);
+	});
+
+	it.each([
+		['removed, after asking', accepted, m.relations_remove({ title: 'Rechnung 4711' })],
+		['rejected, at once', suggested, m.relations_reject({ title: 'Rechnung 4711' })]
+	])('goes on at the picker once a relation is %s', async (_, held, press) => {
+		const user = userEvent.setup();
+		serve(() => held, {
+			'DELETE /api/v1/documents/reminder/relations/invoice': () => ({
+				...held,
+				refers_to: [],
+				suggested: []
+			})
+		});
+		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
+		await user.click(await screen.findByRole('button', { name: press }));
+		if (held === accepted) {
+			await user.click(await screen.findByRole('button', { name: m.relations_remove_short() }));
+		}
+		expect(await screen.findByText(m.relations_none())).toBeTruthy();
+		const add = screen.getByRole('button', { name: m.relations_add() });
+		await waitFor(() => expect(document.activeElement).toBe(add));
 	});
 
 	it('relates a document picked while another change runs, once that is done', async () => {

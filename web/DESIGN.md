@@ -1347,7 +1347,8 @@ Destructive actions are in editors and on detail pages, not in list rows. Puttin
 the trash is no such action: it can be undone, so it does not ask ([Trash](#trash)).
 
 The row that is gone takes the focus with it. `focusAfterDelete` (`lib/after-delete.ts`) gives it to
-the button that makes a new entry of the list, without one to the list's title.
+the button that makes a new entry of the list (for a member or a relation, the field that adds one),
+without one to the list's title.
 
 ### Trash
 

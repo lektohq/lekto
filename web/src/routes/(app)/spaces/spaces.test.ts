@@ -427,6 +427,29 @@ describe('while the spaces load again', () => {
 		await waitFor(() => expect(keep).toHaveBeenCalledTimes(2));
 	});
 
+	it('goes on at the title once the last one is removed whom nobody can add again', async () => {
+		const user = userEvent.setup();
+		const gone = { user_id: 'u9', role: 'read' as const, username: 'gone', active: false };
+		const api = start([{ ...HOUSE, members: [HOUSE.members[0], gone] }, JOHN], {
+			'GET /api/v1/users': () => USERS.slice(0, 1),
+			'DELETE /api/v1/spaces/house/members/u9': () => ({ ...HOUSE, members: [HOUSE.members[0]] })
+		});
+		await user.click(
+			await screen.findByRole('button', { name: m.space_members({ name: 'Haushalt' }) })
+		);
+		const dialog = await screen.findByRole('dialog');
+		holdReads(api);
+		await user.click(within(dialog).getByRole('button', { name: /gone/ }));
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.members_remove_do() }));
+		await waitFor(() => expect(within(dialog).queryByText(/gone/)).toBeNull());
+		expect(within(dialog).queryByLabelText(m.members_add())).toBeNull();
+		const title = within(dialog).getByRole('heading', {
+			name: m.members_title({ name: 'Haushalt' })
+		});
+		await waitFor(() => expect(document.activeElement).toBe(title));
+	});
+
 	it('its members stand as the API answered', async () => {
 		const user = userEvent.setup();
 		const api = start([HOUSE, JOHN], {
@@ -455,7 +478,10 @@ describe('while the spaces load again', () => {
 			).toBeNull()
 		);
 		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-		await choose(user, within(dialog).getByLabelText(m.members_add()), 'u3');
+		// The row is gone with its button: the focus goes on at who to add.
+		const add = within(dialog).getByLabelText(m.members_add());
+		await waitFor(() => expect(document.activeElement).toBe(add));
+		await choose(user, add, 'u3');
 		await user.click(within(dialog).getByRole('button', { name: m.members_grant() }));
 		expect(
 			await within(dialog).findByRole('button', { name: m.members_remove({ name: 'admin' }) })

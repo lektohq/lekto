@@ -27,6 +27,7 @@
 		documentTypes = null,
 		preselect = true,
 		label,
+		id,
 		exclude
 	}: {
 		value?: Reference | null;
@@ -38,6 +39,8 @@
 		preselect?: boolean;
 		/** What the trigger says (and is named) while nothing is chosen. */
 		label?: string;
+		/** The id of the trigger. */
+		id?: string;
 		/** A document not to offer (the one being related). */
 		exclude?: string;
 	} = $props();
@@ -106,6 +109,7 @@
 	{#snippet trigger(props)}
 		<Button
 			{...props}
+			{id}
 			variant="outline"
 			class="w-full justify-between font-normal"
 			aria-label={value ? m.template_reference_choose() : (label ?? m.template_reference_choose())}
