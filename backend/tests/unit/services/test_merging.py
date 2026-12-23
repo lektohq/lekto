@@ -9,7 +9,7 @@ from datetime import timedelta
 import pytest
 
 from lekto.adapters.outbound.memory import fake_pdf
-from lekto.core.domain.documents import Document
+from lekto.core.domain.documents import MAX_DOCUMENT_PAGES, Document
 from lekto.core.domain.editing import MAX_MERGED
 from lekto.core.domain.errors import (
     DuplicateDocumentError,
@@ -22,6 +22,7 @@ from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.first_runs import RELATIONS
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.pipeline import Node
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.trash import TrashReason
@@ -56,6 +57,32 @@ async def relation(world: World, newer: Document, older: Document) -> None:
             )
         )
         await uow.commit()
+
+
+async def test_a_merge_that_makes_a_document_too_long_leaves_both_as_they_are(world: World) -> None:
+    owner, stack = await received(world)
+    long = await world.pipeline().receive(
+        Actor(owner.id),
+        incoming(fake_pdf(MAX_DOCUMENT_PAGES - 2, "nearly the longest")),
+        filename="long.pdf",
+    )
+    await world.drain()
+    before = world.object_store.keys()
+    every = [(1, page) for page in range(1, MAX_DOCUMENT_PAGES - 1)]
+    with pytest.raises(ValidationError) as refused:
+        await world.editing.edit(
+            Actor(owner.id), stack.id, [part(1, 2, 3, *every, replaces=True)], documents=[long.id]
+        )
+    assert refused.value.reason == because(
+        ReasonCode.EDIT_TOO_MANY_PAGES, pages=MAX_DOCUMENT_PAGES + 1, max=MAX_DOCUMENT_PAGES
+    )
+    assert world.object_store.keys() == before
+    for document in (stack, long):
+        async with world.uow() as uow:
+            now = await uow.documents.get(document.id)
+            versions = await uow.document_versions.of_document(document.id)
+        assert now.sha256 == document.sha256 and now.trash is None
+        assert len(versions) <= 1
 
 
 async def test_merging_makes_one_document_of_two(world: World) -> None:

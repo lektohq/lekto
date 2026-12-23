@@ -72,7 +72,7 @@ async def seed(
 
 
 def service(world: World) -> AutomationService:
-    return AutomationService(world.uow, world.clock)
+    return AutomationService(world.uow, world.clock, zone=world.zone)
 
 
 async def test_the_report_counts_lanes_flow_and_who_decided(world: World) -> None:

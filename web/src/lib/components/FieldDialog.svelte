@@ -72,6 +72,7 @@
 		initial = null,
 		types,
 		onsaved,
+		ondeleted,
 		draft = null,
 		readonly = false
 	}: {
@@ -79,6 +80,8 @@
 		initial?: FieldDefinition | null;
 		types: readonly DocumentType[];
 		onsaved: () => void;
+		/** `initial` is deleted, and the dialog closed. */
+		ondeleted?: (id: string) => void;
 		/** A field an import makes, and what takes the settings chosen (`initial` is null). */
 		draft?: { field: FieldDefinition; ontake: (body: FieldBody) => void } | null;
 		/** Only shown: the person may not maintain the fields. */
@@ -303,7 +306,7 @@
 				})
 			);
 		}
-		toast.success(m.master_saved());
+		toast.success(initial ? m.master_saved() : m.master_created());
 		onsaved();
 	}
 
@@ -330,10 +333,11 @@
 
 	async function remove() {
 		if (!initial) return;
-		await unwrap(api.DELETE('/api/v1/fields/{id}', { params: { path: { id: initial.id } } }));
+		const { id } = initial;
+		await unwrap(api.DELETE('/api/v1/fields/{id}', { params: { path: { id } } }));
 		toast.success(m.master_deleted());
 		open = false;
-		onsaved();
+		ondeleted?.(id);
 	}
 </script>
 
@@ -342,7 +346,7 @@
 	title={initial === null ? m.master_add_field() : readonly ? initial.name : m.field_def_edit()}
 	shortTitle={initial === null ? m.master_add_field() : m.master_field()}
 	description={readonly ? readOnlyNote('fields') : draft ? m.preset_draft_hint() : undefined}
-	submitLabel={draft ? m.preset_draft_take() : m.save()}
+	submitLabel={draft ? m.preset_draft_take() : initial ? m.save() : m.create()}
 	disabled={name.trim() === '' || (assignment === 'template' && template.trim() === '')}
 	action={readonly ? undefined : save}
 	stay={switching}

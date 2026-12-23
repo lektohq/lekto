@@ -46,25 +46,25 @@ is left out with `token_lacks_right`, the rest is imported.
 
 ## Rights of roles
 
-A [role](../use/spaces.md#roles) gives its users rights beyond their spaces (`manage:…`), each
-together with the right of its area: changing a contact takes `manage:contacts` and
-`master_data:write`. A token gets only those its user holds when it is created
-(`token_right_not_held`), and they count only while the user still holds them: a right the user
-lost since is refused with `right_missing`. An admin holds them all.
+A [role](../use/spaces.md#roles) gives its users rights beyond their spaces (`manage:…`); what
+each allows is in the table there. Each works together with the right of its area: changing a
+contact takes `manage:contacts` and `master_data:write`. A token gets only those its user holds
+when it is created (`token_right_not_held`), and they count only while the user still holds
+them: a right the user lost since is refused with `right_missing`. An admin holds them all.
 
-| Right | What it allows |
-| --- | --- |
-| `manage:contacts_create` | creating contacts and contact groups |
-| `manage:contacts` | also changing and deleting them, with their identifiers, logos and topics |
-| `manage:document_types_create` | creating document types and type groups |
-| `manage:document_types` | also changing and deleting them, with their title patterns and retention |
-| `manage:tags_create` | creating tags and topics |
-| `manage:tags` | also changing and deleting them, with their retention |
-| `manage:fields_create` | creating fields |
-| `manage:fields` | also changing and deleting them, recomputing a template field, choosing the fields of a template |
-| `manage:intake` | mailboxes, intake folders and their rules; fetching a mailbox now (`GET /mailboxes`, `POST /mailboxes/{id}/fetch`, with `system:read` and `system:write`). A new folder, a folder's paths and whether Lekto deletes or moves a taken file take `admin:manage`. It routes all incoming mail and files, also to its own user |
-| `manage:system` | runs over all documents, rebuilding and checking the search index, training, the configuration, trying a failed job again and reading its error |
-| `manage:private_webhooks` | saving a webhook at an address that is not public (`LEKTO_WEBHOOK_PRIVATE_TARGETS`) |
+The rights of roles:
+
+- `manage:contacts_create`, `manage:contacts`
+- `manage:document_types_create`, `manage:document_types`
+- `manage:tags_create`, `manage:tags`
+- `manage:fields_create`, `manage:fields`
+- `manage:intake`
+- `manage:system`
+- `manage:private_webhooks`
+
+Fetching a mailbox over the API (`GET /mailboxes`, `POST /mailboxes/{id}/fetch`) takes
+`manage:intake` with `system:read` and `system:write`. A new folder, a folder's paths and
+whether Lekto deletes or moves a taken file take `admin:manage`.
 
 ## Admin rights
 

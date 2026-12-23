@@ -1,6 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
-	import { managed, tagKind, type ManagedKind } from '#lib/token-rights.ts';
+	import { managed } from '#lib/token-rights.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
 	import { untrack, type Snippet } from 'svelte';
@@ -32,7 +32,18 @@
 	import { describeError } from '#lib/errors.ts';
 	import { changesOf, type IdentifierRow, refusedRow, rowsOf } from '#lib/identifiers.ts';
 	import { latest } from '#lib/latest.ts';
-	import { type Extra, type Item, MASTER_LIMITS, type Values } from '#lib/masterdata-api.ts';
+	import {
+		isTagKind,
+		type Item,
+		keepsPeriod,
+		managedKindOf,
+		MASTER_LIMITS,
+		rightOf,
+		type SimpleKind,
+		TAG_KINDS,
+		type TagKind,
+		type Values
+	} from '#lib/masterdata-api.ts';
 	import { readOnlyNote } from '#lib/roles.ts';
 	import type {
 		Contact,
@@ -43,6 +54,7 @@
 	} from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
+	import { SCOPE_RULES } from '#lib/tag-scopes.ts';
 	import { below, ofScope } from '#lib/tags.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import { problemText } from '#lib/rules/describe.ts';
@@ -52,23 +64,23 @@
 	type Outlook = components['schemas']['RetentionOutlookOut'];
 
 	/** The kinds of tag a new one can be, each with an example; offered those the user may create. */
-	const EVERY_KIND: { scope: TagScope; title: () => string; example: () => string }[] = [
-		{ scope: 'document', title: m.tag_kind_document, example: m.tag_kind_document_example },
-		{ scope: 'contact', title: m.tag_kind_contact, example: m.tag_kind_contact_example },
-		{ scope: 'document_type', title: m.tag_kind_type, example: m.tag_kind_type_example },
-		{ scope: 'topic', title: m.tag_kind_topic, example: m.tag_kind_topic_example }
+	const EVERY_KIND: { kind: TagKind; title: () => string; example: () => string }[] = [
+		{ kind: 'tags', title: m.tag_kind_document, example: m.tag_kind_document_example },
+		{ kind: 'contact-groups', title: m.tag_kind_contact, example: m.tag_kind_contact_example },
+		{ kind: 'type-groups', title: m.tag_kind_type, example: m.tag_kind_type_example },
+		{ kind: 'topics', title: m.tag_kind_topic, example: m.tag_kind_topic_example }
 	];
 	const KIND_CARDS = $derived(
-		EVERY_KIND.filter((card) => session.may(managed(tagKind(card.scope), 'create')))
+		EVERY_KIND.filter((card) => session.may(rightOf(card.kind, 'create')))
 	);
 
 	// Create or change a contact (name, logo, aliases, groups, topics, identifiers with their
 	// topic), a document type (name, icon, description, title pattern, fields, groups) or a tag
-	// (name, parent of its scope, icon, colour, how it is set, whether documents show it; a new
-	// one without a scope asks for its kind first, `chooseScope`). A document type, a type group
-	// and a document tag keep their documents for a period ("Aufbewahren": none, a period from a
-	// date of the document, never); a changed one says what it would mean today. The
-	// API decides what is valid; its answer (e.g. 409 for a taken name) shows above the body. A
+	// (name, parent of its scope, icon, colour, how it is set, whether documents show it; without
+	// a `kind` a new one asks for it first). A document type, a type group and a document tag keep
+	// their documents for a period ("Aufbewahren": none, a period from a date of the document,
+	// never); a changed one says what it would mean today. The API decides what is valid; its
+	// answer (e.g. 409 for a taken name) shows above the body. A
 	// contact's logo is saved apart, at once (`ContactLogoEditor`). An item that exists can be
 	// deleted from here (`ondelete`). A type or tag an import makes (`draft`) is edited here
 	// before it is made: filled in from its preset, its name fixed, nothing saved. Who may not
@@ -80,15 +92,13 @@
 		open = $bindable(false),
 		title,
 		shortTitle = title,
-		extra,
+		kind,
 		initial = null,
 		presetName = '',
 		submitLabel = m.save(),
 		ruleHref = null,
 		fields = null,
 		tags = [],
-		scope = null,
-		chooseScope = false,
 		fetching = false,
 		onlogo = () => {},
 		ontagcreated = () => {},
@@ -103,7 +113,8 @@
 		title: string;
 		/** The title in the bar of a phone. */
 		shortTitle?: string;
-		extra: Extra;
+		/** What the item is; null for a new tag whose kind is chosen here first. */
+		kind: SimpleKind | null;
 		initial?: Item | null;
 		/** A new item's name, filled in. */
 		presetName?: string;
@@ -115,10 +126,6 @@
 		fields?: readonly FieldDefinition[] | null;
 		/** Every tag: parents of a tag, groups of a contact or type, topics of a contact. */
 		tags?: readonly Tag[];
-		/** The scope of a tag. */
-		scope?: TagScope | null;
-		/** A new tag whose kind is chosen here first (`scope` is null). */
-		chooseScope?: boolean;
 		/** The server fetches logos of contacts from their websites. */
 		fetching?: boolean;
 		/** A contact's logo changed (saved at once). */
@@ -160,39 +167,23 @@
 	let color = $state<string | null>(null);
 	let keeping = $state<Keeping>('none');
 	let period = $state(newPeriod());
-	// A tag's scope: as given, or as chosen for a new one.
-	let kind = $state<TagScope | null>(null);
+	// The kind of a new tag, chosen here; what the item is, once that is known.
+	let chosen = $state<TagKind | null>(null);
+	const edited = $derived(kind ?? chosen);
+	// A tag's scope and what holds for it.
+	const scope = $derived(edited !== null && isTagKind(edited) ? TAG_KINDS[edited] : null);
+	const isGroup = $derived(scope !== null && SCOPE_RULES[scope].group);
+	const isTopic = $derived(scope === 'topic');
+	// The groups a contact or a type can be in.
 	const groupScope = $derived<TagScope | null>(
-		extra === 'aliases' ? 'contact' : extra === 'description' ? 'document_type' : null
+		kind === 'contacts' ? 'contact' : kind === 'document-types' ? 'document_type' : null
 	);
-	const isGroup = $derived(kind === 'contact' || kind === 'document_type');
-	const isTopic = $derived(kind === 'topic');
-	const managedKind = $derived<ManagedKind>(
-		extra === 'aliases'
-			? 'contacts'
-			: extra === 'description'
-				? 'document_types'
-				: tagKind(kind ?? 'document')
-	);
+	const managedKind = $derived(managedKindOf(edited ?? 'tags'));
 	const createOnly = $derived(!readonly && !session.may(managed(managedKind, 'maintain')));
 	// Who may change it, said where it is only shown.
-	const note = $derived(
-		readonly
-			? readOnlyNote(
-					extra === 'aliases'
-						? 'contacts'
-						: extra === 'description'
-							? 'document_types'
-							: kind === 'contact'
-								? 'contacts'
-								: kind === 'document_type'
-									? 'document_types'
-									: 'tags'
-				)
-			: undefined
-	);
+	const note = $derived(readonly ? readOnlyNote(managedKind) : undefined);
 	// Closing is for a document tag that exists.
-	const closable = $derived(kind === 'document' && initial !== null);
+	const closable = $derived(scope === 'document' && initial !== null);
 	// Closed with the tag above it (a branch closes with its tag): the switch stands on and
 	// fixed, the tag opens with the one above it or under another parent.
 	const closedWithParent = $derived(
@@ -200,11 +191,7 @@
 	);
 	// Closed either way, the classification leaves it alone.
 	const resting = $derived(closable && (closed || closedWithParent));
-	// A document type, a type group and a document tag keep their documents for a period.
-	const keeps = $derived(
-		extra === 'description' ||
-			(extra === 'tag' && (kind === 'document' || kind === 'document_type'))
-	);
+	const keeps = $derived(edited !== null && keepsPeriod(edited));
 	const retention = $derived(periodOf(keeping, period));
 	const retentionChanged = $derived(keeps && !samePeriod(retention, base?.retention));
 	const periodProblem = $derived(
@@ -222,7 +209,7 @@
 		if (!open || !id || !retentionChanged || periodProblem) return;
 		const timer = setTimeout(() => {
 			const asked =
-				extra === 'description'
+				kind === 'document-types'
 					? api.POST('/api/v1/document-types/{id}/retention-outlook', {
 							params: { path: { id } },
 							body
@@ -265,7 +252,7 @@
 	let users = $state<UserName[]>([]);
 	const beginUsers = latest();
 	$effect(() => {
-		if (!open || extra !== 'aliases') return;
+		if (!open || kind !== 'contacts') return;
 		const current = beginUsers();
 		void api
 			.GET('/api/v1/users')
@@ -276,7 +263,7 @@
 	});
 	const tabs = $derived.by(() => {
 		const general = { value: 'general', label: m.master_tab_general() };
-		if (extra === 'aliases' && !createOnly) {
+		if (kind === 'contacts' && !createOnly) {
 			return [
 				general,
 				{
@@ -287,7 +274,7 @@
 				}
 			];
 		}
-		if (extra === 'description' && fields && !draft) {
+		if (kind === 'document-types' && fields && !draft) {
 			return [general, { value: 'fields', label: m.master_type_fields(), count: assigned.length }];
 		}
 		return undefined;
@@ -318,10 +305,10 @@
 		relationTarget = base?.relation_target ?? false;
 		groupIds = [...(base?.group_ids ?? [])];
 		topicIds = [...(base?.topic_ids ?? [])];
-		kind = scope;
+		chosen = null;
 		parentId = base?.parent_id ?? '';
 		manual = base?.assignment === 'manual';
-		shown = base?.shown ?? (scope === null || scope === 'document' || scope === 'topic');
+		shown = base?.shown ?? (scope === null || SCOPE_RULES[scope].shown);
 		closed = (initial?.closed_at ?? null) !== null;
 		icon = base?.icon ?? null;
 		color = base?.color ?? null;
@@ -338,11 +325,11 @@
 	}
 
 	/** A new tag becomes one of `next`: no parent yet, shown and set as that kind's are. */
-	function chooseKind(next: TagScope) {
-		kind = next;
+	function chooseKind(next: TagKind) {
+		chosen = next;
 		parentId = '';
 		manual = false;
-		shown = next === 'document' || next === 'topic';
+		shown = SCOPE_RULES[TAG_KINDS[next]].shown;
 	}
 
 	/** Save; a refused identifier opens its tab and its line, the shell shows the error too. */
@@ -356,7 +343,7 @@
 				description: description.trim() || null,
 				title_pattern: createOnly ? null : titlePattern.trim() || null,
 				relation_target: relationTarget,
-				fields: extra === 'description' && fields && assignsFields ? assigned : null,
+				fields: kind === 'document-types' && fields && assignsFields ? assigned : null,
 				group_ids: groupIds,
 				topic_ids: createOnly ? [] : topicIds,
 				parent_id: parentId || null,
@@ -365,7 +352,7 @@
 				closed: closable ? closed : null,
 				icon,
 				color,
-				scope: kind,
+				scope,
 				...(retentionChanged && !createOnly ? { retention } : {})
 			});
 		} catch (problem) {
@@ -399,7 +386,7 @@
 	{shortTitle}
 	description={note ?? (draft ? m.preset_draft_hint() : undefined)}
 	{submitLabel}
-	disabled={name.trim() === '' || (extra === 'tag' && kind === null) || periodProblem !== null}
+	disabled={name.trim() === '' || edited === null || periodProblem !== null}
 	action={readonly ? undefined : submit}
 	ondelete={!readonly && initial && ondelete ? ondelete : undefined}
 	deleteTitle={m.master_delete({ name: initial?.name ?? '' })}
@@ -412,19 +399,19 @@
 	<!-- Only shown, every field of it is off. -->
 	<fieldset class="contents" disabled={readonly}>
 		{#if part === 'general'}
-			{#if extra === 'tag' && chooseScope}
+			{#if kind === null}
 				<fieldset class="flex flex-col gap-2" aria-labelledby="{uid}-kind-label">
 					<div class="mb-2 flex items-center gap-1">
 						<span id="{uid}-kind-label" class="text-sm font-medium">{m.tag_kind()}</span>
 						<InfoHint text={m.tag_kind_hint()} about={m.tag_kind()} />
 					</div>
 					<div class="grid gap-2 sm:grid-cols-2">
-						{#each KIND_CARDS as card (card.scope)}
+						{#each KIND_CARDS as card (card.kind)}
 							<ChoiceCard
 								name="{uid}-kind"
-								value={card.scope}
-								checked={kind === card.scope}
-								onchange={() => chooseKind(card.scope)}
+								value={card.kind}
+								checked={chosen === card.kind}
+								onchange={() => chooseKind(card.kind)}
 							>
 								<span class="text-sm font-medium">{card.title()}</span>
 								<span class="text-sm text-muted-foreground">{card.example()}</span>
@@ -433,8 +420,8 @@
 					</div>
 				</fieldset>
 			{/if}
-			{#if extra !== 'tag' || kind !== null}
-				{#if extra === 'aliases' && phone.current}
+			{#if edited !== null}
+				{#if kind === 'contacts' && phone.current}
 					<!-- On a phone the logo stands beside the name, what to do with it below. -->
 					{#if initial}
 						<ContactLogoEditor contact={initial as Contact} {fetching} onchanged={onlogo}>
@@ -453,7 +440,7 @@
 					{@render nameField()}
 				{/if}
 			{/if}
-			{#if extra === 'aliases' && !phone.current}
+			{#if kind === 'contacts' && !phone.current}
 				<Field.Field>
 					<Field.Label id="{uid}-logo-label">{m.logo_title()}</Field.Label>
 					{#if initial}
@@ -468,8 +455,8 @@
 					{/if}
 				</Field.Field>
 			{/if}
-			{#if extra === 'description'}{@render iconField()}{/if}
-			{#if extra === 'tag' && kind !== null}
+			{#if kind === 'document-types'}{@render iconField()}{/if}
+			{#if scope !== null}
 				<Field.Field>
 					<Field.Label id="{uid}-parent-label">{parentLabel}</Field.Label>
 					<!-- One tag of its scope, as a topic is chosen (`single`); none: the top level. -->
@@ -478,7 +465,7 @@
 						label={parentLabel}
 						labelledby="{uid}-parent-label"
 						title={parentLabel}
-						scope={kind}
+						{scope}
 						{tags}
 						selected={parentId === '' ? [] : [parentId]}
 						onchange={(next) => (parentId = next[0] ?? '')}
@@ -578,7 +565,7 @@
 					/>
 				</Field.Field>
 			{/if}
-			{#if extra === 'aliases'}
+			{#if kind === 'contacts'}
 				{#if !createOnly}
 					<Field.Field>
 						<HintLabel
@@ -616,7 +603,7 @@
 						max={MASTER_LIMITS.aliases}
 					/>
 				</Field.Field>
-			{:else if extra === 'description'}
+			{:else if kind === 'document-types'}
 				<Field.Field>
 					<HintLabel
 						for="{uid}-description"
@@ -754,7 +741,7 @@
 			/>
 		{:else if keeping === 'never'}
 			<p class="text-sm text-muted-foreground">{m.retention_never_line()}</p>
-		{:else if extra === 'tag'}
+		{:else if scope !== null}
 			<p class="text-sm text-muted-foreground">{m.retention_inherit_line()}</p>
 		{/if}
 		<div aria-live="polite" class="contents">

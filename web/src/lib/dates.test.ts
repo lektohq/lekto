@@ -7,6 +7,7 @@ import {
 	lastDayOfMonth,
 	localDay,
 	pad2,
+	readIsoDay,
 	utcDay
 } from './dates.ts';
 
@@ -15,6 +16,21 @@ describe('days', () => {
 		expect(isIsoDay('2026-10-01')).toBe(true);
 		expect(isIsoDay('2026-10-01T00:00:00Z')).toBe(false);
 		expect(isIsoDay('2026-10')).toBe(false);
+	});
+
+	it.each([
+		['2026-03-15', '2026-03-15'],
+		['20260315', '2026-03-15'],
+		['2026-W01', '2025-12-29'],
+		['2026-W53-7', '2027-01-03'],
+		['2021W011', '2021-01-04'],
+		['2026-02-30', null],
+		['2026-W54', null],
+		['15.03.2026', null],
+		['', null]
+	])('reads the day of %o', (text, day) => {
+		// Which spellings the API takes: `rules/check-cases.json`.
+		expect(readIsoDay(text)).toBe(day);
 	});
 
 	it('pads to two digits', () => {

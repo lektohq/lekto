@@ -53,10 +53,10 @@
 		open?: boolean;
 		/** The mailbox to change; null for a new one. */
 		mailbox: Mailbox | null;
-		/** After saving: a new or changed one. */
-		onsaved: () => Promise<void> | void;
-		/** After deleting it from the footer: the one the dialog shows is gone. */
-		ondeleted: () => Promise<void> | void;
+		/** After saving: the changed one as the API answered, null for a new one. */
+		onsaved: (changed: Mailbox | null) => void;
+		/** After deleting it from the footer: the one the dialog showed is gone. */
+		ondeleted: (id: string) => void;
 	} = $props();
 
 	let users = $state<UserName[]>([]);
@@ -102,8 +102,8 @@
 		tested: (found) => {
 			if (creating && !found.error) part = 'fetch';
 		},
-		onsaved: () => onsaved(),
-		ondeleted: () => ondeleted()
+		onsaved: (changed) => onsaved(changed),
+		ondeleted: (id) => ondeleted(id)
 	});
 
 	/** The people and types the part "Abruf" chooses from; a failure shows there. */

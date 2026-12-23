@@ -6,6 +6,7 @@ import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
 import type { SearchOption } from '#lib/components/SearchSelect.svelte';
+import { foldedKey } from '#lib/folded-key.ts';
 import { formatNumber, quoted } from '#lib/i18n.ts';
 import { type Lookup, spaceLabel, type TagScope, userChoice } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -287,17 +288,7 @@ export function settingValue(value: unknown): string {
 /** A preset's file name for a thing: lower case, umlauts written out, words joined by hyphens
  * (`Fällig am` → `faellig-am.yaml`), as `lektohq/lekto-presets` names its files. */
 export function fileName(name: string): string {
-	const words = name
-		.toLocaleLowerCase()
-		.replaceAll('ä', 'ae')
-		.replaceAll('ö', 'oe')
-		.replaceAll('ü', 'ue')
-		.replaceAll('ß', 'ss')
-		.normalize('NFKD')
-		.replace(/[̀-ͯ]/g, '')
-		.replace(/[^a-z0-9]+/g, '-')
-		.replace(/^-+|-+$/g, '');
-	return `${words || 'preset'}.yaml`;
+	return `${foldedKey(name, '-') || 'preset'}.yaml`;
 }
 
 /** Save `text` as the file `name` (an export to keep or share). */

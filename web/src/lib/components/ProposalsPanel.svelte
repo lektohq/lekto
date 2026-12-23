@@ -2,6 +2,7 @@
 	// Why it is built so: `.knowledge/plans/roles-and-proposals.md`.
 	import Plus from '@lucide/svelte/icons/plus';
 	import { onMount, untrack } from 'svelte';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
@@ -13,10 +14,10 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { without } from '#lib/entries.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
-	import { latest } from '#lib/latest.ts';
+	import { loader } from '#lib/loader.svelte.ts';
 	import type { SimpleKind } from '#lib/masterdata-api.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import type { UserName } from '#lib/masterdata.svelte.ts';
@@ -62,7 +63,6 @@
 
 	let proposals = $state<Proposal[] | null>(null);
 	let users = $state<UserName[]>([]);
-	let problem = $state<string | null>(null);
 	let kind = $state<'' | ProposalKind>('');
 	let rejecting = $state<Proposal | null>(null);
 	let asking = $state(false);
@@ -76,35 +76,24 @@
 		);
 	});
 
-	const newest = latest();
-	async function load() {
-		const current = newest();
-		try {
-			const [listed, named] = await Promise.all([
-				listProposals(),
-				users.length > 0 ? users : unwrap(api.GET('/api/v1/users'))
-			]);
-			if (!current()) return;
-			proposals = listed;
-			users = named;
-			problem = null;
-		} catch (error) {
-			if (current()) problem = describeError(error);
-		}
-	}
+	const list = loader(
+		() =>
+			Promise.all([listProposals(), users.length > 0 ? users : unwrap(api.GET('/api/v1/users'))]),
+		(found) => ([proposals, users] = found)
+	);
 
 	// Again after a dialog saved (wherever it was opened) and on a reconnect.
 	$effect(() => {
 		void masterDataDialogs.changed;
 		void events.generation;
-		untrack(() => void load());
+		untrack(() => void list.load());
 	});
-	onMount(() => events.on('proposal.changed', () => void load()));
+	onMount(() => events.on('proposal.changed', () => void list.load()));
 
 	function create(proposal: Proposal) {
 		void masterDataDialogs
 			.create(KIND_OF[proposal.kind], proposal.name, { fromProposal: proposal.id })
-			.then((made) => made && load());
+			.then((made) => made && list.load());
 	}
 
 	function askReject(proposal: Proposal) {
@@ -113,7 +102,8 @@
 	}
 
 	function rejected(proposal: Proposal) {
-		proposals = (proposals ?? []).filter((item) => item.id !== proposal.id);
+		if (proposals) proposals = without(proposals, proposal.id);
+		focusAfterDelete();
 	}
 
 	function when(proposal: Proposal): string {
@@ -228,14 +218,14 @@
 	{/if}
 
 	<PanelState
-		{problem}
+		problem={list.problem}
 		loading={proposals === null}
 		empty={found.length > 0
 			? null
 			: (proposals ?? []).length === 0
 				? m.proposals_none()
 				: m.proposals_none_found()}
-		onretry={load}
+		onretry={list.load}
 	>
 		{#if phone.current}
 			<Card.Root size="flush" class="overflow-hidden">

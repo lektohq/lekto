@@ -6,12 +6,16 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.common import IdentifierKeyOut
 from lekto.adapters.inbound.schemas import RequestBody
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.identifiers import (
+    CONTACT_KINDS,
     MAX_IDENTIFIER_VALUE,
     MAX_IDENTIFIERS,
+    NAMING_KINDS,
+    PERSON_KINDS,
     Identifier,
     IdentifierKind,
     IdentifierSource,
@@ -39,9 +43,9 @@ class PersonIdentifierIn(BaseModel):
 
     kind: IdentifierKind = Field(
         description=(
-            "`iban`, `tax_id` (11 digits with check digit), `social_security_number`, "
-            "`health_insurance_number` (a letter and nine digits) or `email_address`; other "
-            "kinds are a contact's (422)."
+            f"One of {listed(PERSON_KINDS)}; other kinds are a contact's (422). "
+            "A tax id has 11 digits with a check digit, a health insurance number a letter "
+            "and nine digits."
         )
     )
     value: str = Field(min_length=1, max_length=MAX_IDENTIFIER_VALUE)
@@ -66,8 +70,10 @@ class ContactNumberIn(BaseModel):
 
     contact_id: UUID
     kind: IdentifierKind = Field(
-        description="`customer_number` (also a contract or policy number) or `personnel_number`; "
-        "other kinds name nobody (422)."
+        description=(
+            f"One of {listed(NAMING_KINDS & CONTACT_KINDS)}; other kinds name nobody (422). A "
+            "contract number also stands for an insurance policy, a membership or a loan."
+        )
     )
     value: str = Field(min_length=1, max_length=MAX_IDENTIFIER_VALUE)
     topic_id: UUID | None = Field(

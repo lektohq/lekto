@@ -9,6 +9,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import { onMount, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
@@ -26,8 +27,9 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { withChanged, without } from '#lib/entries.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
+	import { loader } from '#lib/loader.svelte.ts';
 	import { userLabel } from '#lib/masterdata.svelte.ts';
 	import { home } from '#lib/navigation.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -46,7 +48,6 @@
 	const tab = $derived(page.url.searchParams.get('tab') === 'roles' ? 'roles' : 'users');
 	// The role in its dialog: one to change, or `null` for a new one; closed, `undefined`.
 	let editing = $state<CustomRole | null | undefined>(undefined);
-	let problem = $state<string | null>(null);
 	let managing = $state<string | null>(null);
 	let restoring = $state<User | null>(null);
 	// The names of the kept users, and the one the focus goes to as the restore dialog closes: the
@@ -73,24 +74,19 @@
 		return names.length > 0 ? names.join(', ') : m.role_user();
 	};
 	let creating = $state(false);
+	/** "Neue Rolle" or "Neuer Nutzer", as the tab has it. */
+	let newButton = $state<HTMLElement | null>(null);
 	let username = $state('');
 	let displayName = $state('');
 	let role = $state<Role>('user');
 	let password = $state('');
 
-	async function load() {
-		try {
-			[users, roles] = await Promise.all([
-				unwrap(api.GET('/api/v1/users')),
-				unwrap(api.GET('/api/v1/roles'))
-			]);
-			problem = null;
-		} catch (failure) {
-			problem = describeError(failure);
-		}
-	}
+	const list = loader(
+		() => Promise.all([unwrap(api.GET('/api/v1/users')), unwrap(api.GET('/api/v1/roles'))]),
+		(found) => ([users, roles] = found)
+	);
 	onMount(() => {
-		if (session.isAdmin) void load();
+		if (session.isAdmin) void list.load();
 	});
 
 	function openCreate() {
@@ -114,17 +110,28 @@
 			})
 		);
 		toast.success(m.user_created());
-		await load();
+		void list.load();
 	}
 
-	async function roleSaved(_saved: CustomRole, created: boolean) {
+	// A dialog closes once the API has confirmed; the lists load behind it. What changed or went
+	// stands in them at once (web/DESIGN.md, "Saving and leaving").
+	function userDeleted(id: string) {
+		if (users) users = without(users, id);
+		focusAfterDelete(newButton);
+		void list.load();
+	}
+
+	function roleSaved(saved: CustomRole, created: boolean) {
 		toast.success(created ? m.role_created() : m.role_saved());
-		await load();
+		roles = withChanged(roles, saved);
+		void list.load();
 	}
 
-	async function roleDeleted() {
+	function roleDeleted(id: string) {
 		toast.success(m.role_deleted());
-		await load();
+		roles = without(roles, id);
+		focusAfterDelete(newButton);
+		void list.load();
 	}
 
 	function askRestore(user: User) {
@@ -134,7 +141,7 @@
 
 	// The list read anew, and the focus to go to the user's name once the dialog closes.
 	async function reload(id: string) {
-		await load();
+		await list.load();
 		await tick();
 		restoredName = names[id] ?? null;
 	}
@@ -164,12 +171,12 @@
 	<PageHeader title={m.nav_users()}>
 		{#snippet actions()}
 			{#if session.isAdmin && tab === 'roles'}
-				<Button onclick={() => (editing = null)}>
+				<Button bind:ref={newButton} onclick={() => (editing = null)}>
 					<Plus aria-hidden="true" />
 					{m.role_new()}
 				</Button>
 			{:else if session.isAdmin}
-				<Button onclick={openCreate}>
+				<Button bind:ref={newButton} onclick={openCreate}>
 					<Plus aria-hidden="true" />
 					{m.user_new()}
 				</Button>
@@ -182,8 +189,8 @@
 		<LoadProblem problem={m.admin_only()}>
 			<Button variant="outline" href={home()}>{m.error_home()}</Button>
 		</LoadProblem>
-	{:else if problem}
-		<LoadProblem {problem} onretry={load} />
+	{:else if list.problem}
+		<LoadProblem problem={list.problem} onretry={list.load} />
 	{:else if !users}
 		<Loading />
 	{:else}
@@ -390,7 +397,8 @@
 		bind:open={() => managing !== null, (open) => !open && (managing = null)}
 		userId={managing}
 		{roles}
-		onchanged={load}
+		onchanged={list.load}
+		ondeleted={userDeleted}
 	/>
 {/if}
 

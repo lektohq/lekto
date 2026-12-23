@@ -2,6 +2,7 @@
 
 from lekto.adapters.inbound.rest import PREFIX
 from tests.api import auth
+from tests.builders import NOW
 from tests.unit.adapters.rest.support import Api, upload
 
 
@@ -14,6 +15,8 @@ async def test_the_stream_of_the_caller_s_documents(api: Api) -> None:
     (lane,) = body["lanes"]
     assert (lane["kind"], [item["id"] for item in lane["documents"]]) == ("single", [first])
     assert (lane["folded"], body["truncated"]) == (False, False)
+    (document,) = lane["documents"]
+    assert (document["document_date"], document["day"]) == (None, str(NOW.date()))
     others = await api.client.get(f"{PREFIX}/documents/stream?all_users=true", headers=auth(owner))
     assert others.status_code == 403
 

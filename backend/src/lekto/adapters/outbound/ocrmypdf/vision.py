@@ -30,7 +30,6 @@ import functools
 import io
 import json
 import os
-import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
@@ -40,10 +39,16 @@ from typing import Any, Literal
 import httpx2
 from PIL import Image
 
-from lekto.adapters.outbound.http_client import ProtocolError, anthropic, response_object
+from lekto.adapters.outbound.http_client import (
+    ProtocolError,
+    anthropic,
+    failure_text,
+    response_object,
+    sync_client,
+)
 from lekto.adapters.outbound.http_client.openai import answer_content, auth_headers, chat_url
 from lekto.adapters.outbound.imaging import at_model_size
-from lekto.core.domain.exchanges import ModelCall
+from lekto.core.domain.exchanges import ModelCall, answer_json, retry_note
 from lekto.core.domain.json_value import loads
 from lekto.core.domain.locations import Box
 from lekto.core.domain.reading import ReadWord
@@ -59,7 +64,6 @@ SURE = 100
 """The confidence of a word the model read; one it could not read has 0."""
 _ATTEMPTS = 2
 _ERROR_FILE = "error.json"
-_FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
 
 SYSTEM = """\
 You transcribe one page of a document (printed, scanned or photographed) into its text lines, \
@@ -309,7 +313,7 @@ def read_page(
     calls: list[ModelCall] = []
     errors: list[str] = []
     for _ in range(_ATTEMPTS):
-        asked = text if not errors else f"{text}\n\n{_retry_hint(errors[-1])}"
+        asked = text if not errors else f"{text}\n\n{retry_note(errors[-1])}"
         content, data = _ask(settings, asked, picture, transport)
         usage = data.get("usage")
         calls.append(
@@ -341,12 +345,12 @@ def scaled(image: Image.Image) -> Image.Image:
 
 
 def parse_answer(content: str, size: tuple[int, int]) -> list[Line]:
-    """The lines of the model's answer, their boxes within an image of `size`. ValueError if
-    the answer does not fit `SCHEMA`."""
-    try:
-        data = loads(_FENCE.sub("", content.strip()))
-    except ValueError:
-        raise ValueError("the answer is not JSON") from None
+    """The lines of the model's answer (its JSON: `exchanges.answer_json`), their boxes within an
+    image of `size`. ValueError if the answer does not fit `SCHEMA`."""
+    found = answer_json(content)
+    if found is None:
+        raise ValueError("the answer is not JSON")
+    data = loads(content[found.start : found.end])
     items = data.get("lines") if isinstance(data, dict) else None
     if not isinstance(items, list):
         raise ValueError("the answer has no list of lines")
@@ -380,10 +384,6 @@ def _rescaled(line: Line, factor: tuple[float, float], size: tuple[int, int]) ->
     left, top, right, bottom = line.box
     box = [left * factor[0], top * factor[1], right * factor[0], bottom * factor[1]]
     return Line(line.text, _clamped(box, size))
-
-
-def _retry_hint(error: str) -> str:
-    return f"Your previous answer could not be used ({error}). Answer with the JSON only."
 
 
 def _openai_request(
@@ -448,12 +448,12 @@ def _ask(
     request = _anthropic_request if messages else _openai_request
     url, headers, body = request(settings, text, picture)
     timeout = settings.timeout.total_seconds()
-    client = (
-        contextlib.nullcontext(_client(timeout))
-        if transport is None
-        else httpx2.Client(transport=transport, timeout=timeout)
-    )
     try:
+        client = (
+            contextlib.nullcontext(_client(timeout))
+            if transport is None
+            else _new_client(timeout, transport)
+        )
         with client as http:
             response = http.post(url, json=body, headers=headers)
     except httpx2.TimeoutException:
@@ -461,9 +461,7 @@ def _ask(
             None
         )
     except httpx2.HTTPError as failure:
-        raise VisionError(
-            f"the vision language model cannot be reached: {type(failure).__name__}"
-        ) from None
+        raise VisionError(failure_text(failure, "the vision language model")) from None
     try:
         data = response_object(response)
         if not messages:
@@ -480,4 +478,8 @@ def _ask(
 def _client(timeout: float) -> httpx2.Client:
     """One client per process (OCRmyPDF's workers each have theirs): its connections stay open
     from page to page."""
-    return httpx2.Client(timeout=timeout)
+    return _new_client(timeout, None)
+
+
+def _new_client(timeout: float, transport: httpx2.BaseTransport | None) -> httpx2.Client:
+    return sync_client(timeout, transport, proxy=True, connect=timeout)

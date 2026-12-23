@@ -12,8 +12,10 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from itertools import batched
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import pytest
 import sqlalchemy as sa
@@ -27,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncConnection
 from lekto.adapters.outbound.memory import ManualClock
 from lekto.adapters.outbound.sql import Database, SqlUnitOfWorkFactory, migrate, schema_state
 from lekto.adapters.outbound.sql import tables as t
+from lekto.adapters.outbound.sql.local_day import LocalDay, offset_changes
 from lekto.adapters.outbound.sql.migrations import alembic_config, downgrade
 from lekto.adapters.outbound.sql.migrations.versions import v0067_json_empty_as_null as v0067
 from lekto.adapters.outbound.sql.migrations.versions import v0095_fewer_fact_kinds as v0095
@@ -61,7 +64,7 @@ from lekto.core.domain.mail_rules import (
     MailRuleChanges,
 )
 from lekto.core.domain.master_data import Contact
-from lekto.core.domain.periods import Period
+from lekto.core.domain.periods import Period, local_day
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
@@ -787,6 +790,50 @@ class SqlAdapterSuite(ServicesOverPersistence):
         left = [key for key, count in (await rows(going)).items() if count]
         assert left == [], left
         assert await rows(staying) == kept
+
+    async def test_a_day_is_counted_as_the_core_counts_it(self, database: Database) -> None:
+        """Around each change of a zone's offset and the midnights beside it, late on a summer's
+        and a winter's day of each year, and beyond the changes known."""
+        for name in (
+            "Europe/Berlin",
+            "America/New_York",
+            "Africa/Casablanca",
+            "Pacific/Apia",
+            "UTC",
+        ):
+            zone = ZoneInfo(name)
+            changes, _ = offset_changes(zone)
+            moments = {
+                at + timedelta(seconds=seconds)
+                for change in changes[-30:]
+                for at in (change, change.replace(hour=0), change.replace(hour=22, minute=30))
+                for seconds in (-1, 0, 1)
+            }
+            # Not from `offset_changes`: a change it does not know is missing above too.
+            moments |= {
+                datetime(year, month, 1, hour, 30, tzinfo=UTC)
+                for year in range(1970, 2100)
+                for month in (1, 7)
+                for hour in (4, 22, 23)
+            }
+            moments |= {datetime(year, 7, 1, 23, 30, tzinfo=UTC) for year in (1969, 2101)}
+            async with database.reading() as connection:
+                rows = [
+                    row
+                    for some in batched(sorted(moments), 400, strict=False)  # SQLite unites 500
+                    for row in await _read_all(
+                        connection,
+                        sa.union_all(
+                            *(
+                                select(column, LocalDay(column, zone))
+                                for at in some
+                                for column in (sa.literal(at, UtcDateTime()),)
+                            )
+                        ),
+                    )
+                ]
+            assert len(rows) == len(moments)
+            assert {at: day for at, day in rows} == {at: local_day(at, zone) for at in moments}
 
 
 class MigrationSuite:

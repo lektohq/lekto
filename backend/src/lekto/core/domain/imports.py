@@ -1,6 +1,6 @@
 """Metadata that comes with a document taken over from another system (channel `migration`)."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from dataclasses import field as dataclass_field
 from datetime import date, datetime
@@ -29,12 +29,23 @@ from lekto.core.domain.json_value import (
     require_object,
     require_uuid,
 )
+from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.reasons import Reason, ReasonCode, written
 from lekto.core.domain.validation import require_utc
 
 IMPORTED = "imported"
 """Key of the receive log entry's output that holds the metadata, and the `model_version` of
 the nodes that applied it."""
+
+
+def imported_with(log: Sequence[NodeRun]) -> JsonValue | None:
+    """The metadata a document came with (`ImportedMetadata.to_json`), as its receipt logged
+    them; None without any: Lekto reads such a document itself."""
+    for entry in log:
+        if entry.node is Node.RECEIVE and IMPORTED in entry.result.output:
+            return entry.result.output[IMPORTED]
+    return None
+
 
 MAX_REVIEWS = 50
 MAX_REVIEW_REASON = 500  # characters

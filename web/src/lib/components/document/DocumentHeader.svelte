@@ -668,6 +668,7 @@
 	title={m.reprocess_title()}
 	description={m.reprocess_hint()}
 	submitLabel={withVision ? m.reprocess_with_vision() : m.reprocess_title()}
+	shortSubmitLabel={m.reprocess_title()}
 	action={reprocess}
 >
 	<ReprocessFields

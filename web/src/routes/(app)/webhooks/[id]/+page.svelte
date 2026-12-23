@@ -3,12 +3,12 @@
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Send from '@lucide/svelte/icons/send';
-	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { BASE } from '#lib/base.ts';
+	import { ChannelPage } from '#lib/channel-page.svelte.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
@@ -21,10 +21,8 @@
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
-	import { describeLoad, type LoadFailure } from '#lib/errors.ts';
 	import { formatDate, formatNumber, formatMoment } from '#lib/i18n.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
-	import { SummaryPager } from '#lib/summary-pager.svelte.ts';
 	import LogCard from '#lib/components/LogCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { canManageWebhook } from '#lib/permissions.ts';
@@ -33,15 +31,11 @@
 	import { eventLabel, sendTest, switchedOffFailing } from '#lib/webhooks.ts';
 	import type { Tone } from '#lib/tones.ts';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
-	import { toast } from 'svelte-sonner';
-	import { goto } from '$app/navigation';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 
-	type Webhook = components['schemas']['WebhookOut'];
 	type Outcome = components['schemas']['DeliveryOutcome'];
-	type Delivery = components['schemas']['DeliveryOut'];
 	type Summary = components['schemas']['DeliverySummaryOut'];
 	type View = 'all' | 'problems' | 'delivered';
 
@@ -50,29 +44,22 @@
 	// attempt follows, given up, not sent) or the delivered ones, of one event if chosen, each
 	// with its document as far as the viewer may read it.
 	const id = $derived(page.params.id ?? '');
-	let webhook = $state<Webhook | null>(null);
-	let failure = $state<LoadFailure | null>(null);
-	let removing = $state(false);
 	let renewing = $state(false);
-	let secret = $state<string | null>(null);
+	// The new secret to show once, with the webhook it is for: the page may show another by then.
+	let secret = $state<{ webhook: string; value: string | null } | null>(null);
 	let busy = $state(false);
 	let switching = $state(false);
-
-	async function switchThis(active: boolean) {
-		if (!webhook) return;
-		switching = true;
-		const changed = await switchWebhook(webhook.id, active);
-		if (changed) webhook = changed;
-		switching = false;
-	}
 
 	const OUTCOMES: Record<View, Outcome[] | undefined> = {
 		all: undefined,
 		problems: ['retrying', 'gave_up', 'dropped'],
 		delivered: ['delivered']
 	};
-	let view = $state<View>('all');
-	let eventType = $state('');
+	const VIEW_LABELS: Record<View, () => string> = {
+		all: m.delivery_view_all,
+		problems: m.delivery_view_problems,
+		delivered: m.delivery_view_delivered
+	};
 
 	function counted(found: Summary, shown: View): number {
 		const problems = found.retrying + found.gave_up + found.dropped;
@@ -81,95 +68,55 @@
 		return problems + found.delivered;
 	}
 
-	const log = new SummaryPager<Delivery, Summary>(async (offset, limit) => {
-		const path = { id };
-		const event_type = eventType || undefined;
-		const [found, summary] = await Promise.all([
+	const hook = new ChannelPage({
+		id: () => id,
+		views: VIEW_LABELS,
+		count: counted,
+		pageSize: rememberedPageSize('deliveries'),
+		load: (wanted) =>
+			unwrap(api.GET('/api/v1/webhooks/{id}', { params: { path: { id: wanted } } })),
+		loadItems: (wanted, { view, filter, offset, limit }) =>
 			unwrap(
 				api.GET('/api/v1/webhooks/{id}/deliveries', {
-					params: { path, query: { outcome: OUTCOMES[view], event_type, offset, limit } }
+					params: {
+						path: { id: wanted },
+						query: { outcome: OUTCOMES[view], event_type: filter, offset, limit }
+					}
 				})
 			),
+		loadSummary: (wanted, filter) =>
 			unwrap(
 				api.GET('/api/v1/webhooks/{id}/deliveries/summary', {
-					params: { path, query: { event_type } }
+					params: { path: { id: wanted }, query: { event_type: filter } }
 				})
-			)
-		]);
-		return { items: found.items, total: found.total, summary };
-	}, rememberedPageSize('deliveries'));
-	const deliveries = log.pager;
-	const summary = $derived(log.summary);
+			),
+		remove: (wanted) =>
+			unwrap(api.DELETE('/api/v1/webhooks/{id}', { params: { path: { id: wanted } } })),
+		notFound: m.webhook_not_found,
+		deleted: m.webhook_deleted,
+		back: `${BASE}/webhooks`
+	});
+	const webhook = $derived(hook.channel);
+	const deliveries = hook.log.pager;
+	const summary = $derived(hook.summary);
 
-	function show(next: string) {
-		view = next as View;
-		void deliveries.go(1);
-	}
-
-	function chooseEvent(next: string) {
-		eventType = next;
-		void deliveries.go(1);
-	}
-
-	const views = $derived(
-		(['all', 'problems', 'delivered'] as const).map((value) => ({
-			value,
-			label: VIEW_LABELS[value](),
-			count: summary ? formatNumber(counted(summary, value)) : undefined
-		}))
-	);
 	const eventOptions = $derived([
 		{ value: '', label: m.webhook_events_all() },
-		...[...new Set([...(summary?.event_types ?? []), ...(eventType ? [eventType] : [])])].map(
+		...[...new Set([...(summary?.event_types ?? []), ...(hook.filter ? [hook.filter] : [])])].map(
 			(type) => ({ value: type, label: eventLabel(type) })
 		)
 	]);
 	const keptSince = $derived(
 		summary ? formatDate(summary.kept_since, { dateStyle: 'medium' }) : ''
 	);
-	const filtered = $derived(view !== 'all' || eventType !== '');
 	const NUMBER = 'text-right tabular-nums';
 
-	/** Load the webhook; whether it is there. */
-	async function load(wanted: string): Promise<boolean> {
-		failure = null;
-		try {
-			const hook = await unwrap(
-				api.GET('/api/v1/webhooks/{id}', { params: { path: { id: wanted } } })
-			);
-			if (wanted === id) webhook = hook;
-			return wanted === id;
-		} catch (error) {
-			if (wanted === id) failure = describeLoad(error, m.webhook_not_found);
-			return false;
-		}
-	}
-
-	async function remove() {
-		await unwrap(api.DELETE('/api/v1/webhooks/{id}', { params: { path: { id } } }));
-		toast.success(m.webhook_deleted());
-		await goto(`${BASE}/webhooks`);
-	}
-
-	$effect(() => {
-		const wanted = id;
-		webhook = null;
-		// Only the webhook starts the page over, not the choice it reads while it loads. Its log
-		// follows the webhook: one that is not there has one problem on the page, not two.
-		untrack(() => {
-			view = 'all';
-			eventType = '';
-			log.summary = null;
-		});
-		open(wanted);
-	});
-
-	/** The webhook, then its log: when the page opens and when one tries again after a problem
-	 * (the log was never asked for then). */
-	function open(wanted: string) {
-		void load(wanted).then((found) => {
-			if (found) untrack(() => void log.reset());
-		});
+	async function switchThis(active: boolean) {
+		if (!webhook) return;
+		switching = true;
+		const changed = await switchWebhook(webhook.id, active);
+		if (changed?.id === id) hook.channel = changed;
+		switching = false;
 	}
 
 	async function test() {
@@ -183,11 +130,13 @@
 	}
 
 	async function renew() {
+		if (!webhook) return;
+		const { id: asked, name } = webhook;
 		const renewed = await unwrap(
-			api.POST('/api/v1/webhooks/{id}/secret', { params: { path: { id } } })
+			api.POST('/api/v1/webhooks/{id}/secret', { params: { path: { id: asked } } })
 		);
-		secret = renewed.secret;
-		await load(id);
+		secret = { webhook: name, value: renewed.secret };
+		await hook.load(asked);
 	}
 
 	const OUTCOME_TONE: Record<Outcome, Tone> = {
@@ -195,12 +144,6 @@
 		retrying: 'yellow',
 		gave_up: 'red',
 		dropped: 'muted'
-	};
-
-	const VIEW_LABELS: Record<View, () => string> = {
-		all: m.delivery_view_all,
-		problems: m.delivery_view_problems,
-		delivered: m.delivery_view_delivered
 	};
 
 	const outcomeLabel: Record<Outcome, () => string> = {
@@ -248,7 +191,7 @@
 				{/if}
 				<IconButton
 					label={m.webhook_delete({ name: webhook.name })}
-					onclick={() => (removing = true)}
+					onclick={() => (hook.removing = true)}
 				>
 					<Trash2 aria-hidden="true" />
 				</IconButton>
@@ -280,20 +223,28 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if failure}
-		<LoadProblem problem={failure.text} onretry={failure.final ? undefined : () => open(id)} />
+	{#if hook.failure}
+		<LoadProblem
+			problem={hook.failure.text}
+			onretry={hook.failure.final ? undefined : () => hook.open(id)}
+		/>
 	{:else if !webhook}
 		<Loading />
 	{/if}
 
 	{#if webhook && summary && summary.event_types.length > 0}
 		<div class="flex flex-wrap items-center justify-between gap-3">
-			<Segmented label={m.webhook_log()} value={view} onchange={show} options={views} />
+			<Segmented
+				label={m.webhook_log()}
+				value={hook.view}
+				onchange={(next) => hook.show(next)}
+				options={hook.views}
+			/>
 			<Select
 				aria-label={m.delivery_event()}
 				class="w-auto min-w-56"
-				value={eventType}
-				onchange={chooseEvent}
+				value={hook.filter}
+				onchange={(next) => hook.filterBy(next)}
 				options={eventOptions}
 			/>
 		</div>
@@ -304,7 +255,7 @@
 			id="webhook-deliveries"
 			title={m.webhook_log()}
 			pager={deliveries}
-			{filtered}
+			filtered={hook.filtered}
 			none={m.delivery_none()}
 			noneChosen={m.delivery_none_chosen()}
 			table="deliveries"
@@ -390,11 +341,11 @@
 </div>
 
 <ConfirmDialog
-	bind:open={removing}
+	bind:open={hook.removing}
 	title={m.webhook_delete({ name: webhook?.name ?? '' })}
 	description={m.webhook_delete_confirm()}
 	confirmLabel={m.delete_title()}
-	onconfirm={remove}
+	onconfirm={() => hook.remove()}
 />
 <ConfirmDialog
 	bind:open={renewing}
@@ -405,8 +356,8 @@
 	onconfirm={renew}
 />
 <SecretDialog
-	{secret}
-	title={m.webhook_secret_title({ name: webhook?.name ?? '' })}
+	secret={secret?.value ?? null}
+	title={m.webhook_secret_title({ name: secret?.webhook ?? '' })}
 	description={m.webhook_secret_hint()}
 	onclose={() => (secret = null)}
 />

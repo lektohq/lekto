@@ -19,8 +19,10 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.""
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from lekto.core.domain.documents import MAX_DOCUMENT_PAGES
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.reasons import ReasonCode, because
 
 ORIGINAL = 0
 """The source of a page from the document's own original; added files count from 1."""
@@ -71,8 +73,9 @@ def check_parts(parts: Sequence[EditPart], counts: Sequence[int], *, merged: int
     """ValidationError unless `parts` edit sources of `counts` pages each (the original first,
     the `merged` other documents of a merge last): at least one part, at most one that replaces
     the document (in a merge, exactly one), every page one its source has and in one place only,
-    a page of every other document, and outside a merge a change: the one part that replaces the
-    document with the original's pages in their order, unturned, changes nothing."""
+    a page of every other document, no part longer than a document may be (one that is longer
+    already keeps its length at most), and outside a merge a change: the one part that replaces
+    the document with the original's pages in their order, unturned, changes nothing."""
     merging = merged > 0
     if not parts:
         raise ValidationError("parts: at least one")
@@ -93,6 +96,10 @@ def check_parts(parts: Sequence[EditPart], counts: Sequence[int], *, merged: int
             if (pick.source, pick.page) in seen:
                 raise ValidationError(f"pages: page {pick.page} of source {pick.source} twice")
             seen.add((pick.source, pick.page))
+    longest = max(len(part.pages) for part in parts)
+    most = max(MAX_DOCUMENT_PAGES, counts[ORIGINAL])
+    if longest > most:
+        raise ValidationError(because(ReasonCode.EDIT_TOO_MANY_PAGES, pages=longest, max=most))
     taken = {source for source, _ in seen}
     for source in range(len(counts) - merged, len(counts)):
         if source not in taken:

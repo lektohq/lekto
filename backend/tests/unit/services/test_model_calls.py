@@ -164,7 +164,9 @@ async def calls(world: World, *kinds: ModelCallKind, text: str = INVOICE) -> Cal
         {
             Node.PARSE: Parsed(world, text),
             Node.PAGES: Rendered(world),
-            Node.SIGNAL_LLM: LlmSignal(world.uow, store, None, world.clock, policy, desk=desk),
+            Node.SIGNAL_LLM: LlmSignal(
+                world.uow, store, None, world.clock, policy, zone=world.zone, desk=desk
+            ),
             Node.JUDGE: Typed(seeded.types["Rechnung"].id),
             Node.FIELDS: FieldsNode(
                 world.uow, store, None, world.clock, policy, zone=world.zone, desk=desk
@@ -693,7 +695,13 @@ async def test_a_role_that_moved_on_meanwhile_sends_nothing(world: World) -> Non
         document = await uow.documents.get(received.id)
     await world.object_store.put(text_key(document.id), INVOICE.encode(), content_type="text/plain")
     signal = LlmSignal(
-        world.uow, world.object_store, None, world.clock, builders.CLASSIFICATION, desk=world.desk()
+        world.uow,
+        world.object_store,
+        None,
+        world.clock,
+        builders.CLASSIFICATION,
+        zone=world.zone,
+        desk=world.desk(),
     )
     call = await signal.run(document)  # the node reads the role ...
     assert isinstance(call, ExternalCall) and call.context is not None
@@ -727,7 +735,13 @@ async def test_a_run_that_failed_meanwhile_sends_nothing_and_frees_the_queue(
     async with world.uow() as uow:
         stored = await uow.documents.get(third.id)
     signal = LlmSignal(
-        world.uow, world.object_store, None, world.clock, builders.CLASSIFICATION, desk=world.desk()
+        world.uow,
+        world.object_store,
+        None,
+        world.clock,
+        builders.CLASSIFICATION,
+        zone=world.zone,
+        desk=world.desk(),
     )
     call = await signal.run(stored)
     assert isinstance(call, ExternalCall)

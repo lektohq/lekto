@@ -33,6 +33,12 @@ def minutes(value: timedelta) -> int:
     return int(value / _MINUTE)
 
 
+def every(interval: timedelta) -> str:
+    """`interval` for the texts of the API: `every minute`, `every 5 minutes`."""
+    count = minutes(interval)
+    return "every minute" if count == 1 else f"every {count} minutes"
+
+
 FallbackReason = Annotated[
     ReasonOut | None,
     Field(

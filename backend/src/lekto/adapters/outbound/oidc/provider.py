@@ -28,6 +28,7 @@ from joserfc import jwt
 from joserfc.errors import InvalidKeyIdError, JoseError, MissingKeyError
 from joserfc.jwk import KeySet
 
+from lekto.adapters.outbound.http_client import async_client, client_options, failure_text
 from lekto.core.domain.errors import AuthenticationError, IdentityProviderError
 from lekto.core.domain.identity import OidcIdentity
 from lekto.core.ports.identity import OidcProvider
@@ -80,13 +81,16 @@ class AuthlibOidcProvider(OidcProvider):
 
     async def authorization_url(self, *, state: str, nonce: str, code_verifier: str) -> str:
         metadata = await self._discover()
-        async with self._client() as client:
-            url, _ = client.create_authorization_url(
-                metadata["authorization_endpoint"],
-                state=state,
-                code_verifier=code_verifier,
-                nonce=nonce,
-            )
+        try:
+            async with self._client() as client:
+                url, _ = client.create_authorization_url(
+                    metadata["authorization_endpoint"],
+                    state=state,
+                    code_verifier=code_verifier,
+                    nonce=nonce,
+                )
+        except httpx2.HTTPError as error:  # no request, but a client that cannot be made
+            raise _unreachable(error) from None
         return str(url)
 
     async def authenticate(self, *, code: str, code_verifier: str, nonce: str) -> OidcIdentity:
@@ -105,8 +109,7 @@ class AuthlibOidcProvider(OidcProvider):
             )
             raise AuthenticationError("the identity provider refused the sign-in") from None
         except httpx2.HTTPError as error:
-            log.warning("identity provider unreachable", extra={"error": type(error).__name__})
-            raise IdentityProviderError("the identity provider cannot be reached") from None
+            raise _unreachable(error) from None
         except (ValueError, TypeError, AttributeError) as error:
             # An answer Authlib cannot read as a token.
             log.warning(
@@ -218,14 +221,17 @@ class AuthlibOidcProvider(OidcProvider):
 
     async def _get_json(self, url: str) -> dict[str, Any]:
         try:
-            async with httpx2.AsyncClient(transport=self._transport, timeout=TIMEOUT) as client:
+            async with async_client(
+                TIMEOUT, self._transport, proxy=True, connect=TIMEOUT
+            ) as client:
                 response = await client.get(url, headers={"Accept": "application/json"})
                 response.raise_for_status()
                 document = response.json()
         except (httpx2.HTTPError, ValueError) as error:
-            log.warning(
-                "identity provider unreachable", extra={"url": url, "error": type(error).__name__}
+            why = (
+                failure_text(error) if isinstance(error, httpx2.HTTPError) else type(error).__name__
             )
+            log.warning("identity provider unreachable", extra={"url": url, "error": why})
             raise IdentityProviderError("the identity provider cannot be reached") from None
         if not isinstance(document, dict):
             raise IdentityProviderError("the identity provider answered unusably")
@@ -239,8 +245,13 @@ class AuthlibOidcProvider(OidcProvider):
             redirect_uri=self._redirect_uri,
             code_challenge_method="S256",
             transport=self._transport,
-            timeout=TIMEOUT,
+            **client_options(TIMEOUT, proxy=True, connect=TIMEOUT),
         )
+
+
+def _unreachable(error: httpx2.HTTPError) -> IdentityProviderError:
+    log.warning("identity provider unreachable", extra={"error": failure_text(error)})
+    return IdentityProviderError("the identity provider cannot be reached")
 
 
 def _unknown_key(error: JoseError) -> bool:

@@ -1,12 +1,11 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
-	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
-	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import type { Snippet } from 'svelte';
 	import AsyncForm from '#lib/components/AsyncForm.svelte';
-	import { Button } from '#lib/components/ui/button/index.ts';
+	import DialogFooter from '#lib/components/DialogFooter.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
+	import { FormRun } from '#lib/form-run.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// "Was die Änderung bewirkt" (web/DESIGN.md, "Change preview"): what a change would do, asked
@@ -31,16 +30,16 @@
 		children: Snippet;
 	} = $props();
 
-	let saving = $state(false);
+	const saving = new FormRun();
 </script>
 
 <!-- While the action runs nothing closes the dialog. -->
-<Dialog.Root bind:open={() => open, (next) => (next || !saving) && (open = next)}>
+<Dialog.Root bind:open={() => open, (next) => (next || !saving.busy) && (open = next)}>
 	<Dialog.Content size="md">
 		<AsyncForm
 			class="flex min-h-0 flex-col gap-4"
 			{action}
-			bind:busy={saving}
+			run={saving}
 			ondone={() => (open = false)}
 		>
 			{#snippet children({ busy, error })}
@@ -50,23 +49,7 @@
 				</Dialog.Header>
 				<div class="max-h-[60vh] overflow-auto">{@render body()}</div>
 				{#if error}<Field.Error>{error}</Field.Error>{/if}
-				<Dialog.Footer>
-					<Button type="button" variant="ghost" {busy} onclick={() => (open = false)}>
-						{m.cancel()}
-					</Button>
-					<ShortcutTip shortcut={SHORTCUTS.dialogSubmit} label={submitLabel}>
-						{#snippet children(props)}
-							<Button
-								{...props}
-								type="submit"
-								variant={destructive ? 'destructive' : 'default'}
-								{busy}
-							>
-								{submitLabel}
-							</Button>
-						{/snippet}
-					</ShortcutTip>
-				</Dialog.Footer>
+				<DialogFooter {submitLabel} {destructive} {busy} oncancel={() => (open = false)} />
 			{/snippet}
 		</AsyncForm>
 	</Dialog.Content>

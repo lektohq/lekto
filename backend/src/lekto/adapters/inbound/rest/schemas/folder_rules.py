@@ -28,7 +28,7 @@ from lekto.core.domain.folder_rules import (
 from lekto.core.domain.ids import SpaceId, UserId
 from lekto.core.domain.intake import Decider
 from lekto.core.domain.json_value import JsonValue
-from lekto.core.domain.rules import MAX_PRIORITY, MIN_PRIORITY
+from lekto.core.domain.rules import DEFAULT_PRIORITY, MAX_PRIORITY, MIN_PRIORITY
 from lekto.core.domain.text_match import MAX_PATH_TEXT, MAX_STARS
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.services.folder_rules import DryRunFile
@@ -113,8 +113,8 @@ class _Rule(RequestBody):
 
 
 class FolderRuleCreate(_Rule):
-    """A new rule of a folder; what is left out gets the default (priority 100, no conditions:
-    every file, the person's personal space, active)."""
+    __doc__ = f"""A new rule of a folder; what is left out gets the default (priority
+    {DEFAULT_PRIORITY}, no conditions: every file, the person's personal space, active)."""
 
     model_config = ConfigDict(
         json_schema_extra={

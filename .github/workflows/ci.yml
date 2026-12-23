@@ -37,8 +37,9 @@ jobs:
   # for changes below web/; on main only when its lock file changed, and then writes the pnpm
   # cache. `e2e` runs for changes below web/ and of the backend's code (backend/src/); pull
   # requests only.
-  # A change of documentation only (Markdown but the test data's, the documentation site) runs
-  # `guards` instead, and `docs` when the site changed; on main nothing.
+  # A pull request without `backend` runs `guards` instead: the backend's tests that read files of
+  # the whole repository. A change of documentation only (Markdown but the test data's, the
+  # documentation site) runs `guards`, and `docs` when the site changed; on main nothing.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -81,28 +82,33 @@ jobs:
           code="^backend/|^web/openapi\.json$|^\.devcontainer/(compose\.yml|garage)|$ci"
           migration="^migration/|^web/openapi\.json$|$ci"
           # The backend's unit tests run the migration client against the API, too, and read
-          # files outside backend/: the pages the core links to (test_core_links), the job kinds'
-          # labels (test_job_kind_labels), the web UI's version (test_version), the example
-          # documents' manifest and search queries (test_search_evaluation), the documentation with
-          # what it names (test_settings, test_docs: the pages, their redirects, the texts of the web
-          # UI, the links to them from Compose files and READMEs), the files that name
-          # variables of Lekto: Compose files, the devcontainer, the image test, the examples
-          # (test_settings), and the released APIs (test_api_history).
-          read='^web/(src/routes/|src/lib/jobs\.ts$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^\.devcontainer/|(^|/)README\.md$'
+          # files outside backend/, held to this pattern and the job `guards` by
+          # backend/tests/ci_files.py: the pages the core links to (test_core_links), the job kinds'
+          # labels (test_job_kind_labels), the web UI's tables of what the core knows
+          # (test_rule_operators_web, test_tag_scopes_web, test_template_names_web) and the cases
+          # both check (test_rule_checks_web, test_template_keys_web), its version (test_version),
+          # the example documents' manifest and search queries (test_search_evaluation), the
+          # documentation with what it names (test_settings, test_docs: the pages, their redirects,
+          # the texts of the web UI, the links to them from Compose files and READMEs), the files
+          # that name variables of Lekto: Compose files, the devcontainer, the image test, the
+          # examples (test_settings), the released APIs (test_api_history) and the release's script
+          # that reads versions as the core does (test_image_versions).
+          read='^web/(src/routes/|src/lib/(jobs\.ts|folder-fields\.ts|mail-traits\.ts|rules/(model\.ts|check-cases\.json)|tag-scopes\.json|template-key-cases\.json|templates/(liquid|values)\.ts)$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^\.devcontainer/|(^|/)README\.md$|^\.github/scripts/image_tags\.py$'
           backend_tests="$code|^migration/|$read"
           web="^web/|^\.github/workflows/ci\.yml$"
           # The Playwright specs drive the real API and worker.
           e2e="$web|^backend/src/"
-          # The Compose examples, the scripts and their tests, the workflows, every Dockerfile
-          # (test_pinned_images; test_ocr_packages compares the main one's packages with
-          # ocr-packages.sh), the ages of a release Renovate and pnpm wait for (test_release_age),
-          # the devcontainer's scripts the tests run (test_siblings, test_uv_wrapper,
-          # test_docker_group), the files that name the repositories beside Lekto as siblings.sh
-          # does (test_siblings) and the files of the repository pylekto_api.py reads: the
-          # fingerprint of an API it takes from the backend, API_VERSION with the recorded
-          # fingerprint, the migration client's lock file and the API description
-          # (test_pylekto_api).
-          release="^docker/|^\.github/(scripts|workflows)/|(^|/)Dockerfile$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml|docker-group\.sh)$|^lekto\.code-workspace$|^\.claude/settings\.json$|^backend/tests/api_shape\.py$|^backend/src/lekto/adapters/inbound/rest/version\.py$|^migration/uv\.lock$|^web/openapi\.json$"
+          # The Compose examples, the commands of the documentation (test_service_images), the
+          # scripts and their tests, the workflows, every Dockerfile (test_pinned_images;
+          # test_ocr_packages compares the main one's packages with ocr-packages.sh), the Python of
+          # the checks (test_python_version), the ages of a release
+          # Renovate and pnpm wait for (test_release_age), the devcontainer's scripts the tests run
+          # (test_siblings, test_uv_wrapper, test_docker_group), the files that name the
+          # repositories beside Lekto as siblings.sh does (test_siblings) and the files of the
+          # repository pylekto_api.py reads: the fingerprint of an API it takes from the backend,
+          # API_VERSION with the recorded fingerprint, the migration client's lock file and the API
+          # description (test_pylekto_api).
+          release="^docker/|^docs/run/|^\.github/(scripts|workflows)/|(^|/)Dockerfile$|^(backend|migration)/\.python-version$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml|docker-group\.sh)$|^lekto\.code-workspace$|^\.claude/settings\.json$|^backend/tests/api_shape\.py$|^backend/src/lekto/adapters/inbound/rest/version\.py$|^migration/uv\.lock$|^web/openapi\.json$"
           # The examples with their tests.
           examples="^examples/|^\.github/workflows/ci\.yml$"
           # The YAML files, yamllint's config and what tells it which files are ours.
@@ -133,7 +139,7 @@ jobs:
           if only_prose; then
             if [ "$EVENT" != push ]; then
               echo "guards=true" >> "$GITHUB_OUTPUT"
-              matches '^web/' && echo "guards_web=true" >> "$GITHUB_OUTPUT"
+              matches '^web/|^docs/use/keyboard\.md$' && echo "guards_web=true" >> "$GITHUB_OUTPUT"
               matches "$docs" && echo "docs=true" >> "$GITHUB_OUTPUT"
             fi
             exit 0
@@ -144,8 +150,13 @@ jobs:
             matches "^web/pnpm-lock\.yaml$|$ci" && echo "web=true" >> "$GITHUB_OUTPUT"
             matches "$migration" && echo "migration=true" >> "$GITHUB_OUTPUT"
           else
-            matches "$backend_tests" && echo "backend=true" >> "$GITHUB_OUTPUT"
-            matches "$web" && echo "web=true" >> "$GITHUB_OUTPUT"
+            if matches "$backend_tests"; then
+              echo "backend=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "guards=true" >> "$GITHUB_OUTPUT"
+            fi
+            # The page of the keyboard shortcuts: a test of the web UI compares it with the keys.
+            matches "$web|^docs/use/keyboard\.md$" && echo "web=true" >> "$GITHUB_OUTPUT"
             matches "$e2e" && echo "e2e=true" >> "$GITHUB_OUTPUT"
             matches "$migration" && echo "migration=true" >> "$GITHUB_OUTPUT"
             matches "$release" && echo "release=true" >> "$GITHUB_OUTPUT"
@@ -353,13 +364,17 @@ jobs:
       - run: uv run --project backend --locked --only-group dev zensical build --strict
       - run: python3 .github/scripts/docs_headers.py site
 
-  # Documentation only (`changes`): the tests that read Markdown and the documentation site
-  # instead of the whole suites. The backend's: the pages, their links and redirects, the texts of
-  # the web UI and the variables they name, the links to them from Compose files and READMEs
-  # (test_docs, test_settings), no who and when in any file (test_who_and_when), the outbound
-  # adapters' README (test_outbound_adapters), the MCP page (test_guards). The web UI's, when a
-  # Markdown file below web/ changed: Prettier over its Markdown files and the rules of DESIGN.md
-  # and COMPONENTS.md (design-system.test.ts).
+  # Pull requests without `backend` (`changes`): the backend's tests that read the documentation
+  # or every file of the repository, instead of the whole suite. The pages, their links and
+  # redirects, the texts of the web UI and the variables they name, the links to them and the
+  # variables of Lekto in any file (test_docs, test_settings), no who and when in any file
+  # (test_who_and_when), the reference of the settings (test_configuration_view), the pages the
+  # core links to with the modules of the web UI they take their tabs from (test_core_links), the
+  # outbound adapters' README (test_outbound_adapters), the MCP page (test_guards). The tags of the images
+  # its commands run (test_service_images). The web UI's, when a Markdown file below web/ or the
+  # page of the keyboard shortcuts changed: Prettier over its Markdown files, the rules of
+  # DESIGN.md and COMPONENTS.md (design-system.test.ts) and the page's keys
+  # (shortcuts-docs.test.ts).
   guards:
     needs: changes
     if: needs.changes.outputs.guards == 'true'
@@ -378,7 +393,9 @@ jobs:
           uv run pytest -m unit -n logical
           tests/unit/test_docs.py tests/unit/test_settings.py tests/unit/test_who_and_when.py
           tests/unit/test_outbound_adapters.py tests/unit/adapters/mcp/test_guards.py
+          tests/unit/test_configuration_view.py tests/unit/test_core_links.py
         working-directory: backend
+      - run: python3 -m unittest discover -s .github/scripts -p test_service_images.py
       - if: needs.changes.outputs.guards_web == 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -400,7 +417,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm exec prettier --check '**/*.md'
-          pnpm exec vitest run tests/design-system.test.ts
+          pnpm exec vitest run tests/design-system.test.ts src/lib/shortcuts-docs.test.ts
         working-directory: web
 
   # The web UI, in four parts side by side: lint and format; types, the generated API client

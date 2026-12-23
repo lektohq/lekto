@@ -64,7 +64,7 @@ describe('a folder rule in the editor', () => {
 		const condition = form.conditions.items[0] as ReturnType<typeof newCondition>;
 		expect(validate(form)).toEqual({});
 		condition.value = '../post';
-		expect(validate(form)[condition.key]).toBe(m.rule_error_pattern());
+		expect(validate(form)[condition.key]).toBe(m.rule_error_pattern({ max: 4 }));
 		condition.value = '';
 		expect(validate(form)[condition.key]).toBe(m.rule_error_value());
 	});

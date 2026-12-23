@@ -16,6 +16,7 @@
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
+	import { latest } from '#lib/latest.ts';
 	import { userLabel } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
@@ -39,13 +40,16 @@
 		open = $bindable(false),
 		userId,
 		roles,
-		onchanged
+		onchanged,
+		ondeleted
 	}: {
 		open?: boolean;
 		userId: string;
 		/** The roles there are (`GET /roles`): their names, and what can be added. */
 		roles: readonly CustomRole[];
 		onchanged: () => void;
+		/** The user is deleted, and the dialog closed. */
+		ondeleted: (id: string) => void;
 	} = $props();
 
 	let account = $state<Account | null>(null);
@@ -79,7 +83,9 @@
 
 	const own = $derived(account?.id === session.user?.id);
 
+	const begin = latest();
 	async function load(initial = false) {
+		const current = begin();
 		// After a change the dialog keeps showing the account until the new state arrives.
 		if (initial) account = null;
 		problem = null;
@@ -87,10 +93,11 @@
 			const data = await unwrap(
 				api.GET('/api/v1/users/{id}', { params: { path: { id: userId } } })
 			);
+			if (!current()) return;
 			if ('has_password' in data) account = data;
 			else problem = m.error_forbidden();
 		} catch (error) {
-			problem = describeError(error);
+			if (current()) problem = describeError(error);
 		}
 	}
 
@@ -198,12 +205,14 @@
 		if (confirm === 'totp') {
 			await unwrap(api.DELETE('/api/v1/users/{id}/totp', { params: { path: { id: userId } } }));
 			toast.success(m.user_totp_removed());
+			if (account) account.totp_enabled = false;
 		} else if (confirm === 'oidc') {
 			await unwrap(api.DELETE('/api/v1/users/{id}/oidc', { params: { path: { id: userId } } }));
 			toast.success(m.user_oidc_removed());
+			if (account) account.linked_accounts = [];
 		}
 		onchanged();
-		await load();
+		void load();
 	}
 </script>
 
@@ -391,8 +400,9 @@
 		{userId}
 		username={userLabel(account)}
 		ondeleted={() => {
+			const id = userId; // gone from the page's state with the dialog
 			open = false;
-			onchanged();
+			ondeleted(id);
 		}}
 	/>
 {/if}

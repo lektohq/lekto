@@ -241,7 +241,7 @@ def _names(data: bytes) -> list[str]:
 
 
 def _day(day: date) -> str:
-    return f"{day.day}-{_MONTHS[day.month - 1]}-{day.year}"
+    return f"{day.day}-{_MONTHS[day.month - 1]}-{day.year:04}"
 
 
 def _moment(match: re.Match[bytes]) -> datetime:

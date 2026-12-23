@@ -39,7 +39,7 @@ Restore into an empty or existing stack (the database and the files in the volum
 
 ```sh
 docker compose down                                          # keeps the volumes
-docker run --rm -v lekto_lekto-data:/data -v "$PWD/backup:/backup:ro" alpine:3.24.2 sh -c '
+docker run --rm -v lekto_lekto-data:/data -v "$PWD/backup:/backup:ro" alpine:3.25.0 sh -c '
   rm -rf /data/lekto.db /data/lekto.db-wal /data/lekto.db-shm /data/objects &&
   cp /backup/lekto.db /data/lekto.db && cp -a /backup/objects /data/objects &&
   chown -R 1000:1000 /data'                                  # PUID:PGID
@@ -66,7 +66,7 @@ docker compose $P down
 docker compose $P up -d postgres
 docker compose $P exec -T postgres pg_restore -U lekto -d lekto \
   --clean --if-exists --no-owner < backup/lekto.dump
-docker run --rm -v lekto_lekto-data:/data -v "$PWD/backup:/backup:ro" alpine:3.24.2 sh -c '
+docker run --rm -v lekto_lekto-data:/data -v "$PWD/backup:/backup:ro" alpine:3.25.0 sh -c '
   rm -rf /data/objects && cp -a /backup/objects /data/objects && chown -R 1000:1000 /data'
 docker compose $P up -d
 docker compose $P exec lekto lekto-run lekto reindex
@@ -82,11 +82,11 @@ key):
 P="-f compose.postgres.yml -f compose.s3.yml"
 docker compose $P stop garage
 docker run --rm -v lekto_garage-meta:/meta:ro -v lekto_garage-data:/data:ro \
-  -v "$PWD/backup:/backup" alpine:3.24.2 tar -C / -czf /backup/garage.tar.gz meta data
+  -v "$PWD/backup:/backup" alpine:3.25.0 tar -C / -czf /backup/garage.tar.gz meta data
 docker compose $P start garage
 # restore: with the stack down
 docker run --rm -v lekto_garage-meta:/meta -v lekto_garage-data:/data \
-  -v "$PWD/backup:/backup:ro" alpine:3.24.2 sh -c 'rm -rf /meta/* /data/* && tar -C / -xzf /backup/garage.tar.gz'
+  -v "$PWD/backup:/backup:ro" alpine:3.25.0 sh -c 'rm -rf /meta/* /data/* && tar -C / -xzf /backup/garage.tar.gz'
 ```
 
 Another S3 server or an external Postgres: use their own tools (`pg_dump`, `rclone sync`); the

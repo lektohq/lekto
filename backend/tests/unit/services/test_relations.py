@@ -3,7 +3,8 @@ accepts and removes them, and the verdict on them.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -34,7 +35,7 @@ async def stored(world: World, owner: User, space: Space, dated: date | None) ->
 
 
 def service(world: World) -> RelationService:
-    return RelationService(world.uow, world.clock)
+    return RelationService(world.uow, world.clock, zone=world.zone)
 
 
 async def verdicts(world: World, id: DocumentId) -> list[tuple[str, Verdict]]:
@@ -46,8 +47,14 @@ def test_the_newer_refers_to_the_older() -> None:
     a, b = DocumentId(new_id()), DocumentId(new_id())
     early, late = datetime(2026, 1, 1, tzinfo=NOW.tzinfo), datetime(2026, 6, 1, tzinfo=NOW.tzinfo)
     # By the document date first, else when they came in.
-    assert ordered((a, date(2026, 6, 20), early), (b, date(2026, 1, 31), late)) == (a, b)
-    assert ordered((a, None, early), (b, None, late)) == (b, a)
+    assert ordered((a, date(2026, 6, 20), early), (b, date(2026, 1, 31), late), UTC) == (a, b)
+    assert ordered((a, None, early), (b, None, late), UTC) == (b, a)
+    # The day it came in counts in the zone: half past midnight in Berlin is the day before in UTC.
+    berlin = ZoneInfo("Europe/Berlin")
+    night = (a, None, datetime(2026, 10, 14, 22, 30, tzinfo=UTC))
+    letter = (b, date(2026, 10, 14), datetime(2026, 10, 16, 8, tzinfo=UTC))
+    assert ordered(night, letter, berlin) == (a, b)
+    assert ordered(night, letter, UTC) == (b, a)
     with pytest.raises(Exception, match="refer to itself"):
         Relation(
             newer=a,

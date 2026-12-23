@@ -84,6 +84,7 @@
 	title={m.pick_document_title()}
 	description={m.pick_document_description()}
 	submitLabel={m.pick_document_add()}
+	shortSubmitLabel={m.page_edit_add()}
 	disabled={choice === null}
 	size="md"
 	action={add}

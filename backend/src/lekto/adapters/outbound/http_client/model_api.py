@@ -25,7 +25,13 @@ from typing import Any
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import ProtocolError, endpoint_of, response_object
+from lekto.adapters.outbound.http_client import (
+    ProtocolError,
+    async_client,
+    endpoint_of,
+    failure_text,
+    response_object,
+)
 
 REFUSES_IMAGES = re.compile(
     r"^HTTP [45]\d\d: .*(?:"
@@ -61,8 +67,8 @@ def json_body(body: dict[str, Any]) -> bytes:
 class JsonClient:
     """POSTs a JSON body (`json_body`) to one URL of an endpoint, with `headers`, and returns the
     JSON object of the answer; `error` for anything else, with the HTTP status and the provider's
-    message, never the key. `timeout` limits the whole request, from sending to the last byte of
-    the answer."""
+    message, never the key. `timeout` limits the whole request, from connecting (at most
+    `CONNECT_TIMEOUT`) to the last byte of the answer. It goes through the environment's proxy."""
 
     def __init__(
         self,
@@ -75,9 +81,10 @@ class JsonClient:
         self._url = url
         self._timeout = timeout
         self._error = error
-        self._client = httpx2.AsyncClient(
-            transport=transport,
-            timeout=timeout,
+        self._client = async_client(
+            timeout,
+            transport,
+            proxy=True,
             headers={"Content-Type": "application/json", **headers},
         )
 
@@ -88,11 +95,12 @@ class JsonClient:
         try:
             async with asyncio.timeout(self._timeout):
                 response = await self._client.post(self._url, content=body)
+        except httpx2.ConnectTimeout as failure:  # long before `timeout`
+            raise self._error(failure_text(failure, endpoint_of(self._url))) from None
         except TimeoutError, httpx2.TimeoutException:
             raise self._error(f"no answer within {self._timeout:g} seconds") from None
         except httpx2.HTTPError as failure:
-            endpoint = endpoint_of(self._url)
-            raise self._error(f"cannot reach {endpoint}: {type(failure).__name__}") from None
+            raise self._error(failure_text(failure, endpoint_of(self._url))) from None
         try:
             return response_object(response)
         except ProtocolError as problem:

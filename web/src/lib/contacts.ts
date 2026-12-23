@@ -2,14 +2,18 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`. */
 
-// Legal forms, left out of the initials.
-const LEGAL_FORMS = new Set([
+/** Legal forms, left out of the initials: those the API compares names without (`x-legal-forms`
+ * of the API, a test holds the two together). */
+export const LEGAL_FORMS: ReadonlySet<string> = new Set([
 	'ag',
+	'bv',
 	'co',
+	'corp',
 	'eg',
 	'ek',
 	'ev',
 	'gbr',
+	'ggmbh',
 	'gmbh',
 	'inc',
 	'kg',
@@ -17,9 +21,12 @@ const LEGAL_FORMS = new Set([
 	'llc',
 	'ltd',
 	'mbh',
+	'nv',
 	'ohg',
+	'partg',
 	'plc',
 	'sa',
+	'sarl',
 	'se',
 	'ug'
 ]);

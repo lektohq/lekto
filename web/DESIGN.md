@@ -844,9 +844,10 @@ list pages the same way (see [Lists](#lists)).
 - **Widths** come from the `size` prop (`sm` 384 px, `md` 512 px, `lg` 672 px, `xl` 768 px), a
   `FormDialog`'s too (`md` unless a form needs fields side by side, `lg`). A
   `class="max-w-*"` on dialog content is not used.
-- **Phone editor bar:** "Abbrechen" · title · "Speichern", fixed on top. The body scrolls. The
-  action is a short verb there: a longer label of the desktop ("Ins Profil von Erika") becomes its
-  verb ("Übernehmen"), and the body names the rest. It is `PhoneEditorBar`, in
+- **Phone editor bar:** "Abbrechen" · title · the action, fixed on top. The body scrolls. The
+  action is the desktop's word, "Anlegen" for something new, "Speichern" for a change. One longer
+  than 15 characters ("Ins Profil von Erika") has its short verb there ("Übernehmen",
+  `shortSubmitLabel`), and the body names the rest. It is `PhoneEditorBar`, in
   `FormDialog` and `EditorShell` alike, with `FULL_SCREEN` for the dialog; a picker's "Fertig" on
   a phone takes its `BAR_ACTION`. An editor whose parts save themselves (`EditorShell` without
   `action`, the account dialog) has no form around them and no footer; its bar shows the title
@@ -875,12 +876,14 @@ list pages the same way (see [Lists](#lists)).
   `footNote` says at the start of the desktop footer how the body is worked (`text-meta`, muted).
 - **A second way out:** `FormDialog` takes `alternative`, an action that finishes the dialog
   as well, without asking (rejecting an open identifier beside taking it over): `outline` at the
-  start of the footer; on the phone below the fields.
+  start of the footer; on the phone below the fields. While either runs both are held, with
+  "Abbrechen", and the error is that of the last one.
 - **Delete in an editor:** a `FormDialog` or `EditorShell` with `ondelete` shows "Löschen" at the
-  start of its footer, apart from the two actions, and asks with `ConfirmDialog`. Where deleting
-  has another word, `deleteLabel` gives it ("Widerrufen" of an API token). An `EditorShell`
-  without an action of its own but with `ondelete` (something nobody changes, only removes: an
-  API token) has a footer on desktop too: deleting at its start, "Fertig" (`default`) at its end.
+  start of its footer, apart from the two actions, and asks with `ConfirmDialog`; held while the
+  dialog saves. Where deleting has another word, `deleteLabel` gives it ("Widerrufen" of an API
+  token). An `EditorShell` without an action of its own but with `ondelete` (something nobody
+  changes, only removes: an API token) has a footer on desktop too: deleting at its start,
+  "Fertig" (`default`) at its end.
 - **Only to read:** who may create a kind of master data but not maintain it opens an entry that
   exists to read it (`MasterDataDialog`, `FieldDialog` with `readonly`): the title is its name,
   the description says who may change it ("Nur zum Ansehen: ändern darf, wer Kontakte pflegt"),
@@ -1301,12 +1304,19 @@ the primary place. While the action runs, both buttons are held (`ConfirmFooter`
 never `disabled`. And
 nothing else closes the dialog either (the X, Escape, a click beside it). On
 the phone a full-screen editor carries the same two actions in its top bar.
+**Why it failed stands beside the button** that ran it and never scrolls away (`role="alert"`):
+above the footer, on the phone under the bar on top.
 
 ### Saving and leaving
 
 - Forms save with "Speichern" or a verb that names the result ("Speichern und Probelauf",
   "Anlegen"). An action that takes effect at once (a switch outside a form, a chip) needs no
   save.
+- **A dialog closes once the server has confirmed**, after saving as after deleting; the list
+  behind it loads again meanwhile. What was deleted is out of the list at once (`without`).
+  Something new or changed comes with the loaded list; a changed row stands there at once where
+  the server's answer holds all of it (`withChanged`: a space, a role, an intake channel).
+  Restoring a user alone waits for the list: the focus goes to their new row.
 - **Missing fields are marked when sent.** A form whose missing parts are not seen at a glance
   (a rule, a webhook, a new API token) keeps its button active: sent with a field still to fill
   or fix, it marks the field (`aria-invalid`, with words where the mark alone does not say
@@ -1314,15 +1324,15 @@ the phone a full-screen editor carries the same two actions in its top bar.
   marked field the focus (`FormIncomplete` in `AsyncForm`).
 - **Unsaved changes are guarded.** A form with changes asks before the user leaves it: by a link,
   a tab, the back button, closing the dialog or closing the browser (`beforeNavigate`,
-  `beforeunload`). The question is a `ConfirmDialog` with "Verwerfen" and "Weiter bearbeiten":
-  `UnsavedGuard`, or `AsyncForm` with `onchanged`.
+  `beforeunload`). The question is a `ConfirmDialog` with "Verwerfen" and "Abbrechen", asked once
+  even where a form and a dialog over it both hold something (`UnsavedGuard`).
 - **A dialog with a form** (`FormDialog`, `EditorShell`, the template editor) asks the same
-  question before Escape, a click beside it or its X close it over what was typed
-  (`lib/close-guard.svelte.ts`). Typing counts, in a text field or an area; a tick, a choice or
-  a search does not. "Abbrechen" and the phone's bar close at once, as "Abbrechen" of a page form
-  does. An editor whose parts save
-  themselves says whether one holds something unsaved (`dirty`); a dialog whose text is nothing
-  to lose (a code) is `guarded={false}`.
+  question before Escape, a click beside it, its X or leaving the page close it over what was
+  typed. With nothing typed it closes with the page. Typing counts, in a text field or an area; a
+  tick, a choice or a search does not. "Abbrechen" and the phone's bar close at once, as
+  "Abbrechen" of a page form does. An editor whose parts save themselves says whether one holds
+  something unsaved (`dirty`); a dialog whose text is nothing to lose (a code) is
+  `guarded={false}`.
 - **A change is the person's own:** what they changed since the form started. What a form
   starts with (the model's suggestions in the inbox) is no change, even where it differs from
   the stored document.
@@ -1335,6 +1345,10 @@ Delete, remove, revoke, leave and hand over **always** ask with `ConfirmDialog`.
 removing a space member and a relation. The dialog names the object and the consequence.
 Destructive actions are in editors and on detail pages, not in list rows. Putting a document in
 the trash is no such action: it can be undone, so it does not ask ([Trash](#trash)).
+
+The row that is gone takes the focus with it. `focusAfterDelete` (`lib/after-delete.ts`) gives it to
+the button that makes a new entry of the list (for a member or a relation, the field that adds one),
+without one to the list's title.
 
 ### Trash
 
@@ -1643,7 +1657,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   nicht sichtbar") · Auf dem Server (the steps done; a refused one in `lane-yellow-foreground` with
   the server's reason). Pages as the deliveries'. Live: the end of each fetch of the mailbox
   (`mailbox.fetched`, for who keeps the intake) loads its head, the note and the shown page of the log anew, as
-  does the list of the intake channels; after a break of the event stream both load anew.
+  does the list of the intake channels; after a break of the event stream both load anew, and so
+  does the page of a webhook.
 - **The dialog** (`EditorShell`, `lg`, one height) has two parts under its title, a `Segmented`
   "Verbindung · Abruf"; one save stores both.
   - **Verbindung:** name; server, port and encryption in one row; user and password (empty keeps
@@ -1845,7 +1860,8 @@ in the link (`?page=`). The lists load whole, so the search, a filter and the so
 all of them; a new search, filter or sort starts on the first page. The tags (trees, a card per kind)
 keep showing whole; the open identifiers page on their own.
 
-**A contact's row, a type's and a field's** are built alike, `MasterRow` with `columns`:
+**A contact's row, a type's and a field's** are built alike, `MasterItemRow` (`MasterRow` with
+`columns`):
 
 - At the start an avatar, round: `ContactAvatar` (logo or initials) or `TypeAvatar` (the type's
   icon in `text-brand` on `bg-panel`, the ground of the initials; without an icon `Shapes`,

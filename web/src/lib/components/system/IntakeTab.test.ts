@@ -1,12 +1,13 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi, noContent } from '#lib/testing/api.ts';
+import { calls, fakeApi, holdReads, noContent } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import IntakeTab from './IntakeTab.svelte';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
+import { settled } from '#lib/testing/time.ts';
 
 const MAILBOX = mailboxOf({
 	status: {
@@ -100,5 +101,120 @@ describe('IntakeTab', () => {
 		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
 		await waitFor(() => expect(screen.queryByText('Scanner')).toBeNull());
 		expect(screen.getByText(m.folder_none())).toBeTruthy();
+	});
+
+	describe.each([
+		{
+			name: 'mailbox',
+			api: '/api/v1/mailboxes',
+			stored: MAILBOX,
+			add: m.mailbox_new,
+			edit: m.mailbox_edit_title,
+			remove: m.mailbox_delete_title,
+			fields: () => [
+				[m.field_name(), 'Neu'],
+				[m.mail_host(), 'imap.example.test'],
+				[m.mail_username(), 'neu@example.test'],
+				[m.mail_password(), 'geheim']
+			]
+		},
+		{
+			name: 'folder',
+			api: '/api/v1/intake-folders',
+			stored: FOLDER,
+			add: m.folder_new,
+			edit: m.folder_edit_title,
+			remove: m.folder_delete_title,
+			fields: () => [
+				[m.field_name(), 'Neu'],
+				[m.folder_path(), '/inbox/neu']
+			]
+		}
+	])('while the list loads again, the dialog of a $name', (channel) => {
+		const path = `${channel.api}/${channel.stored.id}`;
+		const closed = async () => {
+			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		};
+		async function standing() {
+			const api = fakeApi({
+				'GET /api/v1/mailboxes': () => [MAILBOX],
+				'GET /api/v1/intake-folders': () => [FOLDER],
+				'GET /api/v1/users': () => [],
+				'GET /api/v1/document-types': () => [],
+				[`POST ${channel.api}`]: () => channel.stored,
+				[`PATCH ${path}`]: () => ({ ...channel.stored, name: 'Anders' }),
+				[`DELETE ${path}`]: () => noContent()
+			});
+			vi.stubGlobal('fetch', api);
+			render(IntakeTab);
+			await screen.findByText(channel.stored.name);
+			holdReads(api);
+			return { api, user: userEvent.setup() };
+		}
+
+		it('is closed after a new one is made', async () => {
+			const { api, user } = await standing();
+			await user.click(screen.getByRole('button', { name: channel.add() }));
+			const dialog = await screen.findByRole('dialog');
+			for (const [label, value] of channel.fields()) {
+				await user.type(within(dialog).getByLabelText(label), value);
+			}
+			await user.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+			await waitFor(() => expect(calls(api)).toContain(`POST ${channel.api}`));
+			await closed();
+		});
+
+		it('is closed after a change, its row as saved, and after deleting, its row gone', async () => {
+			const { user } = await standing();
+			await user.click(
+				screen.getByRole('button', { name: channel.edit({ name: channel.stored.name }) })
+			);
+			await user.click(await screen.findByRole('button', { name: m.save() }));
+			await closed();
+			await user.click(screen.getByRole('button', { name: channel.edit({ name: 'Anders' }) }));
+			await user.click(
+				await screen.findByRole('button', { name: channel.remove({ name: 'Anders' }) })
+			);
+			const ask = await screen.findByRole('alertdialog');
+			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+			await closed();
+			expect(screen.queryByText('Anders')).toBeNull();
+			await waitFor(() =>
+				expect(document.activeElement).toBe(screen.getByRole('button', { name: channel.add() }))
+			);
+		});
+	});
+
+	it('shows the answer of the newest load, not of the slowest', async () => {
+		const reads: ((found: unknown) => void)[] = [];
+		const api = fakeApi({
+			'GET /api/v1/mailboxes': () => new Promise((resolve) => reads.push(resolve)),
+			'GET /api/v1/intake-folders': () => [],
+			'GET /api/v1/users': () => [],
+			'GET /api/v1/document-types': () => [],
+			'DELETE /api/v1/mailboxes/m1': () => noContent(),
+			'DELETE /api/v1/mailboxes/m2': () => noContent()
+		});
+		vi.stubGlobal('fetch', api);
+		const user = userEvent.setup();
+		render(IntakeTab);
+		const other = mailboxOf({ id: 'm2', name: 'Verein' });
+		await waitFor(() => expect(reads).toHaveLength(1));
+		reads[0]([MAILBOX, other]);
+		for (const name of ['Haushalt', 'Verein']) {
+			await user.click(await screen.findByRole('button', { name: m.mailbox_edit_title({ name }) }));
+			await user.click(
+				await screen.findByRole('button', { name: m.mailbox_delete_title({ name }) })
+			);
+			const ask = await screen.findByRole('alertdialog');
+			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		}
+		await waitFor(() => expect(reads).toHaveLength(3));
+		reads[2]([]);
+		reads[1]([other]); // read before the second was deleted
+		await settled();
+		expect(screen.queryByText('Verein')).toBeNull();
 	});
 });

@@ -7,7 +7,15 @@ import { userLabel } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, masterData, problem } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	holdReads,
+	masterData,
+	noContent,
+	problem,
+	type Routes
+} from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { roleSummary, type Role } from '#lib/roles.ts';
 import Page from './+page.svelte';
@@ -292,6 +300,112 @@ describe('the deleted users', () => {
 		const name = await screen.findByRole('button', { name: 'Mustermann' });
 		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
 		await waitFor(() => expect(document.activeElement).toBe(name));
+	});
+});
+
+describe('while the lists load again', () => {
+	/** The page at `tab` with `more` routes; once it stands, no list is answered any more. */
+	async function standing(tab: 'users' | 'roles', more: Routes) {
+		const user = userEvent.setup();
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/roles': () => ROLES,
+			'GET /api/v1/users': () => USERS,
+			'GET /api/v1/users/u2': () => ({
+				...USERS[1],
+				has_password: true,
+				totp_enabled: false,
+				linked_accounts: []
+			}),
+			'GET /api/v1/users/u2/profile': () => ({
+				user_id: 'u2',
+				display_name: null,
+				aliases: [],
+				birth_date: null,
+				email: null,
+				identifiers: [],
+				numbers: []
+			}),
+			'GET /api/v1/users/u2/removal': () => ({ blocking_spaces: [] }),
+			...more
+		});
+		vi.stubGlobal('fetch', api);
+		goTo(`/ui/admin/users?tab=${tab}`);
+		render(Page);
+		await screen.findAllByRole('listitem');
+		return { user, api };
+	}
+	const closed = async () => {
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+	};
+
+	it('the dialog of a new user is closed', async () => {
+		const { user, api } = await standing('users', { 'POST /api/v1/users': () => USERS[1] });
+		await user.click(screen.getByRole('button', { name: m.user_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.login_username()), 'jane');
+		holdReads(api);
+		await user.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/users'));
+		await closed();
+	});
+
+	it('a deleted user is gone', async () => {
+		const { user, api } = await standing('users', {
+			'DELETE /api/v1/users/u2': () => noContent()
+		});
+		await user.click(screen.getByRole('button', { name: 'john' }));
+		await user.click(await screen.findByRole('button', { name: m.user_delete() }));
+		const ask = await screen.findByRole('alertdialog');
+		const confirm = within(ask).getByRole('button', {
+			name: m.user_delete_named({ name: 'john' })
+		}) as HTMLButtonElement;
+		await waitFor(() => expect(confirm.disabled).toBe(false));
+		holdReads(api);
+		await user.click(confirm);
+		await closed();
+		expect(screen.queryByRole('button', { name: 'john' })).toBeNull();
+		expect(screen.getByRole('button', { name: 'Jane Doe' })).toBeTruthy();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('button', { name: m.user_new() }))
+		);
+	});
+
+	it('a changed role stands as saved, a deleted one is gone', async () => {
+		const { user, api } = await standing('roles', {
+			'PATCH /api/v1/roles/r1': async (request) => ({ ...ROLES[0], ...(await request.json()) }),
+			'DELETE /api/v1/roles/r1': () => noContent()
+		});
+		holdReads(api);
+		await user.click(screen.getByRole('button', { name: 'Master data' }));
+		const name = within(await screen.findByRole('dialog')).getByLabelText(m.field_name());
+		await user.clear(name);
+		await user.type(name, 'Lists');
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		await closed();
+		await user.click(screen.getByRole('button', { name: 'Lists' }));
+		await user.click(
+			await screen.findByRole('button', { name: m.role_delete_title({ name: 'Lists' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+		await closed();
+		expect(screen.queryByRole('button', { name: 'Lists' })).toBeNull();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('button', { name: m.role_new() }))
+		);
+	});
+
+	it('the dialog of a new role is closed', async () => {
+		const { user, api } = await standing('roles', { 'POST /api/v1/roles': () => ROLES[0] });
+		await user.click(screen.getByRole('button', { name: m.role_new() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.field_name()), 'Intake');
+		holdReads(api);
+		await user.click(dialog.querySelector<HTMLButtonElement>('button[type="submit"]')!);
+		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/roles'));
+		await closed();
 	});
 });
 

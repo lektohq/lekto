@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { formatList, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
 import {
 	actionTemplate,
 	describeAction,
@@ -9,10 +10,19 @@ import {
 	describeDate,
 	describeTriggers,
 	operatorLabel,
-	pathOperatorLabel
+	pathOperatorLabel,
+	problemText
 } from './describe.ts';
-import { newCondition, newDate, type ApiAction, type DateNode } from './model.ts';
+import {
+	LIMITS,
+	newCondition,
+	newDate,
+	type ApiAction,
+	type DateNode,
+	type Problem
+} from './model.ts';
 import { fieldOf, lookupOf, userOf } from '#lib/testing/master-data.ts';
+import { signIn } from '#lib/testing/session.ts';
 
 function textField(id: string, name: string, data_type: FieldDefinition['data_type']) {
 	return fieldOf({ id, name, key: name.toLowerCase(), data_type });
@@ -231,10 +241,18 @@ describe('the topic', () => {
 });
 
 describe('where a rule files', () => {
+	afterEach(() => session.clear());
+
 	const spaces = lookupOf({
 		...lookup,
-		spaces: [{ id: 's1', name: 'Haushalt', personal_of: null }],
-		users: [{ id: 'u2', username: 'erika', personal_space_id: 'p2' }]
+		spaces: [
+			{ id: 's1', name: 'Haushalt', personal_of: null },
+			{ id: 'p3', name: 'Personal', personal_of: 'u3' }
+		],
+		users: [
+			{ id: 'u2', username: 'erika', personal_space_id: 'p2' },
+			{ id: 'u3', username: 'jane', personal_space_id: 'p3' }
+		]
 	});
 
 	it('names a known space, and the personal space of another user as a hand-over', () => {
@@ -245,8 +263,19 @@ describe('where a rule files', () => {
 		expect(describeAction({ type: 'set_space', space_id: 'p2' }, spaces)).toBe(
 			`${label}: ${m.move_hand_over({ name: 'erika' })}`
 		);
+		// Also one the caller is a member of.
+		expect(describeAction({ type: 'set_space', space_id: 'p3' }, spaces)).toBe(
+			`${label}: ${m.move_hand_over({ name: 'jane' })}`
+		);
 		expect(describeAction({ type: 'set_space', space_id: 'gone' }, spaces)).toBe(
 			`${label}: ${m.rule_unknown()}`
+		);
+	});
+
+	it("names the caller's own personal space as theirs", () => {
+		signIn('user', { id: 'u3', username: 'jane' });
+		expect(describeAction({ type: 'set_space', space_id: 'p3' }, spaces)).toBe(
+			`${m.rule_action_set_space()}: ${m.space_personal()}`
 		);
 	});
 });
@@ -281,5 +310,14 @@ describe('the trigger date in words', () => {
 			`${m.rule_trigger_ingest()} · ${m.rule_date_on({ base: m.rule_date_base_added() })}`
 		);
 		expect(describeTriggers(['date'], null, lookup)).toBe(m.rule_trigger_date());
+	});
+});
+
+describe('what is wrong with a part of a rule', () => {
+	it.each<[Problem, string]>([
+		[{ code: 'pattern' }, m.rule_error_pattern({ max: formatNumber(LIMITS.stars) })],
+		[{ code: 'shift', params: { max: 3650 } }, m.rule_error_shift({ max: formatNumber(3650) })]
+	])('names the limit: %o', (problem, text) => {
+		expect(problemText(problem)).toBe(text);
 	});
 });

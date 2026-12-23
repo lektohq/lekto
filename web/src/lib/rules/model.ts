@@ -24,6 +24,7 @@ import {
 import { isMoney, isPeriod } from '#lib/fields.ts';
 import { FOLDER_FIELD_OPERATORS } from '#lib/folder-fields.ts';
 import { isKeyword, MAIL_FIELD_OPERATORS, MAIL_TEXT_FIELDS } from '#lib/mail-traits.ts';
+import { readIsoDay } from '#lib/dates.ts';
 import { readPeriod, writePeriod } from '#lib/periods.ts';
 import { TIMEOUT } from '#lib/tasks.ts';
 
@@ -143,6 +144,8 @@ export const LIMITS = {
 	list: 100,
 	text: 500,
 	pattern: 200,
+	/** `*` in one level of a pattern of paths. */
+	stars: 4,
 	/** The path of a condition on a step's answer. */
 	path: 200,
 	name: 200,
@@ -224,10 +227,25 @@ export function isRegex(condition: Pick<ConditionNode, 'field' | 'op'>): boolean
 	return condition.op === 'matches' && !PATH_FIELDS.includes(condition.field);
 }
 
-/** A pattern of paths `matches` takes: some level besides the slashes, no `.` or `..`. */
+/** A `[…]` of a pattern, as the core reads it: what stands in it is no `*` of the pattern. */
+const BRACKETS = /\[!?\]?[^\]]*\]/g;
+
+/** The `*` of a level of a pattern, `*` beside `*` once. */
+function starsOf(level: string): number {
+	return level.replace(BRACKETS, '?').match(/\*+/g)?.length ?? 0;
+}
+
+/** A pattern of paths `matches` takes: some level besides the slashes, no `.` or `..`, at most
+ * `LIMITS.stars` `*` in a level (a level `**` not counted). */
 export function isPathPattern(value: string): boolean {
 	const levels = value.trim().split('/').filter(Boolean);
-	return levels.length > 0 && !levels.some((level) => level === '.' || level === '..');
+	return (
+		levels.length > 0 &&
+		levels.every(
+			(level) =>
+				level !== '.' && level !== '..' && (level === '**' || starsOf(level) <= LIMITS.stars)
+		)
+	);
 }
 
 const ALL_OPERATORS: readonly Operator[] = [
@@ -1061,6 +1079,8 @@ export function asFixed(field: FieldInfo, value: Value): Value {
 			return text === 'false' ? false : empty;
 		case 'period':
 			return readPeriod(text) ?? empty;
+		case 'date':
+			return readIsoDay(text) ?? empty;
 		case 'text':
 			return text;
 		default:
@@ -1077,9 +1097,9 @@ function isNumber(value: Value): boolean {
 	);
 }
 
-/** What the API reads as a date (Python's `date.fromisoformat`, also `20240115`, `2024-W03-1`). */
+/** What the API reads as a date: a day of the calendar. */
 function isDate(value: Value): boolean {
-	return typeof value === 'string' && /^\d{4}-?(\d{2}-?\d{2}|W\d{2}(-?\d)?)$/.test(value);
+	return typeof value === 'string' && readIsoDay(value) !== null;
 }
 
 function checkAction(action: ActionNode, fields: readonly FieldInfo[]): Problem | null {

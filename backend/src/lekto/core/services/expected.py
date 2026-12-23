@@ -7,7 +7,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-relations.md`.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, tzinfo
+from datetime import UTC, date, datetime, tzinfo
 
 from lekto.core.domain.document_facts import DocumentFact, FactState, HolderKind
 from lekto.core.domain.documents import Document
@@ -16,7 +16,7 @@ from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
 from lekto.core.domain.periods import Period, local_day
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import Action
-from lekto.core.domain.relations import age
+from lekto.core.domain.relations import Aged, age
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.series import Dated, Series, SeriesKey, SeriesState, series_of
 from lekto.core.ports.clock import Clock
@@ -120,7 +120,7 @@ class ExpectedService:
                 return None
             ordered = sorted(
                 (by_id[item.id] for item in items),
-                key=lambda item: age((item.id, item.document_date, item.created_at)),
+                key=lambda item: in_series((item.id, item.document_date, item.created_at)),
             )
             at = next(index for index, item in enumerate(ordered) if item.id == id)
             newest = at == len(ordered) - 1
@@ -132,6 +132,12 @@ class ExpectedService:
                 state=series.state(today) if newest else None,
             )
         return None
+
+
+def in_series(item: Aged) -> tuple[date, datetime, str]:
+    """Where a document stands in its series (`relations.age`): each has a document date there,
+    so no zone counts."""
+    return age(item, UTC)
 
 
 def series_groups(

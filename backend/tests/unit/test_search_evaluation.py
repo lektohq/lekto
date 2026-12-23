@@ -11,7 +11,13 @@ from pathlib import Path
 import pytest
 
 from lekto.adapters.inbound.evaluation import EvaluationSetError, load_queries, load_set
-from lekto.adapters.inbound.evaluation.search import QueryOutcome, RatioResult, SearchCase
+from lekto.adapters.inbound.evaluation.search import (
+    QueryOutcome,
+    RatioResult,
+    SearchCase,
+    SearchServices,
+)
+from lekto.adapters.outbound.memory.search_index import MemorySearchIndex
 from lekto.composition import search_evaluation as search_evaluation_module
 from lekto.composition.__main__ import main
 from lekto.composition.errors import ConfigurationError
@@ -292,3 +298,21 @@ async def test_the_embedding_clients_are_closed_however_the_run_ends(
             settings, cases=SET, output=tmp_path / "r.md", models=["a", "b"]
         )
     assert [client.closed for client in clients] == [True, True]
+
+
+async def test_the_run_counts_days_in_the_zone_of_tz(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    built: list[SearchServices] = []
+
+    async def noting(*args: object, **kwargs: object) -> None:
+        built.extend(one for one in args if isinstance(one, SearchServices))
+        raise RuntimeError("noted")
+
+    monkeypatch.setattr(search_evaluation_module, "evaluate_search", noting)
+    settings = settings_of()
+    settings._time_zone = "Asia/Tokyo"
+    with pytest.raises(RuntimeError, match="noted"):
+        await run_search_evaluation(settings, cases=SET, fake=True, output=tmp_path / "r.md")
+    (services,) = built
+    assert services.search(MemorySearchIndex(), None)._zone.key == "Asia/Tokyo"

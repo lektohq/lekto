@@ -53,6 +53,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.codes import Code
 from lekto.core.domain.errors import (
@@ -203,10 +204,12 @@ class WebhookDeliveryService:
         policy: WebhookPolicy,
         templates: TemplateRenderer,
         *,
+        zone: ZoneInfo,
         links: Links | None = None,
         store: ObjectStore | None = None,
     ) -> None:
-        """`templates` renders the bodies of webhooks with a template; `links`
+        """`templates` renders the bodies of webhooks with a template; `zone` (`TZ`): of the day
+        a document came in; `links`
         (`LEKTO_PUBLIC_URL`) makes the link to a document in the web UI; `store`: where the
         codes on its pages are (`facts.girocode`)."""
         self._uow = uow
@@ -215,6 +218,7 @@ class WebhookDeliveryService:
         self._sender = sender
         self._policy = policy
         self._templates = templates
+        self._zone = zone
         self._links = links
         self._store = store
         self._retry = RetryPolicy(
@@ -597,7 +601,11 @@ class WebhookDeliveryService:
             document = await uow.documents.find(document_id)
         match webhook.body:
             case BodyFormat.THIN | BodyFormat.FULL:
-                data = None if document is None else await document_json(uow, document, self._links)
+                data = (
+                    None
+                    if document is None
+                    else await document_json(uow, document, self._links, zone=self._zone)
+                )
                 return event_body(
                     event_id=event_id,
                     type=event_type,
@@ -614,7 +622,9 @@ class WebhookDeliveryService:
             owner = await uow.users.find(webhook.owner_id)
             space = await uow.spaces.get(document.space_id)
             editor = owner is not None and edits_in_reach(owner, document, space)
-            values |= await webhook_values(uow, document, self._links, codes, editor=editor)
+            values |= await webhook_values(
+                uow, document, self._links, codes, zone=self._zone, editor=editor
+            )
         elif document_id is not None:
             values["document_id"] = str(document_id)
         if rule is not None:

@@ -16,6 +16,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-relations.md`.""
 
 from dataclasses import dataclass, replace
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import (
     RELATED,
@@ -36,7 +37,7 @@ from lekto.core.domain.relations import (
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._jobs import document_payload
 from lekto.core.services.relation_sources import SOURCES, Found, Seen
-from lekto.core.services.relation_sources.base import kept, older
+from lekto.core.services.relation_sources.base import kept
 from lekto.core.services.relations import RELATIONS_LOCK, Direction, find_pair, relation_events
 
 RELATE = "relate-2"
@@ -51,9 +52,9 @@ TAKING_OVER = frozenset(source.evidence.value for source in SOURCES if source.ta
 """The kinds of evidence of the sources that relate a star to its centre."""
 
 
-async def recognise(uow: UnitOfWork, document: Document) -> list[Found]:
+async def recognise(uow: UnitOfWork, document: Document, zone: ZoneInfo) -> list[Found]:
     """The documents the sources relate `document` with, one entry each (a sure source wins)."""
-    return _best(await _candidates(uow, document))
+    return _best((await _candidates(uow, document, zone))[1])
 
 
 def _best(candidates: list[Found]) -> list[Found]:
@@ -68,13 +69,15 @@ def _best(candidates: list[Found]) -> list[Found]:
     return list(found.values())
 
 
-async def _candidates(uow: UnitOfWork, document: Document) -> list[Found]:
-    """What each source finds for `document`, in the order of the sources."""
+async def _candidates(
+    uow: UnitOfWork, document: Document, zone: ZoneInfo
+) -> tuple[Seen, list[Found]]:
+    """What each source is given for `document` and finds, in the order of the sources."""
     targets = frozenset(
         item.id for item in await uow.document_types.list_all() if item.relation_target
     )
-    seen = Seen(document, await kept(uow, document.id), targets)
-    return [item for source in SOURCES for item in await source.find(uow, seen)]
+    seen = Seen(document, await kept(uow, document.id), targets, zone)
+    return seen, [item for source in SOURCES for item in await source.find(uow, seen)]
 
 
 @dataclass(frozen=True)
@@ -94,13 +97,13 @@ class Relating:
         return [*self.made, *self.dropped, *self.taken_over]
 
 
-async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating:
+async def relate(uow: UnitOfWork, document: Document, now: datetime, *, zone: ZoneInfo) -> Relating:
     """Store what the sources find for `document` (`recognise`) in the unit, which holds
     `RELATIONS_LOCK`, and drop Lekto's undecided relations of it that neither end finds any
-    more (`_keeps`)."""
-    candidates = await _candidates(uow, document)
+    more (`_keeps`). `zone` (`TZ`): of the day a document without a date came in."""
+    seen, candidates = await _candidates(uow, document, zone)
     found = _best(candidates)
-    seen = {item.other.id for item in found}
+    others = {item.other.id for item in found}
     dropped = []
     for relation in await uow.document_relations.of_document(document.id):
         other = relation.other(document.id)
@@ -108,10 +111,10 @@ async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating
             relation.origin is RelationOrigin.LEKTO
             and relation.decided_at is None
             and relation.state is not RelationState.REJECTED
-            and other not in seen
+            and other not in others
             # One of a mail holds once made.
             and relation.evidence.get("kind") != EvidenceKind.MAIL
-            and not await _keeps(uow, other, document.id)
+            and not await _keeps(uow, other, document.id, zone)
         ):
             await uow.document_relations.remove(relation.newer, relation.older)
             dropped.append(relation)
@@ -136,6 +139,7 @@ async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating
         newer, older = ordered(
             (document.id, document.document_date, document.created_at),
             (item.other.id, item.other.document_date, item.other.created_at),
+            zone,
         )
         relation = Relation(
             newer=newer,
@@ -147,21 +151,20 @@ async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating
         )
         await uow.document_relations.put(relation)
         made.append(relation)
-    taken = await _taken_over(uow, document, candidates)
+    taken = await _taken_over(uow, seen, candidates)
     return Relating(tuple(made), tuple(dropped), tuple(taken))
 
 
-async def _taken_over(
-    uow: UnitOfWork, document: Document, candidates: list[Found]
-) -> list[Relation]:
-    """Drop what `document` makes stale where it became the centre of a star (it starts a matter
+async def _taken_over(uow: UnitOfWork, seen: Seen, candidates: list[Found]) -> list[Relation]:
+    """Drop what the document makes stale where it became the centre of a star (it starts a matter
     that had begun later, it is the relation target in force from its date): the relations of
     the newer documents it found to the centre before, unless a source of either end still
     finds them."""
+    document, zone = seen.document, seen.zone
     dropped: list[Relation] = []
     for item in candidates:
         kind = item.evidence.get("kind")
-        if kind not in TAKING_OVER or older(item.other, document):
+        if kind not in TAKING_OVER or seen.age(item.other) < seen.age(document):
             continue
         for relation in await uow.document_relations.of_document(item.other.id):
             other = relation.other(item.other.id)
@@ -171,8 +174,8 @@ async def _taken_over(
                 and relation.decided_at is None
                 and relation.state is not RelationState.REJECTED
                 and relation.evidence.get("kind") == kind
-                and not await _keeps(uow, item.other.id, other)
-                and not await _keeps(uow, other, item.other.id)
+                and not await _keeps(uow, item.other.id, other, zone)
+                and not await _keeps(uow, other, item.other.id, zone)
             ):
                 await uow.document_relations.remove(relation.newer, relation.older)
                 dropped.append(relation)
@@ -202,17 +205,22 @@ async def queue_relate(uow: UnitOfWork, document: DocumentId, now: datetime) -> 
 
 class RelateNode:
     """The node `relate`: recognises the document's relations when its run stores the result,
-    on the documents as they are then."""
+    on the documents as they are then. `zone`: `TZ` (`relate`)."""
+
+    def __init__(self, *, zone: ZoneInfo) -> None:
+        self._zone = zone
 
     async def run(self, document: Document) -> RelateResult:
-        return RelateResult()
+        return RelateResult(self._zone)
 
 
 @dataclass(frozen=True)
 class RelateResult:
+    zone: ZoneInfo
+
     async def apply(self, uow: UnitOfWork, document: Document, now: datetime) -> NodeResult:
         await uow.lock(RELATIONS_LOCK)
-        related = await relate(uow, document, now)
+        related = await relate(uow, document, now, zone=self.zone)
         await uow.outbox.add(relation_events(related.changed, now))
         output: JsonObject = {RELATED: [relation_json(item, document.id) for item in related.made]}
         if related.dropped:
@@ -233,7 +241,7 @@ def relation_json(relation: Relation, document: DocumentId) -> JsonObject:
     }
 
 
-async def _keeps(uow: UnitOfWork, id: DocumentId, other: DocumentId) -> bool:
+async def _keeps(uow: UnitOfWork, id: DocumentId, other: DocumentId, zone: ZoneInfo) -> bool:
     """Whether the document `id` keeps Lekto's relation with `other`: the sources find `other`
     for it, or it lies in the trash, where its relations stay as they are until it is restored
     (the sources see no document there). False if it is gone."""
@@ -242,4 +250,4 @@ async def _keeps(uow: UnitOfWork, id: DocumentId, other: DocumentId) -> bool:
         return False
     if document.trash is not None:
         return True
-    return any(item.other.id == other for item in await recognise(uow, document))
+    return any(item.other.id == other for item in await recognise(uow, document, zone))

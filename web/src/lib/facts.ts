@@ -292,12 +292,12 @@ export function parseFactFilter(fact: string): { kind: string; ref: string | nul
 }
 
 /** A fact of the filter in words: "Rechnungsnummer R1001", the value as the API names its
- * reference ("…" until it has); a kind this UI does not know (an old link, one written by
- * hand) as written, without a value. */
+ * reference ("…" until it has; the kind alone where it refuses); a kind this UI does not know
+ * (an old link, one written by hand) as written, without a value. */
 export function factFilterLabel(fact: string): string {
 	const { kind, ref } = parseFactFilter(fact);
 	if (!isKind(kind)) return kind || m.filter_fact_any_kind();
 	const stored = ref ? refValue(kind, ref) : null;
-	const value = ref ? (stored === null ? '…' : printed(kind, stored)) : null;
+	const value = stored === undefined ? '…' : stored === null ? null : printed(kind, stored);
 	return [kindLabel(kind), value].filter(Boolean).join(' ');
 }

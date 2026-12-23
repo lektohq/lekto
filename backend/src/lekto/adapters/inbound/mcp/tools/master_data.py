@@ -8,9 +8,11 @@ from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.context import ApiContext
+from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.mcp.names import Names
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
+from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import IdentifierSource
 from lekto.core.domain.ids import TagId
 from lekto.core.domain.master_data import Contact, TagScope
@@ -162,8 +164,8 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
 
     @tools.read(
         "fields_list",
-        "The custom fields in their order with their type (text, number, amount, date, boolean, "
-        "choice, link, period), choices, the document types they apply to (none: every type); "
+        f"The custom fields in their order with their type ({listed(FieldType)}), choices, the "
+        "document types they apply to (none: every type); "
         "computed: the template Lekto computes the field from, which nothing else sets.",
         needs=TokenRight.MASTER_DATA_READ,
     )
@@ -197,7 +199,8 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
 
     @tools.read(
         "tags_list",
-        "The tags by scope, in the order of their trees, each as its path from the top ' / ' "
+        "The tags by scope, in the order of their trees, each as its path from the top "
+        f"'{PATH_SEPARATOR}' "
         "between names; the other tools take a tag's own name. document: tags of documents "
         "(a tag finds those below it too); closed: document tags of a season or a project "
         "that is over, still on their documents and found by them, but not to be set again; "

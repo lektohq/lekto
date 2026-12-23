@@ -1,45 +1,18 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { goto as navigateTo } from '$app/navigation';
 import { gotoWithState } from '#lib/held-state.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { arrive, HERE, leave } from '#lib/testing/leaving.ts';
 import UnsavedGuard from './UnsavedGuard.svelte';
 
-type Navigation = {
-	type: string;
-	delta?: number;
-	from: { url: URL } | null;
-	to: { url: URL } | null;
-	cancel: () => void;
-};
+vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 
-const kit = vi.hoisted(() => ({
-	before: [] as ((navigation: Navigation) => void)[],
-	after: [] as (() => void)[],
-	goto: vi.fn(async () => {})
-}));
-vi.mock('$app/navigation', () => ({
-	beforeNavigate: (guard: (navigation: Navigation) => void) => kit.before.push(guard),
-	afterNavigate: (done: () => void) => kit.after.push(done),
-	goto: kit.goto
-}));
-
-const HERE = new URL('http://lekto/ui/webhooks/hook/edit');
 const LIST = new URL('http://lekto/ui/documents');
 const INBOX = new URL('http://lekto/ui/inbox');
-
-/** The person tries to leave; whether the guard held them back. */
-function leave(to: URL, how: { type?: string; delta?: number } = {}): boolean {
-	const cancel = vi.fn();
-	kit.before.at(-1)?.({
-		type: how.type ?? 'link',
-		delta: how.delta,
-		from: { url: HERE },
-		to: { url: to },
-		cancel
-	});
-	return cancel.mock.calls.length > 0;
-}
+const goto = vi.mocked(navigateTo);
 
 async function discard() {
 	const question = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
@@ -57,9 +30,7 @@ describe('UnsavedGuard', () => {
 	let go: ReturnType<typeof vi.spyOn>;
 
 	beforeEach(() => {
-		kit.before.length = 0;
-		kit.after.length = 0;
-		kit.goto.mockClear();
+		goto.mockClear();
 		go = vi.spyOn(history, 'go').mockImplementation(() => {});
 	});
 
@@ -75,7 +46,7 @@ describe('UnsavedGuard', () => {
 		render(UnsavedGuard, { dirty: true });
 		expect(leave(LIST)).toBe(true);
 		await discard();
-		await waitFor(() => expect(kit.goto).toHaveBeenCalledWith(LIST));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(LIST));
 		expect(go).not.toHaveBeenCalled();
 	});
 
@@ -84,7 +55,7 @@ describe('UnsavedGuard', () => {
 		expect(leave(LIST, { type: 'popstate', delta: -1 })).toBe(true);
 		await discard();
 		await waitFor(() => expect(go).toHaveBeenCalledWith(-1));
-		expect(kit.goto).not.toHaveBeenCalled();
+		expect(goto).not.toHaveBeenCalled();
 	});
 
 	it('lets the navigation it let go on through without asking again, then guards again', async () => {
@@ -95,16 +66,16 @@ describe('UnsavedGuard', () => {
 		// The browser goes back now: the same guard sees it.
 		expect(leave(LIST, { type: 'popstate', delta: -2 })).toBe(false);
 		// Arrived (where the form stays, a pane of the same page): the next leaving asks again.
-		kit.after.at(-1)?.();
+		arrive();
 		expect(leave(LIST)).toBe(true);
 	});
 
 	it('guards again when the navigation it let go on fails', async () => {
-		kit.goto.mockRejectedValueOnce(new Error('the page could not load'));
+		goto.mockRejectedValueOnce(new Error('the page could not load'));
 		render(UnsavedGuard, { dirty: true });
 		expect(leave(LIST)).toBe(true);
 		await discard();
-		await waitFor(() => expect(kit.goto).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(goto).toHaveBeenCalledTimes(1));
 		expect(leave(LIST)).toBe(true); // still on the form: asked again
 	});
 
@@ -113,27 +84,27 @@ describe('UnsavedGuard', () => {
 		const state = { words: 'Strom', by: 'u1' };
 		// The header's search starts it; the guard holds it back.
 		void gotoWithState(LIST, state);
-		kit.goto.mockClear();
+		goto.mockClear();
 		expect(leave(LIST, { type: 'goto' })).toBe(true);
 		await discard();
-		await waitFor(() => expect(kit.goto).toHaveBeenCalledWith(LIST, { state, persistState: true }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(LIST, { state, persistState: true }));
 	});
 
 	it("carries U's wish to upload on with Verwerfen, and drops it where one stays", async () => {
 		render(UnsavedGuard, { dirty: true });
 		// U starts it; the guard holds it back, and the person stays.
 		void gotoWithState(INBOX, { upload: true });
-		kit.goto.mockClear();
+		goto.mockClear();
 		expect(leave(INBOX, { type: 'goto' })).toBe(true);
 		await stay();
-		expect(kit.goto).not.toHaveBeenCalled();
+		expect(goto).not.toHaveBeenCalled();
 		// U again, and "Verwerfen": the inbox is reached with the wish.
 		void gotoWithState(INBOX, { upload: true });
-		kit.goto.mockClear();
+		goto.mockClear();
 		expect(leave(INBOX, { type: 'goto' })).toBe(true);
 		await discard();
 		await waitFor(() =>
-			expect(kit.goto).toHaveBeenCalledWith(INBOX, { state: { upload: true }, persistState: true })
+			expect(goto).toHaveBeenCalledWith(INBOX, { state: { upload: true }, persistState: true })
 		);
 	});
 
@@ -145,11 +116,11 @@ describe('UnsavedGuard', () => {
 		void gotoWithState(to, state);
 		expect(leave(to, { type: 'goto' })).toBe(true);
 		await stay();
-		kit.goto.mockClear();
+		goto.mockClear();
 		// Later a link to the same address, and "Verwerfen": it carries nothing.
 		expect(leave(to)).toBe(true);
 		await discard();
-		await waitFor(() => expect(kit.goto).toHaveBeenCalledWith(to));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(to));
 	});
 
 	it('carries the wish once: a later link to the inbox it reached carries none', async () => {
@@ -158,26 +129,26 @@ describe('UnsavedGuard', () => {
 		expect(leave(INBOX, { type: 'goto' })).toBe(true);
 		await discard();
 		await waitFor(() =>
-			expect(kit.goto).toHaveBeenLastCalledWith(INBOX, {
+			expect(goto).toHaveBeenLastCalledWith(INBOX, {
 				state: { upload: true },
 				persistState: true
 			})
 		);
-		kit.after.at(-1)?.(); // arrived
-		kit.goto.mockClear();
+		arrive(); // arrived
+		goto.mockClear();
 		// Unsaved changes again, the link to the inbox and "Verwerfen": the inbox opens nothing.
 		expect(leave(INBOX)).toBe(true);
 		await discard();
-		await waitFor(() => expect(kit.goto).toHaveBeenCalledWith(INBOX));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(INBOX));
 	});
 
 	it('takes no state of a navigation to another address', async () => {
 		render(UnsavedGuard, { dirty: true });
 		void gotoWithState('http://lekto/ui/documents?tag=t1', { words: 'Strom' });
-		kit.goto.mockClear();
+		goto.mockClear();
 		leave(LIST);
 		await discard();
-		await waitFor(() => expect(kit.goto).toHaveBeenCalledWith(LIST));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(LIST));
 	});
 
 	it('asks nothing of a move within the page that keeps the form', () => {
@@ -188,22 +159,158 @@ describe('UnsavedGuard', () => {
 	it('keeps the state of a later navigation when an earlier one ends', async () => {
 		render(UnsavedGuard, { dirty: true });
 		let endFirst!: () => void;
-		kit.goto
+		goto
 			.mockImplementationOnce(() => new Promise<void>((done) => (endFirst = done)))
 			.mockImplementationOnce(() => new Promise<void>(() => {}));
 		const first = gotoWithState(INBOX, { upload: true }); // under way
 		void gotoWithState(LIST, { words: 'Strom', by: 'u1' }); // a second one starts
 		endFirst();
 		await first; // the first ends while the second is still under way
-		kit.goto.mockClear();
+		goto.mockClear();
 		// The guard holds the second back now (SvelteKit asks it once the address is resolved).
 		expect(leave(LIST, { type: 'goto' })).toBe(true);
 		await discard();
 		await waitFor(() =>
-			expect(kit.goto).toHaveBeenCalledWith(LIST, {
+			expect(goto).toHaveBeenCalledWith(LIST, {
 				state: { words: 'Strom', by: 'u1' },
 				persistState: true
 			})
 		);
+	});
+
+	it('asks nothing as something opens over the page: the Beam', () => {
+		render(UnsavedGuard, { dirty: true });
+		expect(leave(HERE, { type: 'goto', shallow: true })).toBe(false);
+	});
+
+	it('asks where the back button leaves for a page with something open over it', async () => {
+		render(UnsavedGuard, { dirty: true });
+		expect(leave(LIST, { type: 'popstate', delta: -1, shallow: true })).toBe(true);
+		await discard();
+		await waitFor(() => expect(go).toHaveBeenCalledWith(-1));
+	});
+
+	it("leaves closing the window to the browser's own question", () => {
+		render(UnsavedGuard, { dirty: true });
+		expect(leave(null, { type: 'leave' })).toBe(true);
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+	});
+
+	it('asks once where two hold something unsaved, and "Verwerfen" counts for both', async () => {
+		render(UnsavedGuard, { dirty: true });
+		render(UnsavedGuard, { dirty: true });
+		expect(leave(LIST, { type: 'popstate', delta: -1 })).toBe(true);
+		expect(await screen.findAllByRole('alertdialog')).toHaveLength(1);
+		await discard();
+		await waitFor(() => expect(go).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		expect(leave(LIST, { type: 'popstate', delta: -1 })).toBe(false);
+		// Arrived: both guard again.
+		arrive();
+		expect(leave(LIST)).toBe(true);
+	});
+
+	it('guards the next form once the one it let go is gone', async () => {
+		const left = render(UnsavedGuard, { dirty: true });
+		leave(LIST, { type: 'popstate', delta: -1 });
+		await discard();
+		await waitFor(() => expect(go).toHaveBeenCalled());
+		// Its page is gone before anything there hears of the arrival.
+		left.unmount();
+		render(UnsavedGuard, { dirty: true });
+		expect(leave(LIST)).toBe(true);
+	});
+
+	it('asks for the next form where the one that asked is gone', async () => {
+		const left = render(UnsavedGuard, { dirty: true });
+		leave(LIST);
+		await screen.findByRole('alertdialog');
+		left.unmount();
+		render(UnsavedGuard, { dirty: true });
+		expect(leave(INBOX)).toBe(true);
+		await discard();
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(INBOX));
+	});
+});
+
+describe('UnsavedGuard of a dialog', () => {
+	const TAB = new URL('http://lekto/ui/webhooks/hook/edit?tab=runs');
+	const dialog = (dirty: boolean) => {
+		const onclose = vi.fn();
+		const { component } = render(UnsavedGuard, { dirty, onclose });
+		return { onclose, close: () => component.close() };
+	};
+
+	beforeEach(() => void goto.mockClear());
+
+	it('closes at once with nothing unsaved, and asks over what is', async () => {
+		const clean = dialog(false);
+		clean.close();
+		expect(clean.onclose).toHaveBeenCalledTimes(1);
+
+		const { onclose, close } = dialog(true);
+		close();
+		await stay();
+		expect(onclose).not.toHaveBeenCalled();
+		close();
+		await discard();
+		await waitFor(() => expect(onclose).toHaveBeenCalledTimes(1));
+		expect(goto).not.toHaveBeenCalled();
+	});
+
+	it('closes as the page is left, held back only over what is unsaved', async () => {
+		const clean = dialog(false);
+		expect(leave(LIST, { type: 'popstate', delta: -1 })).toBe(false);
+		expect(clean.onclose).toHaveBeenCalledTimes(1);
+
+		const { onclose } = dialog(true);
+		expect(leave(LIST)).toBe(true);
+		expect(onclose).not.toHaveBeenCalled();
+		await discard();
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(LIST));
+	});
+
+	it.each([
+		['the back button', { type: 'popstate', delta: -1 }],
+		['a link', { type: 'link' }]
+	])('asks and closes too where %s leads to another tab of the page', (_, how) => {
+		dialog(true);
+		expect(leave(TAB, how)).toBe(true);
+		cleanup();
+		const { onclose } = dialog(false);
+		leave(TAB, how);
+		expect(onclose).toHaveBeenCalled();
+	});
+
+	it.each([
+		['the app changes the address of the page', TAB, { type: 'goto' }],
+		['the Beam opens over it', HERE, { type: 'goto', shallow: true }]
+	])('stays, unasked, where %s', (_, to, how) => {
+		const { onclose } = dialog(true);
+		expect(leave(to, how)).toBe(false);
+		expect(onclose).not.toHaveBeenCalled();
+	});
+
+	it('keeps the question that stands where the form around it is asked next', async () => {
+		const { close } = dialog(true);
+		render(UnsavedGuard, { dirty: true });
+		close(); // Escape in the dialog of the form
+		const asked = await screen.findByRole('alertdialog');
+		expect(leave(LIST)).toBe(true);
+		await tick();
+		expect(screen.getAllByRole('alertdialog')).toEqual([asked]);
+		await discard();
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(LIST));
+	});
+
+	it('goes the later way where the question stands already', async () => {
+		const { onclose, close } = dialog(true);
+		close(); // Escape
+		await screen.findByRole('alertdialog');
+		expect(leave(LIST)).toBe(true); // and then the back button
+		expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+		await discard();
+		await waitFor(() => expect(goto).toHaveBeenCalledWith(LIST));
+		expect(onclose).not.toHaveBeenCalled(); // leaving closes it
 	});
 });

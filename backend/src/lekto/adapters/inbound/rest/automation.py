@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, Query
 from pydantic import AfterValidator
 
-from lekto.adapters.inbound.limits import in_words
+from lekto.adapters.inbound.limits import in_words, listed
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.params import ADMINS_ONLY
@@ -33,7 +33,8 @@ router = APIRouter(
 )
 
 SCOPE = (
-    "For the documents of the channels given (by default `web` and `api`) and the period "
+    "For the documents of the channels given (by default "
+    f"{listed(channel for channel in Channel if channel in DEFAULT_CHANNELS)}) and the period "
     "(30 days, the current month and the eleven before it, or all time; the history by month "
     "reaches back "
     f"{in_words(ALL_MONTHS // 12)} years at most); "

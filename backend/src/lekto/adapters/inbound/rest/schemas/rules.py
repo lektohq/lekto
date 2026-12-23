@@ -10,6 +10,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.limits import in_words, listed
 from lekto.adapters.inbound.rest.cursors import MAX_CURSOR
 from lekto.adapters.inbound.rest.schemas import groups
 from lekto.adapters.inbound.rest.schemas.date_trigger import DateTriggerSchema
@@ -28,6 +29,7 @@ from lekto.adapters.inbound.schemas import (
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.mail_traits import FlagColor, Importance
 from lekto.core.domain.progress import ProgressStatus
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.resubmission import MAX_NOTE
@@ -58,6 +60,7 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.rules_json import definition_to_json
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, MAX_TIMEOUT, MIN_TIMEOUT
+from lekto.core.domain.text_match import MAX_STARS
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.domain.webhooks import MAX_BODY_TEMPLATE
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
@@ -70,10 +73,10 @@ MAX_APPLIED = MAX_APPLY_DOCUMENTS
 
 
 class ConditionSchema(BaseModel):
-    """`field` `op` `value`. Operators by field: contact, document_type: `is`, `in`, `present`,
-    `missing`; topic: the same, where a topic matches the ones below it too (unknown while the
-    model set it and nobody confirmed it); tags (document tags), contact_group (the groups of
-    the document's contact),
+    __doc__ = f"""`field` `op` `value`. Operators by field: contact, document_type: `is`, `in`,
+    `present`, `missing`; topic: the same, where a topic matches the ones below it too (unknown
+    while the model set it and nobody confirmed it); tags (document tags), contact_group
+    (the groups of the document's contact),
     document_type_group (those of its type): `contains` (this one), `in` (one of), `present`
     (any), `missing` (none), where a tag or group matches the ones below it too; channel:
     `is`, `in`; text: `contains`, `matches` (regular expression); document_date,
@@ -94,14 +97,14 @@ class ConditionSchema(BaseModel):
     mail a document came with (none: every mail condition fails): mail_mailbox: `is`, `in`,
     `present`, `missing`; mail_sender, mail_recipient (To or Cc), mail_to, mail_cc,
     mail_subject: `contains`, `is`, `starts_with`, `ends_with` (regardless of case);
-    mail_importance: `is` (`high`, `normal`, `low`); mail_keyword: `contains` (an IMAP keyword
+    mail_importance: `is` ({listed(Importance)}); mail_keyword: `contains` (an IMAP keyword
     the mail had, regardless of case), `present`, `missing`; mail_flag: `present`, `missing`,
-    `is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`); the intake
+    `is` (a colour: {listed(FlagColor)}); the intake
     folder a document came from (none: every folder condition fails): folder: `is`, `in` (the
     folder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in
     the folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`
     (regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name, at
-    most four `*` in one, `**` over folders; no regular expression)."""
+    most {in_words(MAX_STARS)} `*` in one, `**` over folders; no regular expression)."""
 
     model_config = ConfigDict(
         extra="forbid",

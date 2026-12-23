@@ -691,15 +691,14 @@ describe('the design system (web/DESIGN.md)', () => {
 		// DESIGN.md, "Master data tabs": a page at a time through `MasterPages`; the tags whole.
 		for (const panel of ['MasterDataList', 'FieldsPanel']) {
 			expect(sources[`/src/lib/components/${panel}.svelte`]).toContain('<MasterPages');
+			// A contact's row, a type's and a field's line up as one: one component.
+			expect(tags(sources[`/src/lib/components/${panel}.svelte`], 'MasterItemRow')).toHaveLength(1);
 		}
 		expect(sources['/src/lib/components/TagsPanel.svelte']).not.toContain('<MasterPages');
 		expect(tags(sources[MASTER_PAGE], 'SortMenu')).toHaveLength(1);
-		// A contact's row and a type's line up as one.
-		expect(
-			tags(sources['/src/lib/components/MasterDataList.svelte'], 'MasterRow').every((tag) =>
-				/\scolumns\b/.test(tag)
-			)
-		).toBe(true);
+		expect(tags(sources['/src/lib/components/MasterItemRow.svelte'], 'MasterRow')).toEqual([
+			expect.stringMatching(/\scolumns\b/)
+		]);
 	});
 
 	it('draws a type at the start of its row as TypeAvatar, round as a contact’s avatar', () => {
@@ -1281,11 +1280,12 @@ describe('the design system (web/DESIGN.md)', () => {
 	it('says on every detail page that its address names nothing, without a retry', () => {
 		// "States": not found is a `LoadProblem` with the way back, in the page's words. A page below
 		// a parameter loads through `describeLoad` (the rule pages through `RuleLoader`, those of a
-		// channel rule in their component, the pages of a folder and of a mailbox through
-		// `ChannelPage`), the document's page says it itself.
+		// channel rule in their component, the pages of a folder, of a mailbox and of a webhook
+		// through `ChannelPage`, the webhook's editor through its `ChannelLoader`), the document's
+		// page says it itself.
 		const own = new Set(['/src/routes/(app)/documents/[id]/+page.svelte']);
 		const through =
-			/\bdescribeLoad\(|\bnew RuleLoader\b|\bnew ChannelPage\b|<ChannelRule(?:Page|Detail|Apply)\b/;
+			/\bdescribeLoad\(|\bnew RuleLoader\b|\bnew Channel(?:Page|Loader)\b|<ChannelRule(?:Page|Detail|Apply)\b/;
 		expect(
 			Object.entries(sources)
 				.filter(([path]) => /^\/src\/routes\/.*\[[^\]]+\].*\/\+page\.svelte$/.test(path))
@@ -1525,6 +1525,76 @@ describe('the design system (web/DESIGN.md)', () => {
 					.map(([found]) => `${path}: ${found}`)
 			])
 		).toEqual([]);
+	});
+
+	it('places the focus once an entry is deleted', () => {
+		// "Destructive actions": `without` (`lib/entries.ts`) takes the deleted row out, and the
+		// focus goes with it. Where the button of a new entry stands elsewhere, that place does it.
+		const MASTER_DATA = '/src/routes/(app)/admin/master-data/+page.svelte';
+		const PLACED_IN: Record<string, string> = {
+			'/src/lib/tokens.svelte.ts': '/src/lib/components/TokensCard.svelte',
+			'/src/lib/channel-list.svelte.ts': '/src/lib/components/system/IntakeTab.svelte',
+			'/src/lib/components/MasterDataList.svelte': MASTER_DATA,
+			'/src/lib/components/FieldsPanel.svelte': MASTER_DATA,
+			'/src/lib/components/TagsPanel.svelte': MASTER_DATA
+		};
+		const takers = Object.entries({ ...sources, ...scripts }).filter(([, source]) =>
+			/import \{[^}]*\bwithout\b[^}]*\} from '#lib\/entries\.ts'/.test(source)
+		);
+		expect(takers.length).toBeGreaterThanOrEqual(10);
+		for (const [path] of takers) {
+			expect(sources[PLACED_IN[path] ?? path], path).toMatch(/\bfocusAfterDelete\(/);
+		}
+		// So does a component that asks before it deletes something, also where the API answers what
+		// is left; but for these.
+		const ELSEWHERE = [
+			// The page goes with its entry.
+			'/src/lib/components/document/DocumentHeader.svelte',
+			'/src/lib/components/document/TrashBanner.svelte',
+			'/src/routes/(app)/rules/[id]/+page.svelte',
+			'/src/routes/(app)/system/folders/[id]/+page.svelte',
+			'/src/routes/(app)/system/mailboxes/[id]/+page.svelte',
+			'/src/routes/(app)/webhooks/[id]/+page.svelte',
+			// The list the field stands in places it (above).
+			'/src/lib/components/FieldDialog.svelte',
+			// No row goes: a user's second factor and linked account, the caller's own, the mark
+			// that a document was seen.
+			'/src/lib/components/UserManage.svelte',
+			'/src/routes/(app)/settings/+page.svelte',
+			'/src/routes/(app)/inbox/+page.svelte'
+		];
+		expect(
+			Object.entries(sources)
+				.filter(([, source]) => /<ConfirmDialog\b/.test(source) && /\bapi\.DELETE\(/.test(source))
+				.filter(([, source]) => !/\bfocusAfterDelete\(/.test(source))
+				.map(([path]) => path)
+				.sort()
+		).toEqual(ELSEWHERE.sort());
+	});
+
+	it('names the action of a dialog short enough for the bar of a phone', () => {
+		// "Phone editor bar": a longer label of the desktop has its short verb
+		// (`shortSubmitLabel`); it would take the title's room.
+		const LONGEST = 15;
+		const frames = [
+			'FormDialog',
+			'EditorShell',
+			'PasswordDialog',
+			'CodeDialog',
+			'MasterDataDialog'
+		];
+		const long = offenders((source) => {
+			for (const tag of frames.flatMap((frame) => tags(source, frame))) {
+				const said = /\bshortSubmitLabel=\{([\s\S]*?)\}\s*(?:\w[\w:-]*|\/?>|\{)/.exec(tag);
+				const label = said ?? /\bsubmitLabel=\{([\s\S]*?)\}\s*(?:\w[\w:-]*|\/?>|\{)/.exec(tag);
+				for (const [, key] of (label?.[1] ?? '').matchAll(/\bm\.(\w+)\(/g)) {
+					const texts = [de, en].map((messages) => (messages as Record<string, string>)[key]);
+					if (texts.some((text) => text.length > LONGEST)) return `${key} (${texts.join(', ')})`;
+				}
+			}
+			return null;
+		});
+		expect(long).toEqual([]);
 	});
 
 	it('draws the bar of an editor on a phone once', () => {

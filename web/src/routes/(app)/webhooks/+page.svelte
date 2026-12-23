@@ -14,6 +14,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import { switchWebhook } from '#lib/rules/switch.ts';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
+	import { withChanged } from '#lib/entries.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { userName, type UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -36,7 +37,7 @@
 	async function switchOne(hook: Webhook, active: boolean) {
 		busy = hook.id;
 		const changed = await switchWebhook(hook.id, active);
-		if (changed && hooks) hooks = hooks.map((one) => (one.id === changed.id ? changed : one));
+		if (changed && hooks) hooks = withChanged(hooks, changed);
 		busy = null;
 	}
 

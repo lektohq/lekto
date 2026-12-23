@@ -24,15 +24,13 @@
 		VIEW_OUTCOMES,
 		VIEW_TONE,
 		viewCount,
-		VIEWS,
 		waitingText,
 		wentText,
-		type FolderFile,
-		type FolderSummary,
-		type FolderView
+		type FolderFile
 	} from '#lib/folder-log.ts';
 	import { formatMoment, formatNumber } from '#lib/i18n.ts';
-	import { cautions, statusOf, summaryOf, type IntakeFolder } from '#lib/intake-folders.ts';
+	import { headOf } from '#lib/intake-channels.ts';
+	import { cautions, statusOf, summaryOf } from '#lib/intake-folders.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
@@ -44,58 +42,44 @@
 	// it made and where the file went. The end of each run shows at once
 	// (`intake_folder.scanned`).
 	const id = $derived(page.params.id ?? '');
-	const folder = new ChannelPage<IntakeFolder, FolderFile, FolderSummary, FolderView>({
+	const folder = new ChannelPage({
 		id: () => id,
-		allView: 'all',
+		views: VIEW_LABELS,
+		count: viewCount,
 		pageSize: rememberedPageSize('files'),
 		load: (wanted) =>
 			unwrap(api.GET('/api/v1/intake-folders/{id}', { params: { path: { id: wanted } } })),
-		loadLog: async (wanted, { view, rule, offset, limit }) => {
-			const path = { id: wanted };
-			const rule_id = rule || undefined;
-			const [found, summary] = await Promise.all([
-				unwrap(
-					api.GET('/api/v1/intake-folders/{id}/files', {
-						params: { path, query: { outcome: VIEW_OUTCOMES[view], rule_id, offset, limit } }
-					})
-				),
-				unwrap(
-					api.GET('/api/v1/intake-folders/{id}/files/summary', {
-						params: { path, query: { rule_id } }
-					})
-				)
-			]);
-			return { items: found.items, total: found.total, summary };
-		},
-		run: (wanted) =>
-			unwrap(api.POST('/api/v1/intake-folders/{id}/scan', { params: { path: { id: wanted } } })),
+		loadItems: (wanted, { view, filter, offset, limit }) =>
+			unwrap(
+				api.GET('/api/v1/intake-folders/{id}/files', {
+					params: {
+						path: { id: wanted },
+						query: { outcome: VIEW_OUTCOMES[view], rule_id: filter, offset, limit }
+					}
+				})
+			),
+		loadSummary: (wanted, filter) =>
+			unwrap(
+				api.GET('/api/v1/intake-folders/{id}/files/summary', {
+					params: { path: { id: wanted }, query: { rule_id: filter } }
+				})
+			),
 		remove: (wanted) =>
 			unwrap(api.DELETE('/api/v1/intake-folders/{id}', { params: { path: { id: wanted } } })),
-		ended: { type: 'intake_folder.scanned', channel: (event) => event.folder_id },
-		back: `${BASE}/system?tab=intake`,
 		notFound: m.folder_not_found,
-		queued: m.folder_scan_queued,
-		deleted: m.folder_deleted
+		deleted: m.folder_deleted,
+		back: `${BASE}/system?tab=intake`,
+		runs: {
+			start: (wanted) =>
+				unwrap(api.POST('/api/v1/intake-folders/{id}/scan', { params: { path: { id: wanted } } })),
+			queued: m.folder_scan_queued,
+			ended: { type: 'intake_folder.scanned', channel: (event) => event.folder_id }
+		}
 	});
 	const files = folder.log.pager;
 	const summary = $derived(folder.summary);
-
 	const head = $derived(
-		folder.channel && {
-			enabled: folder.channel.enabled,
-			status: statusOf(folder.channel),
-			summary: summaryOf(folder.channel),
-			error: folder.channel.status.error,
-			cautions: cautions(folder.channel)
-		}
-	);
-
-	const views = $derived(
-		VIEWS.map((value) => ({
-			value,
-			label: VIEW_LABELS[value](),
-			count: summary ? formatNumber(viewCount(summary, value)) : undefined
-		}))
+		folder.channel && headOf(folder.channel, { statusOf, summaryOf, cautions })
 	);
 	const waiting = $derived(summary ? waitingText(summary) : '');
 
@@ -136,11 +120,11 @@
 		running={folder.running}
 		onrun={() => void folder.runNow()}
 		view={folder.view}
-		{views}
-		onview={(next) => folder.show(next as FolderView)}
+		views={folder.views}
+		onview={(next) => folder.show(next)}
 		rules={folder.channel && summary ? summary.rules : null}
-		rule={folder.rule}
-		onrule={(next) => folder.chooseRule(next)}
+		rule={folder.filter}
+		onrule={(next) => folder.filterBy(next)}
 	/>
 
 	{#if folder.channel}
@@ -239,8 +223,8 @@
 <FolderDialog
 	bind:open={folder.editing}
 	folder={folder.channel}
-	onsaved={() => folder.saved()}
-	ondeleted={() => folder.deleted()}
+	onsaved={(changed) => void folder.saved(changed)}
+	ondeleted={() => void folder.deleted()}
 />
 <ConfirmDialog
 	bind:open={folder.removing}

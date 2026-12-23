@@ -310,16 +310,6 @@ def extract_task(
     return "\n\n".join(part for part in parts if part)
 
 
-def retry_note(error: str) -> str:
-    """After an answer that did not fit the schema: what was wrong, and to answer again. It
-    follows the task."""
-    return (
-        f"Your previous answer was not valid: {error}. Answer the task again with exactly one "
-        "JSON object that follows the schema, and nothing before or after it: no explanation, "
-        "no earlier version. If you correct a value, write only the corrected object."
-    )
-
-
 def _parts(rules: dict[str, str]) -> str:
     return PARTS_HEADING + "\n" + "\n".join(f"- {name}: {rule}" for name, rule in rules.items())
 

@@ -28,7 +28,7 @@ import {
 } from '#lib/intake-rules.ts';
 import { pathOperatorLabel } from '#lib/rules/describe.ts';
 import type { Places } from '#lib/rules/errors.ts';
-import { DEFAULT_PRIORITY, isPathPattern } from '#lib/rules/model.ts';
+import { DEFAULT_PRIORITY, isPathPattern, LIMITS } from '#lib/rules/model.ts';
 import { conditionsOf, newGroup, nextKey, type TreeGroup } from '#lib/rules/tree.ts';
 
 export { canAddCondition, canAddGroup, type Names } from '#lib/intake-rules.ts';
@@ -135,7 +135,7 @@ export function validate(form: FolderRuleForm, spaces?: readonly Space[]): Recor
 		else if (value.length > FOLDER_VALUE_MAX) {
 			problems[item.key] = m.rule_error_text_long({ max: formatNumber(FOLDER_VALUE_MAX) });
 		} else if (item.op === 'matches' && !isPathPattern(value)) {
-			problems[item.key] = m.rule_error_pattern();
+			problems[item.key] = m.rule_error_pattern({ max: formatNumber(LIMITS.stars) });
 		}
 	}
 	return problems;

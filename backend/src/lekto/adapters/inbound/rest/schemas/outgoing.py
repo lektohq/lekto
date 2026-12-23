@@ -41,7 +41,7 @@ class SentDocument(Sent):
     topic: Named | None
     tags: list[Named]
     document_date: date | None
-    added: date = Field(description="When it came in.")
+    added: date = Field(description="The day it came in, in the time zone of `TZ`.")
     space: Named | None
     lane: Literal["green", "yellow", "red"] | None
     channel: str
@@ -141,7 +141,7 @@ class ModelCallDocument(Sent):
     filename: str
     media_type: str
     pages: int | None
-    received: date
+    received: date = Field(description="The day it came in, in the time zone of `TZ`.")
     text: str = Field(
         description="The text read from the document, in full; pages apart by form feeds."
     )

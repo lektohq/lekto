@@ -353,7 +353,9 @@ async def test_unreachable_and_slow_endpoints() -> None:
     def slow(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ReadTimeout("slow", request=request)
 
-    with pytest.raises(LanguageModelError, match=r"cannot reach api\.anthropic\.com: ConnectError"):
+    with pytest.raises(
+        LanguageModelError, match=r"cannot reach api\.anthropic\.com: cannot connect"
+    ):
         await language_model(httpx2.MockTransport(refuse)).complete(REQUEST)
     with pytest.raises(LanguageModelError, match=r"no answer within 2\.5 seconds"):
         await language_model(httpx2.MockTransport(slow), timeout=2.5).complete(REQUEST)

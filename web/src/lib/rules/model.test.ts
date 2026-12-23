@@ -36,6 +36,7 @@ import {
 	type GroupNode,
 	type RuleModel
 } from './model.ts';
+import cases from './check-cases.json';
 
 /** A refused save as the API sends it: the English `detail`, a reason where the core gives one. */
 const failed = (status: number, detail: string, parts: ProblemParts = {}) =>
@@ -390,12 +391,7 @@ describe('checking a rule', () => {
 			[{ field: 'field', op: 'contains', value: 'x', fieldId: ID(103) }, 'operator'],
 			[{ field: 'field', op: 'in', value: ['monthly'], fieldId: ID(107) }, undefined],
 			[{ field: 'field', op: 'missing', value: null, fieldId: ID(999) }, undefined],
-			// What the API accepts as well: other date and number spellings, long text values.
-			[{ field: 'document_date', op: 'gt', value: '20240115' }, undefined],
-			[{ field: 'document_date', op: 'gt', value: '2024-W03-1' }, undefined],
-			[{ field: 'field', op: 'gt', value: '1e3', fieldId: ID(103) }, undefined],
-			[{ field: 'field', op: 'gt', value: '1_000.5', fieldId: ID(103) }, undefined],
-			[{ field: 'field', op: 'gt', value: 'inf', fieldId: ID(103) }, 'number'],
+			// Long text values are fine (other spellings of a number or a day: `check-cases.json`).
 			[{ field: 'field', op: 'is', value: 'x'.repeat(600), fieldId: ID(101) }, undefined],
 			[
 				{
@@ -417,10 +413,8 @@ describe('checking a rule', () => {
 			],
 			[{ field: 'field', op: 'gt', value: { start: '', end: '' }, fieldId: ID(108) }, 'date'],
 			[{ field: 'field', op: 'lt', value: '2026-10-01', fieldId: ID(108) }, undefined],
-			// A path's pattern: some level, no . or ..; as long as a text, no regular expression.
-			[{ field: 'folder_subfolder', op: 'matches', value: '**/post' }, undefined],
-			[{ field: 'folder_subfolder', op: 'matches', value: '../post' }, 'pattern'],
-			[{ field: 'folder_filename', op: 'matches', value: '/' }, 'pattern'],
+			// A path's pattern is as long as a text, no regular expression (its form:
+			// `check-cases.json`).
 			[{ field: 'folder_filename', op: 'matches', value: 'x'.repeat(300) }, undefined],
 			[{ field: 'folder_filename', op: 'ends_with', value: '' }, 'value'],
 			[{ field: 'folder', op: 'is', value: '' }, 'choose']
@@ -430,6 +424,24 @@ describe('checking a rule', () => {
 			model.conditions.items = [condition];
 			expect(problems(model)[condition.key], JSON.stringify(change)).toBe(code);
 		}
+	});
+
+	// The cases the core is checked with too (`backend/tests/unit/test_rule_checks_web.py`).
+	it.each([
+		...cases.path_patterns.map(
+			(each) => [{ field: 'folder_subfolder', op: 'matches' }, each, 'pattern'] as const
+		),
+		...cases.numbers.map(
+			(each) => [{ field: 'field', op: 'gt', fieldId: ID(103) }, each, 'number'] as const
+		),
+		...cases.dates.map((each) => [{ field: 'document_date', op: 'gt' }, each, 'date'] as const)
+	])('takes of %o the value %o as the core does', (change, { value, accepted }, code) => {
+		const model = newModel();
+		const condition = { ...newCondition(), ...change, value } as ConditionNode;
+		model.conditions.items = [condition];
+		const found = problems(model)[condition.key];
+		// An empty value is missing, not misspelled.
+		expect(found).toBe(accepted ? undefined : value.trim() === '' ? 'value' : code);
 	});
 
 	it('checks actions and fields set twice; a global rule may do everything', () => {
@@ -996,6 +1008,7 @@ describe('a field value as a template', () => {
 		expect(isTemplated(field(104), { amount: '1', currency: 'EUR' })).toBe(false);
 		expect(isTemplated(field(104), '12.50 EUR')).toBe(true);
 		expect(isTemplated(field(105), '2026-03-15')).toBe(false);
+		expect(isTemplated(field(105), '2026-02-30')).toBe(true);
 		expect(isTemplated(field(106), false)).toBe(false);
 		expect(isTemplated(field(107), 'yearly')).toBe(false);
 		expect(isTemplated(field(107), '{% if x %}yearly{% endif %}')).toBe(true);
@@ -1014,6 +1027,9 @@ describe('a field value as a template', () => {
 		expect(asFixed(field(106), '{{ x }}')).toBe(true);
 		expect(asFixed(field(103), '7')).toBe('7');
 		expect(asFixed(field(103), '7 Stück')).toBe('');
+		// A day the calendar has, as the date field shows it; another is none.
+		expect(asFixed(field(105), '20260315')).toBe('2026-03-15');
+		expect(asFixed(field(105), '2026-02-30')).toBe('');
 	});
 
 	it('sends the value, not how the builder edits it', () => {

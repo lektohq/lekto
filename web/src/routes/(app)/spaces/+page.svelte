@@ -6,6 +6,7 @@
 	import Users from '@lucide/svelte/icons/users';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
@@ -15,6 +16,7 @@
 	import SpaceDialog from '#lib/components/SpaceDialog.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import { withChanged, without } from '#lib/entries.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { latest } from '#lib/latest.ts';
 	import { spaceLabel, userLabel, type Space, type UserName } from '#lib/masterdata.svelte.ts';
@@ -37,6 +39,7 @@
 	let users = $state<UserName[]>([]);
 	let problem = $state<string | null>(null);
 	let creating = $state(false);
+	let newSpace = $state<HTMLElement | null>(null);
 	let editing = $state<Space | null>(null);
 	let leaving = $state<Space | null>(null);
 	let choosing = $state<string | null>(null);
@@ -85,10 +88,19 @@
 		untrack(() => void load());
 	});
 
+	// A dialog closes once the API has confirmed; the list loads behind it. What changed or went
+	// stands in the list at once (web/DESIGN.md, "Saving and leaving").
+	/** The space `id` is `now` as the API answered, or none the caller sees. */
+	function changed(id: string, now?: Space) {
+		if (spaces) spaces = now ? withChanged(spaces, now) : without(spaces, id);
+		if (!now) focusAfterDelete(newSpace);
+		void load();
+	}
+
 	async function create(name: string, description: string) {
 		await unwrap(api.POST('/api/v1/spaces', { body: { name, description: description || null } }));
 		toast.success(m.space_created());
-		await load();
+		void load();
 	}
 
 	// A personal space keeps its name: only its description goes.
@@ -98,20 +110,23 @@
 			editing.personal_of === null
 				? { name, description: description || null }
 				: { description: description || null };
-		await unwrap(api.PATCH('/api/v1/spaces/{id}', { params: { path: { id: editing.id } }, body }));
+		const saved = await unwrap(
+			api.PATCH('/api/v1/spaces/{id}', { params: { path: { id: editing.id } }, body })
+		);
 		toast.success(m.space_saved());
-		await load();
+		changed(saved.id, saved);
 	}
 
 	async function leave() {
 		if (!leaving || !me) return;
-		await unwrap(
+		const { id } = leaving;
+		const left = await unwrap(
 			api.DELETE('/api/v1/spaces/{id}/members/{user_id}', {
-				params: { path: { id: leaving.id, user_id: me } }
+				params: { path: { id, user_id: me } }
 			})
 		);
 		toast.success(m.space_left());
-		await load();
+		changed(id, left);
 	}
 
 	async function removeEditing() {
@@ -121,7 +136,7 @@
 	async function remove(space: Space) {
 		await unwrap(api.DELETE('/api/v1/spaces/{id}', { params: { path: { id: space.id } } }));
 		toast.success(m.space_deleted());
-		await load();
+		changed(space.id);
 	}
 </script>
 
@@ -130,7 +145,7 @@
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.nav_spaces()}>
 		{#snippet actions()}
-			<Button onclick={() => (creating = true)}>
+			<Button bind:ref={newSpace} onclick={() => (creating = true)}>
 				<Plus aria-hidden="true" />
 				{m.space_new()}
 			</Button>
@@ -253,6 +268,6 @@
 		bind:open={() => choosing !== null, (open) => !open && (choosing = null)}
 		space={chosen}
 		{users}
-		onchanged={load}
+		onchanged={changed}
 	/>
 {/if}

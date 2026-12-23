@@ -1,14 +1,16 @@
-// The page of a webhook: its deliveries as a table with pages, by outcome and event.
+// The page of a webhook: its deliveries as a table with pages, by outcome and event. The frame it
+// shares with the pages of the intake channels (problems, reading anew, delete) is tested once in
+// `lib/channel-page.test.ts`.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, notFound, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { choose } from '#lib/testing/select.ts';
 import Page from './+page.svelte';
@@ -121,36 +123,31 @@ describe('the page of a webhook', () => {
 		expect(screen.queryByText(m.webhook_failing({ count: 12 }))).toBeNull();
 	});
 
-	it('shows one problem for a webhook that is not there, and asks for no deliveries', async () => {
-		const api = fakeApi({
-			'GET /api/v1/webhooks/hook': () => notFound('webhook', 'hook')
-		});
-		vi.stubGlobal('fetch', api);
-		render(Page);
-		expect(await screen.findByRole('alert')).toBeTruthy();
-		expect(screen.getAllByRole('alert')).toHaveLength(1);
-		// In the page's own words, and no "Try again".
-		expect(screen.getByText(m.webhook_not_found())).toBeTruthy();
-		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
-		expect(screen.queryByText(m.webhook_log())).toBeNull();
-		expect(calls(api).filter((call) => call.includes('/deliveries'))).toEqual([]);
-	});
-
-	it('loads the deliveries too when trying again brought the webhook', async () => {
-		const all = routes();
-		let down = true;
-		const api = fakeApi({}, (request, url) =>
-			down && url.pathname === '/api/v1/webhooks/hook' ? problem(503) : all(request)
+	it('stays with the webhook it shows when switching the one before answers late', async () => {
+		const { promise, resolve } = Promise.withResolvers<unknown>();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/webhooks/hook': () => webhook,
+				'PATCH /api/v1/webhooks/hook': () => promise,
+				'GET /api/v1/webhooks/other': () => webhookOf({ id: 'other', name: 'Other' }),
+				'GET /api/v1/webhooks/hook/deliveries/summary': () => summary,
+				'GET /api/v1/webhooks/hook/deliveries': () => page([], 0),
+				'GET /api/v1/webhooks/other/deliveries/summary': () => summary,
+				'GET /api/v1/webhooks/other/deliveries': () => page([], 0)
+			})
 		);
-		vi.stubGlobal('fetch', api);
 		render(Page);
-		await screen.findByRole('alert');
-		expect(calls(api).filter((call) => call.includes('/deliveries'))).toEqual([]);
-		down = false;
-		await userEvent.click(screen.getByRole('button', { name: m.retry() }));
-		const table = await screen.findByRole('table');
-		expect(within(table).getByText('Stadtwerke – Abschlag')).toBeTruthy();
-		expect(screen.queryByRole('alert')).toBeNull();
+		await userEvent.click(
+			await screen.findByRole('switch', { name: m.webhook_switch_off({ name: 'Test' }) })
+		);
+		goTo('/ui/webhooks/other', { id: 'other' });
+		const other = m.webhook_switch_off({ name: 'Other' });
+		await screen.findByRole('switch', { name: other });
+		resolve({ ...webhook, active: false });
+		// The switch is free again once the answer is there.
+		await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('switch').disabled).toBe(false));
+		expect(screen.getByRole('switch', { name: other })).toBeTruthy();
 	});
 
 	it('shows the deliveries with their documents, counted by outcome', async () => {
@@ -202,6 +199,36 @@ describe('the page of a webhook', () => {
 		expect(calls(api)).toContain(
 			'GET /api/v1/webhooks/hook/deliveries?outcome=retrying&outcome=gave_up&outcome=dropped&event_type=webhook.test&offset=0&limit=25'
 		);
+	});
+
+	it('shows a new secret with the webhook it was made for, though the page shows another', async () => {
+		const other = webhookOf({ id: 'other', name: 'Archiv' });
+		let answer: (made: unknown) => void = () => {};
+		const api = fakeApi({
+			...Object.fromEntries(
+				[webhook, other].flatMap((each) => [
+					[`GET /api/v1/webhooks/${each.id}`, () => each],
+					[`GET /api/v1/webhooks/${each.id}/deliveries/summary`, () => summary],
+					[`GET /api/v1/webhooks/${each.id}/deliveries`, () => page([], 0)]
+				])
+			),
+			'POST /api/v1/webhooks/hook/secret': () => new Promise((resolve) => (answer = resolve))
+		});
+		vi.stubGlobal('fetch', api);
+		const user = userEvent.setup();
+		render(Page);
+		const renew = m.webhook_renew({ name: 'Test' });
+		await user.click(await screen.findByRole('button', { name: renew }));
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.webhook_renew_do() }));
+		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/webhooks/hook/secret'));
+		goTo('/ui/webhooks/other', { id: 'other' });
+		await waitFor(() => expect(document.querySelector('h1')?.textContent).toContain('Archiv'));
+		answer({ secret: 'whsec_beispiel' });
+		const shown = await screen.findByRole('dialog', {
+			name: m.webhook_secret_title({ name: 'Test' })
+		});
+		expect(within(shown).getByTestId('secret').textContent).toBe('whsec_beispiel');
 	});
 
 	it('says so when the choice leaves no delivery', async () => {

@@ -7,6 +7,7 @@ import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { events } from '#lib/events.svelte.ts';
+import { refValue } from '#lib/fact-refs.svelte.ts';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { forgetMeaningSearch } from '#lib/meaning-search.ts';
 import {
@@ -24,7 +25,7 @@ import { returnTo } from '#lib/return-to.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
-import { calls, fakeApi, json, masterData, noContent } from '#lib/testing/api.ts';
+import { calls, fakeApi, holdReads, json, masterData, noContent } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { FakeEventSource } from '#lib/testing/events.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
@@ -715,6 +716,85 @@ describe('the archive page', () => {
 		expect(open.every((link) => link.getAttribute('aria-current') === 'page')).toBe(true);
 		const all = screen.getAllByRole('link', { name: m.lens_all() });
 		expect(all[0].getAttribute('href')).toBe('/ui/documents');
+	});
+
+	it('learns from its lenses what their facts name, without asking for it', async () => {
+		const fact = { kind: 'iban' as const, ref: 'r1', value: 'DE89 3704 0044 0532 0130 00' };
+		testPage.url = new URL('http://lekto/ui/documents');
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
+				'GET /api/v1/lenses': () => [lensOf({ name: 'Bank', filter: { facts: [fact] } })]
+			})
+		);
+		render(Page);
+		await screen.findAllByRole('link', { name: 'Bank' });
+		expect(refValue('iban', 'r1')).toBe(fact.value);
+	});
+
+	it('takes a deleted lens out at once and leaves it, before the lenses load again', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		const user = userEvent.setup();
+		const api = archiveApi({
+			'GET /api/v1/lenses': () => [
+				lensOf({ id: 'l1', name: 'Zu bezahlen' }),
+				lensOf({ id: 'l2', name: 'Steuer' })
+			],
+			'DELETE /api/v1/lenses/l1': () => noContent()
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await user.click((await screen.findAllByRole('button', { name: m.lens_edit() }))[0]);
+		await user.click(
+			await screen.findByRole('button', { name: m.lens_delete({ name: 'Zu bezahlen' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		vi.mocked(goto).mockClear();
+		holdReads(api);
+		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(screen.queryAllByRole('link', { name: 'Zu bezahlen' })).toEqual([]);
+		expect(screen.getAllByRole('link', { name: 'Steuer' }).length).toBeGreaterThan(0);
+		await waitFor(() => expect(goto).toHaveBeenCalled());
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+		);
+	});
+
+	it('keeps the lenses of the newest load when an earlier answer comes last', async () => {
+		const user = userEvent.setup();
+		const [first, second] = [
+			lensOf({ id: 'l1', name: 'Zu bezahlen' }),
+			lensOf({ id: 'l2', name: 'Steuer' })
+		];
+		const reads: ((found: unknown) => void)[] = [];
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'GET /api/v1/lenses': () => new Promise((resolve) => reads.push(resolve)),
+				'DELETE /api/v1/lenses/l1': () => noContent(),
+				'DELETE /api/v1/lenses/l2': () => noContent()
+			})
+		);
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		render(Page);
+		await waitFor(() => expect(reads).toHaveLength(1));
+		reads[0]([first, second]);
+		for (const { id, name } of [first, second]) {
+			testPage.url = new URL(`http://lekto/ui/documents?lens=${id}`);
+			await screen.findByRole('heading', { level: 1, name });
+			await user.click((await screen.findAllByRole('button', { name: m.lens_edit() }))[0]);
+			await user.click(await screen.findByRole('button', { name: m.lens_delete({ name }) }));
+			const ask = await screen.findByRole('alertdialog');
+			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		}
+		await waitFor(() => expect(reads).toHaveLength(3));
+		reads[2]([]);
+		reads[1]([second]); // read before the second was deleted
+		await answered();
+		expect(screen.queryAllByRole('link', { name: 'Steuer' })).toEqual([]);
 	});
 
 	it('shows how many documents each lens, all documents and the trash show', async () => {

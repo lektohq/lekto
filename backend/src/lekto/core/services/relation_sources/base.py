@@ -9,6 +9,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import ClassVar, Protocol
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.document_facts import DocumentFact, FactCriterion, FactState, HolderKind
 from lekto.core.domain.documents import Document
@@ -34,12 +35,17 @@ class Found:
 
 @dataclass(frozen=True)
 class Seen:
-    """What a source is given: the document, its facts no person rejected, and the types that
-    are relation targets."""
+    """What a source is given: the document, its facts no person rejected, the types that are
+    relation targets, and the zone (`TZ`) of the day a document without a date came in."""
 
     document: Document
     kept: Sequence[DocumentFact]
     targets: frozenset[DocumentTypeId]
+    zone: ZoneInfo
+
+    def age(self, document: Document) -> tuple[date, datetime, str]:
+        """Where the document stands in time, as relations point (`relations.age`)."""
+        return age((document.id, document.document_date, document.created_at), self.zone)
 
 
 class Source(Protocol):
@@ -107,16 +113,6 @@ async def with_fact(
         ),
         limit=LIMIT,
     )
-
-
-def age_of(document: Document) -> tuple[date, datetime, str]:
-    """Where the document stands in time, as relations point (`age`)."""
-    return age((document.id, document.document_date, document.created_at))
-
-
-def older(document: Document, other: Document) -> bool:
-    """Whether `document` stands before `other` in time."""
-    return age_of(document) < age_of(other)
 
 
 IDENTITY_KINDS: frozenset[IdentifierKind] = TARGET_KINDS | PERSON_ONLY_KINDS

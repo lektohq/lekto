@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { flagLabel, importanceLabel, isKeyword, keywordOptions } from './mail-traits.ts';
+import {
+	flagLabel,
+	importanceLabel,
+	isKeyword,
+	KEYWORD_MAX,
+	keywordOptions
+} from './mail-traits.ts';
 
 describe('the marks of a mail', () => {
 	it('names importance and flag colours in the words of the UI', () => {
@@ -11,7 +17,10 @@ describe('the marks of a mail', () => {
 
 	it('takes a keyword IMAP can carry', () => {
 		expect(['Lekto', '$label1', 'a-b_c'].every(isKeyword)).toBe(true);
-		expect(['', 'zwei Wörter', 'Größe', 'a]', 'x*', 'a'.repeat(101)].some(isKeyword)).toBe(false);
+		expect(
+			['', 'zwei Wörter', 'Größe', 'a]', 'x*', 'a'.repeat(KEYWORD_MAX + 1)].some(isKeyword)
+		).toBe(false);
+		expect(isKeyword('a'.repeat(KEYWORD_MAX))).toBe(true);
 	});
 
 	it('offers the known keywords and keeps one chosen before', () => {

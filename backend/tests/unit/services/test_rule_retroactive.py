@@ -656,4 +656,6 @@ async def test_templates_name_a_deleted_uploader_without_more(world: World) -> N
     stored = await r.stored(document)
     assert stored.title == "Scan of alice"
     async with world.uow() as uow:
-        assert (await webhook_values(uow, stored, None, editor=True))["uploaded_by"] == "alice"
+        assert (await webhook_values(uow, stored, None, zone=world.zone, editor=True))[
+            "uploaded_by"
+        ] == "alice"

@@ -208,7 +208,9 @@ class ModelSignal(LlmSignal):
 
 
 def signal_step(world: World, fake: FakeLanguageModel | None, **policy: Any) -> ModelSignal:
-    return ModelSignal(world.uow, world.object_store, fake, world.clock, policy_with(**policy))
+    return ModelSignal(
+        world.uow, world.object_store, fake, world.clock, policy_with(**policy), zone=world.zone
+    )
 
 
 def fields_step(world: World, fake: FakeLanguageModel | None) -> FieldsNode:

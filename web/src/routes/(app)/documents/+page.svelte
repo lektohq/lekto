@@ -17,6 +17,7 @@
 	import { toast } from 'svelte-sonner';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { keepClear } from '#lib/clear-room.svelte.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -56,6 +57,7 @@
 	import SortMenu from '#lib/components/SortMenu.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import { coalesced } from '#lib/coalesce.ts';
+	import { without } from '#lib/entries.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { listRefresh } from '#lib/list-events.ts';
@@ -78,13 +80,13 @@
 	import { groupDocuments } from '#lib/grouping.ts';
 	import { latest } from '#lib/latest.ts';
 	import {
+		learnLensFacts,
 		lensCount,
 		lensDiffers,
 		lensFilter,
 		lensReady,
 		lensUnreadable,
 		lensParams,
-		rememberLensFacts,
 		type Lens,
 		type LensSort
 	} from '#lib/lenses.ts';
@@ -100,6 +102,7 @@
 		rememberLayout,
 		rememberedFilters,
 		rememberedLayout,
+		LAYOUT_LABELS,
 		LAYOUTS,
 		sortFieldOf,
 		sortLabel,
@@ -177,10 +180,10 @@
 		if (asked) layout = asked;
 	});
 	// The stream shows the filters' documents in lanes; a search by words lists its hits.
-	const LAYOUT_LABELS: Record<Layout, () => string> = {
-		grid: m.layout_grid,
-		list: m.layout_list,
-		stream: m.layout_stream
+	const LAYOUT_ICONS: Record<Layout, typeof List> = {
+		grid: LayoutGrid,
+		list: List,
+		stream: Waypoints
 	};
 	const streaming = $derived(layout === 'stream' && !searching);
 	// Counts the events that change documents: the stream loads again.
@@ -287,8 +290,10 @@
 		go(next);
 	}
 
-	async function deleted(id: string) {
-		await loadLenses();
+	function deleted(id: string) {
+		lenses = without(lenses, id);
+		focusAfterDelete(); // the page's title says what it shows now
+		void loadLenses();
 		if (params.get('lens') === id) go(new URLSearchParams(), '');
 	}
 
@@ -315,11 +320,15 @@
 	// How many values are chosen: as many as their chips.
 	const activeFilters = $derived(filterChips(filters, lookup ?? NO_LOOKUP, lenses).length);
 
+	const beginLenses = latest();
 	async function loadLenses() {
+		const current = beginLenses();
 		try {
-			lenses = await unwrap(api.GET('/api/v1/lenses'));
-			rememberLensFacts(lenses);
+			const found = await learnLensFacts(unwrap(api.GET('/api/v1/lenses')));
+			if (!current()) return;
+			lenses = found;
 		} catch {
+			if (!current()) return;
 			// Without lenses the documents stand as ever.
 			lenses = [];
 		}
@@ -1205,11 +1214,11 @@ is its own. -->
 				names="hidden"
 				label={m.layout_label()}
 				value={layout}
-				options={[
-					{ value: 'grid', label: m.layout_grid(), icon: LayoutGrid },
-					{ value: 'list', label: m.layout_list(), icon: List },
-					{ value: 'stream', label: m.layout_stream(), icon: Waypoints }
-				]}
+				options={LAYOUTS.map((value) => ({
+					value,
+					label: LAYOUT_LABELS[value](),
+					icon: LAYOUT_ICONS[value]
+				}))}
 				onchange={(next) => show(next as Layout)}
 			/>
 			{#if lens && lookup && roomy.current}
@@ -1305,6 +1314,7 @@ is its own. -->
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
+							{@const Shown = LAYOUT_ICONS[layout]}
 							<IconButton
 								{...props}
 								variant="outline"
@@ -1312,13 +1322,7 @@ is its own. -->
 								label={m.layout_current({ layout: LAYOUT_LABELS[layout]() })}
 								tooltip={false}
 							>
-								{#if layout === 'list'}
-									<List aria-hidden="true" />
-								{:else if layout === 'stream'}
-									<Waypoints aria-hidden="true" />
-								{:else}
-									<LayoutGrid aria-hidden="true" />
-								{/if}
+								<Shown aria-hidden="true" />
 							</IconButton>
 						{/snippet}
 					</DropdownMenu.Trigger>

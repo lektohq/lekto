@@ -16,6 +16,7 @@ from lekto.adapters.inbound.rest.schemas.intake import (
     LogPageOut,
     LogSummaryOut,
     RuleWaitingOut,
+    every,
     minutes,
     status_head,
 )
@@ -24,6 +25,8 @@ from lekto.core.domain.changes import UNSET
 from lekto.core.domain.ids import DocumentTypeId
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.mail import (
+    DEFAULT_FOLDER,
+    DEFAULT_INTERVAL,
     MAX_FOLDER,
     MAX_FOLDERS,
     MAX_HOST,
@@ -53,7 +56,8 @@ SECURITY_HELP = (
 )
 START_HELP = (
     "Which mails the mailbox takes: `since_setup`, those that came after it was set up; "
-    "`since_date`, those from the day `since` on; `unread`, the unread ones."
+    "`since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the "
+    "unread ones."
 )
 FALLBACK_HELP = (
     "What a mail no mail rule takes brings in: `nothing`, or `everything` for the person "
@@ -105,8 +109,9 @@ def _optional[T](kind: Callable[[UUID], T], value: UUID | None) -> T | None:
 
 
 class MailboxCreate(_Settings):
-    """A new mailbox; what is left out gets the default (folder `INBOX`, every 5 minutes, since
-    it was set up, nothing without a rule, no type for the mail text, enabled)."""
+    __doc__ = f"""A new mailbox; what is left out gets the default (folder `{DEFAULT_FOLDER}`,
+    {every(DEFAULT_INTERVAL)}, since it was set up, nothing without a rule, no type for the mail
+    text, enabled)."""
 
     model_config = ConfigDict(
         json_schema_extra={

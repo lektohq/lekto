@@ -4,7 +4,7 @@
 	import { describeError } from '#lib/errors.ts';
 	import { type CreateRequest, masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import type { FieldDefinition, Tag } from '#lib/masterdata.svelte.ts';
-	import { isTagKind, KINDS, loadLookups, TAG_KINDS, type Values } from '#lib/masterdata-api.ts';
+	import { KINDS, loadLookups, type Values } from '#lib/masterdata-api.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// A dialog that makes a contact, document type or tag for a picker (`masterDataDialogs.create`)
@@ -54,12 +54,11 @@
 <MasterDataDialog
 	bind:open={() => data !== null, (value) => !value && masterDataDialogs.finish(null, request)}
 	title={KINDS[request.kind].add()}
-	extra={KINDS[request.kind].extra}
+	kind={request.kind}
 	presetName={request.name}
 	submitLabel={m.create()}
 	tags={data?.tags ?? []}
 	fields={data?.fields ?? null}
-	scope={isTagKind(request.kind) ? TAG_KINDS[request.kind] : null}
 	fetching={data?.fetching ?? false}
 	ontagcreated={tagCreated}
 	onsubmit={submit}

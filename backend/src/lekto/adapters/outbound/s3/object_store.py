@@ -5,16 +5,19 @@ downloaded by aioboto3's transfer functions, in parts above 8 MiB. S3 replaces o
 atomically: readers never see a partial object; a download goes to a temporary file next to the
 target that is renamed when complete.
 
-Checksums are only sent and checked where S3 requires them.
+Checksums are only sent and checked where S3 requires them. A store over HTTPS is trusted by the
+certificates of `SSL_CERT_FILE`, as every other connection (`http_client`), unless the variables of
+the library name others.
 
 Why it is built so: `.knowledge/architecture/storage.md`.
 """
 
 import asyncio
+import os
 import uuid
 from contextlib import AsyncExitStack
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import aioboto3
 from aiobotocore.config import AioConfig
@@ -25,12 +28,20 @@ from lekto.core.domain.errors import NotFoundError
 from lekto.core.ports.object_store import ObjectStore, check_key, check_readable
 
 ATTEMPTS = 3
+"""How often a call is tried, the first time included."""
 READ_TIMEOUT = 30.0
 """Seconds the store may take between two pieces of an answer. With `CONNECT_TIMEOUT` and
 `ATTEMPTS`, a call to a store that does not answer ends after about 105 s, within
 `WORK_LEASE_MARGIN`."""
 
 _NOT_FOUND = {"404", "NoSuchKey", "NotFound"}
+
+
+def _certificates() -> str | Literal[True]:
+    """The file of the certificates a store is trusted by; True: the library's own. Always given:
+    the library takes a variable set to nothing for no check at all."""
+    names = ("AWS_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE")
+    return next(filter(None, map(os.environ.get, names)), True)
 
 
 class S3ObjectStore(ObjectStore):
@@ -56,7 +67,7 @@ class S3ObjectStore(ObjectStore):
             s3={"addressing_style": "path" if path_style else "virtual"},
             request_checksum_calculation="when_required",
             response_checksum_validation="when_required",
-            retries={"mode": "standard", "max_attempts": ATTEMPTS},
+            retries={"mode": "standard", "total_max_attempts": ATTEMPTS},
             connect_timeout=CONNECT_TIMEOUT,
             read_timeout=READ_TIMEOUT,
         )
@@ -131,7 +142,12 @@ class S3ObjectStore(ObjectStore):
         async with self._lock:
             if self._client is None:
                 self._client = await self._stack.enter_async_context(
-                    self._session.client("s3", endpoint_url=self._endpoint_url, config=self._config)
+                    self._session.client(
+                        "s3",
+                        endpoint_url=self._endpoint_url,
+                        config=self._config,
+                        verify=_certificates(),
+                    )
                 )
             return self._client
 

@@ -36,7 +36,10 @@ kinds by it, with every token.
 
 - Errors are problem details (RFC 9457, `application/problem+json`). Most carry a `reason`, a
   code with its parameters, beside the English `detail`; the OpenAPI document lists every code
-  (`x-reasons`). A request that does not fit (`422`) lists each wrong part in `errors`.
+  (`x-reasons`). A request that does not fit (`422`) lists each wrong part in `errors`; a key of a
+  JSON body or a field of a form, text or file, that Lekto does not know is one
+  (`input_unknown`), and a text field sent as a file is another (`input_not_text`; `curl -F`
+  sends a file for `@`, the text in it for `<`).
 - A document or space the caller may not see is `404`, the same as a missing one. Lists, filters
   and pages only ever hold what the caller may read.
 - `401` comes with `WWW-Authenticate: Bearer`, `429` with `Retry-After`.
@@ -97,9 +100,9 @@ lack a kind too.
 space. The answer, `202`, has the document's `id` and a `status_url`; Lekto processes it in the
 background.
 
-- The type is recognised from the content: PDF, JPEG, PNG, TIFF or a mail saved as `.eml`;
-  others are `415` (`file_type_unsupported`, naming the types). An empty file is `422`
-  (`file_empty`).
+- The type is recognised from the content. A file of another type than
+  [those Lekto takes](../use/adding.md#file-types) is `415` (`file_type_unsupported`, naming the
+  types). An empty file is `422` (`file_empty`).
 - An upload is at most `LEKTO_API_MAX_UPLOAD_SIZE` (100 MiB), every other request body at most
   `LEKTO_API_MAX_REQUEST_SIZE` (1 MiB); larger ones are `413` (`upload_too_large`,
   `body_too_large`).
