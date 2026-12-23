@@ -13,7 +13,7 @@ dependencies = [
     "asyncpg==0.32.0",
     "authlib==1.9.11",
     "cryptography==51.0.1",
-    "fastapi==0.165.0",
+    "fastapi==0.168.0",
     "httpx2==2.18.1",
     "joserfc==1.8.0",
     "mcp==2.3.0",
@@ -33,7 +33,7 @@ dependencies = [
     "structlog==26.1.0",
     "uvicorn==0.56.0",
     "weasyprint==70.0",
-    "zxing-cpp==3.2.0.post1",
+    "zxing-cpp==3.2.2",
     # Imported directly, but brought by another dependency that fixes their version (aiobotocore
     # and botocore by aioboto3, babel by python-liquid, mcp-types by mcp, numpy by scikit-learn,
     # starlette by fastapi and mcp): a lower bound only.
