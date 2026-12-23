@@ -413,11 +413,17 @@ def _type_after(
 
 
 def reads_fields(log: Sequence[NodeRun]) -> bool:
-    """Whether Lekto can read the fields of the document `log` is of: a text of it was read,
-    not only its reading overruled by a person who confirmed without one, and it did not come
-    with the metadata of another system."""
-    read = ProcessingHistory(log).latest(Node.PARSE, made=True, by_model=True)
-    return read is not None and imported_with(log) is None
+    """Whether Lekto can read the fields of the document `log` is of: its last reading made a
+    text, of the file it has now (a person who confirmed without one overrules that it did not,
+    and an earlier version's text is gone), and it did not come with the metadata of another
+    system."""
+    read = ProcessingHistory(log).latest(Node.PARSE, *Node.PARSE.ancestors, by_model=True)
+    return (
+        read is not None
+        and read.node is Node.PARSE  # else a node before it failed, and there was none to parse
+        and read.result.outcome is not Outcome.FAILED
+        and imported_with(log) is None
+    )
 
 
 def _carried(

@@ -820,7 +820,7 @@ class PipelineService:
                 resume_at=resume_at,
                 accept_suggestions=accept_suggestions,
                 definitions=definitions,
-                readable=document.processing.has_text and reads_fields(log),
+                readable=reads_fields(log),
                 by_person=provenance(log, document).person,
             )
             open = resumed.open

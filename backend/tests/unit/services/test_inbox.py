@@ -768,6 +768,22 @@ async def test_a_text_a_person_confirmed_without_is_none_to_read(world: World) -
     assert confirmed.processing.due() == (Node.APPLY_RULES,)
 
 
+@pytest.mark.parametrize("failing", [Node.SEPARATE, Node.OCR, Node.PARSE])
+async def test_the_text_of_an_earlier_version_is_none_to_read(world: World, failing: Node) -> None:
+    """A new version Lekto cannot read, confirmed without a text: that of the first is gone."""
+    s = await typed(world, None, rules_ask=[unsure("title")])
+    actor = Actor(s.owner.id)
+    s.pipeline.replace_executor(failing, Returns(FAILED))
+    file = incoming(b"%PDF-1.7\nother\n%%EOF\n")
+    await s.pipeline.new_version(actor, s.id, file, filename="b.pdf")
+    await world.drain(s.pipeline)
+    await s.confirm("Contract", accept_suggestions=True)
+    await world.drain(s.pipeline)
+    assert (await world.documents.get(actor, s.id)).lane is Lane.YELLOW
+    confirmed = await s.confirm("Invoice", accept_suggestions=True)
+    assert confirmed.processing.due() == (Node.APPLY_RULES,)
+
+
 async def test_with_another_type_what_the_rules_left_open_is_decided_too(world: World) -> None:
     s = await typed(world, "Contract", rules_ask=[unsure("topic")])
     with pytest.raises(OpenFieldsError) as error:
