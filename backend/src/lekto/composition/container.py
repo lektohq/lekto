@@ -1204,6 +1204,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.mail_server,
             pipeline,
             max_attachment=int(settings.api_max_upload_size),
+            zone=settings.zone,
         ),
         intake_folders=IntakeFolderService(
             uow, clock, container.folder_files, container.patterns, own=own_paths_of(settings)

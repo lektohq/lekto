@@ -5,10 +5,12 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`.""
 
 import asyncio
 import threading
+from collections.abc import Sequence
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta, timezone
 from email.message import EmailMessage
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -19,6 +21,7 @@ from lekto.adapters.outbound.memory.mail_records import (
 from lekto.adapters.outbound.memory.mail_rules import MemoryMailRuleRepository
 from lekto.adapters.outbound.memory.mail_server import MemoryMailSession
 from lekto.adapters.outbound.regex import RegexPatternMatcher
+from lekto.composition.container import build_services
 from lekto.core.domain import mail_intake as intake_domain
 from lekto.core.domain import mail_message
 from lekto.core.domain.condition_tree import Group
@@ -55,6 +58,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import Condition, ConditionField, Operator
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
+from lekto.core.ports.mail_server import MailInfo
 from lekto.core.services import mail_intake as intake_module
 from lekto.core.services._channel import LEASE, MAX_PER_RUN
 from lekto.core.services._push_queue import PUSH_JOB
@@ -64,7 +68,7 @@ from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.relating import relate
 from lekto.core.services.rules.nodes import ApplyRulesNode
-from tests import mails
+from tests import builders, mails
 from tests.builders import TEMPLATES, drain, incoming
 from tests.mails import LOGIN
 from tests.unit.services.intake_suite import IntakeSuite
@@ -1231,6 +1235,75 @@ async def test_a_mailbox_that_starts_from_a_day(world: World) -> None:
     await _fetch(world, world.mail_intake())
     names = [d.original_filename for d in await world.visible(person.id)]
     assert names == ["Neuer.eml"]
+
+
+@pytest.mark.parametrize(
+    ("zone", "server"),
+    [
+        ("Europe/Berlin", 1),
+        ("Europe/Berlin", 0),
+        ("Europe/Berlin", -5),
+        ("Europe/Berlin", 14),  # a server ahead: there the evening before is the day already
+        ("Pacific/Kiritimati", -12),  # the day begins two days before it does there
+    ],
+)
+async def test_the_day_a_mailbox_starts_from_counts_in_the_zone_of_tz(
+    world: World, zone: str, server: int
+) -> None:
+    """Not in the server's, by which it searches: the first mails of the day are fetched, the
+    last of the day before are not."""
+    world.clock.set(datetime(2026, 12, 7, 12, tzinfo=UTC))
+    _, person, _ = await _setup(world, start=FetchStart.SINCE_DATE, since=date(2026, 12, 1))
+    settings = builders.service_settings()
+    settings._time_zone = zone
+    account = world.mail_server.servers[(LOGIN.host, LOGIN.port)][LOGIN.username]
+    begins = datetime(2026, 12, 1, tzinfo=ZoneInfo(zone)).astimezone(
+        timezone(timedelta(hours=server))
+    )
+    for name, minutes in (("Vorabend", -1), ("Nacht", 0), ("Mittag", 720)):
+        arrived = begins + timedelta(minutes=minutes)
+        account.deliver("INBOX", mails.plain_mail(name), arrived_at=arrived)
+    await _fetch(world, build_services(world.container, settings).mail_intake)
+    names = {document.original_filename for document in await world.visible(person.id)}
+    assert names == {"Nacht.eml", "Mittag.eml"}
+
+
+async def test_the_server_is_asked_about_as_many_mails_as_a_run_takes(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Also from a day long ago: a command that names many thousand mails is longer than a server
+    has to take."""
+    asked: list[int] = []
+    ask = MemoryMailSession.info
+
+    async def info(self: MemoryMailSession, folder: str, uids: Sequence[int]) -> list[MailInfo]:
+        asked.append(len(uids))
+        return await ask(self, folder, uids)
+
+    monkeypatch.setattr(MemoryMailSession, "info", info)
+    _, person, _ = await _setup(world, start=FetchStart.SINCE_DATE, since=date(2020, 1, 1))
+    for number in range(3 * MAX_PER_RUN):
+        _deliver(world, mails.plain_mail(f"Mail {number}"))
+    service = world.mail_intake()
+    world.clock.advance(2 * LATER)
+    assert await service.run_next_job()
+    assert len(await world.visible(person.id)) == MAX_PER_RUN
+    assert asked == [MAX_PER_RUN] * 2  # the second tells that there is more
+    await drain(service)
+    assert len(await world.visible(person.id)) == 3 * MAX_PER_RUN
+
+
+async def test_a_run_takes_its_mails_from_all_folders_together(world: World) -> None:
+    _, person, _ = await _setup(world, folders=("INBOX", "Belege"))
+    for folder in ("INBOX", "Belege"):
+        for number in range(MAX_PER_RUN - 10):
+            _deliver(world, mails.plain_mail(f"{folder} {number}"), folder=folder)
+    service = world.mail_intake()
+    world.clock.advance(2 * LATER)
+    assert await service.run_next_job()
+    assert len(await world.visible(person.id)) == MAX_PER_RUN
+    await drain(service)
+    assert len(await world.visible(person.id)) == 2 * (MAX_PER_RUN - 10)
 
 
 async def test_a_mail_after_the_setup_is_fetched_from_a_server_in_another_zone(

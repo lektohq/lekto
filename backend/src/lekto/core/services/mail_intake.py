@@ -25,7 +25,9 @@ import logging
 import tempfile
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import (
@@ -132,15 +134,17 @@ class MailIntakeService(
         pipeline: PipelineService,
         *,
         max_attachment: int,
+        zone: ZoneInfo,
     ) -> None:
         """`max_attachment`: the largest file taken from a mail, as an upload
-        (`LEKTO_API_MAX_UPLOAD_SIZE`)."""
+        (`LEKTO_API_MAX_UPLOAD_SIZE`); `zone`: where the day a mailbox starts from begins."""
         super().__init__(uow, clock)
         self._cipher = cipher
         self._server = server
         self._pipeline = pipeline
         self._max_attachment = max_attachment
         self._max_mail = mail_limit(max_attachment)
+        self._zone = zone
 
     async def fetch_now(self, actor: Actor, id: MailboxId) -> None:
         """Fetch the mailbox as soon as a worker can (`manage:intake`). ValidationError if it is
@@ -345,24 +349,25 @@ class MailIntakeService(
         count: _Count,
     ) -> list[MailInfo]:
         """The mails of `new` (not fetched before) this run takes: at most the room `MAX_PER_RUN`
-        leaves; the rest waits for the next run, which comes at once. A mailbox that starts with
-        its setup leaves out the mails that came before it (the search goes by days, `_search`);
-        they get no record and are left out before the room is cut."""
-        room = MAX_PER_RUN - count.mails
+        leaves; the rest waits for the next run, which comes at once. What came before the
+        mailbox starts (`_search` finds it too) gets no record and takes no room."""
+        due: list[MailInfo] = []
+        for uids in batched(new, MAX_PER_RUN, strict=False):
+            for info in await session.info(folder, uids):
+                if self._too_early(mailbox, info):
+                    continue
+                if count.mails + len(due) == MAX_PER_RUN:
+                    count.more = True
+                    return due
+                due.append(info)
+        return due
+
+    def _too_early(self, mailbox: Mailbox, info: MailInfo) -> bool:
+        """Whether the mail came before the mailbox starts: before its setup, or before its day
+        in the zone of `TZ`."""
         if mailbox.start is FetchStart.SINCE_SETUP:
-            infos = [
-                info
-                for info in await session.info(folder, new)
-                if info.arrived_at >= mailbox.created_at
-            ]
-            if len(infos) > room:
-                count.more = True
-                infos = infos[:room]
-            return infos
-        if len(new) > room:
-            count.more = True
-            new = new[:room]
-        return await session.info(folder, new)
+            return info.arrived_at < mailbox.created_at
+        return mailbox.since is not None and local_day(info.arrived_at, self._zone) < mailbox.since
 
     async def _mail(
         self,
@@ -715,11 +720,10 @@ def _named(record: MailRecord, head: bytes | None) -> MailRecord:
 def _search(mailbox: Mailbox) -> MailSearch:
     if mailbox.start is FetchStart.UNREAD:
         return MailSearch(unseen=True)
-    if mailbox.start is FetchStart.SINCE_DATE:
-        return MailSearch(since=mailbox.since)
-    # A server dates a mail in a zone of its own, west of UTC still the day before; `_due` then
-    # goes by the moment.
-    return MailSearch(since=local_day(mailbox.created_at, UTC) - timedelta(days=1))
+    # A server dates a mail in a zone of its own, up to two days behind another; what is too early
+    # `_due` leaves out.
+    start = mailbox.since or local_day(mailbox.created_at, UTC)
+    return MailSearch(since=start - timedelta(days=2))
 
 
 def _stem(subject: str) -> str:

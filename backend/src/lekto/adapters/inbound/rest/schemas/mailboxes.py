@@ -56,7 +56,8 @@ SECURITY_HELP = (
 )
 START_HELP = (
     "Which mails the mailbox takes: `since_setup`, those that came after it was set up; "
-    "`since_date`, those from the day `since` on; `unread`, the unread ones."
+    "`since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the "
+    "unread ones."
 )
 FALLBACK_HELP = (
     "What a mail no mail rule takes brings in: `nothing`, or `everything` for the person "

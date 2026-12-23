@@ -10935,7 +10935,7 @@ export interface components {
 			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
 			 */
 			folders?: components['schemas']['FolderName'][] | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones. */
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones. */
 			start?: components['schemas']['FetchStart'] | null;
 			/**
 			 * Since
@@ -11042,7 +11042,7 @@ export interface components {
 			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
 			 */
 			folders?: components['schemas']['FolderName'][] | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones. */
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones. */
 			start?: components['schemas']['FetchStart'] | null;
 			/**
 			 * Since
