@@ -5,12 +5,15 @@ downloaded by aioboto3's transfer functions, in parts above 8 MiB. S3 replaces o
 atomically: readers never see a partial object; a download goes to a temporary file next to the
 target that is renamed when complete.
 
-Checksums are only sent and checked where S3 requires them.
+Checksums are only sent and checked where S3 requires them. A store over HTTPS is trusted by the
+certificates of `AWS_CA_BUNDLE`, else by those of `SSL_CERT_FILE` as every other connection
+(`http_client`), else by the library's own.
 
 Why it is built so: `.knowledge/architecture/storage.md`.
 """
 
 import asyncio
+import os
 import uuid
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -132,7 +135,15 @@ class S3ObjectStore(ObjectStore):
         async with self._lock:
             if self._client is None:
                 self._client = await self._stack.enter_async_context(
-                    self._session.client("s3", endpoint_url=self._endpoint_url, config=self._config)
+                    self._session.client(
+                        "s3",
+                        endpoint_url=self._endpoint_url,
+                        config=self._config,
+                        # The library itself reads `AWS_CA_BUNDLE` alone; None: its own list.
+                        verify=os.environ.get("AWS_CA_BUNDLE")
+                        or os.environ.get("SSL_CERT_FILE")
+                        or None,
+                    )
                 )
             return self._client
 

@@ -95,6 +95,6 @@ An S3 object store follows `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, but not `
 For services with a certificate of your own authority, mount that certificate and point
 `SSL_CERT_FILE` at a bundle that holds it together with the system's
 (`/etc/ssl/certs/ca-certificates.crt`): the file replaces the system's certificates. It counts for
-every connection in the table above and for the [mailboxes](#mailboxes). An S3 object store takes
-its bundle from `AWS_CA_BUNDLE` instead. The Helm chart builds such a bundle and sets
-`SSL_CERT_FILE` ([Kubernetes](../start/kubernetes.md)).
+every connection in the table above, for the [mailboxes](#mailboxes) and for an S3 object store,
+which takes its bundle from `AWS_CA_BUNDLE` first, where that is set. The Helm chart builds such a
+bundle and sets `SSL_CERT_FILE` ([Kubernetes](../start/kubernetes.md)).

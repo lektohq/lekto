@@ -1,6 +1,7 @@
 """Certificates for tests of what a connection trusts."""
 
 import datetime
+import ipaddress
 from pathlib import Path
 
 from cryptography import x509
@@ -9,9 +10,10 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 
-def authority(path: Path) -> Path:
+def authority(path: Path, *, key_path: Path | None = None) -> Path:
     """A self-signed root certificate ("Example Root"), as a service with a certificate of one's own
-    authority needs; written to `path`."""
+    authority needs; written to `path`. With `key_path` (its key) a server at 127.0.0.1 shows it
+    itself."""
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Example Root")])
     now = datetime.datetime.now(datetime.UTC)
@@ -24,7 +26,19 @@ def authority(path: Path) -> Path:
         .not_valid_before(now)
         .not_valid_after(now + datetime.timedelta(days=1))
         .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+        .add_extension(
+            x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]),
+            critical=False,
+        )
         .sign(key, hashes.SHA256())
     )
     path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+    if key_path is not None:
+        key_path.write_bytes(
+            key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
+        )
     return path
