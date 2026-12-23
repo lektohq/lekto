@@ -99,6 +99,7 @@
 	// Removing a member asks first (web/DESIGN.md, "Destructive actions").
 	let removing = $state<(typeof space.members)[number] | null>(null);
 
+	// Run by the question (`ConfirmDialog`): refused, it stays with the reason as a toast.
 	async function remove(id: string) {
 		busy = true;
 		try {
@@ -109,8 +110,6 @@
 			);
 			toast.success(m.members_removed());
 			onchanged(space.id, changed);
-		} catch (error) {
-			reportError(error);
 		} finally {
 			busy = false;
 		}

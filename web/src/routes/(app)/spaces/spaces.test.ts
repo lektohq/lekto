@@ -1,6 +1,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -391,6 +392,29 @@ describe('while the spaces load again', () => {
 		expect(within(own).queryByText('Haushalt')).toBeNull();
 		const others = screen.queryByRole('region', { name: m.spaces_others() });
 		expect(others && within(others).queryByText('Haushalt') !== null).toBe(admin || null);
+	});
+
+	it('a member the API keeps leaves the question open', async () => {
+		const user = userEvent.setup();
+		const refused = vi.spyOn(toast, 'error').mockImplementation(() => '');
+		const keep = vi.fn(() => problem(422, { code: 'space_needs_editor' }));
+		start([HOUSE, JOHN], { 'DELETE /api/v1/spaces/house/members/u2': keep });
+		await user.click(
+			await screen.findByRole('button', { name: m.space_members({ name: 'Haushalt' }) })
+		);
+		await user.click(
+			await screen.findByRole('button', { name: m.members_remove({ name: 'erika' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		const remove = within(ask).getByRole<HTMLButtonElement>('button', {
+			name: m.members_remove_do()
+		});
+		await user.click(remove);
+		await waitFor(() => expect(refused).toHaveBeenCalledTimes(1));
+		await waitFor(() => expect(remove.disabled).toBe(false));
+		expect(screen.getByRole('alertdialog')).toBe(ask);
+		await user.click(remove);
+		await waitFor(() => expect(keep).toHaveBeenCalledTimes(2));
 	});
 
 	it('its members stand as the API answered', async () => {
