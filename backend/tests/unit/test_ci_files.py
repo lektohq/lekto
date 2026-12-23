@@ -33,8 +33,8 @@ WORKFLOW = r"""
         ("tests/unit/test_one.py", "web/labels_json", False),
         ("tests/unit/test_one.py", "web/a.ts", False),
         # Documentation only: the whole suite does not run, whatever its pattern says.
-        ("tests/unit/test_one.py", "docs/a.md", False),
-        ("tests/unit/test_all.py", "docs/a.md", True),
+        ("tests/unit/test_one.py", "docs/index.md", False),
+        ("tests/unit/test_all.py", "docs/index.md", True),
         ("tests/unit/adapters/test_page.py", "web/a.ts", True),
     ],
 )
@@ -105,7 +105,7 @@ def test_the_files_opened_outside_the_backend_are_noted() -> None:
     reads._note("open", (cache_from_source(f"{ROOT}/migration/one.py"), "rb", 0))
     reads._note("open", (str(ROOT / "backend" / "pyproject.toml"), "r", 0))
     reads._note("open", (3, "r", 0))
-    reads._note("import", (str(ROOT / "docs" / "other.md"),))
+    reads._note("import", (str(ROOT / "docs" / "404.md"),))
     assert reads.take() == {"docs/index.md", "zensical.toml", "LICENSE", "migration/one.py"}
     assert reads.take() == set()
 
