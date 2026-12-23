@@ -158,6 +158,21 @@
       "groupSlug": "bits-ui"
     },
     {
+      "description": "jsdom in a pull request of its own: Vitest reads the bytes of its files from its internals, which a minor release may move",
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "pin",
+        "pinDigest",
+        "digest"
+      ],
+      "matchPackageNames": [
+        "jsdom"
+      ],
+      "groupName": "jsdom",
+      "groupSlug": "jsdom"
+    },
+    {
       "description": "GreenMail stays below 2.1.15 (the contract test test_a_password_beyond_ascii fails with 2.1.15 and 2.1.16)",
       "matchPackageNames": [
         "greenmail/standalone"
