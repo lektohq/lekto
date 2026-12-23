@@ -6,6 +6,7 @@
 	import Users from '@lucide/svelte/icons/users';
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
@@ -38,6 +39,7 @@
 	let users = $state<UserName[]>([]);
 	let problem = $state<string | null>(null);
 	let creating = $state(false);
+	let newSpace = $state<HTMLElement | null>(null);
 	let editing = $state<Space | null>(null);
 	let leaving = $state<Space | null>(null);
 	let choosing = $state<string | null>(null);
@@ -91,6 +93,7 @@
 	/** The space `id` is `now` as the API answered, or none the caller sees. */
 	function changed(id: string, now?: Space) {
 		if (spaces) spaces = now ? withChanged(spaces, now) : without(spaces, id);
+		if (!now) focusAfterDelete(newSpace);
 		void load();
 	}
 
@@ -142,7 +145,7 @@
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.nav_spaces()}>
 		{#snippet actions()}
-			<Button onclick={() => (creating = true)}>
+			<Button bind:ref={newSpace} onclick={() => (creating = true)}>
 				<Plus aria-hidden="true" />
 				{m.space_new()}
 			</Button>

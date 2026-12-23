@@ -35,6 +35,7 @@
 	// opens its dialog.
 	let {
 		id,
+		newButton = $bindable(null),
 		title,
 		info,
 		newLabel,
@@ -48,7 +49,10 @@
 		onswitch,
 		onedit
 	}: {
+		/** Of its heading. */
 		id: string;
+		/** The button that makes a new one. */
+		newButton?: HTMLElement | null;
 		title: string;
 		info: string;
 		newLabel: string;
@@ -71,7 +75,7 @@
 	<div class="flex flex-wrap items-center justify-between gap-2">
 		<SectionTitle size="card" {id} tip={{ name: title, text: info }}>{title}</SectionTitle>
 		{#if oncreate}
-			<Button onclick={oncreate}>
+			<Button bind:ref={newButton} onclick={oncreate}>
 				<Plus aria-hidden="true" />
 				{newLabel}
 			</Button>

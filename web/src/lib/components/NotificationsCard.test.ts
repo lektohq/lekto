@@ -83,6 +83,8 @@ describe('NotificationsCard', () => {
 			await remove(userEvent.setup(), 'Tablet');
 			expect(screen.queryByText('Tablet')).toBeNull();
 			expect(screen.getByText('Laptop')).toBeTruthy();
+			const title = screen.getByRole('heading', { name: m.notifications_devices() });
+			await waitFor(() => expect(document.activeElement).toBe(title));
 		});
 
 		it('stays gone when the answer of an earlier read comes last', async () => {

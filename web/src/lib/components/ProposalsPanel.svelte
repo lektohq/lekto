@@ -2,6 +2,7 @@
 	// Why it is built so: `.knowledge/plans/roles-and-proposals.md`.
 	import Plus from '@lucide/svelte/icons/plus';
 	import { onMount, untrack } from 'svelte';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
@@ -102,6 +103,7 @@
 
 	function rejected(proposal: Proposal) {
 		if (proposals) proposals = without(proposals, proposal.id);
+		focusAfterDelete();
 	}
 
 	function when(proposal: Proposal): string {

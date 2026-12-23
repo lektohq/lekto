@@ -180,6 +180,9 @@ describe('IntakeTab', () => {
 			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
 			await closed();
 			expect(screen.queryByText('Anders')).toBeNull();
+			await waitFor(() =>
+				expect(document.activeElement).toBe(screen.getByRole('button', { name: channel.add() }))
+			);
 		});
 	});
 

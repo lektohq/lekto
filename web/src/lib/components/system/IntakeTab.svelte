@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { BASE } from '#lib/base.ts';
@@ -45,6 +46,9 @@
 		});
 	});
 
+	let newMailbox = $state<HTMLElement | null>(null);
+	let newFolder = $state<HTMLElement | null>(null);
+
 	function mailRow(mailbox: mailboxes.Mailbox) {
 		return {
 			href: `${BASE}/system/mailboxes/${mailbox.id}`,
@@ -79,6 +83,7 @@
 <div class="flex flex-col gap-8">
 	<ChannelSection
 		id="intake-mail"
+		bind:newButton={newMailbox}
 		title={m.intake_mail()}
 		info={m.intake_mail_info()}
 		newLabel={m.mailbox_new()}
@@ -101,6 +106,7 @@
 	/>
 	<ChannelSection
 		id="intake-folder"
+		bind:newButton={newFolder}
 		title={m.intake_folder()}
 		info={m.intake_folder_info()}
 		newLabel={m.folder_new()}
@@ -128,11 +134,17 @@
 	bind:open={mailOpen}
 	mailbox={mailEditing}
 	onsaved={mail.saved}
-	ondeleted={mail.deleted}
+	ondeleted={(id) => {
+		mail.deleted(id);
+		focusAfterDelete(newMailbox, document.getElementById('intake-mail'));
+	}}
 />
 <FolderDialog
 	bind:open={folderOpen}
 	folder={folderEditing}
 	onsaved={folder.saved}
-	ondeleted={folder.deleted}
+	ondeleted={(id) => {
+		folder.deleted(id);
+		focusAfterDelete(newFolder, document.getElementById('intake-folder'));
+	}}
 />

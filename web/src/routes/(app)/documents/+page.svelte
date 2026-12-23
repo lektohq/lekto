@@ -17,6 +17,7 @@
 	import { toast } from 'svelte-sonner';
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { keepClear } from '#lib/clear-room.svelte.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -291,6 +292,7 @@
 
 	function deleted(id: string) {
 		lenses = without(lenses, id);
+		focusAfterDelete(); // the page's title says what it shows now
 		void loadLenses();
 		if (params.get('lens') === id) go(new URLSearchParams(), '');
 	}

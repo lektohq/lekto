@@ -4,6 +4,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Minus from '@lucide/svelte/icons/minus';
 	import { toast } from 'svelte-sonner';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { TOKEN_NAME_MAX, tokens as store, tokensChanged } from '#lib/tokens.svelte.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -102,8 +103,7 @@
 		shown = null;
 		toast.success(m.token_revoked());
 		store.revoked(id);
-		// After the dialog has given the focus back to a row that is gone.
-		setTimeout(() => newToken?.focus(), 0);
+		focusAfterDelete(newToken);
 	}
 
 	// The scope `upload` is for a shortcut that sends shared files (web/DESIGN.md, "App").

@@ -1527,6 +1527,26 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('places the focus once an entry is deleted', () => {
+		// "Destructive actions": `without` (`lib/entries.ts`) takes the deleted row out, and the
+		// focus goes with it. Where the button of a new entry stands elsewhere, that place does it.
+		const MASTER_DATA = '/src/routes/(app)/admin/master-data/+page.svelte';
+		const PLACED_IN: Record<string, string> = {
+			'/src/lib/tokens.svelte.ts': '/src/lib/components/TokensCard.svelte',
+			'/src/lib/channel-list.svelte.ts': '/src/lib/components/system/IntakeTab.svelte',
+			'/src/lib/components/MasterDataList.svelte': MASTER_DATA,
+			'/src/lib/components/FieldsPanel.svelte': MASTER_DATA,
+			'/src/lib/components/TagsPanel.svelte': MASTER_DATA
+		};
+		const takers = Object.entries({ ...sources, ...scripts }).filter(([, source]) =>
+			/import \{[^}]*\bwithout\b[^}]*\} from '#lib\/entries\.ts'/.test(source)
+		);
+		expect(takers.length).toBeGreaterThanOrEqual(10);
+		for (const [path] of takers) {
+			expect(sources[PLACED_IN[path] ?? path], path).toMatch(/\bfocusAfterDelete\(/);
+		}
+	});
+
 	it('names the action of a dialog short enough for the bar of a phone', () => {
 		// "Phone editor bar": a longer label of the desktop has its short verb
 		// (`shortSubmitLabel`); it would take the title's room.

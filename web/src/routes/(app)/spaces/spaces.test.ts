@@ -364,6 +364,9 @@ describe('while the spaces load again', () => {
 		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
 		await closed();
 		expect(screen.queryByText('Zuhause')).toBeNull();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('button', { name: m.space_new() }))
+		);
 		expect(screen.getByText(m.space_personal())).toBeTruthy();
 	});
 
@@ -392,6 +395,11 @@ describe('while the spaces load again', () => {
 		expect(within(own).queryByText('Haushalt')).toBeNull();
 		const others = screen.queryByRole('region', { name: m.spaces_others() });
 		expect(others && within(others).queryByText('Haushalt') !== null).toBe(admin || null);
+		if (!admin) {
+			await waitFor(() =>
+				expect(document.activeElement).toBe(screen.getByRole('button', { name: m.space_new() }))
+			);
+		}
 	});
 
 	it('a member the API keeps leaves the question open', async () => {

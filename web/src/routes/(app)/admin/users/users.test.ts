@@ -367,6 +367,9 @@ describe('while the lists load again', () => {
 		await closed();
 		expect(screen.queryByRole('button', { name: 'john' })).toBeNull();
 		expect(screen.getByRole('button', { name: 'Jane Doe' })).toBeTruthy();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('button', { name: m.user_new() }))
+		);
 	});
 
 	it('a changed role stands as saved, a deleted one is gone', async () => {
@@ -389,6 +392,9 @@ describe('while the lists load again', () => {
 		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
 		await closed();
 		expect(screen.queryByRole('button', { name: 'Lists' })).toBeNull();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('button', { name: m.role_new() }))
+		);
 	});
 
 	it('the dialog of a new role is closed', async () => {

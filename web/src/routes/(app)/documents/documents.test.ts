@@ -741,6 +741,9 @@ describe('the archive page', () => {
 		expect(screen.queryAllByRole('link', { name: 'Zu bezahlen' })).toEqual([]);
 		expect(screen.getAllByRole('link', { name: 'Steuer' }).length).toBeGreaterThan(0);
 		await waitFor(() => expect(goto).toHaveBeenCalled());
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }))
+		);
 	});
 
 	it('keeps the lenses of the newest load when an earlier answer comes last', async () => {

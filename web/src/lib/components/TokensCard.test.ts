@@ -160,5 +160,8 @@ describe('TokensCard', () => {
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(screen.queryByText('Skript')).toBeNull();
 		expect(screen.getByText('Kalender')).toBeTruthy();
+		await waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('button', { name: m.token_new() }))
+		);
 	});
 });

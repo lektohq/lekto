@@ -9,6 +9,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import { onMount, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
@@ -73,6 +74,8 @@
 		return names.length > 0 ? names.join(', ') : m.role_user();
 	};
 	let creating = $state(false);
+	/** "Neue Rolle" or "Neuer Nutzer", as the tab has it. */
+	let newButton = $state<HTMLElement | null>(null);
 	let username = $state('');
 	let displayName = $state('');
 	let role = $state<Role>('user');
@@ -114,6 +117,7 @@
 	// stands in them at once (web/DESIGN.md, "Saving and leaving").
 	function userDeleted(id: string) {
 		if (users) users = without(users, id);
+		focusAfterDelete(newButton);
 		void list.load();
 	}
 
@@ -126,6 +130,7 @@
 	function roleDeleted(id: string) {
 		toast.success(m.role_deleted());
 		roles = without(roles, id);
+		focusAfterDelete(newButton);
 		void list.load();
 	}
 
@@ -166,12 +171,12 @@
 	<PageHeader title={m.nav_users()}>
 		{#snippet actions()}
 			{#if session.isAdmin && tab === 'roles'}
-				<Button onclick={() => (editing = null)}>
+				<Button bind:ref={newButton} onclick={() => (editing = null)}>
 					<Plus aria-hidden="true" />
 					{m.role_new()}
 				</Button>
 			{:else if session.isAdmin}
-				<Button onclick={openCreate}>
+				<Button bind:ref={newButton} onclick={openCreate}>
 					<Plus aria-hidden="true" />
 					{m.user_new()}
 				</Button>

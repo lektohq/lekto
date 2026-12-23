@@ -3,6 +3,7 @@
 	import Trash from '@lucide/svelte/icons/trash-2';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -45,6 +46,7 @@
 	let enabled = $state<boolean | null>(null);
 	let publicKey = $state<string | null>(null);
 	let devices = $state<Device[] | null>(null);
+	let devicesTitle = $state<HTMLElement | null>(null);
 	let kinds = $state<Kind[]>([]);
 	let titles = $state(true);
 	let endpoint = $state<string | null>(null);
@@ -163,6 +165,7 @@
 		await unwrap(api.DELETE('/api/v1/push/devices/{id}', { params: { path: { id: device.id } } }));
 		if (device.endpoint === endpoint) await (await currentSubscription())?.unsubscribe();
 		if (devices) devices = without(devices, device.id);
+		focusAfterDelete(null, devicesTitle);
 		void load();
 	}
 
@@ -308,7 +311,9 @@
 	</Card.Root>
 
 	<Card.Root>
-		<Card.Header><Card.Title>{m.notifications_devices()}</Card.Title></Card.Header>
+		<Card.Header>
+			<Card.Title bind:ref={devicesTitle}>{m.notifications_devices()}</Card.Title>
+		</Card.Header>
 		<Card.Content>
 			{#if devices.length === 0}
 				<EmptyNote size="line">{m.notifications_none()}</EmptyNote>
