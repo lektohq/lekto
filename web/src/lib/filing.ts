@@ -37,7 +37,7 @@ export interface FilingOption {
 	kind: FilingKind;
 	title: string;
 	chips: FilingChip[];
-	/** What changes for whom. */
+	/** What changes for whom; empty where the caller cannot tell. */
 	consequence: string;
 	/** The caller may put it there (a space they edit, a hand-over, or where it lies). */
 	choosable: boolean;
@@ -114,6 +114,11 @@ function edits(user: string, space: string, lookup: Lookup): boolean {
 	return members.some((member) => member.user_id === user && member.role === 'edit');
 }
 
+/** Whether the caller sees `space` and so knows its members. */
+function sees(space: string, lookup: Lookup): boolean {
+	return lookup.spaces.some((entry) => entry.id === space);
+}
+
 /** What a choice reads as: "Übergeben an Jane Doe", "Nach Haushalt", "In John lassen". */
 export function choiceTitle(
 	kind: FilingKind,
@@ -143,13 +148,15 @@ function consequence(
 	viewer: Viewer
 ): string {
 	if (kind === 'stay') return m.filing_stays();
+	// Who sees it now, or there, the caller cannot tell.
+	if (!sees(current, lookup) || !knownSpace(target, lookup)) return '';
 	const receiver = kind === 'hand_over' ? receiverOf(target, lookup, viewer) : null;
 	const added = newReaders(target, current, lookup, receiver?.id);
 	const lost = lostReaders(target, current, lookup, viewer);
 	const lines = [
 		...(receiver && !keepsSight(target, lookup, viewer) ? [m.filing_hand_over_gone()] : []),
 		// Who edits the space it lies in has it in the inbox already (the API's `confirmed_into`).
-		...(receiver && !edits(receiver.id, current, lookup)
+		...(receiver && receiver.active !== false && !edits(receiver.id, current, lookup)
 			? [m.filing_hand_over_new({ name: userLabel(receiver) })]
 			: []),
 		...(added.length > 0 ? [m.filing_new_readers({ names: formatList(added) })] : []),
@@ -368,7 +375,7 @@ export function confirmHint(
 			tone: 'warning'
 		};
 	}
-	const added = newReaders(target, current, lookup);
+	const added = sees(current, lookup) ? newReaders(target, current, lookup) : [];
 	const names = formatList(added);
 	const space = spaceName(target, lookup, viewer);
 	return {

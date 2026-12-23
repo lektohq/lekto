@@ -125,6 +125,11 @@ describe('a suggested hand-over', () => {
 			...lookup.spaces.find((space) => space.id === 's-house')!,
 			members: [member(ME), ...members]
 		});
+		const archive = {
+			...lookup.spaces.find((space) => space.id === 's-team')!,
+			id: 's-archive',
+			name: 'Archiv'
+		};
 		const max = (...others: ReturnType<typeof member>[]) =>
 			({ ...lookup.spaces[1], members: [member('u-max'), member(ME), ...others] }) as Space;
 
@@ -138,6 +143,39 @@ describe('a suggested hand-over', () => {
 			expect(said('s-erika', [house()])).toBe(
 				`${m.filing_hand_over_gone()} ${m.filing_hand_over_new({ name: 'erika' })}`
 			);
+		});
+
+		it('new for who only reads where it lies and edits where it goes', () => {
+			const anna = [house(member('u-max'), member('u-anna', 'read')), max(member('u-anna'))];
+			expect(said('s-max', anna)).toBe(m.filing_new_readers({ names: 'anna' }));
+			const erika = [
+				house(member('u-erika', 'read')),
+				{ ...archive, members: [member(ME), member('u-erika')] }
+			];
+			expect(said('s-archive', erika)).toBe(m.filing_new_readers({ names: 'erika' }));
+			// Who only reads in either sees it once it is green, wherever it lies.
+			const reads = [
+				house(member('u-erika', 'read')),
+				{ ...archive, members: [member(ME), member('u-erika', 'read')] }
+			];
+			expect(said('s-archive', reads)).toBe(m.filing_same_readers());
+		});
+
+		it('nothing new for a deactivated user', () => {
+			const carol = { ...max(), id: 's-carol', members: [member('u-carol'), member(ME)] } as Space;
+			expect(said('s-carol', [house(), carol])).toBe(m.filing_same_readers());
+		});
+
+		it('nothing of the others where the caller does not see either space', () => {
+			// An admin who loads only their own spaces.
+			const check = { field: 'space', suggestion: 's-max' } as unknown as Check;
+			const viewer = { id: ME, admin: true };
+			const known = { ...lookup, spaces: [max(), archive] };
+			expect(openFiling(check, 's-house', known, viewer, []).options[0].consequence).toBe('');
+			expect(confirmHint('s-archive', 's-house', known, viewer)?.text).toBe(
+				m.filing_hint_move({ space: 'Archiv' })
+			);
+			expect(said('s-secret', [house()])).toBe('');
 		});
 
 		it('the others of either space, but never the caller', () => {

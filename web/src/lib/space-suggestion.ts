@@ -49,9 +49,11 @@ export function knownSpace(target: string, lookup: Lookup | null): boolean {
 	);
 }
 
-/** The active members of `target` who are no members of `current`, by name (a deactivated
- * one sees nothing there); for another user's personal space the caller is no member of, that
- * user. The user with the id `but` is left out. Empty where the caller cannot tell. */
+/** For whom a waiting document is new once it is filed in `target`, by name: the active members
+ * there who are none of `current`, and those who edit there and only read here, as only editors
+ * see it while it waits (the API's `confirmed_into`). For another user's personal space the
+ * caller is no member of, that user. The user with the id `but` is left out; where the caller
+ * does not see `current`, all of `target` are named. */
 export function newReaders(
 	target: string,
 	current: string,
@@ -61,16 +63,18 @@ export function newReaders(
 	if (!lookup) return [];
 	const there = lookup.spaces.find((space) => space.id === target);
 	const here = lookup.spaces.find((space) => space.id === current);
-	const already = new Set(here?.members.map((member) => member.user_id) ?? []);
+	const already = (user: string, edits: boolean) =>
+		here?.members.some((member) => member.user_id === user && (member.role === 'edit' || !edits));
 	if (there) {
 		return there.members
-			.filter((member) => member.active !== false && !already.has(member.user_id))
+			.filter((member) => member.active !== false)
+			.filter((member) => !already(member.user_id, member.role === 'edit'))
 			.filter((member) => member.user_id !== but)
 			.map((member) => userLabel(member));
 	}
 	const holder = holderOf(lookup.users, target);
 	if (holder && holder.id === but) return [];
-	return holder && !already.has(holder.id) ? [userLabel(holder)] : [];
+	return holder && !already(holder.id, true) ? [userLabel(holder)] : [];
 }
 
 /** The user a document moved to `target` is handed over to: whose personal space it is, unless
