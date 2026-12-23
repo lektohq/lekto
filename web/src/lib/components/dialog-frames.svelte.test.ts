@@ -270,7 +270,7 @@ describe('deleting in a dialog', () => {
 		'%s, %s: is held while the dialog saves',
 		async (_name, _where, { frame, given }, small) => {
 			phone.override(small);
-			let fail = (_error: unknown) => {};
+			let fail: (error: unknown) => void = () => {};
 			show(frame, { ...given, action: () => new Promise((_, reject) => (fail = reject)) });
 			const button = () => screen.getByRole<HTMLButtonElement>('button', { name: DELETE });
 			expect(button().disabled).toBe(false);
