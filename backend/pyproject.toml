@@ -55,16 +55,16 @@ dev = [
     "mypy==2.4.1",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
-    "pytest-xdist==3.8.0",
-    "ruff==0.17.6",
-    "types-pyyaml==6.0.12.20261122",
+    "pytest-xdist==3.9.0",
+    "ruff==0.17.7",
+    "types-pyyaml==6.0.12.20261206",
     # The migration client's own dependencies (its way to Lekto, its plan), for the flow tests
     # that run it.
     "pylekto==0.22.1",
     "ruamel.yaml==0.19.1",
     "yamllint==1.38.0",
     # Builds the documentation site docs.lekto.dev from docs/ (zensical.toml in the repository root).
-    "zensical==0.1.5",
+    "zensical==0.1.6",
 ]
 
 [build-system]
