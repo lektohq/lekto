@@ -147,16 +147,48 @@ class TemplateRendererContract:
         with pytest.raises(MissingValueError):
             render("{{ field.netto | times: field.brutto }}", VALUES)
 
+    @pytest.mark.parametrize(
+        "condition", ["field.brutto > 100", "100 < field.brutto", "'x' == field.brutto"]
+    )
+    def test_a_comparison_can_need_a_value(
+        self, template_renderer: TemplateRenderer, condition: str
+    ) -> None:
+        """A missing value that is compared stops the template; tested before, it is not
+        compared."""
+        render = template_renderer.render
+        with pytest.raises(MissingValueError) as raised:
+            render(f"{{% if {condition} %}}x{{% endif %}}", VALUES)
+        assert raised.value.path == "field.brutto"
+        tested = f"{{% if field.brutto and {condition} %}}x{{% else %}}-{{% endif %}}"
+        assert render(tested, VALUES) == "-"
+
+    def test_numbers_are_rounded_as_decimals(self, template_renderer: TemplateRenderer) -> None:
+        render = template_renderer.render
+        assert render("{{ 10.50 | times: 1.19 | round: 2 }}", VALUES) == "12.5"
+        assert render("{{ 2.675 | round: 2 }}", VALUES) == "2.68"
+
+    def test_an_opening_without_its_end_is_text(self, template_renderer: TemplateRenderer) -> None:
+        for template in ("Lohn {{ contact", "Lohn {% if contact"):
+            assert template_renderer.check(template) == frozenset()
+            assert template_renderer.render(template, VALUES) == template
+
     def test_tells_which_values_a_template_uses(self, template_renderer: TemplateRenderer) -> None:
         used = template_renderer.check(
             "{{ contact }}{% for tag in tags %}{{ tag }}{% endfor %}"
             "{% assign x = 'a' %}{{ x }}{{ field.betrag.amount }}"
         )
         assert used == {"contact", "tags", "field.betrag.amount"}
+        # Liquid's name for all values is a name like any other: no way around the check.
+        assert template_renderer.check("{{ self.contact }}") == {"self.contact"}
 
     @pytest.mark.parametrize(
         "template",
-        ["{{ contact", "{% if %}x{% endif %}", "{{ contact | nonsense }}", "{% include 'x' %}"],
+        [
+            "{{ contact | }}",
+            "{% if %}x{% endif %}",
+            "{{ contact | nonsense }}",
+            "{% include 'x' %}",
+        ],
     )
     def test_an_invalid_template(self, template_renderer: TemplateRenderer, template: str) -> None:
         with pytest.raises(ValidationError, match="invalid template"):
@@ -169,7 +201,6 @@ class TemplateRendererContract:
         [
             "{{ document_date | datetime: format: 'dd.MM.yyyy HH:mm' }}",
             "{{ document_date | datetime: format: 'yyyy-mm-dd' }}",
-            "{{ tags | sum }}",
             "{{ 253402300800 | date: '%Y' }}",
         ],
     )

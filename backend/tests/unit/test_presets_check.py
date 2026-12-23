@@ -67,7 +67,7 @@ def test_each_problem_names_its_file_and_line(tmp_path: Path) -> None:
             "document-types/en/titled.yaml": (
                 "document_types:\n  - name: Invoice\n"
                 "    title_pattern: '{{ field.number }}'\n"
-                "  - name: Receipt\n    title_pattern: '{{ contact'\n"
+                "  - name: Receipt\n    title_pattern: '{{ contact | }}'\n"
             ),
         },
     )
@@ -79,8 +79,8 @@ def test_each_problem_names_its_file_and_line(tmp_path: Path) -> None:
         "'title_pattern', and the field 'Due' is not one of its",
         "document-types/en/titled.yaml:3: the document type 'Invoice' writes field.number in "
         "'title_pattern', and the preset holds no field of that key",
-        "document-types/en/titled.yaml:5: 'title_pattern': invalid template: expected '}}', "
-        "found end of file (line 1, column 0)",
+        "document-types/en/titled.yaml:5: 'title_pattern': invalid template: missing or malformed "
+        "filter name (line 1, column 13)",
         "fields/en/types.yaml:1: the file holds nothing of 'fields'",
         "rules/en/tax.yaml:2: the rule 'Tax notice' names the document tag 'Taxes', which the "
         "preset does not hold",

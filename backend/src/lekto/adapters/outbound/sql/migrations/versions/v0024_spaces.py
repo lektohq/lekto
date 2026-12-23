@@ -315,7 +315,7 @@ def _template(template: str, old: str, new: str) -> str:
     gives; text, strings and raw blocks stay. RuntimeError if `new` means something else in it
     already."""
     try:
-        places = sorted(variable.span.index for variable in _globals(template).get(old, []))
+        places = sorted(variable["start_index"] for variable in _globals(template).get(old, []))
     except LiquidError:
         return template  # a template that does not parse stays as it is
     if not places:
@@ -332,7 +332,7 @@ def _template(template: str, old: str, new: str) -> str:
         start = at + len(old)
         expected.append(place + number * (len(new) - len(old)))
     renamed = "".join([*pieces, template[start:]])
-    found = sorted(variable.span.index for variable in _globals(renamed).get(new, []))
+    found = sorted(variable["start_index"] for variable in _globals(renamed).get(new, []))
     if found != expected or _globals(renamed).get(old):
         raise RuntimeError(
             f"the template {template!r} uses '{new}' already; rename it there before upgrading"

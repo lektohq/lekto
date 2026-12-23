@@ -268,7 +268,9 @@ async def test_required_fields_and_title_patterns(world: World) -> None:
             Actor(admin.id), payslip.id, title_pattern="{{ field.betrag }}"
         )
     with pytest.raises(ValidationError, match="invalid template"):
-        await service.change_document_type(Actor(admin.id), payslip.id, title_pattern="{{ contact")
+        await service.change_document_type(
+            Actor(admin.id), payslip.id, title_pattern="{{ contact | }}"
+        )
     with pytest.raises(ValidationError):
         await service.create_document_type(
             Actor(admin.id), "Neu", title_pattern="{{ field.zeitraum }}"

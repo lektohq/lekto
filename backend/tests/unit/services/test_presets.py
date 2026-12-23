@@ -634,7 +634,7 @@ async def test_a_field_a_template_writes_is_needed_like_one_named(world: World) 
 
 async def test_a_template_that_is_none_is_left_out(world: World) -> None:
     admin = Actor((await world.user(role=Role.ADMIN)).id)
-    broken = "document_types:\n  - name: Invoice\n    title_pattern: '{{ contact'\n"
+    broken = "document_types:\n  - name: Invoice\n    title_pattern: '{{ contact | }}'\n"
     plan = await presets(world).preview(admin, Source(yaml=broken))
     (invoice,) = plan.things
     assert invoice.refused is None
@@ -643,7 +643,7 @@ async def test_a_template_that_is_none_is_left_out(world: World) -> None:
     ]
     rule = RULE.replace(
         "        tags: [Taxes]\n",
-        "        tags: [Taxes]\n      - type: set_title\n        template: '{% if'\n",
+        "        tags: [Taxes]\n      - type: set_title\n        template: '{% if contact %}'\n",
     )
     plan = await presets(world).preview(admin, Source(yaml=rule))
     (refused,) = [thing for thing in plan.things if thing.kind is PresetKind.RULE]
