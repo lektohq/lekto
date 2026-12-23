@@ -96,5 +96,5 @@ For services with a certificate of your own authority, mount that certificate an
 `SSL_CERT_FILE` at a bundle that holds it together with the system's
 (`/etc/ssl/certs/ca-certificates.crt`): the file replaces the system's certificates. It counts for
 every connection in the table above, for the [mailboxes](#mailboxes) and for an S3 object store,
-which takes its bundle from `AWS_CA_BUNDLE` first, where that is set. The Helm chart builds such a
-bundle and sets `SSL_CERT_FILE` ([Kubernetes](../start/kubernetes.md)).
+which takes its bundle from `AWS_CA_BUNDLE` or `REQUESTS_CA_BUNDLE` first, where one is set. The
+Helm chart builds such a bundle and sets `SSL_CERT_FILE` ([Kubernetes](../start/kubernetes.md)).

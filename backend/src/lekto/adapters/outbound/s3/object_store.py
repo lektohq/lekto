@@ -6,8 +6,8 @@ atomically: readers never see a partial object; a download goes to a temporary f
 target that is renamed when complete.
 
 Checksums are only sent and checked where S3 requires them. A store over HTTPS is trusted by the
-certificates of `AWS_CA_BUNDLE`, else by those of `SSL_CERT_FILE` as every other connection
-(`http_client`), else by the library's own.
+certificates of `SSL_CERT_FILE`, as every other connection (`http_client`), unless the variables of
+the library name others.
 
 Why it is built so: `.knowledge/architecture/storage.md`.
 """
@@ -17,7 +17,7 @@ import os
 import uuid
 from contextlib import AsyncExitStack
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import aioboto3
 from aiobotocore.config import AioConfig
@@ -35,6 +35,13 @@ READ_TIMEOUT = 30.0
 `WORK_LEASE_MARGIN`."""
 
 _NOT_FOUND = {"404", "NoSuchKey", "NotFound"}
+
+
+def _certificates() -> str | Literal[True]:
+    """The file of the certificates a store is trusted by; True: the library's own. Always given:
+    the library takes a variable set to nothing for no check at all."""
+    names = ("AWS_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE")
+    return next(filter(None, map(os.environ.get, names)), True)
 
 
 class S3ObjectStore(ObjectStore):
@@ -139,10 +146,7 @@ class S3ObjectStore(ObjectStore):
                         "s3",
                         endpoint_url=self._endpoint_url,
                         config=self._config,
-                        # The library itself reads `AWS_CA_BUNDLE` alone; None: its own list.
-                        verify=os.environ.get("AWS_CA_BUNDLE")
-                        or os.environ.get("SSL_CERT_FILE")
-                        or None,
+                        verify=_certificates(),
                     )
                 )
             return self._client

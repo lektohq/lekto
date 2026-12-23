@@ -83,7 +83,12 @@ OWN, OTHER = "own.crt", "other.crt"
         ({"SSL_CERT_FILE": OTHER}, False),
         ({"AWS_CA_BUNDLE": OWN, "SSL_CERT_FILE": OTHER}, True),
         ({"AWS_CA_BUNDLE": OTHER, "SSL_CERT_FILE": OWN}, False),
+        ({"REQUESTS_CA_BUNDLE": OWN, "SSL_CERT_FILE": OTHER}, True),
+        ({"AWS_CA_BUNDLE": OWN, "REQUESTS_CA_BUNDLE": OTHER}, True),
+        # Set to nothing is not set; the library would check no certificate.
         ({"AWS_CA_BUNDLE": "", "SSL_CERT_FILE": OWN}, True),
+        ({"AWS_CA_BUNDLE": ""}, False),
+        ({"REQUESTS_CA_BUNDLE": ""}, False),
     ],
 )
 async def test_a_store_is_trusted_by_the_certificates_of_the_environment(
@@ -93,7 +98,7 @@ async def test_a_store_is_trusted_by_the_certificates_of_the_environment(
     monkeypatch.setenv("NO_PROXY", "127.0.0.1")
     authority(tmp_path / OWN, key_path=tmp_path / "own.key")
     authority(tmp_path / OTHER)
-    for name in ("AWS_CA_BUNDLE", "SSL_CERT_FILE"):
+    for name in ("AWS_CA_BUNDLE", "REQUESTS_CA_BUNDLE", "SSL_CERT_FILE"):
         monkeypatch.delenv(name, raising=False)
     for name, file in variables.items():
         monkeypatch.setenv(name, file and str(tmp_path / file))
