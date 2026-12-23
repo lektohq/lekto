@@ -201,6 +201,36 @@ describe('the page of a webhook', () => {
 		);
 	});
 
+	it('shows a new secret with the webhook it was made for, though the page shows another', async () => {
+		const other = webhookOf({ id: 'other', name: 'Archiv' });
+		let answer: (made: unknown) => void = () => {};
+		const api = fakeApi({
+			...Object.fromEntries(
+				[webhook, other].flatMap((each) => [
+					[`GET /api/v1/webhooks/${each.id}`, () => each],
+					[`GET /api/v1/webhooks/${each.id}/deliveries/summary`, () => summary],
+					[`GET /api/v1/webhooks/${each.id}/deliveries`, () => page([], 0)]
+				])
+			),
+			'POST /api/v1/webhooks/hook/secret': () => new Promise((resolve) => (answer = resolve))
+		});
+		vi.stubGlobal('fetch', api);
+		const user = userEvent.setup();
+		render(Page);
+		const renew = m.webhook_renew({ name: 'Test' });
+		await user.click(await screen.findByRole('button', { name: renew }));
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.webhook_renew_do() }));
+		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/webhooks/hook/secret'));
+		goTo('/ui/webhooks/other', { id: 'other' });
+		await waitFor(() => expect(document.querySelector('h1')?.textContent).toContain('Archiv'));
+		answer({ secret: 'whsec_beispiel' });
+		const shown = await screen.findByRole('dialog', {
+			name: m.webhook_secret_title({ name: 'Test' })
+		});
+		expect(within(shown).getByTestId('secret').textContent).toBe('whsec_beispiel');
+	});
+
 	it('says so when the choice leaves no delivery', async () => {
 		vi.stubGlobal(
 			'fetch',

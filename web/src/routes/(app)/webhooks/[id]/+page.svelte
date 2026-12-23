@@ -45,7 +45,8 @@
 	// with its document as far as the viewer may read it.
 	const id = $derived(page.params.id ?? '');
 	let renewing = $state(false);
-	let secret = $state<string | null>(null);
+	// The new secret to show once, with the webhook it is for: the page may show another by then.
+	let secret = $state<{ webhook: string; value: string | null } | null>(null);
 	let busy = $state(false);
 	let switching = $state(false);
 
@@ -129,11 +130,13 @@
 	}
 
 	async function renew() {
+		if (!webhook) return;
+		const { id: asked, name } = webhook;
 		const renewed = await unwrap(
-			api.POST('/api/v1/webhooks/{id}/secret', { params: { path: { id } } })
+			api.POST('/api/v1/webhooks/{id}/secret', { params: { path: { id: asked } } })
 		);
-		secret = renewed.secret;
-		await hook.load(id);
+		secret = { webhook: name, value: renewed.secret };
+		await hook.load(asked);
 	}
 
 	const OUTCOME_TONE: Record<Outcome, Tone> = {
@@ -353,8 +356,8 @@
 	onconfirm={renew}
 />
 <SecretDialog
-	{secret}
-	title={m.webhook_secret_title({ name: webhook?.name ?? '' })}
+	secret={secret?.value ?? null}
+	title={m.webhook_secret_title({ name: secret?.webhook ?? '' })}
 	description={m.webhook_secret_hint()}
 	onclose={() => (secret = null)}
 />
