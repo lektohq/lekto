@@ -47,7 +47,7 @@ from lekto.core.domain.first_runs import FACTS, Decision
 from lekto.core.domain.identifiers import Identifier
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, SpaceId, TagId, UserId
-from lekto.core.domain.imports import IMPORTED, ImportedMetadata
+from lekto.core.domain.imports import IMPORTED, ImportedMetadata, imported_with
 from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
@@ -133,13 +133,14 @@ from lekto.core.services.inbox import (
     confirmed_into,
     decide,
     open_nodes,
-    reads_fields,
     resumption,
     review_confirmation,
     suggested_spaces,
+    type_after,
 )
 from lekto.core.services.master_data import learn_alias
-from lekto.core.services.objects import original_key, remove_unnamed
+from lekto.core.services.nodes import has_text
+from lekto.core.services.objects import load_text, original_key, remove_unnamed
 from lekto.core.services.relating import RELATE_JOB, queue_relate, relate
 from lekto.core.services.relations import RELATIONS_LOCK, relation_events
 from lekto.core.services.rules.running import (
@@ -813,14 +814,17 @@ class PipelineService:
             log = await uow.processing_log.list_for(id)
             outcomes = dict(document.processing.outcomes)
             definitions = await field_definitions(uow)
+            waiting = open_nodes(document, log)
+            kind = type_after(waiting, document, changes, accept_suggestions, definitions)
+            retyped = kind != document.document_type_id
             resumed = resumption(
-                open_nodes(document, log),
+                waiting,
                 document,
                 changes,
                 resume_at=resume_at,
-                accept_suggestions=accept_suggestions,
+                kind=kind,
                 definitions=definitions,
-                readable=reads_fields(log),
+                readable=retyped and await self._reads_fields(document, log),
                 by_person=values_of_person(log, document),
             )
             open = resumed.open
@@ -914,6 +918,17 @@ class PipelineService:
                 await queue_relate(uow, document.id, now)
             await self._restart(uow, document)
         return None if access is None else DocumentView(document, access)
+
+    async def _reads_fields(self, document: Document, log: Sequence[NodeRun]) -> bool:
+        """Whether Lekto can read fields of `document`: its text is stored, also when a later
+        reading of the same file failed (a person may have confirmed it without any,
+        `Document.confirm`), and it did not come with the metadata of another system."""
+        if not document.processing.has_text or imported_with(log) is not None:
+            return False
+        try:
+            return has_text(await load_text(self._store, document.id))
+        except NotFoundError:
+            return False
 
     async def _confirm_review(
         self,

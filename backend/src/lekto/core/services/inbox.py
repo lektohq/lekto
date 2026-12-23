@@ -45,7 +45,6 @@ from lekto.core.domain.ids import (
     TagId,
     UserId,
 )
-from lekto.core.domain.imports import imported_with
 from lekto.core.domain.inbox import (
     DONE_PERIOD,
     OPEN_TABS,
@@ -338,29 +337,28 @@ def resumption(
     changes: DocumentChanges,
     *,
     resume_at: Node | None,
-    accept_suggestions: bool,
+    kind: DocumentTypeId | None,
     definitions: Mapping[FieldId, FieldDefinition],
     readable: bool,
     by_person: Collection[str],
 ) -> Resumption:
     """From `resume_at`, as the caller says: the checks of the nodes before it are decided, and
     the rules' when they come next. None: from the rules, but if the person gives the document
-    another type than it has, the fields only the old type has fall, with their checks, and the
-    fields of the new type are read: from `fields`. Then no custom field needs a decision, a
-    value `changes` only carries along for one falls (`_carried`), but not for a field a person
-    decided before (`by_person`, by the names of the checks), and the rules' other checks are
-    decided as when the rules come next. A document whose fields Lekto cannot read
-    (`readable`, `reads_fields`) goes on from the rules."""
+    another type (`kind`, `type_after`) than it has, the fields only the old type has fall, with
+    their checks, and the fields of the new type are read: from `fields`. Then no custom field
+    needs a decision, a value `changes` only carries along for one falls (`_carried`), but not
+    for a field a person decided before (`by_person`, by the names of the checks), and the rules'
+    other checks are decided as when the rules come next. A document whose fields Lekto cannot
+    read (not `readable`) goes on from the rules."""
     node = resume_at or Node.APPLY_RULES
     gone: set[FieldId] = set()
     if resume_at is None:
         old = document.document_type_id
-        new = _type_after(open, document, changes, accept_suggestions, definitions)
-        if new != old:
+        if kind != old:
             gone = {
                 id
                 for id, item in definitions.items()
-                if item.applies_to(old) and not item.applies_to(new)
+                if item.applies_to(old) and not item.applies_to(kind)
             }
             if readable:
                 node = Node.FIELDS
@@ -393,7 +391,7 @@ def _asked(open: Sequence[OpenNode], field: str) -> list[FieldCheck]:
     return [check for item in open for check in item.fields if check.field == field]
 
 
-def _type_after(
+def type_after(
     open: Sequence[OpenNode],
     document: Document,
     changes: DocumentChanges,
@@ -410,20 +408,6 @@ def _type_after(
     if not asked or any(check.suggestion is None for check in asked):
         return None
     return cast(DocumentTypeId, _suggested(asked[-1], None, definitions))
-
-
-def reads_fields(log: Sequence[NodeRun]) -> bool:
-    """Whether Lekto can read the fields of the document `log` is of: its last reading made a
-    text, of the file it has now (a person who confirmed without one overrules that it did not,
-    and an earlier version's text is gone), and it did not come with the metadata of another
-    system."""
-    read = ProcessingHistory(log).latest(Node.PARSE, *Node.PARSE.ancestors, by_model=True)
-    return (
-        read is not None
-        and read.node is Node.PARSE  # else a node before it failed, and there was none to parse
-        and read.result.outcome is not Outcome.FAILED
-        and imported_with(log) is None
-    )
 
 
 def _carried(

@@ -32,6 +32,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services.inbox import OpenNode, decide, field_checks
+from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.relating import RELATE_JOB
 from tests.builders import FAILED, NOW, Returns, document, incoming
@@ -592,6 +593,8 @@ async def typed(
     received = await pipeline.receive(
         Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
     )
+    if parsed is OK:
+        await world.object_store.put(text_key(received.id), b"Text", content_type="text/plain")
     await world.drain(pipeline)
     return Typed(owner, pipeline, received.id, types, fields)
 
@@ -766,10 +769,15 @@ async def test_without_a_text_the_fields_of_the_old_type_fall_too(world: World) 
     }
 
 
-async def test_a_text_a_person_confirmed_without_is_none_to_read(world: World) -> None:
+@pytest.mark.parametrize("stored", [None, b" \n"], ids=["none", "without a word"])
+async def test_a_text_a_person_confirmed_without_is_none_to_read(
+    world: World, stored: bytes | None
+) -> None:
     """Confirmed without a text and left open by the rules: with another type now, the document
     goes on with them again, as there is still nothing to read."""
     s = await typed(world, None, parsed=FAILED, rules_ask=[unsure("title")])
+    if stored is not None:
+        await world.object_store.put(text_key(s.id), stored, content_type="text/plain")
     await s.confirm("Contract")
     await world.drain(s.pipeline)
     async with world.uow() as uow:
@@ -778,7 +786,34 @@ async def test_a_text_a_person_confirmed_without_is_none_to_read(world: World) -
     assert confirmed.processing.due() == (Node.APPLY_RULES,)
 
 
-@pytest.mark.parametrize("failing", [Node.SEPARATE, Node.OCR, Node.PARSE])
+async def test_a_text_stays_to_be_read_when_ocr_of_the_same_file_fails(world: World) -> None:
+    s = await typed(world, None, rules_ask=[unsure("title")])
+    actor = Actor(s.owner.id)
+    s.pipeline.replace_executor(Node.OCR, Returns(FAILED))
+    await s.pipeline.reprocess_from(actor, s.id, Node.OCR)
+    await world.drain(s.pipeline)
+    assert (await world.documents.get(actor, s.id)).lane is Lane.RED
+    await s.confirm("Contract", accept_suggestions=True)
+    await world.drain(s.pipeline)
+    confirmed = await s.confirm("Invoice", accept_suggestions=True)
+    assert confirmed.processing.due() == (Node.FIELDS,)
+
+
+async def test_the_text_is_asked_for_only_with_another_type(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A store that does not answer keeps nobody from confirming."""
+
+    async def away(key: str) -> bytes:
+        raise OSError(key)
+
+    s = await typed(world, "Contract")
+    monkeypatch.setattr(world.object_store, "get", away)
+    confirmed = await s.confirm("Contract", accept_suggestions=True)
+    assert confirmed.processing.due() == (Node.APPLY_RULES,)
+
+
+@pytest.mark.parametrize("failing", [Node.SEPARATE, Node.PAGES, Node.OCR, Node.PARSE])
 async def test_the_text_of_an_earlier_version_is_none_to_read(world: World, failing: Node) -> None:
     """A new version Lekto cannot read, confirmed without a text: that of the first is gone."""
     s = await typed(world, None, rules_ask=[unsure("title")])

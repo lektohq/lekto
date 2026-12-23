@@ -298,14 +298,14 @@ class ProcessingHistory:
                 return UUID(actor) if isinstance(actor, str) else None
         return None
 
-    def latest(self, *nodes: Node, made: bool = False, by_model: bool = False) -> NodeRun | None:
-        """The latest entry of `nodes` written by processing; with `made`, the latest that did
+    def latest(self, node: Node, *, made: bool = False, by_model: bool = False) -> NodeRun | None:
+        """The latest entry of `node` written by processing; with `made`, the latest that did
         not fail (whose result the document still has); with `by_model`, leaving out
         confirmations too. The OCR's readings are those of its latest entry that made a text."""
         for entry in self.newest_first():
             result = entry.result
             if (
-                entry.node in nodes
+                entry.node is node
                 and result.model_version not in OUTSIDE_PIPELINE
                 and not (made and result.outcome is Outcome.FAILED)
                 and not (by_model and result.model_version == PERSON)
