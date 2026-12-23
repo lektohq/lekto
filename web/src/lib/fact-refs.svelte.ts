@@ -31,9 +31,18 @@ export function forgetRefs(): void {
 	values.forget();
 }
 
-/** What `ref` names, learned from an answer that carries both. */
-export function rememberRef(kind: IdentifierKind, ref: string, value: string): void {
-	values.remember(key(kind, ref), value);
+/** What a reference names, as an answer that carries both tells it. */
+export interface NamedRef {
+	kind: IdentifierKind;
+	ref: string;
+	value: string;
+}
+
+/** Learn from an answer on its way what the references in it name (`ref-cache`, `learn`). */
+export function learnRefs<T>(answer: Promise<T>, named: (found: T) => NamedRef[]): Promise<T> {
+	return values.learn(answer, (found) =>
+		named(found).map(({ kind, ref, value }) => [key(kind, ref), value])
+	);
 }
 
 /** The value of `ref`: undefined while the API has not told it (then it asks), null where it
@@ -45,9 +54,9 @@ export function refValue(kind: IdentifierKind, ref: string): string | null | und
 /** The reference to `value` as written (normalised by the API); throws for a value that is
  * none of its kind. */
 export async function refOf(kind: IdentifierKind, value: string): Promise<string> {
-	const made = await values.learn(
+	const made = await learnRefs(
 		unwrap(api.POST('/api/v1/identifiers/refs', { body: { kind, value } })),
-		(found) => [key(found.kind, found.ref), found.value]
+		(found) => [found]
 	);
 	return made.ref;
 }

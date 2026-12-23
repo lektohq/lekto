@@ -13,10 +13,10 @@
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
-import { rememberRef } from '#lib/fact-refs.svelte.ts';
+import { learnRefs, type NamedRef } from '#lib/fact-refs.svelte.ts';
 import {
 	conditionsOfRef,
-	rememberConditions,
+	learnConditions,
 	type FilterConditions
 } from '#lib/filter-conditions.svelte.ts';
 import { factFilter, parseFactFilter } from '#lib/facts.ts';
@@ -75,17 +75,21 @@ export function lensFilters(lens: Lens, today: Date): Filters {
 	return filtersOf(lens.filter, today);
 }
 
-/** The values of the facts and the conditions of `lenses`, for the labels of the filter
- * (`fact-refs`, `filter-conditions`). */
-export function rememberLensFacts(lenses: readonly Lens[]): void {
-	for (const fact of lenses.flatMap((lens) => lens.filter.facts ?? [])) {
-		if (fact.kind && fact.ref && fact.value) rememberRef(fact.kind, fact.ref, fact.value);
-	}
-	for (const { filter } of lenses) {
-		if (filter.conditions && filter.conditions_ref) {
-			rememberConditions(filter.conditions_ref, filter.conditions);
-		}
-	}
+/** Learn from `lenses` on their way the values of their facts and their conditions, for the
+ * labels of the filter (`fact-refs`, `filter-conditions`); passes them on. */
+export function learnLensFacts(lenses: Promise<Lens[]>): Promise<Lens[]> {
+	const facts = learnRefs(lenses, (found) =>
+		found
+			.flatMap((lens) => lens.filter.facts ?? [])
+			.flatMap(({ kind, ref, value }): NamedRef[] =>
+				kind && ref && value ? [{ kind, ref, value }] : []
+			)
+	);
+	return learnConditions(facts, (found) =>
+		found.flatMap(({ filter }) =>
+			filter.conditions && filter.conditions_ref ? [[filter.conditions_ref, filter.conditions]] : []
+		)
+	);
 }
 
 /** The query of the documents page that opens `lens` as of `today`; its words go with it into

@@ -3,8 +3,9 @@ import { createRawSnippet, tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGE_NAMES, locales } from '#lib/i18n.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { conditionsOfRef, rememberConditions } from '#lib/filter-conditions.svelte.ts';
-import { refValue, rememberRef } from '#lib/fact-refs.svelte.ts';
+import { conditionsOfRef } from '#lib/filter-conditions.svelte.ts';
+import { knowConditions, knowRef } from '#lib/testing/refs.ts';
+import { refValue } from '#lib/fact-refs.svelte.ts';
 import { fakeApi } from '#lib/testing/api.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
@@ -240,8 +241,8 @@ describe('AppShell', () => {
 			'fetch',
 			fakeApi({}, () => new Promise<Response>(() => {}))
 		);
-		rememberConditions('ref-1', { all: [], not: false });
-		rememberRef('iban', 'ref-2', 'DE89 3704 0044 0532 0130 00');
+		await knowConditions('ref-1', { all: [], not: false });
+		await knowRef('iban', 'ref-2', 'DE89 3704 0044 0532 0130 00');
 		const logout = vi.spyOn(session, 'logout').mockResolvedValue();
 		render(AppShell, { children });
 

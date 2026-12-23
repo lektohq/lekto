@@ -7,7 +7,7 @@ import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
-import { rememberConditions } from '#lib/filter-conditions.svelte.ts';
+import { knowConditions } from '#lib/testing/refs.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
 import { dialog, facets, lookup, panel, row, rows, tag } from '#lib/testing/filter-bar.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
@@ -527,7 +527,7 @@ describe('FilterPanel', () => {
 		);
 		const lens = { field: 'lens' as const, op: 'is_not' as const, value: 'l1' };
 		const fact = { field: 'fact' as const, op: 'present' as const, fact_kind: 'iban' as const };
-		rememberConditions('r1', { all: [lens, fact], not: false });
+		await knowConditions('r1', { all: [lens, fact], not: false });
 		const onchange = panel({ ...NO_FILTERS, conditions: 'r1' }, true, {
 			lenses: [{ id: 'l1', name: 'Erledigt' }]
 		});
@@ -628,7 +628,7 @@ describe('FilterPanel', () => {
 					}
 				})
 			);
-			rememberConditions('r0', { all: [fact], not: false });
+			await knowConditions('r0', { all: [fact], not: false });
 			const onchange = panel({ ...NO_FILTERS, conditions: 'r0' });
 			const conditions = await dialog(user, m.facet_conditions());
 			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
@@ -678,8 +678,8 @@ describe('FilterPanel', () => {
 					}
 				})
 			);
-			rememberConditions('r0', { all: [fact], not: false });
-			rememberConditions('lens-ref', {
+			await knowConditions('r0', { all: [fact], not: false });
+			await knowConditions('lens-ref', {
 				all: [{ ...fact, fact_kind: 'customer_number' }],
 				not: false
 			});

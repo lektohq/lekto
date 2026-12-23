@@ -2,8 +2,9 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet, flushSync, tick } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
-import { conditionsOfRef, rememberConditions } from '#lib/filter-conditions.svelte.ts';
-import { refValue, rememberRef } from '#lib/fact-refs.svelte.ts';
+import { conditionsOfRef } from '#lib/filter-conditions.svelte.ts';
+import { knowConditions, knowRef } from '#lib/testing/refs.ts';
+import { refValue } from '#lib/fact-refs.svelte.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
@@ -54,8 +55,8 @@ async function signOutWhile(reading: boolean): Promise<number> {
 			'GET /api/v1/identifiers/refs/iban/ref-2': answer({ kind: 'iban', ref: 'ref-2', value: IBAN })
 		})
 	);
-	rememberConditions('ref-1', EMPTY);
-	rememberRef('iban', 'ref-2', IBAN);
+	await knowConditions('ref-1', EMPTY);
+	await knowRef('iban', 'ref-2', IBAN);
 	const stands = $effect.root(() => {
 		$effect(() => {
 			if (!reading) return;

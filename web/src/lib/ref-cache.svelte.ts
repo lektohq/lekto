@@ -68,14 +68,12 @@ export function refCache<V>(fetch: (ref: string) => Promise<V>) {
 			return found;
 		},
 
-		remember,
-
-		/** Remembers what `answer` brings, as `entry` reads it, unless all was forgotten while
+		/** Remembers what `answer` brings, as `entries` reads it, unless all was forgotten while
 		 * it was on its way; passes the answer on. */
-		async learn<T>(answer: Promise<T>, entry: (found: T) => [string, V]): Promise<T> {
+		async learn<T>(answer: Promise<T>, entries: (found: T) => [string, V][]): Promise<T> {
 			const forgotten = epoch;
 			const found = await answer;
-			if (forgotten === epoch) remember(...entry(found));
+			if (forgotten === epoch) for (const [ref, value] of entries(found)) remember(ref, value);
 			return found;
 		},
 

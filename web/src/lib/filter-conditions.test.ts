@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
 	conditionsOfRef,
 	forgetConditions,
-	rememberConditions,
 	sealConditions
 } from '#lib/filter-conditions.svelte.ts';
+import { knowConditions } from '#lib/testing/refs.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
 
 const EMPTY = { all: [], not: false };
@@ -57,7 +57,7 @@ describe('the conditions behind their references', () => {
 			never
 		);
 		vi.stubGlobal('fetch', api);
-		rememberConditions('r1', EMPTY);
+		await knowConditions('r1', EMPTY);
 		expect(conditionsOfRef('r1')).toEqual(EMPTY);
 		expect(conditionsOfRef('r2')).toBeUndefined(); // asks
 		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));

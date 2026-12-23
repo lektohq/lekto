@@ -18,7 +18,7 @@ import {
 	type Facts
 } from './facts.ts';
 import openapi from '../../openapi.json';
-import { rememberRef } from '#lib/fact-refs.svelte.ts';
+import { knowRef } from '#lib/testing/refs.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
 import { isKind, kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -276,7 +276,7 @@ describe('the counts of the facts', () => {
 });
 
 describe('a fact of the filter', () => {
-	it('names the value by its reference and what it does not know as written', () => {
+	it('names the value by its reference and what it does not know as written', async () => {
 		expect(parseFactFilter('letter_date:AbC-_9')).toEqual({ kind: 'letter_date', ref: 'AbC-_9' });
 		expect(parseFactFilter('invoice_number')).toEqual({ kind: 'invoice_number', ref: null });
 		// An old link's role is left out.
@@ -286,9 +286,9 @@ describe('a fact of the filter', () => {
 		});
 		expect(factFilterLabel('bogus:AbC')).toBe('bogus');
 		expect(factFilterLabel('invoice_number')).toBe(kindLabel('invoice_number'));
-		rememberRef('invoice_number', 'AbC', 'R1001');
+		await knowRef('invoice_number', 'AbC', 'R1001');
 		expect(factFilterLabel('invoice_number:AbC')).toBe(`${kindLabel('invoice_number')} R1001`);
-		rememberRef('iban', 'DeF', 'DE89370400440532013000');
+		await knowRef('iban', 'DeF', 'DE89370400440532013000');
 		expect(factFilterLabel('iban:DeF')).toBe(`${kindLabel('iban')} DE89 3704 0044 0532 0130 00`);
 	});
 

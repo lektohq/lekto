@@ -111,9 +111,9 @@ describe('the cache behind references', () => {
 		const fetch = vi.fn<() => Promise<string>>().mockReturnValueOnce(asked.promise);
 		fetch.mockReturnValue(new Promise(() => {}));
 		const cache = refCache(fetch);
-		cache.remember('known', 'of the person before');
+		await cache.learn(Promise.resolve('of the person before'), (value) => [['known', value]]);
 		cache.of('asked');
-		const learned = cache.learn(made.promise, (found) => [found.ref, 'made before']);
+		const learned = cache.learn(made.promise, (found) => [[found.ref, 'made before']]);
 		cache.forget();
 		asked.resolve('of the person before');
 		made.resolve({ ref: 'made' });
@@ -151,7 +151,7 @@ describe('the cache behind references', () => {
 		const asked = later<string>();
 		const cache = refCache(() => asked.promise);
 		cache.of('r');
-		cache.remember('r', 'a value');
+		await cache.learn(Promise.resolve('a value'), (value) => [['r', value]]);
 		asked.reject(refused(404));
 		await settle();
 		expect(cache.of('r')).toBe('a value');

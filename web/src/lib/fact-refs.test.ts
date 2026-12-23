@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetRefs, refOf, refValue, rememberRef } from '#lib/fact-refs.svelte.ts';
+import { forgetRefs, refOf, refValue } from '#lib/fact-refs.svelte.ts';
+import { knowRef } from '#lib/testing/refs.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
 
 beforeEach(forgetRefs);
@@ -45,7 +46,7 @@ describe('the values behind references', () => {
 			() => new Promise<Response>(() => {})
 		);
 		vi.stubGlobal('fetch', api);
-		rememberRef('iban', 'r1', 'DE89 3704 0044 0532 0130 00');
+		await knowRef('iban', 'r1', 'DE89 3704 0044 0532 0130 00');
 		expect(refValue('iban', 'r1')).toBe('DE89 3704 0044 0532 0130 00');
 		expect(refValue('iban', 'r2')).toBeUndefined(); // asks
 		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));

@@ -7,9 +7,12 @@ import {
 	lensParams,
 	lensReady,
 	lensUnreadable,
-	rememberLensFacts
+	learnLensFacts,
+	type Lens
 } from './lenses.ts';
-import { rememberConditions } from './filter-conditions.svelte.ts';
+import { forgetRefs, refValue } from './fact-refs.svelte.ts';
+import { conditionsOfRef, forgetConditions } from './filter-conditions.svelte.ts';
+import { knowConditions } from '#lib/testing/refs.ts';
 import { factFilterLabel } from './facts.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
 import { lensOf } from '#lib/testing/documents.ts';
@@ -128,7 +131,7 @@ describe('a lens in the URL', () => {
 });
 
 describe('the facts of a lens', () => {
-	it('go to the URL and come back as the lens keeps them', () => {
+	it('go to the URL and come back as the lens keeps them', async () => {
 		const kept = lensOf({
 			filter: {
 				facts: [
@@ -144,11 +147,32 @@ describe('the facts of a lens', () => {
 			{ kind: 'invoice_number', ref: 'Zm9v' },
 			{ kind: 'order_number', ref: null }
 		]);
-		rememberLensFacts([kept]);
+		await learnLensFacts(Promise.resolve([kept]));
 		expect(factFilterLabel('invoice_number:Zm9v')).toContain('R1001');
 		// A kind this UI does not know (an old link) the lens does not keep.
 		const old = lensFilters(kept, TODAY);
 		expect(lensFilter({ ...old, facts: ['::refers', 'bogus'] }).facts).toEqual([]);
+	});
+});
+
+describe('what lenses name by reference', () => {
+	it('is not kept for the next person when they come after signing out', async () => {
+		vi.stubGlobal('fetch', () => new Promise(() => {}));
+		const kept = lensOf({
+			filter: {
+				facts: [{ kind: 'iban', ref: 'late', value: 'DE89370400440532013000' }],
+				conditions: { all: [], not: false },
+				conditions_ref: 'late'
+			}
+		});
+		let answer: (lenses: Lens[]) => void = () => {};
+		const learned = learnLensFacts(new Promise((resolve) => (answer = resolve)));
+		forgetRefs();
+		forgetConditions();
+		answer([kept]);
+		expect(await learned).toEqual([kept]);
+		expect(refValue('iban', 'late')).toBeUndefined();
+		expect(conditionsOfRef('late')).toBeUndefined();
 	});
 });
 
@@ -187,7 +211,7 @@ describe('a page and its lens', () => {
 });
 
 describe('the conditions and the status of a lens', () => {
-	it('keep "ohne", the status and the conditions, these by their reference in the URL', () => {
+	it('keep "ohne", the status and the conditions, these by their reference in the URL', async () => {
 		const conditions = {
 			all: [{ field: 'lens' as const, op: 'is_not' as const, value: 'l2' }],
 			not: false
@@ -201,7 +225,7 @@ describe('the conditions and the status of a lens', () => {
 				conditions_ref: 'ref-1'
 			}
 		});
-		rememberLensFacts([lens]);
+		await learnLensFacts(Promise.resolve([lens]));
 		const params = lensParams(lens, TODAY);
 		expect(params.getAll('not_tag')).toEqual(['t1']);
 		expect(params.getAll('without')).toEqual(['topic']);
@@ -219,14 +243,14 @@ describe('the conditions and the status of a lens', () => {
 		});
 	});
 
-	it('waits for conditions the page does not know yet', () => {
+	it('waits for conditions the page does not know yet', async () => {
 		// The page asks the API about them; its answer is still to come.
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({ 'GET /api/v1/documents/conditions/ref-unknown': () => new Promise(() => {}) })
 		);
 		const filters = { ...NO_FILTERS, conditions: 'ref-unknown' };
-		rememberConditions('ref-known', { all: [], not: false });
+		await knowConditions('ref-known', { all: [], not: false });
 		expect(lensReady({ ...NO_FILTERS, conditions: 'ref-known' })).toBe(true);
 		expect(lensReady(NO_FILTERS)).toBe(true);
 		expect(lensReady(filters)).toBe(false);
@@ -242,7 +266,7 @@ describe('the conditions and the status of a lens', () => {
 		expect(lensReady(filters)).toBe(false); // asks the API
 		await vi.waitFor(() => expect(lensUnreadable(filters)).toBe(true));
 		expect(lensReady(filters)).toBe(false);
-		rememberConditions('ref-read', { all: [], not: false });
+		await knowConditions('ref-read', { all: [], not: false });
 		expect(lensUnreadable({ ...NO_FILTERS, conditions: 'ref-read' })).toBe(false);
 		expect(lensUnreadable(NO_FILTERS)).toBe(false);
 	});

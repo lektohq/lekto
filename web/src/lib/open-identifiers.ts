@@ -6,7 +6,7 @@ import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
 import { BASE } from '#lib/base.ts';
 import { ReasonError } from '#lib/errors.ts';
-import { rememberRef } from '#lib/fact-refs.svelte.ts';
+import { learnRefs } from '#lib/fact-refs.svelte.ts';
 import { factFilter } from '#lib/facts.ts';
 
 export type OpenIdentifier = components['schemas']['OpenIdentifierOut'];
@@ -28,9 +28,10 @@ export function documentsHref(item: Pick<OpenIdentifier, 'kind' | 'ref'>): strin
 	return `${BASE}/documents?fact=${encodeURIComponent(factFilter(item.kind, item.ref))}`;
 }
 
-/** The values of `items` for the labels of the documents' filter they link to. */
-export function rememberOpenRefs(items: readonly OpenIdentifier[]): void {
-	for (const item of items) rememberRef(item.kind, item.ref, item.value);
+/** Learn from a `page` on its way the values of its items, for the labels of the documents'
+ * filter they link to; passes it on. */
+export function learnOpenRefs(page: Promise<OpenPage>): Promise<OpenPage> {
+	return learnRefs(page, (found) => found.items);
 }
 
 /** Who it belongs to, as the list names it: the person of a suggestion, else its contact. */

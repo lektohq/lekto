@@ -34,9 +34,12 @@ export function forgetConditions(): void {
 	known.forget();
 }
 
-/** What `ref` names, learned from an answer that carries both. */
-export function rememberConditions(ref: string, conditions: FilterConditions): void {
-	known.remember(ref, conditions);
+/** Learn from an answer on its way what the references in it name (`ref-cache`, `learn`). */
+export function learnConditions<T>(
+	answer: Promise<T>,
+	named: (found: T) => [string, FilterConditions][]
+): Promise<T> {
+	return known.learn(answer, named);
 }
 
 /** The conditions of `ref`: undefined while the API has not told them (then it asks), null
@@ -48,9 +51,9 @@ export function conditionsOfRef(ref: string): FilterConditions | null | undefine
 /** The reference to `conditions` (none: null); throws where the API refuses them. */
 export async function sealConditions(conditions: FilterConditions | null): Promise<string | null> {
 	if (conditions === null) return null;
-	const made = await known.learn(
+	const made = await learnConditions(
 		unwrap(api.POST('/api/v1/documents/conditions', { body: { conditions } })),
-		(found) => [found.ref, found.conditions]
+		(found) => [[found.ref, found.conditions]]
 	);
 	return made.ref;
 }

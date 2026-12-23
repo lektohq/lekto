@@ -80,13 +80,13 @@
 	import { groupDocuments } from '#lib/grouping.ts';
 	import { latest } from '#lib/latest.ts';
 	import {
+		learnLensFacts,
 		lensCount,
 		lensDiffers,
 		lensFilter,
 		lensReady,
 		lensUnreadable,
 		lensParams,
-		rememberLensFacts,
 		type Lens,
 		type LensSort
 	} from '#lib/lenses.ts';
@@ -324,10 +324,9 @@
 	async function loadLenses() {
 		const current = beginLenses();
 		try {
-			const found = await unwrap(api.GET('/api/v1/lenses'));
+			const found = await learnLensFacts(unwrap(api.GET('/api/v1/lenses')));
 			if (!current()) return;
 			lenses = found;
-			rememberLensFacts(lenses);
 		} catch {
 			if (!current()) return;
 			// Without lenses the documents stand as ever.
