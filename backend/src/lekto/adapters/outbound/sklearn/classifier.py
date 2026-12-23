@@ -37,7 +37,7 @@ MAX_TERMS = 20_000
 # Words in fewer than `MIN_DF` documents or in more than `MAX_DF` of them are left out; fewer
 # than `SMALL` documents keep every word.
 MIN_DF, MAX_DF, SMALL = 2, 0.5, 20
-C = 4.0  # inverse regularisation
+ALPHA = 0.25  # regularisation
 _TOKEN = re.compile(r"(?:[^\W_]|(?<=[^\W_])[-.](?=[^\W_]))*[^\W\d_](?:[^\W_]|[-.](?=[^\W_]))*")
 _CACHED = 2  # decoded models kept per process
 
@@ -168,7 +168,7 @@ def _single(matrix: Any, labels: Sequence[UUID | str | None]) -> LogisticRegress
     if len(kept) < 2:
         return None
     rows = [index for index, label in enumerate(labels) if label in kept]
-    model = LogisticRegression(C=C, class_weight="balanced", max_iter=1000)
+    model = LogisticRegression(alpha=ALPHA, class_weight="balanced", max_iter=1000)
     model.fit(matrix[rows], [str(labels[index]) for index in rows])
     return model
 
@@ -182,7 +182,7 @@ def _tags(matrix: Any, examples: list[TrainingExample]) -> dict[TagId, LogisticR
     fitted = {}
     for tag, count in sorted(counts.items(), key=lambda item: str(item[0])):
         if count >= 2 and len(labelled) - count >= 2:
-            model = LogisticRegression(C=C, class_weight="balanced", max_iter=1000)
+            model = LogisticRegression(alpha=ALPHA, class_weight="balanced", max_iter=1000)
             model.fit(matrix[rows], [tag in example.tags for example in labelled])
             fitted[tag] = model
     return fitted
