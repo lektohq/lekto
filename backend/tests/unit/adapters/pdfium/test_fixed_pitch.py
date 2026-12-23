@@ -1,5 +1,6 @@
 """Fixed-pitch text from the characters of a PDF: lines in their columns, as printed."""
 
+import dataclasses
 import re
 from pathlib import Path
 
@@ -79,6 +80,16 @@ def test_a_ligature_one_column_wide_keeps_the_space_after_its_word(struck: int) 
     """Its second letter takes a blank where there are two, never the only one."""
     (block,) = blocks_of(page_lines(_typed(TABLE, columns=1, struck=struck)))
     assert block.text.split("\n") == ["Netto  10", "Rabatt 20", "Bitte  30", "Watt 40 EUR"]
+
+
+def test_a_gap_over_two_glyphs_keeps_the_columns() -> None:
+    """Glyphs nobody could read (`glyphs`): one `�` as wide as both."""
+    chars = [
+        dataclasses.replace(char, text="�") if char.text == "tt" else char
+        for char in _typed(TABLE, columns=2)
+    ]
+    (block,) = blocks_of(page_lines(chars))
+    assert block.text.split("\n") == ["Ne�o    10", "Raba�   20", "Bi�e    30", "Wa�  40 EUR"]
 
 
 def test_a_font_with_a_ligature_as_wide_as_no_number_of_columns_is_not_fixed_pitch() -> None:

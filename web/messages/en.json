@@ -3296,6 +3296,8 @@
 	"reason_preview_too_many_pages": "the file has {pages} pages; the preview shows files of up to {max} pages",
 	"reason_ocr_failed": "{problem}: {detail}",
 	"reason_text_unreadable": "the text in the PDF cannot be read (a font without a character map); every page was recognised from its image",
+	"reason_glyphs_repaired": "letters the PDF sets without a usable character map, read with Tesseract from the image of their word: {count} (page {pages})",
+	"reason_glyphs_unrepaired": "places the PDF sets without a usable character map that Tesseract could not read, shown as �: {count} (page {pages})",
 	"reason_signature_dropped": "the original is digitally signed; the archive does not carry the signature (the original is unchanged)",
 	"reason_colours_converted": "the colours were converted to RGB to make the archive PDF/A (the original is unchanged)",
 	"reason_not_pdfa": "not PDF/A: {detail}",

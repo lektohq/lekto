@@ -376,7 +376,11 @@ def ocrmypdf_engine(settings: Settings) -> OcrmypdfEngine:
 
 
 def layout_parser(settings: Settings) -> LayoutParser:
-    return LayoutParser(timeout=settings.pdf_timeout, memory=int(settings.worker_max_child_memory))
+    return LayoutParser(
+        timeout=settings.pdf_timeout,
+        memory=int(settings.worker_max_child_memory),
+        languages=settings.ocr_languages.split("+"),
+    )
 
 
 def page_renderer(settings: Settings) -> PdfiumPageRenderer:
@@ -387,7 +391,9 @@ def page_renderer(settings: Settings) -> PdfiumPageRenderer:
 
 def text_locator(settings: Settings) -> PdfiumTextLocator:
     return PdfiumTextLocator(
-        timeout=settings.pdf_timeout, memory=int(settings.worker_max_child_memory)
+        timeout=settings.pdf_timeout,
+        memory=int(settings.worker_max_child_memory),
+        languages=settings.ocr_languages.split("+"),
     )
 
 

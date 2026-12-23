@@ -13119,6 +13119,8 @@ export interface components {
 			| 'preview_too_many_pages'
 			| 'ocr_failed'
 			| 'text_unreadable'
+			| 'glyphs_repaired'
+			| 'glyphs_unrepaired'
 			| 'signature_dropped'
 			| 'colours_converted'
 			| 'not_pdfa'

@@ -17,7 +17,7 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.locations import Box
 from lekto.core.domain.pipeline import Lane, Node, NodeRun, Outcome
 from lekto.core.domain.reading import PageReading, PageWords, ReadWord, reading_from_json
-from lekto.core.domain.reasons import written
+from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import User
 from lekto.core.ports.ocr import OcrResult, VisionPages
@@ -129,6 +129,22 @@ async def test_ocr_pages_and_parse_store_their_derivatives(world: World, sample:
     assert parse.input == {"archive": archive_key(document.id)}
     assert parse.output["characters"] == len("Rechnung")
     assert parse.model_version == "fake-parser 1"
+
+
+async def test_what_the_parser_says_of_the_reading_stands_in_the_log(world: World) -> None:
+    read = because(ReasonCode.GLYPHS_REPAIRED, count=2, pages="1")
+    store = world.object_store
+    service = world.pipeline(
+        {
+            Node.OCR: OcrNode(store, FakeOcr()),
+            Node.PAGES: PagesNode(store, FakePageRenderer()),
+            Node.PARSE: ParseNode(store, FakeParser("Rabatt", reasons=(read,))),
+        }
+    )
+    owner, document = await ingest(world, service, "text.pdf")
+    assert document.lane is Lane.GREEN
+    parse = await logged(world, owner, document, Node.PARSE)
+    assert parse.result.outcome is Outcome.OK and parse.result.reasons == (read,)
 
 
 async def logged(world: World, owner: User, document: Document, node: Node) -> NodeRun:

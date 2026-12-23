@@ -3296,6 +3296,8 @@
 	"reason_preview_too_many_pages": "die Datei hat {pages} Seiten; die Vorschau zeigt Dateien bis {max} Seiten",
 	"reason_ocr_failed": "{problem}: {detail}",
 	"reason_text_unreadable": "der Text im PDF lässt sich nicht lesen (eine Schrift ohne Zeichentabelle); jede Seite wurde aus ihrem Bild erkannt",
+	"reason_glyphs_repaired": "Buchstaben, die das PDF ohne brauchbare Zeichentabelle setzt, mit Tesseract aus dem Bild ihres Worts gelesen: {count} (Seite {pages})",
+	"reason_glyphs_unrepaired": "Stellen, die das PDF ohne brauchbare Zeichentabelle setzt und die Tesseract nicht lesen konnte, als � gezeigt: {count} (Seite {pages})",
 	"reason_signature_dropped": "das Original ist digital signiert; das Archiv trägt die Signatur nicht (das Original bleibt unverändert)",
 	"reason_colours_converted": "die Farben wurden nach RGB umgewandelt, damit das Archiv PDF/A wird (das Original bleibt unverändert)",
 	"reason_not_pdfa": "kein PDF/A: {detail}",

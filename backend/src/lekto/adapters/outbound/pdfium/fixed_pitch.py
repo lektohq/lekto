@@ -17,9 +17,11 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 import itertools
 import statistics
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lekto.adapters.outbound.pdfium.chars import (
+    REPLACEMENT,
     Char,
     Font,
     Line,
@@ -69,22 +71,26 @@ def blocks_of(lines: list[Line]) -> list[FixedPitchBlock]:
     return blocks
 
 
-def fixed_pitch_fonts(chars: list[Char]) -> dict[Font, float]:
+def fixed_pitch_fonts(chars: Sequence[Char]) -> dict[Font, float]:
     """The fixed-pitch fonts of a page and their advance."""
-    widths: dict[Font, dict[str, float]] = defaultdict(dict)
+    letters: dict[Font, dict[str, float]] = defaultdict(dict)
+    others: dict[Font, list[float]] = defaultdict(list)  # a glyph of any number of letters
     flagged: dict[Font, bool] = {}
     for char in chars:
-        widths[char.font].setdefault(char.text, char.right - char.left)
+        width = char.right - char.left
+        if len(char.text) == 1 and char.text != REPLACEMENT and not char.unsure:
+            letters[char.font].setdefault(char.text, width)
+        else:
+            others[char.font].append(width)
         flagged[char.font] = flagged.get(char.font, False) or char.flagged
     fixed = {}
-    for font, advances in widths.items():
-        single = {text: width for text, width in advances.items() if len(text) == 1}
-        if not single or not same(min(single.values()), max(single.values())):
+    for font, widths in letters.items():
+        if not same(min(widths.values()), max(widths.values())):
             continue
-        advance = statistics.median(single.values())
-        if not all(same(width, _span(width, advance) * advance) for width in advances.values()):
+        advance = statistics.median(widths.values())
+        if not all(same(width, _span(width, advance) * advance) for width in others[font]):
             continue  # a ligature as wide as no number of columns
-        if flagged[font] or sum(text.isalpha() for text in single) >= _LETTERS:
+        if flagged[font] or sum(text.isalpha() for text in widths) >= _LETTERS:
             fixed[font] = advance
     return fixed
 

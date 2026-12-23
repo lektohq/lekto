@@ -14,7 +14,7 @@ import pytest
 from lekto.adapters.outbound.ocrmypdf import OcrmypdfEngine
 from lekto.adapters.outbound.ocrmypdf.engine import COLOUR_NOTE, UNREADABLE_NOTE
 from lekto.adapters.outbound.pdfium import has_hidden_text
-from lekto.adapters.outbound.pdfium.library import unreadable_share
+from lekto.adapters.outbound.pdfium.legible import unreadable_share
 from lekto.core.domain import media_types
 from lekto.core.domain.errors import LanguageModelError
 from lekto.core.domain.reading import words_at
@@ -24,6 +24,7 @@ from tests import pdfs, probes
 from tests.builders import SAMPLES
 from tests.contracts.processing import OcrContract
 from tests.integration.services import default_locator, ocr_engine
+from tests.samples.make_samples import LINES, unmapped_pdf
 from tests.vision_stub import VisionStub, serve
 
 pytestmark = probes.requires_ocr
@@ -158,6 +159,26 @@ async def test_text_in_a_font_without_a_character_map_is_read_from_the_image(
     assert "Rechnung Nummer 4711" in " ".join(text.split())
     assert unreadable_share(text) == 0.0
     assert [reading.page for reading in result.readings] == [1]
+
+
+async def test_codes_that_are_other_letters_are_read_from_the_image(tmp_path: Path) -> None:
+    """A font without a character map whose codes look like letters, but not those shown."""
+    source = tmp_path / "printable.pdf"
+    source.write_bytes(unmapped_pdf(LINES, "Ob`ekrkd Krjjbo 4711"))
+    assert unreadable_share(text_of(source)) == 0.0
+    target = tmp_path / "archive.pdf"
+    result = await engine().make_archive(source, target, media_type=media_types.PDF)
+    assert (result.read_again, reasons_text(result.notes)) == (True, UNREADABLE_NOTE.text)
+    assert "Rechnung Nummer 4711" in " ".join(text_of(target).split())
+
+
+async def test_codes_that_are_the_letters_shown_stay(tmp_path: Path) -> None:
+    source = tmp_path / "printable.pdf"
+    source.write_bytes(unmapped_pdf(LINES, LINES[0]))
+    target = tmp_path / "archive.pdf"
+    result = await engine().make_archive(source, target, media_type=media_types.PDF)
+    assert not result.read_again and UNREADABLE_NOTE not in result.notes
+    assert " ".join(text_of(target).split()) == LINES[0]
 
 
 async def test_an_empty_page_has_no_text(tmp_path: Path) -> None:

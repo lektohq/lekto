@@ -4,7 +4,7 @@ reads the pages of a PDF runs in a child (`child`); in the worker itself it only
 Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`."""
 
 import threading
-import unicodedata
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -13,7 +13,10 @@ import pypdfium2
 import pypdfium2.raw as pdfium_c
 
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
+from lekto.adapters.outbound.pdfium.glyphs import Reader, Tesseract, reading
+from lekto.adapters.outbound.pdfium.legible import illegible
 from lekto.core.domain.errors import UnprocessableDocumentError
+from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import ReasonCode, because
 
 LOCK = threading.Lock()
@@ -36,38 +39,18 @@ def count_pages(path: Path) -> int:
             document.close()
 
 
-# A page's text cannot be read when this share of its characters (whitespace aside) maps to
-# nothing: control characters, private use, unassigned code points, the replacement character.
-UNREADABLE_SHARE = 0.3
-_UNMAPPED = frozenset({"Cc", "Co", "Cn", "Cs"})
-
-
-def unreadable_share(text: str) -> float:
-    """The share of the characters of `text` (whitespace aside) that map to nothing; 0 without
-    any."""
-    characters = [char for char in text if not char.isspace()]
-    if not characters:
-        return 0.0
-    unmapped = sum(
-        char == "\ufffd" or unicodedata.category(char) in _UNMAPPED for char in characters
-    )
-    return unmapped / len(characters)
-
-
-def has_unreadable_text(path: Path) -> bool:
-    """Whether a page of the PDF has text that cannot be read (`UNREADABLE_SHARE`): a font
-    without a character map (`/ToUnicode`) gives its codes, which come out as control
-    characters (blocking). False for a PDF, or a page of it, that cannot be read."""
+def has_unreadable_text(path: Path, reader: Reader | None = None) -> bool:
+    """Whether a page of the PDF has text that cannot be read (`legible.illegible`), `reader`
+    judging fonts without a character map by a line of them (blocking). False for a PDF, or a
+    page of it, that cannot be read."""
+    judged: dict[str, bool] = {}
     with LOCK:
         try:
             document = pypdfium2.PdfDocument(path)
         except pypdfium2.PdfiumError:
             return False
         try:
-            return any(
-                unreadable_share(page.get_textpage().get_text_range()) >= UNREADABLE_SHARE
-                for page in document
-            )
+            return any(illegible(page, page.get_textpage(), reader, judged) for page in document)
         except pypdfium2.PdfiumError:
             return False
         finally:
@@ -107,18 +90,30 @@ class TextLayer:
     hidden: bool
 
 
-def read_text_layer(path: Path) -> TextLayer:
-    """The text layer of the PDF at `path`, in this process: what the child of `text_layer`
-    does."""
-    unreadable = has_unreadable_text(path)
-    return TextLayer(unreadable=unreadable, hidden=not unreadable and has_hidden_text(path))
+def text_layer_task(args: Sequence[str], input: JsonValue) -> JsonValue:
+    """The child's task `text-layer PDF`, on its standard input what `glyphs.reading` gives."""
+    (pdf,) = args
+    unreadable = has_unreadable_text(Path(pdf), Tesseract.of(input))
+    return {"unreadable": unreadable, "hidden": not unreadable and has_hidden_text(Path(pdf))}
 
 
 async def text_layer(
-    path: Path, *, timeout: timedelta = DEFAULT_TIMEOUT, memory: int | None = None
+    path: Path,
+    *,
+    timeout: timedelta = DEFAULT_TIMEOUT,
+    memory: int | None = None,
+    languages: Sequence[str] = ("eng",),
 ) -> TextLayer:
-    """The text layer of the PDF at `path`, read in a child (`child.run_child`)."""
-    answer = await run_child(MODULE, "text-layer", [str(path)], timeout=timeout, memory=memory)
+    """The text layer of the PDF at `path`, read in a child (`child.run_child`); Tesseract reads
+    in `languages`."""
+    answer = await run_child(
+        MODULE,
+        "text-layer",
+        [str(path)],
+        timeout=timeout,
+        memory=memory,
+        input=reading(languages, timeout),
+    )
     if not isinstance(answer, dict):
         raise RuntimeError("text-layer gave no usable answer")
     return TextLayer(

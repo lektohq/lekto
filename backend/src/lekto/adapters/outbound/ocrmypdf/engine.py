@@ -3,9 +3,10 @@
 `--skip-text` leaves pages that already have text alone; `--output-type pdfa` makes the archive
 PDF/A. The output is written next to the target and renamed when complete. A PDF with invisible
 text (the layer of another OCR) gets `--redo-ocr` instead, which replaces that layer and keeps
-visible text; it runs without `--deskew`. A PDF whose text cannot be read (a font without a
-character map: its codes come out as control characters) gets `--force-ocr`: every page is
-recognised from its image, and the archive holds the pages as images (`UNREADABLE_NOTE`).
+visible text; it runs without `--deskew`. A PDF whose text cannot be read (`pdfium.text_layer`: a
+font without a character map whose codes are control characters or other letters than the page
+shows) gets `--force-ocr`: every page is recognised from its image, and the archive holds the
+pages as images (`UNREADABLE_NOTE`).
 
 Three things make OCRmyPDF refuse or downgrade a file, and each gets a further run:
 
@@ -156,7 +157,7 @@ class OcrmypdfEngine(Ocr):
         `pdf_timeout`."""
         if not languages:
             raise ValueError("at least one OCR language is needed")
-        self._languages = "+".join(languages)
+        self._languages = tuple(languages)
         self._memory = memory
         self._pdf_timeout = pdf_timeout
         self._timeout = timeout
@@ -195,7 +196,12 @@ class OcrmypdfEngine(Ocr):
                 source, dpi = await asyncio.to_thread(prepare_image, source, prepared)
                 extra = ["--image-dpi", str(dpi)]
             elif vision is not VisionPages.EVERY:
-                layer = await text_layer(source, timeout=self._pdf_timeout, memory=self._memory)
+                layer = await text_layer(
+                    source,
+                    timeout=self._pdf_timeout,
+                    memory=self._memory,
+                    languages=self._languages,
+                )
                 unreadable, hidden = layer.unreadable, layer.hidden
             if vision is VisionPages.EVERY or unreadable:
                 mode = ["--force-ocr", "--deskew"]
@@ -365,7 +371,7 @@ class OcrmypdfEngine(Ocr):
             "pdfa" if pdfa else "pdf",
             "--rotate-pages",
             "--language",
-            self._languages,
+            "+".join(self._languages),
             "--jobs",
             str(self._jobs),
             *extra,
