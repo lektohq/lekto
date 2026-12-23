@@ -21,6 +21,11 @@ CONNECT_TIMEOUT = 5.0
 """Seconds to connect, within a request's limit."""
 
 
+class CertificatesError(httpx2.TransportError):
+    """No client can be made: the certificates `SSL_CERT_FILE` or `SSL_CERT_DIR` names are missing
+    or none. An error of httpx2, so a caller treats it as any other failed request."""
+
+
 class ClientOptions(TypedDict):
     trust_env: bool
     verify: ssl.SSLContext
@@ -36,10 +41,16 @@ def client_options(
     them, trusting the system's certificates or those of `SSL_CERT_FILE` or `SSL_CERT_DIR`.
     `proxy`: whether it goes through the proxy the environment names (`HTTP_PROXY`,
     `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`); each client says so itself: there is no default."""
+    try:
+        # Made here, as httpx2 reads the variables only with `trust_env`.
+        certificates = httpx2.create_ssl_context()
+    except OSError as failure:  # `ssl.SSLError` among them
+        raise CertificatesError(
+            "the certificates of SSL_CERT_FILE or SSL_CERT_DIR cannot be read"
+        ) from failure
     return {
         "trust_env": proxy,
-        # Made here, as httpx2 reads the variables only with `trust_env`.
-        "verify": httpx2.create_ssl_context(),
+        "verify": certificates,
         "follow_redirects": False,
         "timeout": httpx2.Timeout(timeout, connect=min(connect, timeout)),
     }
@@ -82,8 +93,10 @@ def excerpt(text: str) -> str:
 
 
 def describe_failure(failure: httpx2.HTTPError) -> str:
-    """The kind of failure of a request, for an error or the log: TLS, time, connection,
-    redirects, or the exception's name."""
+    """The kind of failure of a request, for an error or the log: certificates, TLS, time,
+    connection, redirects, or the exception's name."""
+    if isinstance(failure, CertificatesError):
+        return str(failure)
     cause: BaseException | None = failure
     while cause is not None:
         if isinstance(cause, ssl.SSLCertVerificationError):

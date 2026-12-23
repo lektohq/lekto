@@ -448,12 +448,12 @@ def _ask(
     request = _anthropic_request if messages else _openai_request
     url, headers, body = request(settings, text, picture)
     timeout = settings.timeout.total_seconds()
-    client = (
-        contextlib.nullcontext(_client(timeout))
-        if transport is None
-        else _new_client(timeout, transport)
-    )
     try:
+        client = (
+            contextlib.nullcontext(_client(timeout))
+            if transport is None
+            else _new_client(timeout, transport)
+        )
         with client as http:
             response = http.post(url, json=body, headers=headers)
     except httpx2.TimeoutException:

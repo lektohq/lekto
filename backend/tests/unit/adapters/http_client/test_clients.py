@@ -323,6 +323,33 @@ async def test_every_client_takes_the_certificates_of_the_environment(
     assert trusted == [[((("commonName", "Example Root"),),)]]
 
 
+@pytest.mark.parametrize("content", [None, "none\n"], ids=["missing", "no certificate"])
+@every_client
+async def test_certificates_that_cannot_be_read_are_an_error_of_the_client(
+    client: Client,
+    content: str | None,
+    environment: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """As any other request that fails: with the client's own error, or, of one made as Lekto
+    starts, the one that says why."""
+    bundle = tmp_path / "bundle.crt"
+    if content is not None:
+        bundle.write_text(content)
+    environment.setenv("SSL_CERT_FILE", str(bundle))
+    text, logged = await error_of(client, None, caplog)
+    assert "the certificates of SSL_CERT_FILE" in text + logged
+    raised: Exception | None = None
+    try:
+        await client.ask(None)
+    except Exception as error:
+        raised = error
+    made_at_the_start = client.module in (MODEL, "meilisearch/index.py")
+    assert isinstance(raised, httpx2.HTTPError) is made_at_the_start
+    assert not isinstance(raised, OSError)
+
+
 # --- how long it waits --------------------------------------------------------------------------
 
 
