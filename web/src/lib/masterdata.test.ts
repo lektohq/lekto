@@ -95,6 +95,10 @@ describe('spaces by name', () => {
 			},
 			{ value: 'erika', label: m.move_hand_over({ name: 'erika' }) }
 		]);
+		// Its user is not among those the caller may know.
+		expect(spaceOptions([bobs], [], users[0])).toEqual([
+			{ value: 'bobs', label: m.move_hand_over({ name: m.user_unknown() }) }
+		]);
 	});
 });
 

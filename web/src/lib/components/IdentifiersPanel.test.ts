@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
+import { refValue } from '#lib/fact-refs.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
@@ -172,6 +173,8 @@ describe('IdentifiersPanel', () => {
 		});
 		// The value by its reference, never as written.
 		expect(documents.getAttribute('href')).toContain('fact=customer_number%3AMjAwNDc3MTg');
+		// The filter it opens names the value without asking.
+		expect(refValue('customer_number', CUSTOMER.ref)).toBe(CUSTOMER.value);
 		// The logo comes from the contacts, which the list does not carry.
 		await vi.waitFor(() => expect(found[1].querySelector('img')?.getAttribute('src')).toBe(LOGO));
 		expect(found[0].querySelector('img')?.getAttribute('src')).toBe(LOGO);

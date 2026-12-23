@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { formatList, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
 import {
 	actionTemplate,
 	describeAction,
@@ -21,6 +22,7 @@ import {
 	type Problem
 } from './model.ts';
 import { fieldOf, lookupOf, userOf } from '#lib/testing/master-data.ts';
+import { signIn } from '#lib/testing/session.ts';
 
 function textField(id: string, name: string, data_type: FieldDefinition['data_type']) {
 	return fieldOf({ id, name, key: name.toLowerCase(), data_type });
@@ -239,6 +241,8 @@ describe('the topic', () => {
 });
 
 describe('where a rule files', () => {
+	afterEach(() => session.clear());
+
 	const spaces = lookupOf({
 		...lookup,
 		spaces: [
@@ -265,6 +269,13 @@ describe('where a rule files', () => {
 		);
 		expect(describeAction({ type: 'set_space', space_id: 'gone' }, spaces)).toBe(
 			`${label}: ${m.rule_unknown()}`
+		);
+	});
+
+	it("names the caller's own personal space as theirs", () => {
+		signIn('user', { id: 'u3', username: 'jane' });
+		expect(describeAction({ type: 'set_space', space_id: 'p3' }, spaces)).toBe(
+			`${m.rule_action_set_space()}: ${m.space_personal()}`
 		);
 	});
 });

@@ -7,6 +7,7 @@ import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { events } from '#lib/events.svelte.ts';
+import { refValue } from '#lib/fact-refs.svelte.ts';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { forgetMeaningSearch } from '#lib/meaning-search.ts';
 import {
@@ -715,6 +716,21 @@ describe('the archive page', () => {
 		expect(open.every((link) => link.getAttribute('aria-current') === 'page')).toBe(true);
 		const all = screen.getAllByRole('link', { name: m.lens_all() });
 		expect(all[0].getAttribute('href')).toBe('/ui/documents');
+	});
+
+	it('learns from its lenses what their facts name, without asking for it', async () => {
+		const fact = { kind: 'iban' as const, ref: 'r1', value: 'DE89 3704 0044 0532 0130 00' };
+		testPage.url = new URL('http://lekto/ui/documents');
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
+				'GET /api/v1/lenses': () => [lensOf({ name: 'Bank', filter: { facts: [fact] } })]
+			})
+		);
+		render(Page);
+		await screen.findAllByRole('link', { name: 'Bank' });
+		expect(refValue('iban', 'r1')).toBe(fact.value);
 	});
 
 	it('takes a deleted lens out at once and leaves it, before the lenses load again', async () => {

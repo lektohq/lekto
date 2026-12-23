@@ -356,6 +356,8 @@ describe('while the spaces load again', () => {
 		);
 		await user.click(screen.getByRole('button', { name: m.save() }));
 		await closed();
+		await new Promise((settled) => setTimeout(settled, 0));
+		expect(document.activeElement).not.toBe(screen.getByRole('button', { name: m.space_new() }));
 		await user.click(screen.getByRole('button', { name: 'Zuhause' }));
 		await user.click(
 			await screen.findByRole('button', { name: m.space_delete({ name: 'Zuhause' }) })
