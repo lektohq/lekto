@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRefs, refValue } from '#lib/fact-refs.svelte.ts';
 import { learnOpenRefs, type OpenIdentifier, type OpenPage } from '#lib/open-identifiers.ts';
+import { fakeApi } from '#lib/testing/api.ts';
 
 beforeEach(() => {
 	forgetRefs();
-	vi.stubGlobal('fetch', () => new Promise(() => {}));
+	vi.stubGlobal(
+		'fetch',
+		fakeApi({}, () => new Promise<Response>(() => {}))
+	);
 });
 
 const IBAN = 'DE89370400440532013000';

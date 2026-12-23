@@ -157,7 +157,10 @@ describe('the facts of a lens', () => {
 
 describe('what lenses name by reference', () => {
 	it('is not kept for the next person when they come after signing out', async () => {
-		vi.stubGlobal('fetch', () => new Promise(() => {}));
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({}, () => new Promise<Response>(() => {}))
+		);
 		const kept = lensOf({
 			filter: {
 				facts: [{ kind: 'iban', ref: 'late', value: 'DE89370400440532013000' }],
