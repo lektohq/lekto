@@ -28,7 +28,7 @@ dependencies = [
     "python-liquid==2.3.7",
     "python-multipart==0.0.34",
     "regex==2026.12.10",
-    "scikit-learn==1.9.1",
+    "scikit-learn==1.10.0",
     "sqlalchemy[asyncio]==2.1.10",
     "structlog==26.1.0",
     "uvicorn==0.56.0",
