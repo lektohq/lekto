@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { confirmHint, openFiling } from '#lib/filing.ts';
+import type { Space } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { suggestionText } from '#lib/space-suggestion.ts';
@@ -94,29 +95,67 @@ describe('a suggested hand-over', () => {
 	});
 
 	it.each([
-		[
-			'is no member there',
-			's-erika',
-			false,
-			m.filing_hint_hand_over,
-			m.filing_hand_over_consequence
-		],
-		['is a member there', 's-max', false, m.filing_hint_hand_over_seen, m.filing_hand_over_seen],
-		['is a reader there', 's-anna', false, m.filing_hint_hand_over_seen, m.filing_hand_over_seen],
-		['is an admin', 's-erika', true, m.filing_hint_hand_over_seen, m.filing_hand_over_seen]
+		['is no member there', 's-erika', false, m.filing_hint_hand_over, true],
+		['is a member there', 's-max', false, m.filing_hint_hand_over_seen, false],
+		['is a reader there', 's-anna', false, m.filing_hint_hand_over_seen, false],
+		['is an admin', 's-erika', true, m.filing_hint_hand_over_seen, false]
 	] as const)(
 		'says the caller loses sight of it only where they do: the caller %s',
-		(_, target, admin, hint, consequence) => {
+		(_, target, admin, hint, gone) => {
 			const viewer = { id: ME, admin };
 			const name = target.slice(2);
 			const check = { field: 'space', suggestion: target } as unknown as Check;
-			expect(openFiling(check, 's-house', lookup, viewer, []).options[0].consequence).toBe(
-				consequence({ name })
-			);
+			const [{ consequence }] = openFiling(check, 's-house', lookup, viewer, []).options;
+			expect(consequence.includes(m.filing_hand_over_gone())).toBe(gone);
+			expect(consequence).toContain(m.filing_hand_over_new({ name }));
 			expect(confirmHint(target, 's-house', lookup, viewer)).toEqual({
 				text: hint({ name }),
 				tone: 'warning'
 			});
 		}
 	);
+
+	describe('says who finds it as new, who sees it anew and who no longer does', () => {
+		const said = (target: string, spaces: typeof lookup.spaces) => {
+			const check = { field: 'space', suggestion: target } as unknown as Check;
+			const viewer = { id: ME, admin: false };
+			return openFiling(check, 's-house', { ...lookup, spaces }, viewer, []).options[0].consequence;
+		};
+		const house = (...members: ReturnType<typeof member>[]) => ({
+			...lookup.spaces.find((space) => space.id === 's-house')!,
+			members: [member(ME), ...members]
+		});
+		const max = (...others: ReturnType<typeof member>[]) =>
+			({ ...lookup.spaces[1], members: [member('u-max'), member(ME), ...others] }) as Space;
+
+		it('new for the user it goes to, unless they edit where it lies', () => {
+			const found = m.filing_hand_over_new({ name: 'max' });
+			expect(said('s-max', [house(), max()])).toBe(found);
+			expect(said('s-max', [house(member('u-max', 'read')), max()])).toBe(found);
+			expect(said('s-max', [house(member('u-max')), max()])).toBe(m.filing_same_readers());
+			expect(said('s-erika', [house(member('u-erika'))])).toBe(m.filing_hand_over_gone());
+			// A space the caller does not see: whom it belongs to is named once.
+			expect(said('s-erika', [house()])).toBe(
+				`${m.filing_hand_over_gone()} ${m.filing_hand_over_new({ name: 'erika' })}`
+			);
+		});
+
+		it('the others of either space, but never the caller', () => {
+			expect(said('s-max', [house(member('u-anna')), max(member('u-erika', 'read'))])).toBe(
+				[
+					m.filing_hand_over_new({ name: 'max' }),
+					m.filing_new_readers({ names: 'erika' }),
+					m.filing_lost_readers({ names: 'anna' })
+				].join(' ')
+			);
+		});
+
+		it('an admin outside the space sees it still', () => {
+			const check = { field: 'space', suggestion: 's-erika' } as unknown as Check;
+			const spaces = [house(), personal('erika') as Space];
+			const viewer = { id: ME, admin: true };
+			const [option] = openFiling(check, 's-house', { ...lookup, spaces }, viewer, []).options;
+			expect(option.consequence).toBe(m.filing_hand_over_new({ name: 'erika' }));
+		});
+	});
 });

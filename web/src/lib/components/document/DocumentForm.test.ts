@@ -1156,7 +1156,11 @@ describe('DocumentForm', () => {
 			expect((radio(m.move_hand_over({ name: 'erika' })) as HTMLInputElement).checked).toBe(true);
 			expect(screen.getByText(m.filing_chip_recipient({ name: 'erika' }))).toBeTruthy();
 			expect(screen.getByText(m.filing_chip_neighbours({ votes: 5, found: 5 }))).toBeTruthy();
-			expect(screen.getByText(m.filing_hand_over_consequence({ name: 'erika' }))).toBeTruthy();
+			expect(
+				screen.getByText(
+					`${m.filing_hand_over_gone()} ${m.filing_hand_over_new({ name: 'erika' })}`
+				)
+			).toBeTruthy();
 			expect(screen.getByTestId('filing-hint').textContent).toContain(
 				m.filing_hint_hand_over({ name: 'erika' })
 			);

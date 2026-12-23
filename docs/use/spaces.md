@@ -47,7 +47,7 @@ Only the editors of its space see a document before it is green.
 **Move** puts a document into another space: from a space you edit into another one you edit.
 **Hand over to …** puts it into another user's personal space, whether you are a member there
 or not: afterwards you see it only if you are a member of that space, and the other user finds it
-as new in their inbox.
+as new in their inbox, unless they edited the space it lay in.
 
 Lekto suggests where a document belongs, and a space's rules can move it on.
 A step that would let more people see a document never happens quietly: unless a person

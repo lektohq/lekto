@@ -50,8 +50,14 @@ export function knownSpace(target: string, lookup: Lookup | null): boolean {
 }
 
 /** The active members of `target` who are no members of `current`, by name (a deactivated
- * one sees nothing there); for another user's personal space the caller is no member of, that user. Empty where the caller cannot tell. */
-export function newReaders(target: string, current: string, lookup: Lookup | null): string[] {
+ * one sees nothing there); for another user's personal space the caller is no member of, that
+ * user. The user with the id `but` is left out. Empty where the caller cannot tell. */
+export function newReaders(
+	target: string,
+	current: string,
+	lookup: Lookup | null,
+	but?: string
+): string[] {
 	if (!lookup) return [];
 	const there = lookup.spaces.find((space) => space.id === target);
 	const here = lookup.spaces.find((space) => space.id === current);
@@ -59,9 +65,11 @@ export function newReaders(target: string, current: string, lookup: Lookup | nul
 	if (there) {
 		return there.members
 			.filter((member) => member.active !== false && !already.has(member.user_id))
+			.filter((member) => member.user_id !== but)
 			.map((member) => userLabel(member));
 	}
 	const holder = holderOf(lookup.users, target);
+	if (holder && holder.id === but) return [];
 	return holder && !already.has(holder.id) ? [userLabel(holder)] : [];
 }
 

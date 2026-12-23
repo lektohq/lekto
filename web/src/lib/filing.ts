@@ -96,16 +96,22 @@ function activeMembers<T extends { user_id: string; active?: boolean }>(
 	);
 }
 
-/** The active members of `current` who are no members of `target`, by name: a deactivated one
- * sees nothing now; empty where the caller cannot tell. */
-function lostReaders(target: string, current: string, lookup: Lookup): string[] {
+/** The active members of `current` besides the caller who are no members of `target`, by name: a
+ * deactivated one sees nothing now; empty where the caller cannot tell. */
+function lostReaders(target: string, current: string, lookup: Lookup, viewer: Viewer): string[] {
 	const there = lookup.spaces.find((space) => space.id === target);
 	const here = lookup.spaces.find((space) => space.id === current);
 	if (!there || !here) return [];
 	const staying = new Set(there.members.map((member) => member.user_id));
 	return activeMembers(here.members)
-		.filter((member) => !staying.has(member.user_id))
+		.filter((member) => member.user_id !== viewer.id && !staying.has(member.user_id))
 		.map((member) => userLabel(member));
+}
+
+/** Whether the user edits `space`, as far as the caller can tell. */
+function edits(user: string, space: string, lookup: Lookup): boolean {
+	const members = lookup.spaces.find((entry) => entry.id === space)?.members ?? [];
+	return members.some((member) => member.user_id === user && member.role === 'edit');
 }
 
 /** What a choice reads as: "Übergeben an Jane Doe", "Nach Haushalt", "In John lassen". */
@@ -137,16 +143,15 @@ function consequence(
 	viewer: Viewer
 ): string {
 	if (kind === 'stay') return m.filing_stays();
-	if (kind === 'hand_over') {
-		const receiver = receiverOf(target, lookup, viewer);
-		const name = receiver ? userLabel(receiver) : m.space_unseen();
-		return keepsSight(target, lookup, viewer)
-			? m.filing_hand_over_seen({ name })
-			: m.filing_hand_over_consequence({ name });
-	}
-	const added = newReaders(target, current, lookup);
-	const lost = lostReaders(target, current, lookup);
+	const receiver = kind === 'hand_over' ? receiverOf(target, lookup, viewer) : null;
+	const added = newReaders(target, current, lookup, receiver?.id);
+	const lost = lostReaders(target, current, lookup, viewer);
 	const lines = [
+		...(receiver && !keepsSight(target, lookup, viewer) ? [m.filing_hand_over_gone()] : []),
+		// Who edits the space it lies in has it in the inbox already (the API's `confirmed_into`).
+		...(receiver && !edits(receiver.id, current, lookup)
+			? [m.filing_hand_over_new({ name: userLabel(receiver) })]
+			: []),
 		...(added.length > 0 ? [m.filing_new_readers({ names: formatList(added) })] : []),
 		...(lost.length > 0 ? [m.filing_lost_readers({ names: formatList(lost) })] : [])
 	];
