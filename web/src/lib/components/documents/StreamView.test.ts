@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { apiQuery, NO_FILTERS } from '#lib/filters.ts';
-import { formatNumber } from '#lib/i18n.ts';
+import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import StreamView from './StreamView.svelte';
@@ -13,11 +13,13 @@ import { settled } from '#lib/testing/time.ts';
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
+/** A document that stands on `date`: without a date of its own and received on another day, so
+ * only the day the API names (`day`) puts it there. */
 const doc = (id: string, date: string, lane: string | null = 'green') => ({
 	id,
 	title: `Abschlag ${id}`,
-	document_date: date,
-	created_at: `${date}T10:00:00Z`,
+	document_date: null,
+	created_at: '2020-01-15T10:00:00Z',
 	day: date,
 	contact_id: 'c1',
 	document_type_id: 't1',
@@ -65,6 +67,8 @@ describe('StreamView', () => {
 		const table = await screen.findByRole('table', { name: m.stream_lanes() });
 		expect(within(table).getAllByRole('columnheader')).toHaveLength(5); // lanes + 4 months
 		expect(within(table).getByRole('link', { name: /Abschlag v/ })).toBeTruthy();
+		const day = formatDate('2026-07-15', { day: '2-digit', month: '2-digit' });
+		expect(within(table).getByRole('link', { name: /Abschlag a/ }).textContent).toContain(day);
 		expect(within(table).getByText(/V-1/)).toBeTruthy();
 		expect(screen.getByText(m.stream_truncated())).toBeTruthy();
 		expect(calls(api)).toContain('GET /api/v1/documents/stream?contact_id=c1');
