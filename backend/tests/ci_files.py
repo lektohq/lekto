@@ -12,11 +12,13 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import cache
 from importlib.util import source_from_cache
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).parents[2]
 OUTSIDE = f"{ROOT}{os.sep}"
@@ -93,3 +95,17 @@ class OutsideReads:
         path = os.path.abspath(os.fsdecode(arguments[0]))
         if path.startswith(OUTSIDE) and not path.startswith(INSIDE):
             self._opened.add(path)
+
+
+def held_to_the_ci(test_file: str, reads: OutsideReads) -> Iterator[OutsideReads]:
+    """Around a test of `test_file`: fails it if the CI does not run it for a file it read."""
+    yield reads
+    left_out = [file for file in reads.take() if not jobs().run(test_file, file)]
+    if left_out and (left_out := of_the_repository(left_out)):
+        pytest.fail(
+            f"{test_file} reads what the CI does not run it for: {', '.join(left_out)}. In "
+            ".github/workflows/ci.yml, add the test file to the job `guards`, or the files to "
+            "the pattern `read` (not documentation, for which `guards` alone runs). A test file "
+            "that reads one when it is imported shows here at the first test that ran.",
+            pytrace=False,
+        )

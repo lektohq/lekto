@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tests.ci_files import ROOT, Jobs, OutsideReads, jobs, of_the_repository
+from tests.ci_files import ROOT, Jobs, OutsideReads, held_to_the_ci, jobs, of_the_repository
 
 WORKFLOW = r"""
           code='^backend/'
@@ -114,3 +114,20 @@ def test_what_git_ignores_is_none_of_the_repository_s() -> None:
     assert of_the_repository(["web/build/index.html", "README.md", ".knowledge/INDEX.md"]) == [
         "README.md"
     ]
+
+
+def test_a_test_that_reads_what_the_ci_does_not_run_it_for_fails(
+    run_by_the_ci: OutsideReads,
+) -> None:
+    def read(test_file: str, *files: str) -> None:
+        held = held_to_the_ci(test_file, run_by_the_ci)
+        next(held)
+        for file in files:
+            (ROOT / file).read_bytes()
+        assert next(held, None) is None
+
+    (guard, *_) = jobs().guards
+    read(guard, "LICENSE", "web/package.json")
+    read("tests/unit/test_other.py", "web/package.json")
+    with pytest.raises(pytest.fail.Exception, match=r"test_other\.py reads .* for: LICENSE\. In"):
+        read("tests/unit/test_other.py", "LICENSE", "web/package.json")

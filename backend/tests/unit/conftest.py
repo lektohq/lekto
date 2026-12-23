@@ -12,7 +12,7 @@ import pytest
 import structlog
 
 from tests.builders import SECRET_KEY, TRUSTED_PROXY
-from tests.ci_files import OutsideReads, jobs, of_the_repository
+from tests.ci_files import OutsideReads, held_to_the_ci
 
 NOT_ROOT = 1000
 BACKEND = Path(__file__).parents[2]
@@ -46,16 +46,6 @@ def restore_logging() -> Iterator[None]:
 
 
 @pytest.fixture(autouse=True)
-def run_by_the_ci_for_what_it_reads(request: pytest.FixtureRequest) -> Iterator[None]:
+def run_by_the_ci(request: pytest.FixtureRequest) -> Iterator[OutsideReads]:
     """A test that reads a file outside `backend/` runs in the CI when that file changes."""
-    yield
-    test_file = request.path.relative_to(BACKEND).as_posix()
-    left_out = [file for file in outside_reads.take() if not jobs().run(test_file, file)]
-    if left_out and (left_out := of_the_repository(left_out)):
-        pytest.fail(
-            f"{test_file} reads what the CI does not run it for: {', '.join(left_out)}. In "
-            ".github/workflows/ci.yml, add the test file to the job `guards`, or the files to "
-            "the pattern `read` (not documentation, for which `guards` alone runs). A test file "
-            "that reads one when it is imported shows here at the first test that ran.",
-            pytrace=False,
-        )
+    yield from held_to_the_ci(request.path.relative_to(BACKEND).as_posix(), outside_reads)
