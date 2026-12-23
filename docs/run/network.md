@@ -98,3 +98,7 @@ For services with a certificate of your own authority, mount that certificate an
 every connection in the table above, for the [mailboxes](#mailboxes) and for an S3 object store,
 which takes its bundle from `AWS_CA_BUNDLE` or `REQUESTS_CA_BUNDLE` first, where one is set. The
 Helm chart builds such a bundle and sets `SSL_CERT_FILE` ([Kubernetes](../start/kubernetes.md)).
+
+If the file is missing or holds no certificate, the connections in the table fail, and the error
+says that the certificates cannot be read. With a search index, a language model or embeddings set
+up, Lekto then does not start.
