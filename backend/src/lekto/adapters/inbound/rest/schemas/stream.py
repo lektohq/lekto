@@ -1,11 +1,13 @@
 """The stream of documents (`GET /documents/stream`)."""
 
+from collections.abc import Mapping
 from datetime import date, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from lekto.core.domain.documents import Document
+from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.pipeline import Lane as DocumentLane
 from lekto.core.domain.series import Cadence, SeriesState
 from lekto.core.services.stream import LIMIT, MAX_LANES, Lane, LaneKind, Stream
@@ -18,17 +20,22 @@ class StreamDocumentOut(BaseModel):
     title: str
     document_date: date | None
     created_at: datetime
+    day: date = Field(
+        description="The day it stands on: its document date, else the day it came in, in the "
+        "time zone of `TZ`."
+    )
     contact_id: UUID | None
     document_type_id: UUID | None
     lane: DocumentLane | None
 
     @classmethod
-    def of(cls, document: Document) -> StreamDocumentOut:
+    def of(cls, document: Document, days: Mapping[DocumentId, date]) -> StreamDocumentOut:
         return cls(
             id=document.id,
             title=document.title,
             document_date=document.document_date,
             created_at=document.created_at,
+            day=days[document.id],
             contact_id=document.contact_id,
             document_type_id=document.document_type_id,
             lane=document.lane,
@@ -73,7 +80,7 @@ class StreamLaneOut(BaseModel):
     )
 
     @classmethod
-    def of(cls, lane: Lane) -> StreamLaneOut:
+    def of(cls, lane: Lane, days: Mapping[DocumentId, date]) -> StreamLaneOut:
         series = lane.series
         expected = None
         if series is not None and lane.state is not SeriesState.ENDED:
@@ -88,11 +95,11 @@ class StreamLaneOut(BaseModel):
         key = None if series is None else series.key
         return cls(
             kind=lane.kind,
-            documents=[StreamDocumentOut.of(item) for item in lane.documents],
+            documents=[StreamDocumentOut.of(item, days) for item in lane.documents],
             contact_id=None if key is None else key.contact_id,
             document_type_id=None if key is None else key.document_type_id,
             number=None if key is None or key.number is None else key.number[1],
-            target=None if lane.target is None else StreamDocumentOut.of(lane.target),
+            target=None if lane.target is None else StreamDocumentOut.of(lane.target, days),
             expected=expected,
             parent=lane.parent,
             joins=lane.joins,
@@ -110,6 +117,6 @@ class StreamOut(BaseModel):
     @classmethod
     def of(cls, stream: Stream) -> StreamOut:
         return cls(
-            lanes=[StreamLaneOut.of(lane) for lane in stream.lanes],
+            lanes=[StreamLaneOut.of(lane, stream.days) for lane in stream.lanes],
             truncated=stream.truncated,
         )

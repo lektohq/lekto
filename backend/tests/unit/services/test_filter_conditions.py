@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.condition_tree import MAX_CONDITIONS, Group
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import NotFoundError, PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
@@ -29,7 +30,7 @@ from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import FOLDER_FIELDS, MAIL_FIELDS, Condition, ConditionField, Operator
 from lekto.core.domain.users import Role, User
-from lekto.core.ports.repository import DocumentFilter, InboxCriterion
+from lekto.core.ports.repository import Check, DocumentFilter, InboxCriterion
 from lekto.core.services._filters import lens_filter
 from lekto.core.services.search import SearchService
 from tests import builders
@@ -327,3 +328,11 @@ def test_a_lens_asks_the_states_it_names_and_leaves_the_hidden_out_unless_told_o
     lens.filter = LensFilter(hidden=True, expired=False, resubmitted=None)
     asked = lens_filter(lens, builders.NOW.date())
     assert (asked.hidden, asked.expired, asked.resubmitted) == (True, False, None)
+
+
+def test_a_condition_on_relations_and_no_other_has_a_zone() -> None:
+    relation = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
+    channel = Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="mail")
+    for condition, zone in ((relation, None), (channel, UTC_ZONE)):
+        with pytest.raises(ValueError, match="zone"):
+            Check(condition=condition, zone=zone)

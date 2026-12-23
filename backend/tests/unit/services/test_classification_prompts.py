@@ -9,6 +9,7 @@ import pytest
 
 from lekto.adapters.outbound.memory.language_model import minimal_instance
 from lekto.core.domain.documents import MAX_TITLE
+from lekto.core.domain.exchanges import retry_note
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.identifiers import (
     IdentifierKind,
@@ -40,7 +41,6 @@ from lekto.core.services.classification.prompts import (
     listed_name,
     propose_rules,
     propose_task,
-    retry_note,
 )
 from tests.builders import NOW
 

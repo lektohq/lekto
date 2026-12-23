@@ -81,6 +81,25 @@ describe('spaces by name', () => {
 			{ value: 'bobs', label: m.move_hand_over({ name: 'bob' }) }
 		]);
 	});
+
+	it('offers the personal space of another user as a hand-over, also one the caller edits', () => {
+		// Also of a deactivated user: it stays the caller's to move into.
+		const bobs = space('bobs', { personal_of: 'u3' });
+		const gone = users.map((user) => (user.id === 'u3' ? { ...user, active: false } : user));
+		expect(spaceOptions([bobs, mine, house], gone, users[0])).toEqual([
+			{ value: 'mine', label: m.space_personal() },
+			{ value: 'house', label: 'Haushalt' },
+			{
+				value: 'bobs',
+				label: m.move_hand_over({ name: m.user_deactivated_name({ name: 'bob' }) })
+			},
+			{ value: 'erika', label: m.move_hand_over({ name: 'erika' }) }
+		]);
+		// Its user is not among those the caller may know.
+		expect(spaceOptions([bobs], [], users[0])).toEqual([
+			{ value: 'bobs', label: m.move_hand_over({ name: m.user_unknown() }) }
+		]);
+	});
 });
 
 describe('the names of users', () => {

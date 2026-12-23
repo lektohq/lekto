@@ -28,6 +28,7 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.aggregates import FieldSum
 from lekto.core.domain.bulk import BulkOperation
@@ -551,12 +552,18 @@ class Check:
     `holders`: the documents it holds for, where the core compares texts as the rules do
     (`compares_text`); an adapter takes the set as it is. `spaces`: for a condition on the
     resubmission, the spaces the caller edits (None: every space); in another space a document
-    counts as without one, as `Resubmitted` counts it."""
+    counts as without one, as `Resubmitted` counts it. `zone`: for a condition on the relations,
+    the zone of the day a document without a date came in (`relations.age`)."""
 
     condition: Condition
     field: FieldDefinition | None = None
     holders: frozenset[DocumentId] | None = None
     spaces: frozenset[SpaceId] | None = None
+    zone: ZoneInfo | None = None
+
+    def __post_init__(self) -> None:
+        if (self.condition.field is ConditionField.RELATION) != (self.zone is not None):
+            raise ValueError("a condition on the relations, and no other, has a zone")
 
     def holds(self, view: FilterView) -> bool:
         if self.holders is not None:
@@ -1161,9 +1168,12 @@ class DocumentFactRepository(Protocol):
         fact not rejected); one that no confirmed document with a contact shows is left out."""
         ...
 
-    async def sightings(self, kinds: Collection[IdentifierKind]) -> list[Sighting]:
+    async def sightings(
+        self, kinds: Collection[IdentifierKind], *, zone: ZoneInfo
+    ) -> list[Sighting]:
         """Every fact of one of `kinds` that a confirmed document with a contact shows (not
-        rejected), in no particular order."""
+        rejected), in no particular order; a document without a date is dated by the day in
+        `zone` it came in."""
         ...
 
 

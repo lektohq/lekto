@@ -12,7 +12,7 @@ Every request (the page, the manifest, each icon, each redirect):
   decoded (of a longer page that much; a longer image is refused), accepts only the content
   types it asks for, and no encoding but gzip;
 - sends no cookies (each request has a client of its own) and ignores the environment's
-  proxies and `.netrc` (`trust_env=False`).
+  proxies and `.netrc` (`proxy=False`).
 
 The whole fetch takes at most `DEADLINE` and `MAX_TRIES` icons. Pages and manifests are read
 as UTF-8 whatever charset the server names. An icon's size comes from its header alone, in a
@@ -34,7 +34,7 @@ from dataclasses import dataclass
 import httpx2
 from PIL import Image, UnidentifiedImageError
 
-from lekto.adapters.outbound.http_client import CONNECT_TIMEOUT, describe_failure
+from lekto.adapters.outbound.http_client import async_client, failure_text
 from lekto.adapters.outbound.http_client.resolver import (
     NotPublicError,
     Resolver,
@@ -176,7 +176,7 @@ class HttpLogoFetcher(LogoFetcher):
         except httpx2.InvalidURL:
             raise LogoFetchError("an address that cannot be read") from None
         except httpx2.HTTPError as failure:
-            raise LogoFetchError(describe_failure(failure)) from None
+            raise LogoFetchError(failure_text(failure)) from None
         except (ssl.SSLError, OSError) as failure:
             raise LogoFetchError(f"cannot connect: {type(failure).__name__}") from None
 
@@ -190,12 +190,7 @@ class HttpLogoFetcher(LogoFetcher):
             except NotPublicError:
                 raise LogoFetchError(f"{host} has an address that is not public") from None
             url, host_header, extensions = pinned(target, address)
-            async with httpx2.AsyncClient(
-                transport=self._transport,
-                follow_redirects=False,
-                trust_env=False,
-                timeout=httpx2.Timeout(self._timeout, connect=min(CONNECT_TIMEOUT, self._timeout)),
-            ) as client:
+            async with async_client(self._timeout, self._transport, proxy=False) as client:
                 request = client.build_request(
                     "GET",
                     url,

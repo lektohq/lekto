@@ -48,11 +48,12 @@ from lekto.core.domain.fields import FieldDefinition, FieldType, Money
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identifiers import identifiers_in as identifiers_in
 from lekto.core.domain.ids import TagId, new_id
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.json_value import JsonObject, require_object
 from lekto.core.domain.labels import LabelCheck, LabelOutcome
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
 from lekto.core.domain.pipeline import (
+    PERSON,
     Lane,
     Node,
     NodeResult,
@@ -86,6 +87,7 @@ from lekto.core.services.classification.signals import (
     NeighboursSignal,
     with_read_identifiers,
 )
+from lekto.core.services.inbox import field_checks
 from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.objects import (
     archive_key,
@@ -96,7 +98,7 @@ from lekto.core.services.objects import (
 )
 from lekto.core.services.pipeline import MetadataResult, NodeExecutor, PipelineService
 from tests import builders
-from tests.builders import NOW, SAMPLES, PlaceholderNode, incoming
+from tests.builders import FAILED, NOW, SAMPLES, PlaceholderNode, Returns, incoming
 from tests.scans import BAD_TABLE, PAYSLIP, PAYSLIP_TEXT, ScanLine, hocr, scan
 from tests.unit.services.classification_support import (
     FIELDS,
@@ -1948,7 +1950,9 @@ async def test_a_new_version_keeps_the_machine_s_title_a_person_confirmed(world:
 def pipeline_of(world: World, fake: FakeLanguageModel) -> PipelineService:
     """The pipeline with the signals, the judge, the fields node and the rules."""
     executors: dict[Node, NodeExecutor] = {
-        Node.SIGNAL_LLM: LlmSignal(world.uow, world.object_store, fake, world.clock, policy_with()),
+        Node.SIGNAL_LLM: LlmSignal(
+            world.uow, world.object_store, fake, world.clock, policy_with(), zone=world.zone
+        ),
         Node.SIGNAL_FACTS: FactsSignal(world.uow, world.object_store),
         Node.SIGNAL_CLASSIFIER: ClassifierSignal(world.object_store, None, world.uow),
         Node.SIGNAL_NEIGHBOURS: NeighboursSignal(
@@ -2068,6 +2072,229 @@ async def test_confirming_renders_the_title_pattern_with_the_decided_values(
     await world.drain(pipeline)
     document = await world.documents.get(Actor(owner.id), document.id)
     assert document.title == "Rechnung R-2026-0815"
+
+
+async def typed_otherwise(world: World) -> tuple[Seeded, Any, Document]:
+    """A yellow document the model took for a contract, though it is an invoice."""
+    seeded = await seed(world)
+    answer = proposal(
+        sender={"value": "AOK Bayern", "evidence": None}, document_type="Vertrag", fields=[]
+    )
+    owner, document = await run(world, FakeLanguageModel(responder(answer, INVOICE_READ)))
+    assert document.lane is Lane.YELLOW
+    assert document.document_type_id == seeded.types["Vertrag"].id
+    return seeded, owner, document
+
+
+INVOICE_READ: JsonObject = {
+    # The global field was given with the type; keys by name: a1 Fällig am, a2 Rechnungsbetrag,
+    # a3 Rechnungsnummer.
+    "fields": {
+        "a1": {"value": "2026-04-15", "evidence": "Zahlbar bis 15.04.2026."},
+        "a2": {
+            "value": {"amount": "84.20", "currency": "EUR"},
+            "evidence": "Gesamtbetrag | 84,20 €",
+        },
+        "a3": {"value": "R-2026-0815", "evidence": "Rechnung Nr. R-2026-0815"},
+    }
+}
+
+
+@pytest.mark.parametrize("resume_at", [None, Node.FIELDS])
+async def test_a_value_given_on_confirming_stays_when_the_fields_are_read_again(
+    world: World, resume_at: Node | None
+) -> None:
+    """The person corrects the type and enters one of its fields: the model reads another
+    value for it, and those of the others. A reading that fails is repeated in the next run,
+    which leaves the value as well; processing again from the fields replaces it."""
+    seeded, owner, document = await typed_otherwise(world)
+    actor = Actor(owner.id)
+    number, amount = (seeded.fields[name].id for name in ("Rechnungsnummer", "Rechnungsbetrag"))
+
+    async def held(pipeline: PipelineService) -> tuple[ProcessingStatus, object, object]:
+        await world.drain(pipeline)
+        now = await world.documents.get(actor, document.id)
+        return now.processing.status, now.fields.get(number), now.fields.get(amount)
+
+    unfit = pipeline_of(world, FakeLanguageModel(lambda request: "no answer"))
+    await unfit.confirm(
+        actor,
+        document.id,
+        DocumentChanges(
+            contact_id=None,
+            document_type_id=seeded.types["Rechnung"].id,
+            fields={number: "R-ENTERED"},
+        ),
+        resume_at=resume_at,
+    )
+    assert await held(unfit) == (ProcessingStatus.FAILED, "R-ENTERED", None)
+
+    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
+    await pipeline.retry(actor, document.id)
+    read = Money(Decimal("84.20"), "EUR")
+    assert await held(pipeline) == (ProcessingStatus.COMPLETED, "R-ENTERED", read)
+
+    await pipeline.reprocess_from(actor, document.id, Node.FIELDS)
+    assert await held(pipeline) == (ProcessingStatus.COMPLETED, "R-2026-0815", read)
+
+
+@pytest.mark.parametrize(
+    ("entered", "evidence"),
+    [("R-ENTERED", None), ("R-UNSHOWN", "Rechnung Nr. R-UNSHOWN"), (None, None)],
+    ids=["read otherwise", "read the same", "left empty"],
+)
+async def test_what_a_person_entered_on_confirming_is_not_asked_again(
+    world: World, entered: str | None, evidence: str | None
+) -> None:
+    """A required field Lekto reads a value for that the text does not show: the person entered
+    theirs, or none, with the type, so the document is filed without a second confirmation. The
+    quote stays with the value it stands for."""
+    seeded, owner, document = await typed_otherwise(world)
+    async with world.uow() as uow:
+        number = replace(
+            seeded.fields["Rechnungsnummer"],
+            required_types=frozenset({seeded.types["Rechnung"].id}),
+        )
+        await uow.fields.update(number)
+        await uow.commit()
+    fields = require_object(INVOICE_READ["fields"], "fields")
+    unshown: JsonObject = {"value": "R-UNSHOWN", "evidence": "Rechnung Nr. R-UNSHOWN"}
+    answer: JsonObject = {"fields": {**fields, "a3": unshown}}
+    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), answer)))
+    await pipeline.confirm(
+        Actor(owner.id),
+        document.id,
+        DocumentChanges(
+            contact_id=None,
+            document_type_id=seeded.types["Rechnung"].id,
+            fields={number.id: entered},
+        ),
+    )
+    await world.drain(pipeline)
+
+    now = await world.documents.get(Actor(owner.id), document.id)
+    assert (now.lane, now.fields.get(number.id)) == (Lane.GREEN, entered)
+    log = await world.documents.processing_log(Actor(owner.id), document.id)
+    check = field_checks(log)[field_key(number.id)]
+    assert (check.ok, check.value, check.proposed) == (True, entered, "R-UNSHOWN")
+    assert check.evidence == evidence
+
+
+@pytest.mark.parametrize("again", [True, False], ids=["sent again", "not sent"])
+@pytest.mark.parametrize(
+    "since", ["nothing", "judged again", "read again", "read at last", "new version"]
+)
+async def test_a_value_a_person_entered_stays_theirs_when_processing_ran_since(
+    world: World, since: str, again: bool
+) -> None:
+    """The number belongs to both types; the model finds none for the contract and leaves it
+    open, the person enters it, and processing runs again. When they correct the type, the
+    number stays: sent as it stands, it is no value that only comes along, and a client that
+    does not send it does not give it up."""
+    seeded = await seed(world)
+    both = frozenset(kind.id for kind in seeded.types.values())
+    number = replace(seeded.fields["Rechnungsnummer"], document_type_ids=both, required_types=both)
+    async with world.uow() as uow:
+        await uow.fields.update(number)
+        await uow.commit()
+    contract = proposal(
+        sender={"value": "AOK Bayern", "evidence": None}, document_type="Vertrag", fields=[]
+    )
+    none: JsonObject = {"fields": {"a1": {"value": None, "evidence": None}}}
+    owner, document = await run(world, FakeLanguageModel(responder(contract, none)))
+    actor, mine = Actor(owner.id), DocumentChanges(fields={number.id: "R-ENTERED"})
+    pipeline = pipeline_of(world, FakeLanguageModel(responder(contract, none)))
+    if since == "new version":
+        await pipeline.confirm(actor, document.id, replace(mine, contact_id=None))
+        await world.drain(pipeline)
+        other: JsonObject = {"value": "R-2026-0815", "evidence": "Rechnung Nr. R-2026-0815"}
+        pipeline = pipeline_of(
+            world, FakeLanguageModel(responder(contract, {"fields": {"a1": other}}))
+        )
+        file = incoming(b"%PDF-1.7\nother\n%%EOF\n")
+        await pipeline.new_version(actor, document.id, file, filename="b.pdf")
+        await world.object_store.put(
+            text_key(document.id), INVOICE.encode(), content_type="text/markdown"
+        )
+    elif since == "read at last":
+        failing = pipeline_of(world, FakeLanguageModel(responder(contract, none)))
+        failing.replace_executor(Node.FIELDS, Returns(FAILED))
+        await failing.reprocess_from(actor, document.id, Node.FIELDS)
+        await world.drain(failing)
+        await world.documents.change_metadata(actor, document.id, mine)
+        await pipeline.retry(actor, document.id)
+    else:
+        await world.documents.change_metadata(actor, document.id, mine)
+    if since in ("judged again", "read again"):
+        node = Node.JUDGE if since == "judged again" else Node.FIELDS
+        await pipeline.reprocess_from(actor, document.id, node)
+    await world.drain(pipeline)
+    now = await world.documents.get(actor, document.id)
+    assert (now.lane, now.fields.get(number.id)) == (Lane.YELLOW, "R-ENTERED")
+    log = await world.documents.processing_log(actor, document.id)
+    assert not field_checks(log)[field_key(number.id)].ok
+
+    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
+    kind = seeded.types["Rechnung"].id
+    invoice = DocumentChanges(
+        contact_id=None, document_type_id=kind, fields=mine.fields if again else {}
+    )
+    await pipeline.confirm(actor, document.id, invoice)
+    await world.drain(pipeline)
+    now = await world.documents.get(actor, document.id)
+    assert (now.lane, now.fields.get(number.id)) == (Lane.GREEN, "R-ENTERED")
+
+
+@pytest.mark.parametrize("resume_at", [None, Node.FIELDS])
+async def test_what_a_person_did_not_decide_is_read_for_the_new_type(
+    world: World, resume_at: Node | None
+) -> None:
+    """The person entered the number and emptied the amount; the due date is the model's. All
+    three belong to both types. Corrected to an invoice, the document keeps what they decided,
+    also what they emptied, and gets the due date read now; a field of the contract alone goes.
+    Told to go on from the fields, Lekto reads all three."""
+    seeded = await seed(world)
+    both = frozenset(kind.id for kind in seeded.types.values())
+    fields = [seeded.fields[it] for it in ("Rechnungsnummer", "Rechnungsbetrag", "Fällig am")]
+    async with world.uow() as uow:
+        for field in fields:
+            shared = replace(field, document_type_ids=both, required_types=both)
+            await uow.fields.update(shared)
+        contract_only = frozenset({seeded.types["Vertrag"].id})
+        paid = seeded.fields["Bezahlt"]
+        await uow.fields.update(replace(paid, document_type_ids=contract_only))
+        await uow.commit()
+    number, amount, due = (field.id for field in fields)
+    contract = proposal(
+        sender={"value": "AOK Bayern", "evidence": None},
+        document_type="Vertrag",
+        fields=[
+            {"key": "a2", "value": "01.01.2026", "evidence": "vom 01.01.2026"},
+            {"key": "a3", "value": "84,20 €", "evidence": "Gesamtbetrag | 84,20 €"},
+        ],
+    )
+    owner, document = await run(world, FakeLanguageModel(responder(contract, {})))
+    actor = Actor(owner.id)
+    assert (document.lane, set(document.fields)) == (Lane.YELLOW, {amount, due})
+    entered = DocumentChanges(fields={number: "R-ENTERED", amount: None, paid.id: True})
+    await world.documents.change_metadata(actor, document.id, entered)
+
+    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
+    invoice = DocumentChanges(contact_id=None, document_type_id=seeded.types["Rechnung"].id)
+    await pipeline.confirm(actor, document.id, invoice, resume_at=resume_at)
+    await world.drain(pipeline)
+    now = await world.documents.get(actor, document.id)
+    values = (now.fields.get(number), now.fields.get(amount), now.fields.get(due))
+    read = Money(Decimal("84.20"), "EUR")
+    assert (now.lane, *values) == (
+        (Lane.GREEN, "R-ENTERED", None, date(2026, 4, 15))
+        if resume_at is None
+        else (Lane.GREEN, "R-2026-0815", read, date(2026, 4, 15))
+    )
+    log = await world.documents.processing_log(actor, document.id)
+    confirmed = [e for e in log if e.node is Node.APPLY_RULES and e.result.model_version == PERSON]
+    decided = {field_key(number), field_key(amount)} if resume_at is None else set()
+    assert set(output(confirmed[-1].result)["changed"]) == {"contact", "document_type", *decided}
 
 
 # --- quotes on the page ---------------------------------------------------------------------
@@ -2241,7 +2468,12 @@ async def test_the_model_s_facts_join_the_patterns_whichever_signal_stores_first
     await seed(world)
     document = await document_with(world, REMINDER)
     signal = LlmSignal(
-        world.uow, world.object_store, model(proposal(), facts=REFERS), world.clock, policy_with()
+        world.uow,
+        world.object_store,
+        model(proposal(), facts=REFERS),
+        world.clock,
+        policy_with(),
+        zone=world.zone,
     )
     facts = FactsSignal(world.uow, world.object_store)
     steps: list[tuple[Node, Any]] = [(Node.SIGNAL_LLM, signal), (Node.SIGNAL_FACTS, facts)]
@@ -2270,7 +2502,12 @@ async def test_the_holder_of_an_iban_stays_whichever_signal_stores_last(
     await seed(world)
     document = await document_with(world, f"{INVOICE}\nUnsere Bankverbindung: IBAN {IBAN}\n")
     signal = LlmSignal(
-        world.uow, world.object_store, model(proposal(), facts=REFERS), world.clock, policy_with()
+        world.uow,
+        world.object_store,
+        model(proposal(), facts=REFERS),
+        world.clock,
+        policy_with(),
+        zone=world.zone,
     )
     facts = FactsSignal(world.uow, world.object_store)
     steps: list[tuple[Node, Any]] = [(Node.SIGNAL_LLM, signal), (Node.SIGNAL_FACTS, facts)]
@@ -2322,7 +2559,12 @@ async def test_the_holder_the_model_tells_joins_the_rule_s(
         ],
     }
     signal = LlmSignal(
-        world.uow, world.object_store, model(proposal(), facts=answer), world.clock, policy_with()
+        world.uow,
+        world.object_store,
+        model(proposal(), facts=answer),
+        world.clock,
+        policy_with(),
+        zone=world.zone,
     )
     facts = FactsSignal(world.uow, world.object_store)
     steps: list[tuple[Node, Any]] = [(Node.SIGNAL_FACTS, facts), (Node.SIGNAL_LLM, signal)]
@@ -2413,7 +2655,12 @@ async def test_an_identifier_only_the_model_read_backs_the_contact(
     document = await document_with(world, text)
     answer = proposal(sender={"value": "SWM", "evidence": None})
     signal = LlmSignal(
-        world.uow, world.object_store, model(answer, facts=READ_NUMBER), world.clock, policy_with()
+        world.uow,
+        world.object_store,
+        model(answer, facts=READ_NUMBER),
+        world.clock,
+        policy_with(),
+        zone=world.zone,
     )
     facts = FactsSignal(world.uow, world.object_store)
     steps: list[tuple[Node, Any]] = [(Node.SIGNAL_LLM, signal), (Node.SIGNAL_FACTS, facts)]

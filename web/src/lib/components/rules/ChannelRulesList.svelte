@@ -26,6 +26,7 @@
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import RuleListRow from '#lib/components/rules/RuleListRow.svelte';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
+	import { withChanged } from '#lib/entries.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText, type Reason } from '#lib/reasons.ts';
 	import { cn } from '#lib/utils.ts';
@@ -78,7 +79,7 @@
 	async function switchOne(rule: R, enabled: boolean) {
 		busy = rule.id;
 		const changed = await onswitch(rule.id, enabled);
-		if (changed) rules = rules.map((entry) => (entry.id === changed.id ? changed : entry));
+		if (changed) rules = withChanged(rules, changed);
 		busy = null;
 	}
 </script>

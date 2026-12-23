@@ -194,6 +194,18 @@ def test_the_bounds_of_the_parts_refuse_nothing_their_bytes_let_through() -> Non
     PARTS.validate_json(json.dumps([{"pages": [page] * MAX_PICKS}] * 2))
 
 
+@pytest.mark.parametrize("field", ["parts", "documents"])
+async def test_a_field_of_json_may_have_more_bytes_than_a_short_one(api: Api, field: str) -> None:
+    owner = await api.user()
+    id = await upload(api, auth(owner))
+    fields = {"parts": '[{"pages":[{"page":1,"rotate":90}],"replaces":true}]', "documents": "[]"}
+    url = f"{DOCUMENTS}/{id}/edit"
+    for size, status in ((PARTS_LIMIT + 1, 400), (PARTS_LIMIT, 202)):
+        sent = form(**{**fields, field: fields[field].ljust(size)})
+        response = await api.client.post(url, **sent, headers=auth(owner))
+        assert response.status_code == status, response.text
+
+
 async def test_the_pages_of_a_file_to_add_are_shown_not_stored(api: Api) -> None:
     owner, stranger = await api.user(), await api.user()
     id = await upload(api, auth(owner))

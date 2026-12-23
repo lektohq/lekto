@@ -25,7 +25,6 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import {
 		axisOf,
-		dayOf,
 		inMonth,
 		laneTitle,
 		monthOf,
@@ -129,7 +128,7 @@
 		formatDate(`${month}-01`, { month: 'short', year: '2-digit' });
 	const gapLabel = (months: number) => m.stream_gap({ count: formatNumber(months) });
 	const short = (document: StreamDocument) =>
-		formatDate(dayOf(document), { day: '2-digit', month: '2-digit' });
+		formatDate(document.day, { day: '2-digit', month: '2-digit' });
 	/** Newest first, as on a phone: the expected one on top, the target at the bottom. */
 	const newestFirst = (lane: StreamLane) => [...lane.documents].reverse();
 	const shown = (lane: StreamLane) => expanded || !lane.folded;
@@ -334,7 +333,7 @@
 										<div role="cell" class="border-b border-l bg-muted/40"></div>
 									{:else}
 										<div role="cell" class="flex min-w-0 flex-col gap-1 border-b border-l p-1.5">
-											{#if lane.target && monthOf(dayOf(lane.target)) === column.month}
+											{#if lane.target && monthOf(lane.target.day) === column.month}
 												{@render chip(lane, lane.target, true)}
 											{/if}
 											{#each inMonth(lane, column.month) as document (document.id)}

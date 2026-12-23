@@ -858,7 +858,14 @@ def classification_nodes(
     policy = policy_of(settings)
     signals: dict[Node, NodeExecutor] = {
         Node.SIGNAL_LLM: LlmSignal(
-            uow, store, model, clock, policy, desk=desk, pages=container.pages
+            uow,
+            store,
+            model,
+            clock,
+            policy,
+            zone=settings.zone,
+            desk=desk,
+            pages=container.pages,
         ),
         Node.SIGNAL_FACTS: facts,
         Node.SIGNAL_CLASSIFIER: ClassifierSignal(store, classifier, uow),
@@ -972,7 +979,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             locator=container.locator,
             desk=desk,
         ),
-        Node.RELATE: RelateNode(),
+        Node.RELATE: RelateNode(zone=settings.zone),
         Node.APPLY_RULES: ApplyRulesNode(
             uow,
             store,
@@ -1113,7 +1120,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         profiles=ProfileService(uow, clock, zone=settings.zone),
         spaces=SpaceService(uow, clock),
         master_data=master_data,
-        open_identifiers=OpenIdentifierService(uow, store, master_data),
+        open_identifiers=OpenIdentifierService(uow, store, master_data, zone=settings.zone),
         logos=LogoService(uow, clock, store, container.images, container.logo_fetcher),
         rules=rules_on(uow),
         webhooks=webhooks_on(uow),
@@ -1133,12 +1140,12 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         ),
         push=PushService(uow, clock, container.push_sender, inbox, links=links),
         mailboxes=MailboxService(uow, clock, container.cipher, container.mail_server),
-        relations=RelationService(uow, clock),
+        relations=RelationService(uow, clock, zone=settings.zone),
         expected=ExpectedService(uow, clock),
         stream=StreamService(uow, clock, zone=settings.zone),
         tasks=TaskService(uow, clock, container.cipher, store),
         jobs=JobsService(uow, clock, retention=settings.cleanup_retention),
-        automation=AutomationService(uow, clock),
+        automation=AutomationService(uow, clock, zone=settings.zone),
         webhook_delivery=WebhookDeliveryService(
             uow,
             clock,
@@ -1146,6 +1153,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.webhook_sender,
             webhook_policy,
             container.templates,
+            zone=settings.zone,
             links=links,
             store=store,
         ),
@@ -1177,7 +1185,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         inbox=inbox,
         pipeline=pipeline,
         template_fields=TemplateFieldsService(
-            uow, clock, container.templates, pipeline_version=__version__
+            uow, clock, container.templates, pipeline_version=__version__, zone=settings.zone
         ),
         retention=RetentionService(uow, clock, zone=settings.zone),
         editing=EditingService(
@@ -1196,6 +1204,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.mail_server,
             pipeline,
             max_attachment=int(settings.api_max_upload_size),
+            zone=settings.zone,
         ),
         intake_folders=IntakeFolderService(
             uow, clock, container.folder_files, container.patterns, own=own_paths_of(settings)

@@ -50,10 +50,10 @@ webhook's own headers and the signature. The body is what the webhook's **Body**
 
 - **Full** (`full`) adds `document`, as it is when the request goes (`null` once it is deleted):
   `id`, `title`, `original_filename`, `contact`, `document_type`, `topic` and `space` (each
-  `{id, name}` or `null`), `tags` (`[{id, name}]`), `document_date`, `added`, `lane`,
-  `channel`, `pages`, `fields` (the fields with a value, by key; an amount as
-  `{amount, currency}`) and `link` (`<LEKTO_PUBLIC_URL>/ui/documents/<id>`, `null` without
-  `LEKTO_PUBLIC_URL`).
+  `{id, name}` or `null`), `tags` (`[{id, name}]`), `document_date`, `added` (the day it came
+  in, in the time zone of `TZ`), `lane`, `channel`, `pages`, `fields` (the fields with a value,
+  by key; an amount as `{amount, currency}`) and `link`
+  (`<LEKTO_PUBLIC_URL>/ui/documents/<id>`, `null` without `LEKTO_PUBLIC_URL`).
 - **Template** (`template`) sends what its template makes: Liquid that has to give JSON, up to
   10,000 characters ([Templates](../reference/templates.md)). It sees what a rule's template
   sees (`title`, `contact`, `document_date`, `field.<key>` …), and `event` (`type`, `id`,

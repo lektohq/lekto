@@ -26,6 +26,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.document_facts import ReadFact
 from lekto.core.domain.documents import Document
@@ -35,6 +36,7 @@ from lekto.core.domain.holders import ReadHolder
 from lekto.core.domain.identifiers import Key
 from lekto.core.domain.ids import FieldId
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_object
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.pipeline import (
     MODEL,
     TRUNCATED,
@@ -146,12 +148,12 @@ class ListedSpace:
         return self.label + (f": {self.description}" if self.description else "")
 
 
-def _document(document: Document, text: str) -> JsonObject:
+def _document(document: Document, text: str, zone: ZoneInfo) -> JsonObject:
     return {
         "filename": document.original_filename,
         "media_type": document.media_type,
         "pages": document.page_count,
-        "received": document.created_at.date().isoformat(),
+        "received": local_day(document.created_at, zone).isoformat(),
         "text": text,
     }
 
@@ -204,6 +206,7 @@ def propose_context(
     document: Document,
     text: str,
     *,
+    zone: ZoneInfo,
     contacts: Sequence[Listed],
     document_types: Sequence[tuple[Listed, Sequence[tuple[str, FieldDefinition]]]],
     general: Sequence[tuple[str, FieldDefinition]],
@@ -216,7 +219,8 @@ def propose_context(
     """The context of `propose` (`PROPOSE_CONTRACT`): what the task of the prompt lists
     (`prompts.propose_task`) and that of the facts call (`prompts.facts_task`; `numbers`: the
     IBANs the patterns read in the text), as JSON, with the schema of the answer (described by
-    the rules of the prompts; `language`: that of a new name, `prompts.propose_rules`)."""
+    the rules of the prompts; `language`: that of a new name, `prompts.propose_rules`). `zone`
+    (`TZ`): of the day the document was received."""
     fields: dict[str, FieldDefinition] = {}
     for _, typed in document_types:
         fields.update(typed)
@@ -252,7 +256,7 @@ def propose_context(
         _SPACES: {key: str(space.id) for key, space in spaces.items()},
     }
     return ModelCallContext(
-        PROPOSE_CONTRACT, _document(document, text), lists, document.page_count or 0, keys
+        PROPOSE_CONTRACT, _document(document, text, zone), lists, document.page_count or 0, keys
     )
 
 
@@ -261,9 +265,11 @@ def extract_context(
     text: str,
     document_type: str | None,
     keys: Mapping[str, FieldDefinition],
+    *,
+    zone: ZoneInfo,
 ) -> ModelCallContext:
     """The context of `extract` (`EXTRACT_CONTRACT`): the fields to read, by key, with the
-    schema of the answer."""
+    schema of the answer. `zone` as for `propose_context`."""
     descriptions = {"": f"The values of the fields. {NO_INVENTION}", _FIELDS: EXTRACT_RULE}
     for key, definition in keys.items():
         about = f'"{one_line(definition.name)}"'
@@ -285,7 +291,7 @@ def extract_context(
         _FIELDS: {key: str(definition.id) for key, definition in keys.items()},
     }
     return ModelCallContext(
-        EXTRACT_CONTRACT, _document(document, text), lists, document.page_count or 0, sent
+        EXTRACT_CONTRACT, _document(document, text, zone), lists, document.page_count or 0, sent
     )
 
 

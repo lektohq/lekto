@@ -73,6 +73,25 @@ export function fallbackCaution(
 	return reason ? [{ key: 'fallback', text: reasonText(reason) }] : [];
 }
 
+/** What the head of a channel's page shows of it, in the words of its kind (`mailboxes.ts`,
+ * `intake-folders.ts`). */
+export function headOf<C extends { enabled: boolean; status: { error?: Reason | null } }>(
+	channel: C,
+	words: {
+		statusOf: (channel: C) => { tone: StatusTone; label: string };
+		summaryOf: (channel: C) => string;
+		cautions: (channel: C) => { key: string; text: string }[];
+	}
+) {
+	return {
+		enabled: channel.enabled,
+		status: words.statusOf(channel),
+		summary: words.summaryOf(channel),
+		error: channel.status.error,
+		cautions: words.cautions(channel)
+	};
+}
+
 /** What a channel takes without a rule. */
 export interface Fallback {
 	fallback: 'nothing' | 'everything';

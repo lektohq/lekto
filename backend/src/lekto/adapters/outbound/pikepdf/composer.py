@@ -1,7 +1,7 @@
 """Pages of PDFs and images put together as a new PDF with pikepdf (`ports.composer`).
 
 A PDF's pages are copied as they are, their resources with them and nothing rendered again;
-turning one adds to its `/Rotate`. The sources stay open until the new PDF is written.
+turning one adds to its `/Rotate`. The sources stay open until the last new PDF is written.
 
 An image becomes PDF pages first, one per frame, each as large as the frame at its resolution
 (`imaging.image_dpi`, as OCRmyPDF's input). A JPEG whose picture needs no mirroring is embedded
@@ -17,7 +17,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 import asyncio
 import os
 import zlib
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
@@ -49,9 +49,9 @@ class PikepdfPageComposer(PageComposer):
         return await asyncio.to_thread(_count, source)
 
     async def compose(
-        self, sources: Sequence[PageSource], pages: Sequence[PagePick], target: Path
+        self, sources: Sequence[PageSource], parts: Mapping[Path, Sequence[PagePick]]
     ) -> None:
-        await asyncio.to_thread(_compose, sources, pages, target)
+        await asyncio.to_thread(_compose, sources, parts)
 
 
 def _count(source: PageSource) -> int:
@@ -67,17 +67,29 @@ def _count(source: PageSource) -> int:
     raise UnprocessableDocumentError(because(ReasonCode.FILE_NOT_PDF_OR_IMAGE))
 
 
-def _compose(sources: Sequence[PageSource], pages: Sequence[PagePick], target: Path) -> None:
-    partial = target.with_name(f".{target.name}.part")
+def _compose(sources: Sequence[PageSource], parts: Mapping[Path, Sequence[PagePick]]) -> None:
     with ExitStack() as stack:
-        result = stack.enter_context(pikepdf.new())
         opened: dict[int, pikepdf.Pdf] = {}
+
+        def source(number: int) -> pikepdf.Pdf:
+            if not 0 <= number < len(sources):
+                raise ValueError(f"there is no source {number}")
+            if number not in opened:
+                opened[number] = stack.enter_context(_as_pdf(sources[number]))
+            return opened[number]
+
+        for target, pages in parts.items():
+            _write(source, pages, target)
+
+
+def _write(
+    source_of: Callable[[int], pikepdf.Pdf], pages: Sequence[PagePick], target: Path
+) -> None:
+    """A PDF of `pages` at `target`; `source_of`: the open source of a number."""
+    partial = target.with_name(f".{target.name}.part")
+    with pikepdf.new() as result:
         for pick in pages:
-            if not 0 <= pick.source < len(sources):
-                raise ValueError(f"there is no source {pick.source}")
-            if pick.source not in opened:
-                opened[pick.source] = stack.enter_context(_as_pdf(sources[pick.source]))
-            source = opened[pick.source]
+            source = source_of(pick.source)
             if pick.page > len(source.pages):
                 raise ValueError(f"source {pick.source} has no page {pick.page}")
             result.pages.append(source.pages[pick.page - 1])

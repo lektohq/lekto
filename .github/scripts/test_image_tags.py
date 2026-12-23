@@ -1,6 +1,8 @@
 """Tests of `image_tags.py`: `python3 -m unittest discover .github/scripts`."""
 
+import re
 import unittest
+from pathlib import Path
 
 from image_tags import Version, image_tags, previous_release
 
@@ -75,6 +77,13 @@ class PreviousReleaseTest(unittest.TestCase):
 
     def test_is_none_for_the_first(self) -> None:
         self.assertIsNone(previous_release("v0.1.0", ["v0.1.0"]))
+
+
+class WorkflowTest(unittest.TestCase):
+    def test_no_step_checks_the_version_again(self) -> None:
+        workflow = Path(__file__).resolve().parents[1] / "workflows" / "release.yml"
+        matched = re.findall(r'"\$(\w+)" =~', workflow.read_text(encoding="utf-8"))
+        self.assertEqual(matched, ["REPO"])
 
 
 if __name__ == "__main__":

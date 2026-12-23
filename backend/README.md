@@ -128,8 +128,10 @@ authenticate.
 - TOTP (RFC 6238, pyotp), optional per user: set up with a new secret, which takes effect when a
   code confirms it; then ten recovery codes (80 bits each) are shown once and stored as SHA-256
   hashes. Codes of the previous and next 30-second step are accepted, each step only once. The
-  secret is encrypted with AES-256-GCM (`LEKTO_SECRET_KEY`), bound to the user id. Turning TOTP
-  off needs a code or a recovery code, or an admin.
+  secret is encrypted with AES-256-GCM (`LEKTO_SECRET_KEY`), bound to the user id; one
+  that does not open with the key any more answers a code with 409 `totp_secret_unreadable` and a
+  line in the log, a recovery code still counts. Turning TOTP off needs a code or a recovery
+  code, or an admin.
 - Sessions: random 256-bit tokens, stored as SHA-256. They end after `LEKTO_SESSION_IDLE_TIMEOUT`
   without use, after `LEKTO_SESSION_MAX_AGE`, at sign-out, at deactivation and when the password
   changes or is reset (the caller's own session is renewed). Every sign-in starts a new session.
@@ -819,11 +821,12 @@ The judge's rule:
 Without the model's proposal the judge is uncertain; it fails (red) only if the model answered
 and no signal recognised anything.
 
-The fields node reads the fields of the decided type and the global ones. If the model asked
-for the type the judge decided, its values are taken over; otherwise (after a type correction) it
-asks the model for the missing ones (prompt `extract-6`, the same system prompt and document as the
-signal's, its own task). Each field is required or optional per type it is assigned to, a global one
-by its own switch:
+The fields node reads the fields of the decided type and the global ones. If the model asked for the
+type the judge decided, its values are taken over; otherwise (after a type correction, with which a
+confirmation resumes here: `inbox.resumption`) it asks the model for the missing ones (prompt
+`extract-6`, the same system prompt and document as the signal's, its own task). A field the person
+set on the confirmation the reading follows is read too, but counts as decided with their value.
+Each field is required or optional per type it is assigned to, a global one by its own switch:
 
 | Field | Check | Not passed |
 | --- | --- | --- |
@@ -1121,7 +1124,8 @@ where it is and edits where it goes (global: admins); every version names its sp
   a field's value given as text and a review's reason are Liquid templates (`python-liquid`,
   `adapters/outbound/liquid`): `{{ contact }}`, `{% if field.la_brutto %}`,
   filters with `|`. They see `title`, `filename`, `original_filename`, `contact`, `topic`,
-  `document_type`, `document_date`, `added`, `tags` (those set), `contact_groups` and
+  `document_type`, `document_date`, `added` (the day it came in, in the time zone of `TZ`),
+  `tags` (those set), `contact_groups` and
   `document_type_groups` (the groups the contact and the type are in, by name, sorted), `space`
   (a personal space by its user's name), `uploaded_by` (who uploaded it, by display name, else username),
   `channel`, `pages` and
@@ -1149,7 +1153,8 @@ where it is and edits where it goes (global: admins); every version names its sp
   (`1234.5`, `2026-03-14`, `2026-Q3`, `true`, an amount with or without a currency code), else
   as a person writes it (`2.111,68 €`, `14. März 2026`, `KW 38/2026`, `ja`), an ambiguous
   number as `LEKTO_LOCALE_CODE`'s language means it, an amount without currency in
-  `LEKTO_LOCALE_CURRENCY`, a two-digit year nearest to the day the document came in; a number
+  `LEKTO_LOCALE_CURRENCY`, a two-digit year nearest to the day the document came in, in the
+  time zone of `TZ`; a number
   or an amount has no words but a currency's, a currency code is an ISO 4217 one, a period
   without a year is not read, nor one in ISO form that names none (`2026-Q5`). What cannot be read sets nothing (note `skipped`,
   `template_unreadable`, no yellow). An amount, a period or yes/no as JSON is a fixed value;
@@ -1379,7 +1384,7 @@ What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#logos
     certificate). HTTPS on port 443 only, at most three redirects (each checked again), at most
     1 MB and 10 s per request (30 s per fetch), only the content types asked for, no encoding
     but gzip (decoded within the limit), no cookies, no proxies or `.netrc` from the
-    environment (`trust_env=False`).
+    environment (`proxy=False`).
 
 ## REST API
 

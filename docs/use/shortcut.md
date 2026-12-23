@@ -29,7 +29,8 @@ next one.
 ## What it does
 
 It takes PDFs, images and files (scans from the Files app, mails as `.eml`). A photo in HEIC, as the
-iPhone takes them, it turns into a JPEG first: Lekto reads JPEG, PNG and TIFF. For every file, the
+iPhone takes them, it turns into a JPEG first, as HEIC is none of the
+[file types](adding.md#file-types) Lekto takes. For every file, the
 shortcut sends `POST <URL>/api/v1/documents` with the file in the form field `file` and the token
 as `Authorization: Bearer`. Then:
 

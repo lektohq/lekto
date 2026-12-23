@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import field_key
 from lekto.core.domain.documents import Document
@@ -59,7 +60,7 @@ from lekto.core.services._template_fields import (
     queue_recompute,
     reading,
 )
-from lekto.core.services.rules.running import provenance
+from lekto.core.services.rules.running import values_of_person
 
 log = logging.getLogger(__name__)
 
@@ -121,13 +122,16 @@ class TemplateFieldsService:
         templates: TemplateRenderer,
         *,
         pipeline_version: str,
+        zone: ZoneInfo,
         lease: timedelta = LEASE,
     ) -> None:
-        """`pipeline_version`: in the log entries of what it computes."""
+        """`pipeline_version`: in the log entries of what it computes; `zone` (`TZ`): of the day
+        a document came in."""
         self._uow = uow
         self._clock = clock
         self._templates = templates
         self._version = pipeline_version
+        self._zone = zone
         self._lease = lease
         self._jobs = JobRunner(uow, clock)
 
@@ -170,7 +174,9 @@ class TemplateFieldsService:
             documents = await uow.documents.find_many(list(values)[:MAX_PREVIEW])
             changed = emptied = by_person = 0
             for document in documents.values():
-                computed = await computed_for(uow, self._templates, document, definitions)
+                computed = await computed_for(
+                    uow, self._templates, document, definitions, zone=self._zone
+                )
                 value = None if computed is None else computed.values.get(id)
                 if value is None:
                     emptied += 1
@@ -322,7 +328,7 @@ class TemplateFieldsService:
         if not trashed:
             before = dict(document.fields)
             computed = await compute_document(
-                uow, self._templates, document, now, definitions=definitions
+                uow, self._templates, document, now, zone=self._zone, definitions=definitions
             )
             events = document.pull_events()
             changed = computed is not None and bool(events)
@@ -456,4 +462,4 @@ async def _by_person(uow: UnitOfWork, document: Document, field: FieldDefinition
     if field.assignment is Assignment.MANUAL:
         return True
     log = await uow.processing_log.list_for(document.id)
-    return field_key(field.id) in provenance(log, document).person
+    return field_key(field.id) in values_of_person(log, document)

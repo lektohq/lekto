@@ -8,7 +8,7 @@ import tempfile
 import uuid
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Protocol
 from zoneinfo import ZoneInfo
@@ -124,6 +124,13 @@ def service_settings(**values: Any) -> Settings:
 NOW = datetime(2026, 10, 6, 12, 0, tzinfo=UTC)
 LATE = datetime(2026, 10, 6, 23, 30, tzinfo=UTC)
 """Just before midnight by UTC: 01:30 on 7 October in `ZONE`."""
+WEST = ZoneInfo("America/New_York")
+"""A zone west of UTC."""
+EARLY = datetime(2026, 10, 6, 0, 30, tzinfo=UTC)
+"""Just after midnight by UTC: 20:30 on 5 October in `WEST`."""
+ARRIVALS = ((ZONE, LATE, date(2026, 10, 7)), (WEST, EARLY, date(2026, 10, 5)))
+"""A zone of `TZ`, a moment on 6 October by UTC and its day in the zone, the next and the one
+before."""
 VIA = ViaToken(ApiTokenId(uuid.UUID("00000000-0000-4000-8000-00000000c1a0")), "Claude")
 """An API token a person decided through."""
 HOUR = timedelta(hours=1)

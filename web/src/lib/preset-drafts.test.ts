@@ -12,6 +12,7 @@ import {
 	templateKey
 } from '#lib/preset-drafts.ts';
 import { Decisions, type PresetPreview, type PresetThing } from '#lib/presets.ts';
+import cases from '#lib/template-key-cases.json';
 import { lookupOf } from '#lib/testing/master-data.ts';
 
 function thingOf(given: Partial<PresetThing> & Pick<PresetThing, 'kind' | 'name'>): PresetThing {
@@ -71,10 +72,10 @@ const LOOKUP = lookupOf({
 const names = new DraftNames(PREVIEW, new Decisions(), LOOKUP);
 
 describe('a thing an import makes, in its editor', () => {
-	it('keys a field as Lekto does', () => {
-		expect(templateKey('Fällig am')).toBe('faellig_am');
-		expect(templateKey('1. Mahnung')).toBe('f_1_mahnung');
-		expect(templateKey('!!')).toBe('field');
+	// The cases the core's `template_key` is checked with too
+	// (`backend/tests/unit/test_template_keys_web.py`).
+	it.each(cases)('keys a field as Lekto does: %o', ({ name, key }) => {
+		expect(templateKey(name)).toBe(key);
 	});
 
 	it('takes a name for what the import makes, what it refers to, or the one here', () => {

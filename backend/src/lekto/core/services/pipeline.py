@@ -20,6 +20,7 @@ from lekto.core.domain.classification import (
     CONTACT,
     SPACE,
     FieldCheck,
+    field_key,
     nothing_recognised,
 )
 from lekto.core.domain.documents import (
@@ -46,7 +47,7 @@ from lekto.core.domain.first_runs import FACTS, Decision
 from lekto.core.domain.identifiers import Identifier
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, SpaceId, TagId, UserId
-from lekto.core.domain.imports import IMPORTED, ImportedMetadata
+from lekto.core.domain.imports import IMPORTED, ImportedMetadata, imported_with
 from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
@@ -132,14 +133,22 @@ from lekto.core.services.inbox import (
     confirmed_into,
     decide,
     open_nodes,
+    resumption,
     review_confirmation,
     suggested_spaces,
+    type_after,
 )
 from lekto.core.services.master_data import learn_alias
-from lekto.core.services.objects import original_key, remove_unnamed
+from lekto.core.services.nodes import has_text
+from lekto.core.services.objects import load_text, original_key, remove_unnamed
 from lekto.core.services.relating import RELATE_JOB, queue_relate, relate
 from lekto.core.services.relations import RELATIONS_LOCK, relation_events
-from lekto.core.services.rules.running import corrected_fields, person_record
+from lekto.core.services.rules.running import (
+    corrected_fields,
+    given_before_reading,
+    person_record,
+    values_of_person,
+)
 from lekto.core.services.tasks.settling import Delegation, cancel_tasks
 
 log = logging.getLogger(__name__)
@@ -196,7 +205,9 @@ class MetadataResult:
     Both are stored in the same transaction. If the change no longer fits (master data was
     removed meanwhile), nothing is changed and the node is uncertain. `add_tags` are added to
     the tags the document has when the result is stored, so tags set meanwhile stay. A new
-    contact that does not enable the document's topic clears it (`checked_changes`).
+    contact that does not enable the document's topic clears it (`checked_changes`). A field
+    the person named on the confirmation the reading follows stays as they decided it
+    (`given_before_reading`).
 
     `confirms`: metadata taken over from the source system, which counts as confirmed;
     otherwise it is the pipeline's, and a document whose contact, type, topic or tags it
@@ -216,6 +227,11 @@ class MetadataResult:
         changes = self.changes
         if not self.add_tags <= document.tag_ids:
             changes = replace(changes, tag_ids=frozenset(document.tag_ids | self.add_tags))
+        if changes.fields:
+            log = await uow.processing_log.list_for(document.id)
+            given = given_before_reading(log, document.processing.run)
+            read = {id: item for id, item in changes.fields.items() if field_key(id) not in given}
+            changes = replace(changes, fields=read)
         try:
             changes = await checked_changes(uow, changes, document)
             definitions = await field_definitions(uow)
@@ -754,18 +770,19 @@ class PipelineService:
         changes: DocumentChanges,
         *,
         accept_suggestions: bool = False,
-        resume_at: Node = Node.APPLY_RULES,
+        resume_at: Node | None = None,
         space: SpaceId | None = None,
         via: ViaToken | None = None,
     ) -> DocumentView | None:
         """Editors and admins, for a document in the inbox: decide its open fields, apply
         `changes` (as a metadata change), move it into `space` (as `DocumentService.move`: one
         the caller edits, or another user's personal space; an admin chooses any space), or
-        with `accept_suggestions` into a suggested space, and let processing continue from
-        `resume_at`, up to filing. Its space counts as a person's decision then (kept or
-        chosen).
+        with `accept_suggestions` into a suggested space, and let processing continue up to
+        filing: from `resume_at`, or else from the rules, but from the fields if the document
+        gets another type (`inbox.resumption`). Its space counts as a person's decision then
+        (kept or chosen).
 
-        Each uncertain field of the nodes before `resume_at`, and of the rules when processing
+        Each uncertain field of the nodes that do not run again, and of the rules when processing
         resumes with them, needs a decision (see `inbox.decide`). The nodes whose results the
         person overruled get a log entry; so do the rules, with what the person decided and
         changed: the rules that run next leave it as it is.
@@ -796,21 +813,28 @@ class PipelineService:
                 return await self._confirm_review(uow, user, document, source, via)
             log = await uow.processing_log.list_for(id)
             outcomes = dict(document.processing.outcomes)
-            again = {resume_at, *resume_at.descendants}
-            open = [
-                item
-                for item in open_nodes(document, log)
-                if item.node not in again
-                or (item.node is Node.APPLY_RULES and resume_at is Node.APPLY_RULES)
-            ]
+            definitions = await field_definitions(uow)
+            waiting = open_nodes(document, log)
+            kind = type_after(waiting, document, changes, accept_suggestions, definitions)
+            retyped = kind != document.document_type_id
+            resumed = resumption(
+                waiting,
+                document,
+                changes,
+                resume_at=resume_at,
+                kind=kind,
+                definitions=definitions,
+                readable=retyped and await self._reads_fields(document, log),
+                by_person=values_of_person(log, document),
+            )
+            open = resumed.open
             target = None if space is None else await move_target(uow, user, space)
             now = self._clock.now()
             tags_before = frozenset(document.tag_ids)
             space_decided = document.space_confirmed_at is not None
-            overruled = document.confirm(resume_at, now)
+            overruled = document.confirm(resumed.node, now)
             document.clear_due_resubmission(local_day(now, self._zone), now)
             await uow.inbox.record_confirmation(id, Confirmation(user.id, now, via))
-            definitions = await field_definitions(uow)
             # A suggested space the person may not move the document into is kept with the
             # suggestions, not taken: the rest is confirmed.
             movable = [
@@ -823,7 +847,7 @@ class PipelineService:
             decision = decide(
                 open,
                 document,
-                changes,
+                resumed.changes,
                 accept_suggestions=accept_suggestions,
                 definitions=definitions,
                 given=() if target is None else (SPACE,),
@@ -868,7 +892,7 @@ class PipelineService:
                 Node.APPLY_RULES, outcomes.get(Node.APPLY_RULES), decision, user.id, via
             )
             person = person_record(
-                changed=decided | ({SPACE} if target else set()),
+                changed=decided | resumed.theirs | ({SPACE} if target else set()),
                 tags_before=tags_before,
                 tags_after=document.tag_ids,
                 corrected=corrected,
@@ -890,10 +914,21 @@ class PipelineService:
             access = document_access(user, document, source if target is None else target)
             # Its relations are found again (from the fields on, the node `relate` runs again
             # anyway).
-            if resume_at is Node.APPLY_RULES:
+            if resumed.node is Node.APPLY_RULES:
                 await queue_relate(uow, document.id, now)
             await self._restart(uow, document)
         return None if access is None else DocumentView(document, access)
+
+    async def _reads_fields(self, document: Document, log: Sequence[NodeRun]) -> bool:
+        """Whether Lekto can read fields of `document`: its text is stored, also when a later
+        reading of the same file failed (a person may have confirmed it without any,
+        `Document.confirm`), and it did not come with the metadata of another system."""
+        if not document.processing.has_text or imported_with(log) is not None:
+            return False
+        try:
+            return has_text(await load_text(self._store, document.id))
+        except NotFoundError:
+            return False
 
     async def _confirm_review(
         self,
@@ -1221,7 +1256,9 @@ class PipelineService:
                 await uow.lock(RELATIONS_LOCK)
                 document = await uow.documents.find(document_id)
                 now = self._clock.now()
-                related = None if document is None else await relate(uow, document, now)
+                related = (
+                    None if document is None else await relate(uow, document, now, zone=self._zone)
+                )
                 # The run over the stock (`relate`, `QUIET`) raises no events.
                 if related is not None and job.payload.get(QUIET) is not True:
                     await uow.outbox.add(relation_events(related.changed, now))

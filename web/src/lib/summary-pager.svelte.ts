@@ -27,9 +27,15 @@ export class SummaryPager<T, S> {
 		}, size);
 	}
 
+	/** Forget the summary, and with it the one of a page still on its way. */
+	forget(): void {
+		this.#asked++;
+		this.summary = null;
+	}
+
 	/** Forget the summary and start over from the first page. */
 	reset(): Promise<void> {
-		this.summary = null;
+		this.forget();
 		return this.pager.reload();
 	}
 }

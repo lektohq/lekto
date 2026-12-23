@@ -5,7 +5,7 @@ transaction, and every result waits in the inbox."""
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from lekto.adapters.outbound.memory import FakePageComposer, FakePageRenderer, fake_pdf
-from lekto.core.domain.documents import Channel, Document, Sha256
+from lekto.core.domain.documents import MAX_DOCUMENT_PAGES, Channel, Document, Sha256
 from lekto.core.domain.editing import MAX_ADDED, EditPart, PagePick
 from lekto.core.domain.errors import (
     ConcurrencyError,
@@ -23,6 +23,7 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.pipeline import Lane, Node, ProcessingHistory
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import Role, User
@@ -127,6 +128,16 @@ async def test_pages_split_off_a_mailed_document_keep_its_mail(world: World) -> 
         assert await uow.mail_origins.find(new.id) == replace(origin, document_id=new.id)
 
 
+async def test_the_parts_are_made_in_one_go(world: World) -> None:
+    """The composer gets them all at once, to open each file once however many there are."""
+    composer = FakePageComposer()
+    world.swap(composer=composer)
+    owner, document = await received(world)
+    parts = [part(1, replaces=True), part(2, (1, 1)), part(3)]
+    await world.editing.edit(Actor(owner.id), document.id, parts, [added(FORGOTTEN)])
+    assert composer.calls == [[list(item.pages) for item in parts]]
+
+
 async def test_pages_split_off_a_migrated_document_are_read_as_set(world: World) -> None:
     """Only the run that migrates a document never has the vision language model read by
     itself (`Processing.vision_by_setting`): a person's edit starts runs that follow the
@@ -222,6 +233,32 @@ async def test_parts_must_fit_the_pages(
     assert (await world.documents.get(Actor(owner.id), document.id)).sha256 == document.sha256
 
 
+async def test_a_document_longer_than_lekto_reads_can_be_edited_but_not_made_longer(
+    world: World,
+) -> None:
+    owner = await world.user()
+    pages = MAX_DOCUMENT_PAGES + 2
+    document = await world.pipeline().receive(
+        Actor(owner.id), incoming(fake_pdf(pages, "a whole folder")), filename="folder.pdf"
+    )
+    await world.drain()
+    before = world.object_store.keys()
+    every = [*range(1, pages + 1)]
+    with pytest.raises(ValidationError) as refused:
+        await world.editing.edit(
+            Actor(owner.id), document.id, [part(*every, (1, 1), replaces=True)], [added(FORGOTTEN)]
+        )
+    assert refused.value.reason == because(
+        ReasonCode.EDIT_TOO_MANY_PAGES, pages=pages + 1, max=pages
+    )
+    assert world.object_store.keys() == before
+    result = await world.editing.edit(
+        Actor(owner.id), document.id, [part(*every[1:], replaces=True)]
+    )
+    (edited,) = (view.document for view in result.documents)
+    assert edited.id == document.id and edited.sha256 != document.sha256
+
+
 async def test_who_may_edit_and_what(world: World) -> None:
     owner, stranger = await world.user(), await world.user()
     document = await world.pipeline().receive(
@@ -244,23 +281,22 @@ async def test_who_may_edit_and_what(world: World) -> None:
 
 
 class Meddling(FakePageComposer):
-    """Puts another file in the document's place while it makes the first part."""
+    """Puts another file in the document's place while it makes the parts."""
 
     def __init__(self, world: World, owner: User, document: Document) -> None:
         super().__init__()
         self.world, self.owner, self.document = world, owner, document
 
     async def compose(
-        self, sources: Sequence[PageSource], pages: Sequence[PagePick], target: Path
+        self, sources: Sequence[PageSource], parts: Mapping[Path, Sequence[PagePick]]
     ) -> None:
-        await super().compose(sources, pages, target)
-        if len(self.calls) == 1:
-            await self.world.pipeline().new_version(
-                Actor(self.owner.id),
-                self.document.id,
-                incoming(MEANWHILE),
-                filename="meanwhile.pdf",
-            )
+        await super().compose(sources, parts)
+        await self.world.pipeline().new_version(
+            Actor(self.owner.id),
+            self.document.id,
+            incoming(MEANWHILE),
+            filename="meanwhile.pdf",
+        )
 
 
 async def test_a_file_changed_meanwhile_stops_the_edit_and_leaves_nothing(world: World) -> None:

@@ -134,7 +134,7 @@ class SeparateNode:
             if document.media_type != media_types.PDF:
                 stack = work / "stack.pdf"
                 every = [PagePick(ORIGINAL, page) for page in range(1, pages + 1)]
-                await self._composer.compose([source], every, stack)
+                await self._composer.compose([source], {stack: every})
             reading = await self._codes.read_codes(stack, every_page=True)
             sheets = separator_pages(
                 ((code.page, code.text) for code in reading.codes), self._separators
@@ -155,12 +155,13 @@ class SeparateNode:
                     model_version=reading.reader,
                     output=found,
                 )
-            parts = []
-            for number, piece in enumerate(pieces, start=1):
-                target = work / f"part-{number}.pdf"
-                picks = [PagePick(ORIGINAL, page) for page in piece]
-                await self._composer.compose([source], picks, target)
-                parts.append(_Part(piece, await asyncio.to_thread(IncomingFile.of, target)))
+            files = [work / f"part-{number}.pdf" for number in range(1, len(pieces) + 1)]
+            picks = [[PagePick(ORIGINAL, page) for page in piece] for piece in pieces]
+            await self._composer.compose([source], dict(zip(files, picks, strict=True)))
+            parts = [
+                _Part(piece, await asyncio.to_thread(IncomingFile.of, file))
+                for file, piece in zip(files, pieces, strict=True)
+            ]
             separation = Separation(
                 uow=self._uow,
                 store=self._store,

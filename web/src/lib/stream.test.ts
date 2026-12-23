@@ -10,11 +10,14 @@ import {
 	type StreamOut
 } from './stream.ts';
 
+/** A document that stands on `date`: without a date of its own and received on another day, so
+ * only the day the API names (`day`) puts it there. */
 const doc = (id: string, date: string, type: string | null = 't1') => ({
 	id,
 	title: id,
-	document_date: date,
-	created_at: `${date}T10:00:00Z`,
+	document_date: null,
+	created_at: '2020-01-15T10:00:00Z',
+	day: date,
 	contact_id: 'c1',
 	document_type_id: type,
 	lane: 'green' as const
@@ -45,15 +48,15 @@ const lookup = {
 } as never;
 
 describe('the stream', () => {
-	it('puts a document without a date on the day it came in, in UTC as the server sorts', () => {
-		// Half past one at night on 01.10. here: still September, where the server has it.
+	it('puts a document without a date on the day the server sorts it by', () => {
+		// Half past eleven at night by UTC: October already in the time zone of the server.
 		const late = {
-			...doc('n', '2026-09-30'),
+			...doc('n', '2026-10-01'),
 			document_date: null,
 			created_at: '2026-09-30T23:30:00Z'
 		};
-		expect(inMonth(lane({ documents: [late] }), '2026-09')).toEqual([late]);
-		expect(inMonth(lane({ documents: [late] }), '2026-10')).toEqual([]);
+		expect(inMonth(lane({ documents: [late] }), '2026-10')).toEqual([late]);
+		expect(inMonth(lane({ documents: [late] }), '2026-09')).toEqual([]);
 	});
 
 	it('lays the months from the oldest to the expected one', () => {
@@ -134,5 +137,8 @@ describe('the stream', () => {
 		expect(openingMonth(found, axis, '2026-10-26')).toBe('2026-01');
 		expect(openingMonth(found, axis, '2025-06-01')).toBe('2026-01');
 		expect(openingMonth(stream([]), [], '2026-10-26')).toBeNull();
+		// A target alone, as the documents of its lane lie outside the filter.
+		const target = stream([lane({ target: doc('v', '2026-03-01') })]);
+		expect(openingMonth(target, axisOf(target), '2025-06-01')).toBe('2026-03');
 	});
 });

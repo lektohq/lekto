@@ -5,10 +5,17 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.common import Secret
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.preset_settings import Skipped
-from lekto.core.domain.presets import MAX_PRESET_BYTES, MAX_THINGS, Note, PresetKind
+from lekto.core.domain.presets import (
+    MAX_PRESET_BYTES,
+    MAX_THINGS,
+    PLACEHOLDERS,
+    Note,
+    PresetKind,
+)
 from lekto.core.domain.validation import MAX_NAME, MAX_URL_LENGTH
 from lekto.core.domain.webhooks import MAX_HEADER_NAME, MAX_HEADER_VALUE, MAX_HEADERS
 from lekto.core.services.presets import (
@@ -224,7 +231,8 @@ class PresetReferenceOut(BaseModel):
     kind: PresetKind
     name: str
     placeholder: bool = Field(
-        description="A contact, space, user, mailbox or intake folder: only ever assigned."
+        description=f"One of {listed(PLACEHOLDERS)} (a folder is an intake folder): only ever "
+        "assigned."
     )
     existing_id: UUID | None = Field(description="The one here of its name.")
     target: PresetTarget | None = Field(

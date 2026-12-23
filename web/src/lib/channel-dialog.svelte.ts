@@ -23,7 +23,7 @@ export interface ChannelDialogSettings<Channel extends { id: string }, Form, Fou
 	/** What starts with the form besides it: the first part, the choices to load. */
 	onstart: () => void;
 	create: (form: Form) => Promise<unknown>;
-	patch: (id: string, form: Form) => Promise<unknown>;
+	patch: (id: string, form: Form) => Promise<Channel>;
 	remove: (id: string) => Promise<unknown>;
 	/** The next run at once ("Jetzt abrufen", "Jetzt einlesen"). */
 	run: (id: string) => Promise<unknown>;
@@ -34,10 +34,10 @@ export interface ChannelDialogSettings<Channel extends { id: string }, Form, Fou
 	test: (form: Form, id: string | null) => Promise<Found>;
 	/** What an answer the form still asks for brings besides itself. */
 	tested?: (found: Found) => void;
-	/** After saving: a new or changed one. */
-	onsaved: () => Promise<void> | void;
-	/** After deleting it from the footer: the one the dialog shows is gone. */
-	ondeleted: () => Promise<void> | void;
+	/** After saving: the changed one as the API answered, null for a new one. */
+	onsaved: (changed: Channel | null) => void;
+	/** After deleting it from the footer: the one the dialog showed is gone. */
+	ondeleted: (id: string) => void;
 }
 
 export class ChannelDialog<Channel extends { id: string }, Form, Found> {
@@ -109,13 +109,14 @@ export class ChannelDialog<Channel extends { id: string }, Form, Found> {
 	};
 
 	save = async (): Promise<void> => {
-		const channel = this.#settings.channel();
-		if (channel) {
-			await this.#settings.patch(channel.id, this.form);
+		const { channel, create, patch, onsaved } = this.#settings;
+		const stored = channel();
+		if (stored) {
+			onsaved(await patch(stored.id, this.form));
 		} else {
-			await this.#settings.create(this.form);
+			await create(this.form);
+			onsaved(null);
 		}
-		await this.#settings.onsaved();
 	};
 
 	remove = async (): Promise<void> => {
@@ -123,6 +124,6 @@ export class ChannelDialog<Channel extends { id: string }, Form, Found> {
 		if (!channel) return;
 		await this.#settings.remove(channel.id);
 		this.#settings.close();
-		await this.#settings.ondeleted();
+		this.#settings.ondeleted(channel.id);
 	};
 }

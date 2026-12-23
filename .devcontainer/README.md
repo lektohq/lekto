@@ -60,8 +60,8 @@ Once, in the devcontainer (VS Code: Terminal → Run Task):
    [docs/reference/configuration.md](../docs/reference/configuration.md).
 3. **Lekto: Start** (below).
 
-Keep `secret_key` (TOTP and webhook secrets are encrypted with it) and the admin password
-in your password manager, not only in `dev.local.yaml`.
+Keep `secret_key` ([what it encrypts](../docs/reference/configuration.md#sign-in-and-sessions))
+and the admin password in your password manager, not only in `dev.local.yaml`.
 
 The container's environment holds the tests' `LEKTO_` variables, and a variable wins over the
 file. So every task runs `lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml`:

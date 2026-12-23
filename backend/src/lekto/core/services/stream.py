@@ -74,6 +74,8 @@ class Lane:
 class Stream:
     lanes: tuple[Lane, ...]
     truncated: bool  # more documents than `LIMIT`: the oldest are left out
+    days: Mapping[DocumentId, date]
+    """The day each document stands on: its document date, else the day it came in, in `TZ`."""
 
 
 class StreamService:
@@ -99,7 +101,7 @@ class StreamService:
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
             today = local_day(self._clock.now(), self._zone)
-            filter = await check_filter(uow, user, filter, today)
+            filter = await check_filter(uow, user, filter, today, zone=self._zone)
             filter = await expanded(
                 uow, inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
             )
@@ -132,9 +134,12 @@ class StreamService:
             targets = frozenset(
                 item.id for item in await uow.document_types.list_all() if item.relation_target
             )
-        return Stream(
-            tuple(_lanes(documents, facts, relations, targets, today)), len(found) > LIMIT
-        )
+        days = {
+            item.id: item.document_date or local_day(item.created_at, self._zone)
+            for item in documents
+        }
+        lanes = tuple(_lanes(documents, facts, relations, targets, today, days))
+        return Stream(lanes, len(found) > LIMIT, days)
 
 
 def _lanes(
@@ -143,7 +148,12 @@ def _lanes(
     relations: list[Relation],
     targets: frozenset[DocumentTypeId],
     today: date,
+    days: Mapping[DocumentId, date],
 ) -> list[Lane]:
+    def when(document: Document) -> tuple[date, datetime, str]:
+        """Oldest first: by the day it stands on, then by when it came in."""
+        return (days[document.id], document.created_at, str(document.id))
+
     by_id = {item.id: item for item in documents}
     linked: dict[DocumentId, set[DocumentId]] = {item.id: set() for item in documents}
     refers: dict[DocumentId, set[DocumentId]] = {item.id: set() for item in documents}
@@ -162,7 +172,7 @@ def _lanes(
         series = series_of(key, [_dated(item) for item in members])
         if series is None:
             continue
-        ordered = tuple(sorted(members, key=_when))
+        ordered = tuple(sorted(members, key=when))
         used.update(item.id for item in ordered)
         series_lanes.append(
             Lane(LaneKind.SERIES, ordered, series=series, state=series.state(today))
@@ -179,14 +189,14 @@ def _lanes(
                 for older in refers[item.id]
                 if older not in used and by_id[older].document_type_id in targets
             ),
-            key=_when,
+            key=when,
         )
         target = candidates[0] if candidates else None
         if target is not None:
             chosen.add(target.id)
         with_targets.append(replace(lane, target=target))
     used |= chosen
-    series_lanes = sorted(with_targets, key=lambda lane: _when(lane.documents[-1]), reverse=True)
+    series_lanes = sorted(with_targets, key=lambda lane: when(lane.documents[-1]), reverse=True)
     # Branches off the series (off its target first: it is the start), then chains among the
     # rest.
     lanes: list[Lane] = []
@@ -195,23 +205,23 @@ def _lanes(
         lanes.append(lane)
         own = {item.id for item in _all(lane)}
         for item in _all(lane):
-            for other in sorted(linked[item.id], key=lambda id: _when(by_id[id])):
+            for other in sorted(linked[item.id], key=lambda id: when(by_id[id])):
                 if other in used or other in own:
                     continue
                 chain = _chain(other, linked, used)
                 lanes.append(
                     Lane(
                         LaneKind.BRANCH,
-                        tuple(sorted((by_id[id] for id in chain), key=_when)),
+                        tuple(sorted((by_id[id] for id in chain), key=when)),
                         parent=index,
                         joins=item.id,
                     )
                 )
-    for document in sorted(documents, key=_when, reverse=True):
+    for document in sorted(documents, key=when, reverse=True):
         if document.id in used or not linked[document.id]:
             continue
         chain = _chain(document.id, linked, used)
-        lanes.append(Lane(LaneKind.CHAIN, tuple(sorted((by_id[id] for id in chain), key=_when))))
+        lanes.append(Lane(LaneKind.CHAIN, tuple(sorted((by_id[id] for id in chain), key=when))))
     # Beyond `MAX_LANES` series and chains, the rest (with their branches) come folded.
     open = 0
     for index, lane in enumerate(lanes):
@@ -220,7 +230,7 @@ def _lanes(
             if open > MAX_LANES:
                 lanes[index:] = [replace(item, folded=True) for item in lanes[index:]]
                 break
-    single = tuple(sorted((item for item in documents if item.id not in used), key=_when))
+    single = tuple(sorted((item for item in documents if item.id not in used), key=when))
     if single:
         lanes.append(Lane(LaneKind.SINGLE, single))
     return lanes
@@ -252,9 +262,3 @@ def _all(lane: Lane) -> Iterable[Document]:
 def _dated(document: Document) -> Dated:
     assert document.document_date is not None
     return Dated(document.id, document.document_date, period_of(document))
-
-
-def _when(document: Document) -> tuple[date, datetime, str]:
-    """Oldest first: by document date, else by when it came in."""
-    day = document.document_date or document.created_at.date()
-    return (day, document.created_at, str(document.id))

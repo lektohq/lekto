@@ -27,7 +27,6 @@
 		targetName
 	} from '#lib/open-identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { phone } from '#lib/phone.svelte.ts';
 	import { reasonText } from '#lib/reasons.ts';
 
 	// An open identifier opened from the list (web/DESIGN.md, "Lists": the title opens it):
@@ -118,9 +117,9 @@
 			: m.open_suggested_contact({ contact, count: formatNumber(item.documents) });
 	});
 
-	// On a phone the bar on top shows the verb alone; the text names whose.
+	// Whose it becomes; on a phone the bar on top shows the verb alone, and the text names whose.
 	const submitLabel = $derived.by(() => {
-		if (item?.source !== 'suggested' || phone.current) return m.open_confirm();
+		if (item?.source !== 'suggested') return m.open_confirm();
 		return item.person
 			? m.open_confirm_profile({ person: item.person.name })
 			: m.open_confirm_at({ contact: targetName(item) });
@@ -146,6 +145,7 @@
 	{title}
 	{description}
 	{submitLabel}
+	shortSubmitLabel={m.open_confirm()}
 	disabled={!item}
 	action={() => run('confirm')}
 	alternative={{ label: m.open_reject(), action: () => run('reject') }}

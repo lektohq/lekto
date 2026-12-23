@@ -129,9 +129,11 @@
 								{/each}
 							</span>
 						{/if}
-						<span class="text-sm text-muted-foreground">
-							{option.choosable ? option.consequence : m.filing_unavailable()}
-						</span>
+						{#if !option.choosable || option.consequence}
+							<span class="text-sm text-muted-foreground">
+								{option.choosable ? option.consequence : m.filing_unavailable()}
+							</span>
+						{/if}
 					</span>
 				</ChoiceCard>
 			{/each}

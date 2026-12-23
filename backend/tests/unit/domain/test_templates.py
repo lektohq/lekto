@@ -1,5 +1,6 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -36,13 +37,17 @@ def test_a_field_s_key_in_templates(name: str, key: str) -> None:
     assert definition.key == key
 
 
-def test_the_values_of_a_document() -> None:
+@pytest.mark.parametrize(("zone", "at", "day"), builders.ARRIVALS)
+def test_the_values_of_a_document(zone: ZoneInfo, at: datetime, day: date) -> None:
+    """The day it came in (`added`) in the zone."""
     document = builders.document(UserId(new_id()), SpaceId(new_id()), filename="Scan 2026-03.pdf")
+    document.created_at = at
     amount = FieldDefinition.create(name="LA_Brutto", data_type=FieldType.AMOUNT, now=builders.NOW)
     link = FieldDefinition.create(name="Portal", data_type=FieldType.LINK, now=builders.NOW)
     empty = FieldDefinition.create(name="Netto", data_type=FieldType.AMOUNT, now=builders.NOW)
     values = template_values(
         document,
+        zone=zone,
         editor=True,
         contact="Stadtwerke",
         document_type=None,
@@ -63,7 +68,7 @@ def test_the_values_of_a_document() -> None:
         "original_filename": "Scan 2026-03.pdf",
         "contact": "Stadtwerke",
         "document_date": date(2026, 3, 31),
-        "added": builders.NOW.date(),
+        "added": day,
         "tags": ["Gas", "strom"],
         "contact_groups": ["Arbeitgeber", "Versorger"],
         "document_type_groups": [],
@@ -80,6 +85,7 @@ def bare_values(document: Document, *, editor: bool = True) -> dict[str, Templat
     """The values of `document` without names, tags or fields."""
     return template_values(
         document,
+        zone=builders.ZONE,
         editor=editor,
         contact=None,
         document_type=None,

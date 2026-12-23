@@ -198,27 +198,12 @@ async def test_every_list_in_a_request_body_has_a_limit(api: Api) -> None:
     assert not unbounded
 
 
-FORMS_THAT_TAKE_ANY_FIELD = {
-    f"POST {PREFIX}/documents multipart/form-data": "refuses a field it does not know "
-    "(`UploadFields`), but its form does not say so",
-    f"POST {PREFIX}/documents/{{id}}/edit multipart/form-data": "skips a field it does not know",
-    f"POST {PREFIX}/documents/{{id}}/edit/pages multipart/form-data": "skips a field it does not "
-    "know",
-    f"POST {PREFIX}/documents/{{id}}/versions multipart/form-data": "skips a field it does not "
-    "know",
-    f"PUT {PREFIX}/contacts/{{id}}/logo multipart/form-data": "skips a field it does not know",
-}
-"""The forms whose schema takes any field, each with what the route does with one it does not
-know; the JSON in their fields refuses unknown keys all the same."""
-
-
 async def test_every_object_in_a_request_body_refuses_unknown_keys(api: Api) -> None:
-    """`extra="forbid"`: a mistyped key is refused (422), not dropped, also in an object within
-    a body or in the JSON of a form field; the forms of `FORMS_THAT_TAKE_ANY_FIELD` aside."""
+    """`extra="forbid"`: a mistyped key is refused (422), not dropped, also in a form, in an
+    object within a body or in the JSON of a form field."""
     bodies, lenient = _in_bodies(await openapi(api), _lenient)
     assert bodies > 80
-    assert lenient == set(FORMS_THAT_TAKE_ANY_FIELD)
-    assert all(FORMS_THAT_TAKE_ANY_FIELD.values())
+    assert not lenient
 
 
 async def test_the_guards_of_the_bodies_look_behind_references_and_into_form_fields(

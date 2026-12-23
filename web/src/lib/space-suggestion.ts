@@ -1,27 +1,36 @@
 /**
  * The space Lekto suggests for a document (the judge's open `space` check): which one, its
  * name, who sees the document there that does not see it now, and whom the document names who
- * would not see it there (`unseen_by`).
+ * would not see it there (`unseen_by`); and whom it hands the document over to (`receiverOf`).
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { formatList } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
 import { describeValue } from '#lib/describe.ts';
-import { holderOf, userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
+import { holderOf, userLabel, type Lookup, type UserName } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 type OpenNode = components['schemas']['OpenNodeOut'];
 type NodeReview = components['schemas']['NodeReviewOut'];
+type Check = components['schemas']['FieldCheckOut'];
 
-/** The suggested space of the open fields: the first open `space` check with a suggestion. */
+/** The open `space` checks, in the order of the nodes. */
+function spaceChecks(open: readonly OpenNode[]): Check[] {
+	return open.flatMap((node) => node.fields.filter((check) => check.field === 'space'));
+}
+
+/** The open `space` check that decides where the document goes: the first with a suggestion,
+ * without any the first; null without one. */
+export function openSpaceCheck(open: readonly OpenNode[]): Check | null {
+	const checks = spaceChecks(open);
+	return checks.find((check) => typeof check.suggestion === 'string') ?? checks[0] ?? null;
+}
+
+/** The suggested space of the open fields (`openSpaceCheck`). */
 export function suggestedSpace(open: readonly OpenNode[]): string | null {
-	for (const node of open) {
-		for (const check of node.fields) {
-			if (check.field === 'space' && typeof check.suggestion === 'string') return check.suggestion;
-		}
-	}
-	return null;
+	const suggestion = openSpaceCheck(open)?.suggestion;
+	return typeof suggestion === 'string' ? suggestion : null;
 }
 
 /** Whether the only open point is the suggested space (a failed node is one, without fields). */
@@ -40,41 +49,50 @@ export function knownSpace(target: string, lookup: Lookup | null): boolean {
 	);
 }
 
-/** The active members of `target` who are no members of `current`, by name (a deactivated
- * one sees nothing there); for another user's personal space the caller is no member of, that user. Empty where the caller cannot tell. */
-export function newReaders(target: string, current: string, lookup: Lookup | null): string[] {
+/** For whom a waiting document is new once it is filed in `target`, by name: the active members
+ * there who are none of `current`, and those who edit there and only read here, as only editors
+ * see it while it waits (the API's `confirmed_into`). For another user's personal space the
+ * caller is no member of, that user. The user with the id `but` is left out; where the caller
+ * does not see `current`, all of `target` are named. */
+export function newReaders(
+	target: string,
+	current: string,
+	lookup: Lookup | null,
+	but?: string
+): string[] {
 	if (!lookup) return [];
 	const there = lookup.spaces.find((space) => space.id === target);
 	const here = lookup.spaces.find((space) => space.id === current);
-	const already = new Set(here?.members.map((member) => member.user_id) ?? []);
+	const already = (user: string, edits: boolean) =>
+		here?.members.some((member) => member.user_id === user && (member.role === 'edit' || !edits));
 	if (there) {
 		return there.members
-			.filter((member) => member.active !== false && !already.has(member.user_id))
+			.filter((member) => member.active !== false)
+			.filter((member) => !already(member.user_id, member.role === 'edit'))
+			.filter((member) => member.user_id !== but)
 			.map((member) => userLabel(member));
 	}
 	const holder = holderOf(lookup.users, target);
-	return holder && !already.has(holder.id) ? [userLabel(holder)] : [];
+	if (holder && holder.id === but) return [];
+	return holder && !already(holder.id, true) ? [userLabel(holder)] : [];
 }
 
-/** The user `target` hands the document over to: whose personal space it is, if they are no
- * member of `current` (as far as the caller sees); null for any other space. */
-export function handedTo(target: string, current: string, lookup: Lookup | null): string | null {
-	const holder = lookup ? holderOf(lookup.users, target) : undefined;
-	if (!holder) return null;
-	const here = lookup?.spaces.find((space) => space.id === current);
-	if (here?.members.some((member) => member.user_id === holder.id)) return null;
-	return userLabel(holder);
+/** The user a document moved to `target` is handed over to: whose personal space it is, unless
+ * that is the caller, whoever is a member of it (the API's `can_hand_over`); null for any other
+ * space. A document that lies in `target` already goes nowhere: the callers ask first. */
+export function receiverOf(
+	target: string,
+	lookup: Pick<Lookup, 'users'>,
+	viewer: { id: string | undefined }
+): UserName | null {
+	const holder = holderOf(lookup.users, target);
+	return holder && holder.id !== viewer.id ? holder : null;
 }
 
-/** The users the first open `space` check lists as named in the document but not seeing it
- * where the check leads. */
+/** The users the open `space` check (`openSpaceCheck`) lists as named in the document but not
+ * seeing it where the check leads. */
 export function unseenBy(open: readonly OpenNode[]): string[] {
-	for (const node of open) {
-		for (const check of node.fields) {
-			if (check.field === 'space' && check.unseen_by?.length) return check.unseen_by;
-		}
-	}
-	return [];
+	return openSpaceCheck(open)?.unseen_by ?? [];
 }
 
 /** Whom the document names who does not see it where it lies, from the judge's space check
@@ -109,10 +127,17 @@ export function unseenText(ids: readonly string[], lookup: Lookup | null): strin
 /** "Vorschlag: Haushalt (sichtbar für erika)": the suggested space and who sees it there anew;
  * another user's personal space as a hand-over ("Vorschlag: Übergeben an Erika"); a space the
  * caller cannot see is not named. */
-export function suggestionText(target: string, current: string, lookup: Lookup | null): string {
-	if (!knownSpace(target, lookup)) return m.space_suggestion({ space: m.space_unseen() });
-	const receiver = handedTo(target, current, lookup);
-	if (receiver) return m.space_suggestion_hand_over({ name: receiver });
+export function suggestionText(
+	target: string,
+	current: string,
+	lookup: Lookup | null,
+	viewer: { id: string | undefined }
+): string {
+	if (!lookup || !knownSpace(target, lookup)) {
+		return m.space_suggestion({ space: m.space_unseen() });
+	}
+	const receiver = target === current ? null : receiverOf(target, lookup, viewer);
+	if (receiver) return m.space_suggestion_hand_over({ name: userLabel(receiver) });
 	const space = describeValue(target, lookup);
 	const names = newReaders(target, current, lookup);
 	return names.length > 0

@@ -12,7 +12,9 @@ which adapter runs.
 (`regex`), the template renderer (`liquid`) and the YAML text (`pyyaml`) have none and serve that
 container too.
 `http_client`, `imaging.py` and `system/process.py` implement no port: they are helpers of the
-adapters.
+adapters. Every client of httpx2 is made in `http_client` (`async_client`, `sync_client`; Authlib's
+with `client_options`) and says there whether it takes the proxy of the environment; what a failed
+request says comes from `failure_text`.
 
 ## Ports and their adapters
 

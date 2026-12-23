@@ -193,7 +193,7 @@
 			api.POST('/api/v1/inbox/seen', { params: { query: { all_users: scope.query } } })
 		);
 		toast.success(m.inbox_all_seen_done({ count: formatNumber(marked) }));
-		await changed();
+		void changed();
 	}
 
 	const TABS: { tab: InboxTab | null; label: () => string; count: (s: InboxSummary) => number }[] =

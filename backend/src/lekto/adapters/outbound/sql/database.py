@@ -26,6 +26,7 @@ from sqlalchemy.dialects.postgresql import Insert as PostgresInsert
 from sqlalchemy.dialects.sqlite import Insert as SqliteInsert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 
+from lekto.adapters.outbound.sql import local_day
 from lekto.core.ports.wakeup import Channel
 
 Tls = ssl.SSLContext | str | bool | None
@@ -190,6 +191,7 @@ class Database:
 
 
 def _configure_sqlite(dbapi_connection: Any, _record: object) -> None:
+    local_day.add_function(dbapi_connection)
     _apply(dbapi_connection, _SQLITE_PRAGMAS)
 
 

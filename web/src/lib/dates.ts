@@ -12,6 +12,29 @@ export function isIsoDay(text: string): boolean {
 	return ISO_DAY.test(text);
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The day `text` writes, as `YYYY-MM-DD`, or null where the calendar has none: in each
+ * spelling the API reads (Python's `date.fromisoformat`, also `20240115`, `2024-W03-1` and
+ * `2024-W03`, its Monday). */
+export function readIsoDay(text: string): string | null {
+	const found = /^(\d{4})(-?)(?:(\d{2})\2(\d{2})|W(\d{2})(?:\2([1-7]))?)$/.exec(text);
+	if (!found || found[1] === '0000') return null;
+	const [, year, , month, day, week, weekday = '1'] = found;
+	if (week === undefined) {
+		const written = `${year}-${month}-${day}`;
+		const at = Date.parse(`${written}T00:00:00Z`);
+		return !Number.isNaN(at) && isoDayUtc(at) === written ? written : null;
+	}
+	// The first week holds the 4th of January, and each week lies in the year of its Thursday.
+	const fourth = Date.parse(`${year}-01-04T00:00:00Z`);
+	const first = fourth - ((new Date(fourth).getUTCDay() + 6) % 7) * DAY;
+	const monday = first + (Number(week) - 1) * 7 * DAY;
+	if (!isoDayUtc(monday + 3 * DAY).startsWith(`${year}-`)) return null;
+	const written = isoDayUtc(monday + (Number(weekday) - 1) * DAY);
+	return isIsoDay(written) ? written : null; // past the year 9999 there is none
+}
+
 /** `7` as `07`. */
 export function pad2(value: number): string {
 	return String(value).padStart(2, '0');

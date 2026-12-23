@@ -57,9 +57,9 @@ rules. Deleting a space deletes its rules.
   **Rules that run**.
 - **When a date is reached**: once a day at `LEKTO_RULE_DATE_TIME` (07:00) in the time zone of
   `TZ` ([Configuration](../reference/configuration.md)), on the documents whose date reaches the
-  rule's day. The date is the document date, the day the document was added, the document's
-  resubmission or retention date, a date field, or the start or end of a period field; the day is
-  that date, or a number of days, weeks, months or
+  rule's day. The date is the document date, the day the document was added (in the same time
+  zone, as `added` in a template), the document's resubmission or retention date, a date field,
+  or the start or end of a period field; the day is that date, or a number of days, weeks, months or
   years before or after it, and if wanted the end of that day's month, quarter or year: "14 days
   before *Cancellable by*". A rule acts once per document and day; a date changed to another day
   sets it off again. It counts from the day it was saved with its date or switched on: dates that

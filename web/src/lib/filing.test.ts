@@ -6,13 +6,13 @@ import {
 	initialChoice,
 	memberChips,
 	openFiling,
-	openSpaceCheck,
 	readersLaterText,
 	visibleText,
 	whereText
 } from '#lib/filing.ts';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { openSpaceCheck } from '#lib/space-suggestion.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 
 type Check = components['schemas']['FieldCheckOut'];
@@ -81,6 +81,17 @@ describe('filing', () => {
 			openSpaceCheck([{ node: 'judge', outcome: 'uncertain', reason: null, fields: [check] }])
 		).toBe(check);
 		expect(openSpaceCheck([])).toBeNull();
+		// Of two the one with a suggestion, else the first.
+		const [suggesting, without] = [spaceCheck({ suggestion: HOME }), spaceCheck({})];
+		const nodes = (...checks: Check[]) =>
+			checks.map((each) => ({
+				node: 'judge' as const,
+				outcome: 'uncertain' as const,
+				reason: null,
+				fields: [each]
+			}));
+		expect(openSpaceCheck(nodes(check, suggesting))).toBe(suggesting);
+		expect(openSpaceCheck(nodes(check, without))).toBe(check);
 	});
 
 	it('tells staying, moving and handing over apart', () => {
@@ -157,7 +168,7 @@ describe('filing', () => {
 			tone: 'warning'
 		});
 		expect(confirmHint(ERIKAS, MINE, lookup, { id: JOHN, admin: true })?.text).toBe(
-			m.filing_hint_hand_over_admin({ name: 'Jane Doe' })
+			m.filing_hint_hand_over_seen({ name: 'Jane Doe' })
 		);
 		expect(confirmHint(HOME, MINE, lookup, john)).toEqual({
 			text: m.filing_hint_move_readers({ space: 'Haushalt', names: 'Jane Doe' }),

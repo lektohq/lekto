@@ -30,8 +30,8 @@
 	import MasterRow, { type Usage } from '#lib/components/MasterRow.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
-	import { describeError } from '#lib/errors.ts';
-	import { latest } from '#lib/latest.ts';
+	import { without } from '#lib/entries.ts';
+	import { loader } from '#lib/loader.svelte.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { KINDS, rightOf, TAG_KINDS } from '#lib/masterdata-api.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -46,6 +46,7 @@
 		searched,
 		TAG_KIND_ORDER
 	} from '#lib/tag-kinds.ts';
+	import { SCOPE_RULES } from '#lib/tag-scopes.ts';
 	import { below, ofScope, visibleRows } from '#lib/tags.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
@@ -64,7 +65,6 @@
 
 	let tags = $state<Tag[] | null>(null);
 	let types = $state<DocumentType[]>([]);
-	let problem = $state<string | null>(null);
 	const collapsedKinds = new SvelteSet<TagKind>(rememberedCollapsed());
 	const collapsedTags = new SvelteSet<string>();
 	const NO_COLLAPSE: ReadonlySet<string> = new Set();
@@ -109,31 +109,25 @@
 		searching ? sections.filter((section) => section.rows.length > 0) : sections
 	);
 
-	const begin = latest();
-	async function load() {
-		const current = begin();
-		try {
-			const found = await Promise.all([
+	const list = loader(
+		() =>
+			Promise.all([
 				unwrap(
 					api.GET('/api/v1/tags', {
 						params: { query: { document_counts: true, all_users: scope.query } }
 					})
 				),
 				unwrap(api.GET('/api/v1/document-types'))
-			]);
-			if (!current()) return;
-			[tags, types] = found;
-			problem = null;
-		} catch (error) {
-			if (current()) problem = describeError(error);
-		}
-	}
+			]),
+		(found) => ([tags, types] = found)
+	);
+	masterDataDialogs.onDeleted((id) => (tags &&= without(tags, id)));
 
 	// Again after a dialog saved (wherever it was opened), and with another scope.
 	$effect(() => {
 		void masterDataDialogs.changed;
 		void scope.allUsers;
-		void load();
+		void list.load();
 	});
 
 	function choose(kind: TagKind | null) {
@@ -156,7 +150,7 @@
 	 * hand only or hidden, a group shown; its retention period. */
 	function hints(tag: Tag): string[] {
 		const short = phone.current;
-		const group = tag.scope === 'contact' || tag.scope === 'document_type';
+		const { group } = SCOPE_RULES[tag.scope];
 		const found: (string | null)[] = [
 			tag.closed ? m.tag_closed() : null,
 			!group && tag.assignment === 'manual'
@@ -232,10 +226,10 @@
 	/>
 
 	<PanelState
-		{problem}
+		problem={list.problem}
 		loading={!tags}
 		empty={shown.length === 0 ? m.assignment_none_found() : null}
-		onretry={load}
+		onretry={list.load}
 	>
 		{#each shown as { kind, rows, open } (kind)}
 			{@const Icon = SECTIONS[kind].icon}
@@ -335,7 +329,7 @@
 										<TagChip
 											tag={{ ...tag, path: [tag.name] }}
 											topic={tag.scope === 'topic'}
-											group={tag.scope === 'contact' || tag.scope === 'document_type'}
+											group={SCOPE_RULES[tag.scope].group}
 										/>
 										{#each hints(tag) as hint (hint)}
 											<Badge variant="muted">

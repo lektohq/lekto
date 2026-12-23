@@ -12,6 +12,7 @@ import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import NotFoundError, ValidationError
@@ -47,16 +48,16 @@ from lekto.core.services._access import check_fact_filter, edited_spaces, field_
 
 
 async def check_filter(
-    uow: UnitOfWork, user: User, filter: DocumentFilter, today: date
+    uow: UnitOfWork, user: User, filter: DocumentFilter, today: date, *, zone: ZoneInfo
 ) -> DocumentFilter:
     """Whether `user` may find documents by `filter`, and it fits the fields, before it lists,
     searches, counts or streams them: only admins find documents by a person's facts
     (`_access.check_fact_filter`, PermissionDeniedError), and a period of field values compares
     a field with dates or periods (`_check_field_values`, ValidationError). The filter with its
-    conditions prepared (`prepared`), as of `today`."""
+    conditions prepared (`prepared`), as of `today` in `zone` (`TZ`)."""
     check_fact_filter(user, filter)
     await _check_field_values(uow, filter)
-    return await prepared(uow, user, filter, today)
+    return await prepared(uow, user, filter, today, zone=zone)
 
 
 async def _check_field_values(uow: UnitOfWork, filter: DocumentFilter) -> None:
@@ -114,6 +115,7 @@ async def check_conditions(
     conditions: Group[FilterCondition],
     today: date,
     *,
+    zone: ZoneInfo,
     lens: Lens | None = None,
 ) -> None:
     """Whether `user` may filter by `conditions` (a reference made, a lens saved): a person's
@@ -130,7 +132,13 @@ async def check_conditions(
         if id not in lenses and (lens is None or id != lens.id):
             raise NotFoundError("lens", id)
     before = _Preparing(
-        uow=uow, user=user, today=today, definitions=definitions, lenses=lenses, compare=False
+        uow=uow,
+        user=user,
+        today=today,
+        zone=zone,
+        definitions=definitions,
+        lenses=lenses,
+        compare=False,
     )
     if lens is None:
         await before.prepare(conditions)
@@ -172,7 +180,7 @@ def _containing(
 
 
 async def prepared(
-    uow: UnitOfWork, user: User, filter: DocumentFilter, today: date
+    uow: UnitOfWork, user: User, filter: DocumentFilter, today: date, *, zone: ZoneInfo
 ) -> DocumentFilter:
     """`filter` with its conditions ready to ask (`DocumentFilter.checks`), the lenses they
     name being `user`'s own. ValidationError for a lens that leads back to itself, for lenses
@@ -186,6 +194,7 @@ async def prepared(
         uow=uow,
         user=user,
         today=today,
+        zone=zone,
         definitions=await field_definitions(uow),
         lenses={item.id: item for item in await uow.lenses.list_for_owner(user.id)},
     )
@@ -225,6 +234,7 @@ class _Preparing:
     uow: UnitOfWork
     user: User
     today: date
+    zone: ZoneInfo
     definitions: Mapping[FieldId, FieldDefinition]
     lenses: Mapping[LensId, Lens]
     root: LensId | None = None
@@ -281,6 +291,8 @@ class _Preparing:
         )
         if condition.field is ConditionField.RESUBMISSION:
             return Check(condition=condition, spaces=await resubmission_spaces(self.uow, self.user))
+        if condition.field is ConditionField.RELATION:
+            return Check(condition=condition, zone=self.zone)
         if not (self.compare and compares_text(condition, definition)):
             return Check(condition=condition, field=definition)
         return Check(

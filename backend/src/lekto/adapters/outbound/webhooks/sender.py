@@ -22,7 +22,7 @@ import time
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import CONNECT_TIMEOUT, describe_failure
+from lekto.adapters.outbound.http_client import async_client, failure_text
 from lekto.adapters.outbound.http_client.resolver import (
     NotPublicError,
     Resolver,
@@ -73,12 +73,7 @@ class HttpWebhookSender(WebhookSender):
                         raise _RefusedError from None
                     url, headers["Host"], extensions = pinned(url, address)
                 async with (
-                    httpx2.AsyncClient(
-                        transport=self._transport,
-                        follow_redirects=False,
-                        trust_env=False,
-                        timeout=httpx2.Timeout(limit, connect=min(CONNECT_TIMEOUT, limit)),
-                    ) as client,
+                    async_client(limit, self._transport, proxy=False) as client,
                     client.stream(
                         "POST",
                         url,
@@ -95,7 +90,7 @@ class HttpWebhookSender(WebhookSender):
         except TimeoutError, httpx2.TimeoutException:
             error = f"no answer within {limit:g} seconds"
         except httpx2.HTTPError as failure:
-            error = describe_failure(failure)
+            error = failure_text(failure)
         except (httpx2.InvalidURL, ValueError, OSError) as failure:  # an unusable address
             error = f"cannot send: {type(failure).__name__}"
         duration_ms = int((time.monotonic() - started) * 1000)

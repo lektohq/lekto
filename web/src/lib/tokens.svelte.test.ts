@@ -31,6 +31,18 @@ describe('the tokens, read once for all that show them', () => {
 		expect(tokens.hasUploadToken).toBe(true);
 	});
 
+	it('is without a revoked one at once, and asks again', async () => {
+		signIn('user', { id: 'revoking' });
+		api(() => [token('read'), token('upload')]);
+		await tokens.load();
+		const fetchMock = api(() => []);
+		tokens.revoked('upload');
+		expect(tokens.list).toEqual([token('read')]);
+		await tokens.load();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(tokens.list).toEqual([]);
+	});
+
 	it('reads them anew for another user', async () => {
 		signIn('user', { id: 'first' });
 		api(() => [token('upload')]);

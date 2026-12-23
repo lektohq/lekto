@@ -2,13 +2,14 @@ import { cleanup, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
+import { refValue } from '#lib/fact-refs.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeBack, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import IdentifiersPanel from './IdentifiersPanel.svelte';
-import { type Routes, fakeApi, problem } from '#lib/testing/api.ts';
+import { type Routes, fakeApi, holdReads, problem } from '#lib/testing/api.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
@@ -172,6 +173,8 @@ describe('IdentifiersPanel', () => {
 		});
 		// The value by its reference, never as written.
 		expect(documents.getAttribute('href')).toContain('fact=customer_number%3AMjAwNDc3MTg');
+		// The filter it opens names the value without asking.
+		expect(refValue('customer_number', CUSTOMER.ref)).toBe(CUSTOMER.value);
 		// The logo comes from the contacts, which the list does not carry.
 		await vi.waitFor(() => expect(found[1].querySelector('img')?.getAttribute('src')).toBe(LOGO));
 		expect(found[0].querySelector('img')?.getAttribute('src')).toBe(LOGO);
@@ -250,6 +253,21 @@ describe('IdentifiersPanel', () => {
 			).toBeNull()
 		);
 		expect(decisions).toEqual([]); // none one by one
+	});
+
+	it('closes the question once every recommended one is confirmed, before the list loads', async () => {
+		const user = userEvent.setup();
+		render(IdentifiersPanel);
+		await user.click(
+			await screen.findByRole('button', { name: m.open_confirm_recommended({ count: '1' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		holdReads(fetchMock);
+		await user.click(
+			within(ask).getByRole('button', { name: m.open_confirm_recommended_do({ count: '1' }) })
+		);
+		await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		expect(confirmedRecommended).toBe(1);
 	});
 
 	it('loads the list once, and again for other words', async () => {

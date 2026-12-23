@@ -11,8 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Card } from '#lib/components/ui/card/index.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
-	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import { CloseGuard } from '#lib/close-guard.svelte.ts';
+	import UnsavedGuard from '#lib/components/UnsavedGuard.svelte';
 	import { latest } from '#lib/latest.ts';
 	import { fieldText } from '#lib/card-fields.ts';
 	import { fieldTypeLabel } from '#lib/fields.ts';
@@ -118,16 +117,15 @@
 		reference = { id: found.document_id, title: found.title, filename: '' };
 	});
 
-	// Escape, a click beside the sheet and its X ask before a changed draft is dropped
-	// (`lib/close-guard.svelte.ts`); "Abbrechen" drops it at once.
-	const guard = new CloseGuard();
+	// Escape, a click beside the sheet, its X and leaving the page ask before a changed draft is
+	// dropped; "Abbrechen" drops it at once.
+	let unsaved = $state<UnsavedGuard | null>(null);
 
 	$effect(() => {
 		if (open) {
 			draft = untrack(() => value);
 			// Not the last opening's result while the new one is asked for.
 			preview = null;
-			guard.start();
 		}
 	});
 
@@ -209,9 +207,7 @@
 	}
 </script>
 
-<Sheet.Root
-	bind:open={() => open, (next) => (next || guard.wants(draft !== value)) && (open = next)}
->
+<Sheet.Root bind:open={() => open, (next) => (next ? (open = true) : unsaved?.close())}>
 	<Sheet.Content
 		side="right"
 		class="gap-0 pt-[env(safe-area-inset-top)] data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
@@ -421,15 +417,7 @@
 	</Sheet.Content>
 </Sheet.Root>
 
-<ConfirmDialog
-	bind:open={guard.asking}
-	title={m.unsaved_title()}
-	description={m.unsaved_hint()}
-	confirmLabel={m.unsaved_discard()}
-	onconfirm={async () => {
-		open = false;
-	}}
-/>
+<UnsavedGuard bind:this={unsaved} dirty={open && draft !== value} onclose={() => (open = false)} />
 
 {#snippet row(path: string, name: string, unknown = false, computed = false)}
 	{@const shown = preview?.values && !unknown ? (preview.values[path] ?? null) : undefined}

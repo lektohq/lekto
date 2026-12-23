@@ -10,7 +10,15 @@ import { phone } from '#lib/phone.svelte.ts';
 import { returnTo } from '#lib/return-to.svelte.ts';
 import { session, type User } from '#lib/session.svelte.ts';
 import { inboxItem, openCheck, openNode, OWNER, summaryOf } from '#lib/testing/documents.ts';
-import { calls, fakeApi, json, masterData, noContent, problem } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	holdReads,
+	json,
+	masterData,
+	noContent,
+	problem
+} from '#lib/testing/api.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import Page from './+page.svelte';
 import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
@@ -385,6 +393,8 @@ describe('inbox rows', () => {
 
 		await user.click(screen.getByRole('button', { name: m.inbox_all_seen() }));
 		const again = await screen.findByRole('alertdialog');
+		// The question closes once they are marked, before the list loads.
+		holdReads(api);
 		await user.click(within(again).getByRole('button', { name: m.inbox_all_seen_confirm() }));
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/inbox/seen'));
 		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());

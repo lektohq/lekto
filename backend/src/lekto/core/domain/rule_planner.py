@@ -84,7 +84,7 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_list, as_object, as_uuid
 from lekto.core.domain.master_data import TagScope
-from lekto.core.domain.periods import Period
+from lekto.core.domain.periods import Period, local_day
 from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, typed_value, written
 from lekto.core.domain.resubmission import MAX_NOTE, RESUBMISSION, Resubmission, on_or_after
@@ -440,6 +440,13 @@ class RulePlan:
             CHECKS: [check.to_json() for check in self.checks],
             "reviews": [review.text for review in self.reviews],
         }
+
+
+def applied_values(output: JsonValue) -> list[tuple[str, JsonValue]]:
+    """The fields the rules set and their values, in what `RulePlan.to_json` wrote."""
+    rules = [as_object(rule) or {} for rule in as_list((as_object(output) or {}).get("rules"))]
+    applied = [as_object(item) or {} for rule in rules for item in as_list(rule.get("applied"))]
+    return [(str(effect.get("field")), effect.get("new")) for effect in applied]
 
 
 def reviewing_rules(output: JsonValue) -> set[RuleId]:
@@ -905,7 +912,7 @@ class _Planner:
         if not self._templated:
             return
         values = self._values(result, type_after, {}, None)
-        received = self._document.created_at.date()
+        received = local_day(self._document.created_at, self._s.zone)
         for action, slot in self._templated:
             report = slot.report
             name = field_key(action.field_id)
@@ -951,6 +958,7 @@ class _Planner:
 
         return template_values(
             document,
+            zone=s.zone,
             editor=True,  # a rule acts as the editors of the document's space do
             contact=None if contact_id is None else s.names.get(contact_id),
             document_type=None if type_after is None else s.names.get(type_after),

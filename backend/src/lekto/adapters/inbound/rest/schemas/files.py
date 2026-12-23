@@ -13,13 +13,17 @@ from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.metadata import FileMetadata, MetadataSource
 from lekto.core.services.documents import DocumentFiles, StoredFile
 
+_SOURCES = {
+    MetadataSource.INFO: "a PDF's document information",
+    MetadataSource.XMP: "its XMP packet (`prefix:name`)",
+    MetadataSource.EXIF: "an image's EXIF tags",
+    MetadataSource.MAIL: "a mail's header lines",
+}
+
 
 class MetadataEntryOut(BaseModel):
     source: MetadataSource = Field(
-        description=(
-            "`info`: a PDF's document information; `xmp`: its XMP packet (`prefix:name`); "
-            "`exif`: an image's EXIF tags."
-        )
+        description="; ".join(f"`{source}`: {_SOURCES[source]}" for source in MetadataSource) + "."
     )
     key: str = Field(examples=["xmp:CreatorTool"])
     value: str = Field(description="As the file holds it; someone else's text.")

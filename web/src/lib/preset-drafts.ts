@@ -6,6 +6,7 @@
  * that name (`docs/use/master-data.md`).
  */
 import type { components } from '#lib/api/schema.ts';
+import { foldedKey } from '#lib/folded-key.ts';
 import type { Item, Values } from '#lib/masterdata-api.ts';
 import type {
 	DocumentType,
@@ -46,17 +47,7 @@ export function draftId(kind: PresetKind, name: string): string {
 
 /** A field's name as templates write it, as Lekto keys it (`Fällig am` → `faellig_am`). */
 export function templateKey(name: string): string {
-	const key =
-		name
-			.toLocaleLowerCase()
-			.replaceAll('ä', 'ae')
-			.replaceAll('ö', 'oe')
-			.replaceAll('ü', 'ue')
-			.replaceAll('ß', 'ss')
-			.normalize('NFKD')
-			.replace(/[̀-ͯ]/g, '')
-			.replace(/[^a-z0-9]+/g, '_')
-			.replace(/^_+|_+$/g, '') || 'field';
+	const key = foldedKey(name, '_') || 'field';
 	return /^\d/.test(key) ? `f_${key}` : key;
 }
 

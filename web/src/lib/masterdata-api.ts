@@ -16,6 +16,7 @@ import type {
 import { m } from '#lib/paraglide/messages.js';
 import type { Period } from '#lib/resubmission.ts';
 import type { Right } from '#lib/session.svelte.ts';
+import { SCOPE_RULES } from '#lib/tag-scopes.ts';
 import { managed, tagKind, type ManagedKind } from '#lib/token-rights.ts';
 
 /** What the API takes of master data (`tests/api-limits.test.ts` holds them to `openapi.json`). */
@@ -48,9 +49,10 @@ export function kindOfScope(scope: TagScope): TagKind {
 	return (Object.keys(TAG_KINDS) as TagKind[]).find((kind) => TAG_KINDS[kind] === scope) ?? 'tags';
 }
 
-/** A contact's aliases and groups, a document type's description and groups, a tag's place
- * in its tree. */
-export type Extra = 'aliases' | 'description' | 'tag';
+/** Whether what is of `kind` can keep its documents for a period. */
+export function keepsPeriod(kind: SimpleKind): boolean {
+	return isTagKind(kind) ? SCOPE_RULES[TAG_KINDS[kind]].retention : kind === 'document-types';
+}
 
 /** One item as listed: contacts carry aliases, identifiers, groups, topics and their logo,
  * document types a description, groups and an icon, tags their scope, parent, path, icon and
@@ -139,7 +141,6 @@ export interface Values {
 export interface KindOps {
 	title: () => string;
 	add: () => string;
-	extra: Extra;
 	/** The parameter of the document view that filters by an item. */
 	filter: 'contact' | 'type' | 'tag' | 'contact_group' | 'type_group' | 'topic';
 	list(options?: ListOptions): Promise<Item[]>;
@@ -165,7 +166,6 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 	contacts: {
 		title: m.master_contacts,
 		add: m.master_add_contact,
-		extra: 'aliases',
 		filter: 'contact',
 		list: (options) => unwrap(api.GET('/api/v1/contacts', listQuery(options))),
 		get: (id) => unwrap(api.GET('/api/v1/contacts/{id}', path(id))),
@@ -199,7 +199,6 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 	'document-types': {
 		title: m.master_types,
 		add: m.master_add_type,
-		extra: 'description',
 		filter: 'type',
 		list: (options) => unwrap(api.GET('/api/v1/document-types', listQuery(options))),
 		get: (id) => unwrap(api.GET('/api/v1/document-types/{id}', path(id))),
@@ -255,7 +254,7 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 	topics: tagOps('topics', m.master_topics, m.master_add_topic, 'topic')
 };
 
-/** The tags of one scope; the assignment is sent for document tags and topics only. */
+/** The tags of one scope; the assignment is not sent for a group, which is set by hand only. */
 function tagOps(
 	kind: TagKind,
 	title: () => string,
@@ -263,17 +262,14 @@ function tagOps(
 	filter: KindOps['filter']
 ): KindOps {
 	const scope = TAG_KINDS[kind];
-	const assigned = (assignment: Tag['assignment']) =>
-		scope === 'document' || scope === 'topic' ? { assignment } : {};
-	// A document tag and a type group keep their documents for a period; left out, it stays.
+	const rules = SCOPE_RULES[scope];
+	const assigned = (assignment: Tag['assignment']) => (rules.group ? {} : { assignment });
+	// Left out, the period stays.
 	const kept = (retention: Period | null | undefined) =>
-		retention !== undefined && (scope === 'document' || scope === 'document_type')
-			? { retention }
-			: {};
+		retention !== undefined && rules.retention ? { retention } : {};
 	return {
 		title,
 		add,
-		extra: 'tag',
 		filter,
 		list: (options) =>
 			unwrap(
@@ -341,8 +337,7 @@ export function rightOf(kind: SimpleKind | 'fields', step: 'create' | 'maintain'
 export async function loadLookups(
 	kind: SimpleKind | 'any-tag'
 ): Promise<{ tags: Tag[]; fields: FieldDefinition[] | null; fetching: boolean }> {
-	const withFields =
-		kind === 'document-types' || kind === 'tags' || kind === 'type-groups' || kind === 'any-tag';
+	const withFields = kind === 'any-tag' || keepsPeriod(kind);
 	const [tags, fields, fetching] = await Promise.all([
 		unwrap(api.GET('/api/v1/tags')),
 		withFields ? unwrap(api.GET('/api/v1/fields')) : null,

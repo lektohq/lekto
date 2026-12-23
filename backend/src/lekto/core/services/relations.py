@@ -15,6 +15,7 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConflictError, NotFoundError
@@ -72,9 +73,11 @@ class DocumentRelations:
 
 
 class RelationService:
-    def __init__(self, uow: UnitOfWorkFactory, clock: Clock) -> None:
+    def __init__(self, uow: UnitOfWorkFactory, clock: Clock, *, zone: ZoneInfo) -> None:
+        """`zone` (`TZ`): of the day a document without a date came in (`relations.age`)."""
         self._uow = uow
         self._clock = clock
+        self._zone = zone
 
     async def relations(self, actor: Actor, id: DocumentId) -> DocumentRelations:
         """The relations of the document whose other end the caller reads, rejected ones aside.
@@ -82,7 +85,9 @@ class RelationService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             document, space = await readable_document(uow, user, id, with_trash=True)
-            visible = await visible_relations(uow, user, document, space, with_trash=True)
+            visible = await visible_relations(
+                uow, user, document, space, zone=self._zone, with_trash=True
+            )
         refers = [item for item in visible if item.relation.state is RelationState.SET]
         return DocumentRelations(
             refers_to=tuple(item for item in refers if item.direction is Direction.REFERS_TO),
@@ -105,7 +110,7 @@ class RelationService:
         async with self._uow() as uow:
             await uow.lock(RELATIONS_LOCK)
             user = await load_actor(uow, actor)
-            newer, older = await _pair(uow, user, id, other)
+            newer, older = await _pair(uow, user, id, other, self._zone)
             known = await find_pair(uow, newer.id, older.id)
             if known is not None and known.state is RelationState.SET:
                 raise ConflictError(because(ReasonCode.RELATION_EXISTS))
@@ -150,7 +155,7 @@ class RelationService:
         async with self._uow() as uow:
             await uow.lock(RELATIONS_LOCK)
             user = await load_actor(uow, actor)
-            newer, older = await _pair(uow, user, id, other)
+            newer, older = await _pair(uow, user, id, other, self._zone)
             known = await find_pair(uow, newer.id, older.id)
             if known is None or known.state is RelationState.REJECTED:
                 raise NotFoundError(
@@ -173,11 +178,11 @@ class RelationService:
 
 
 async def referred_types(
-    uow: UnitOfWork, document: Document, readers: Collection[UserId | None]
+    uow: UnitOfWork, document: Document, readers: Collection[UserId | None], *, zone: ZoneInfo
 ) -> dict[UserId | None, tuple[DocumentTypeId | None, ...]]:
     """For each of `readers` (the authors of rules), the types of the documents `document`
-    refers to by a set relation (the direction as the dates are now; a suggestion does not
-    count) that they may read: what the rules' condition `relation` sees. A rule tells
+    refers to by a set relation (the direction as the dates are now, in `zone`; a suggestion
+    does not count) that they may read: what the rules' condition `relation` sees. A rule tells
     nothing of a document its author may not read (a deleted author reads none)."""
     relations = [
         relation
@@ -189,7 +194,7 @@ async def referred_types(
     others: list[tuple[Document, Space]] = []
     for relation in relations:
         other = ends.get(relation.other(document.id))
-        if other is not None and _newer(document, other) == document.id:
+        if other is not None and _newer(document, other, zone) == document.id:
             others.append((other, await cached_space(uow, spaces, other.space_id)))
     found: dict[UserId | None, tuple[DocumentTypeId | None, ...]] = {}
     for reader in readers:
@@ -223,7 +228,13 @@ async def find_pair(uow: UnitOfWork, first: DocumentId, second: DocumentId) -> R
 
 
 async def visible_relations(
-    uow: UnitOfWork, user: User, document: Document, space: Space, *, with_trash: bool = False
+    uow: UnitOfWork,
+    user: User,
+    document: Document,
+    space: Space,
+    *,
+    zone: ZoneInfo,
+    with_trash: bool = False,
 ) -> list[Related]:
     """The relations of the document `user` reads whose other end they read too, rejected ones
     aside, the newest first. `with_trash`: also those set with a document in the trash, which
@@ -246,7 +257,7 @@ async def visible_relations(
         if not can_read_document(user, other, await cached_space(uow, spaces, other.space_id)):
             continue
         # The direction as the documents' dates are now (`find_pair`).
-        newer = document if _newer(document, other) == document.id else other
+        newer = document if _newer(document, other, zone) == document.id else other
         found.append(
             Related(
                 relation,
@@ -261,23 +272,24 @@ async def visible_relations(
 
 
 async def _pair(
-    uow: UnitOfWork, user: User, id: DocumentId, other: DocumentId
+    uow: UnitOfWork, user: User, id: DocumentId, other: DocumentId, zone: ZoneInfo
 ) -> tuple[Document, Document]:
     """The two documents, the newer first, checked: the caller reads both and edits the newer."""
     if id == other:
         raise ConflictError(because(ReasonCode.RELATION_TO_ITSELF))
     first, _ = await readable_document(uow, user, id)
     second, _ = await readable_document(uow, user, other)
-    newer, older = (first, second) if _newer(first, second) == first.id else (second, first)
+    newer, older = (first, second) if _newer(first, second, zone) == first.id else (second, first)
     await controllable_document(uow, user, newer.id, Action.RELATE_DOCUMENTS)
     return newer, older
 
 
-def _newer(first: Document, second: Document) -> DocumentId:
+def _newer(first: Document, second: Document, zone: ZoneInfo) -> DocumentId:
     """Which of the two is the newer, by their document dates now (`relations.ordered`)."""
     newer, _ = ordered(
         (first.id, first.document_date, first.created_at),
         (second.id, second.document_date, second.created_at),
+        zone,
     )
     return newer
 

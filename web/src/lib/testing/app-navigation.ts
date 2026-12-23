@@ -4,3 +4,5 @@ import { vi } from 'vitest';
 // `app-state.ts`: `vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'))`.
 export { fakeGoto as goto } from './page-state.svelte.ts';
 export const beforeNavigate = vi.fn();
+export const onNavigate = vi.fn();
+export const afterNavigate = vi.fn();

@@ -35,7 +35,7 @@
 	import {
 		decide,
 		documentsHref,
-		rememberOpenRefs,
+		learnOpenRefs,
 		type OpenAction,
 		type OpenDecision,
 		type OpenIdentifier,
@@ -113,13 +113,14 @@
 		};
 		// Words go in the body, never in an address (web/DESIGN.md).
 		const words = query.trim();
-		const found = await unwrap(
-			words
-				? api.POST('/api/v1/identifiers/open/search', { params, body: { q: words } })
-				: api.GET('/api/v1/identifiers/open', { params })
+		const found = await learnOpenRefs(
+			unwrap(
+				words
+					? api.POST('/api/v1/identifiers/open/search', { params, body: { q: words } })
+					: api.GET('/api/v1/identifiers/open', { params })
+			)
 		);
 		if (current()) {
-			rememberOpenRefs(found.items);
 			counts = found.counts;
 			kinds = found.kinds;
 			recommended = found.recommended;
@@ -162,7 +163,7 @@
 		const outcomes = await unwrap(api.POST('/api/v1/identifiers/open/recommended'));
 		report('confirm', outcomes);
 		chosen = {};
-		await list.refresh();
+		void list.refresh();
 	}
 
 	/** What decisions did, as toasts: how many were done, and why the others were not. */

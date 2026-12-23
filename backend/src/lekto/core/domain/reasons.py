@@ -156,6 +156,7 @@ class ReasonCode(StrEnum):
     IMAGE_TOO_LARGE = "image_too_large"
     DOCUMENT_NO_PAGES = "document_no_pages"
     DOCUMENT_TOO_MANY_PAGES = "document_too_many_pages"
+    EDIT_TOO_MANY_PAGES = "edit_too_many_pages"
     PREVIEW_TOO_MANY_PAGES = "preview_too_many_pages"
     OCR_FAILED = "ocr_failed"
     TEXT_UNREADABLE = "text_unreadable"
@@ -328,6 +329,7 @@ class ReasonCode(StrEnum):
     NO_TOTP_SETUP = "no_totp_setup"
     TOTP_OFF = "totp_off"
     CODE_INVALID = "code_invalid"
+    TOTP_SECRET_UNREADABLE = "totp_secret_unreadable"
     READ_ONLY_TOKEN = "read_only_token"
     UPLOAD_ONLY_TOKEN = "upload_only_token"
     UPLOAD_ONLY_TOKEN_FIELDS = "upload_only_token_fields"
@@ -752,6 +754,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.DOCUMENT_TOO_MANY_PAGES: (
         "the document has {pages:number} pages; Lekto reads documents of up to {max:number} pages"
     ),
+    ReasonCode.EDIT_TOO_MANY_PAGES: (
+        "a part would have {pages:number} pages; at most {max:number} are allowed"
+    ),
     ReasonCode.PREVIEW_TOO_MANY_PAGES: (
         "the file has {pages:number} pages; the preview shows files of up to {max:number} pages"
     ),
@@ -1020,6 +1025,10 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NO_TOTP_SETUP: "no TOTP setup to confirm",
     ReasonCode.TOTP_OFF: "TOTP is off",
     ReasonCode.CODE_INVALID: "the code is not valid",
+    ReasonCode.TOTP_SECRET_UNREADABLE: (
+        "the secret of the second factor cannot be read (was the secret key changed?); use a "
+        "recovery code, have an admin turn it off, or set it up again"
+    ),
     ReasonCode.READ_ONLY_TOKEN: "this API token may only read",
     ReasonCode.UPLOAD_ONLY_TOKEN: "this API token may only upload documents",
     ReasonCode.UPLOAD_ONLY_TOKEN_FIELDS: (

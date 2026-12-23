@@ -8,7 +8,9 @@ from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
+from pydantic.json_schema import SkipJsonSchema
 
+from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails, DocumentPatch
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.classification import Candidate, CandidateSource, FieldCheck
@@ -45,7 +47,7 @@ Question = StrEnum(  # type: ignore[misc]
 )
 """The questions a yellow document leaves open (`inbox.QUESTIONS`): what a check can ask."""
 
-QUESTIONS_LISTED = ", ".join(f"`{question.value}`" for question in QUESTIONS)
+QUESTIONS_LISTED = listed(question.value for question in QUESTIONS)
 """The questions of a yellow document in their order, for the texts of the API."""
 
 
@@ -547,7 +549,6 @@ class ConfirmRequest(RequestBody):
                 {
                     "changes": {"document_date": "2026-03-31"},
                     "accept_suggestions": True,
-                    "resume_at": "apply_rules",
                 }
             ]
         },
@@ -566,10 +567,12 @@ class ConfirmRequest(RequestBody):
             "`space_id` chooses another."
         ),
     )
-    resume_at: ResumeNode = Field(
-        default=ResumeNode.APPLY_RULES,  # type: ignore[attr-defined]
+    # None is a request without it; the API's document does not offer null.
+    resume_at: ResumeNode | SkipJsonSchema[None] = Field(
+        default_factory=lambda: None,
         description=(
-            "`fields` after correcting the document type: the fields of the new type are read."
+            "Where processing goes on. Without it: from `apply_rules`, or from `fields` if the "
+            "document gets another type than it has, so that the fields of that type are read."
         ),
     )
     space_id: UUID | None = Field(

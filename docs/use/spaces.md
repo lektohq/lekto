@@ -45,9 +45,9 @@ Only the editors of its space see a document before it is green.
 ## Moving and handing over
 
 **Move** puts a document into another space: from a space you edit into another one you edit.
-**Hand over to …** puts it into another user's personal space, without being a member there:
-afterwards you see it only if you are a member of that space, and the other user finds it as new
-in their inbox.
+**Hand over to …** puts it into another user's personal space, whether you are a member there
+or not: afterwards you see it only if you are a member of that space, and the other user finds it
+as new in their inbox, unless they could see it before.
 
 Lekto suggests where a document belongs, and a space's rules can move it on.
 A step that would let more people see a document never happens quietly: unless a person
@@ -69,17 +69,17 @@ and for [API tokens](../connect/api-tokens.md) alike.
 
 | In the role | Right | Lets its users |
 | --- | --- | --- |
-| **Contacts**: **Create** | `manage:contacts_create` | create contacts |
-| **Contacts**: **Maintain** | `manage:contacts` | also change and delete contacts, with their identifiers, logos and topics, and contact groups |
-| **Document types**: **Create** | `manage:document_types_create` | create document types |
-| **Document types**: **Maintain** | `manage:document_types` | also change and delete them, with their title patterns and retention, and type groups |
+| **Contacts**: **Create** | `manage:contacts_create` | create contacts and contact groups |
+| **Contacts**: **Maintain** | `manage:contacts` | also change and delete them, with the identifiers, logos and topics of contacts |
+| **Document types**: **Create** | `manage:document_types_create` | create document types and type groups |
+| **Document types**: **Maintain** | `manage:document_types` | also change and delete them, with their title patterns and retention |
 | **Tags and topics**: **Create** | `manage:tags_create` | create tags and topics |
 | **Tags and topics**: **Maintain** | `manage:tags` | also change and delete them, with their retention |
 | **Fields**: **Create** | `manage:fields_create` | create fields |
-| **Fields**: **Maintain** | `manage:fields` | also change and delete them, and choose the fields of a template |
-| **Intake** | `manage:intake` | keep [mailboxes and intake folders](adding.md#mail) with their rules, for anyone, and fetch them; where a folder is and what becomes of its files stay an admin's |
-| **System** | `manage:system` | run steps over all documents, rebuild the search index, train, try failed [jobs](system.md#jobs) again and see their errors, and see the [configuration](system.md#configuration) |
-| **Private webhook targets** | `manage:private_webhooks` | send [webhooks](../connect/webhooks.md) to addresses that are not public |
+| **Fields**: **Maintain** | `manage:fields` | also change and delete them, recompute a template field, and choose the fields of a template |
+| **Intake** | `manage:intake` | keep [mailboxes and intake folders](adding.md#mail) with their rules, for anyone, and fetch them; adding a folder, where it is and what becomes of its files stay an admin's |
+| **System** | `manage:system` | run steps over all documents, check and rebuild the search index, train, try failed [jobs](system.md#jobs) again and see their errors, and see the [configuration](system.md#configuration) |
+| **Private webhook targets** | `manage:private_webhooks` | send [webhooks](../connect/webhooks.md) to addresses that are not public, where [`LEKTO_WEBHOOK_PRIVATE_TARGETS`](../reference/configuration.md) is `admins`, the default |
 
 **Maintain** includes **Create**. Who has the role **Intake** or **System** gets the
 [notifications](notifications.md) of failed mailboxes, folders or jobs, as admins do.

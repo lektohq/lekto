@@ -820,8 +820,7 @@ describe('DocumentForm', () => {
 		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/confirm');
 		expect(await request.json()).toEqual({
 			changes: { contact_id: CONTACT },
-			accept_suggestions: false,
-			resume_at: 'apply_rules'
+			accept_suggestions: false
 		});
 		expect(onconfirmed).toHaveBeenCalledWith('doc-2');
 	});
@@ -849,7 +848,7 @@ describe('DocumentForm', () => {
 		await userEvent.click(within(box).getByRole('button', { name: m.review_confirm() }));
 		const request = fetchMock.mock.calls[0][0];
 		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/confirm');
-		expect(await request.json()).toEqual({ accept_suggestions: false, resume_at: 'apply_rules' });
+		expect(await request.json()).toEqual({ accept_suggestions: false });
 		expect(onconfirmed).toHaveBeenCalledWith('doc-2');
 	});
 
@@ -1125,8 +1124,7 @@ describe('DocumentForm', () => {
 			await userEvent.click(confirmButton());
 			expect(await fetchMock.mock.calls[0][0].json()).toEqual({
 				changes: {},
-				accept_suggestions: true,
-				resume_at: 'apply_rules'
+				accept_suggestions: true
 			});
 		});
 
@@ -1141,8 +1139,7 @@ describe('DocumentForm', () => {
 			await userEvent.click(confirmButton());
 			expect(await fetchMock.mock.calls[0][0].json()).toEqual({
 				changes: {},
-				accept_suggestions: false,
-				resume_at: 'apply_rules'
+				accept_suggestions: false
 			});
 		});
 
@@ -1159,7 +1156,11 @@ describe('DocumentForm', () => {
 			expect((radio(m.move_hand_over({ name: 'erika' })) as HTMLInputElement).checked).toBe(true);
 			expect(screen.getByText(m.filing_chip_recipient({ name: 'erika' }))).toBeTruthy();
 			expect(screen.getByText(m.filing_chip_neighbours({ votes: 5, found: 5 }))).toBeTruthy();
-			expect(screen.getByText(m.filing_hand_over_consequence({ name: 'erika' }))).toBeTruthy();
+			expect(
+				screen.getByText(
+					`${m.filing_hand_over_gone()} ${m.filing_hand_over_new({ name: 'erika' })}`
+				)
+			).toBeTruthy();
 			expect(screen.getByTestId('filing-hint').textContent).toContain(
 				m.filing_hint_hand_over({ name: 'erika' })
 			);
@@ -1193,7 +1194,6 @@ describe('DocumentForm', () => {
 			expect(await fetchMock.mock.calls[0][0].json()).toEqual({
 				changes: {},
 				accept_suggestions: false,
-				resume_at: 'apply_rules',
 				space_id: SPACE
 			});
 		});
@@ -1221,9 +1221,24 @@ describe('DocumentForm', () => {
 			await userEvent.click(confirmButton());
 			expect(await fetchMock.mock.calls[0][0].json()).toEqual({
 				changes: {},
-				accept_suggestions: false,
-				resume_at: 'apply_rules'
+				accept_suggestions: false
 			});
+		});
+
+		it('chooses the suggestion of a second open check, as the line says it', () => {
+			const [rules] = waitingOn({ reason: 'no write access' }).open;
+			const both = {
+				...suggesting,
+				open: [{ ...rules, node: 'file' as const }, ...suggesting.open]
+			};
+			render(
+				DocumentForm,
+				props({ document: mine(), review: both, lookup: household, next: null })
+			);
+			expect(screen.getByText(m.filing_lead_move({ space: 'Haushalt' }))).toBeTruthy();
+			const move = m.filing_move({ space: 'Haushalt' });
+			expect((radio(move) as HTMLInputElement).checked).toBe(true);
+			expect(confirmButton().disabled).toBe(false);
 		});
 
 		it('hands over through "Another space" and says whom it went to', async () => {
@@ -1364,8 +1379,7 @@ describe('DocumentForm', () => {
 		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/confirm');
 		expect(await request.json()).toEqual({
 			changes: { contact_id: CONTACT, document_type_id: INVOICE, document_date: '2026-03-12' },
-			accept_suggestions: false,
-			resume_at: 'apply_rules'
+			accept_suggestions: false
 		});
 	});
 
@@ -1379,7 +1393,7 @@ describe('DocumentForm', () => {
 		expect(screen.getByRole('button', { name: m.retry_node() })).toBeTruthy();
 	});
 
-	it("after a corrected type sends no suggestion of the old type as the person's value", async () => {
+	it('after a corrected type leaves the fields and where processing resumes to the API', async () => {
 		const OTHER = '0199a6c4-0000-7000-8000-0000000000e2';
 		const typed = {
 			document: {},
@@ -1403,9 +1417,8 @@ describe('DocumentForm', () => {
 		await choose(userEvent, screen.getByRole('combobox', { name: m.field_document_type() }), OTHER);
 		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
 		expect(await fetchMock.mock.calls[0][0].json()).toEqual({
-			changes: { document_type_id: OTHER },
-			accept_suggestions: false,
-			resume_at: 'fields'
+			changes: { document_type_id: OTHER, fields: { [NOTE]: 'bezahlt' } },
+			accept_suggestions: false
 		});
 	});
 
@@ -1442,7 +1455,7 @@ describe('DocumentForm', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
 		const sent = await fetchMock.mock.calls[0][0].json();
 		expect(sent.changes.fields).toEqual({ [ASN]: 'A-17' });
-		expect(sent.resume_at).toBe('fields');
+		expect(sent).not.toHaveProperty('resume_at');
 	});
 });
 
@@ -1840,8 +1853,7 @@ describe('the topic', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
 		expect(await fetchMock.mock.calls[0][0].json()).toEqual({
 			changes: { topic_id: null },
-			accept_suggestions: false,
-			resume_at: 'apply_rules'
+			accept_suggestions: false
 		});
 	});
 });

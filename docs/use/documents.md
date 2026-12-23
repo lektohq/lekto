@@ -235,7 +235,9 @@ pages to split there. **Add** › **File from this device …** or **Document fr
 more pages on the stack. Nothing is saved until **Apply**.
 
 **Next** shows the parts: each becomes a **New version** of the document or a **New document**,
-at most one of them a new version. **Apply** asks with **What this change does**. A document
+at most one of them a new version. A part has at most 1,000 pages, as Lekto reads no longer
+document; one that is longer already can be edited as long as no part gets longer than it was.
+**Apply** asks with **What this change does**. A document
 none of whose parts becomes its new version goes to the [trash](trash.md) once the new ones
 exist.
 
