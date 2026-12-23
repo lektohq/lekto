@@ -341,13 +341,15 @@ def resumption(
     accept_suggestions: bool,
     definitions: Mapping[FieldId, FieldDefinition],
     readable: bool,
+    by_person: Collection[str],
 ) -> Resumption:
     """From `resume_at`, as the caller says: the checks of the nodes before it are decided, and
     the rules' when they come next. None: from the rules, but if the person gives the document
     another type than it has, the fields only the old type has fall, with their checks, and the
     fields of the new type are read: from `fields`. Then no custom field needs a decision, a
-    value `changes` only carries along for one falls (`_carried`), and the rules' other checks
-    are decided as when the rules come next. A document whose fields Lekto cannot read
+    value `changes` only carries along for one falls (`_carried`), but not for a field a person
+    decided before (`by_person`, by the names of the checks), and the rules' other checks are
+    decided as when the rules come next. A document whose fields Lekto cannot read
     (`readable`, `reads_fields`) goes on from the rules."""
     node = resume_at or Node.APPLY_RULES
     gone: set[FieldId] = set()
@@ -369,6 +371,7 @@ def resumption(
                 and not (
                     node is Node.FIELDS
                     and id in definitions
+                    and field_key(id) not in by_person
                     and _carried(definitions[id], value, document, _asked(open, field_key(id)))
                 )
             }

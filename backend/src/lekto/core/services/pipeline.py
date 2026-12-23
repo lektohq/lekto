@@ -146,6 +146,7 @@ from lekto.core.services.rules.running import (
     corrected_fields,
     given_before_reading,
     person_record,
+    provenance,
 )
 from lekto.core.services.tasks.settling import Delegation, cancel_tasks
 
@@ -820,6 +821,7 @@ class PipelineService:
                 accept_suggestions=accept_suggestions,
                 definitions=definitions,
                 readable=document.processing.has_text and reads_fields(log),
+                by_person=provenance(log, document).person,
             )
             open = resumed.open
             target = None if space is None else await move_target(uow, user, space)

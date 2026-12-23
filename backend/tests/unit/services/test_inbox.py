@@ -673,6 +673,43 @@ async def test_an_open_field_of_both_types_keeps_an_entered_value_only(
     assert (field_key(s.fields["both auto"].id) in changed) is (value is not None)
 
 
+@pytest.mark.parametrize("sent", ["mine", None])
+async def test_what_a_person_decided_before_counts_when_sent_again(
+    world: World, sent: str | None
+) -> None:
+    """A form sends every open field: one changed by hand before confirming is no value that
+    only comes along, nor is one emptied by hand."""
+    s = await typed(world, "Contract")
+    actor, both = Actor(s.owner.id), s.fields["both auto"].id
+    for value in ("mine", sent):
+        await world.documents.change_metadata(actor, s.id, DocumentChanges(fields={both: value}))
+    confirmed = await s.confirm("Invoice", {"both auto": sent})
+    assert confirmed.processing.due() == (Node.FIELDS,)
+    assert confirmed.fields.get(both) == sent
+    log = await world.documents.processing_log(actor, s.id)
+    changed = log[-1].result.output["changed"]
+    assert isinstance(changed, list)
+    assert field_key(both) in changed
+
+
+async def test_a_value_the_document_has_from_the_model_only_comes_along(world: World) -> None:
+    """As one of an earlier run that the last one left open: it is read again."""
+    s = await typed(world, "Contract")
+    both = s.fields["both auto"].id
+    async with world.uow() as uow:
+        document = await uow.documents.get(s.id)
+        document.apply_changes(
+            DocumentChanges(fields={both: "read"}), {both: s.fields["both auto"]}, NOW
+        )
+        await uow.documents.update(document)
+        await uow.commit()
+    await s.confirm("Invoice", {"both auto": "read"})
+    log = await world.documents.processing_log(Actor(s.owner.id), s.id)
+    changed = log[-1].result.output["changed"]
+    assert isinstance(changed, list)
+    assert field_key(both) not in changed
+
+
 async def test_a_field_of_neither_type_is_refused(world: World) -> None:
     s = await typed(world, None)
     with pytest.raises(ValidationError) as error:
