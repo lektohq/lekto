@@ -1,0 +1,116 @@
+"""Which unit tests the CI runs for a changed file, as the fixture that holds them to it reads it
+(`tests/ci_files.py`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-guards.md`."""
+
+import os
+import subprocess
+from importlib.util import cache_from_source
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tests.ci_files import ROOT, Jobs, OutsideReads, jobs, of_the_repository
+
+WORKFLOW = r"""
+          code='^backend/'
+          read='^docs/|^web/labels\.json$'
+          backend_tests="$code|$read"
+          prose='\.md$|^docs/'
+          data='^examples/'
+          files=$(git diff)
+      - run: pytest tests/unit/test_all.py
+          tests/unit/adapters/test_page.py
+"""
+
+
+@pytest.mark.parametrize(
+    ("test_file", "changed", "runs"),
+    [
+        ("tests/unit/test_one.py", "backend/a.py", True),
+        ("tests/unit/test_one.py", "web/labels.json", True),
+        ("tests/unit/test_one.py", "web/labels_json", False),
+        ("tests/unit/test_one.py", "web/a.ts", False),
+        # Documentation only: the whole suite does not run, whatever its pattern says.
+        ("tests/unit/test_one.py", "docs/a.md", False),
+        ("tests/unit/test_all.py", "docs/a.md", True),
+        ("tests/unit/adapters/test_page.py", "web/a.ts", True),
+    ],
+)
+def test_a_changed_file_runs_the_tests_the_workflow_names(
+    test_file: str, changed: str, runs: bool
+) -> None:
+    assert Jobs.of(WORKFLOW).run(test_file, changed) is runs
+
+
+def test_a_sample_among_the_data_is_no_documentation() -> None:
+    of = Jobs.of(WORKFLOW.replace("read='", "read='^examples/|"))
+    assert of.run("tests/unit/test_one.py", "examples/a.md")
+
+
+def test_the_workflow_is_read() -> None:
+    assert {"backend_tests", "prose", "data"} <= set(jobs().patterns)
+    for test_file in jobs().guards:
+        assert (ROOT / "backend" / test_file).is_file(), test_file
+
+
+@pytest.mark.parametrize(
+    ("changed", "suite"),
+    [
+        ("backend/src/lekto/core/domain/users.py", True),
+        ("backend/tests/samples/a.md", True),
+        ("examples/documents/README.md", True),
+        ("web/package.json", True),
+        (".github/workflows/ci.yml", True),
+        ("web/src/lib/dates.ts", False),
+        ("LICENSE", False),
+        ("README.md", False),
+        ("docs/reference/configuration.md", False),
+    ],
+)
+def test_the_workflow_runs_the_suite_or_the_guards(
+    changed: str, suite: bool, tmp_path: Path
+) -> None:
+    """The script of the job `changes` itself, for a pull request that changes one file."""
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
+    (script,) = [step["run"] for step in workflow["jobs"]["changes"]["steps"] if "run" in step]
+    git = tmp_path / "git"
+    git.write_text(f'#!/bin/sh\n[ "$1" != diff ] || echo "{changed}"\n')
+    git.chmod(0o755)
+    output = tmp_path / "output"
+    output.touch()
+    subprocess.run(
+        ["bash", "-e", "-c", script],
+        env={
+            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+            "GITHUB_OUTPUT": str(output),
+            "BASE": "main",
+            "EVENT": "pull_request",
+            "DRAFT": "false",
+        },
+        check=True,
+        capture_output=True,
+    )
+    started = set(output.read_text().split())
+    assert ("backend=true" in started, "guards=true" in started) == (suite, not suite)
+    assert jobs().run("tests/unit/test_other.py", changed) is suite
+
+
+def test_the_files_opened_outside_the_backend_are_noted() -> None:
+    reads = OutsideReads()
+    reads._note("open", (str(ROOT / "docs" / "index.md"), "r", 0))
+    reads._note("open", (ROOT / "migration" / ".." / "zensical.toml", None, 0))
+    reads._note("open", ("../LICENSE", "r", 0))
+    reads._note("open", (cache_from_source(f"{ROOT}/migration/one.py"), "rb", 0))
+    reads._note("open", (str(ROOT / "backend" / "pyproject.toml"), "r", 0))
+    reads._note("open", (3, "r", 0))
+    reads._note("import", (str(ROOT / "docs" / "other.md"),))
+    assert reads.take() == {"docs/index.md", "zensical.toml", "LICENSE", "migration/one.py"}
+    assert reads.take() == set()
+
+
+def test_what_git_ignores_is_none_of_the_repository_s() -> None:
+    assert of_the_repository(["web/build/index.html", "README.md", ".knowledge/INDEX.md"]) == [
+        "README.md"
+    ]
