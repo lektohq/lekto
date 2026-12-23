@@ -61,7 +61,7 @@
 		"@internationalized/date": "3.12.4",
 		"@lucide/svelte": "1.91.0",
 		"@sveltejs/kit": "3.5.2",
-		"bits-ui": "2.24.0",
+		"bits-ui": "2.24.1",
 		"clsx": "2.1.1",
 		"layerchart": "2.16.0",
 		"mode-watcher": "1.1.0",
