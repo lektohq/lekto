@@ -2,9 +2,12 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
+import importlib
+import inspect
 import json
-from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import MISSING, fields, replace
+import pkgutil
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import MISSING, fields, is_dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path, PurePosixPath
@@ -56,6 +59,7 @@ from lekto.composition.container import (
 )
 from lekto.composition.settings import Settings
 from lekto.composition.worker import build_worker
+from lekto.core import services as core_services
 from lekto.core.domain import media_types
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.errors import ValidationError
@@ -87,15 +91,10 @@ from lekto.core.ports.ocr import VisionModel, VisionPages
 from lekto.core.services.classification.nodes import (
     MOST_MODEL_CALLS,
     ClassificationPolicy,
-    FieldsNode,
-    JudgeNode,
-    LlmSignal,
 )
-from lekto.core.services.imports import ImportedFieldsNode, ImportedJudgeNode, ImportedSignal
 from lekto.core.services.indexing import INDEX_ROUNDS
 from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.pipeline import PipelineService
-from lekto.core.services.relating import RelateNode
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests import builders, mails
 from tests.builders import NOW, SAMPLES, incoming
@@ -785,47 +784,52 @@ def test_the_policies_take_each_setting_as_set() -> None:
     assert container.separators_of(values) == ("PATCHT", "SEP")
 
 
+def counting_days() -> set[type]:
+    """The core's services and nodes that are given a zone, by their code."""
+    found = set()
+    for module in pkgutil.walk_packages(core_services.__path__, f"{core_services.__name__}."):
+        for _, one in inspect.getmembers(importlib.import_module(module.name), inspect.isclass):
+            if one.__module__.startswith(core_services.__name__) and not is_dataclass(one):
+                making = inspect.signature(one.__init__)
+                if "zone" in making.parameters:
+                    found.add(one)
+    return found
+
+
+def with_a_zone(root: object) -> list[object]:
+    """Every object of Lekto below `root` that keeps a zone."""
+    found: list[object] = []
+    seen: set[int] = set()
+    waiting = [root]
+    while waiting:
+        one = waiting.pop()
+        if id(one) in seen:
+            continue
+        seen.add(id(one))
+        if isinstance(one, Mapping):
+            waiting += one.values()
+        elif isinstance(one, list | tuple | set | frozenset):
+            waiting += one
+        elif type(one).__module__.startswith("lekto."):
+            slots = (name for kind in type(one).__mro__ for name in getattr(kind, "__slots__", ()))
+            names = {*getattr(one, "__dict__", {}), *slots}
+            waiting += (getattr(one, name, None) for name in names)
+            if hasattr(one, "_zone"):
+                found.append(one)
+    return found
+
+
 def test_the_services_count_days_in_the_zone_of_tz() -> None:
-    """Today for the resubmission and the retention: setting and confirming, the rules on
-    arrival and on a change, the outlook of a period; the state of a series in the stream and a
-    relative period of a lens; which of two related documents is the older; the latest birth
-    date, the dates read from a document and the day one came in. No service has a zone of its
-    own."""
+    """Today for the resubmission and the retention, the rules on arrival, on a change and by a
+    date, a relative period of a lens or a search, the older of two related documents, the dates
+    read from a document and the day one came in: every service and node that is given a zone. None
+    has a zone of its own."""
     values = settings()
     values._time_zone = "Europe/Berlin"
-    services = build_services(build_memory_container(), values)
-    applying = services.pipeline.executor(Node.APPLY_RULES)
-    assert isinstance(applying, ApplyRulesNode)
-    judge, fields = (services.pipeline.executor(node) for node in (Node.JUDGE, Node.FIELDS))
-    assert isinstance(judge, ImportedJudgeNode) and isinstance(judge._inner, JudgeNode)
-    assert isinstance(fields, ImportedFieldsNode) and isinstance(fields._inner, FieldsNode)
-    proposing = services.pipeline.executor(Node.SIGNAL_LLM)
-    assert isinstance(proposing, ImportedSignal) and isinstance(proposing._inner, LlmSignal)
-    change_rules = services.documents._rules
-    assert change_rules is not None
-    relating = services.pipeline.executor(Node.RELATE)
-    assert isinstance(relating, RelateNode)
-    zones = {
-        "documents": services.documents._zone,
-        "change rules": change_rules._zone,
-        "rules on arrival": applying._zone,
-        "rules": services.rules._zone,
-        "pipeline": services.pipeline._zone,
-        "retention": services.retention._zone,
-        "stream": services.stream._zone,
-        "lenses": services.lenses._zone,
-        "profiles": services.profiles._zone,
-        "judge": judge._inner._zone,
-        "fields": fields._inner._zone,
-        "signal": proposing._inner._zone,
-        "template fields": services.template_fields._zone,
-        "webhook delivery": services.webhook_delivery._zone,
-        "open identifiers": services.open_identifiers._zone,
-        "holders": services.automation._zone,
-        "relations": services.relations._zone,
-        "relations found": relating._zone,
-    }
-    assert {name: zone.key for name, zone in zones.items()} == dict.fromkeys(zones, "Europe/Berlin")
+    counting = with_a_zone(build_services(build_memory_container(), values))
+    assert {type(one) for one in counting} == counting_days()
+    others = {type(one).__name__ for one in counting if one._zone.key != "Europe/Berlin"}  # type: ignore[attr-defined]
+    assert not others
 
 
 def test_the_classification_policy_has_no_default_for_what_a_setting_sets() -> None:
