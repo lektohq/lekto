@@ -72,14 +72,30 @@ def test_the_workflow_is_read() -> None:
 def test_the_workflow_runs_the_suite_or_the_guards(
     changed: str, suite: bool, tmp_path: Path
 ) -> None:
-    """The script of the job `changes` itself, for a pull request that changes one file."""
+    started = started_for(tmp_path, changed)
+    assert ("backend=true" in started, "guards=true" in started) == (suite, not suite)
+    assert jobs().run("tests/unit/test_other.py", changed) is suite
+
+
+def test_the_page_of_the_keys_runs_the_web_s_test_of_it(tmp_path: Path) -> None:
+    """`web/src/lib/shortcuts-docs.test.ts` compares the page with the keys."""
+    page = "docs/use/keyboard.md"
+    assert "guards_web=true" in started_for(tmp_path, page)
+    assert "web=true" in started_for(tmp_path, page, "LICENSE")
+    assert "guards_web=true" not in started_for(tmp_path, "docs/use/inbox.md")
+    assert "web=true" not in started_for(tmp_path, "docs/use/inbox.md", "LICENSE")
+
+
+def started_for(tmp_path: Path, *changed: str) -> set[str]:
+    """What the script of the job `changes` itself starts for a pull request that changes these
+    files."""
     workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text())
     (script,) = [step["run"] for step in workflow["jobs"]["changes"]["steps"] if "run" in step]
     git = tmp_path / "git"
-    git.write_text(f'#!/bin/sh\n[ "$1" != diff ] || echo "{changed}"\n')
+    git.write_text(f'#!/bin/sh\n[ "$1" != diff ] || printf "%s\\n" {" ".join(changed)}\n')
     git.chmod(0o755)
     output = tmp_path / "output"
-    output.touch()
+    output.write_text("")
     subprocess.run(
         ["bash", "-e", "-c", script],
         env={
@@ -92,9 +108,7 @@ def test_the_workflow_runs_the_suite_or_the_guards(
         check=True,
         capture_output=True,
     )
-    started = set(output.read_text().split())
-    assert ("backend=true" in started, "guards=true" in started) == (suite, not suite)
-    assert jobs().run("tests/unit/test_other.py", changed) is suite
+    return set(output.read_text().split())
 
 
 def test_the_files_opened_outside_the_backend_are_noted() -> None:
