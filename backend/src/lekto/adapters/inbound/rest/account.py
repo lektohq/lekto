@@ -98,10 +98,11 @@ async def _json_body(request: Request) -> None:
 
 # --- password sign-in ---------------------------------------------------------------------------
 
-UNREADABLE_NOTE = (
-    "A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; a "
-    "recovery code still counts."
+_UNREADABLE = (
+    "A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; "
 )
+UNREADABLE_NOTE = _UNREADABLE + "a recovery code still counts."
+UNREADABLE_SETUP_NOTE = _UNREADABLE + "begin the setup again (`POST /auth/totp`)."
 LOGIN_MAX_BODY = 8 * 1024
 """Bytes of a sign-in's body: a username, a password and a code, each bounded, even with every
 character escaped."""
@@ -315,7 +316,7 @@ async def begin_totp(
     "/totp/confirm",
     summary="Turn TOTP on",
     description="With a code from the authenticator; returns recovery codes, shown only now. "
-    + UNREADABLE_NOTE
+    + UNREADABLE_SETUP_NOTE
     + SESSION_ONLY_NOTE,
     response_model=RecoveryCodes,
     responses=problem_responses(401, 403, 409, 422),

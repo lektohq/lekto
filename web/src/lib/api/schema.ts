@@ -239,7 +239,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Turn TOTP on
-		 * @description With a code from the authenticator; returns recovery codes, shown only now. A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; a recovery code still counts. Needs a session; API tokens are refused (403).
+		 * @description With a code from the authenticator; returns recovery codes, shown only now. A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; begin the setup again (`POST /auth/totp`). Needs a session; API tokens are refused (403).
 		 */
 		post: operations['confirm_totp_api_v1_auth_totp_confirm_post'];
 		delete?: never;
