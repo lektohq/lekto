@@ -43,6 +43,7 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import MasterItemRow from '#lib/components/MasterItemRow.svelte';
 	import MasterRow from '#lib/components/MasterRow.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
 	import FieldTypeTile from '#lib/components/FieldTypeTile.svelte';
@@ -425,11 +426,12 @@
 		count: number;
 		contact: boolean;
 		field?: FieldType;
+		groups: SampleTag[];
 	}[] = [
-		{ name: 'Stadtwerke Musterstadt', icon: null, count: 12, contact: true },
-		{ name: 'Kontoauszug', icon: 'receipt', count: 48, contact: false },
-		{ name: 'Garantieschein', icon: null, count: 3, contact: false },
-		{ name: 'Rechnungsbetrag', icon: null, count: 31, contact: false, field: 'amount' }
+		{ name: 'Stadtwerke Musterstadt', icon: null, count: 12, contact: true, groups: TAGS },
+		{ name: 'Kontoauszug', icon: 'receipt', count: 48, contact: false, groups: TAGS.slice(1) },
+		{ name: 'Garantieschein', icon: null, count: 3, contact: false, groups: [] },
+		{ name: 'Rechnungsbetrag', icon: null, count: 31, contact: false, field: 'amount', groups: [] }
 	];
 	// What the signals propose for an open field: a value that exists, one the language model
 	// read that does not exist yet.
@@ -659,6 +661,8 @@
 </script>
 
 <svelte:head><title>{m.dev_components_title()} · {m.app_name()}</title></svelte:head>
+
+{#snippet chip(tag: SampleTag)}<TagChip {tag} group size="sm" />{/snippet}
 
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.dev_components_title()} subtitle={m.dev_components_hint()} />
@@ -1234,13 +1238,21 @@
 				<ProposalState proposal={REJECTED} document="d1" users={SAMPLE_USERS} />
 			</Card.Root>
 		</div>
-		<Card.Root as="ul" size="flush" class="max-w-3xl divide-y overflow-hidden">
+		<Card.Root as="ul" size="flush" class="divide-y overflow-hidden">
 			{#each SAMPLE_ROWS as sample (sample.name)}
-				<MasterRow
-					columns
+				<MasterItemRow
+					name={sample.name}
+					about={m.dev_sample_hint()}
+					facts={[{ text: m.dev_sample_text() }]}
+					chips={sample.groups}
+					{chip}
+					rest={(groups) => groups.map((group) => group.name).join(', ')}
+					noChips={sample.field && m.field_def_no_type()}
+					chipsWidth="w-50"
+					factsWidth="w-60"
+					viewing={false}
+					usage={{ count: sample.count, href: '#dev-cards' }}
 					onopen={() => toast.info(sample.name)}
-					editLabel={m.master_edit({ name: sample.name })}
-					usage={[{ count: sample.count, href: '#dev-cards' }]}
 				>
 					{#snippet lead()}
 						{#if sample.contact}
@@ -1251,10 +1263,16 @@
 							<TypeAvatar icon={sample.icon} class="max-sm:size-10 max-sm:[&_svg]:size-5" />
 						{/if}
 					{/snippet}
-					<span class="w-full truncate">{sample.name}</span>
-					<span class="w-full truncate text-sm text-muted-foreground">{m.dev_sample_hint()}</span>
-				</MasterRow>
+				</MasterItemRow>
 			{/each}
+			<!-- A tag's row, with its chip and no column. -->
+			<MasterRow
+				onopen={() => toast.info(TAGS[0].name)}
+				editLabel={m.master_edit({ name: TAGS[0].name })}
+				usage={[{ count: 5, href: '#dev-cards' }]}
+			>
+				<TagChip tag={TAGS[0]} />
+			</MasterRow>
 		</Card.Root>
 		<!-- The tile of each data type of a field, in its colour. -->
 		<div class="flex flex-wrap gap-2">

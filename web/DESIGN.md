@@ -1859,7 +1859,8 @@ in the link (`?page=`). The lists load whole, so the search, a filter and the so
 all of them; a new search, filter or sort starts on the first page. The tags (trees, a card per kind)
 keep showing whole; the open identifiers page on their own.
 
-**A contact's row, a type's and a field's** are built alike, `MasterRow` with `columns`:
+**A contact's row, a type's and a field's** are built alike, `MasterItemRow` (`MasterRow` with
+`columns`):
 
 - At the start an avatar, round: `ContactAvatar` (logo or initials) or `TypeAvatar` (the type's
   icon in `text-brand` on `bg-panel`, the ground of the initials; without an icon `Shapes`,
