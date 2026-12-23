@@ -81,13 +81,16 @@ class AuthlibOidcProvider(OidcProvider):
 
     async def authorization_url(self, *, state: str, nonce: str, code_verifier: str) -> str:
         metadata = await self._discover()
-        async with self._client() as client:
-            url, _ = client.create_authorization_url(
-                metadata["authorization_endpoint"],
-                state=state,
-                code_verifier=code_verifier,
-                nonce=nonce,
-            )
+        try:
+            async with self._client() as client:
+                url, _ = client.create_authorization_url(
+                    metadata["authorization_endpoint"],
+                    state=state,
+                    code_verifier=code_verifier,
+                    nonce=nonce,
+                )
+        except httpx2.HTTPError as error:  # no request, but a client that cannot be made
+            raise _unreachable(error) from None
         return str(url)
 
     async def authenticate(self, *, code: str, code_verifier: str, nonce: str) -> OidcIdentity:
@@ -106,8 +109,7 @@ class AuthlibOidcProvider(OidcProvider):
             )
             raise AuthenticationError("the identity provider refused the sign-in") from None
         except httpx2.HTTPError as error:
-            log.warning("identity provider unreachable", extra={"error": failure_text(error)})
-            raise IdentityProviderError("the identity provider cannot be reached") from None
+            raise _unreachable(error) from None
         except (ValueError, TypeError, AttributeError) as error:
             # An answer Authlib cannot read as a token.
             log.warning(
@@ -245,6 +247,11 @@ class AuthlibOidcProvider(OidcProvider):
             transport=self._transport,
             **client_options(TIMEOUT, proxy=True, connect=TIMEOUT),
         )
+
+
+def _unreachable(error: httpx2.HTTPError) -> IdentityProviderError:
+    log.warning("identity provider unreachable", extra={"error": failure_text(error)})
+    return IdentityProviderError("the identity provider cannot be reached")
 
 
 def _unknown_key(error: JoseError) -> bool:

@@ -22,8 +22,8 @@ CONNECT_TIMEOUT = 5.0
 
 
 class CertificatesError(httpx2.TransportError):
-    """No client can be made: the certificates `SSL_CERT_FILE` or `SSL_CERT_DIR` names are missing
-    or none. An error of httpx2, so a caller treats it as any other failed request."""
+    """No client can be made: the file `SSL_CERT_FILE` names is missing or holds no certificate.
+    An error of httpx2, so a caller treats it as any other failed request."""
 
 
 class ClientOptions(TypedDict):
@@ -45,9 +45,7 @@ def client_options(
         # Made here, as httpx2 reads the variables only with `trust_env`.
         certificates = httpx2.create_ssl_context()
     except OSError as failure:  # `ssl.SSLError` among them
-        raise CertificatesError(
-            "the certificates of SSL_CERT_FILE or SSL_CERT_DIR cannot be read"
-        ) from failure
+        raise CertificatesError("the certificates of SSL_CERT_FILE cannot be read") from failure
     return {
         "trust_env": proxy,
         "verify": certificates,
