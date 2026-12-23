@@ -149,6 +149,9 @@ describe('the suggested space', () => {
 		const open = [node([{ field: 'space', suggestion: null, unseen_by: ['u2', 'u9'] }])];
 		expect(unseenBy(open)).toEqual(['u2', 'u9']);
 		expect(unseenBy([node([{ field: 'space' }])])).toEqual([]);
+		// Of two open checks the one that says where the document goes.
+		const other = node([{ field: 'space', suggestion: 'house', unseen_by: ['u9'] }]);
+		expect(unseenBy([...open, other])).toEqual(['u9']);
 		expect(unseenText(['u2'], lookup)).toBe(m.space_named_unseen({ names: 'erika' }));
 		// Someone the caller cannot tell stays unnamed.
 		expect(unseenText(['u2', 'u9'], lookup)).toBe(

@@ -20,15 +20,17 @@ function spaceChecks(open: readonly OpenNode[]): Check[] {
 	return open.flatMap((node) => node.fields.filter((check) => check.field === 'space'));
 }
 
-/** The first open `space` check; null without one. */
+/** The open `space` check that decides where the document goes: the first with a suggestion,
+ * without any the first; null without one. */
 export function openSpaceCheck(open: readonly OpenNode[]): Check | null {
-	return spaceChecks(open)[0] ?? null;
+	const checks = spaceChecks(open);
+	return checks.find((check) => typeof check.suggestion === 'string') ?? checks[0] ?? null;
 }
 
-/** The suggested space of the open fields: the first open `space` check with a suggestion. */
+/** The suggested space of the open fields (`openSpaceCheck`). */
 export function suggestedSpace(open: readonly OpenNode[]): string | null {
-	const found = spaceChecks(open).find((check) => typeof check.suggestion === 'string');
-	return (found?.suggestion as string | undefined) ?? null;
+	const suggestion = openSpaceCheck(open)?.suggestion;
+	return typeof suggestion === 'string' ? suggestion : null;
 }
 
 /** Whether the only open point is the suggested space (a failed node is one, without fields). */
@@ -75,15 +77,10 @@ export function receiverOf(
 	return holder && holder.id !== viewer.id ? holder : null;
 }
 
-/** The users the first open `space` check lists as named in the document but not seeing it
- * where the check leads. */
+/** The users the open `space` check (`openSpaceCheck`) lists as named in the document but not
+ * seeing it where the check leads. */
 export function unseenBy(open: readonly OpenNode[]): string[] {
-	for (const node of open) {
-		for (const check of node.fields) {
-			if (check.field === 'space' && check.unseen_by?.length) return check.unseen_by;
-		}
-	}
-	return [];
+	return openSpaceCheck(open)?.unseen_by ?? [];
 }
 
 /** Whom the document names who does not see it where it lies, from the judge's space check

@@ -81,6 +81,17 @@ describe('filing', () => {
 			openSpaceCheck([{ node: 'judge', outcome: 'uncertain', reason: null, fields: [check] }])
 		).toBe(check);
 		expect(openSpaceCheck([])).toBeNull();
+		// Of two the one with a suggestion, else the first.
+		const [suggesting, without] = [spaceCheck({ suggestion: HOME }), spaceCheck({})];
+		const nodes = (...checks: Check[]) =>
+			checks.map((each) => ({
+				node: 'judge' as const,
+				outcome: 'uncertain' as const,
+				reason: null,
+				fields: [each]
+			}));
+		expect(openSpaceCheck(nodes(check, suggesting))).toBe(suggesting);
+		expect(openSpaceCheck(nodes(check, without))).toBe(check);
 	});
 
 	it('tells staying, moving and handing over apart', () => {

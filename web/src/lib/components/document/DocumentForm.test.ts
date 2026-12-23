@@ -1221,6 +1221,22 @@ describe('DocumentForm', () => {
 			});
 		});
 
+		it('chooses the suggestion of a second open check, as the line says it', () => {
+			const [rules] = waitingOn({ reason: 'no write access' }).open;
+			const both = {
+				...suggesting,
+				open: [{ ...rules, node: 'file' as const }, ...suggesting.open]
+			};
+			render(
+				DocumentForm,
+				props({ document: mine(), review: both, lookup: household, next: null })
+			);
+			expect(screen.getByText(m.filing_lead_move({ space: 'Haushalt' }))).toBeTruthy();
+			const move = m.filing_move({ space: 'Haushalt' });
+			expect((radio(move) as HTMLInputElement).checked).toBe(true);
+			expect(confirmButton().disabled).toBe(false);
+		});
+
 		it('hands over through "Another space" and says whom it went to', async () => {
 			serve({
 				'POST /api/v1/documents/doc-1/confirm': () => json({ id: 'doc-1', access: null }, 202)
