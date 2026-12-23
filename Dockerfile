@@ -23,12 +23,12 @@
 #
 # Why it is built so: `.knowledge/architecture/lekto-reasons-image.md`.
 
-FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS node
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node
 FROM ghcr.io/astral-sh/uv:0.11.33@sha256:77280f2f771df71f90786c314fe1bbc1e023feac652969bbf139c280babf2eb7 AS uv
 
 # The pnpm web/package.json names (`packageManager`, Renovate raises it there), for the stages
 # that install it. Only this line is copied on.
-FROM --platform=$BUILDPLATFORM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS pnpm
+FROM --platform=$BUILDPLATFORM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS pnpm
 COPY web/package.json /tmp/package.json
 RUN node -p "require('/tmp/package.json').packageManager" > /pnpm-version
 
@@ -117,7 +117,7 @@ RUN mkdir /s6 && for archive in /archives/*.tar.xz; do tar -C /s6 -Jxpf "$archiv
 # --- web: the web UI, built on the build machine's platform -----------------------------------
 # The result is static files, the same for every target platform: no emulation for arm64.
 # Dependencies first, then the code.
-FROM --platform=$BUILDPLATFORM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS web
+FROM --platform=$BUILDPLATFORM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS web
 COPY --from=pnpm /pnpm-version /tmp/pnpm-version
 RUN npm install --global "$(cat /tmp/pnpm-version)"
 WORKDIR /web
