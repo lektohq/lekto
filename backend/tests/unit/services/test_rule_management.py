@@ -512,7 +512,7 @@ async def test_a_rule_whose_author_left_is_not_enabled_to_hand_over(
 @pytest.mark.parametrize(
     ("action", "message"),
     [
-        (SetTitle("{{ contact "), r"actions\[0\]: invalid template"),
+        (SetTitle("{{ contact | }}"), r"actions\[0\]: invalid template"),
         (SetTitle("{{ sender }}"), r"actions\[0\]: unknown value sender"),
         (SetTitle("{{ field.brutto }}"), r"unknown value field\.brutto"),
         (SetTitle("{{ contact | nonsense }}"), "unknown filter"),
@@ -801,7 +801,7 @@ async def test_the_preview_of_a_rule_by_date_sees_the_day_the_document_reaches(
     # Without the date the rule never reaches the document; without the trigger a rule has no
     # `trigger`, as saving it says.
     lacking = await preview(undated.id, trigger)
-    assert (lacking.rendered, lacking.missing, lacking.undated) == (None, "trigger", True)
+    assert (lacking.rendered, lacking.missing, lacking.undated) == (None, "trigger.date", True)
     plain = await preview(dated.id, None)
     assert (plain.error, plain.missing, plain.undated) == (
         "unknown value trigger.date",

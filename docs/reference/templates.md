@@ -164,8 +164,17 @@ missing through every filter: `{{ field.brutto | times: 2 }}` without a gross se
 0.22 arithmetic counted it as 0, and `date` wrote nothing), and
 `{{ field.brutto | times: 2 | default: 0 }}` writes `0`.
 
+Comparing a missing value can set nothing too: `{% if field.stunden > 40 %}` without hours stops
+the template with the note "field.stunden has no value" (up to 0.23 it tested as false). Ask for
+the value first, then it is only compared where there is one:
+
+```liquid
+{% if field.stunden and field.stunden > 40 %}Überstunden{% endif %}
+```
+
 When a template is saved, Lekto checks it: Liquid syntax, known filters, and known values
-(`unknown value field.brutto` if no field has that key).
+(`unknown value field.brutto` if no field has that key). A `{{` or `{%` that is never closed is no
+error but text: `Lohn {{ contact` writes just that. The preview shows it.
 
 ## Setting a field
 
@@ -316,7 +325,7 @@ JSON, or writes a missing value, is not sent; the webhook's log says why.
 
 ## Limits
 
-- A loop stops after 1,000 turns.
+- A loop stops after 1,000 turns. In it, `forloop` and `tablerowloop` are unknown values.
 - The output stops after 10,000 characters.
 - So does the result of each filter: a text of more than 10,000 characters, a list of more than
   10,000 entries or a number of more than 10,000 digits stops the template, also where it is not

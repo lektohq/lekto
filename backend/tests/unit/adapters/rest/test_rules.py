@@ -256,7 +256,7 @@ async def test_a_template_that_does_not_fit_is_refused(api: Api) -> None:
     assert (reason["params"]["at"], reason["params"]["value"]) == ("actions[0]", "sender")
     assert "contact" in reason["params"]["known"]
     assert "field" not in reason["params"]["known"]  # a field goes by its key, as the text says
-    body["actions"] = [{"type": "set_title", "template": "{{ contact"}]
+    body["actions"] = [{"type": "set_title", "template": "{{ contact | }}"}]
     response = await api.client.post(f"{PREFIX}/rules", json=body, headers=auth(user))
     assert response.status_code == 422, response.text
     assert "invalid template" in response.text
@@ -688,7 +688,7 @@ async def test_a_template_is_previewed_with_a_document(api: Api) -> None:
     # The document's values as a template writes them, for the editor's list.
     assert (shown["values"]["filename"], shown["values"]["tags"]) == ("Bill 2026", "")
     assert "contact" not in shown["values"]
-    invalid = await preview({"template": "{{ filename", "document_id": id}, u)
+    invalid = await preview({"template": "{{ filename | }}", "document_id": id}, u)
     assert invalid["error"] and invalid["values"]["filename"] == "Bill 2026"
     # Without a type every field counts; the document has no value for this one.
     gross = {"template": "{{ field.la_brutto }}", "document_id": id}
@@ -1167,7 +1167,7 @@ async def test_the_template_of_a_rule_by_date_is_previewed_with_the_day_it_reach
     )
     assert shown["values"]["trigger.reached"] == "2027-01-06"
     lacking = await preview(undated)
-    assert (lacking["missing"], lacking["undated"]) == ("trigger", True)
+    assert (lacking["missing"], lacking["undated"]) == ("trigger.day", True)
     deeper = await preview(dated, template="{{ trigger.day.year }}")
     assert (deeper["missing"], deeper["undated"]) == ("trigger.day.year", False)
     without = await preview(dated, date=None)

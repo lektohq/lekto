@@ -199,12 +199,12 @@ def _places(template: str) -> Iterable[tuple[Path, int]]:
     for variables in found.values():
         for variable in variables:
             names: list[str] = []
-            for segment in variable.segments:
+            for segment in variable["segments"]:
                 if not isinstance(segment, str):
                     break
                 names.append(segment)
             if names:
-                places.append((tuple(names), variable.span.index))
+                places.append((tuple(names), variable["start_index"]))
     return places
 
 

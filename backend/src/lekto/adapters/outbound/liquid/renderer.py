@@ -17,7 +17,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`
 import json
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from functools import lru_cache
 from typing import Any
@@ -25,13 +25,22 @@ from typing import Any
 from babel import Locale, UnknownLocaleError
 from babel.dates import format_date
 from babel.numbers import format_currency
-from liquid import BoundTemplate, Environment, FalsyStrictUndefined, Undefined
-from liquid.ast import Node
-from liquid.builtin.expressions import StringLiteral
-from liquid.exceptions import LiquidError, UndefinedError
-from liquid.expression import Expression
-from liquid.extra import Currency, DateTime, Number
-from liquid.filter import liquid_filter
+from liquid import (
+    ContextHint,
+    Environment,
+    Expression,
+    FalsyStrictUndefined,
+    FilterContext,
+    Node,
+    RenderContext,
+    ResourceLimits,
+    Template,
+    Token,
+    Undefined,
+)
+from liquid.exceptions import DetailedLiquidError, LiquidError, UndefinedVariableError
+from liquid.expressions import Filtered, StringLiteral
+from liquid.filters import Currency, DateTime, Number
 
 from lekto.core.domain.dates import End, Shift, end_of, parse_end
 from lekto.core.domain.errors import MissingValueError, ValidationError
@@ -63,17 +72,25 @@ def language_name(locale: str) -> str:
     return name
 
 
-class _Environment(Environment):
-    context_depth_limit = 10
-    local_namespace_limit = 10_000
-    loop_iteration_limit = 1_000
-    output_stream_limit = 10_000
-
-
-MAX_RESULT = _Environment.output_stream_limit
+MAX_RESULT = 10_000
 """The characters a filter's result may have at most: as many as the output. A list may have as
 many entries, and as many characters in its texts; a number as many digits."""
+_LIMITS = ResourceLimits(
+    max_context_depth=10,
+    max_assign_score=10_000,
+    max_loop_iterations=1_000,
+    max_render_size=MAX_RESULT,
+)
 _MAX_NUMBER = 10**MAX_RESULT
+
+
+class _Environment(Environment):
+    def to_date(self, obj: object, context: RenderContext, span: Token) -> datetime | None:
+        """A date is the start of its day; Liquid knows moments only and would leave it to the
+        filter `date` as it is."""
+        if isinstance(obj, date) and not isinstance(obj, datetime):
+            return datetime.combine(obj, time.min)
+        return super().to_date(obj, context, span)
 
 
 class _Bounded:
@@ -81,8 +98,7 @@ class _Bounded:
     at the arguments of a filter that multiplies in a single call, before it runs. A missing value
     it is given (but to `default`), as the value or an argument, stays missing: writing it fails
     the render, `default` and `{% if %}` take its place (Liquid's arithmetic would count it as
-    0, `date` write nothing). Everything else of the filter (`with_context`, `with_environment`)
-    is the filter's own."""
+    0, `date` write nothing)."""
 
     def __init__(
         self, name: str, inner: Callable[..., object], before: _Before | None = None
@@ -91,17 +107,14 @@ class _Bounded:
         self._inner = inner
         self._before = before
 
-    def __getattr__(self, attribute: str) -> object:
-        return getattr(self._inner, attribute)
-
-    def __call__(self, left: object, *args: Any, **kwargs: Any) -> object:
+    def __call__(self, context: FilterContext, left: object, *args: Any, **kwargs: Any) -> object:
         if self._name not in _TAKES_MISSING:
             for value in (left, *args, *kwargs.values()):
                 if isinstance(value, Undefined):
                     return value
         if self._before is not None:
             self._before(self._name, left, *args)
-        result = self._inner(left, *args, **kwargs)
+        result = self._inner(context, left, *args, **kwargs)
         _check_result(self._name, result)
         return result
 
@@ -133,7 +146,7 @@ def _too_large(name: str, unit: str) -> ValidationError:
 
 
 def _text(value: object) -> str:
-    """`value` as a string filter takes it (`liquid.filter.string_filter`)."""
+    """`value` as a string filter takes it (`liquid.FilterContext.to_str`)."""
     return "" if value is None else value if isinstance(value, str) else str(value)
 
 
@@ -167,11 +180,10 @@ class _DateTime(DateTime):
         super().__init__(default_locale=locale, default_timezone="UTC")
         self._locale = locale
 
-    def __call__(self, left: object, *args: Any, **kwargs: Any) -> str:
+    def __call__(self, context: FilterContext, left: object, *, format: str | None = None) -> str:
         if isinstance(left, date) and not isinstance(left, datetime):
-            format = str(kwargs.get("format") or "medium")
-            return format_date(left, format=format, locale=self._locale)
-        return str(super().__call__(left, *args, **kwargs))
+            return format_date(left, format=str(format or "medium"), locale=self._locale)
+        return super().__call__(context, left, format=format)
 
 
 class _Json:
@@ -182,8 +194,7 @@ class _Json:
 
     name = "json"
 
-    @liquid_filter
-    def __call__(self, value: object) -> str:
+    def __call__(self, context: FilterContext, value: object) -> str:
         return json.dumps(_plain(value), ensure_ascii=False)
 
 
@@ -209,7 +220,7 @@ class _Shift:
 
     name = "shift"
 
-    def __call__(self, left: object, by: object = None) -> object:
+    def __call__(self, context: FilterContext, left: object, by: object = None) -> object:
         shift, day = _shifted(self.name, by), _day(self.name, left)
         try:
             return shift.of(day)
@@ -223,7 +234,7 @@ class _EndOf:
 
     name = "end_of"
 
-    def __call__(self, left: object, period: object = None) -> object:
+    def __call__(self, context: FilterContext, left: object, period: object = None) -> object:
         return end_of(_day(self.name, left), _end(self.name, period))
 
 
@@ -249,17 +260,18 @@ def _check_arguments(nodes: Iterable[Node]) -> None:
     """Refuse a filter of `_ARGUMENTS` without its argument or with a literal one it cannot
     take; an argument from a value is checked when the template renders."""
     for node in nodes:
+        if isinstance(node, str):
+            continue
         for expression in node.expressions():
             for part in _parts(expression):
-                for filter in getattr(part, "filters", None) or ():
-                    check = _ARGUMENTS.get(filter.name)
-                    if check is None:
-                        continue
-                    if not filter.args:
-                        check(filter.name, None)
-                    elif isinstance(argument := filter.args[0].value, StringLiteral):
-                        check(filter.name, argument.value)
-        _check_arguments(node.children(None, include_partials=False))  # type: ignore[arg-type]
+                if not isinstance(part, Filtered) or part.name.value not in _ARGUMENTS:
+                    continue
+                name = part.name.value
+                if not part.args:
+                    _ARGUMENTS[name](name, None)
+                elif isinstance(argument := part.args[0], StringLiteral):
+                    _ARGUMENTS[name](name, argument.value)
+        _check_arguments(node.children())
 
 
 def _parts(expression: Expression) -> Iterator[Expression]:
@@ -271,7 +283,7 @@ def _parts(expression: Expression) -> Iterator[Expression]:
 def _plain(value: object) -> object:
     match value:
         case Undefined():
-            str(value)  # raises UndefinedError, naming the value
+            str(value)  # raises UndefinedVariableError, naming the value
             return None
         case _Number():
             return str(value)
@@ -297,7 +309,7 @@ class LiquidTemplateRenderer(TemplateRenderer):
         """`locale` writes dates and amounts (`LEKTO_LOCALE_CODE`); `currency` is that
         of the `currency` filter where a template names none (`LEKTO_LOCALE_CURRENCY`)."""
         self._locale = parse_locale(locale)
-        environment = _Environment(undefined=FalsyStrictUndefined)
+        environment = _Environment(undefined=FalsyStrictUndefined, resource_limits=_LIMITS)
         for tag in _FORBIDDEN_TAGS:
             del environment.tags[tag]
         environment.filters["datetime"] = _DateTime(self._locale)
@@ -329,8 +341,8 @@ class LiquidTemplateRenderer(TemplateRenderer):
     def render(self, template: str, values: Mapping[str, TemplateValue]) -> str:
         parsed = self._parse(template)
         try:
-            return parsed.render(**_mapping(values, self._locale))
-        except UndefinedError as error:
+            return parsed.render(_mapping(values, self._locale))
+        except UndefinedVariableError as error:
             found = _UNDEFINED.match(str(error.message or ""))
             raise MissingValueError(found.group("path") if found else "a value") from None
         except LiquidError as error:
@@ -342,7 +354,7 @@ class LiquidTemplateRenderer(TemplateRenderer):
             # or `mm` meant as the month), a sum over text, a date out of range.
             raise ValidationError(f"invalid template: a filter failed: {error}") from None
 
-    def _parsed(self, template: str) -> BoundTemplate:
+    def _parsed(self, template: str) -> Template:
         try:
             return self._environment.parse(template)
         except LiquidError as error:
@@ -350,6 +362,8 @@ class LiquidTemplateRenderer(TemplateRenderer):
 
 
 def _invalid(error: LiquidError) -> ValidationError:
+    if not isinstance(error, DetailedLiquidError):
+        return ValidationError(f"invalid template: {error}")
     found = _LOCATION.search(error.detailed_message())
     where = f" (line {found.group('line')}, column {found.group('column')})" if found else ""
     return ValidationError(f"invalid template: {error.message}{where}")
@@ -371,7 +385,29 @@ class _Number(float):
     __repr__ = __str__
 
 
-class _Amount(Mapping[str, object]):
+class _Written(Mapping[str, object]):
+    """A mapping that writes itself as its text, not as its entries."""
+
+    _values: dict[str, object]
+    _text: str
+
+    def __getitem__(self, key: str) -> object:
+        return self._values[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._values)
+
+    def __len__(self) -> int:
+        return len(self._values)
+
+    def __str__(self) -> str:
+        return self._text
+
+    def __liquid__(self, hint: ContextHint, context: RenderContext) -> object:
+        return self._text if hint in ("output", "string") else self
+
+
+class _Amount(_Written):
     """An amount: `amount` and `currency`, written as `3.650,00 EUR` in the locale."""
 
     def __init__(self, money: Money, locale: str) -> None:
@@ -383,20 +419,8 @@ class _Amount(Mapping[str, object]):
             money.amount, money.currency, "#,##0.00 ¤¤", locale=locale, currency_digits=True
         )
 
-    def __getitem__(self, key: str) -> object:
-        return self._values[key]
 
-    def __iter__(self) -> Iterator[str]:
-        return iter(self._values)
-
-    def __len__(self) -> int:
-        return len(self._values)
-
-    def __str__(self) -> str:
-        return self._text
-
-
-class _Period(Mapping[str, object]):
+class _Period(_Written):
     """A period: `start` and `end` (dates for `date` and `datetime`), written in ISO 8601 by
     what it is: `2026-09`, `2026-W38`, `2026-Q3`, `2026`, a day as `2026-09-15`, else its ends,
     `2026-09-01/2026-09-14` (`Period.notation`)."""
@@ -404,18 +428,6 @@ class _Period(Mapping[str, object]):
     def __init__(self, period: Period) -> None:
         self._values: dict[str, object] = {"start": period.start, "end": period.end}
         self._text = period.notation
-
-    def __getitem__(self, key: str) -> object:
-        return self._values[key]
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self._values)
-
-    def __len__(self) -> int:
-        return len(self._values)
-
-    def __str__(self) -> str:
-        return self._text
 
 
 def _mapping(values: Mapping[str, TemplateValue], locale: str) -> dict[str, object]:

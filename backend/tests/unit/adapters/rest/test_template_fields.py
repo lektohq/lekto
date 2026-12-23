@@ -127,7 +127,8 @@ async def test_a_template_field_s_template_is_previewed_with_what_it_sees(api: A
     assert (shown["rendered"], shown["read"], shown["error"]) == ("8.0", "8.0", None)
     alone = await preview("{{ series.previous.field.brutto | default: 0 | plus: field.brutto }}")
     assert (alone["rendered"], alone["error"]) == ("4.0", None)
-    assert (await preview("{{ related_list.rechnung | size }}"))["missing"] == "related_list"
+    lacking = await preview("{{ related_list.rechnung | size }}")
+    assert lacking["missing"] == "related_list.rechnung"
     for unknown in ("{{ steps.konto.nummer }}", "{{ related.mahnung.title }}"):
         assert (await preview(unknown))["error_reason"]["code"] == "template_unknown_value"
     # A rule's template knows no series.
