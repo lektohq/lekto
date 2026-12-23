@@ -879,10 +879,11 @@ list pages the same way (see [Lists](#lists)).
   start of the footer; on the phone below the fields. While either runs both are held, with
   "Abbrechen", and the error is that of the last one.
 - **Delete in an editor:** a `FormDialog` or `EditorShell` with `ondelete` shows "Löschen" at the
-  start of its footer, apart from the two actions, and asks with `ConfirmDialog`. Where deleting
-  has another word, `deleteLabel` gives it ("Widerrufen" of an API token). An `EditorShell`
-  without an action of its own but with `ondelete` (something nobody changes, only removes: an
-  API token) has a footer on desktop too: deleting at its start, "Fertig" (`default`) at its end.
+  start of its footer, apart from the two actions, and asks with `ConfirmDialog`; held while the
+  dialog saves. Where deleting has another word, `deleteLabel` gives it ("Widerrufen" of an API
+  token). An `EditorShell` without an action of its own but with `ondelete` (something nobody
+  changes, only removes: an API token) has a footer on desktop too: deleting at its start,
+  "Fertig" (`default`) at its end.
 - **Only to read:** who may create a kind of master data but not maintain it opens an entry that
   exists to read it (`MasterDataDialog`, `FieldDialog` with `readonly`): the title is its name,
   the description says who may change it ("Nur zum Ansehen: ändern darf, wer Kontakte pflegt"),

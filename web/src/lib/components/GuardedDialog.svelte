@@ -41,7 +41,7 @@
 		children
 	}: {
 		open?: boolean;
-		/** Its action runs: nothing closes it. */
+		/** Its action runs: nothing closes it, and nothing deletes what it saves. */
 		held?: boolean;
 		/** Whether it holds something unsaved; without it, whether something was typed. */
 		dirty?: boolean;
@@ -75,6 +75,7 @@
 		variant={phone.current ? 'outline' : 'ghost'}
 		class={phone.current ? 'mt-2 text-destructive' : 'text-destructive hover:text-destructive'}
 		aria-label={phone.current ? undefined : deleteTitle}
+		disabled={held}
 		onclick={() => (deleting = true)}
 	>
 		<Trash2 aria-hidden="true" />

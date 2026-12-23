@@ -266,6 +266,21 @@ describe('deleting in a dialog', () => {
 		}
 	);
 
+	it.each(each(FORMS))(
+		'%s, %s: is held while the dialog saves',
+		async (_name, _where, { frame, given }, small) => {
+			phone.override(small);
+			let fail = (_error: unknown) => {};
+			show(frame, { ...given, action: () => new Promise((_, reject) => (fail = reject)) });
+			const button = () => screen.getByRole<HTMLButtonElement>('button', { name: DELETE });
+			expect(button().disabled).toBe(false);
+			await userEvent.click(screen.getByRole('button', { name: 'Create' }));
+			expect(button().disabled).toBe(true);
+			fail(new ReasonError({ code: 'input_missing', params: {} }));
+			await waitFor(() => expect(button().disabled).toBe(false));
+		}
+	);
+
 	it.each(each(FRAMES))(
 		'%s, %s: refused, the question stays with the reason as a toast',
 		async (_name, _where, { frame, given, word }, small) => {
