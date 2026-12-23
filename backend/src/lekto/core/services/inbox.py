@@ -324,11 +324,13 @@ def decide(
 @dataclass(frozen=True)
 class Resumption:
     """How processing goes on after a person confirms: from `node`, once they decided the checks
-    of `open` with `changes`."""
+    of `open` with `changes`. `theirs`: the fields they decided before (named as in checks),
+    which the reading leaves as they are, like those of `changes`."""
 
     node: Node
     open: tuple[OpenNode, ...]
     changes: DocumentChanges
+    theirs: frozenset[str] = frozenset()
 
 
 def resumption(
@@ -347,11 +349,13 @@ def resumption(
     another type (`kind`, `type_after`) than it has, the fields only the old type has fall, with
     their checks, and the fields of the new type are read: from `fields`. Then no custom field
     needs a decision, a value `changes` only carries along for one falls (`_carried`), but not
-    for a field a person decided before (`by_person`, by the names of the checks), and the rules'
-    other checks are decided as when the rules come next. A document whose fields Lekto cannot
-    read (not `readable`) goes on from the rules."""
+    for a field a person decided before (`by_person`, by the names of the checks): that one stays
+    theirs, given again or not (`theirs`). The rules' other checks are decided as when the rules
+    come next. A document whose fields Lekto cannot read (not `readable`) goes on from the
+    rules."""
     node = resume_at or Node.APPLY_RULES
     gone: set[FieldId] = set()
+    theirs: frozenset[str] = frozenset()
     if resume_at is None:
         old = document.document_type_id
         if kind != old:
@@ -362,6 +366,11 @@ def resumption(
             }
             if readable:
                 node = Node.FIELDS
+                theirs = frozenset(
+                    field_key(id)
+                    for id, item in definitions.items()
+                    if item.applies_to(kind) and field_key(id) in by_person
+                )
             kept = {
                 id: value
                 for id, value in changes.fields.items()
@@ -383,7 +392,7 @@ def resumption(
         elif item.node is Node.APPLY_RULES and resume_at is None:
             rest = tuple(check for check in item.fields if field_id_of(check.field) is None)
             decided.append(replace(item, fields=rest))
-    return Resumption(node, tuple(decided), changes)
+    return Resumption(node, tuple(decided), changes, theirs)
 
 
 def _asked(open: Sequence[OpenNode], field: str) -> list[FieldCheck]:

@@ -892,7 +892,7 @@ class PipelineService:
                 Node.APPLY_RULES, outcomes.get(Node.APPLY_RULES), decision, user.id, via
             )
             person = person_record(
-                changed=decided | ({SPACE} if target else set()),
+                changed=decided | resumed.theirs | ({SPACE} if target else set()),
                 tags_before=tags_before,
                 tags_after=document.tag_ids,
                 corrected=corrected,

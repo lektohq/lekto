@@ -53,6 +53,7 @@ from lekto.core.domain.labels import LabelCheck, LabelOutcome
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
 from lekto.core.domain.pipeline import (
+    PERSON,
     Lane,
     Node,
     NodeResult,
@@ -2179,13 +2180,17 @@ async def test_what_a_person_entered_on_confirming_is_not_asked_again(
     assert check.evidence == evidence
 
 
-@pytest.mark.parametrize("since", ["judged again", "read again", "read at last", "new version"])
+@pytest.mark.parametrize("again", [True, False], ids=["sent again", "not sent"])
+@pytest.mark.parametrize(
+    "since", ["nothing", "judged again", "read again", "read at last", "new version"]
+)
 async def test_a_value_a_person_entered_stays_theirs_when_processing_ran_since(
-    world: World, since: str
+    world: World, since: str, again: bool
 ) -> None:
     """The number belongs to both types; the model finds none for the contract and leaves it
-    open, the person enters it, and processing runs again. When they correct the type, the form
-    sends the number as it stands: it is no value that only comes along."""
+    open, the person enters it, and processing runs again. When they correct the type, the
+    number stays: sent as it stands, it is no value that only comes along, and a client that
+    does not send it does not give it up."""
     seeded = await seed(world)
     both = frozenset(kind.id for kind in seeded.types.values())
     number = replace(seeded.fields["Rechnungsnummer"], document_type_ids=both, required_types=both)
@@ -2220,6 +2225,7 @@ async def test_a_value_a_person_entered_stays_theirs_when_processing_ran_since(
         await pipeline.retry(actor, document.id)
     else:
         await world.documents.change_metadata(actor, document.id, mine)
+    if since in ("judged again", "read again"):
         node = Node.JUDGE if since == "judged again" else Node.FIELDS
         await pipeline.reprocess_from(actor, document.id, node)
     await world.drain(pipeline)
@@ -2229,11 +2235,66 @@ async def test_a_value_a_person_entered_stays_theirs_when_processing_ran_since(
     assert not field_checks(log)[field_key(number.id)].ok
 
     pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
-    invoice = replace(mine, contact_id=None, document_type_id=seeded.types["Rechnung"].id)
+    kind = seeded.types["Rechnung"].id
+    invoice = DocumentChanges(
+        contact_id=None, document_type_id=kind, fields=mine.fields if again else {}
+    )
     await pipeline.confirm(actor, document.id, invoice)
     await world.drain(pipeline)
     now = await world.documents.get(actor, document.id)
     assert (now.lane, now.fields.get(number.id)) == (Lane.GREEN, "R-ENTERED")
+
+
+@pytest.mark.parametrize("resume_at", [None, Node.FIELDS])
+async def test_what_a_person_did_not_decide_is_read_for_the_new_type(
+    world: World, resume_at: Node | None
+) -> None:
+    """The person entered the number and emptied the amount; the due date is the model's. All
+    three belong to both types. Corrected to an invoice, the document keeps what they decided,
+    also what they emptied, and gets the due date read now; a field of the contract alone goes.
+    Told to go on from the fields, Lekto reads all three."""
+    seeded = await seed(world)
+    both = frozenset(kind.id for kind in seeded.types.values())
+    fields = [seeded.fields[it] for it in ("Rechnungsnummer", "Rechnungsbetrag", "Fällig am")]
+    async with world.uow() as uow:
+        for field in fields:
+            shared = replace(field, document_type_ids=both, required_types=both)
+            await uow.fields.update(shared)
+        contract_only = frozenset({seeded.types["Vertrag"].id})
+        paid = seeded.fields["Bezahlt"]
+        await uow.fields.update(replace(paid, document_type_ids=contract_only))
+        await uow.commit()
+    number, amount, due = (field.id for field in fields)
+    contract = proposal(
+        sender={"value": "AOK Bayern", "evidence": None},
+        document_type="Vertrag",
+        fields=[
+            {"key": "a2", "value": "01.01.2026", "evidence": "vom 01.01.2026"},
+            {"key": "a3", "value": "84,20 €", "evidence": "Gesamtbetrag | 84,20 €"},
+        ],
+    )
+    owner, document = await run(world, FakeLanguageModel(responder(contract, {})))
+    actor = Actor(owner.id)
+    assert (document.lane, set(document.fields)) == (Lane.YELLOW, {amount, due})
+    entered = DocumentChanges(fields={number: "R-ENTERED", amount: None, paid.id: True})
+    await world.documents.change_metadata(actor, document.id, entered)
+
+    pipeline = pipeline_of(world, FakeLanguageModel(responder(proposal(), INVOICE_READ)))
+    invoice = DocumentChanges(contact_id=None, document_type_id=seeded.types["Rechnung"].id)
+    await pipeline.confirm(actor, document.id, invoice, resume_at=resume_at)
+    await world.drain(pipeline)
+    now = await world.documents.get(actor, document.id)
+    values = (now.fields.get(number), now.fields.get(amount), now.fields.get(due))
+    read = Money(Decimal("84.20"), "EUR")
+    assert (now.lane, *values) == (
+        (Lane.GREEN, "R-ENTERED", None, date(2026, 4, 15))
+        if resume_at is None
+        else (Lane.GREEN, "R-2026-0815", read, date(2026, 4, 15))
+    )
+    log = await world.documents.processing_log(actor, document.id)
+    confirmed = [e for e in log if e.node is Node.APPLY_RULES and e.result.model_version == PERSON]
+    decided = {field_key(number), field_key(amount)} if resume_at is None else set()
+    assert set(output(confirmed[-1].result)["changed"]) == {"contact", "document_type", *decided}
 
 
 # --- quotes on the page ---------------------------------------------------------------------
