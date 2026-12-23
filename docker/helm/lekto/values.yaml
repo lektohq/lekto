@@ -196,7 +196,7 @@ meilisearch:
     # Image path inside the Meilisearch registry.
     repository: getmeili/meilisearch
     # Version of the bundled Meilisearch image.
-    tag: v1.59.0
+    tag: v1.60.1
     # Pull policy for the Meilisearch image.
     pullPolicy: IfNotPresent
   # Set for an external search instance when enabled is false. Leave empty to
