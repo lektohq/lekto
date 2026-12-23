@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, masterData, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, holdReads, masterData, noContent, problem } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 import Page from './+page.svelte';
@@ -116,6 +116,28 @@ describe('the settings', () => {
 			screen.getByRole('button', { name: m.hint_about({ name: m.profile_title() }) })
 		).toBeTruthy();
 	});
+
+	it('shows at once that the link to the provider is removed, before the account is read anew', async () => {
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/auth/me': () => ({ ...ME, linked_accounts: [{ issuer: 'i' }] }),
+			'GET /api/v1/auth/me/profile': () => PROFILE,
+			'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' }),
+			'DELETE /api/v1/auth/oidc/link': () => noContent()
+		});
+		vi.stubGlobal('fetch', api);
+		goTo('/ui/settings?tab=sign-in');
+		const user = userEvent.setup();
+		render(Page);
+		await user.click(await screen.findByRole('button', { name: m.oidc_unlink() }));
+		const ask = await screen.findByRole('alertdialog');
+		holdReads(api);
+		await user.click(within(ask).getByRole('button', { name: m.oidc_unlink() }));
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		expect(screen.getByText(m.oidc_not_linked())).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.oidc_unlink() })).toBeNull();
+	});
+
 	it('links an account at the provider only with the password (M13 1-02)', async () => {
 		const assign = vi.fn();
 		vi.stubGlobal('location', { ...window.location, assign });

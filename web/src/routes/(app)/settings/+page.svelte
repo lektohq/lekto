@@ -23,7 +23,8 @@
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import { describeError, reportError } from '#lib/errors.ts';
+	import { reportError } from '#lib/errors.ts';
+	import { loader } from '#lib/loader.svelte.ts';
 	import { httpUrl } from '#lib/http-url.ts';
 	import { userLabel } from '#lib/masterdata.svelte.ts';
 	import { oidcErrorMessage } from '#lib/oidc-errors.ts';
@@ -60,25 +61,20 @@
 	let me = $state<Me | null>(null);
 	let oidc = $state<Oidc | null>(null);
 	let profile = $state<ProfileData | null>(null);
-	let problem = $state<string | null>(null);
 	let unlinking = $state(false);
 	const linkError = $derived(oidcErrorMessage(new URLSearchParams(page.url.search).get('error')));
 
-	async function load() {
-		try {
-			[me, oidc, profile] = await Promise.all([
+	const account = loader(
+		() =>
+			Promise.all([
 				unwrap(api.GET('/api/v1/auth/me')),
 				unwrap(api.GET('/api/v1/auth/oidc')),
 				loadProfile(null)
-			]);
-			// Loaded: a problem of an attempt before is over ("Erneut versuchen", back online).
-			problem = null;
-		} catch (error) {
-			problem = describeError(error);
-		}
-	}
+			]),
+		(found) => ([me, oidc, profile] = found)
+	);
 
-	onMount(load);
+	onMount(() => void account.load());
 
 	// A new display name shows at once in the account card and menu too.
 	async function saved(changed: Profile) {
@@ -112,7 +108,8 @@
 	async function unlink() {
 		await unwrap(api.DELETE('/api/v1/auth/oidc/link'));
 		toast.success(m.oidc_unlinked());
-		await load();
+		if (me) me.linked_accounts = [];
+		void account.load();
 	}
 
 	async function endOthers() {
@@ -133,8 +130,8 @@
 		<Alert.Root variant="caution"><Alert.Description>{linkError}</Alert.Description></Alert.Root>
 	{/if}
 
-	{#if problem}
-		<LoadProblem {problem} onretry={load} />
+	{#if account.problem}
+		<LoadProblem problem={account.problem} onretry={account.load} />
 	{:else if me === null || profile === null}
 		<Loading />
 	{:else}
@@ -176,7 +173,11 @@
 				{#if !phone.current}<KeyboardShortcutsCard />{/if}
 			{:else if tab === 'sign-in'}
 				{#if me.has_password}<PasswordCard />{/if}
-				<TotpCard enabled={me.totp_enabled} hasPassword={me.has_password} onchanged={load} />
+				<TotpCard
+					enabled={me.totp_enabled}
+					hasPassword={me.has_password}
+					onchanged={account.load}
+				/>
 
 				{#if oidc?.enabled || me.linked_accounts.length > 0}
 					<Card.Root>
@@ -235,6 +236,7 @@
 	title={m.oidc_link()}
 	description={m.oidc_link_password_hint()}
 	submitLabel={m.oidc_link()}
+	shortSubmitLabel={m.oidc_link_short()}
 	onsubmit={link}
 />
 <ConfirmDialog

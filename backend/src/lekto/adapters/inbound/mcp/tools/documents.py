@@ -50,7 +50,7 @@ from lekto.core.domain.relations import RelationState
 from lekto.core.domain.resubmission import MAX_NOTE, Resubmission
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.domain.rule_planner import RuleReport
+from lekto.core.domain.rule_planner import NoteKind, RuleReport
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.validation import to_utc
 from lekto.core.ports.repository import DocumentFilter
@@ -81,7 +81,7 @@ class FactOut(BaseModel):
     kind: str
     value: str
     contact: str | None = None  # whose identifier it is
-    state: str | None = None  # a person's decision: added, corrected, rejected
+    state: FactState | None = None  # a person's decision
 
 
 class FactsOut(BaseModel):
@@ -142,7 +142,7 @@ class ResubmissionMcp(BaseModel):
 
 class RetentionMcp(BaseModel):
     until: date | Literal["never"]
-    origin: str  # manual, or the type, type group or tag it comes from
+    origin: RetentionOrigin
     source: str | None = None  # its name; none by hand, and for one deleted since
 
 
@@ -237,7 +237,7 @@ class EffectOut(BaseModel):
 
 class NoteOut(BaseModel):
     field: str
-    kind: str  # overruled, refused, conflict, skipped, review, yielded
+    kind: NoteKind
     reason: str
 
 
@@ -640,7 +640,7 @@ def retention_out(retention: Retention | None, names: Names) -> RetentionMcp | N
     source = None if retention.source_id is None else named.get(retention.source_id)
     return RetentionMcp(
         until="never" if retention.kept_for_good else retention.until,
-        origin=retention.origin.value,
+        origin=retention.origin,
         source=source,
     )
 
@@ -755,9 +755,9 @@ def facts_out(report: DocumentFacts, names: Names) -> list[FactOut]:
     return found + numbers
 
 
-def _decided(state: FactState) -> str | None:
+def _decided(state: FactState) -> FactState | None:
     """A person's decision; None for a fact as the sources found it."""
-    return None if state is FactState.FOUND else state.value
+    return None if state is FactState.FOUND else state
 
 
 def open_out(item: OpenNode, names: Names) -> OpenOut:

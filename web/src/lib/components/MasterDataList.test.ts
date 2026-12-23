@@ -7,7 +7,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import MasterDataList from './MasterDataList.svelte';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, masterData, problem } from '#lib/testing/api.ts';
+import { fakeApi, holdReads, masterData, noContent, problem } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
@@ -356,4 +356,42 @@ describe('a contact changed in the background, opened from the list', () => {
 		await waitFor(() => expect(dialog.textContent).toContain(said));
 		await waitFor(() => expect(lists()).toBe(before + 1));
 	});
+});
+
+describe('an item deleted in its dialog', () => {
+	it.each([
+		['contacts', 'contacts', () => contact('c9', 'Finanzamt')],
+		['document-types', 'document-types', () => ({ ...contact('d9', 'Finanzamt'), fields: [] })]
+	] as const)(
+		'is gone at once from the list of %s, before it loads again',
+		async (kind, path, item) => {
+			const user = userEvent.setup();
+			signIn('admin', { id: 'admin', username: 'admin' });
+			const stored = item();
+			fetchMock = fakeApi({
+				...masterData({ [path]: [stored] }),
+				[`GET /api/v1/${path}/${stored.id}`]: () => stored,
+				[`GET /api/v1/document-types/${stored.id}/fields`]: () => ({ fields: [] }),
+				'GET /api/v1/pipeline': () => ({
+					nodes: [],
+					vision: null,
+					logo_fetch: false,
+					meaning_search: false
+				}),
+				'GET /api/v1/rules': () => [],
+				[`DELETE /api/v1/${path}/${stored.id}`]: () => noContent()
+			});
+			vi.stubGlobal('fetch', fetchMock);
+			render(MasterDataList, { kind });
+			render(WithDialogs);
+			const name = 'Finanzamt';
+			await user.click(await screen.findByRole('button', { name: m.master_edit({ name }) }));
+			await user.click(await screen.findByRole('button', { name: m.master_delete({ name }) }));
+			const ask = await screen.findByRole('alertdialog');
+			holdReads(fetchMock);
+			await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			expect(screen.queryByText(name)).toBeNull();
+		}
+	);
 });

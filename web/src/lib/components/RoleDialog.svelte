@@ -43,8 +43,8 @@
 		role: Role | null;
 		/** Every user, as `GET /users` gives them to admins. */
 		users: readonly UserName[];
-		onsaved: (saved: Role, created: boolean) => Promise<void> | void;
-		ondeleted: () => Promise<void> | void;
+		onsaved: (saved: Role, created: boolean) => void;
+		ondeleted: (id: string) => void;
 	} = $props();
 
 	let name = $state('');
@@ -87,14 +87,15 @@
 		const saved = role
 			? await unwrap(api.PATCH('/api/v1/roles/{id}', { params: { path: { id: role.id } }, body }))
 			: await unwrap(api.POST('/api/v1/roles', { body }));
-		await onsaved(saved, role === null);
+		onsaved(saved, role === null);
 	}
 
 	async function remove() {
 		if (!role) return;
-		await unwrap(api.DELETE('/api/v1/roles/{id}', { params: { path: { id: role.id } } }));
+		const { id } = role;
+		await unwrap(api.DELETE('/api/v1/roles/{id}', { params: { path: { id } } }));
 		open = false;
-		await ondeleted();
+		ondeleted(id);
 	}
 </script>
 

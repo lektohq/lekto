@@ -4,6 +4,7 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import FieldsPanel from '#lib/components/FieldsPanel.svelte';
 	import IdentifiersPanel from '#lib/components/IdentifiersPanel.svelte';
 	import MasterDataList from '#lib/components/MasterDataList.svelte';
@@ -146,6 +147,10 @@
 	// "Importieren": presets of every kind (web/DESIGN.md, "Presets").
 	let importing = $state(false);
 
+	// The panels take the deleted item out of their list; the button to make one stands here.
+	let addButton = $state<HTMLElement | null>(null);
+	masterDataDialogs.onDeleted(() => focusAfterDelete(addButton));
+
 	/** A new item of the tab; on the Tags tab of the kind it shows, else the kind comes first. */
 	function add() {
 		if (tab === 'identifiers' || tab === 'proposals') return;
@@ -172,11 +177,11 @@
 			{#if tab === 'identifiers' || tab === 'proposals' || !adds}
 				<!-- Identifiers are confirmed, proposals created from their row, not here. -->
 			{:else if phone.current}
-				<IconButton label={ADD[tab]()} variant="default" onclick={add}>
+				<IconButton bind:ref={addButton} label={ADD[tab]()} variant="default" onclick={add}>
 					<Plus aria-hidden="true" />
 				</IconButton>
 			{:else}
-				<Button onclick={add}>
+				<Button bind:ref={addButton} onclick={add}>
 					<Plus aria-hidden="true" />
 					{ADD[tab]()}
 				</Button>

@@ -30,6 +30,7 @@
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
+	import { withChanged } from '#lib/entries.ts';
 	import { describeError } from '#lib/errors.ts';
 	import {
 		NO_LOOKUP,
@@ -144,7 +145,7 @@
 	async function switchOne(rule: Rule, enabled: boolean) {
 		busy = rule.id;
 		const changed = await switchRule(rule.id, enabled);
-		if (changed) rules = (rules ?? []).map((entry) => (entry.id === changed.id ? changed : entry));
+		if (changed && rules) rules = withChanged(rules, changed);
 		busy = null;
 	}
 </script>

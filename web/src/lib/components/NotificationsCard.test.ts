@@ -1,10 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { PROPOSAL_RIGHTS } from '#lib/proposals.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, holdReads, noContent } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { Right } from '#lib/token-rights.ts';
 import NotificationsCard from './NotificationsCard.svelte';
@@ -44,6 +44,63 @@ describe('NotificationsCard', () => {
 		await settled();
 		expect(disabled.getAttribute('aria-checked')).toBe('true');
 		expect(waiting.getAttribute('aria-checked')).toBe('true');
+	});
+
+	describe('a removed device', () => {
+		const device = (id: string, name: string) => ({
+			id,
+			name,
+			endpoint: `https://push.example.test/${id}`,
+			created_at: '2026-12-01T09:00:00Z',
+			last_success_at: null
+		});
+		const both = [device('d1', 'Tablet'), device('d2', 'Laptop')];
+		const start = (devices: () => unknown) => {
+			const served = fakeApi({
+				'GET /api/v1/push': () => ({ enabled: true, public_key: 'key' }),
+				'GET /api/v1/push/devices': devices,
+				'GET /api/v1/push/preferences': () => ({ kinds: [], titles: true }),
+				'DELETE /api/v1/push/devices/d1': () => noContent(),
+				'DELETE /api/v1/push/devices/d2': () => noContent()
+			});
+			vi.stubGlobal('fetch', served);
+			render(NotificationsCard);
+			return served;
+		};
+		async function remove(user: ReturnType<typeof userEvent.setup>, name: string) {
+			await user.click(
+				await screen.findByRole('button', { name: m.notifications_remove_named({ name }) })
+			);
+			const ask = await screen.findByRole('alertdialog');
+			await user.click(within(ask).getByRole('button', { name: m.notifications_remove() }));
+			await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		}
+
+		it('is gone at once, before the list is read again', async () => {
+			const api = start(() => both);
+			await screen.findByText('Tablet');
+			holdReads(api);
+			await remove(userEvent.setup(), 'Tablet');
+			expect(screen.queryByText('Tablet')).toBeNull();
+			expect(screen.getByText('Laptop')).toBeTruthy();
+			const title = screen.getByRole('heading', { name: m.notifications_devices() });
+			await waitFor(() => expect(document.activeElement).toBe(title));
+		});
+
+		it('stays gone when the answer of an earlier read comes last', async () => {
+			const reads: ((found: unknown) => void)[] = [];
+			start(() => new Promise((resolve) => reads.push(resolve)));
+			const user = userEvent.setup();
+			await waitFor(() => expect(reads).toHaveLength(1));
+			reads[0](both);
+			await remove(user, 'Tablet');
+			await remove(user, 'Laptop');
+			await waitFor(() => expect(reads).toHaveLength(3));
+			reads[2]([]);
+			reads[1]([both[1]]); // read before the second was removed
+			await settled();
+			expect(screen.queryByText('Laptop')).toBeNull();
+		});
 	});
 
 	describe('offers the kinds by the rights of the user', () => {

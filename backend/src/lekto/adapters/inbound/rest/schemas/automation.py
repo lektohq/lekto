@@ -20,6 +20,7 @@ from lekto.core.ports.identity import RefCipher
 from lekto.core.ports.repository import DecidedVia
 from lekto.core.services.automation import (
     ALL_MONTHS,
+    HISTORY_MONTHS,
     MAX_CASES,
     AutomationReport,
     FieldVerdicts,
@@ -117,8 +118,9 @@ class AutomationOut(BaseModel):
         description="Of them, the green ones nobody decided a field of: not contradicted, no hit."
     )
     months: list[MonthOut] = Field(
-        description="By the month their first run stopped, oldest first: the last 12 months, for "
-        f"all time from the first month with documents (at most {ALL_MONTHS})."
+        description="By the month their first run stopped, oldest first: the last "
+        f"{HISTORY_MONTHS} months, for all time from the first month with "
+        f"documents (at most {ALL_MONTHS})."
     )
     duration: TimesOut = Field(
         description="From the start of receiving to the first stop, with the waits for a worker."

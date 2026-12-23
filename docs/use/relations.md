@@ -7,8 +7,9 @@ interval it also tells which one is due next.
 ## Relations
 
 A relation has no kind of its own: the document types at both ends tell what it means. It
-points from the newer document to the older one, by their document dates, else by when they
-came in.
+points from the newer document to the older one, by their document dates; one without a date
+counts by the day it came in, in the time zone of `TZ`
+([Configuration](../reference/configuration.md)).
 
 The document view shows them beside the **Facts**, under **Relations**: what the document
 **Refers to**, what it is **Referred to by**, and what is **Suggested**. Each relation tells

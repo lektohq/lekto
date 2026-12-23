@@ -18,6 +18,7 @@ from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, Place, message
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.core.domain.errors import TooManyAttemptsError
+from lekto.core.domain.events import DocumentEvent
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight
@@ -71,21 +72,45 @@ async def _visible_document(
     return DocumentId(document_id)
 
 
+EVENT_NOTES = {
+    "document.received": "",
+    "document.node_started": "",
+    "document.node_deferred": "",
+    "document.node_delegated": " (a step waits for an answer from outside)",
+    "document.node_completed": "",
+    "document.lane_changed": "",
+    "document.filed": "",
+    "document.review_required": "",
+    "document.date_reached": " with its `date` and `day`",
+    "document.confirmed": "",
+    "document.moved": " (it lies in another space)",
+    "document.updated": "",
+    "document.deleted": " (deleted for good)",
+    "document.trashed": " (it went to the trash)",
+    "document.restored": " (it came back out of the trash)",
+    "document.hidden": "",
+    "document.unhidden": "",
+}
+"""What the description of the stream says of each type of document event."""
+DOCUMENT_EVENTS = ", ".join(
+    f"`{event.type}`{EVENT_NOTES.get(event.type, '')}" for event in DocumentEvent.__subclasses__()
+)
+
+
 @router.get(
     "/events",
     summary="Progress of documents (server-sent events)",
     description=(
-        "A stream of document events (`document.received`, `document.node_started`, "
-        "`document.node_deferred`, `document.node_completed`, `document.lane_changed`, "
-        "`document.filed`, `document.updated`, `document.deleted`, `document.hidden`, "
-        "`document.unhidden`, `document.date_reached` with its `date` and `day`), "
-        "only for documents the caller may read at that moment (`document.deleted`: could "
-        "read when it was deleted); other users' documents are visible once green. "
+        f"A stream of document events ({DOCUMENT_EVENTS}), "
+        "only for documents the caller may read at that moment (`document.deleted` and "
+        "`document.trashed`: could read when it was deleted or went to the trash); other "
+        "users' documents are visible once green. "
         "`document.review_required` and `document.confirmed` of a green document a rule put "
         "up for review, `document.date_reached` of the date `resubmission` and "
         "`document.updated` of a changed resubmission reach only who may edit it. "
-        "Every user also gets `classifier.trained` (a new model, with its `number` and "
-        "`examples`), unless the stream follows one document; who holds `manage:intake` gets "
+        "A session, and a token with `system:read`, also gets `classifier.trained` (a new "
+        "model, with its `number` and `examples`), unless the stream follows one document; who "
+        "holds `manage:intake` gets "
         "`mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, "
         "`intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended; "
         "who may create a kind of master data, and who proposed the name, get "

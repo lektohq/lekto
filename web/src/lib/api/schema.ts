@@ -15,7 +15,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Sign in with username and password
-		 * @description Starts a session: the cookie is HTTP-only, `SameSite=Lax` and, in production, `Secure`. With TOTP on, a correct password without `code` (or `recovery_code`) answers 401 with `second_factor_required: true`. A session this browser had ends. Failed attempts are counted per account and per address; too many answer 429 with `Retry-After`. A browser that signed in here before is a known device of the account (cookie `__Secure-lekto_device`, HTTP-only, sent only to this address; `lekto_device` without `Secure` cookies): its attempts count apart from the account's; failures from elsewhere do not lock it out.
+		 * @description Starts a session: the cookie is HTTP-only, `SameSite=Lax` and, in production, `Secure`. With TOTP on, a correct password without `code` (or `recovery_code`) answers 401 with `second_factor_required: true`. A session this browser had ends. Failed attempts are counted per account and per address; too many answer 429 with `Retry-After`. A browser that signed in here before is a known device of the account (cookie `__Secure-lekto_device`, HTTP-only, sent only to this address; `lekto_device` without `Secure` cookies): its attempts count apart from the account's; failures from elsewhere do not lock it out. A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; a recovery code still counts.
 		 */
 		post: operations['login_api_v1_auth_login_post'];
 		delete?: never;
@@ -239,7 +239,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Turn TOTP on
-		 * @description With a code from the authenticator; returns recovery codes, shown only now. Needs a session; API tokens are refused (403).
+		 * @description With a code from the authenticator; returns recovery codes, shown only now. A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; begin the setup again (`POST /auth/totp`). Needs a session; API tokens are refused (403).
 		 */
 		post: operations['confirm_totp_api_v1_auth_totp_confirm_post'];
 		delete?: never;
@@ -259,7 +259,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Turn TOTP off
-		 * @description Needs a current code or a recovery code. Needs a session; API tokens are refused (403).
+		 * @description Needs a current code or a recovery code. A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; a recovery code still counts. Needs a session; API tokens are refused (403).
 		 */
 		post: operations['disable_totp_api_v1_auth_totp_disable_post'];
 		delete?: never;
@@ -279,7 +279,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * New recovery codes
-		 * @description Replaces the old ones; needs a current code or a recovery code. Needs a session; API tokens are refused (403).
+		 * @description Replaces the old ones; needs a current code or a recovery code. A code cannot be checked once `LEKTO_SECRET_KEY` changed: 409 `totp_secret_unreadable`; a recovery code still counts. Needs a session; API tokens are refused (403).
 		 */
 		post: operations['renew_recovery_codes_api_v1_auth_totp_recovery_codes_post'];
 		delete?: never;
@@ -883,7 +883,7 @@ export interface paths {
 		};
 		/**
 		 * Export a document type as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it. With `fields` (the default) the fields of the type come along, naming only the types the preset holds.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it. With `fields` (the default) the fields of the type come along, naming only the types the preset holds.
 		 */
 		get: operations['export_document_type_api_v1_document_types__id__export_get'];
 		put?: never;
@@ -972,7 +972,7 @@ export interface paths {
 		};
 		/**
 		 * Export a tag as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.
 		 */
 		get: operations['export_tag_api_v1_tags__id__export_get'];
 		put?: never;
@@ -1121,7 +1121,7 @@ export interface paths {
 		};
 		/**
 		 * Export a field definition as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.
 		 */
 		get: operations['export_field_api_v1_fields__id__export_get'];
 		put?: never;
@@ -1610,7 +1610,7 @@ export interface paths {
 		};
 		/**
 		 * Export a rule as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.
 		 */
 		get: operations['export_rule_api_v1_rules__id__export_get'];
 		put?: never;
@@ -1672,7 +1672,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Search documents
-		 * @description Full text and, if the installation has embeddings, meaning in one call. Finds the documents within the caller's reach, the same ones as `GET /documents` lists, with the same filters (they combine; `tag_id`, `contact_group_id`, `document_type_group_id`, `topic_id` and `lane` may repeat, a topic takes the topics below it); admins search every document with `all_users` (others: 403). Each hit is checked against the permissions once more before it is returned. The index follows the documents a moment later, so a new document may take a few seconds to turn up. Pages are by `offset`; at most 1000 hits can be reached. `sort`: by relevance (the default), or by a key as in `GET /documents`, relevance breaking ties. The words go in the body; the filters and the rest stay query parameters.
+		 * @description Full text and, if the installation has embeddings, meaning in one call. Finds the documents within the caller's reach, the same ones as `GET /documents` lists, with the same filters (`GET /documents` says how they combine and which may repeat); admins search every document with `all_users` (others: 403). Each hit is checked against the permissions once more before it is returned. The index follows the documents a moment later, so a new document may take a few seconds to turn up. Pages are by `offset`; at most 1000 hits can be reached. `sort`: by relevance (the default), or by a key as in `GET /documents`, relevance breaking ties. The words go in the body; the filters and the rest stay query parameters.
 		 */
 		post: operations['search_documents_api_v1_documents_search_post'];
 		delete?: never;
@@ -2076,7 +2076,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Edit a document's pages
-		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a mail and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, or no change), a document twice or a target that is none of them.
+		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a mail and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, a part of more than 1000 pages and more than the document has, or no change), a document twice or a target that is none of them.
 		 */
 		post: operations['edit_pages_api_v1_documents__id__edit_post'];
 		delete?: never;
@@ -2662,7 +2662,7 @@ export interface paths {
 		};
 		/**
 		 * A document's files and their metadata
-		 * @description Needs read access. When the document was added and last changed, its original's name and media type, and for the original and the archive (null while there is none) their size, SHA-256 and what they say about themselves: a PDF's version, PDF/A level, pages, document information and XMP; an image's format, size, resolution and EXIF. The files are read for it, so it takes a moment for large ones.
+		 * @description Needs read access. When the document was added and last changed, its original's name and media type, and for the original and the archive (null while there is none) their size, SHA-256 and what they say about themselves: a PDF's version, PDF/A level, pages, document information and XMP; an image's format, size, resolution and EXIF; a mail's header lines. The files are read for it, so it takes a moment for large ones.
 		 */
 		get: operations['document_files_api_v1_documents__id__files_get'];
 		put?: never;
@@ -2768,7 +2768,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Confirm a document from the inbox
-		 * @description Editors of the document's space and admins, for yellow and red documents that are not being processed, and for green ones under a review rules asked for (`reviews`): such a one is confirmed as it is, without `changes` or `space_id` (422 otherwise); the review ends and nothing runs again. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has; otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green. Confirming ends the reviews rules asked for as well.
+		 * @description Editors of the document's space and admins, for yellow and red documents that are not being processed, and for green ones under a review rules asked for (`reviews`): such a one is confirmed as it is, without `changes` or `space_id` (422 otherwise); the review ends and nothing runs again. `space_id` moves the document as `POST /documents/{id}/move` does: into a space the caller edits, or another user's personal space; an admin chooses any space. Without `resume_at` processing resumes with `apply_rules`, or with `fields` if the document has a text and gets another type than it has (in `changes`, or with the suggestion accepted where it has none): the fields of that type are read, but not of a document taken over with its `metadata`. With another type Lekto drops from `changes` the values of fields that only the old type has (they need no decision) and, where it reads the fields, for an open one that is not set by hand and that no person decided before, what says nothing new: null, its suggestion, or the value the document has. Every open field of the nodes before `resume_at` (and of `apply_rules` when processing resumes with it) needs a decision: a value or null in `changes`, a value the document already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 lists the open fields in `open_fields`. Where Lekto chose `fields`, those of `apply_rules` need one too, and custom fields none. The fields `space`, `title` and `review` always have a value: confirming keeps it, `space_id` moves the document, and an open `space` the judge suggested another one for moves there with `accept_suggestions` (it may show the document to more people). The results before `resume_at` count as confirmed; processing continues from there up to filing, and the rules leave what the person decided or changed as it is. From `fields` on, the fields read again replace the ones the document has, but not those `changes` sets nor, where Lekto chose `fields`, those a person decided before: they count as decided. Otherwise the type's title pattern is rendered with the decided values (while the title is the machine's). If the caller cannot read the document where it lies now (handed over, or moved into a space they only read, where it is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who could not read the document before find it as new once it is green. Confirming ends the reviews rules asked for as well.
 		 */
 		post: operations['confirm_api_v1_documents__id__confirm_post'];
 		delete?: never;
@@ -2946,7 +2946,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`, `document.hidden`, `document.unhidden`, `document.date_reached` with its `date` and `day`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review, `document.date_reached` of the date `resubmission` and `document.updated` of a changed resubmission reach only who may edit it. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; who holds `manage:intake` gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended; who may create a kind of master data, and who proposed the name, get `proposal.changed` (with the `proposal_id` and the `proposal_kind`) when a name was proposed, or its proposal rejected or created (`GET /proposals`). A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_delegated` (a step waits for an answer from outside), `document.node_completed`, `document.lane_changed`, `document.filed`, `document.review_required`, `document.date_reached` with its `date` and `day`, `document.confirmed`, `document.moved` (it lies in another space), `document.updated`, `document.deleted` (deleted for good), `document.trashed` (it went to the trash), `document.restored` (it came back out of the trash), `document.hidden`, `document.unhidden`), only for documents the caller may read at that moment (`document.deleted` and `document.trashed`: could read when it was deleted or went to the trash); other users' documents are visible once green. `document.review_required` and `document.confirmed` of a green document a rule put up for review, `document.date_reached` of the date `resubmission` and `document.updated` of a changed resubmission reach only who may edit it. A session, and a token with `system:read`, also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; who holds `manage:intake` gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended; who may create a kind of master data, and who proposed the name, get `proposal.changed` (with the `proposal_id` and the `proposal_kind`) when a name was proposed, or its proposal rejected or created (`GET /proposals`). A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -3102,7 +3102,7 @@ export interface paths {
 		};
 		/**
 		 * Export a webhook as a template as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.
 		 */
 		get: operations['export_webhook_api_v1_webhooks__id__export_get'];
 		put?: never;
@@ -3236,7 +3236,7 @@ export interface paths {
 		};
 		/**
 		 * Export a lens as a preset
-		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); contacts, spaces, users, mailboxes and intake folders by name. Never an id, a URL or a secret. Who may change the thing exports it.
+		 * @description The thing as a preset in YAML, with what it names that a preset holds (a type's groups, a rule's tags, fields and webhook templates, a lens's lenses); placeholders (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) by name. Never an id, a URL or a secret. Who may change the thing exports it.
 		 */
 		get: operations['export_lens_api_v1_lenses__id__export_get'];
 		put?: never;
@@ -3976,7 +3976,7 @@ export interface paths {
 		};
 		/**
 		 * The catalog
-		 * @description The presets of the public repository `lektohq/lekto-presets`, read from GitHub (the archive of `main`, held an hour). 503 while `LEKTO_PRESETS_ENABLED` is off (`preset_source_off`) or GitHub cannot be reached (`preset_source_unreachable`). A file that cannot be read is left out.
+		 * @description The presets of the public repository `lektohq/lekto-presets`, read from GitHub (the archive of `main`, held for 60 minutes). 503 while `LEKTO_PRESETS_ENABLED` is off (`preset_source_off`) or GitHub cannot be reached (`preset_source_unreachable`). A file that cannot be read is left out.
 		 */
 		get: operations['catalog_api_v1_presets_get'];
 		put?: never;
@@ -3998,7 +3998,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Preview an import
-		 * @description What importing the preset with `decisions` would do, storing nothing: each thing with its target (by default the one here of the same name, else a new one), how it compares with the one here (`same`, `different` and the settings that differ), the settings not taken and why it is not taken (`refused`); what the things name that the preset does not hold (`references`, assigned to the one here of the same name by default). A preset holds the sections `tags`, `document_types`, `fields`, `webhooks`, `rules` and `lenses`, each a list of things with the keys of this API and names instead of ids. Contacts, spaces, users, mailboxes and intake folders stand by name as placeholders: assigned to one here, never created; a field a template writes (`field.<key>`) is named too. Every thing may carry a `description`; of tags, rules, lenses and webhooks, which keep none, the catalog shows it and an import leaves it. An unknown section or setting and a value that does not fit are left out with why (`preset_*` codes), the rest is read. At most 1048576 bytes and 500 things (422). Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.
+		 * @description What importing the preset with `decisions` would do, storing nothing: each thing with its target (by default the one here of the same name, else a new one), how it compares with the one here (`same`, `different` and the settings that differ), the settings not taken and why it is not taken (`refused`); what the things name that the preset does not hold (`references`, assigned to the one here of the same name by default). A preset holds the sections `tags`, `document_types`, `fields`, `webhooks`, `rules`, `lenses`, each a list of things with the keys of this API and names instead of ids. What stands by name as a placeholder (`contact`, `folder`, `mailbox`, `space`, `user`; a folder is an intake folder) is assigned to one here, never created; a field a template writes (`field.<key>`) is named too. Every thing may carry a `description`; of tags, rules, lenses and webhooks, which keep none, the catalog shows it and an import leaves it. An unknown section or setting and a value that does not fit are left out with why (`preset_*` codes), the rest is read. At most 1048576 bytes and 500 things (422). Rights as for making each thing by hand: master data and global rules admins, a space rule the space's editors, lenses and webhooks their owner; an API token needs the write right of each kind it makes or changes. What the caller may not make is refused with why, not the whole preset.
 		 */
 		post: operations['preview_api_v1_presets_preview_post'];
 		delete?: never;
@@ -4056,7 +4056,7 @@ export interface paths {
 		};
 		/**
 		 * How the automation did
-		 * @description The documents by the lane their first run stopped in, what became of them, the history by month, how long the first runs took and worked (per step too), and how people judged what the automation set, per field, at their first decision on it. For the documents of the channels given (by default `web` and `api`) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.
+		 * @description The documents by the lane their first run stopped in, what became of them, the history by month, how long the first runs took and worked (per step too), and how people judged what the automation set, per field, at their first decision on it. For the documents of the channels given (by default `web`, `api`, `mail`, `folder`) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.
 		 */
 		get: operations['automation_api_v1_automation_get'];
 		put?: never;
@@ -4076,7 +4076,7 @@ export interface paths {
 		};
 		/**
 		 * How often each signal hit
-		 * @description Per field and signal (language model, classifier, similar documents, facts in the text), how often the signal's best value was the one a person decided at their first decision on the field, and how often another. For the documents of the channels given (by default `web` and `api`) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.
+		 * @description Per field and signal (language model, classifier, similar documents, facts in the text), how often the signal's best value was the one a person decided at their first decision on the field, and how often another. For the documents of the channels given (by default `web`, `api`, `mail`, `folder`) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.
 		 */
 		get: operations['signals_api_v1_automation_signals_get'];
 		put?: never;
@@ -5367,10 +5367,10 @@ export interface components {
 			| 'hidden';
 		/**
 		 * ConditionSchema
-		 * @description `field` `op` `value`. Operators by field: contact, document_type: `is`, `in`, `present`,
-		 *     `missing`; topic: the same, where a topic matches the ones below it too (unknown while the
-		 *     model set it and nobody confirmed it); tags (document tags), contact_group (the groups of
-		 *     the document's contact),
+		 * @description `field` `op` `value`. Operators by field: contact, document_type: `is`, `in`,
+		 *     `present`, `missing`; topic: the same, where a topic matches the ones below it too (unknown
+		 *     while the model set it and nobody confirmed it); tags (document tags), contact_group
+		 *     (the groups of the document's contact),
 		 *     document_type_group (those of its type): `contains` (this one), `in` (one of), `present`
 		 *     (any), `missing` (none), where a tag or group matches the ones below it too; channel:
 		 *     `is`, `in`; text: `contains`, `matches` (regular expression); document_date,
@@ -5601,8 +5601,7 @@ export interface components {
 		 *       "accept_suggestions": true,
 		 *       "changes": {
 		 *         "document_date": "2026-03-31"
-		 *       },
-		 *       "resume_at": "apply_rules"
+		 *       }
 		 *     }
 		 */
 		ConfirmRequest: {
@@ -5615,10 +5614,10 @@ export interface components {
 			 */
 			accept_suggestions: boolean;
 			/**
-			 * @description `fields` after correcting the document type: the fields of the new type are read.
-			 * @default apply_rules
+			 * Resume At
+			 * @description Where processing goes on. Without it: from `apply_rules`, or from `fields` if the document gets another type than it has, so that the fields of that type are read.
 			 */
-			resume_at: components['schemas']['ResumeNode'];
+			resume_at?: components['schemas']['ResumeNode'];
 			/**
 			 * Space Id
 			 * @description Move the document into this space (one the caller edits, or another user's personal space); decides the rules' open field `space`. Default: it stays where it is.
@@ -5742,7 +5741,7 @@ export interface components {
 			 * Format: uuid
 			 */
 			contact_id: string;
-			/** @description `customer_number` (also a contract or policy number) or `personnel_number`; other kinds name nobody (422). */
+			/** @description One of `contract_number`, `customer_number`, `personnel_number`; other kinds name nobody (422). A contract number also stands for an insurance policy, a membership or a loan. */
 			kind: components['schemas']['IdentifierKind'];
 			/** Value */
 			value: string;
@@ -6129,7 +6128,7 @@ export interface components {
 			 * @example application/pdf
 			 */
 			media_type: string;
-			/** @description How the document arrived: `web` (web UI), `api`, `migration`, `mail`. */
+			/** @description How the document arrived: `web`, `api`, `migration`, `mail`, `folder`; `web` is the web UI. */
 			channel: components['schemas']['Channel'];
 			/**
 			 * Sha256
@@ -6298,7 +6297,7 @@ export interface components {
 			 * @example application/pdf
 			 */
 			media_type: string;
-			/** @description How the document arrived: `web` (web UI), `api`, `migration`, `mail`. */
+			/** @description How the document arrived: `web`, `api`, `migration`, `mail`, `folder`; `web` is the web UI. */
 			channel: components['schemas']['Channel'];
 			/**
 			 * Sha256
@@ -8267,8 +8266,8 @@ export interface components {
 		FolderOutcome: 'taken' | 'no_rule' | 'known' | 'failed';
 		/**
 		 * FolderRuleCreate
-		 * @description A new rule of a folder; what is left out gets the default (priority 100, no conditions:
-		 *     every file, the person's personal space, active).
+		 * @description A new rule of a folder; what is left out gets the default (priority
+		 *     100, no conditions: every file, the person's personal space, active).
 		 * @example {
 		 *       "conditions": {
 		 *         "all": [
@@ -9168,9 +9167,9 @@ export interface components {
 		};
 		/**
 		 * IntakeFolderCreate
-		 * @description A new folder; what is left out gets the default (with its subfolders, every minute,
-		 *     nothing without a rule, files deleted once taken, `done` and `failed` as targets,
-		 *     enabled).
+		 * @description A new folder; what is left out gets the default (with its subfolders,
+		 *     every minute, nothing without a rule, files deleted once taken, `done`
+		 *     and `failed` as targets, enabled).
 		 * @example {
 		 *       "after": "move",
 		 *       "fallback": "everything",
@@ -10065,7 +10064,7 @@ export interface components {
 			 * @example application/pdf
 			 */
 			media_type: string;
-			/** @description How the document arrived: `web` (web UI), `api`, `migration`, `mail`. */
+			/** @description How the document arrived: `web`, `api`, `migration`, `mail`, `folder`; `web` is the web UI. */
 			channel: components['schemas']['Channel'];
 			/**
 			 * Sha256
@@ -10577,8 +10576,9 @@ export interface components {
 		MailParts: 'all' | 'attachments' | 'text' | 'nothing';
 		/**
 		 * MailRuleCreate
-		 * @description A new mail rule of a mailbox; what is left out gets the default (priority 100, no
-		 *     conditions: every mail, takes the attachments and the text, leaves the mail, active).
+		 * @description A new mail rule of a mailbox; what is left out gets the default (priority
+		 *     100, no conditions: every mail, takes the attachments and the text, leaves the
+		 *     mail, active).
 		 * @example {
 		 *       "after": [
 		 *         {
@@ -10896,8 +10896,9 @@ export interface components {
 		};
 		/**
 		 * MailboxCreate
-		 * @description A new mailbox; what is left out gets the default (folder `INBOX`, every 5 minutes, since
-		 *     it was set up, nothing without a rule, no type for the mail text, enabled).
+		 * @description A new mailbox; what is left out gets the default (folder `INBOX`,
+		 *     every 5 minutes, since it was set up, nothing without a rule, no type for the mail
+		 *     text, enabled).
 		 * @example {
 		 *       "folders": [
 		 *         "INBOX",
@@ -10934,7 +10935,7 @@ export interface components {
 			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
 			 */
 			folders?: components['schemas']['FolderName'][] | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones. */
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones. */
 			start?: components['schemas']['FetchStart'] | null;
 			/**
 			 * Since
@@ -11041,7 +11042,7 @@ export interface components {
 			 * @description The folders to look in, by their full names as `/mailboxes/test` lists them.
 			 */
 			folders?: components['schemas']['FolderName'][] | null;
-			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on; `unread`, the unread ones. */
+			/** @description Which mails the mailbox takes: `since_setup`, those that came after it was set up; `since_date`, those from the day `since` on, which begins in the zone of `TZ`; `unread`, the unread ones. */
 			start?: components['schemas']['FetchStart'] | null;
 			/**
 			 * Since
@@ -11238,7 +11239,7 @@ export interface components {
 		};
 		/** MetadataEntryOut */
 		MetadataEntryOut: {
-			/** @description `info`: a PDF's document information; `xmp`: its XMP packet (`prefix:name`); `exif`: an image's EXIF tags. */
+			/** @description `info`: a PDF's document information; `xmp`: its XMP packet (`prefix:name`); `exif`: an image's EXIF tags; `mail`: a mail's header lines. */
 			source: components['schemas']['MetadataSource'];
 			/**
 			 * Key
@@ -11274,6 +11275,7 @@ export interface components {
 			/**
 			 * Received
 			 * Format: date
+			 * @description The day it came in, in the time zone of `TZ`.
 			 */
 			received: string;
 			/**
@@ -12029,7 +12031,7 @@ export interface components {
 		 *     }
 		 */
 		PersonIdentifierIn: {
-			/** @description `iban`, `tax_id` (11 digits with check digit), `social_security_number`, `health_insurance_number` (a letter and nine digits) or `email_address`; other kinds are a contact's (422). */
+			/** @description One of `child_benefit_number`, `email_address`, `health_insurance_number`, `iban`, `social_security_number`, `tax_id`; other kinds are a contact's (422). A tax id has 11 digits with a check digit, a health insurance number a letter and nine digits. */
 			kind: components['schemas']['IdentifierKind'];
 			/** Value */
 			value: string;
@@ -12365,7 +12367,7 @@ export interface components {
 			name: string;
 			/**
 			 * Placeholder
-			 * @description A contact, space, user, mailbox or intake folder: only ever assigned.
+			 * @description One of `contact`, `folder`, `mailbox`, `space`, `user` (a folder is an intake folder): only ever assigned.
 			 */
 			placeholder: boolean;
 			/**
@@ -13113,6 +13115,7 @@ export interface components {
 			| 'image_too_large'
 			| 'document_no_pages'
 			| 'document_too_many_pages'
+			| 'edit_too_many_pages'
 			| 'preview_too_many_pages'
 			| 'ocr_failed'
 			| 'text_unreadable'
@@ -13284,6 +13287,7 @@ export interface components {
 			| 'no_totp_setup'
 			| 'totp_off'
 			| 'code_invalid'
+			| 'totp_secret_unreadable'
 			| 'read_only_token'
 			| 'upload_only_token'
 			| 'upload_only_token_fields'
@@ -14933,7 +14937,7 @@ export interface components {
 			/**
 			 * Added
 			 * Format: date
-			 * @description When it came in.
+			 * @description The day it came in, in the time zone of `TZ`.
 			 */
 			added: string;
 			space: components['schemas']['Named'] | null;
@@ -15539,6 +15543,12 @@ export interface components {
 			 * Format: date-time
 			 */
 			created_at: string;
+			/**
+			 * Day
+			 * Format: date
+			 * @description The day it stands on: its document date, else the day it came in, in the time zone of `TZ`.
+			 */
+			day: string;
 			/** Contact Id */
 			contact_id: string | null;
 			/** Document Type Id */
@@ -15607,8 +15617,8 @@ export interface components {
 		Strength: 'weak' | 'medium' | 'hard';
 		/**
 		 * TagCreate
-		 * @description Names are unique per scope. `parent_id`: a tag of the same scope; at most five levels.
-		 *     `assignment` and `shown` follow the scope unless given.
+		 * @description Names are unique per scope. `parent_id`: a tag of the same scope; at most
+		 *     five levels. `assignment` and `shown` follow the scope unless given.
 		 * @example {
 		 *       "name": "Health insurance",
 		 *       "parent_id": "01999d5e-2222-7c1e-b6a3-2f4d5e6f7a8b"
@@ -17108,6 +17118,23 @@ export interface operations {
 					 *       "title": "Unauthorized",
 					 *       "status": 401,
 					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];
@@ -32578,10 +32605,10 @@ export interface operations {
 		requestBody: {
 			content: {
 				'multipart/form-data': {
-					/** @description JSON of the parts, up to 256 KiB: each a list of pages, and whether it replaces the document. */
-					parts: string;
 					/** @description Files whose pages the parts take (sources 1, 2, …): PDF, JPEG, PNG or TIFF, recognised by content. They become no originals of their own; together within the upload limit. */
 					files?: string[];
+					/** @description JSON of the parts, up to 256 KiB: each a list of pages, and whether it replaces the document. */
+					parts: string;
 					/** @description JSON of up to 20 IDs of other documents whose pages the parts take (the sources after the files): a merge. */
 					documents?: string;
 					/**

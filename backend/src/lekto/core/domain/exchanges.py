@@ -58,6 +58,16 @@ def answer_json(content: str) -> AnswerJson | None:
     return AnswerJson(start + found[-1].start, start + found[-1].end, last=True)
 
 
+def retry_note(error: str) -> str:
+    """After an answer that did not fit the schema: what was wrong, and to answer again. It
+    follows the task."""
+    return (
+        f"Your previous answer was not valid: {error}. Answer the task again with exactly one "
+        "JSON object that follows the schema, and nothing before or after it: no explanation, "
+        "no earlier version. If you correct a value, write only the corrected object."
+    )
+
+
 @dataclass(frozen=True, kw_only=True)
 class SentImage:
     """A page image that went with a call (`LEKTO_LLM_PAGE_IMAGES`): its page and its size in

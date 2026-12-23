@@ -19,7 +19,8 @@ import re
 import sys
 from collections.abc import Iterable
 
-# Semver without build metadata.
+# Semver without build metadata. `lekto.core.domain.releases` reads and orders a version the same
+# way (backend/tests/unit/test_image_versions.py holds the two together).
 _VERSION = re.compile(
     r"v?(?P<major>0|[1-9]\d*)\.(?P<minor>0|[1-9]\d*)\.(?P<patch>0|[1-9]\d*)"
     r"(?:-(?P<pre>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"

@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas import groups
 from lekto.adapters.inbound.rest.schemas.intake import (
     DryRunOut,
@@ -31,7 +32,8 @@ from lekto.core.domain.mail_rules import (
     conditions_from_json,
     conditions_to_json,
 )
-from lekto.core.domain.mail_traits import MAX_MAIL_TEXT
+from lekto.core.domain.mail_traits import MAX_MAIL_TEXT, FlagColor, Importance
+from lekto.core.domain.rules import DEFAULT_PRIORITY
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.services.mail_rules import DryRunMail
 
@@ -40,7 +42,7 @@ PARTS_HELP = (
 )
 AFTER_HELP = (
     "The steps on the mail on the server once taken, in order: `read`, `unread`, `flag` (with "
-    "`value` a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`, as Apple "
+    f"`value` a colour: {listed(FlagColor)}, as Apple "
     "Mail shows it), `unflag`, `add_keyword` and `remove_keyword` (with `value` an IMAP "
     "keyword), then at most one last: `move` (with `value` the folder) or `trash`. None twice; "
     f"at most {MAX_STEPS}. A step the server refuses is noted at the mailbox; the next ones go on."
@@ -52,9 +54,9 @@ CONDITIONS_HELP = (
     "Fields: `sender`, `recipient` (To or Cc), `to`, `cc` and `subject` with `contains`, `is`, "
     "`starts_with`, `ends_with` (an address or a name, regardless of case); `folder` with `is`; "
     "`attachments` with `present` or `missing` (attachments Lekto takes); `importance` with `is` "
-    "(`high`, `normal`, `low`); `keyword` with `contains` (an IMAP keyword, regardless of "
-    "case), `present` or `missing`; `flag` with `present`, `missing` or `is` (a colour: `red`, "
-    "`orange`, `yellow`, `green`, `blue`, `purple`, `gray`). Null: every mail."
+    f"({listed(Importance)}); `keyword` with `contains` (an IMAP keyword, regardless of "
+    "case), `present` or `missing`; `flag` with `present`, `missing` or `is` (a colour: "
+    f"{listed(FlagColor)}). Null: every mail."
 )
 
 
@@ -158,8 +160,9 @@ class _Rule(RequestBody):
 
 
 class MailRuleCreate(_Rule):
-    """A new mail rule of a mailbox; what is left out gets the default (priority 100, no
-    conditions: every mail, takes the attachments and the text, leaves the mail, active)."""
+    __doc__ = f"""A new mail rule of a mailbox; what is left out gets the default (priority
+    {DEFAULT_PRIORITY}, no conditions: every mail, takes the attachments and the text, leaves the
+    mail, active)."""
 
     model_config = ConfigDict(
         json_schema_extra={

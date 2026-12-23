@@ -1,6 +1,8 @@
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
+	import { tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -37,12 +39,15 @@
 		open?: boolean;
 		space: Space;
 		users: readonly UserName[];
-		onchanged: () => void;
+		/** The members of the space `id` changed: the space as the API answers it, or none once
+		 * the caller took themselves out and no longer sees it. */
+		onchanged: (id: string, now?: Space) => void;
 	} = $props();
 
 	let userId = $state('');
 	let role = $state<Role>('read');
 	let busy = $state(false);
+	let title = $state<HTMLElement | null>(null);
 
 	const label = $derived(spaceLabel(space, users, session.user?.id));
 	// Members come with their names; others are named by the users list.
@@ -77,14 +82,14 @@
 		busy = true;
 		choice = { id, role: next };
 		try {
-			await unwrap(
+			const changed = await unwrap(
 				api.PUT('/api/v1/spaces/{id}/members/{user_id}', {
 					params: { path: { id: space.id, user_id: id } },
 					body: { role: next }
 				})
 			);
 			toast.success(m.members_saved());
-			onchanged();
+			onchanged(space.id, changed);
 			userId = '';
 		} catch (error) {
 			choice = null;
@@ -97,18 +102,20 @@
 	// Removing a member asks first (web/DESIGN.md, "Destructive actions").
 	let removing = $state<(typeof space.members)[number] | null>(null);
 
+	// Run by the question (`ConfirmDialog`): refused, it stays with the reason as a toast.
 	async function remove(id: string) {
 		busy = true;
 		try {
-			await unwrap(
+			const changed = await unwrap(
 				api.DELETE('/api/v1/spaces/{id}/members/{user_id}', {
 					params: { path: { id: space.id, user_id: id } }
 				})
 			);
 			toast.success(m.members_removed());
-			onchanged();
-		} catch (error) {
-			reportError(error);
+			onchanged(space.id, changed);
+			if (!changed) return;
+			await tick();
+			focusAfterDelete(document.getElementById('member-user'), title);
 		} finally {
 			busy = false;
 		}
@@ -118,7 +125,7 @@
 <Dialog.Root bind:open>
 	<Dialog.Content size="md">
 		<Dialog.Header>
-			<Dialog.Title>{m.members_title({ name: label })}</Dialog.Title>
+			<Dialog.Title bind:ref={title}>{m.members_title({ name: label })}</Dialog.Title>
 			<Dialog.Description>
 				{#if space.personal_of !== null}
 					{m.members_personal_hint({ name: name(space.personal_of) })}

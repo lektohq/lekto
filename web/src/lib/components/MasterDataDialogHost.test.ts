@@ -1239,11 +1239,11 @@ describe('the editor', () => {
 		// One way to save, in the bar on top (no footer).
 		const dialog = screen.getByRole('dialog');
 		const bar = within(dialog).getByRole('button', { name: m.cancel() }).parentElement!;
-		expect(within(bar).getByRole('button', { name: m.editor_save_short() })).toBeTruthy();
+		expect(within(bar).getByRole('button', { name: m.save() })).toBeTruthy();
 		expect(within(dialog).getAllByRole('button', { name: m.cancel() })).toHaveLength(1);
 		await user.clear(screen.getByLabelText(m.field_name()));
 		await user.type(screen.getByLabelText(m.field_name()), 'Health care');
-		await user.click(screen.getByRole('button', { name: m.editor_save_short() }));
+		await user.click(screen.getByRole('button', { name: m.save() }));
 		const patch = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'PATCH');
 		expect(await patch?.json()).toMatchObject({ name: 'Health care' });
 		await vi.waitFor(() => expect(masterDataDialogs.request).toBeNull());

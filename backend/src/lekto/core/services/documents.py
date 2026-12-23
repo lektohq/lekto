@@ -745,7 +745,7 @@ class DocumentService:
         ValidationError for what does not fit."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            await check_conditions(uow, user, conditions, self.today())
+            await check_conditions(uow, user, conditions, self.today(), zone=self._zone)
 
     async def check_referable(self, actor: Actor, kind: IdentifierKind) -> None:
         """Whether the caller may turn a value of `kind` into its reference or a reference back
@@ -794,7 +794,7 @@ class DocumentService:
             raise NotFoundError(
                 "fact", value, because(ReasonCode.FACT_NOT_FOUND, kind=kind.value, value=value)
             )
-        dated = document.document_date or document.created_at.date()
+        dated = document.document_date or local_day(document.created_at, self._zone)
         return await place_of(self._object_store, id, document.title, dated, fact)
 
     async def identifier_places(
@@ -818,7 +818,7 @@ class DocumentService:
             fact = _kept_fact(kept.get(document.id, []), kind, value)
             if fact is None:
                 continue
-            dated = document.document_date or document.created_at.date()
+            dated = document.document_date or local_day(document.created_at, self._zone)
             places.append(
                 await place_of(self._object_store, document.id, document.title, dated, fact)
             )
@@ -847,7 +847,7 @@ class DocumentService:
         limit = max(1, min(limit, PAGE_LIMIT))
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
-            filter = await check_filter(uow, user, filter, self.today())
+            filter = await check_filter(uow, user, filter, self.today(), zone=self._zone)
             await _check_sortable(uow, order)
             position = await _position(uow, user, order, after, everyone=all_users)
             filter = await expanded(
@@ -898,7 +898,7 @@ class DocumentService:
         amount nor a number."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            filter = await check_filter(uow, user, filter, self.today())
+            filter = await check_filter(uow, user, filter, self.today(), zone=self._zone)
             if field is not None:
                 definition = (await field_definitions(uow)).get(field)
                 if definition is None or definition.data_type not in SUMMED_TYPES:
@@ -1077,7 +1077,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            filter = await check_filter(uow, lister, filter, self.today())
+            filter = await check_filter(uow, lister, filter, self.today(), zone=self._zone)
             tree = await tag_tree(uow)
             filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
             return await uow.documents.count(expand(filter, tree), None if all_users else actor.id)
@@ -1103,7 +1103,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_DOCUMENTS_ALL
             )
-            filter = await check_filter(uow, lister, filter, self.today())
+            filter = await check_filter(uow, lister, filter, self.today(), zone=self._zone)
             for id in fields:
                 definition = await uow.fields.find(id)
                 if definition is None or definition.data_type not in SUMMED_TYPES:
@@ -1133,7 +1133,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            filter = await check_filter(uow, lister, filter, self.today())
+            filter = await check_filter(uow, lister, filter, self.today(), zone=self._zone)
             user = None if all_users else actor.id
             tree = await tag_tree(uow)
             documents = uow.documents
@@ -1433,7 +1433,9 @@ class DocumentService:
     ) -> Computed | None:
         if self._templates is None:
             return None
-        return await compute_document(uow, self._templates, document, now, definitions=definitions)
+        return await compute_document(
+            uow, self._templates, document, now, zone=self._zone, definitions=definitions
+        )
 
     async def move(
         self, actor: Actor, id: DocumentId, space: SpaceId, *, via: ViaToken | None = None

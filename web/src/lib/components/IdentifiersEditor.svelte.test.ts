@@ -147,6 +147,43 @@ describe('IdentifiersEditor', () => {
 		expect(screen.getByText(m.assignment_none_found())).toBeTruthy();
 	});
 
+	// Words of one line from any of its columns, in any order, as every search of the browser.
+	it.each([
+		[`${kindLabel('iban')} de89`],
+		[`de89 ${kindLabel('iban')}`],
+		['arbeit de89'],
+		['de89 arbeit'],
+		['muster arbeit'],
+		['3704 muster'],
+		['DE89 3704 0044'],
+		['de893704']
+	])('finds a line by "%s"', async (words) => {
+		const user = userEvent.setup();
+		editor(
+			[
+				row('iban', 'DE89370400440532013000', 'manual', 'p1', null, 'c1'),
+				row('personnel_number', '4711', 'manual', null, null, 'c2')
+			],
+			{
+				contacts: [
+					{ id: 'c1', name: 'Muster Versicherung', topic_ids: ['p1'] },
+					{ id: 'c2', name: 'Stadtwerke', topic_ids: [] }
+				]
+			}
+		);
+		await user.type(screen.getByLabelText(m.identifier_search()), words);
+		expect(screen.getByRole('button', { name: /^Muster Versicherung/ })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /^Stadtwerke/ })).toBeNull();
+	});
+
+	it('finds a value written with spaces by its digits run together', async () => {
+		const user = userEvent.setup();
+		editor([row('iban', 'DE89 3704 0044'), row('personnel_number', '4711')]);
+		await user.type(screen.getByLabelText(m.identifier_search()), 'de893704');
+		expect(line(/^DE89/)).toBeTruthy();
+		expect(screen.queryByRole('button', { name: /^4711/ })).toBeNull();
+	});
+
 	it('shows what the API refused in the open line', () => {
 		const refused = row('iban', 'DE00 1234');
 		editor([refused], {

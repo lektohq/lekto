@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from enum import StrEnum
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import DOCUMENT_DATE, field_id_of, field_key
 from lekto.core.domain.documents import Channel, Document
@@ -181,9 +182,12 @@ class FieldValues:
 
 
 class AutomationService:
-    def __init__(self, uow: UnitOfWorkFactory, clock: Clock) -> None:
+    def __init__(self, uow: UnitOfWorkFactory, clock: Clock, *, zone: ZoneInfo) -> None:
+        """`zone` (`TZ`): of the day a document without a date came in (`holders`); the reports
+        count in the zone they are asked for."""
         self._uow = uow
         self._clock = clock
+        self._zone = zone
         self._kept = Kept(clock)
 
     async def report(
@@ -292,7 +296,7 @@ class AutomationService:
         async def count() -> HolderEvaluation:
             async with self._uow() as uow:
                 contacts = await uow.contacts.list_all()
-                sightings = await uow.document_facts.sightings(CONTACT_KINDS)
+                sightings = await uow.document_facts.sightings(CONTACT_KINDS, zone=self._zone)
             return evaluate(contacts, sightings)
 
         return await self._kept.get(("holders",), count)

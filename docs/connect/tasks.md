@@ -81,9 +81,9 @@ any more, answers no more, and the language model takes over again.
 
 The request's body is always the context, whatever the webhook's **Body**: `contract`
 (`propose-ext-1` or `extract-ext-1`), `task` (`id`, `kind`, `document_id`, `run`, `deadline`,
-`callback`, `token`), `document` (file name, type, pages, when it came in, the whole text, and
-links to `content.json`, the words with their boxes, and the page images), the master data the
-model would see, and `answer_schema`, the JSON Schema of the answer with Lekto's rules for the
+`callback`, `token`), `document` (file name, type, pages, the day it came in, counted in the time
+zone of `TZ`, the whole text, and links to `content.json`, the words with their boxes, and the
+page images), the master data the model would see, and `answer_schema`, the JSON Schema of the answer with Lekto's rules for the
 model as descriptions. The links are signed and hold until the deadline. The OpenAPI document
 describes both contracts under `webhooks`.
 

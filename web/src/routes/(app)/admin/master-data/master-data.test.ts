@@ -1,6 +1,8 @@
-import { cleanup, render, screen, within } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
+import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
 import { proposalOf } from '#lib/testing/master-data.ts';
@@ -23,7 +25,10 @@ function serve() {
 	vi.stubGlobal('fetch', fetchMock);
 }
 
-afterEach(() => session.clear());
+afterEach(() => {
+	session.clear();
+	phone.override(null);
+});
 
 describe('the master data page', () => {
 	it('has the tab of the proposals, with how many are open, for who may create a kind', async () => {
@@ -126,6 +131,23 @@ describe('the master data page by the rights of the user', () => {
 			}
 		}
 	});
+
+	it.each([
+		['wider', false, 'f1'],
+		['on a phone', true, 'f2']
+	])(
+		'%s, gives the focus to the button of a new item once one is deleted',
+		async (_, small, id) => {
+			phone.override(small);
+			goTo('/ui/admin/master-data?tab=fields');
+			signIn('admin');
+			serve();
+			render(Page);
+			const button = await screen.findByRole('button', { name: m.master_add_field() });
+			masterDataDialogs.deleted(id);
+			await waitFor(() => expect(document.activeElement).toBe(button));
+		}
+	);
 
 	it('shows no page to who may create no kind, though a role gives an operation', () => {
 		for (const roles of [[], ['manage:intake'], ['manage:contacts']] as Right[][]) {

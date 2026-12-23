@@ -133,6 +133,7 @@
 	title={m.totp_new_codes()}
 	description={m.totp_new_codes_hint()}
 	submitLabel={m.totp_renew_codes()}
+	shortSubmitLabel={m.totp_renew_codes_short()}
 	onsubmit={renew}
 />
 <SecretDialog

@@ -10,6 +10,7 @@ import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from lekto.core.domain.codes import Code, giro_code
 from lekto.core.domain.document_facts import (
@@ -24,7 +25,7 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.fields import FieldDefinition, FieldValue, Money, Url
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.json_value import JsonValue
-from lekto.core.domain.periods import Period
+from lekto.core.domain.periods import Period, local_day
 from lekto.core.domain.resubmission import RESUBMISSION, RESUBMISSION_NOTE
 from lekto.core.domain.sorting import sort_key
 
@@ -103,6 +104,7 @@ template field, whose value every reader reads, never sees them."""
 def template_values(
     document: Document,
     *,
+    zone: ZoneInfo,
     editor: bool,
     contact: str | None,
     document_type: str | None,
@@ -118,7 +120,8 @@ def template_values(
     codes: Iterable[Code] = (),
 ) -> dict[str, TemplateValue]:
     """The values of `document` as a template sees them, the names already resolved (as rules
-    leave them); what the document does not have is left out. `tags`: those set (not their
+    leave them); what the document does not have is left out. `zone` (`TZ`): of the day it came
+    in (`added`). `tags`: those set (not their
     ancestors); `topic`: its name (not its path); `contact_groups`, `document_type_groups`: the
     groups the contact and the type are in (not their ancestors). Lists are sorted by name.
     The facts (`kept_facts`, `codes`) as `facts` and `fact_list` (`facts_values`). Its
@@ -137,7 +140,7 @@ def template_values(
         contact=contact,
         document_type=document_type,
         document_date=document_date,
-        added=document.created_at.date(),
+        added=local_day(document.created_at, zone),
         tags=ordered(tags),
         topic=topic,
         contact_groups=ordered(contact_groups),

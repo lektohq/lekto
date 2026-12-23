@@ -7,7 +7,10 @@ import { TEMPLATES_GUIDE } from '#lib/templates/guide.ts';
 import { newDate } from '#lib/rules/model.ts';
 import TemplateInput from './TemplateInput.svelte';
 import { type Routes, fakeApi, json } from '#lib/testing/api.ts';
+import { leave } from '#lib/testing/leaving.ts';
 import { settled } from '#lib/testing/time.ts';
+
+vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 
 const PAYSLIP = '0199a6c4-0000-7000-8000-0000000000e1';
 let fetchMock: ReturnType<typeof fakeApi>;
@@ -284,6 +287,28 @@ describe('TemplateInput', () => {
 		await user.click(within(again).getByRole('button', { name: m.unsaved_discard() }));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect((screen.getByLabelText('Reason') as HTMLTextAreaElement).value).toBe('Check');
+	});
+
+	it('asks before leaving the page drops a changed draft; one as it was closes', async () => {
+		const user = userEvent.setup();
+		const documents = new URL('http://lekto/ui/documents');
+		render(TemplateInput, { id: 'reason', maxlength: 500, label: 'Reason', value: 'Check' });
+		// Closed, its empty draft is nothing to ask about.
+		expect(leave(documents)).toBe(false);
+		await user.click(await screen.findByRole('button', { name: m.template_editor_open() }));
+		const sheet = await screen.findByRole('dialog');
+		await user.type(await within(sheet).findByLabelText(m.template_editor()), ' it');
+		expect(leave(documents, { type: 'popstate', delta: -1 })).toBe(true);
+		const asked = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
+		await user.click(within(asked).getByRole('button', { name: m.cancel() }));
+		expect(screen.getByRole('dialog')).toBeTruthy();
+
+		await user.click(within(sheet).getByRole('button', { name: m.cancel() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		await user.click(screen.getByRole('button', { name: m.template_editor_open() }));
+		await screen.findByRole('dialog');
+		expect(leave(documents, { type: 'popstate', delta: -1 })).toBe(false);
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 	});
 
 	it('closes the editor at once on Escape while the draft is as it was', async () => {

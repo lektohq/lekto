@@ -1,10 +1,12 @@
 """Editing a document's pages (`POST /documents/{id}/edit`, `domain.editing`)."""
 
-from typing import Annotated, Any, Literal
+from collections.abc import Mapping
+from typing import Annotated, Any, ClassVar, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, TypeAdapter
 
+from lekto.adapters.inbound.rest.schemas.common import FormFields
 from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails
 from lekto.adapters.inbound.schemas import RequestBody
 from lekto.core.domain.documents import MAX_DOCUMENT_PAGES
@@ -84,6 +86,47 @@ def parts_schema() -> dict[str, Any]:
         return value
 
     return inline(schema)  # type: ignore[no-any-return]
+
+
+class EditFields(FormFields):
+    """The text fields of the form of `POST /documents/{id}/edit`, as sent: the route reads them
+    with `PARTS`, `DOCUMENTS` and `TARGET`."""
+
+    LIMITS: ClassVar[Mapping[str, int]] = {
+        "parts": PARTS_LIMIT,
+        "documents": PARTS_LIMIT,
+        "target": TARGET_LIMIT,
+    }
+
+    parts: str = Field(
+        description=(
+            f"JSON of the parts, up to {PARTS_LIMIT // 1024} KiB: each a list of pages, and "
+            "whether it replaces the document."
+        ),
+        json_schema_extra={
+            "contentMediaType": "application/json",
+            "contentSchema": parts_schema(),
+        },
+    )
+    documents: str | None = Field(
+        default=None,
+        description=(
+            f"JSON of up to {MAX_MERGED} IDs of other documents whose pages the parts take (the "
+            "sources after the files): a merge."
+        ),
+        json_schema_extra={
+            "contentMediaType": "application/json",
+            "contentSchema": DOCUMENTS.json_schema(),
+        },
+    )
+    target: str | None = Field(
+        default=None,
+        description=(
+            "In a merge, the document the part that replaces makes the next version of: this "
+            "one (the default) or one of `documents`."
+        ),
+        json_schema_extra={"format": "uuid"},
+    )
 
 
 class EditedDocuments(BaseModel):

@@ -115,7 +115,9 @@ class LensService:
         ):
             raise ValidationError(because(ReasonCode.LENS_CONDITION_WORDS, name=lens.name))
         if lens.filter.conditions is not None:
-            await check_conditions(uow, user, lens.filter.conditions, self._today(), lens=lens)
+            await check_conditions(
+                uow, user, lens.filter.conditions, self._today(), zone=self._zone, lens=lens
+            )
 
     def _today(self) -> date:
         return local_day(self._clock.now(), self._zone)

@@ -25,17 +25,18 @@ from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.classification import FieldCheck, checks_to_json
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.documents import DocumentChanges, RuleReview
-from lekto.core.domain.fields import FieldType, Money
+from lekto.core.domain.fields import FieldDefinition, FieldType, Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import TokenScope
 from lekto.core.domain.ids import DocumentId, RuleId, SpaceId, new_id, short_id
-from lekto.core.domain.master_data import Assignment, TagScope
+from lekto.core.domain.master_data import Assignment, DocumentType, TagScope
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.objects import page_key, text_key
+from lekto.core.services.pipeline import MetadataResult
 from tests import builders
 from tests.api import auth, bearer, serving
 from tests.builders import SAMPLES, settings_of
@@ -762,6 +763,48 @@ async def test_inbox_confirm_decides_and_names_the_token(api: Api, scene: Scene)
     (item,) = [item for item in done["items"] if {item["id"]} == shorts(scene.yellow)]
     assert item["done"]["how"] == "confirmed"
     assert (item["done"]["by"], item["done"]["via_token"]) == ("owner", "tests")
+
+
+async def test_inbox_confirm_with_another_type_reads_its_fields(api: Api) -> None:
+    owner = await api.user()
+    old, new = (DocumentType.create(name=name, now=builders.NOW) for name in ("Contract", "Bill"))
+    number = FieldDefinition.create(
+        name="Contract number",
+        data_type=FieldType.TEXT,
+        document_type_ids=[old.id],
+        now=builders.NOW,
+    )
+    async with api.container.unit_of_work() as uow:
+        for kind in (old, new):
+            await uow.document_types.add(kind)
+        await uow.fields.add(number)
+        await uow.commit()
+    check = FieldCheck(
+        field="document_type",
+        outcome=Outcome.UNCERTAIN,
+        confidence=0.5,
+        reasons=(written("one signal only"),),
+        suggestion=str(new.id),
+    )
+    judged = NodeResult(
+        outcome=Outcome.UNCERTAIN,
+        reasons=(written("document_type"),),
+        output={"fields": checks_to_json([check])},
+    )
+    api.services.pipeline.replace_executor(
+        Node.JUDGE,
+        builders.Returns(MetadataResult(judged, DocumentChanges(document_type_id=old.id))),
+    )
+    fields = builders.Returns(NodeResult(outcome=Outcome.OK))
+    api.services.pipeline.replace_executor(Node.FIELDS, fields)
+    id = await upload(api, auth(owner), content=unique_pdf("retyped"))
+    assert fields.calls == 1
+    changes = {"document_type": "Bill", "fields": {"Contract number": "V-1"}}
+    data(await call(api, auth(owner), "inbox_confirm", id=id, changes=changes))
+    await api.drain()
+    assert fields.calls == 2
+    got = (await api.client.get(f"/api/v1/documents/{id}", headers=auth(owner))).json()
+    assert (got["lane"], got["document_type_id"], got["fields"]) == ("green", str(new.id), {})
 
 
 async def test_inbox_confirm_leaves_where_a_document_belongs_to_the_person(api: Api) -> None:

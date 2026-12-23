@@ -25,6 +25,7 @@ from lekto.adapters.inbound.rest.params import (
 from lekto.adapters.inbound.rest.paths import PREFIX
 from lekto.adapters.inbound.rest.presets import EXPORT, export
 from lekto.adapters.inbound.rest.problems import problem_responses
+from lekto.adapters.inbound.rest.schemas.common import NoFields
 from lekto.adapters.inbound.rest.schemas.master_data import (
     ContactCreate,
     ContactOut,
@@ -352,7 +353,7 @@ async def attach_identifier(
 
 LOGO_PATH = f"{PREFIX}/contacts/{{id}}/logo"
 _LOGO_BODY = upload_body(
-    f"PNG, JPEG or WebP, recognised by content; at most {LOGO_MAX_SIZE} bytes."
+    f"PNG, JPEG or WebP, recognised by content; at most {LOGO_MAX_SIZE} bytes.", NoFields
 )
 
 
@@ -375,7 +376,7 @@ _LOGO_BODY = upload_body(
 async def upload_logo(
     id: UUID, request: Request, user: CurrentUser, context: Context
 ) -> ContactOut:
-    received = await read_upload(request, max_size=LOGO_MAX_SIZE)
+    received = await read_upload(request, NoFields, max_size=LOGO_MAX_SIZE)
     try:
         data = await asyncio.to_thread(received.file.path.read_bytes)
     finally:
@@ -416,12 +417,16 @@ async def fetch_logo(id: UUID, user: CurrentUser, context: Context) -> Response:
     return Response(status_code=202)
 
 
+LOGO_CACHE = "private, max-age=86400"
+"""How long a logo may be cached; its URL carries its version."""
+
+
 @contacts.get(
     "/{id}/logo",
     summary="A contact's logo",
     description=(
         f"Everyone reads it: WebP, up to {LOGO_SIZE} px. Unlike the API's other answers it may "
-        "be cached (`Cache-Control: private, max-age=86400`): its URL in `ContactOut.logo.url` "
+        f"be cached (`Cache-Control: {LOGO_CACHE}`): its URL in `ContactOut.logo.url` "
         "carries its version. 404 without a logo."
     ),
     response_class=Response,
@@ -435,7 +440,7 @@ async def get_logo(id: UUID, user: CurrentUser, context: Context) -> Response:
     return Response(
         stored.data,
         media_type=LOGO_TYPE,
-        headers={"Cache-Control": "private, max-age=86400"},
+        headers={"Cache-Control": LOGO_CACHE},
     )
 
 

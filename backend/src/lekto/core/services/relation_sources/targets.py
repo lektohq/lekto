@@ -8,7 +8,8 @@ takes over (`takes_over`). Two targets sharing a number that is not one for all 
 targets (a customer number) are suggested to each other. A third party's number (in the
 bookings of a statement) tells no target and sets nothing."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from datetime import date, datetime
 from typing import ClassVar
 
 from lekto.core.domain.document_facts import DocumentFact
@@ -23,11 +24,9 @@ from lekto.core.services.relation_sources import base
 from lekto.core.services.relation_sources.base import (
     Found,
     Seen,
-    age_of,
     apart,
     fits,
     kept_of,
-    older,
     own,
     sure,
 )
@@ -62,8 +61,10 @@ def current(
     document: Document,
     kept: Sequence[DocumentFact],
     targets: Sequence[tuple[Document, Sequence[DocumentFact]]],
+    age: Callable[[Document], tuple[date, datetime, str]],
 ) -> Found | None:
-    """The target in force for `document` among `targets` (each with its kept facts)."""
+    """The target in force for `document` among `targets` (each with its kept facts), by where
+    each stands in time (`Seen.age`)."""
     pool = [
         (target, facts)
         for target, facts in targets
@@ -74,12 +75,12 @@ def current(
     mine = {fact.key for fact in kept if _narrowing(fact)}
     shared = [(target, facts) for target, facts in pool if mine & {fact.key for fact in facts}]
     chosen = shared or pool
-    before = [target for target, _ in chosen if not older(document, target)]
+    before = [target for target, _ in chosen if age(target) <= age(document)]
     if before:
-        target = max(before, key=age_of)
+        target = max(before, key=age)
     elif shared:
         # Before the first target: the first that shares its number.
-        target = min((item for item, _ in shared), key=age_of)
+        target = min((item for item, _ in shared), key=age)
     else:
         return None
     theirs = {fact.key for fact in dict((item.id, facts) for item, facts in chosen)[target.id]}
@@ -116,7 +117,7 @@ async def _targets_of(uow: UnitOfWork, seen: Seen) -> list[tuple[Document, Seque
 
 async def _governing(uow: UnitOfWork, seen: Seen) -> list[Found]:
     """For a document of another type: the target in force for it."""
-    found = current(seen.document, seen.kept, await _targets_of(uow, seen))
+    found = current(seen.document, seen.kept, await _targets_of(uow, seen), seen.age)
     return [] if found is None else [found]
 
 
@@ -150,7 +151,7 @@ async def _governed(uow: UnitOfWork, seen: Seen) -> list[Found]:
     facts = await kept_of(uow, documents)
     found: list[Found] = []
     for item in documents:
-        governing = current(item, facts[item.id], targets)
+        governing = current(item, facts[item.id], targets, seen.age)
         if governing is not None and governing.other.id == document.id:
             found.append(Found(item, governing.state, governing.evidence))
     return found

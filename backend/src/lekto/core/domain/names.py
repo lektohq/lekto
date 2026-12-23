@@ -20,12 +20,13 @@ _DOTTED_FORMS = re.compile(
     r"\b(?:e\.\s?v|e\.\s?k|e\.\s?g|g\.\s?b\.\s?r|co\.\s?kg|mbh\s?&\s?co|"
     r"gmbh\s?&\s?co\.?\s?kg|haftungsbeschränkt|haftungsbeschraenkt)\b\.?"
 )
-_LEGAL_FORMS = frozenset(
+LEGAL_FORMS = frozenset(
     {
         "ag", "eg", "ek", "ev", "gbr", "gmbh", "ggmbh", "kg", "kgaa", "mbh", "ohg", "partg",
         "se", "ug", "co", "inc", "ltd", "llc", "plc", "corp", "sa", "sarl", "bv", "nv",
     }
 )  # fmt: skip
+"""Words that are a legal form and say nothing about who is meant, in lower case without dots."""
 _PUNCTUATION = re.compile(r"[^\w\s]|_")
 
 
@@ -34,7 +35,7 @@ def match_key(name: str) -> str:
     keeps names apart); empty if nothing but legal forms and punctuation."""
     text = _DOTTED_FORMS.sub(" ", normalise(name)).replace("&", " und ")
     text = fold_umlauts(_PUNCTUATION.sub(" ", text))
-    return " ".join(word for word in text.split() if word not in _LEGAL_FORMS)
+    return " ".join(word for word in text.split() if word not in LEGAL_FORMS)
 
 
 def similarity(a: str, b: str) -> float:

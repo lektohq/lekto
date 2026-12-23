@@ -12,7 +12,7 @@ import tarfile
 
 import httpx2
 
-from lekto.adapters.outbound.http_client import CONNECT_TIMEOUT, describe_failure, read_bounded
+from lekto.adapters.outbound.http_client import async_client, failure_text, read_bounded
 from lekto.core.domain.presets import PresetFile
 from lekto.core.ports.preset_source import MAX_FILE_BYTES, PresetSource, PresetSourceError
 
@@ -43,12 +43,7 @@ class GitHubPresetSource(PresetSource):
     async def _download(self) -> bytes:
         try:
             async with asyncio.timeout(TIMEOUT):
-                async with httpx2.AsyncClient(
-                    transport=self._transport,
-                    follow_redirects=False,
-                    trust_env=False,
-                    timeout=httpx2.Timeout(TIMEOUT, connect=min(CONNECT_TIMEOUT, TIMEOUT)),
-                ) as client:
+                async with async_client(TIMEOUT, self._transport, proxy=True) as client:
                     headers = {"User-Agent": self._user_agent}
                     async with client.stream("GET", self._url, headers=headers) as response:
                         if response.status_code != 200:
@@ -60,7 +55,7 @@ class GitHubPresetSource(PresetSource):
         except (TimeoutError, httpx2.TimeoutException) as failure:
             raise PresetSourceError(f"no answer within {TIMEOUT:g} seconds") from failure
         except httpx2.HTTPError as failure:
-            raise PresetSourceError(describe_failure(failure)) from failure
+            raise PresetSourceError(failure_text(failure)) from failure
 
 
 def _unpack(archive: bytes) -> list[PresetFile]:

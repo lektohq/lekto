@@ -14,13 +14,14 @@ dates now (`services.relations`), and a pair is looked up in either order.
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-relations.md`."""
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, tzinfo
 from enum import StrEnum
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, UserId
 from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.periods import local_day
 from lekto.core.domain.validation import require_utc
 
 
@@ -78,19 +79,18 @@ class Relation:
         return self.older if document == self.newer else self.newer
 
 
-def age(item: tuple[DocumentId, date | None, datetime]) -> tuple[date, datetime, str]:
-    """Where a document (its id, document date and when it came in) stands in time: by the
-    document date, else the day it came in; then when it came in and its id: no two stand at
-    the same place."""
+type Aged = tuple[DocumentId, date | None, datetime]
+"""A document's id, its document date and when it came in: what tells the older of two."""
+
+
+def age(item: Aged, zone: tzinfo) -> tuple[date, datetime, str]:
+    """Where a document stands in time: by the document date, else the day in `zone` (`TZ`) it
+    came in; then when it came in and its id: no two stand at the same place."""
     id, dated, came = item
-    return (dated or came.date(), came, str(id))
+    return (dated or local_day(came, zone), came, str(id))
 
 
-def ordered(
-    first: tuple[DocumentId, date | None, datetime],
-    second: tuple[DocumentId, date | None, datetime],
-) -> tuple[DocumentId, DocumentId]:
-    """Which of two documents (each with its document date and when it came in) is the newer
-    and which the older (`age`); the newer first."""
-    newer, older = sorted((first, second), key=age, reverse=True)
+def ordered(first: Aged, second: Aged, zone: tzinfo) -> tuple[DocumentId, DocumentId]:
+    """Which of two documents is the newer and which the older (`age`); the newer first."""
+    newer, older = sorted((first, second), key=lambda item: age(item, zone), reverse=True)
     return newer[0], older[0]

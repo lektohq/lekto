@@ -19,7 +19,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi import Path as FastApiPath
-from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse
 from pydantic import ValidationError as PydanticValidationError
 from starlette.types import Receive, Scope, Send
@@ -46,6 +45,7 @@ from lekto.adapters.inbound.rest.cursors import (
 )
 from lekto.adapters.inbound.rest.params import AllDocuments, AllInboxes, InInbox, Listed
 from lekto.adapters.inbound.rest.problems import problem_responses
+from lekto.adapters.inbound.rest.schemas.common import NoFields
 from lekto.adapters.inbound.rest.schemas.conditions import (
     MAX_CONDITIONS_REF,
     ConditionsIn,
@@ -84,12 +84,10 @@ from lekto.adapters.inbound.rest.schemas.documents import (
 from lekto.adapters.inbound.rest.schemas.editing import (
     DOCUMENTS,
     PARTS,
-    PARTS_LIMIT,
     TARGET,
-    TARGET_LIMIT,
     EditedDocuments,
+    EditFields,
     PagePreviews,
-    parts_schema,
 )
 from lekto.adapters.inbound.rest.schemas.facts import FactDecisionIn, FactsOut
 from lekto.adapters.inbound.rest.schemas.files import DocumentFilesOut
@@ -104,17 +102,24 @@ from lekto.adapters.inbound.rest.schemas.inbox import (
 )
 from lekto.adapters.inbound.rest.schemas.open_identifiers import PlaceOut
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, opened
-from lekto.adapters.inbound.rest.upload import read_upload, read_uploads, upload_body
+from lekto.adapters.inbound.rest.upload import (
+    as_body,
+    form_body,
+    read_upload,
+    read_uploads,
+    upload_body,
+)
 from lekto.adapters.inbound.schemas import MAX_POSITION, RuleReportOut
 from lekto.core.domain.classification import field_id_of
 from lekto.core.domain.documents import (
+    MAX_DOCUMENT_PAGES,
     UNSET,
     Channel,
     DocumentChanges,
     Unset,
     changed_fields,
 )
-from lekto.core.domain.editing import MAX_ADDED, MAX_MERGED, MAX_PREVIEW_PAGES
+from lekto.core.domain.editing import MAX_ADDED, MAX_PREVIEW_PAGES
 from lekto.core.domain.errors import PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import MAX_SUMMED_FIELDS, FieldDefinition, field_from_input
 from lekto.core.domain.identifiers import IdentifierKind
@@ -184,7 +189,7 @@ def order_of(sort: str, field: FieldId | None = None) -> DocumentOrder:
 
 
 _UPLOAD_BODY = upload_body(
-    "PDF, JPEG, PNG, TIFF or a mail (`.eml`); recognised by content.", **UploadFields.form_schema()
+    "PDF, JPEG, PNG, TIFF or a mail (`.eml`); recognised by content.", UploadFields
 )
 
 
@@ -227,20 +232,9 @@ _UPLOAD_BODY = upload_body(
 async def upload(
     request: Request, response: Response, principal: Authenticated, context: Context
 ) -> DocumentAccepted:
-    received = await read_upload(
-        request,
-        max_size=context.max_upload_size,
-        fields=UploadFields.model_fields,
-        limits=UploadFields.LIMITS,
-    )
+    received = await read_upload(request, UploadFields, max_size=context.max_upload_size)
     try:
-        try:
-            # A field the form does not know is refused as `extra="forbid"` says.
-            form = UploadFields.model_validate(
-                {**received.fields, **dict.fromkeys(received.skipped, "")}
-            )
-        except PydanticValidationError as error:
-            raise _as_body(error) from None
+        form = received.fields
         # An upload token (a shortcut on a phone) uploads for its own user, as a user does.
         if principal.only_uploads:
             given = [name for name in ("uploaded_by", "channel", "metadata") if getattr(form, name)]
@@ -274,7 +268,7 @@ async def upload(
     return DocumentAccepted(id=document.id, status_url=url)
 
 
-_VERSION_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.")
+_VERSION_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.", NoFields)
 
 
 @router.post(
@@ -297,7 +291,7 @@ _VERSION_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.")
 async def new_version(
     id: UUID, request: Request, user: CurrentUser, context: Context
 ) -> DocumentDetails:
-    received = await read_upload(request, max_size=context.max_upload_size)
+    received = await read_upload(request, NoFields, max_size=context.max_upload_size)
     try:
         view = await context.pipeline.new_version(
             user, DocumentId(id), received.file, filename=received.filename
@@ -307,7 +301,7 @@ async def new_version(
     return await _details(context, view)
 
 
-_PREVIEW_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.")
+_PREVIEW_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.", NoFields)
 
 
 @router.post(
@@ -327,7 +321,7 @@ _PREVIEW_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.")
 async def preview_pages(
     id: UUID, request: Request, user: CurrentUser, context: Context
 ) -> PagePreviews:
-    received = await read_upload(request, max_size=context.max_upload_size)
+    received = await read_upload(request, NoFields, max_size=context.max_upload_size)
     try:
         images = await context.editing.preview(user, DocumentId(id), received.file)
     finally:
@@ -340,58 +334,21 @@ def _data_urls(images: list[bytes]) -> list[str]:
     return [f"data:{PAGE_MEDIA_TYPE};base64,{base64.b64encode(image).decode()}" for image in images]
 
 
-_EDIT_BODY = {
-    "requestBody": {
-        "required": True,
-        "content": {
-            "multipart/form-data": {
-                "schema": {
-                    "type": "object",
-                    "required": ["parts"],
-                    "properties": {
-                        "parts": {
-                            "type": "string",
-                            "contentMediaType": "application/json",
-                            "contentSchema": parts_schema(),
-                            "description": (
-                                f"JSON of the parts, up to {PARTS_LIMIT // 1024} KiB: each a "
-                                "list of pages, and whether it replaces the document."
-                            ),
-                        },
-                        "files": {
-                            "type": "array",
-                            "maxItems": MAX_ADDED,
-                            "items": {"type": "string", "format": "binary"},
-                            "description": (
-                                "Files whose pages the parts take (sources 1, 2, …): PDF, "
-                                "JPEG, PNG or TIFF, recognised by content. They become no "
-                                "originals of their own; together within the upload limit."
-                            ),
-                        },
-                        "documents": {
-                            "type": "string",
-                            "contentMediaType": "application/json",
-                            "contentSchema": DOCUMENTS.json_schema(),
-                            "description": (
-                                f"JSON of up to {MAX_MERGED} IDs of other documents whose "
-                                "pages the parts take (the sources after the files): a merge."
-                            ),
-                        },
-                        "target": {
-                            "type": "string",
-                            "format": "uuid",
-                            "description": (
-                                "In a merge, the document the part that replaces makes the "
-                                "next version of: this one (the default) or one of "
-                                "`documents`."
-                            ),
-                        },
-                    },
-                }
-            }
+_EDIT_BODY = form_body(
+    EditFields,
+    {
+        "files": {
+            "type": "array",
+            "maxItems": MAX_ADDED,
+            "items": {"type": "string", "format": "binary"},
+            "description": (
+                "Files whose pages the parts take (sources 1, 2, …): PDF, JPEG, PNG or TIFF, "
+                "recognised by content. They become no originals of their own; together within "
+                "the upload limit."
+            ),
         },
-    }
-}
+    },
+)
 
 
 @router.post(
@@ -412,7 +369,8 @@ _EDIT_BODY = {
         "mail and for a file that is no PDF or image; 422 for an empty "
         "file, for parts that do not fit the pages (a page twice, one a source does not have, "
         "more than one part that replaces the document, none in a merge, no page of a document "
-        "merged, or no change), a document twice or a target that is none of them."
+        f"merged, a part of more than {MAX_DOCUMENT_PAGES} pages and more than the document has, "
+        "or no change), a document twice or a target that is none of them."
     ),
     response_model=EditedDocuments,
     responses=problem_responses(400, 401, 403, 404, 409, 413, 415, 422),
@@ -423,20 +381,19 @@ async def edit_pages(
 ) -> EditedDocuments:
     received = await read_uploads(
         request,
+        EditFields,
         max_size=context.max_upload_size,
         file_field="files",
         max_files=MAX_ADDED,
-        fields=("parts", "documents", "target"),
-        limits={"parts": PARTS_LIMIT, "documents": PARTS_LIMIT, "target": TARGET_LIMIT},
     )
     try:
-        parts = _form_field(received.fields, "parts", PARTS.validate_json)
-        if parts is None:
-            raise RequestValidationError(
-                [{"type": "missing", "loc": ("body", "parts"), "msg": "Field required"}]
-            )
-        documents = _form_field(received.fields, "documents", DOCUMENTS.validate_json) or []
-        target = _form_field(received.fields, "target", TARGET.validate_python)
+        form = received.fields
+        parts = _form_field("parts", form.parts, PARTS.validate_json)
+        documents, target = [], None
+        if form.documents is not None:
+            documents = _form_field("documents", form.documents, DOCUMENTS.validate_json)
+        if form.target is not None:
+            target = _form_field("target", form.target, TARGET.validate_python)
         result = await context.editing.edit(
             user,
             DocumentId(id),
@@ -460,22 +417,13 @@ async def edit_pages(
     )
 
 
-def _form_field[T](fields: Mapping[str, str], name: str, read: Callable[[str], T]) -> T | None:
-    """The form field `name` read by `read`, None where it is missing. The form is the body:
-    its errors read as those of a JSON body."""
-    if name not in fields:
-        return None
+def _form_field[T](name: str, text: str, read: Callable[[str], T]) -> T:
+    """The form field `name` read from its `text` by `read`; its errors read as those of a JSON
+    body."""
     try:
-        return read(fields[name])
+        return read(text)
     except PydanticValidationError as error:
-        raise _as_body(error, name) from None
-
-
-def _as_body(error: PydanticValidationError, *where: str) -> RequestValidationError:
-    """A form's errors (at `where` in it) as those of a JSON body: the form is the body."""
-    return RequestValidationError(
-        [{**item, "loc": ("body", *where, *item["loc"])} for item in error.errors()]
-    )
+        raise as_body(error, name) from None
 
 
 @router.get(
@@ -1269,7 +1217,8 @@ async def decide_document_fact(
         "Needs read access. When the document was added and last changed, its original's "
         "name and media type, and for the original and the archive (null while there is none) "
         "their size, SHA-256 and what they say about themselves: a PDF's version, PDF/A level, "
-        "pages, document information and XMP; an image's format, size, resolution and EXIF. "
+        "pages, document information and XMP; an image's format, size, resolution and EXIF; "
+        "a mail's header lines. "
         "The files are read for it, so it takes a moment for large ones."
     ),
     response_model=DocumentFilesOut,
@@ -1379,21 +1328,32 @@ async def review(id: UUID, user: CurrentUser, context: Context) -> ReviewOut:
         "`POST /documents/{id}/move` "
         "does: into a space the caller edits, or another user's personal space; an admin "
         "chooses any space. "
+        "Without `resume_at` processing resumes with `apply_rules`, or with `fields` if the "
+        "document has a text and gets another type than it has (in `changes`, or with the "
+        "suggestion accepted where it has none): the fields of that type are read, but not of a "
+        "document taken over with its `metadata`. With another type Lekto drops from `changes` "
+        "the values of fields that only the old type has (they need no decision) and, where it "
+        "reads the fields, for an open one that is not set by hand and that no person decided "
+        "before, what says nothing new: null, its suggestion, or the value the document has. "
         "Every open field of the nodes before `resume_at` (and of `apply_rules` when processing "
         "resumes with it) needs a decision: a value or null in `changes`, a value the document "
         "already has (it is kept), or its suggestion with `accept_suggestions`. Otherwise 422 "
-        "lists the open fields in `open_fields`. The fields `space`, `title` and `review` always "
+        "lists the open fields in `open_fields`. Where Lekto chose `fields`, those of "
+        "`apply_rules` need one too, and custom fields none. "
+        "The fields `space`, `title` and `review` always "
         "have a value: confirming keeps it, `space_id` moves the document, and an open `space` "
         "the judge suggested another one for moves there with `accept_suggestions` (it may "
         "show the document to more people). The "
         "results before `resume_at` count as confirmed; processing continues from there up to "
         "filing, and the rules leave what the person decided or changed as it is. From "
-        "`fields` on, the fields read again replace the ones the document has; otherwise the "
-        "type's title pattern is rendered with the decided values (while the title is the "
-        "machine's). If the caller cannot read the document where it lies now (handed over, or "
-        "moved into a space they only read, where it is not green yet), the answer is "
-        "`DocumentOutOfReach`. Editors of `space_id` who could not read the document before "
-        "find it as new once it is green. Confirming ends the reviews rules asked for as well."
+        "`fields` on, the fields read again replace the ones the document has, but not those "
+        "`changes` sets nor, where Lekto chose `fields`, those a person decided before: they count "
+        "as decided. Otherwise the type's title pattern is rendered "
+        "with the decided values (while the title is the machine's). If the caller cannot read the "
+        "document where it lies now (handed over, or moved into a space they only read, where it "
+        "is not green yet), the answer is `DocumentOutOfReach`. Editors of `space_id` who "
+        "could not read the document before find it as new once it is green. Confirming ends the "
+        "reviews rules asked for as well."
     ),
     response_model=DocumentDetails | DocumentOutOfReach,
     responses=problem_responses(401, 403, 404, 409, 422),
@@ -1407,7 +1367,7 @@ async def confirm(
         DocumentId(id),
         changes,
         accept_suggestions=body.accept_suggestions,
-        resume_at=Node(body.resume_at.value),
+        resume_at=None if body.resume_at is None else Node(body.resume_at.value),
         space=None if body.space_id is None else SpaceId(body.space_id),
         via=via,
     )

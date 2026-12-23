@@ -13,11 +13,11 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
     Boolean,
     ColumnElement,
-    Date,
     Float,
     Text,
     and_,
@@ -38,6 +38,7 @@ from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.types import Uuid
 
 from lekto.adapters.outbound.sql import tables as t
+from lekto.adapters.outbound.sql.local_day import LocalDay
 from lekto.adapters.outbound.sql.spaces import visible_to
 from lekto.adapters.outbound.sql.tables import ValueKind
 from lekto.core.domain.condition_tree import Group
@@ -99,7 +100,7 @@ def _check(check: Check, user: UserId | None) -> ColumnElement[bool]:
         case ConditionField.FACT:
             return _fact(condition)
         case ConditionField.RELATION:
-            return _relation(condition, user)
+            return _relation(condition, user, check.zone)
         case ConditionField.CHANNEL:
             return t.documents.c.channel.in_([str(value) for value in condition.values])
         case ConditionField.RESUBMISSION:
@@ -190,10 +191,14 @@ def _fact(condition: Condition) -> ColumnElement[bool]:
     return held.where(facts.c.value.in_(sorted(str(value) for value in condition.values)))
 
 
-def _relation(condition: Condition, user: UserId | None) -> ColumnElement[bool]:
+def _relation(
+    condition: Condition, user: UserId | None, zone: ZoneInfo | None
+) -> ColumnElement[bool]:
     """The documents it refers to by a set relation, the direction as their dates are now
-    (`relations.age`: the document date, else the day it came in; then when it came in, its
-    id), in use and within `user`'s reach (`services.relations.referred_types`)."""
+    (`relations.age`: the document date, else the day in `zone` it came in; then when it came
+    in, its id), in use and within `user`'s reach (`services.relations.referred_types`)."""
+    if zone is None:
+        raise ValueError("a condition on the relations without a zone")  # `Check` has one
     documents, relations = t.documents, t.document_relations
     other = t.documents.alias("referred")
     ends = or_(
@@ -204,8 +209,8 @@ def _relation(condition: Condition, user: UserId | None) -> ColumnElement[bool]:
         ends,
         relations.c.state == RelationState.SET.value,
         other.c.trashed_at.is_(None),
-        tuple_(_day(documents), documents.c.created_at, documents.c.id)
-        > tuple_(_day(other), other.c.created_at, other.c.id),
+        tuple_(_day(documents, zone), documents.c.created_at, documents.c.id)
+        > tuple_(_day(other, zone), other.c.created_at, other.c.id),
     ]
     if user is not None:
         wanted.append(visible_to(user, other))
@@ -220,9 +225,10 @@ def _ids(condition: Condition) -> list[UUID]:
     return sorted(UUID(str(value)) for value in condition.values)
 
 
-def _day(documents: Any) -> ColumnElement[Any]:
-    """Where a document stands in time by day: its document date, else the day it came in."""
-    return func.coalesce(documents.c.document_date, _UtcDay(documents.c.created_at))
+def _day(documents: Any, zone: ZoneInfo) -> ColumnElement[Any]:
+    """Where a document stands in time by day: its document date, else the day in `zone` it
+    came in."""
+    return func.coalesce(documents.c.document_date, LocalDay(documents.c.created_at, zone))
 
 
 def _field(condition: Condition, field: FieldDefinition | None) -> ColumnElement[bool]:
@@ -324,22 +330,3 @@ def _among_sqlite(element: _Among, compiler: SQLCompiler, **kw: Any) -> str:
     ids = bindparam(None, json.dumps([id.hex for id in element.ids]), type_=Text())
     column = compiler.process(element.clauses, **kw)
     return f"{column} IN (SELECT value FROM json_each({compiler.process(ids, **kw)}))"
-
-
-class _UtcDay(FunctionElement[date]):
-    """The day of a UTC timestamp: Postgres casts it in UTC, SQLite reads the text it stores
-    (UTC without offset, `types.UtcDateTime`)."""
-
-    inherit_cache = True
-    type = Date()
-    name = "utc_day"
-
-
-@compiles(_UtcDay, "postgresql")
-def _utc_day_postgres(element: _UtcDay, compiler: SQLCompiler, **kw: Any) -> str:
-    return f"CAST(({compiler.process(element.clauses, **kw)} AT TIME ZONE 'UTC') AS DATE)"
-
-
-@compiles(_UtcDay)
-def _utc_day_sqlite(element: _UtcDay, compiler: SQLCompiler, **kw: Any) -> str:
-    return f"date({compiler.process(element.clauses, **kw)})"

@@ -11,6 +11,7 @@
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import type { Tag, TagScope } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { SCOPE_RULES } from '#lib/tag-scopes.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { creatable, createWithDetails } from '#lib/tag-create.ts';
@@ -98,7 +99,7 @@
 		)
 	);
 	const isTopic = $derived(scope === 'topic');
-	const isGroup = $derived(scope === 'contact' || scope === 'document_type');
+	const isGroup = $derived(SCOPE_RULES[scope].group);
 	const addText = $derived(
 		isTopic ? m.picker_add_topic() : isGroup ? m.picker_add_group() : m.picker_add_tag()
 	);

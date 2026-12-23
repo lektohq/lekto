@@ -36,9 +36,8 @@ router = APIRouter(route_class=DOCUMENTS_AREA, tags=["search"], dependencies=PRO
     description=(
         "Full text and, if the installation has embeddings, meaning in one call. Finds the "
         "documents within the caller's reach, the same ones as `GET /documents` lists, with the "
-        "same filters (they combine; `tag_id`, `contact_group_id`, `document_type_group_id`, "
-        "`topic_id` and `lane` may repeat, a topic takes the topics below it); admins search every "
-        "document with `all_users` (others: 403). Each hit is checked "
+        "same filters (`GET /documents` says how they combine and which may repeat); admins "
+        "search every document with `all_users` (others: 403). Each hit is checked "
         "against the permissions once more before it is returned. The index follows the "
         "documents a moment later, so a new document may take a few seconds to turn up. "
         f"Pages are by `offset`; at most {MAX_HITS} hits can be reached. `sort`: by relevance (the "

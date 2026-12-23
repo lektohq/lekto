@@ -21,9 +21,9 @@ from lekto.core.domain.classification import (
 )
 from lekto.core.domain.documents import Channel, Document, DocumentChanges
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.imports import IMPORTED, ImportedMetadata
+from lekto.core.domain.imports import IMPORTED, ImportedMetadata, imported_with
 from lekto.core.domain.json_value import JsonObject
-from lekto.core.domain.pipeline import Node, NodeResult, Outcome
+from lekto.core.domain.pipeline import NodeResult, Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._access import field_definitions
@@ -53,14 +53,7 @@ class _ImportedStep:
         async with self._uow() as uow:
             entries = await uow.processing_log.list_for(document.id)
             definitions = await field_definitions(uow)
-        stored = next(
-            (
-                entry.result.output[IMPORTED]
-                for entry in entries
-                if entry.node is Node.RECEIVE and IMPORTED in entry.result.output
-            ),
-            None,
-        )
+        stored = imported_with(entries)
         if stored is None:
             return await self._inner.run(document)
         try:

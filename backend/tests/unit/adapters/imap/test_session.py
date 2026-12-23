@@ -1,10 +1,11 @@
-"""What the IMAP session sends for a move and for the trash, against a stand-in for `imaplib`:
-MOVE where the server has it, else COPY and a deletion; one mail expunged alone with UIDPLUS, or
-left marked without it, never the folder's other marked mails.
+"""What the IMAP session sends for a move, for the trash and for a search, against a stand-in for
+`imaplib`: MOVE where the server has it, else COPY and a deletion; one mail expunged alone with
+UIDPLUS, or left marked without it, never the folder's other marked mails.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 from collections.abc import Sequence
+from datetime import date
 
 import pytest
 
@@ -141,3 +142,12 @@ async def test_every_search_of_a_folder_knows_its_uidvalidity() -> None:
     first = await session.search("INBOX", MailSearch())
     again = await session.search("INBOX", MailSearch())
     assert (first.uidvalidity, again.uidvalidity) == (42, 42)
+
+
+@pytest.mark.parametrize(
+    ("day", "written"), [(date(2026, 12, 1), "1-Dec-2026"), (date.min, "1-Jan-0001")]
+)
+async def test_the_day_of_a_search_has_a_year_of_four_digits(day: date, written: str) -> None:
+    imap = FakeImap()
+    await _session(imap).search("INBOX", MailSearch(since=day))
+    assert _commands(imap) == [("UID", "SEARCH", f"SINCE {written}")]

@@ -6,6 +6,9 @@ from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+import pytest
+from httpx2 import Response
+
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.rest.cursors import encode_cursor
 from lekto.adapters.inbound.rest.schemas.inbox import FieldCheckOut, Question
@@ -16,16 +19,18 @@ from lekto.core.domain.classification import (
     checks_to_json,
     field_key,
 )
-from lekto.core.domain.documents import RuleReview
+from lekto.core.domain.documents import DocumentChanges, RuleReview
+from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId, new_id
 from lekto.core.domain.inbox import QUESTIONS
 from lekto.core.domain.labels import LabelCheck, LabelOutcome
-from lekto.core.domain.master_data import Contact
+from lekto.core.domain.master_data import Contact, DocumentType
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
+from lekto.core.services.pipeline import MetadataResult
 from tests.api import auth
 from tests.builders import NOW, Returns
 from tests.unit.adapters.rest.support import DOCUMENTS, Api, sample_file, unique_pdf, upload
@@ -210,6 +215,54 @@ async def test_confirm_from_the_inbox(api: Api) -> None:
 
     again = await api.client.post(f"{url}/confirm", json={}, headers=auth(owner))
     assert again.status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("named", "resumes"),
+    [
+        pytest.param({}, "fields", id="Lekto chooses"),
+        pytest.param({"resume_at": "fields"}, "fields", id="fields"),
+        pytest.param({"resume_at": "apply_rules"}, "apply_rules", id="apply_rules"),
+    ],
+)
+async def test_confirming_with_another_type_reads_its_fields_unless_told_otherwise(
+    api: Api, named: dict[str, str], resumes: str
+) -> None:
+    owner = await api.user()
+    contact = Contact.create(name="Stadtwerke", now=NOW)
+    old, new = (DocumentType.create(name=name, now=NOW) for name in ("Contract", "Invoice"))
+    number = FieldDefinition.create(
+        name="Contract number", data_type=FieldType.TEXT, document_type_ids=[old.id], now=NOW
+    )
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.add(contact)
+        for kind in (old, new):
+            await uow.document_types.add(kind)
+        await uow.fields.add(number)
+        await uow.commit()
+    judged = MetadataResult(uncertain(contact), DocumentChanges(document_type_id=old.id))
+    api.services.pipeline.replace_executor(Node.JUDGE, Returns(judged))
+    response = await api.client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
+    url = response.json()["status_url"]
+    await api.drain()
+
+    async def confirm(**changes: object) -> Response:
+        decided = {"contact_id": None, "document_date": None, **changes}
+        body = {"changes": decided, **named}
+        return await api.client.post(f"{url}/confirm", json=body, headers=auth(owner))
+
+    of_the_old = {str(number.id): "V-1"}
+    if named:  # what the caller says holds as it is: no value is dropped
+        refused = await confirm(document_type_id=str(new.id), fields=of_the_old)
+        assert refused.status_code == 422
+        confirmed = await confirm(document_type_id=str(new.id))
+    else:
+        confirmed = await confirm(document_type_id=str(new.id), fields=of_the_old)
+    assert confirmed.status_code == 202, confirmed.text
+    document = confirmed.json()
+    waiting = [node for node in document["processing"]["nodes"] if node["status"] == "waiting"]
+    assert waiting[0]["node"] == resumes
+    assert (document["document_type_id"], document["fields"]) == (str(new.id), {})
 
 
 async def test_confirming_a_hand_over_answers_that_the_document_is_out_of_reach(

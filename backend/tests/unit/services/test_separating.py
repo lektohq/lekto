@@ -11,7 +11,7 @@ from datetime import datetime
 
 import pytest
 
-from lekto.adapters.outbound.memory import FakeCodeReader, fake_pdf
+from lekto.adapters.outbound.memory import FakeCodeReader, FakePageComposer, fake_pdf
 from lekto.core.domain.codes import Code
 from lekto.core.domain.documents import MAX_DOCUMENT_PAGES, Channel, Document
 from lekto.core.domain.editing import EditPart, PagePick
@@ -193,6 +193,15 @@ async def test_a_stack_is_split_at_its_sheets(world: World) -> None:
         "stack_pages": 8,
     }
     assert await not_looked(world, second.id) == "part"
+
+
+async def test_the_parts_of_a_stack_are_made_in_one_go(world: World) -> None:
+    """The composer gets them all at once, to open the stack once however many there are."""
+    composer = FakePageComposer()
+    world.swap(composer=composer)
+    await received(world, sheets(3, 6))
+    pages = [(1, 2), (4, 5), (7, 8)]
+    assert composer.calls == [[[PagePick(0, page) for page in piece] for piece in pages]]
 
 
 async def test_the_parts_keep_the_space_a_person_chose(world: World) -> None:

@@ -9,6 +9,7 @@
  */
 import type { FieldDefinition, Tag, TagScope } from '#lib/masterdata.svelte.ts';
 import { kindOfScope, type Item, type SimpleKind } from '#lib/masterdata-api.ts';
+import { onChange } from '#lib/watch.svelte.ts';
 
 /** `any-tag`: a new tag whose kind is chosen in the dialog first. */
 export type MasterDataKind = SimpleKind | 'fields' | 'any-tag';
@@ -39,6 +40,9 @@ class MasterDataDialogs {
 	/** Counts saves, and saves refused because the item changed meanwhile; a list that shows
 	 * master data loads again when it changes. */
 	changed = $state(0);
+	/** The id of the item deleted last: a list that has it takes it out at once (`onDeleted`),
+	 * while it loads again. */
+	gone = $state<string | null>(null);
 
 	open(
 		kind: MasterDataKind,
@@ -54,6 +58,21 @@ class MasterDataDialogs {
 
 	saved() {
 		this.changed += 1;
+	}
+
+	deleted(id: string) {
+		this.gone = id;
+		this.saved();
+	}
+
+	/** Run `take` for each item deleted in a dialog. Call it while a component is set up. */
+	onDeleted(take: (id: string) => void) {
+		onChange(
+			() => this.gone,
+			(id) => {
+				if (id !== null) take(id);
+			}
+		);
 	}
 
 	/** A dialog of `kind` over the current one, the name filled in: what it made, or null

@@ -263,7 +263,7 @@ describe.each(CHANNELS)('the dialog of a $name', (channel) => {
 		await user.click(await screen.findByRole('button', { name: channel.deleteTitle() }));
 		const ask = await screen.findByRole('alertdialog');
 		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
-		await vi.waitFor(() => expect(handlers.ondeleted).toHaveBeenCalledOnce());
+		await vi.waitFor(() => expect(handlers.ondeleted).toHaveBeenCalledExactlyOnceWith(channel.id));
 		expect(handlers.onsaved).not.toHaveBeenCalled();
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			`DELETE ${channel.api}/${channel.id}`

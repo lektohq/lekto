@@ -10,7 +10,7 @@ import { session } from '#lib/session.svelte.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import FieldsPanel from './FieldsPanel.svelte';
 import { formatMoney } from '#lib/i18n.ts';
-import { type Routes, fakeApi, json, noContent, problem } from '#lib/testing/api.ts';
+import { type Routes, fakeApi, holdReads, json, noContent, problem } from '#lib/testing/api.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { settled } from '#lib/testing/time.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
@@ -206,7 +206,7 @@ describe('FieldsPanel', () => {
 			screen.getByRole('switch', { name: m.assignment_required_for({ name: 'Mahnung' }) })
 		);
 		expect(screen.queryByRole('switch', { name: /Rechnung/ })).toBeNull();
-		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		await userEvent.click(screen.getByRole('button', { name: m.create() }));
 		const post = fetchMock.mock.calls.map((call) => call[0]).find((call) => call.method === 'POST');
 		expect(await post?.json()).toEqual({
 			name: 'Betrag',
@@ -229,7 +229,7 @@ describe('FieldsPanel', () => {
 			true
 		);
 		await userEvent.click(screen.getByRole('switch', { name: m.field_def_required_everywhere() }));
-		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		await userEvent.click(screen.getByRole('button', { name: m.create() }));
 		const post = fetchMock.mock.calls.map((call) => call[0]).find((call) => call.method === 'POST');
 		expect(await post?.json()).toMatchObject({
 			name: 'Datum',
@@ -253,7 +253,7 @@ describe('FieldsPanel', () => {
 		masterDataDialogs.open('fields');
 		await userEvent.type(await screen.findByLabelText(m.field_name()), 'ASN');
 		await userEvent.click(screen.getByRole('radio', { name: new RegExp(m.field_def_manual()) }));
-		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		await userEvent.click(screen.getByRole('button', { name: m.create() }));
 		const post = fetchMock.mock.calls.map((call) => call[0]).find((call) => call.method === 'POST');
 		expect(await post?.json()).toMatchObject({ name: 'ASN', assignment: 'manual' });
 	});
@@ -388,7 +388,7 @@ describe('FieldsPanel', () => {
 		expect(screen.queryByText('field.rechnungsnummer')).toBeNull();
 		await userEvent.click(name.closest('button')!);
 		expect(await screen.findByDisplayValue('Rechnungsnummer')).toBeTruthy();
-		expect(screen.getByRole('button', { name: m.editor_save_short() })).toBeTruthy();
+		expect(screen.getByRole('button', { name: m.save() })).toBeTruthy();
 	});
 
 	it('deletes a field from its editor, after asking', async () => {
@@ -401,7 +401,11 @@ describe('FieldsPanel', () => {
 			await screen.findByRole('button', { name: m.master_delete({ name: 'Rechnungsnummer' }) })
 		);
 		const confirm = await screen.findByRole('alertdialog');
+		holdReads(fetchMock);
 		await userEvent.click(within(confirm).getByRole('button', { name: m.delete_title() }));
+		// Gone at once, before the list is loaded again.
+		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(screen.queryByText('Rechnungsnummer')).toBeNull();
 		const deleted = fetchMock.mock.calls
 			.map((call) => call[0])
 			.find((call) => call.method === 'DELETE');
@@ -475,6 +479,7 @@ describe('a field computed from a template', () => {
 
 	it('creates one with its template, shown with the newest document of its types', async () => {
 		serveTemplates(FIELDS, { 'POST /api/v1/fields': () => json(due, 201) });
+		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
 		render(WithDialogs, { component: FieldsPanel });
 		masterDataDialogs.open('fields');
 		await userEvent.type(await screen.findByLabelText(m.field_name()), 'Zahlbar bis');
@@ -487,7 +492,7 @@ describe('a field computed from a template', () => {
 		expect(screen.getByText(m.field_def_description_manual_hint())).toBeTruthy();
 		expect(screen.queryByLabelText(m.field_def_description())).toBeNull();
 		await userEvent.click(screen.getByRole('radio', { name: new RegExp(m.field_def_template()) }));
-		const save = screen.getByRole('button', { name: m.save() }) as HTMLButtonElement;
+		const save = screen.getByRole('button', { name: m.create() }) as HTMLButtonElement;
 		expect(save.disabled).toBe(true);
 		const input = await screen.findByLabelText(m.field_def_template_label());
 		await userEvent.click(input);
@@ -503,6 +508,7 @@ describe('a field computed from a template', () => {
 			assignment: 'template',
 			template: TEMPLATE
 		});
+		await vi.waitFor(() => expect(success).toHaveBeenCalledWith(m.master_created()));
 		// Not saved yet: the preview asks by the data type.
 		const preview = requests().find((call) => call.url.endsWith('/templates/preview'));
 		expect(await preview?.clone().json()).toMatchObject({ purpose: 'field', data_type: 'text' });

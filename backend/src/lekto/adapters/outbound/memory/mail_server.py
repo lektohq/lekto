@@ -63,11 +63,11 @@ class MemoryMailAccount:
         flags: set[str] | frozenset[str] = frozenset(),
     ) -> int:
         """Put a mail into `folder` (made if missing), with its keywords and flags; returns its
-        UID."""
+        UID. The zone of `arrived_at` is the server's: it searches by the day there."""
         box = self.boxes.setdefault(folder, MemoryFolder(len(self.boxes) + 1))
         uid = box.next_uid
         box.next_uid += 1
-        box.mails.append(MemoryMail(uid, data, arrived_at.astimezone(UTC), seen, set(flags)))
+        box.mails.append(MemoryMail(uid, data, arrived_at, seen, set(flags)))
         self.known.update(flags)
         return uid
 
@@ -143,7 +143,7 @@ class MemoryMailSession(MailSession):
             MailInfo(
                 uid=uid,
                 size=len(mails[uid].data),
-                arrived_at=mails[uid].arrived_at,
+                arrived_at=mails[uid].arrived_at.astimezone(UTC),
                 flags=mails[uid].all_flags,
             )
             for uid in uids

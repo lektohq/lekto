@@ -153,7 +153,7 @@ def build_environment(
             facts=FactsSignal(uow, store),
             locator=None,
         )
-        executors[Node.RELATE] = RelateNode()
+        executors[Node.RELATE] = RelateNode(zone=settings.zone)
         return PipelineService(
             uow,
             clock,

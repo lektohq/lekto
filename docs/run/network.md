@@ -41,10 +41,9 @@ Without the two variables Lekto sends none.
 ## Mailboxes
 
 Lekto fetches mailboxes (**System › Intake channels › Mail**) over IMAP and checks the server's
-certificate against the system's store. For a mail server with a certificate of your own
-authority, mount that certificate and point `SSL_CERT_FILE` at a bundle that holds it together
-with the system's (`/etc/ssl/certs/ca-certificates.crt`). The encryption `none` is for a server in
-your own network only. `LEKTO_MAIL_TIMEOUT` (30 seconds) bounds connecting and every answer.
+certificate against the system's store, or against
+[your own authority's](#certificates-of-your-own-authority). The encryption `none` is for a server
+in your own network only. `LEKTO_MAIL_TIMEOUT` (30 seconds) bounds connecting and every answer.
 
 ## Webhooks
 
@@ -61,3 +60,45 @@ Lekto follows no redirects of a webhook and ignores the proxy variables of the e
 (`HTTP_PROXY` and the like): the targets must be reachable directly from the worker. A target that
 does not answer holds up deliveries for up to `LEKTO_WEBHOOK_TIMEOUT` each, at most
 `LEKTO_WEBHOOK_CONCURRENCY` at a time; processing documents is not affected.
+
+## Outgoing proxy
+
+With `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` in the environment of the API and the worker, some
+connections go through that proxy. Webhooks and logos ignore it: they always connect directly, to
+the address Lekto checked, so what they reach must be reachable without a proxy.
+
+| Connection | With a proxy in the environment | Time to connect, at most |
+| --- | --- | --- |
+| Language model and embeddings | through the proxy | 5 seconds |
+| Vision model | through the proxy | the time a page may take (300 seconds, or `LEKTO_VISION_TIMEOUT` if that is less) |
+| Search index (Meilisearch) | through the proxy | `LEKTO_MEILISEARCH_TIMEOUT` |
+| Identity provider (OpenID Connect) | through the proxy | 10 seconds |
+| Notifications (push services) | through the proxy | 5 seconds |
+| GitHub (updates and presets) | through the proxy | 5 seconds |
+| Webhooks | directly | 5 seconds |
+| Logos of contacts | directly | 5 seconds |
+
+Name in `NO_PROXY` what Lekto reaches in your own network, above all Meilisearch and local models;
+without that, Lekto asks the proxy for them too. An entry is a host name, which also covers the
+names below it, an address or a range of addresses, each without a port:
+
+```sh
+HTTPS_PROXY=http://proxy.example.org:3128
+HTTP_PROXY=http://proxy.example.org:3128
+NO_PROXY=meilisearch,ollama,192.168.0.0/16
+```
+
+An S3 object store follows `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`, but not `ALL_PROXY`.
+
+## Certificates of your own authority
+
+For services with a certificate of your own authority, mount that certificate and point
+`SSL_CERT_FILE` at a bundle that holds it together with the system's
+(`/etc/ssl/certs/ca-certificates.crt`): the file replaces the system's certificates. It counts for
+every connection in the table above, for the [mailboxes](#mailboxes) and for an S3 object store,
+which takes its bundle from `AWS_CA_BUNDLE` or `REQUESTS_CA_BUNDLE` first, where one is set. The
+Helm chart builds such a bundle and sets `SSL_CERT_FILE` ([Kubernetes](../start/kubernetes.md)).
+
+If the file is missing or holds no certificate, the connections in the table fail, and the error
+says that the certificates cannot be read. With a search index, a language model or embeddings set
+up, Lekto then does not start.

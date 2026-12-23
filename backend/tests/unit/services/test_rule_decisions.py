@@ -1,15 +1,37 @@
 """The person wins: what a person decided earlier (a space chosen on upload or by moving, tags,
-a confirmed review) is not undone by rules later in the processing run."""
+a confirmed review) is not undone by rules later in the processing run; whose value a field has
+(`values_of_person`)."""
 
-from lekto.core.domain.classification import FieldCheck, checks_to_json
+from collections.abc import Sequence
+from dataclasses import replace
+from datetime import timedelta
+
+import pytest
+
+from lekto.core.domain.classification import FieldCheck, checks_to_json, field_key
 from lekto.core.domain.documents import Document, DocumentChanges
-from lekto.core.domain.pipeline import PERSON_SPACE, RULES, Lane, NodeResult, Outcome
+from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.ids import DocumentId, SpaceId, new_id
+from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.pipeline import (
+    PERSON,
+    PERSON_SPACE,
+    RULES,
+    RULES_CHANGE,
+    Lane,
+    Node,
+    NodeResult,
+    NodeRun,
+    Outcome,
+)
 from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rule_planner import Note, NoteKind
 from lekto.core.domain.rules import ForceReview, RemoveTags, SetSpace, Trigger
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.pipeline import MetadataResult
+from lekto.core.services.rules.running import values_of_person
+from tests.builders import FAILED, NOW, document
 from tests.unit.services.rules_support import (
     channel_api,
     contact_is,
@@ -164,3 +186,78 @@ async def test_a_change_rule_into_a_space_no_longer_shared_is_only_reported(
     assert kinds == [("space", "refused")]
     stored = await r.stored(document)
     assert (stored.lane, stored.space_id) == (Lane.GREEN, document.space_id)
+
+
+# --- whose value a field has ------------------------------------------------------------------
+
+NUMBER = FieldDefinition.create(name="Number", data_type=FieldType.TEXT, now=NOW)
+KEY = field_key(NUMBER.id)
+
+
+def person(version: str = RULES_CHANGE, *, run: int = 1, rule: str | None = None) -> NodeRun:
+    """A person decided the number; a rule set another value as it followed."""
+    return entry(Node.APPLY_RULES, version, run, {"changed": [KEY], **rules_set(rule)})
+
+
+def model(value: str, *, ok: bool = True, run: int = 2, failed: bool = False) -> NodeRun:
+    check = FieldCheck(
+        field=KEY,
+        outcome=Outcome.OK if ok else Outcome.UNCERTAIN,
+        confidence=1.0,
+        value=value if ok else None,
+        suggestion=None if ok else value,
+        reasons=() if ok else (written("unsure"),),
+    )
+    made = entry(Node.FIELDS, "fake-llm 1", run, {"fields": checks_to_json([check])})
+    return replace(made, result=FAILED) if failed else made
+
+
+def rules(value: str | None, *, run: int = 2) -> NodeRun:
+    return entry(Node.APPLY_RULES, RULES, run, rules_set(value))
+
+
+def rules_set(value: str | None) -> JsonObject:
+    effect: JsonObject = {"field": KEY, "old": None, "new": value}
+    return {"rules": [{"applied": [] if value is None else [effect]}]}
+
+
+def entry(node: Node, version: str, run: int, output: JsonObject) -> NodeRun:
+    result = NodeResult(outcome=Outcome.OK, model_version=version, output=output)
+    return NodeRun(
+        document_id=DocumentId(new_id()),
+        node=node,
+        run=run,
+        result=result,
+        pipeline_version="1",
+        started_at=NOW,
+        duration=timedelta(0),
+    )
+
+
+@pytest.mark.parametrize(
+    ("log", "theirs"),
+    [
+        pytest.param([model("7")], False, id="read"),
+        pytest.param([person()], True, id="entered"),
+        pytest.param([person(PERSON)], True, id="confirmed"),
+        pytest.param([model("5", run=1), person()], True, id="corrected"),
+        pytest.param([model("7", run=1), person()], True, id="confirmed as read"),
+        pytest.param([person(), model("5", ok=False)], True, id="left open since"),
+        pytest.param([person(), model("7", ok=False)], True, id="suggested since"),
+        pytest.param([person(), model("7", failed=True)], True, id="the reading failed since"),
+        pytest.param([person(), model("5")], True, id="read since, not applied"),
+        pytest.param([person(), model("7")], False, id="read since"),
+        pytest.param([person(), model("7"), person(run=2)], True, id="entered again"),
+        pytest.param([person(PERSON, run=2), model("7")], True, id="given before the reading"),
+        pytest.param([person(), rules("7")], False, id="set by a rule since"),
+        pytest.param([person(), rules("5")], True, id="set by a rule since, not applied"),
+        pytest.param([person(), rules(None)], True, id="left alone by the rules"),
+        pytest.param([rules("7", run=1), person()], True, id="corrected after a rule"),
+        pytest.param([model("7"), person(rule="5")], True, id="a rule beside, not applied"),
+    ],
+)
+def test_whose_value_a_field_has(log: Sequence[NodeRun], theirs: bool) -> None:
+    """The document has 7: a person's, unless the model or a rule set that value after them."""
+    held = document(None, SpaceId(new_id()))
+    held.fields[NUMBER.id] = "7"
+    assert values_of_person(log, held) == (frozenset({KEY}) if theirs else frozenset())

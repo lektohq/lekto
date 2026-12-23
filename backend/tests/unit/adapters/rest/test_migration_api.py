@@ -609,6 +609,53 @@ async def test_a_review_of_the_migration_may_come_with_its_code(api: Api) -> Non
         assert refused.status_code == 422, refused.text
 
 
+async def test_with_another_type_what_the_source_system_knew_is_not_applied_again(
+    api: Api,
+) -> None:
+    """Lekto reads no fields of a document taken over: confirmed with another type it is filed,
+    without the values only the old type has; the others stay, also one changed since."""
+    admin, owner = await api.admin(), await api.user()
+    data = await master_data(api, admin)
+    contract = await post(api, "/document-types", {"name": "Contract"}, auth(admin))
+    of_invoices = {"data_type": "text", "document_type_ids": [data["type"]["id"]]}
+    number, order = [
+        (await post(api, "/fields", {"name": name, **of_invoices}, auth(admin)))["id"]
+        for name in ("Number", "Order")
+    ]
+    note = data["note"]["id"]
+    response = await upload(
+        api,
+        auth(admin),
+        channel="migration",
+        uploaded_by=str(owner.id),
+        metadata=metadata(
+            data,
+            fields={number: "R-1", note: "paid"},
+            review=[
+                {"reason": "type guessed", "field": "document_type"},
+                {"reason": "number guessed", "field": f"field:{number}"},
+                {"reason": "no order found", "field": f"field:{order}"},
+            ],
+        ),
+    )
+    url = response.json()["status_url"]
+    await api.drain()
+    patched = await api.client.patch(url, json={"fields": {note: "open"}}, headers=auth(owner))
+    assert patched.status_code == 200, patched.text
+
+    # With a value of the old type, as the web UI sends it, and without the one still open.
+    changes = {"document_type_id": contract["id"], "fields": {number: "R-1"}}
+    confirmed = await api.client.post(
+        f"{url}/confirm", json={"changes": changes}, headers=auth(owner)
+    )
+    assert confirmed.status_code == 202, confirmed.text
+    await api.drain()
+
+    document = (await api.client.get(url, headers=auth(owner))).json()
+    assert (document["lane"], document["document_type_id"]) == ("green", contract["id"])
+    assert document["fields"] == {note: "open"}
+
+
 async def test_a_review_of_a_field_with_a_value_keeps_it(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     data = await master_data(api, admin)

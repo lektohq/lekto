@@ -11,6 +11,7 @@ from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.context import ApiContext
+from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.mcp.names import (
     Names,
     identifier_kind,
@@ -24,6 +25,7 @@ from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE, normalise_identifier
 from lekto.core.domain.ids import short_id
+from lekto.core.domain.jobs import JobState
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.open_identifiers import OpenSource
 from lekto.core.domain.rights import Actor, TokenRight
@@ -254,7 +256,8 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
 
     @tools.read(
         "system_status",
-        "How Lekto is doing: jobs by kind (running, due, planned, failed), the search index "
+        "How Lekto is doing: jobs by kind "
+        f"({listed(s for s in JobState if s.is_open or s is JobState.FAILED)}), the search index "
         "(documents, with meaning) and the classifier's model.",
         needs=TokenRight.SYSTEM_READ,
     )

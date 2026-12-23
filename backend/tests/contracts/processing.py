@@ -341,15 +341,31 @@ class PageComposerContract:
     ) -> None:
         target = tmp_path / "part.pdf"
         picks = [PagePick(1, 1), PagePick(0, 1, rotate=90)]
-        await page_composer.compose([SCAN, PHOTO], picks, target)
+        await page_composer.compose([SCAN, PHOTO], {target: picks})
         assert target.read_bytes().startswith(b"%PDF-")
         assert await page_composer.count_pages(PageSource(target, media_types.PDF)) == 2
         assert sorted(path.name for path in tmp_path.iterdir()) == ["part.pdf"]
 
+    async def test_makes_every_part_of_the_same_sources(
+        self, page_composer: PageComposer, tmp_path: Path
+    ) -> None:
+        """A page may stand in several of them."""
+        pages = {
+            "first.pdf": [PagePick(0, 1)],
+            "second.pdf": [PagePick(1, 1), PagePick(0, 1), PagePick(0, 1)],
+            "third.pdf": [PagePick(1, 1)],
+        }
+        parts = {tmp_path / name: picks for name, picks in pages.items()}
+        await page_composer.compose([SCAN, PHOTO], parts)
+        assert {
+            path.name: await page_composer.count_pages(PageSource(path, media_types.PDF))
+            for path in tmp_path.iterdir()
+        } == {name: len(picks) for name, picks in pages.items()}
+
     async def test_every_file_is_new(self, page_composer: PageComposer, tmp_path: Path) -> None:
         first, second = tmp_path / "first.pdf", tmp_path / "second.pdf"
-        await page_composer.compose([SCAN], [PagePick(0, 1)], first)
-        await page_composer.compose([SCAN], [PagePick(0, 1)], second)
+        await page_composer.compose([SCAN], {first: [PagePick(0, 1)]})
+        await page_composer.compose([SCAN], {second: [PagePick(0, 1)]})
         assert first.read_bytes() != second.read_bytes()
 
     async def test_a_page_a_source_does_not_have_is_an_error(
@@ -358,7 +374,7 @@ class PageComposerContract:
         target = tmp_path / "part.pdf"
         for pick in (PagePick(0, 2), PagePick(1, 1)):
             with pytest.raises(ValueError):
-                await page_composer.compose([SCAN], [pick], target)
+                await page_composer.compose([SCAN], {target: [pick]})
         assert not target.exists()
 
     async def test_a_damaged_file_is_unprocessable(
@@ -368,4 +384,4 @@ class PageComposerContract:
         with pytest.raises(UnprocessableDocumentError):
             await page_composer.count_pages(damaged)
         with pytest.raises(UnprocessableDocumentError):
-            await page_composer.compose([damaged], [PagePick(0, 1)], tmp_path / "part.pdf")
+            await page_composer.compose([damaged], {tmp_path / "part.pdf": [PagePick(0, 1)]})

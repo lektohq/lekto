@@ -5,7 +5,9 @@ is with its EXIF orientation as rotation, any other without loss, sized by its r
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import io
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pikepdf
 import pytest
@@ -65,7 +67,7 @@ async def test_pages_keep_their_rotation_and_turning_adds_to_it(
     source = three_pages(tmp_path / "three.pdf")
     target = tmp_path / "part.pdf"
     picks = [PagePick(0, 3), PagePick(0, 2, rotate=270), PagePick(0, 1, rotate=180)]
-    await page_composer.compose([source], picks, target)
+    await page_composer.compose([source], {target: picks})
     assert widths(target) == [(300, 0), (200, 0), (100, 180)]
 
 
@@ -75,8 +77,39 @@ async def test_a_page_taken_twice_is_turned_once(
     """The second copy of a page does not inherit the turn of the first."""
     source = three_pages(tmp_path / "three.pdf")
     target = tmp_path / "part.pdf"
-    await page_composer.compose([source], [PagePick(0, 1, rotate=90), PagePick(0, 1)], target)
+    await page_composer.compose([source], {target: [PagePick(0, 1, rotate=90), PagePick(0, 1)]})
     assert widths(target) == [(100, 90), (100, 0)]
+
+
+async def test_the_parts_share_the_sources_each_opened_once(
+    page_composer: PikepdfPageComposer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """However many parts there are; a page turned in one stands as it was in the next."""
+    three = three_pages(tmp_path / "three.pdf", inherited=90)
+    photo = PageSource(SAMPLES / "photo.jpg", media_types.JPEG)
+    opened: list[Path] = []
+
+    def noting(open_: Callable[..., Any]) -> Callable[..., Any]:
+        def opens(path: Path, **options: Any) -> Any:
+            opened.append(path)
+            return open_(path, **options)
+
+        return opens
+
+    parts = {
+        tmp_path / "first.pdf": [PagePick(0, 1, rotate=90), PagePick(0, 2)],
+        tmp_path / "second.pdf": [PagePick(0, 1), PagePick(1, 1)],
+        tmp_path / "third.pdf": [PagePick(1, 1), PagePick(0, 1, rotate=180)],
+    }
+    with monkeypatch.context() as patched:
+        patched.setattr(pikepdf, "open", noting(pikepdf.open))
+        patched.setattr(Image, "open", noting(Image.open))
+        await page_composer.compose([three, photo], parts)
+    assert sorted(opened) == sorted([three.path, photo.path])
+    first, second, third = (widths(path) for path in parts)
+    assert first == [(100, 180), (200, 90)]
+    assert (second[0], third[1]) == ((100, 90), (100, 270))
+    assert second[1] == third[0]
 
 
 async def test_a_rotation_the_page_tree_gives_stays(
@@ -84,7 +117,7 @@ async def test_a_rotation_the_page_tree_gives_stays(
 ) -> None:
     source = three_pages(tmp_path / "three.pdf", inherited=90)
     target = tmp_path / "part.pdf"
-    await page_composer.compose([source], [PagePick(0, 1), PagePick(0, 2, rotate=90)], target)
+    await page_composer.compose([source], {target: [PagePick(0, 1), PagePick(0, 2, rotate=90)]})
     assert widths(target) == [(100, 90), (200, 180)]
 
 
@@ -93,7 +126,7 @@ async def test_a_pdf_page_is_copied_not_rendered(
 ) -> None:
     text = PageSource(SAMPLES / "text.pdf", media_types.PDF)
     target = tmp_path / "part.pdf"
-    await page_composer.compose([text], [PagePick(0, 1)], target)
+    await page_composer.compose([text], {target: [PagePick(0, 1)]})
     with pikepdf.open(SAMPLES / "text.pdf") as before, pikepdf.open(target) as after:
         assert after.pages[0].Contents.read_bytes() == before.pages[0].Contents.read_bytes()
 
@@ -104,7 +137,7 @@ async def test_the_frames_of_a_tiff_are_its_pages(
     tiff = PageSource(SAMPLES / "pages.tiff", media_types.TIFF)
     assert await page_composer.count_pages(tiff) == 2
     target = tmp_path / "part.pdf"
-    await page_composer.compose([tiff], [PagePick(0, 2), PagePick(0, 1)], target)
+    await page_composer.compose([tiff], {target: [PagePick(0, 2), PagePick(0, 1)]})
     assert len(widths(target)) == 2
 
 
@@ -121,7 +154,7 @@ async def test_a_jpeg_is_embedded_as_it_is_turned_as_its_exif_says(
         exif=exif,
     )
     target = tmp_path / "part.pdf"
-    await page_composer.compose([source], [PagePick(0, 1, rotate=90)], target)
+    await page_composer.compose([source], {target: [PagePick(0, 1, rotate=90)]})
     with pikepdf.open(target) as pdf:
         page = pdf.pages[0]
         picture = page.Resources.XObject.Im0
@@ -144,7 +177,7 @@ async def test_other_images_are_embedded_without_loss_upright_on_white(
     page.putpixel((12, 6), 0)  # rows of 13 bits: each starts on a byte of its own
     bits = image(tmp_path / "fax.png", page, "PNG")
     target = tmp_path / "part.pdf"
-    await page_composer.compose([source, bits], [PagePick(0, 1), PagePick(1, 1)], target)
+    await page_composer.compose([source, bits], {target: [PagePick(0, 1), PagePick(1, 1)]})
     with pikepdf.open(target) as pdf:
         colour = pdf.pages[0].Resources.XObject.Im0
         fax = pdf.pages[1].Resources.XObject.Im0
@@ -184,7 +217,7 @@ async def test_what_it_cannot_read_is_unprocessable(
         await page_composer.count_pages(PageSource(path, media_type))
     with pytest.raises(UnprocessableDocumentError):
         await page_composer.compose(
-            [PageSource(path, media_type)], [PagePick(0, 1)], tmp_path / "x.pdf"
+            [PageSource(path, media_type)], {tmp_path / "x.pdf": [PagePick(0, 1)]}
         )
 
 
@@ -197,7 +230,7 @@ async def test_an_image_over_the_limit_is_refused_before_it_is_decoded(
         PageSource(too_large_on_page_two(tmp_path / "large.tiff", monkeypatch), media_types.TIFF),
     ):
         with pytest.raises(UnprocessableDocumentError, match="megapixels"):
-            await page_composer.compose([source], [PagePick(0, 1)], tmp_path / "x.pdf")
+            await page_composer.compose([source], {tmp_path / "x.pdf": [PagePick(0, 1)]})
 
 
 async def test_an_image_beyond_pillows_limit_is_too_large_as_well(
@@ -208,7 +241,7 @@ async def test_an_image_beyond_pillows_limit_is_too_large_as_well(
     with pytest.raises(UnprocessableDocumentError) as counted:
         await page_composer.count_pages(source)
     with pytest.raises(UnprocessableDocumentError) as composed:
-        await page_composer.compose([source], [PagePick(0, 1)], tmp_path / "x.pdf")
+        await page_composer.compose([source], {tmp_path / "x.pdf": [PagePick(0, 1)]})
     for raised in (counted, composed):
         assert raised.value.reason.code is ReasonCode.IMAGE_TOO_LARGE
         assert raised.value.reason.params == {"pixels": 200, "max": 120}
@@ -225,7 +258,7 @@ async def test_a_pdf_damaged_beyond_opening_is_unprocessable(
     with pytest.raises(UnprocessableDocumentError):
         await page_composer.count_pages(source)
     with pytest.raises(UnprocessableDocumentError):
-        await page_composer.compose([source], [PagePick(0, 1)], tmp_path / "x.pdf")
+        await page_composer.compose([source], {tmp_path / "x.pdf": [PagePick(0, 1)]})
 
 
 async def test_an_encrypted_pdf_is_unprocessable(

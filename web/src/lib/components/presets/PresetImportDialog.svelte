@@ -290,9 +290,8 @@
 		bind:open={() => editing !== null, (value) => (editing = value ? editing : null)}
 		title={KINDS[draftKind].add()}
 		shortTitle={KINDS[draftKind].add()}
-		extra={KINDS[draftKind].extra}
+		kind={draftKind}
 		{draft}
-		scope={thing.kind === 'document_type' ? null : (TAG_SCOPES[thing.kind] ?? null)}
 		tags={draftTags(lookup, names)}
 		fields={draftFields(lookup, names)}
 		submitLabel={m.preset_draft_take()}

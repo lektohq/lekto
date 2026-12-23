@@ -46,7 +46,7 @@ from lekto.core.domain.classification import (
     field_key,
 )
 from lekto.core.domain.document_facts import FactState
-from lekto.core.domain.documents import UNSET, Channel, Document, DocumentChanges
+from lekto.core.domain.documents import Channel, Document, DocumentChanges
 from lekto.core.domain.fields import FieldDefinition, field_from_json, field_to_json
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.ids import (
@@ -450,15 +450,7 @@ async def _corrected(
         open = {check.field for item in open_nodes(document, log) for check in item.fields}
         pipeline = environment.pipeline_for(result.case)
         changes = _expected_changes(result.case.expected, document, master, decide=open)
-        resume = Node.APPLY_RULES
-        if changes.document_type_id is not UNSET:
-            # As the web UI does: the fields of the corrected type are read again, so no
-            # value is given for them, except those set by hand (never read).
-            kept = {
-                id: value for id, value in changes.fields.items() if not master.fields[id].is_read
-            }
-            changes, resume = replace(changes, fields=kept), Node.FIELDS
-        await pipeline.confirm(Actor(owner.id), id, changes, resume_at=resume)
+        await pipeline.confirm(Actor(owner.id), id, changes)
         await _drain(pipeline)
     else:
         changes = _expected_changes(result.case.expected, document, master)

@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -8,7 +9,8 @@ import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import TagsPanel from './TagsPanel.svelte';
-import { fakeApi, masterData, problem } from '#lib/testing/api.ts';
+import { fakeApi, holdReads, masterData, noContent, problem } from '#lib/testing/api.ts';
+import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { goto } from '$app/navigation';
 
@@ -289,6 +291,28 @@ describe('TagsPanel', () => {
 		expect(masterDataDialogs.request?.kind).toBe('contact-groups');
 		await fireEvent.click(screen.getByRole('button', { name: m.master_edit({ name: 'Work' }) }));
 		expect(masterDataDialogs.request).toMatchObject({ kind: 'topics', item: { id: 'p1' } });
+	});
+
+	it('takes a deleted tag out at once, before the list loads again', async () => {
+		const user = userEvent.setup();
+		fetchMock = fakeApi({
+			...masterData(),
+			'GET /api/v1/tags': () => TAGS,
+			'GET /api/v1/users': () => [],
+			'DELETE /api/v1/tags/t3': () => noContent()
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		render(WithDialogs, { component: TagsPanel });
+		await user.click(await screen.findByRole('button', { name: m.master_edit({ name: 'Paid' }) }));
+		await user.click(
+			await screen.findByRole('button', { name: m.master_delete({ name: 'Paid' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		holdReads(fetchMock);
+		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		expect(screen.queryByText('Paid')).toBeNull();
+		expect(screen.getByText('Work')).toBeTruthy();
 	});
 
 	it('on a phone opens a tag with a tap on its row, short hints, the usage a number', async () => {

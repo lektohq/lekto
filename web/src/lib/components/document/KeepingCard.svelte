@@ -114,14 +114,14 @@
 	}
 
 	async function resubmit(day: string, note: string) {
-		await unwrap(
+		resubmission = await unwrap(
 			api.PUT('/api/v1/documents/{id}/resubmission', {
 				params: { path: { id: document.id } },
 				body: { day, note }
 			})
 		);
 		toast.success(m.resubmitted_one({ title: quoted(document.title), day: weekdayDate(day) }));
-		await changed();
+		void changed();
 	}
 
 	// "Entfernen" and "Zurücksetzen" go with what they remove: the focus goes to the card.
@@ -162,13 +162,13 @@
 	}
 
 	async function keep() {
-		await unwrap(
+		retention = await unwrap(
 			api.PUT('/api/v1/documents/{id}/retention', {
 				params: { path: { id: document.id } },
 				body: keptForGood ? { never: true } : { until }
 			})
 		);
-		await changed();
+		void changed();
 	}
 
 	const current = $derived(resubmission?.resubmission ?? null);

@@ -25,18 +25,27 @@ import os
 from pathlib import Path
 
 import asyncpg
-import yaml
 
-db = yaml.safe_load(Path(os.environ["DEV_CONFIG_FILE"]).read_text(encoding="utf-8"))["db"]
+from lekto.composition.env_file import apply_env_file
+from lekto.composition.settings import load_settings
+
+# The instance's settings as Lekto reads them: the file alone, as with the tasks' `--env-file
+# /dev/null` (the container's LEKTO_ variables are the tests'). Read as the worker: the API asks
+# for the built web UI, which a new checkout has not yet.
+apply_env_file(Path(os.devnull))
+os.environ["LEKTO_CONFIG_FILE"] = os.environ["DEV_CONFIG_FILE"]
+os.environ["LEKTO_ROLE"] = "worker"
+settings = load_settings()
 
 
 async def main() -> None:
-    name = db["name"]
+    name = settings.db_name
+    assert settings.db_password is not None  # the settings ask for it with Postgres
     connection = await asyncpg.connect(
-        host=db["host"],
-        port=int(db.get("port", 5432)),
-        user=db["user"],
-        password=str(db["password"]),
+        host=settings.db_host,
+        port=settings.db_port,
+        user=settings.db_user,
+        password=settings.db_password.get_secret_value(),
         database="postgres",
     )
     try:
@@ -50,6 +59,9 @@ async def main() -> None:
         await connection.close()
 
 
-asyncio.run(main())
+if settings.db_type == "postgres":
+    asyncio.run(main())
+else:
+    print("the database is SQLite; Lekto creates its file")
 PY
 echo "Done. Next: the task 'Lekto: Start'."

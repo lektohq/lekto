@@ -13,7 +13,8 @@ Sign-in (`login`):
 - A browser that signed in with the password before keeps a known device's token (`devices`).
   Its attempts as that user count under the device instead of the account, by the same rule.
 - With TOTP on, a correct password without a code raises SecondFactorRequiredError; the caller
-  sends password and code (or a recovery code) again. A wrong code counts as a failure.
+  sends password and code (or a recovery code) again. A wrong code counts as a failure, one that
+  cannot be checked (the secret does not open with the key) too.
 - Success starts a new session (never reuses one) and clears the failures of the account, or of
   the known device the attempt counted under. It makes the browser a known device of the user,
   or keeps it one for another `KNOWN_DEVICE_LIFETIME`. A password hash made with older
@@ -73,7 +74,7 @@ from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight, holds
 from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
-from lekto.core.ports.identity import PasswordHasher, SecretCipher, Totp
+from lekto.core.ports.identity import DecryptionError, PasswordHasher, SecretCipher, Totp
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor
 from lekto.core.services.webhooks.management import remove_made_through
@@ -447,7 +448,7 @@ class AuthService:
             totp = credential.totp
             if totp is None or totp.confirmed:
                 raise ConflictError(because(ReasonCode.NO_TOTP_SETUP))
-            step = self._totp.matching_step(self._decrypt(credential), code, now)
+            step = self._matching_step(credential, code, now)
             if step is None:
                 raise ValidationError(because(ReasonCode.CODE_INVALID))
             totp.confirmed, totp.last_step = True, step
@@ -566,20 +567,41 @@ class AuthService:
     def _second_factor(
         self, credential: Credential, code: str | None, recovery_code: str | None, now: datetime
     ) -> bool:
+        """Whether one of them is valid, which it then no longer is. ConflictError where only
+        the secret would tell and it cannot be read (`_matching_step`)."""
+        unreadable = None
         if code:
-            step = self._totp.matching_step(self._decrypt(credential), code, now)
-            if step is not None and credential.accept_totp_step(step):
-                return True
-        return bool(recovery_code) and credential.use_recovery_code(recovery_code or "")
+            try:
+                step = self._matching_step(credential, code, now)
+            except ConflictError as error:
+                unreadable = error
+            else:
+                if step is not None and credential.accept_totp_step(step):
+                    return True
+        if recovery_code and credential.use_recovery_code(recovery_code):
+            return True
+        if unreadable is not None:
+            raise unreadable
+        return False
+
+    def _matching_step(self, credential: Credential, code: str, now: datetime) -> int | None:
+        """The time step `code` stands for, None if it is wrong. ConflictError if the secret
+        cannot be read: it was encrypted with another `LEKTO_SECRET_KEY`."""
+        assert credential.totp is not None
+        try:
+            secret = self._cipher.decrypt(
+                credential.totp.secret, context=credential.user_id.bytes
+            ).decode()
+        except DecryptionError:
+            log.warning(
+                "the secret of the second factor cannot be read; was the secret key changed?",
+                extra={"user_id": str(credential.user_id)},
+            )
+            raise ConflictError(because(ReasonCode.TOTP_SECRET_UNREADABLE)) from None
+        return self._totp.matching_step(secret, code, now)
 
     def _encrypt(self, user: UserId, secret: str) -> bytes:
         return self._cipher.encrypt(secret.encode(), context=user.bytes)
-
-    def _decrypt(self, credential: Credential) -> str:
-        assert credential.totp is not None
-        return self._cipher.decrypt(
-            credential.totp.secret, context=credential.user_id.bytes
-        ).decode()
 
     async def _dummy(self) -> str:
         """A hash with the current parameters to verify against when there is no user."""

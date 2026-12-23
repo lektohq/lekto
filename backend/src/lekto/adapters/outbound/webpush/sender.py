@@ -5,8 +5,8 @@
   the message; its push service cannot.
 - **VAPID** (RFC 8292): a JWT (ES256) for the push service's origin, valid 12 hours, signed with
   Lekto's private key, with the subject (`mailto:` or `https:`) the push service may contact.
-- One POST, no redirects, no proxy settings from the environment, certificates verified. The
-  device's address stays out of errors and the log.
+- One POST, no redirects, through the environment's proxy, certificates verified. The device's
+  address, which is always at a known push service, stays out of errors and the log.
 
 Why it is built so: `.knowledge/architecture/pwa-and-push.md`.
 """
@@ -25,7 +25,7 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
-from lekto.adapters.outbound.http_client import CONNECT_TIMEOUT, describe_failure
+from lekto.adapters.outbound.http_client import async_client, failure_text
 from lekto.core.domain.encoding import base64url, from_base64url
 from lekto.core.domain.push import PushDevice, PushMessage
 from lekto.core.ports.push import PushOutcome, PushResult, PushSender
@@ -139,18 +139,13 @@ class WebPushSender(PushSender):
         try:
             body = encrypt(payload, device.public_key, device.auth_secret)
             async with asyncio.timeout(TIMEOUT):
-                async with httpx2.AsyncClient(
-                    transport=self._transport,
-                    follow_redirects=False,
-                    trust_env=False,
-                    timeout=httpx2.Timeout(TIMEOUT, connect=min(CONNECT_TIMEOUT, TIMEOUT)),
-                ) as client:
+                async with async_client(TIMEOUT, self._transport, proxy=True) as client:
                     response = await client.post(device.endpoint, content=body, headers=headers)
                     status = response.status_code
         except TimeoutError, httpx2.TimeoutException:
             error = f"no answer within {TIMEOUT:g} seconds"
         except httpx2.HTTPError as failure:
-            error = describe_failure(failure)
+            error = failure_text(failure)
         except (httpx2.InvalidURL, ValueError, OSError) as failure:
             error = f"cannot send: {type(failure).__name__}"
         if status is not None and 200 <= status < 300:

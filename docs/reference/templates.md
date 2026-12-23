@@ -39,13 +39,13 @@ template field's, see [Template fields](#template-fields)), no attributes of obj
 | `document_type` | the type's name | `Rechnung` |
 | `topic` | the topic's name, not its path | `Arbeit` |
 | `document_date` | the document date | `2026-03-14` |
-| `added` | the day the document arrived | `2026-03-16` |
+| `added` | the day the document arrived, in the time zone of `TZ` ([Configuration](configuration.md#the-image)) | `2026-03-16` |
 | `tags` | the tags set on the document (not those above them), a list sorted by name | <code>{{ tags &#124; join: ', ' }}</code> → `Steuer, Wichtig` |
 | `contact_groups` | the groups the contact is in, a list | as `tags` |
 | `document_type_groups` | the groups the type is in, a list | as `tags` |
 | `space` | the space's name; a personal space by its user's name | `Haushalt` |
 | `uploaded_by` | who uploaded it, by display name (else user name; no rights come with it; until 0.5 `owner`) | `John Doe` |
-| `channel` | how the document came: `web` (uploaded in the web UI), `api` (with an API token), `migration` (taken over from another system with its metadata) | `web` |
+| `channel` | how the document came: `web` (uploaded in the web UI), `api` (with an API token), `migration` (taken over from another system with its metadata), `mail` (fetched from a mailbox), `folder` (read from an intake folder) | `web` |
 | `pages` | the number of pages | `2` |
 | `resubmission`, `resubmission_note` | the day of the document's resubmission and its note, for its editors only: missing without one, in a webhook whose owner does not edit the document and in the preview of who only reads it; a [template field](#template-fields) cannot use them. A rule reads them as an editor does: if it writes them into a title, a field or a note, everyone who reads the document sees them there, as its author chose | `2027-01-15` |
 | `retain_until` | the day the document is kept until; missing without one and when it is kept for good | `2036-12-31` |
@@ -181,7 +181,7 @@ field's type has it, the way Lekto reads a value a document shows:
    `KW 38/2026`, `September 2026`, `ja`, `nein`. A number that reads two ways (`1.234`)
    counts as the language of `LEKTO_LOCALE_CODE` means it; an amount without a currency
    is in `LEKTO_LOCALE_CURRENCY`; a two-digit year is the reading nearest to the day the
-   document came in.
+   document came in, in the time zone of `TZ`.
 
 | Type | Template | The field gets |
 | --- | --- | --- |

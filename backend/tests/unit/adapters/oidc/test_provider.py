@@ -4,6 +4,7 @@ token. No network.
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import time
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -208,6 +209,18 @@ async def test_an_unreachable_provider(idp: SimulatedIdp) -> None:
     idp.unreachable = True
     with pytest.raises(IdentityProviderError):
         await provider_for(idp).authorization_url(state="s", nonce="n", code_verifier=VERIFIER)
+
+
+async def test_certificates_that_cannot_be_read_once_the_provider_is_known(
+    idp: SimulatedIdp, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The file was replaced while Lekto runs: sending the browser to the provider makes a client
+    too, without a request."""
+    provider = provider_for(idp)
+    await provider.authorization_url(state="s", nonce="n", code_verifier=VERIFIER)
+    monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "gone.crt"))
+    with pytest.raises(IdentityProviderError):
+        await provider.authorization_url(state="s", nonce="n", code_verifier=VERIFIER)
 
 
 async def test_a_refused_code(oidc_provider: AuthlibOidcProvider, idp: SimulatedIdp) -> None:

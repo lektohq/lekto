@@ -3,8 +3,9 @@
 	import Check from '@lucide/svelte/icons/check';
 	import Link2 from '@lucide/svelte/icons/link-2';
 	import X from '@lucide/svelte/icons/x';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
+	import { focusAfterDelete } from '#lib/after-delete.ts';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -107,6 +108,7 @@
 		untrack(() => void load());
 	});
 
+	/** Never fails: its error is told here. */
 	async function act(call: () => Promise<Relations>, done: string) {
 		busy = true;
 		const current = newest();
@@ -133,6 +135,21 @@
 				),
 			done
 		);
+	/** The button of a row pressed last. */
+	let pressed: HTMLElement | null = null;
+	/** Once a row's button was answered: it lost the focus while it was busy, and the row may be
+	 * gone with it. Then the focus goes on at the picker, else at the title. Someone who went on
+	 * elsewhere meanwhile stays there. */
+	async function placeFocus() {
+		await tick();
+		const at = document.activeElement;
+		const closing = at?.closest('[role="alertdialog"]'); // the question of this very button
+		if (at && at !== document.body && !closing) return;
+		focusAfterDelete(
+			pressed?.isConnected ? pressed : document.getElementById('relations-add'),
+			document.getElementById('relations-title')
+		);
+	}
 	// Removing a relation asks first; rejecting a suggestion does not (web/DESIGN.md).
 	let removing = $state<{ id: string; title: string } | null>(null);
 
@@ -145,7 +162,7 @@
 					})
 				),
 			done
-		);
+		).then(placeFocus);
 
 	// A document picked: related at once, the picker empty again; picked while another change
 	// runs, once that is done (not dropped without a word).
@@ -293,7 +310,10 @@
 						disabled={busy}
 						label={m.relations_accept({ title: item.document.title })}
 						hint={m.relations_accept_short()}
-						onclick={() => relate(item.document.id, m.relations_accepted())}
+						onclick={(event) => {
+							pressed = event.currentTarget;
+							void relate(item.document.id, m.relations_accepted()).then(placeFocus);
+						}}
 					>
 						<Check aria-hidden="true" />
 					</IconButton>
@@ -309,10 +329,12 @@
 						hint={group.key === 'suggested'
 							? m.relations_reject_short()
 							: m.relations_remove_short()}
-						onclick={() =>
-							group.key === 'suggested'
-								? unrelate(item.document.id, m.relations_rejected())
-								: (removing = item.document)}
+						onclick={(event) => {
+							pressed = event.currentTarget;
+							if (group.key === 'suggested') {
+								void unrelate(item.document.id, m.relations_rejected());
+							} else removing = item.document;
+						}}
 					>
 						<X aria-hidden="true" />
 					</IconButton>
@@ -326,6 +348,7 @@
 				bind:value={adding}
 				preselect={false}
 				label={m.relations_add()}
+				id="relations-add"
 				exclude={documentId}
 			/>
 		</div>

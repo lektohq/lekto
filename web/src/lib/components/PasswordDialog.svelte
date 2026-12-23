@@ -15,12 +15,15 @@
 		title,
 		description,
 		submitLabel,
+		shortSubmitLabel,
 		onsubmit
 	}: {
 		open?: boolean;
 		title: string;
 		description: string;
 		submitLabel: string;
+		/** The submit in the phone's bar (`FormDialog`). */
+		shortSubmitLabel?: string;
 		onsubmit: (password: string) => Promise<void>;
 	} = $props();
 
@@ -38,6 +41,7 @@
 	{title}
 	{description}
 	{submitLabel}
+	{shortSubmitLabel}
 	disabled={password === ''}
 	action={() => onsubmit(password)}
 >

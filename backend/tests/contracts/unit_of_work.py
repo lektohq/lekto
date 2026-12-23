@@ -10,6 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -18,6 +19,7 @@ from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.classifier import ClassifierModel
 from lekto.core.domain.configuration import ConfigurationView, Setting, SettingValue
 from lekto.core.domain.date_trigger import DateBase, DateRun, DateTrigger
+from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
@@ -58,7 +60,7 @@ from lekto.core.domain.mail_intake import MailOrigin, OriginRole
 from lekto.core.domain.mail_message import Address
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
-from lekto.core.domain.periods import Period
+from lekto.core.domain.periods import Period, local_day
 from lekto.core.domain.permissions import can_read_document
 from lekto.core.domain.pipeline import (
     NOT_GREEN,
@@ -73,7 +75,7 @@ from lekto.core.domain.profiles import Profile
 from lekto.core.domain.progress import ProgressStatus
 from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
 from lekto.core.domain.reasons import ReasonCode, because, written
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import Relation, RelationOrigin, RelationState, ordered
 from lekto.core.domain.releases import Release, UpdateCheck
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
@@ -110,7 +112,7 @@ from lekto.core.ports.repository import (
 )
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
-from tests.builders import FAILED, NOW, OK, UNCERTAIN
+from tests.builders import EARLY, FAILED, LATE, NOW, OK, UNCERTAIN, WEST, ZONE
 from tests.contracts import document_queries
 from tests.contracts.document_queries import EVERY, IDS, LIBRARY, names, store_library
 
@@ -1664,9 +1666,8 @@ class UnitOfWorkContract:
     async def test_document_facts_tell_where_they_stand_confirmed(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        """Only confirmed documents with a contact, facts not rejected, of the kinds asked; a
-        document without a date is dated by the day it came; the owner of the personal space it
-        lies in."""
+        """Only confirmed documents with a contact, facts not rejected, of the kinds asked; the
+        owner of the personal space they lie in."""
         owner, space = await owner_with_space(uow_factory)
         utility = Contact.create(name="Stadtwerke", now=NOW)
         iban = (IdentifierKind.IBAN, "DE02120300000000202051")
@@ -1692,9 +1693,9 @@ class UnitOfWorkContract:
             await uow.commit()
         async with uow_factory() as uow:
             seen = await uow.document_facts.sightings(
-                [IdentifierKind.IBAN, IdentifierKind.METER_NUMBER]
+                [IdentifierKind.IBAN, IdentifierKind.METER_NUMBER], zone=ZONE
             )
-            assert await uow.document_facts.sightings([]) == []
+            assert await uow.document_facts.sightings([], zone=ZONE) == []
         assert sorted((item.document, item.fact.key) for item in seen) == sorted(
             [(documents[0].id, iban), (documents[0].id, meter), (documents[1].id, iban)]
         )
@@ -1702,8 +1703,33 @@ class UnitOfWorkContract:
         assert {item.owner for item in seen} == {owner.id}  # their personal space
         dated = {item.document: item.dated for item in seen}
         assert dated[documents[0].id] == date(2026, 9, 30)
-        assert dated[documents[1].id] == documents[1].created_at.date()
+        assert dated[documents[1].id] == local_day(documents[1].created_at, ZONE)
         assert next(item.fact for item in seen if item.fact.key == meter).position == 40
+
+    async def test_a_document_without_a_date_is_seen_on_the_day_it_came_in(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """In the zone asked: at 00:30 and at 23:30 by UTC, east and west of it."""
+        owner, space = await owner_with_space(uow_factory)
+        utility = Contact.create(name="Stadtwerke", now=NOW)
+        iban = (IdentifierKind.IBAN, "DE02120300000000202051")
+        early, late = (builders.processed(owner, space) for _ in range(2))
+        early.created_at, late.created_at = EARLY, LATE
+        async with uow_factory() as uow:
+            await uow.contacts.add(utility)
+            for document in (early, late):
+                document.contact_id = utility.id
+                document.mark_confirmed(NOW)
+                await uow.documents.add(document)
+                await uow.document_facts.replace_found(document.id, [found(*iban)])
+            await uow.commit()
+        async with uow_factory() as uow:
+            for zone, days in ((ZONE, (6, 7)), (WEST, (5, 6))):
+                seen = await uow.document_facts.sightings([IdentifierKind.IBAN], zone=zone)
+                assert {item.document: item.dated for item in seen} == {
+                    document.id: date(2026, 10, day)
+                    for document, day in zip((early, late), days, strict=True)
+                }
 
     async def test_document_facts_keep_what_they_are_and_a_person_s_decision(
         self, uow_factory: UnitOfWorkFactory
@@ -2861,7 +2887,8 @@ class UnitOfWorkContract:
         def check(field: ConditionField, op: Operator, value: Any = None, **parts: Any) -> Check:
             definition = parts.pop("definition", None)
             condition = Condition(field=field, op=op, value=value, **parts)
-            return Check(condition=condition, field=definition)
+            zone = UTC_ZONE if field is ConditionField.RELATION else None
+            return Check(condition=condition, field=definition, zone=zone)
 
         def on(field: FieldDefinition, op: Operator, value: Any = None) -> Check:
             condition = Condition(field=ConditionField.FIELD, op=op, value=value, field_id=field.id)
@@ -2964,6 +2991,61 @@ class UnitOfWorkContract:
             assert await found_by(
                 Within(filter=by_nord, inside=False), on(amount, Operator.PRESENT)
             ) == {1, 2}
+
+    @pytest.mark.parametrize(
+        ("zone", "came", "dated"),
+        [
+            # The day a document without a date came in: half an hour after midnight in summer
+            # (two hours before UTC) and in winter (one), and in the hour that comes twice.
+            ("Europe/Berlin", "2026-10-14T22:30:00", "2026-10-14"),
+            ("Europe/Berlin", "2026-10-25T00:30:00", "2026-10-25"),
+            ("Europe/Berlin", "2026-12-14T22:30:00", "2026-12-14"),
+            ("Europe/Berlin", "2026-12-14T23:30:00.250000", "2026-12-14"),
+            # West of Greenwich the evening before, far east most of the day the next one.
+            ("America/New_York", "2026-10-06T00:30:00", "2026-10-05"),
+            ("Pacific/Kiritimati", "2026-10-06T10:00:00", "2026-10-06"),
+            ("UTC", "2026-10-06T23:59:59.999999", "2026-10-06"),
+        ],
+    )
+    async def test_a_condition_on_relations_counts_the_day_one_came_in_in_its_zone(
+        self, uow_factory: UnitOfWorkFactory, zone: str, came: str, dated: str
+    ) -> None:
+        """Beside a letter of `dated` that came in a day later or earlier: the one the core
+        names the newer (`relations.ordered`) refers to the other, for a lens too."""
+        owner, space = await owner_with_space(uow_factory)
+        arrived = builders.processed(owner, space)
+        arrived.created_at = datetime.fromisoformat(came).replace(tzinfo=UTC)
+        later, earlier = builders.processed(owner, space), builders.processed(owner, space)
+        for letter, days in ((later, 1), (earlier, -1)):
+            letter.document_date = date.fromisoformat(dated)
+            letter.created_at = arrived.created_at + timedelta(days=days)
+        async with uow_factory() as uow:
+            for document in (arrived, later, earlier):
+                await uow.documents.add(document)
+            await uow.commit()
+
+        relation = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
+        check = Check(condition=relation, zone=ZoneInfo(zone))
+        asked = DocumentFilter(checks=Group(mode="all", items=(check,)))
+        lens = DocumentFilter(checks=Group(mode="all", items=(Within(filter=asked),)))
+        for letter in (later, earlier):
+            async with uow_factory() as uow:
+                link = Relation(
+                    newer=arrived.id,
+                    older=letter.id,
+                    origin=RelationOrigin.PERSON,
+                    state=RelationState.SET,
+                    created_at=NOW,
+                )
+                await uow.document_relations.put(link)
+                newer, _ = ordered(
+                    (arrived.id, None, arrived.created_at),
+                    (letter.id, letter.document_date, letter.created_at),
+                    ZoneInfo(zone),
+                )
+                for filter in (asked, lens):
+                    found = await uow.documents.query_visible(owner.id, filter, limit=9)
+                    assert [item.id for item in found] == [newer]
 
     async def test_fields_are_added_up_exactly_by_currency_within_filter_and_reach(
         self, uow_factory: UnitOfWorkFactory

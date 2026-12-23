@@ -108,3 +108,5 @@ The scripts in `.github/scripts` have their tests beside them
 action in a workflow is pinned to its commit with the version in a comment
 (`uses: actions/checkout@<sha> # v6.1.0`), and the base images of both Dockerfiles stand with tag
 and digest (`python:3.15.2-slim-trixie@sha256:…`); Renovate updates both.
+A third holds the services around Lekto together: an image the devcontainer and an example under
+`docker/` both name has the same tag in every file.

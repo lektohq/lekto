@@ -1,9 +1,18 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
-	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { onDestroy } from 'svelte';
+	import {
+		afterNavigate,
+		beforeNavigate,
+		goto,
+		onNavigate,
+		type BeforeNavigate,
+		type OnNavigate
+	} from '$app/navigation';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { gotoWithState, heldState } from '#lib/held-state.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { unsaved, type Going } from '#lib/unsaved.svelte.ts';
 
 	// Asks before changes are lost (web/DESIGN.md, "Saving and leaving"): while `dirty`, leaving
 	// the page by a link, a tab, the back button or closing the window asks first; "Discard"
@@ -12,58 +21,89 @@
 	// nothing. "Discard" goes on the way the person went: back or forward in the history where the
 	// browser's buttons led (no new entry), else to the address with the state the navigation
 	// carried (the words of a search, `lib/held-state.ts`), taken when it was held back.
-	let { dirty, keeps }: { dirty: boolean; keeps?: (from: URL, to: URL) => boolean } = $props();
+	// For a form in a dialog `onclose` closes the dialog: `close` does, asking first while
+	// `dirty` (Escape, a click beside it, its X), and so does leaving the page.
+	let {
+		dirty,
+		keeps,
+		onclose
+	}: {
+		dirty: boolean;
+		keeps?: (from: URL, to: URL) => boolean;
+		onclose?: () => void;
+	} = $props();
 
-	let asking = $state(false);
-	let target = $state<URL | null>(null);
-	// The state the held navigation carried; none for a link.
-	let held: App.PageState | undefined;
-	// How far the browser's back or forward button went; null for a link or a `goto`.
-	let delta: number | null = null;
-	let leaving = false;
+	const uid = $props.id();
+
+	/** Close the dialog; over what is unsaved it asks first. */
+	export function close(): void {
+		if (dirty) unsaved.ask(uid, () => onclose?.());
+		else onclose?.();
+	}
+
+	/** Whether the form still stands after `navigation`. */
+	function stays({ type, shallow, from, to }: BeforeNavigate | OnNavigate): boolean {
+		// Something opens over the page (the Beam). Going back to such an entry of another page
+		// counts as shallow too, and leaves this one.
+		if (shallow && type !== 'popstate') return true;
+		if (!from || !to) return false;
+		// The app changes the address of the page the dialog is over (a filter that names nothing).
+		if (onclose) return type === 'goto' && from.url.pathname === to.url.pathname;
+		return keeps?.(from.url, to.url) ?? false;
+	}
 
 	beforeNavigate((navigation) => {
-		if (!dirty || leaving) return;
+		if (!dirty || unsaved.leaving) return;
 		// Closing the window or leaving the app: the browser's own question.
 		if (navigation.type === 'leave') {
 			navigation.cancel();
 			return;
 		}
-		if (!navigation.to) return;
-		if (navigation.from && keeps?.(navigation.from.url, navigation.to.url)) return;
+		if (!navigation.to || stays(navigation)) return;
 		navigation.cancel();
-		target = navigation.to.url;
-		held = heldState(target);
-		delta = navigation.type === 'popstate' ? navigation.delta : null;
-		asking = true;
+		const target = navigation.to.url;
+		// How far the browser's back or forward button went; null for a link or a `goto`.
+		const delta = navigation.type === 'popstate' ? navigation.delta : null;
+		// The state the held navigation carried; none for a link.
+		const held = heldState(target);
+		unsaved.ask(uid, leave(target, delta, held));
+	});
+
+	onNavigate((navigation) => {
+		if (onclose && !stays(navigation)) onclose();
 	});
 
 	// The navigation "Discard" let go on has arrived (or another one has): guard again.
 	afterNavigate(() => {
-		leaving = false;
+		unsaved.leaving = null;
 	});
 
-	async function discard() {
-		if (!target) return;
-		leaving = true;
-		asking = false;
-		if (delta !== null) {
-			// SvelteKit went back to this entry when the navigation was cancelled: go again.
-			history.go(delta);
-			return;
-		}
-		try {
-			await (held ? gotoWithState(target, held) : goto(target));
-		} finally {
-			leaving = false; // also where the navigation failed: the form is still there
-		}
+	onDestroy(() => {
+		unsaved.close(uid);
+		if (unsaved.leaving === uid) unsaved.leaving = null;
+	});
+
+	function leave(target: URL, delta: number | null, held: App.PageState | undefined): Going {
+		return async () => {
+			unsaved.leaving = uid;
+			if (delta !== null) {
+				// SvelteKit went back to this entry when the navigation was cancelled: go again.
+				history.go(delta);
+				return;
+			}
+			try {
+				await (held ? gotoWithState(target, held) : goto(target));
+			} finally {
+				unsaved.leaving = null; // also where the navigation failed: the form is still there
+			}
+		};
 	}
 </script>
 
 <ConfirmDialog
-	bind:open={asking}
+	bind:open={() => unsaved.owner === uid, (open) => !open && unsaved.close(uid)}
 	title={m.unsaved_title()}
 	description={m.unsaved_hint()}
 	confirmLabel={m.unsaved_discard()}
-	onconfirm={discard}
+	onconfirm={() => unsaved.discard(uid)}
 />

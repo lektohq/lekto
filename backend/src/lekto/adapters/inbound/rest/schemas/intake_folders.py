@@ -14,6 +14,7 @@ from lekto.adapters.inbound.rest.schemas.intake import (
     LogPageOut,
     LogSummaryOut,
     RuleWaitingOut,
+    every,
     minutes,
     status_head,
 )
@@ -22,6 +23,9 @@ from lekto.core.domain.changes import UNSET
 from lekto.core.domain.folder_intake import KEPT_RECORDS, FileAfter, FileType, FolderOutcome
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.intake_folders import (
+    DEFAULT_FAILED_TO,
+    DEFAULT_INTERVAL,
+    DEFAULT_MOVE_TO,
     MAX_NAME,
     MAX_PATH,
     AfterTaking,
@@ -79,9 +83,9 @@ class _Settings(ChannelSettings):
 
 
 class IntakeFolderCreate(_Settings):
-    """A new folder; what is left out gets the default (with its subfolders, every minute,
-    nothing without a rule, files deleted once taken, `done` and `failed` as targets,
-    enabled)."""
+    __doc__ = f"""A new folder; what is left out gets the default (with its subfolders,
+    {every(DEFAULT_INTERVAL)}, nothing without a rule, files deleted once taken, `{DEFAULT_MOVE_TO}`
+    and `{DEFAULT_FAILED_TO}` as targets, enabled)."""
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -189,10 +193,16 @@ class FolderCheckBody(RequestBody):
     path: str = Field(min_length=1, max_length=MAX_PATH, description=PATH_HELP)
     after: AfterTaking = Field(default=AfterTaking.DELETE, description=AFTER_HELP)
     move_to: str | None = Field(
-        default=None, min_length=1, max_length=MAX_PATH, description="Left out: `done`."
+        default=None,
+        min_length=1,
+        max_length=MAX_PATH,
+        description=f"Left out: `{DEFAULT_MOVE_TO}`.",
     )
     failed_to: str | None = Field(
-        default=None, min_length=1, max_length=MAX_PATH, description="Left out: `failed`."
+        default=None,
+        min_length=1,
+        max_length=MAX_PATH,
+        description=f"Left out: `{DEFAULT_FAILED_TO}`.",
     )
     folder_id: UUID | None = Field(
         default=None, description="The folder being changed: it does not clash with itself."

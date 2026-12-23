@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { initials } from './contacts.ts';
+import openapi from '../../openapi.json';
+import { initials, LEGAL_FORMS } from './contacts.ts';
+
+const API_FORMS = (openapi as unknown as { 'x-legal-forms': string[] })['x-legal-forms'];
 
 describe('initials', () => {
 	it.each([
@@ -15,5 +18,19 @@ describe('initials', () => {
 		['...', '?']
 	])('of %s is %s', (name, expected) => {
 		expect(initials(name)).toBe(expected);
+	});
+});
+
+describe('the legal forms', () => {
+	it('are those the API compares names without', () => {
+		expect([...LEGAL_FORMS].sort()).toEqual(API_FORMS);
+	});
+
+	it('are left out of the initials, each of the API', () => {
+		// What is read: a floor under it.
+		expect(API_FORMS.length).toBeGreaterThan(20);
+		for (const form of API_FORMS) {
+			expect(initials(`Muster Haus ${form.toUpperCase()}`), form).toBe('MH');
+		}
 	});
 });
