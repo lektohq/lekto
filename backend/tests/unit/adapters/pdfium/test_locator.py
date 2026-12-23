@@ -3,6 +3,7 @@ across a hyphen at a line end."""
 
 from pathlib import Path
 
+import pikepdf
 import pytest
 
 from lekto.adapters.outbound.pdfium import PdfiumTextLocator
@@ -88,6 +89,23 @@ async def test_a_line_across_blocks_of_the_text_layer_is_found(tmp_path: Path) -
     left_box, right_box = sorted(place.boxes, key=lambda box: box.x)
     assert left_box.x < 0.2 < 0.6 < right_box.x
     assert abs(left_box.y - right_box.y) < 0.01
+
+
+async def test_a_glyph_of_a_letter_and_a_mark_keeps_its_letter(tmp_path: Path) -> None:
+    """A glyph may stand for `e` and a combining accent: in the lines as well, a quote that
+    writes other punctuation is matched on the letters."""
+    path = tmp_path / "accent.pdf"
+    with pikepdf.open(SAMPLES / "ligatures-libreoffice.pdf") as document:
+        letters = document.pages[0].Resources.Font.F1.ToUnicode
+        letters.write(letters.read_bytes().replace(b"<04> <00740074>", b"<04> <00650301>"))
+        # Two columns, one after the other: "Rabatt," and "und", then "Bitte" and "und".
+        document.pages[0].Contents = document.make_stream(
+            b"BT /F1 12 Tf 16 TL 60 700 Td <0102030204> Tj <0F> Tj T* <060708> Tj ET "
+            b"BT /F1 12 Tf 16 TL 400 700 Td <090A040B> Tj T* <060708> Tj ET"
+        )
+        document.save(path)
+    (places,) = await PdfiumTextLocator().locate(path, ["Rabae\u0301 - Bie\u0301e"])
+    assert [place.page for place in places] == [1]
 
 
 async def test_a_quote_that_is_one_run_is_not_looked_for_in_the_lines(tmp_path: Path) -> None:

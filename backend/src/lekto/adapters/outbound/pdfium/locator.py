@@ -283,11 +283,12 @@ def _spelt(chars: list[Char], *, loose: bool) -> tuple[str, list[Char]]:
                 out.append(" ")
                 origin.append(char)
             last = char
-            if loose and not char.text.isalnum():
-                continue
-            for folded in char.text.casefold():
-                out.append(folded)
-                origin.append(char)
+            for letter in char.text:  # more than one for a ligature
+                if loose and not letter.isalnum():
+                    continue
+                for folded in letter.casefold():
+                    out.append(folded)
+                    origin.append(char)
         if not loose and out and out[-1] != " ":
             out.append(" ")
             origin.append(line.chars[-1])

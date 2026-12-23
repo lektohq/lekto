@@ -1,5 +1,6 @@
 """Fixed-pitch text from the characters of a PDF: lines in their columns, as printed."""
 
+import re
 from pathlib import Path
 
 import pypdfium2
@@ -61,6 +62,42 @@ def test_a_printout_keeps_its_columns() -> None:
     assert block.left == pytest.approx(60, abs=0.5)
     assert 750 < block.top < 760
     assert block.bottom < 750 - 13.5 * (len(PRINTOUT) - 1)
+
+
+TABLE = ["Netto   10", "Rabatt  20", "Bitte   30", "Watt 40 EUR"]
+
+
+@pytest.mark.parametrize("struck", [1, 2])
+def test_a_ligature_as_wide_as_its_letters_keeps_the_columns(struck: int) -> None:
+    """`tt` as one glyph two columns wide, once and struck twice for bold."""
+    (block,) = blocks_of(page_lines(_typed(TABLE, columns=2, struck=struck)))
+    assert block.text.split("\n") == TABLE
+
+
+@pytest.mark.parametrize("struck", [1, 2])
+def test_a_ligature_one_column_wide_keeps_the_space_after_its_word(struck: int) -> None:
+    """Its second letter takes a blank where there are two, never the only one."""
+    (block,) = blocks_of(page_lines(_typed(TABLE, columns=1, struck=struck)))
+    assert block.text.split("\n") == ["Netto  10", "Rabatt 20", "Bitte  30", "Watt 40 EUR"]
+
+
+def test_a_font_with_a_ligature_as_wide_as_no_number_of_columns_is_not_fixed_pitch() -> None:
+    assert blocks_of(page_lines(_typed(TABLE, columns=1.5))) == []
+
+
+def _typed(rows: list[str], *, columns: float, struck: int = 1) -> list[Char]:
+    """`rows` in a fixed-pitch font, `tt` as one glyph `columns` wide, each glyph `struck`
+    times."""
+    chars = []
+    for number, row in enumerate(rows):
+        left, bottom = 60.0, 700.0 - 12 * number
+        for text in re.findall(r"tt|\S| ", row):
+            right = left + 6 * (columns if text == "tt" else 1)
+            if text != " ":
+                char = Char(text, ("Mono", 10.0), False, left, bottom, right, bottom + 10)
+                chars += [char] * struck
+            left = right
+    return chars
 
 
 def test_proportional_text_has_no_blocks() -> None:
