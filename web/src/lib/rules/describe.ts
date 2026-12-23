@@ -6,7 +6,6 @@ import { FOLDER_FIELD_LABELS } from '#lib/folder-fields.ts';
 import { kindLabel } from '#lib/identifiers.ts';
 import {
 	byId,
-	holderOf,
 	spaceLabel,
 	userLabel,
 	userName,
@@ -14,6 +13,7 @@ import {
 	type Lookup
 } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { receiverOf } from '#lib/space-suggestion.ts';
 import type {
 	ActionNode,
 	ActionType,
@@ -444,13 +444,14 @@ export function actionTemplate(
 	return null;
 }
 
-/** Where a rule files: a space the caller knows by its label; another user's personal space,
- * which the caller need not be a member of, as a hand-over ("Hand over to Erika"). */
+/** Where a rule files, as its editor offers it (`spaceOptions`): another user's personal
+ * space, member or not, as a hand-over ("Hand over to Erika"), any other space by its label. */
 function targetName(id: string, lookup: Lookup | null): string {
-	const space = lookup ? byId(lookup.spaces).get(id) : undefined;
-	if (space) return spaceLabel(space, lookup?.users ?? [], session.user?.id);
-	const user = lookup ? holderOf(lookup.users, id) : undefined;
-	return user ? m.move_hand_over({ name: userLabel(user) }) : m.rule_unknown();
+	if (!lookup) return m.rule_unknown();
+	const receiver = receiverOf(id, lookup, { id: session.user?.id });
+	if (receiver) return m.move_hand_over({ name: userLabel(receiver) });
+	const space = byId(lookup.spaces).get(id);
+	return space ? spaceLabel(space, lookup.users, session.user?.id) : m.rule_unknown();
 }
 
 /** Whom a notification goes to: the editors of the space, or the persons by name. */

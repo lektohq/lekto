@@ -69,7 +69,8 @@ export function canRestore(document: Trashable, user: Actor): boolean {
 
 /** Spaces the caller files into and moves into: the ones they edit (every one for admins), also
  * another user's personal space they edit, which stays theirs to move into when its user is
- * deactivated. Other personal spaces take documents as a hand-over (`handOverTargets`). */
+ * deactivated. Any personal space of another user takes documents as a hand-over
+ * (`spaceOptions`). */
 export function editableSpaces<T extends SpaceLike>(spaces: readonly T[]): T[] {
 	return spaces.filter((space) => space.role === 'edit');
 }

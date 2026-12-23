@@ -226,7 +226,7 @@ export function documentParts(
 }
 
 /** The spaces a document goes to, as options: those the caller edits, then the other users'
- * personal spaces, as a hand-over ("Hand over to Erika"). */
+ * personal spaces, as a hand-over ("Hand over to Erika"), first those they edit too. */
 export function spaceOptions(
 	spaces: readonly Space[],
 	users: readonly UserName[],
@@ -234,17 +234,23 @@ export function spaceOptions(
 ): { value: string; label: string }[] {
 	const editable = editableSpaces(spaces);
 	const offered = editable.map((space) => space.id);
+	const others = (space: Space) => space.personal_of !== null && space.personal_of !== user?.id;
+	const handOver = (id: string, holder: UserName | undefined) => ({
+		value: id,
+		label: m.move_hand_over({ name: holder ? userChoice(holder) : m.user_unknown() })
+	});
 	return [
-		...editable.map((space) => ({
-			value: space.id,
-			label: spaceLabel(space, users, user?.id)
-		})),
-		// A personal space the caller edits is offered as itself above.
+		...editable
+			.filter((space) => !others(space))
+			.map((space) => ({ value: space.id, label: spaceLabel(space, users, user?.id) })),
+		...editable.filter(others).map((space) =>
+			handOver(
+				space.id,
+				users.find((each) => each.id === space.personal_of)
+			)
+		),
 		...handOverTargets(users, user)
 			.filter((other) => !offered.includes(other.personal_space_id))
-			.map((other) => ({
-				value: other.personal_space_id,
-				label: m.move_hand_over({ name: userChoice(other) })
-			}))
+			.map((other) => handOver(other.personal_space_id, other))
 	];
 }

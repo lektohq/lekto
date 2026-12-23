@@ -241,8 +241,14 @@ describe('the topic', () => {
 describe('where a rule files', () => {
 	const spaces = lookupOf({
 		...lookup,
-		spaces: [{ id: 's1', name: 'Haushalt', personal_of: null }],
-		users: [{ id: 'u2', username: 'erika', personal_space_id: 'p2' }]
+		spaces: [
+			{ id: 's1', name: 'Haushalt', personal_of: null },
+			{ id: 'p3', name: 'Personal', personal_of: 'u3' }
+		],
+		users: [
+			{ id: 'u2', username: 'erika', personal_space_id: 'p2' },
+			{ id: 'u3', username: 'jane', personal_space_id: 'p3' }
+		]
 	});
 
 	it('names a known space, and the personal space of another user as a hand-over', () => {
@@ -252,6 +258,10 @@ describe('where a rule files', () => {
 		);
 		expect(describeAction({ type: 'set_space', space_id: 'p2' }, spaces)).toBe(
 			`${label}: ${m.move_hand_over({ name: 'erika' })}`
+		);
+		// Also one the caller is a member of.
+		expect(describeAction({ type: 'set_space', space_id: 'p3' }, spaces)).toBe(
+			`${label}: ${m.move_hand_over({ name: 'jane' })}`
 		);
 		expect(describeAction({ type: 'set_space', space_id: 'gone' }, spaces)).toBe(
 			`${label}: ${m.rule_unknown()}`
