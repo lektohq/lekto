@@ -32,6 +32,7 @@ from lekto.adapters.outbound.imaging import (
     image_unreadable,
     in_plain_mode,
 )
+from lekto.adapters.outbound.pikepdf.opened import opened_pdf
 from lekto.core.domain import media_types
 from lekto.core.domain.editing import PagePick
 from lekto.core.domain.errors import UnprocessableDocumentError
@@ -56,7 +57,7 @@ class PikepdfPageComposer(PageComposer):
 
 def _count(source: PageSource) -> int:
     if source.media_type == media_types.PDF:
-        with _opened_pdf(source.path) as pdf:
+        with opened_pdf(source.path) as pdf:
             return len(pdf.pages)
     if source.media_type in _IMAGES:
         try:
@@ -110,35 +111,13 @@ def _write(
 @contextmanager
 def _as_pdf(source: PageSource) -> Iterator[pikepdf.Pdf]:
     if source.media_type == media_types.PDF:
-        with _opened_pdf(source.path) as pdf:
+        with opened_pdf(source.path) as pdf:
             yield pdf
     elif source.media_type in _IMAGES:
         with _image_pdf(source.path) as pdf:
             yield pdf
     else:
         raise UnprocessableDocumentError(because(ReasonCode.FILE_NOT_PDF_OR_IMAGE))
-
-
-# What qpdf raises for a damaged file: on opening, and on reading an object later (it reads
-# them as they are used), as `RuntimeError` too ("/Count is wrong after flattening pages tree").
-_DAMAGED = (pikepdf.PdfError, RuntimeError)
-
-
-@contextmanager
-def _opened_pdf(path: Path) -> Iterator[pikepdf.Pdf]:
-    """The PDF at `path`, open for the `with` block; UnprocessableDocumentError if it is
-    damaged, found on opening or when the block reads it (its pages, saving its pages)."""
-    try:
-        pdf = pikepdf.open(path)
-    except pikepdf.PasswordError:
-        raise UnprocessableDocumentError(because(ReasonCode.PDF_ENCRYPTED)) from None
-    except _DAMAGED:
-        raise UnprocessableDocumentError(because(ReasonCode.PDF_UNREADABLE)) from None
-    with pdf:
-        try:
-            yield pdf
-        except _DAMAGED:
-            raise UnprocessableDocumentError(because(ReasonCode.PDF_UNREADABLE)) from None
 
 
 def _image_pdf(path: Path) -> pikepdf.Pdf:
