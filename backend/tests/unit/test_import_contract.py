@@ -43,7 +43,7 @@ def test_the_core_contract_names_only_what_is_installed() -> None:
     assert [module for module in forbidden_in_core() if module not in installed] == []
 
 
-def test_the_core_contract_names_each_runtime_dependency() -> None:
+def test_the_core_contract_names_each_module_of_each_runtime_dependency() -> None:
     project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
     forbidden = forbidden_in_core()
     modules: dict[str, set[str]] = {}
@@ -53,8 +53,9 @@ def test_the_core_contract_names_each_runtime_dependency() -> None:
     missing = []
     for requirement in project["project"]["dependencies"]:
         name = normalised(re.split(r"[\[<>=!~ ]", requirement, maxsplit=1)[0])
-        if name not in ALLOWED_IN_CORE and not modules[name] & forbidden:
-            missing.append(f"{name} ({', '.join(sorted(modules[name]))})")
+        if name not in ALLOWED_IN_CORE:
+            public = {module for module in modules[name] if not module.startswith("_")}
+            missing += [f"{module} ({name})" for module in sorted(public - forbidden)]
     assert not missing, f"not in forbidden_modules of the core contract: {missing}"
     assert all(normalised(name) in modules for name in ALLOWED_IN_CORE)
 
