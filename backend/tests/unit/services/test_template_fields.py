@@ -36,7 +36,6 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.template_fields import Cause
 from lekto.core.domain.users import Role, User
 from lekto.core.services._access import field_definitions
-from lekto.core.services.relations import RelationService
 from lekto.core.services.template_fields import SUBSCRIBER
 from tests import builders
 from tests.builders import sure, unsure
@@ -131,9 +130,7 @@ class Setup:
         return stored.fields.get(field.id)
 
     async def relate(self, first: Document, second: Document) -> None:
-        await RelationService(self.world.uow, self.world.clock, zone=self.world.zone).relate(
-            Actor(self.owner.id), first.id, second.id
-        )
+        await self.world.relations.relate(Actor(self.owner.id), first.id, second.id)
 
 
 @pytest.fixture
@@ -265,9 +262,7 @@ async def test_a_relation_that_goes_or_a_document_in_the_trash_empties_it(setup:
     await setup.world.trash.restore(Actor(setup.owner.id), found.invoice.id)
     await setup.settle()
     assert await setup.value(found.reminder, found.open) == Decimal(100)
-    await RelationService(setup.world.uow, setup.world.clock, zone=setup.world.zone).unrelate(
-        Actor(setup.owner.id), found.reminder.id, found.invoice.id
-    )
+    await setup.world.relations.unrelate(Actor(setup.owner.id), found.reminder.id, found.invoice.id)
     await setup.settle()
     assert await setup.value(found.reminder, found.open) is None
 

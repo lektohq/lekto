@@ -18,8 +18,6 @@ from lekto.core.domain.errors import (
     UnsupportedMediaTypeError,
     ValidationError,
 )
-from lekto.core.domain.events import DocumentUpdated
-from lekto.core.domain.first_runs import RELATIONS
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
@@ -233,12 +231,7 @@ async def test_the_relations_of_a_merged_document_name_the_target(world: World) 
         [(reply.id, stack.id), (stack.id, letter.id)]
     )
     # Both ends of the relation that moved hear of it, as of any change of relations.
-    told = {
-        (event.document_id, event.related)
-        for event in world.events()
-        if isinstance(event, DocumentUpdated) and event.fields == (RELATIONS,)
-    }
-    assert told == {(reply.id, stack.id), (stack.id, reply.id)}
+    assert world.relations_told() == {(reply.id, stack.id), (stack.id, reply.id)}
 
 
 async def test_who_may_merge_and_what(world: World) -> None:

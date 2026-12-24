@@ -32,8 +32,9 @@ from lekto.composition.container import (
 from lekto.core.domain import media_types
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.editing import EditPart, PagePick
-from lekto.core.domain.events import DomainEvent
+from lekto.core.domain.events import DocumentUpdated, DomainEvent
 from lekto.core.domain.fields import FieldDefinition
+from lekto.core.domain.first_runs import RELATIONS
 from lekto.core.domain.identity import ProviderGroups
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
 from lekto.core.domain.jobs import Job, JobStatus
@@ -42,6 +43,7 @@ from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome, ProcessingHistory
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import ReasonCode, written
+from lekto.core.domain.relations import Relation
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
@@ -538,6 +540,19 @@ class World:
                         await uow.documents.add(item)
             await uow.commit()
 
+    async def relations_of(self, document: Document) -> list[Relation]:
+        """As stored, whoever may see them."""
+        async with self.uow() as uow:
+            return list(await uow.document_relations.of_document(document.id))
+
+    def relations_told(self, since: int = 0) -> set[tuple[DocumentId, DocumentId | None]]:
+        """The documents told of a relation since the `since`-th event, each with the other."""
+        return {
+            (event.document_id, event.related)
+            for event in self.events()[since:]
+            if isinstance(event, DocumentUpdated) and event.fields == (RELATIONS,)
+        }
+
     async def mark_confirmed(self, document: Document) -> None:
         """Set directly on the stored document: nothing runs again as after a person's."""
         async with self.uow() as uow:
@@ -577,14 +592,19 @@ class World:
         *,
         space: Space | None = None,
         contact: Contact | None = None,
+        dated: date | None = None,
         confirmed: bool = False,
     ) -> Document:
         """A document of `owner` that went through the pipeline, with `text` as its parsed text
         where one is given, stored directly; in their personal space unless another is given."""
         document = builders.processed(owner, space or await self.personal_space(owner))
+        changes: dict[str, Any] = {}
         if contact is not None:
-            changes = DocumentChanges(contact_id=contact.id)
-            document.apply_changes(changes, {}, self.clock.now())
+            changes["contact_id"] = contact.id
+        if dated is not None:
+            changes["document_date"] = dated
+        if changes:
+            document.apply_changes(DocumentChanges(**changes), {}, self.clock.now())
         if confirmed:
             document.mark_confirmed(self.clock.now())
         await self.add(document)

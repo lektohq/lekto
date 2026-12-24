@@ -7,32 +7,18 @@ from datetime import date
 
 import pytest
 
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import ConflictError, NotFoundError, PermissionDeniedError
-from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.first_runs import RELATIONS, Verdict
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.relations import RelationState
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.spaces import Space, SpaceRole
-from lekto.core.domain.users import User
-from lekto.core.services.relations import Direction, RelationService
+from lekto.core.domain.spaces import SpaceRole
+from lekto.core.services.relations import Direction
 from tests import builders
 from tests.unit.services.support import World
 
 NOW = builders.NOW
-
-
-async def stored(world: World, owner: User, space: Space, dated: date | None) -> Document:
-    document = builders.processed(owner, space)
-    if dated is not None:
-        document.apply_changes(DocumentChanges(document_date=dated), {}, NOW)
-    await world.add(document)
-    return document
-
-
-def service(world: World) -> RelationService:
-    return RelationService(world.uow, world.clock, zone=world.zone)
 
 
 async def verdicts(world: World, id: DocumentId) -> list[tuple[str, Verdict]]:
@@ -44,20 +30,19 @@ async def test_relating_before_the_first_run_stopped_is_early(world: World) -> N
     """Nothing the automation decided is judged yet: the verdict is early."""
     owner = await world.user()
     space = await world.personal_space(owner)
-    original = await stored(world, owner, space, date(2026, 1, 31))
+    original = await world.stored(owner, dated=date(2026, 1, 31))
     arriving = builders.document(owner, space)
     assert arriving.first_run_open
     await world.add(arriving)
-    await service(world).relate(Actor(owner.id), arriving.id, original.id)
+    await world.relations.relate(Actor(owner.id), arriving.id, original.id)
     assert await verdicts(world, arriving.id) == [(RELATIONS, Verdict.EARLY)]
 
 
 async def test_a_person_relates_two_documents_and_removes_the_relation(world: World) -> None:
     owner = await world.user()
-    space = await world.personal_space(owner)
-    original = await stored(world, owner, space, date(2026, 1, 31))
-    correction = await stored(world, owner, space, date(2026, 6, 20))
-    relations = service(world)
+    original = await world.stored(owner, dated=date(2026, 1, 31))
+    correction = await world.stored(owner, dated=date(2026, 6, 20))
+    relations = world.relations
 
     # From either end: the correction refers to the original.
     await relations.relate(Actor(owner.id), original.id, correction.id)
@@ -83,10 +68,9 @@ async def test_a_person_relates_two_documents_and_removes_the_relation(world: Wo
 
 async def test_a_suggestion_is_accepted_or_rejected_for_good(world: World) -> None:
     owner = await world.user()
-    space = await world.personal_space(owner)
-    invoice = await stored(world, owner, space, date(2026, 6, 4))
-    reminder = await stored(world, owner, space, date(2026, 7, 20))
-    credit = await stored(world, owner, space, date(2026, 7, 25))
+    invoice = await world.stored(owner, dated=date(2026, 6, 4))
+    reminder = await world.stored(owner, dated=date(2026, 7, 20))
+    credit = await world.stored(owner, dated=date(2026, 7, 25))
     async with world.uow() as uow:
         for newer in (reminder, credit):
             await uow.document_relations.put(
@@ -97,7 +81,7 @@ async def test_a_suggestion_is_accepted_or_rejected_for_good(world: World) -> No
                 )
             )
         await uow.commit()
-    relations = service(world)
+    relations = world.relations
     assert len((await relations.relations(Actor(owner.id), invoice.id)).suggested) == 2
     await relations.relate(Actor(owner.id), reminder.id, invoice.id)
     await relations.unrelate(Actor(owner.id), credit.id, invoice.id)
@@ -116,10 +100,10 @@ async def test_who_sees_and_who_sets_a_relation(world: World) -> None:
     owner, reader, stranger = await world.user(), await world.user(), await world.user()
     shared = await world.spaces.create(Actor(owner.id), "Haushalt")
     await world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
-    contract = await stored(world, owner, shared, date(2025, 1, 1))
-    private = await stored(world, owner, await world.personal_space(owner), date(2026, 3, 1))
-    invoice = await stored(world, owner, shared, date(2026, 2, 1))
-    relations = service(world)
+    contract = await world.stored(owner, space=shared, dated=date(2025, 1, 1))
+    private = await world.stored(owner, dated=date(2026, 3, 1))
+    invoice = await world.stored(owner, space=shared, dated=date(2026, 2, 1))
+    relations = world.relations
     await relations.relate(Actor(owner.id), invoice.id, contract.id)
     await relations.relate(Actor(owner.id), private.id, contract.id)
     seen = await relations.relations(Actor(reader.id), contract.id)
@@ -131,7 +115,7 @@ async def test_who_sees_and_who_sets_a_relation(world: World) -> None:
         await relations.relations(Actor(stranger.id), contract.id)
     # The newer is the one to edit: an editor of the shared space relates within it.
     await world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.EDIT)
-    newer = await stored(world, owner, shared, date(2026, 4, 1))
+    newer = await world.stored(owner, space=shared, dated=date(2026, 4, 1))
     await relations.relate(Actor(reader.id), contract.id, newer.id)
     seen = await relations.relations(Actor(reader.id), contract.id)
     assert {item.other.id: item.changeable for item in seen.referred_by} == {
@@ -144,10 +128,9 @@ async def test_a_date_that_turns_the_pair_turns_the_relation(world: World) -> No
     """Stored in the order of when it was set, read in the order of the dates now: found,
     changed and removed from either end, never twice."""
     owner = await world.user()
-    space = await world.personal_space(owner)
-    first = await stored(world, owner, space, date(2026, 1, 31))
-    second = await stored(world, owner, space, date(2026, 6, 20))
-    relations = service(world)
+    first = await world.stored(owner, dated=date(2026, 1, 31))
+    second = await world.stored(owner, dated=date(2026, 6, 20))
+    relations = world.relations
     await relations.relate(Actor(owner.id), second.id, first.id)
     await world.documents.change_metadata(
         Actor(owner.id), second.id, DocumentChanges(document_date=date(2025, 12, 1))
@@ -162,13 +145,12 @@ async def test_a_date_that_turns_the_pair_turns_the_relation(world: World) -> No
 
 async def test_a_rejection_outlasts_setting_and_removing_by_hand(world: World) -> None:
     owner = await world.user()
-    space = await world.personal_space(owner)
-    invoice = await stored(world, owner, space, date(2026, 6, 4))
-    reminder = await stored(world, owner, space, date(2026, 7, 20))
+    invoice = await world.stored(owner, dated=date(2026, 6, 4))
+    reminder = await world.stored(owner, dated=date(2026, 7, 20))
     async with world.uow() as uow:
         await uow.document_relations.put(builders.relation(reminder, invoice))
         await uow.commit()
-    relations = service(world)
+    relations = world.relations
     await relations.unrelate(Actor(owner.id), reminder.id, invoice.id)
     await relations.relate(Actor(owner.id), reminder.id, invoice.id)
     await relations.unrelate(Actor(owner.id), reminder.id, invoice.id)
@@ -180,24 +162,15 @@ async def test_a_rejection_outlasts_setting_and_removing_by_hand(world: World) -
 async def test_a_relation_set_or_removed_tells_both_documents(world: World) -> None:
     """`document.updated` with `relations` at either end, each naming the other."""
     owner = await world.user()
-    space = await world.personal_space(owner)
-    original = await stored(world, owner, space, date(2026, 1, 31))
-    correction = await stored(world, owner, space, date(2026, 6, 20))
-    relations = service(world)
-
-    def told() -> set[tuple[DocumentId, DocumentId | None]]:
-        return {
-            (event.document_id, event.related)
-            for event in world.events()
-            if isinstance(event, DocumentUpdated) and event.fields == (RELATIONS,)
-        }
+    original = await world.stored(owner, dated=date(2026, 1, 31))
+    correction = await world.stored(owner, dated=date(2026, 6, 20))
+    relations = world.relations
 
     await relations.relate(Actor(owner.id), original.id, correction.id)
-    assert told() == {(correction.id, original.id), (original.id, correction.id)}
+    assert world.relations_told() == {(correction.id, original.id), (original.id, correction.id)}
     before = len(world.events())
     await relations.unrelate(Actor(owner.id), correction.id, original.id)
-    removed = [event for event in world.events()[before:] if isinstance(event, DocumentUpdated)]
-    assert {(event.document_id, event.related) for event in removed} == {
+    assert world.relations_told(since=before) == {
         (correction.id, original.id),
         (original.id, correction.id),
     }
