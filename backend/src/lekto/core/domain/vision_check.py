@@ -27,7 +27,7 @@ from dataclasses import dataclass, replace
 from itertools import accumulate
 
 from lekto.core.domain.identifiers import ibans_written
-from lekto.core.domain.locations import Box
+from lekto.core.domain.locations import Box, same_line
 from lekto.core.domain.reading import PageWords, ReadWord
 
 CONFIDENT = 85
@@ -118,10 +118,7 @@ def _omitted(words: Sequence[ReadWord], tesseract: Sequence[ReadWord]) -> int:
 def _at(word: Box, other: Box) -> bool:
     """Whether `other` stands at `word`: on its line (each one's middle within the other's
     height) and beside it within its widened width."""
-    middle, other_middle = word.y + word.height / 2, other.y + other.height / 2
-    if not other.y <= middle <= other.y + other.height:
-        return False
-    if not word.y <= other_middle <= word.y + word.height:
+    if not same_line(word, other, min(word.height, other.height)):
         return False
     margin = word.width * WIDER
     return other.x < word.x + word.width + margin and other.x + other.width > word.x - margin

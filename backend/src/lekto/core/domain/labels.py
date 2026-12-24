@@ -23,7 +23,7 @@ from typing import Self
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import DocumentText
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_int, as_list, as_number, as_text
-from lekto.core.domain.locations import Box, Location
+from lekto.core.domain.locations import Box, Location, rows, same_line
 from lekto.core.domain.reading import Placed, value_runs, value_words, words_at
 
 LABEL_LINES = 3
@@ -212,17 +212,8 @@ class _Measure:
         if not boxes:
             return None
         character = statistics.median(box.width / len(text) for text, box in boxes)
-        rows: list[list[Box]] = []
-        for box in sorted((box for _, box in boxes), key=_middle):
-            if (
-                rows
-                and abs(_middle(box) - _middle(rows[-1][0]))
-                <= max(box.height, rows[-1][0].height) / 2
-            ):
-                rows[-1].append(box)
-            else:
-                rows.append([box])
-        middles = [statistics.median(_middle(box) for box in row) for row in rows]
+        lines = rows(box for _, box in boxes)
+        middles = [statistics.median(box.middle for box in line) for line in lines]
         distances = [below - above for above, below in itertools.pairwise(middles)]
         line = (
             statistics.median(distances)
@@ -249,8 +240,8 @@ def stands_by(
     first, second = _union(_last_line(label)), _union(value)
     if measure is None or first is None or second is None:
         return False
-    down = (_middle(second) - _middle(first)) / measure.line
-    if abs(_middle(second) - _middle(first)) <= max(first.height, second.height) / 2:
+    down = (second.middle - first.middle) / measure.line
+    if same_line(first, second):
         return second.x >= first.x + first.width - measure.character
     if not 0.5 < down <= LABEL_LINES + 0.5:
         return False
@@ -307,19 +298,13 @@ def check_label(
 
 
 def _last_line[W: Placed](words: Sequence[W]) -> list[W]:
-    """The words on the line of the last one: those whose middle lies within half a height of
-    its middle."""
+    """The words on the line of the last one (`same_line`)."""
     placed = [word for word in words if word.box is not None]
     if not placed:
         return []
     last = placed[-1].box
     assert last is not None
-    return [
-        word
-        for word in placed
-        if word.box is not None
-        and abs(_middle(word.box) - _middle(last)) <= max(word.box.height, last.height) / 2
-    ]
+    return [word for word in placed if word.box is not None and same_line(word.box, last)]
 
 
 def _union(words: Sequence[Placed]) -> Box | None:
@@ -332,7 +317,3 @@ def _union(words: Sequence[Placed]) -> Box | None:
         max(box.x + box.width for box in boxes),
         max(box.y + box.height for box in boxes),
     )
-
-
-def _middle(box: Box) -> float:
-    return box.y + box.height / 2

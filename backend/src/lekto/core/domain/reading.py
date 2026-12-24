@@ -35,7 +35,7 @@ from lekto.core.domain.json_value import (
     as_object,
     as_text,
 )
-from lekto.core.domain.locations import Box, Location
+from lekto.core.domain.locations import Box, Location, same_line
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 
 # The fewest words that tell whether a page was read poorly.
@@ -209,9 +209,8 @@ def _side_by_side(first: ReadWord, second: ReadWord) -> bool:
     if a is None or b is None:
         return False
     line = max(first.size or a.height, second.size or b.height)
-    middle_a, middle_b = a.y + a.height / 2, b.y + b.height / 2
     gap = max(b.x - (a.x + a.width), a.x - (b.x + b.width), 0.0)
-    return abs(middle_a - middle_b) <= line / 2 and gap <= LEADER_GAP * line
+    return same_line(a, b, line) and gap <= LEADER_GAP * line
 
 
 @dataclass(frozen=True)
@@ -378,7 +377,7 @@ def words_at[W: Placed](location: Location, words: Sequence[W]) -> list[W]:
         if word.box is None:
             continue
         middle_x = word.box.x + word.box.width / 2
-        middle_y = word.box.y + word.box.height / 2
+        middle_y = word.box.middle
         if any(
             area.x <= middle_x <= area.x + area.width
             and area.y - area.height / 2 <= middle_y <= area.y + area.height * 1.5

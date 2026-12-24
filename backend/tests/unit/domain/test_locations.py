@@ -10,6 +10,8 @@ from lekto.core.domain.locations import (
     line_boxes,
     locations_from_json,
     locations_to_json,
+    rows,
+    same_line,
 )
 from lekto.core.domain.pipeline import Outcome
 
@@ -70,3 +72,17 @@ def test_the_words_of_a_line_make_one_box() -> None:
         Box(0.1, 0.3135, 0.2, 0.008),
     ]
     assert line_boxes(tight) == (Box(0.1, 0.3049, 0.21, 0.0082), Box(0.1, 0.3135, 0.2, 0.008))
+
+
+def test_words_stand_in_one_line_within_half_the_higher_one_s_height() -> None:
+    word = Box(0.1, 0.5, 0.1, 0.02)
+    assert same_line(word, Box(0.3, 0.509, 0.1, 0.02))
+    assert not same_line(word, Box(0.3, 0.512, 0.1, 0.02))
+    assert same_line(word, Box(0.3, 0.505, 0.1, 0.034))
+    assert not same_line(word, Box(0.3, 0.509, 0.1, 0.02), height=0.01)
+
+
+def test_a_slanted_line_is_one_line() -> None:
+    slanted = [Box(0.1 * n, 0.5 + 0.008 * n, 0.08, 0.02) for n in range(5)]
+    below = Box(0.1, 0.6, 0.08, 0.02)
+    assert rows([below, *reversed(slanted)]) == [slanted, [below]]
