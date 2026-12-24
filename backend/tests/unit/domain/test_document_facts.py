@@ -14,10 +14,11 @@ from lekto.core.domain.document_facts import (
     ReadFact,
     checked_read,
     fact_tokens,
-    found_facts,
+    facts_at,
     merged,
     quote_reason,
     read_identifiers,
+    standing,
     with_read,
 )
 from lekto.core.domain.errors import ValidationError
@@ -38,7 +39,7 @@ TEXT = "Kundennummer: 12345678\nBitte überweisen Sie auf DE02 1203 0000 0000 20
 def test_facts_are_found_as_the_text_reads_with_where_they_come_from() -> None:
     assert identifiers_in(TEXT) == {IBAN, CUSTOMER}
     coded = (IdentifierKind.IBAN, "DE89370400440532013000")
-    customer, iban, code = found_facts(TEXT, {IBAN, CUSTOMER}, {IBAN, coded})
+    customer, iban, code = facts_at(TEXT, standing(TEXT, {IBAN, CUSTOMER}), {IBAN, coded})
 
     assert (customer.key, customer.origins) == (CUSTOMER, frozenset({FactOrigin.PATTERN}))
     assert (customer.written, customer.position) == ("12345678", TEXT.index("12345678"))
@@ -66,19 +67,19 @@ def test_a_fact_stands_where_the_text_writes_it_with_its_separators(
     text: str, written: str
 ) -> None:
     """Two spaces, a line break with its indent, a soft hyphen: as an OCR text writes it."""
-    (fact,) = found_facts(text, identifiers_in(text), (), places_in(text))
+    (fact,) = facts_at(text, standing(text, identifiers_in(text), places_in(text)))
     assert (fact.position, fact.written) == (text.index("DE02"), written)
 
 
 def test_a_fact_stands_where_its_reader_took_it() -> None:
     """After its label, not at a postcode of the same digits before it."""
     text = "12345 Berlin\nPersonalnummer: 00012345"
-    (fact,) = found_facts(text, identifiers_in(text), (), places_in(text))
+    (fact,) = facts_at(text, standing(text, identifiers_in(text), places_in(text)))
     assert (fact.position, fact.written) == (text.index("00012345"), "00012345")
 
 
 def test_a_person_s_decision_outlasts_what_is_found_again() -> None:
-    customer, iban = found_facts(TEXT, {IBAN, CUSTOMER})
+    customer, iban = facts_at(TEXT, standing(TEXT, {IBAN, CUSTOMER}))
     rejected = replace(customer, state=FactState.REJECTED)
     corrected = replace(iban, value="DE89370400440532013000", state=FactState.CORRECTED)
     other = replace(customer, kind=IdentifierKind.CONTRACT_NUMBER, value="4711", position=None)
@@ -168,7 +169,7 @@ def test_what_the_model_read_joins_what_the_patterns_found() -> None:
     """A number both read is one fact with both origins; a number only the model read comes
     in."""
     text = "Ihre Rechnung Nr. 4711\nVertrag 55-66-77"
-    found = found_facts(text, identifiers_in(text), (), places_in(text))
+    found = facts_at(text, standing(text, identifiers_in(text), places_in(text)))
     assert [fact.key for fact in found] == [(IdentifierKind.INVOICE_NUMBER, "4711")]
     own = check(text, read("invoice_number", "4711", "Ihre Rechnung Nr. 4711"))
     contract = check(text, read("contract_number", "55-66-77", "Vertrag 55-66-77"))

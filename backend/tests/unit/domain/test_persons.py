@@ -13,14 +13,14 @@ from lekto.core.domain.identifiers import (
     Identifier,
     IdentifierKind,
     IdentifierSource,
-    health_insurance_number_valid,
     identifiers_in,
     mine_identifiers,
     normalise_identifier,
     of_person,
-    social_security_number_valid,
-    tax_id_valid,
 )
+from lekto.core.domain.identifiers.health_insurance_number import health_insurance_number_valid
+from lekto.core.domain.identifiers.social_security_number import social_security_number_valid
+from lekto.core.domain.identifiers.tax_id import tax_id_valid
 from lekto.core.domain.ids import ContactId, TagId, UserId, new_id
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.profiles import MAX_ALIASES, Person, Profile

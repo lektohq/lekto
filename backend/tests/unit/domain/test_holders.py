@@ -10,7 +10,8 @@ from lekto.core.domain.document_facts import (
     Holder,
     HolderKind,
     HolderSource,
-    found_facts,
+    facts_at,
+    standing,
 )
 from lekto.core.domain.facts import identifier_spans
 from lekto.core.domain.holders import (
@@ -54,7 +55,7 @@ def holders_of(
 ) -> dict[Key, Holder]:
     """The holders in `text`; the numbers whose value is in `foot` stand at the foot of the
     page."""
-    facts = found_facts(text, identifiers_in(text))
+    facts = facts_at(text, standing(text, identifiers_in(text)))
 
     def top(start: int, end: int) -> float:
         written = text[start:end].replace(" ", "")
@@ -229,7 +230,7 @@ def test_a_list_of_numbers_holds_other_parties() -> None:
 
 
 def test_a_girocode_names_its_payee() -> None:
-    facts = found_facts("", (), [(IBAN, UTILITY)])  # only in the code
+    facts = facts_at("", {}, [(IBAN, UTILITY)])  # only in the code
     found = holders("", facts, PARTIES, codes={(IBAN, UTILITY): "Stadtwerke Musterstadt"})
     assert found == {
         (IBAN, UTILITY): Holder(HolderKind.SENDER, HolderSource.RULE, "Stadtwerke Musterstadt")

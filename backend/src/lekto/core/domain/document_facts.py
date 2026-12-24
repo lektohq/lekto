@@ -163,18 +163,6 @@ class DocumentFact:
         return " ".join((self.written or self.value).replace("\u00ad", "").split()) or self.value
 
 
-def found_facts(
-    text: str,
-    in_text: Iterable[Key],
-    in_codes: Iterable[Key] = (),
-    places: Mapping[Key, int] | None = None,
-) -> tuple[DocumentFact, ...]:
-    """The facts a document shows: the identifiers in its text (`identifiers_in`) and in the
-    codes on its pages (`code_identifiers`), each once, as the text reads (those only in a code
-    last). Where one stands is `standing`."""
-    return facts_at(text, standing(text, in_text, places), in_codes)
-
-
 def standing(
     text: str, in_text: Iterable[Key], places: Mapping[Key, int] | None = None
 ) -> dict[Key, tuple[int, int] | None]:
@@ -194,7 +182,9 @@ def facts_at(
     standing: Mapping[Key, tuple[int, int] | None],
     in_codes: Iterable[Key] = (),
 ) -> tuple[DocumentFact, ...]:
-    """`found_facts` with where the identifiers in the text stand (`standing`) known."""
+    """The facts a document shows: the identifiers in its text, with where each stands
+    (`standing`), and those in the codes on its pages (`code_identifiers`), each once, as the text
+    reads (those only in a code last)."""
     codes = set(in_codes)
     facts = []
     for kind, value in standing.keys() | codes:

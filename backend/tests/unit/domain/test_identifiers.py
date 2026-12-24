@@ -9,7 +9,6 @@ import pytest
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import (
     CONTACT_KINDS,
-    LEARNED_KINDS,
     NAMING_KINDS,
     PERSON_KINDS,
     TYPES,
@@ -28,6 +27,7 @@ from lekto.core.domain.identifiers import (
     normalise_identifier,
     seen_by,
 )
+from lekto.core.domain.identifiers.registry import LEARNED_KINDS
 from lekto.core.domain.ids import ContactId, SpaceId, TagId, UserId, new_id
 from lekto.core.domain.master_data import Contact
 from tests.person_numbers import social_security_number

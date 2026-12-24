@@ -10,7 +10,8 @@ from lekto.core.domain.codes import Code
 from lekto.core.domain.document_facts import FactOrigin
 from lekto.core.domain.documents import Document
 from lekto.core.domain.facts import MOST
-from lekto.core.domain.identifiers import Identifier, IdentifierKind, iban_valid
+from lekto.core.domain.identifiers import Identifier, IdentifierKind
+from lekto.core.domain.identifiers.iban import iban_valid
 from lekto.core.domain.ids import ContactId
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import Node

@@ -14,7 +14,7 @@ import pytest
 
 from lekto.adapters.outbound.memory import FakeCodeReader
 from lekto.core.domain import document_facts, holders
-from lekto.core.domain.document_facts import FactOrigin, HolderKind, ReadFact, found_facts
+from lekto.core.domain.document_facts import FactOrigin, HolderKind, ReadFact, facts_at, standing
 from lekto.core.domain.evidence import normalise
 from lekto.core.domain.holders import ReadHolder
 from lekto.core.domain.identifiers import IdentifierKind, identifiers_in, places_in
@@ -47,7 +47,7 @@ async def test_where_the_facts_stand_is_found_once_when_the_text_is_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     read = await TextFacts.read(TEXT)
-    expected = found_facts(TEXT, identifiers_in(TEXT), {CODED}, places_in(TEXT))
+    expected = facts_at(TEXT, standing(TEXT, identifiers_in(TEXT), places_in(TEXT)), {CODED})
     assert [fact.written for fact in expected] == [
         "DE02 1203 0000 0000 2020 51",
         "12345",
