@@ -52,7 +52,9 @@ from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.services.classification.prompts import FACTS_SCHEMA
 from lekto.core.services.documents import DocumentFacets
+from lekto.core.services.documents import ListedDocument as Listed
 from lekto.core.services.objects import EXCHANGE_NODES
+from lekto.core.services.search import SearchItem
 
 ReprocessNode = StrEnum(  # type: ignore[misc]
     "ReprocessNode", {node.name: node.value for node in REPROCESSABLE_NODES}
@@ -450,14 +452,11 @@ class ListedDocument(DocumentDetails):
 
     @classmethod
     def listed(
-        cls,
-        document: Document,
-        access: SpaceRole,
-        in_inbox: bool,
-        *,
-        by_resubmission: Collection[RuleId],
+        cls, item: Listed | SearchItem, by_resubmission: Collection[RuleId]
     ) -> ListedDocument:
-        return cls.of(document, access, by_resubmission=by_resubmission, in_inbox=in_inbox)
+        return cls.of(
+            item.document, item.access, by_resubmission=by_resubmission, in_inbox=item.in_inbox
+        )
 
 
 class DocumentPage(BaseModel):

@@ -42,6 +42,7 @@ from lekto.adapters.inbound.rest.cursors import (
     encode_inbox_cursor,
     encode_trash_cursor,
 )
+from lekto.adapters.inbound.rest.details import detailed, details, each_detailed
 from lekto.adapters.inbound.rest.params import (
     DOCUMENT_EDITORS,
     AllDocuments,
@@ -273,7 +274,7 @@ async def new_version(
         )
     finally:
         await received.remove()
-    return await _details(context, view)
+    return await details(context, view)
 
 
 _PREVIEW_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.", NoFields)
@@ -380,14 +381,14 @@ async def edit_pages(
         )
     finally:
         await received.remove()
-    by_resubmission = await context.services.documents.rules_by_resubmission(
-        view.document for view in result.documents
-    )
     return EditedDocuments(
-        documents=[
-            DocumentDetails.of(view.document, view.access, by_resubmission=by_resubmission)
-            for view in result.documents
-        ],
+        documents=await each_detailed(
+            context,
+            result.documents,
+            lambda view, rules: DocumentDetails.of(
+                view.document, view.access, by_resubmission=rules
+            ),
+        ),
         deleted=result.deleted,
         merged=list(result.merged),
     )
@@ -463,16 +464,8 @@ async def list_documents(
         in_inbox=in_inbox,
     )
     next_cursor = encode_cursor(views[-1].document.id) if len(views) == limit else None
-    by_resubmission = await context.services.documents.rules_by_resubmission(
-        view.document for view in views
-    )
     return DocumentPage(
-        items=[
-            ListedDocument.listed(
-                view.document, view.access, view.in_inbox, by_resubmission=by_resubmission
-            )
-            for view in views
-        ],
+        items=await each_detailed(context, views, ListedDocument.listed),
         next_cursor=next_cursor,
     )
 
@@ -634,20 +627,14 @@ async def list_trash(
         user, after=decode_trash_cursor(cursor), limit=limit, all_users=all_users
     )
     kept = context.services.trash.kept
-    by_resubmission = await context.services.documents.rules_by_resubmission(
-        view.document for view in page.items
-    )
     return TrashPage(
-        items=[
-            DocumentDetails.of(
-                view.document,
-                view.access,
-                by_resubmission=by_resubmission,
-                kept=kept,
-                into=view.into,
-            )
-            for view in page.items
-        ],
+        items=await each_detailed(
+            context,
+            page.items,
+            lambda view, rules: DocumentDetails.of(
+                view.document, view.access, by_resubmission=rules, kept=kept, into=view.into
+            ),
+        ),
         next_cursor=None if page.next is None else encode_trash_cursor(page.next),
     )
 
@@ -697,12 +684,13 @@ async def purge_document(id: UUID, user: CurrentUser, context: Context) -> None:
 )
 async def get_document(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
     view = await context.services.documents.view(user, DocumentId(id))
-    return DocumentDetails.of(
-        view.document,
-        view.access,
-        by_resubmission=await context.services.documents.rules_by_resubmission([view.document]),
-        kept=context.services.trash.kept,
-        into=view.into,
+    kept = context.services.trash.kept
+    return await detailed(
+        context,
+        view,
+        lambda view, rules: DocumentDetails.of(
+            view.document, view.access, by_resubmission=rules, kept=kept, into=view.into
+        ),
     )
 
 
@@ -775,13 +763,7 @@ async def preview_change(
     document = (
         None
         if change.access is None
-        else DocumentDetails.of(
-            change.document,
-            change.access,
-            by_resubmission=await context.services.documents.rules_by_resubmission(
-                [change.document]
-            ),
-        )
+        else await details(context, DocumentView(change.document, change.access))
     )
     return DocumentPreviewOut(
         document=document,
@@ -861,7 +843,7 @@ async def restore_document(
     view = await context.services.trash.restore(
         user, DocumentId(id), replacing=None if replacing is None else DocumentId(replacing)
     )
-    return await _details(context, view)
+    return await details(context, view)
 
 
 @router.post(
@@ -878,7 +860,7 @@ async def restore_document(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def accept_document(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
-    return await _details(context, await context.services.pipeline.take_in(user, DocumentId(id)))
+    return await details(context, await context.services.pipeline.take_in(user, DocumentId(id)))
 
 
 @router.post(
@@ -1114,7 +1096,7 @@ async def processing_log(id: UUID, user: CurrentUser, context: Context) -> list[
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def retry(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
-    return await _details(context, await context.services.pipeline.retry(user, DocumentId(id)))
+    return await details(context, await context.services.pipeline.retry(user, DocumentId(id)))
 
 
 @router.post(
@@ -1134,7 +1116,7 @@ async def retry(id: UUID, user: CurrentUser, context: Context) -> DocumentDetail
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def read_with_vision(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
-    return await _details(
+    return await details(
         context, await context.services.pipeline.read_with_vision(user, DocumentId(id))
     )
 
@@ -1258,7 +1240,7 @@ async def reprocess(
     id: UUID, body: ReprocessRequest, user: CurrentUser, context: Context
 ) -> DocumentDetails:
     node = Node(body.from_node.value)
-    return await _details(
+    return await details(
         context, await context.services.pipeline.reprocess_from(user, DocumentId(id), node)
     )
 
@@ -1308,9 +1290,7 @@ async def mark_unseen(id: UUID, user: CurrentUser, context: Context) -> None:
 )
 async def review(id: UUID, user: CurrentUser, context: Context) -> ReviewOut:
     found = await context.services.documents.review(user, DocumentId(id))
-    return ReviewOut.of(
-        found, await context.services.documents.rules_by_resubmission([found.document])
-    )
+    return await detailed(context, found, ReviewOut.of)
 
 
 @router.post(
@@ -1368,7 +1348,7 @@ async def confirm(
         space=None if body.space_id is None else SpaceId(body.space_id),
         via=via,
     )
-    return DocumentOutOfReach(id=id) if view is None else await _details(context, view)
+    return DocumentOutOfReach(id=id) if view is None else await details(context, view)
 
 
 @inbox.get(
@@ -1421,11 +1401,8 @@ async def list_inbox(
     )
     last = items[-1] if len(items) == limit else None
     next_cursor = None if last is None else encode_inbox_cursor(last.document.id, last.group)
-    by_resubmission = await context.services.documents.rules_by_resubmission(
-        item.document for item in items
-    )
     return InboxPage(
-        items=[InboxItemOut.of(item, by_resubmission) for item in items], next_cursor=next_cursor
+        items=await each_detailed(context, items, InboxItemOut.of), next_cursor=next_cursor
     )
 
 
@@ -1473,11 +1450,15 @@ async def _changed(
 ) -> DocumentChanged | DocumentOutOfReach:
     if change.access is None:
         return DocumentOutOfReach(id=change.document.id)
-    return DocumentChanged.of(
-        change.document,
-        change.access,
-        by_resubmission=await context.services.documents.rules_by_resubmission([change.document]),
-        rules=_rule_reports(change.rules),
+    return await detailed(
+        context,
+        DocumentView(change.document, change.access),
+        lambda view, rules: DocumentChanged.of(
+            view.document,
+            view.access,
+            by_resubmission=rules,
+            rules=_rule_reports(change.rules),
+        ),
     )
 
 
@@ -1486,14 +1467,6 @@ def _rule_reports(rules: RuleRun | None) -> list[RuleReportOut] | None:
     if rules is None:
         return None
     return [RuleReportOut.of(report, rules.sends) for report in rules.plan.reports]
-
-
-async def _details(context: Context, view: DocumentView) -> DocumentDetails:
-    return DocumentDetails.of(
-        view.document,
-        view.access,
-        by_resubmission=await context.services.documents.rules_by_resubmission([view.document]),
-    )
 
 
 async def _changes(body: DocumentPatch, user: Actor, context: Context) -> DocumentChanges:

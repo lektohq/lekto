@@ -1,5 +1,6 @@
 """Search results."""
 
+from collections.abc import Collection
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -8,10 +9,11 @@ from lekto.adapters.inbound.rest.schemas.common import ms
 from lekto.adapters.inbound.rest.schemas.documents import ListedDocument
 from lekto.adapters.inbound.rest.schemas.open_identifiers import OccurrenceOut
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
+from lekto.core.domain.ids import RuleId
 from lekto.core.domain.lenses import MAX_QUERY_LENGTH
 from lekto.core.ports.search_index import MAX_CHECKED, MAX_HITS
 from lekto.core.services.indexing import IndexCheck, IndexStatus, JobTimes
-from lekto.core.services.search import SearchMode, SearchPlaces
+from lekto.core.services.search import SearchItem, SearchMode, SearchPlaces
 
 
 class SearchIn(RequestBody):
@@ -61,6 +63,15 @@ class SearchResultItem(BaseModel):
         description="A piece of the text around the first match, as pieces in order; join "
         "`text` for the plain text. Never markup."
     )
+
+    @classmethod
+    def of(cls, item: SearchItem, by_resubmission: Collection[RuleId]) -> SearchResultItem:
+        """`by_resubmission`: as for `DocumentDetails.of`."""
+        return cls(
+            document=ListedDocument.listed(item, by_resubmission),
+            score=item.score,
+            snippet=[SnippetSegment(text=s.text, match=s.match) for s in item.snippet],
+        )
 
 
 class SearchResultPage(BaseModel):
