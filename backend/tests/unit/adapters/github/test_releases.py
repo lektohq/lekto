@@ -1,7 +1,6 @@
 """The releases of Lekto from GitHub's REST API, against a stand-in for GitHub."""
 
 import json
-from collections.abc import AsyncIterator
 
 import httpx2
 import pytest
@@ -10,7 +9,7 @@ from lekto.adapters.outbound.github.releases import MAX_BYTES, URL, GitHubReleas
 from lekto.core.domain.releases import Release
 from lekto.core.ports.releases import ReleaseFeed, ReleaseFeedError
 from tests.contracts.release_feed import PUBLISHED, ReleaseFeedContract
-from tests.http_stubs import answering, unreachable
+from tests.http_stubs import CountedBody, answering, unreachable
 
 
 def _item(release: Release, *, draft: bool = False) -> dict[str, object]:
@@ -97,15 +96,7 @@ async def test_no_network_is_an_error() -> None:
 
 async def test_a_large_answer_is_not_read_beyond_the_limit() -> None:
     chunk = 64 * 1024
-    chunks = 4 * MAX_BYTES // chunk
-    read = 0
-
-    async def body() -> AsyncIterator[bytes]:
-        nonlocal read
-        for _ in range(chunks):
-            read += 1
-            yield b"x" * chunk
-
+    body = CountedBody([b"x" * chunk] * (4 * MAX_BYTES // chunk))
     with pytest.raises(ReleaseFeedError, match="too large"):
-        await feed(answering(content=body())).releases()
-    assert read == MAX_BYTES // chunk + 1
+        await feed(answering(stream=body)).releases()
+    assert MAX_BYTES < body.read <= MAX_BYTES + chunk
