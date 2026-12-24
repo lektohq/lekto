@@ -94,7 +94,7 @@ def lane_changed(document: Document) -> LaneChanged:
 
 
 def deliveries(world: World) -> list[Job]:
-    return [j for j in world.database.jobs.values() if j.kind == DELIVER_JOB]
+    return world.jobs_of(DELIVER_JOB)
 
 
 async def log(world: World, webhook: Webhook) -> list[WebhookDelivery]:
@@ -447,7 +447,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_later(
 
     monkeypatch.setattr(service, "_attempt", deadlock)
     assert await service.run_next_job()
-    (job,) = [job for job in world.database.jobs.values() if job.kind == DELIVER_JOB]
+    (job,) = world.jobs_of(DELIVER_JOB)
     assert job.status is JobStatus.QUEUED and "deadlock" in (job.last_error or "")
     assert job.run_at > world.clock.now()
 
@@ -628,7 +628,7 @@ async def test_a_webhook_is_switched_off_after_repeated_failures_and_success_res
         3,
     )
     # Its owner hears of it (web push), once.
-    (notice,) = [j for j in world.database.jobs.values() if j.kind == PUSH_JOB]
+    (notice,) = world.jobs_of(PUSH_JOB)
     assert notice.payload == {
         "user_id": str(user.id),
         "kind": "webhook_disabled",

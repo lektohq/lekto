@@ -670,11 +670,7 @@ async def test_only_a_new_parent_of_a_tag_or_group_normalises(world: World) -> N
         )
         await uow.commit()
     assert await service.run_next_job()
-    assert not [
-        job
-        for job in world.database.jobs.values()
-        if job.kind == master_data.NORMALISE_JOB and job.status.is_active
-    ]
+    assert not [job for job in world.jobs_of(master_data.NORMALISE_JOB) if job.status.is_active]
 
 
 async def test_each_step_of_the_normalising_sees_the_tree_as_it_is(

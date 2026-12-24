@@ -35,7 +35,6 @@ from lekto.core.domain.rules import (
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.services._progress import BATCH
-from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services._templates import Names, webhook_values
 from lekto.core.services.rules import retroactive, running
 from lekto.core.services.rules.running import Prepared, prepare
@@ -579,7 +578,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
 
     monkeypatch.setattr(applications._work, "next_document", once)
     assert await applications.run_next_job()
-    (job,) = [job for job in world.database.jobs.values() if job.kind == retroactive.APPLY_JOB]
+    (job,) = world.jobs_of(retroactive.APPLY_JOB)
     assert (job.status, job.run_at) == (JobStatus.QUEUED, world.clock.now())
     assert await applications.run_next_job()
     done = await applications.get(Actor(owner.id), application.id)
@@ -590,11 +589,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
 
 def failed_jobs_told(world: World) -> list[object]:
     """What the admins are told of jobs given up."""
-    return [
-        job.payload.get("params")
-        for job in world.database.jobs.values()
-        if job.kind == PUSH_JOB and job.payload.get("kind") == PushKind.JOB_FAILED.value
-    ]
+    return [job.payload["params"] for job in world.pushes(PushKind.JOB_FAILED)]
 
 
 async def test_applying_a_rule_moves_nothing_where_the_person_could_not_move_it(

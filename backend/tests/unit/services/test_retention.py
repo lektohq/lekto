@@ -19,6 +19,7 @@ from lekto.core.domain.events import DocumentRestored, DocumentUpdated, LaneChan
 from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import DocumentId, DocumentTypeId, FieldId, TagId
+from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.master_data import DocumentType, Tag, TagScope
 from lekto.core.domain.pipeline import Lane, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode
@@ -129,7 +130,7 @@ def followed(setup: Setup) -> MemoryEventBus:
 
 async def computing(setup: Setup) -> list[DocumentId]:
     """The documents a `COMPUTE_JOB` waits for."""
-    jobs = await builders.queued_jobs(setup.world.uow, COMPUTE_JOB, now=builders.NOW)
+    jobs = setup.world.jobs_of(COMPUTE_JOB, status=JobStatus.QUEUED)
     return [DocumentId(UUID(str(job.payload["document_id"]))) for job in jobs]
 
 
@@ -153,7 +154,7 @@ async def test_a_document_that_ends_green_gets_its_date_by_a_job(setup: Setup) -
     await service.on_event(
         DocumentUpdated(document_id=document.id, occurred_at=builders.NOW, fields=("title",))
     )
-    assert await builders.queued_jobs(setup.world.uow, COMPUTE_JOB, now=builders.NOW) == []
+    assert setup.world.jobs_of(COMPUTE_JOB, status=JobStatus.QUEUED) == []
     for _ in range(2):
         await service.on_event(
             LaneChanged(document_id=document.id, occurred_at=builders.NOW, old=None, new=Lane.GREEN)
@@ -181,7 +182,7 @@ async def test_a_change_that_may_move_the_date_queues_its_computation(
         DocumentUpdated(document_id=document.id, occurred_at=builders.NOW, fields=("title", moved))
     )
     assert await computing(setup) == [document.id]
-    [job] = await builders.queued_jobs(setup.world.uow, COMPUTE_JOB, now=builders.NOW)
+    [job] = setup.world.jobs_of(COMPUTE_JOB, status=JobStatus.QUEUED)
     assert job.payload == document_payload(document.id)
 
 
@@ -367,14 +368,14 @@ async def test_a_period_set_or_changed_in_the_master_data_reaches_the_documents(
     master = setup.world.master_data
     invoice = await master.create_document_type(admin, "Rechnung", retention=years(10))
     document = await setup.document(invoice.id)
-    assert await builders.queued_jobs(setup.world.uow, SOURCE_JOB, now=builders.NOW) == []
+    assert setup.world.jobs_of(SOURCE_JOB, status=JobStatus.QUEUED) == []
     await master.change_document_type(admin, invoice.id, retention=years(2))
     await setup.run()
     kept = await setup.kept(document)
     assert kept is not None and kept.until == date(2028, 12, 31)
     # A change that moves no date queues nothing.
     await master.change_document_type(admin, invoice.id, name="Invoice")
-    assert await builders.queued_jobs(setup.world.uow, SOURCE_JOB, now=builders.NOW) == []
+    assert setup.world.jobs_of(SOURCE_JOB, status=JobStatus.QUEUED) == []
     tax = await master.create_tag(admin, "Steuer")
     tagged = await setup.document(tags=frozenset({tax.id}))
     await master.change_tag(admin, tax.id, retention=RetentionPeriod.never())
@@ -616,4 +617,4 @@ async def test_a_tag_nested_under_a_period_takes_it(setup: Setup) -> None:
     # Moved where no other period holds: nothing to compute.
     other = await master.create_tag(admin, "Sonstiges")
     await master.change_tag(admin, other.id, parent_id=None)
-    assert await builders.queued_jobs(setup.world.uow, SOURCE_JOB, now=builders.NOW) == []
+    assert setup.world.jobs_of(SOURCE_JOB, status=JobStatus.QUEUED) == []

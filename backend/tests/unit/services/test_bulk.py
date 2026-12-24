@@ -43,7 +43,6 @@ from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.search_index import MAX_CHECKED
 from lekto.core.services import _progress, bulk
 from lekto.core.services._jobs import CONFLICT_ATTEMPTS
-from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.bulk import BulkService, Selection
 from lekto.core.services.search import SearchItem, SearchMode, SearchPage, SearchService
 from tests import builders
@@ -378,11 +377,7 @@ async def test_an_unexpected_error_ends_the_operation_and_tells_the_admins(
     assert await bulk_service.run_next_job()
     done = await bulk_service.get(Actor(owner.id), operation.id)
     assert (done.status, done.error) == (ProgressStatus.FAILED, "stopped by an internal error")
-    told = [
-        job.payload.get("params")
-        for job in world.database.jobs.values()
-        if job.kind == PUSH_JOB and job.payload.get("kind") == PushKind.JOB_FAILED.value
-    ]
+    told = [job.payload["params"] for job in world.pushes(PushKind.JOB_FAILED)]
     assert told == [{"kind": bulk.BULK_JOB}]
 
 
@@ -408,7 +403,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
 
     monkeypatch.setattr(bulk_service._work, "next_document", once)
     assert await bulk_service.run_next_job()
-    (job,) = [job for job in world.database.jobs.values() if job.kind == bulk.BULK_JOB]
+    (job,) = world.jobs_of(bulk.BULK_JOB)
     assert (job.status, job.run_at) == (JobStatus.QUEUED, world.clock.now())
     assert await bulk_service.run_next_job()
     done = await bulk_service.get(Actor(owner.id), operation.id)

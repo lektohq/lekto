@@ -300,7 +300,7 @@ async def test_renaming_master_data_updates_the_documents_that_carry_it(setup: S
     # Beside judging again what proposed the new name (`services._rejudge`).
     assert sorted(
         job.kind
-        for job in setup.world.database.jobs.values()
+        for job in setup.world.jobs_of()
         if job.status.is_active and job.kind != REJUDGE_JOB
     ) == [
         REFRESH_JOB,
@@ -391,7 +391,7 @@ async def test_nesting_a_tag_or_changing_groups_refreshes_the_documents_concerne
     # Nothing the index holds changed: nothing is refreshed.
     await master.change_contact(Actor(admin.id), contact.id, group_ids=[insurer.id])
     await master.change_tag(Actor(admin.id), insurance.id, shown=False)
-    assert not [job for job in setup.world.database.jobs.values() if job.status.is_active]
+    assert not [job for job in setup.world.jobs_of() if job.status.is_active]
 
 
 async def test_an_entry_holds_the_topic_with_those_above_it(setup: Setup) -> None:
@@ -437,7 +437,7 @@ async def test_renaming_queues_nothing_without_a_search_index(world: World) -> N
     contact = await master.create_contact(Actor(admin.id), "Stadtwerke")
     await master.change_contact(Actor(admin.id), contact.id, name="Energie AG")
     # Only judging again what proposed the names (`services._rejudge`).
-    assert {job.kind for job in world.database.jobs.values()} == {REJUDGE_JOB}
+    assert {job.kind for job in world.jobs_of()} == {REJUDGE_JOB}
 
 
 async def test_a_change_without_new_text_keeps_the_vectors(setup: Setup) -> None:
@@ -696,7 +696,7 @@ async def test_a_job_with_a_broken_payload_fails(setup: Setup) -> None:
         )
         await uow.commit()
     assert await setup.indexing.run_next_job()
-    (job,) = setup.world.database.jobs.values()
+    (job,) = setup.world.jobs_of()
     assert job.status is JobStatus.FAILED
     assert "invalid payload" in (job.last_error or "")
 
@@ -783,13 +783,13 @@ async def test_the_reconciliation_writes_entries_of_an_older_layout_anew(setup: 
 async def test_the_reconciliation_repeats_itself(setup: Setup) -> None:
     await setup.indexing.schedule()
     await setup.indexing.schedule()
-    jobs = setup.world.database.jobs.values()
+    jobs = setup.world.jobs_of()
     # One that recurs, and one that runs once: a start of a worker while one waits adds none,
     # however often a worker starts again.
     assert sorted(j.payload.get("once") is True for j in jobs) == [False, True]
     assert all(j.kind == RECONCILE_JOB for j in jobs)
     await builders.drain(setup.indexing)
-    queued = [j for j in setup.world.database.jobs.values() if j.status is JobStatus.QUEUED]
+    queued = setup.world.jobs_of(status=JobStatus.QUEUED)
     assert [j.kind for j in queued] == [RECONCILE_JOB]
     assert queued[0].run_at == setup.world.clock.now() + setup.policy.reconcile_interval
 

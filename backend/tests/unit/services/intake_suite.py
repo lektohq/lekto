@@ -294,7 +294,7 @@ class IntakeSuite:
             raise RuntimeError("the database went away")
 
         def pushes() -> list[Any]:
-            return [job for job in world.database.jobs.values() if job.kind == PUSH_JOB]
+            return world.jobs_of(PUSH_JOB)
 
         monkeypatch.setattr(self.origin_repository, "add", fails)
         await self.read(world, service)

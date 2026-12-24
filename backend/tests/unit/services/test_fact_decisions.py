@@ -23,6 +23,7 @@ from lekto.core.domain.facts import FoundIdentifier
 from lekto.core.domain.first_runs import FACTS, Verdict
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.identifiers.visibility import seen_by
+from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
@@ -244,7 +245,7 @@ async def test_an_admin_corrects_a_number_at_the_contact_too(world: World) -> No
     }
     # The documents waiting that show the new value are judged again, not this one: the person
     # correcting it decides it (`services._rejudge`).
-    queued = await builders.queued_jobs(world.uow, REJUDGE_JOB, now=world.clock.now())
+    queued = world.jobs_of(REJUDGE_JOB, status=JobStatus.QUEUED)
     assert [RejudgeJob.from_json(job.payload) for job in queued] == [
         RejudgeJob(CONTACT, bank.id, (), document.id, ((K.CUSTOMER_NUMBER, "20047719"),))
     ]

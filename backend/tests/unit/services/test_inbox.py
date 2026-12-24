@@ -536,7 +536,7 @@ async def test_its_relations_are_found_again(world: World, kind: str, jobs: int)
     document = await typed(world, "Contract")
     await document.confirm(kind, accept_suggestions=True)
 
-    queued = [job for job in world.database.jobs.values() if job.kind == RELATE_JOB]
+    queued = world.jobs_of(RELATE_JOB)
     assert len(queued) == jobs
 
 

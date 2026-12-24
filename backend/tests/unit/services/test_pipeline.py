@@ -140,8 +140,8 @@ async def test_pipeline_runs_to_green(world: World) -> None:
     assert isinstance(events[-1], LaneChanged) and events[-1].new is Lane.GREEN
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     assert in_graph_order([entry.node for entry in log])
-    assert len(world.database.jobs) == len(NODES) - 1
-    assert all(job.status is JobStatus.DONE for job in world.database.jobs.values())
+    assert len(world.jobs_of()) == len(NODES) - 1
+    assert all(job.status is JobStatus.DONE for job in world.jobs_of())
 
 
 async def test_a_running_node_is_visible_until_its_result_is_stored(world: World) -> None:
@@ -207,7 +207,7 @@ async def test_a_node_still_queued_after_a_failure_is_dropped_and_retried_later(
     assert pages.calls == 0
     stored = await world.documents.get(Actor(owner.id), document.id)
     assert stored.processing.nodes[Node.PAGES] == NodeState()
-    assert all(job.status is not JobStatus.QUEUED for job in world.database.jobs.values())
+    assert all(job.status is not JobStatus.QUEUED for job in world.jobs_of())
 
     working = world.pipeline({Node.PAGES: pages})
     retried = (await working.retry(Actor(owner.id), document.id)).document
@@ -236,9 +236,7 @@ async def test_exceptions_are_retried_with_backoff(world: World) -> None:
     assert flaky.calls == 3
     stored = await world.documents.get(Actor(owner.id), document.id)
     assert stored.lane is Lane.GREEN
-    ocr_job = next(
-        job for job in world.database.jobs.values() if job.payload["node"] == Node.OCR.value
-    )
+    ocr_job = next(job for job in world.jobs_of(node=Node.OCR))
     assert (ocr_job.attempts, ocr_job.status) == (3, JobStatus.DONE)
     assert ocr_job.last_error == "OSError: scanner glitch"
 
@@ -258,9 +256,7 @@ async def test_exhausted_retries_end_red_and_retry_recovers(world: World) -> Non
     assert log[-1].result.reasons == (
         because(ReasonCode.NODE_CRASHED, error="OSError", detail="scanner glitch"),
     )
-    ocr_job = next(
-        job for job in world.database.jobs.values() if job.payload["node"] == Node.OCR.value
-    )
+    ocr_job = next(job for job in world.jobs_of(node=Node.OCR))
     assert ocr_job.status is JobStatus.FAILED
 
     retried = (await pipeline.retry(Actor(owner.id), stored.id)).document
@@ -321,9 +317,7 @@ async def test_a_signal_whose_service_stays_away_abstains_after_the_last_attempt
     assert entry.result == Unavailable.FALLBACK  # it abstains instead of failing
     assert (await world.documents.get(Actor(owner.id), document.id)).lane is Lane.GREEN
     (job,) = [
-        job
-        for job in world.database.jobs.values()
-        if job.payload.get("node") == Node.SIGNAL_NEIGHBOURS.value
+        job for job in world.jobs_of() if job.payload.get("node") == Node.SIGNAL_NEIGHBOURS.value
     ]
     assert job.status is JobStatus.DONE
 
@@ -394,7 +388,7 @@ async def test_skipped_pages_are_caught_up_on_without_a_new_run(world: World) ->
         assert stored.processing.nodes[Node.PAGES].status is NodeStatus.DONE
         log = await world.documents.processing_log(Actor(owner.id), id)
         assert log[-1].node is Node.PAGES and log[-1].run == 1
-    kinds = [job.kind for job in world.database.jobs.values() if job.status is JobStatus.DONE]
+    kinds = [job.kind for job in world.jobs_of(status=JobStatus.DONE)]
     assert kinds.count(CATCH_UP_JOB) == 3
     assert LaneChanged.type not in [
         event.type
@@ -419,7 +413,7 @@ async def test_a_failed_catch_up_keeps_the_node_skipped_and_blocks_nothing(world
     assert (stored.lane, stored.processing.status) == (Lane.GREEN, ProcessingStatus.COMPLETED)
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     assert (log[-1].node, log[-1].result.outcome) == (Node.PAGES, Outcome.FAILED)
-    (job,) = [job for job in world.database.jobs.values() if job.kind == CATCH_UP_JOB]
+    (job,) = world.jobs_of(CATCH_UP_JOB)
     assert job.status is JobStatus.FAILED
     assert await pipeline.catch_up(Node.PAGES) == 1  # tried again next time
     await pipeline.reprocess_from(Actor(owner.id), document.id, Node.JUDGE)  # not blocked
@@ -441,7 +435,7 @@ async def test_a_catch_up_job_is_stale_once_the_document_runs_again(world: World
     assert pages.calls == 0
     stored = await world.documents.get(Actor(owner.id), document.id)
     assert stored.processing.nodes[Node.PAGES].status is NodeStatus.SKIPPED
-    assert all(job.status is JobStatus.DONE for job in world.database.jobs.values())
+    assert all(job.status is JobStatus.DONE for job in world.jobs_of())
 
 
 async def test_the_text_is_read_again_beside_processing(world: World) -> None:
@@ -467,7 +461,7 @@ async def test_the_text_is_read_again_beside_processing(world: World) -> None:
     assert (stored.lane, stored.processing.run) == (Lane.GREEN, 1)
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     assert (log[-1].node, log[-1].run, log[-1].result.input.get("reparse")) == (Node.PARSE, 1, True)
-    kinds = [job.kind for job in world.database.jobs.values() if job.status is JobStatus.DONE]
+    kinds = [job.kind for job in world.jobs_of(status=JobStatus.DONE)]
     assert kinds.count(REPARSE_JOB) == 1
     types = [
         event.type
@@ -524,9 +518,7 @@ async def test_only_admins_queue_the_maintenance_over_every_document(world: Worl
     assert await pipeline.request_relate(Actor(admin.id)) == 0  # queued already
     assert await pipeline.request_render_pages(Actor(admin.id)) == 1
     assert await pipeline.request_read_facts(Actor(admin.id)) == 1
-    kinds = sorted(
-        job.kind for job in world.database.jobs.values() if job.status is JobStatus.QUEUED
-    )
+    kinds = sorted(job.kind for job in world.jobs_of(status=JobStatus.QUEUED))
     assert kinds == [CATCH_UP_JOB, FACTS_JOB, RELATE_JOB]
 
 
@@ -657,7 +649,7 @@ async def test_stale_jobs_are_skipped(world: World) -> None:
     pipeline = world.pipeline({Node.OCR: calls})
     assert await world.drain(pipeline) == len(Node.SEPARATE.successors)  # both stale
     assert calls.calls == 0
-    nodes = [job for job in world.database.jobs.values() if job.kind == NODE_JOB]
+    nodes = world.jobs_of(NODE_JOB)
     assert all(job.status is JobStatus.DONE for job in nodes)
 
 
@@ -704,7 +696,7 @@ async def test_a_worker_that_lost_its_claim_stores_nothing(world: World) -> None
     assert stored.processing.nodes[Node.OCR].status is NodeStatus.RUNNING
     assert stored.processing.outcome(Node.OCR) is None
     assert stored.lane is None
-    (job,) = [job for job in world.database.jobs.values() if job.payload["node"] == Node.OCR.value]
+    (job,) = world.jobs_of(node=Node.OCR)
     assert (job.status, job.attempts) == (JobStatus.RUNNING, 2)
 
 
@@ -713,7 +705,7 @@ async def test_invalid_job_payload_fails_the_job(world: World) -> None:
         await uow.jobs.enqueue(NODE_JOB, {"node": Node.OCR.value}, run_at=world.clock.now())
         await uow.commit()
     assert await world.pipeline().run_next_job()
-    (job,) = world.database.jobs.values()
+    (job,) = world.jobs_of()
     assert job.status is JobStatus.FAILED
     assert job.last_error is not None and job.last_error.startswith("invalid payload")
 
@@ -765,7 +757,7 @@ async def test_an_unprocessable_document_fails_at_once(world: World) -> None:
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     assert (log[-1].node, log[-1].result.reason) == (Node.OCR, "the PDF is encrypted")
     assert log[-1].result.reasons == (because(ReasonCode.PDF_ENCRYPTED),)
-    (job,) = [job for job in world.database.jobs.values() if job.payload["node"] == Node.OCR.value]
+    (job,) = world.jobs_of(node=Node.OCR)
     assert job.status is JobStatus.FAILED
 
 
@@ -783,7 +775,7 @@ async def test_a_cancelled_step_releases_its_job_at_once(world: World) -> None:
         with pytest.raises(asyncio.CancelledError):
             await task
 
-    (job,) = [job for job in world.database.jobs.values() if job.payload["node"] == Node.OCR.value]
+    (job,) = world.jobs_of(node=Node.OCR)
     assert (job.status, job.tries, job.run_at, job.last_error) == (
         JobStatus.QUEUED,
         0,

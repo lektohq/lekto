@@ -22,15 +22,17 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import DocumentUpdated, ProposalChanged
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, ProposalId, new_id
+from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome, ProcessingStatus
 from lekto.core.domain.proposals import PROPOSAL_KIND, ProposalKind, ProposalStatus
+from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services._proposals import SETTLE_JOB
-from lekto.core.services._push_queue import PUSH_DELAY, PUSH_JOB
+from lekto.core.services._push_queue import PUSH_DELAY
 from lekto.core.services.documents import MetadataChange
 from lekto.core.services.proposals import Existing, ProposalService
 from tests import builders
@@ -65,13 +67,10 @@ async def _document(world: World, document: Document) -> Document:
 
 async def _pushed(world: World) -> list[tuple[str, dict[str, object]]]:
     """Who is told of which proposal (`user_id`, `params`), in the order queued."""
-    jobs = await builders.queued_jobs(
-        world.uow, PUSH_JOB, now=world.clock.now() + PUSH_DELAY + timedelta(seconds=1)
-    )
     return [
         (str(job.payload["user_id"]), dict(job.payload["params"]))  # type: ignore[arg-type]
-        for job in jobs
-        if job.payload["kind"] == "proposals"
+        for job in world.pushes(PushKind.PROPOSALS)
+        if job.status is JobStatus.QUEUED
     ]
 
 
@@ -601,7 +600,7 @@ async def test_the_job_leaves_the_trash_lost_access_and_the_document_created_fro
     made = await world.master_data.create_contact(
         Actor(admin.id), NAME, spared=spared.id, from_proposal=proposed.proposal.id
     )
-    [job] = await builders.queued_jobs(world.uow, SETTLE_JOB, now=world.clock.now())
+    [job] = world.jobs_of(SETTLE_JOB, status=JobStatus.QUEUED)
     assert job.payload["spared"] == str(spared.id)
     await builders.drain(world.proposals)
     async with world.uow() as uow:

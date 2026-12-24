@@ -20,6 +20,7 @@ from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.first_runs import Decision, Verdict
 from lekto.core.domain.ids import DocumentId, FieldId
 from lekto.core.domain.inbox import Departure, InboxGroup, InboxTab
+from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import PERSON, RULES_APPLY, RULES_CHANGE, TRIGGER, Lane
 from lekto.core.domain.push import PushKind
@@ -223,7 +224,7 @@ async def test_the_run_is_due_at_the_time_of_day_in_the_zone_and_counts_its_days
     r = await rule_world(world)
     dates = dates_of(r)
     await dates.schedule()
-    [job] = await builders.queued_jobs(world.uow, DATES_JOB, now=builders.NOW)
+    [job] = world.jobs_of(DATES_JOB, status=JobStatus.QUEUED)
     assert job.run_at == datetime(2026, 10, 7, 5, tzinfo=ZoneInfo("UTC"))  # 07:00 in summer
     # Late in the evening by UTC it is the next day in Berlin already.
     world.clock.set(datetime(2026, 10, 6, 23, 30, tzinfo=ZoneInfo("UTC")))
@@ -233,7 +234,7 @@ async def test_the_run_is_due_at_the_time_of_day_in_the_zone_and_counts_its_days
     assert await builders.drain(dates) == 1
     async with world.uow() as uow:
         assert await uow.instance.date_run() == DateRun(date(2026, 10, 7), world.clock.now())
-    [job] = await builders.queued_jobs(world.uow, DATES_JOB, now=world.clock.now())
+    [job] = world.jobs_of(DATES_JOB, status=JobStatus.QUEUED)
     assert job.run_at == datetime(2026, 10, 8, 5, tzinfo=ZoneInfo("UTC"))
 
 
@@ -273,7 +274,7 @@ async def test_a_time_set_earlier_brings_the_queued_run_forward(world: World) ->
         pipeline_version="test",
     )
     await earlier.schedule()
-    [job] = await builders.queued_jobs(world.uow, DATES_JOB, now=builders.NOW)
+    [job] = world.jobs_of(DATES_JOB, status=JobStatus.QUEUED)
     assert job.run_at == datetime(2026, 10, 7, 4, 15, tzinfo=ZoneInfo("UTC"))
 
 

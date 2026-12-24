@@ -34,7 +34,7 @@ from lekto.core.domain.folder_rules import (
 from lekto.core.domain.ids import DocumentId, SpaceId
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.intake_folders import AfterTaking, IntakeFolder, IntakeFolderChanges
-from lekto.core.domain.jobs import JobState
+from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
@@ -95,14 +95,7 @@ async def _records(world: World, folder: IntakeFolder) -> dict[str, FolderRecord
 
 
 def _pushes(world: World) -> list[Any]:
-    return [job for job in world.database.jobs.values() if job.kind == PUSH_JOB]
-
-
-async def _planned(world: World) -> list[Any]:
-    async with world.uow() as uow:
-        return await uow.jobs.find(
-            now=world.clock.now(), states=[JobState.PLANNED], kind=SCAN_JOB, limit=5
-        )
+    return world.jobs_of(PUSH_JOB)
 
 
 async def test_a_file_that_stands_still_becomes_a_document_and_is_deleted(world: World) -> None:
@@ -112,7 +105,7 @@ async def test_a_file_that_stands_still_becomes_a_document_and_is_deleted(world:
 
     await drain(service)
     assert await world.visible(person.id) == []  # seen once: not yet
-    (job,) = await _planned(world)
+    (job,) = world.jobs_of(SCAN_JOB, status=JobStatus.QUEUED)
     assert job.run_at == world.clock.now() + STABLE_AFTER  # looked at again soon
 
     world.clock.advance(STABLE_AFTER)
@@ -136,7 +129,7 @@ async def test_a_file_that_stands_still_becomes_a_document_and_is_deleted(world:
     assert (stored.status.files, stored.status.documents) == (1, 1)
     assert stored.status.error is None
     assert stored.status.last_success_at is not None
-    (job,) = await _planned(world)
+    (job,) = world.jobs_of(SCAN_JOB, status=JobStatus.QUEUED)
     assert job.run_at == world.clock.now() + folder.interval
     scanned = [event for event in world.events() if isinstance(event, IntakeFolderScanned)]
     assert [event.files for event in scanned] == [0, 1]
@@ -449,7 +442,7 @@ async def test_a_missing_folder_shows_at_the_folder_and_the_admins_hear_once(
     assert stored.status.last_success_at is None
     assert len(pushes) == 1
     assert pushes[0].payload["params"]["file"] == ""
-    (job,) = await _planned(world)
+    (job,) = world.jobs_of(SCAN_JOB, status=JobStatus.QUEUED)
     assert job.run_at == world.clock.now() + folder.interval
 
 

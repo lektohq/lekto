@@ -57,9 +57,7 @@ async def hook(world: World, owner: User, name: str = "HA") -> Webhook:
 def sent(world: World) -> list[JsonObject]:
     """The payloads of the queued requests rules send."""
     return [
-        job.payload
-        for job in world.database.jobs.values()
-        if job.kind == DELIVER_JOB and job.payload.get("type") == RULE_SEND
+        job.payload for job in world.jobs_of(DELIVER_JOB) if job.payload.get("type") == RULE_SEND
     ]
 
 

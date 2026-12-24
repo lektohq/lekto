@@ -71,7 +71,7 @@ async def test_a_look_that_cannot_be_stored_comes_again_at_once(
     with monkeypatch.context() as patch:
         patch.setattr(MemoryInstanceRepository, "record_update_check", changed)
         assert await updates.run_next_job()
-    (job,) = world.database.jobs.values()
+    (job,) = world.jobs_of()
     assert (job.status, job.run_at) == (JobStatus.QUEUED, world.clock.now() + FIRST_LOOK)
     world.clock.advance(FIRST_LOOK)
     assert await builders.drain(updates) == 1

@@ -256,12 +256,12 @@ async def test_a_failed_attempt_runs_again_as_its_policy_says_then_is_given_up(
         await runner.failed(job, ValueError("broken"), policy, "logo job failed", contact="x")
 
     assert await runner.run_next(["logo"], timedelta(minutes=1), fail)
-    (job,) = world.database.jobs.values()
+    (job,) = world.jobs_of()
     assert (job.status, job.last_error) == (JobStatus.QUEUED, "ValueError: broken")
     assert job.run_at == world.clock.now() + timedelta(seconds=10)
     (record,) = [r for r in caplog.records if r.getMessage() == "logo job failed"]
     assert (record.__dict__["attempt"], record.__dict__["contact"]) == (1, "x")
     world.clock.advance(timedelta(seconds=10))
     assert await runner.run_next(["logo"], timedelta(minutes=1), fail)
-    (job,) = world.database.jobs.values()
+    (job,) = world.jobs_of()
     assert job.status is JobStatus.FAILED

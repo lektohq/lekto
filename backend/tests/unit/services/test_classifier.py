@@ -381,7 +381,7 @@ async def test_the_check_queues_a_training_when_enough_was_confirmed(world: Worl
     assert await classifier.check()
     await classifier.schedule()
     assert await classifier.run_next_job()  # the check, which queues the next one
-    queued = [job.kind for job in world.database.jobs.values() if job.status.is_active]
+    queued = [job.kind for job in world.jobs_of() if job.status.is_active]
     assert TRAIN_JOB in queued and CHECK_JOB in queued
     assert await classifier.run_next_job()  # the training
     async with world.uow() as uow:

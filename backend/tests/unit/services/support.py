@@ -36,9 +36,11 @@ from lekto.core.domain.events import DomainEvent
 from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.identity import ProviderGroups
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
+from lekto.core.domain.jobs import Job, JobStatus
 from lekto.core.domain.links import Links
 from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome, ProcessingHistory
+from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space
@@ -50,6 +52,7 @@ from lekto.core.ports.logos import LogoFetcher
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
 from lekto.core.services._executors import NodeExecutor
+from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.auth import AuthService
 from lekto.core.services.automation import AutomationService
 from lekto.core.services.bulk import BulkService
@@ -613,6 +616,26 @@ class World:
     async def drain(self, pipeline: PipelineService | None = None) -> int:
         """Run due jobs until none is left; returns how many ran."""
         return await builders.drain(pipeline or self.pipeline())
+
+    def jobs_of(
+        self,
+        kind: str | None = None,
+        *,
+        node: Node | None = None,
+        status: JobStatus | None = None,
+    ) -> list[Job]:
+        """The jobs there are, oldest first: of `kind`, of `node` and in `status`, where given."""
+        return [
+            job
+            for job in self.database.jobs.values()
+            if kind in (None, job.kind)
+            and node in (None, job.payload.get("node"))
+            and status in (None, job.status)
+        ]
+
+    def pushes(self, kind: PushKind) -> list[Job]:
+        """The jobs that tell someone by push that `kind` happened."""
+        return [job for job in self.jobs_of(PUSH_JOB) if job.payload.get("kind") == kind]
 
     def events(self) -> list[DomainEvent]:
         return list(self.database.outbox)

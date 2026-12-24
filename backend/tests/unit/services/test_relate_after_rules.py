@@ -30,10 +30,8 @@ def waiting_relates(r: RuleWorld, document: Document) -> int:
     """The relate jobs of `document` that wait to run."""
     return sum(
         1
-        for job in r.world.database.jobs.values()
-        if job.kind == RELATE_JOB
-        and job.payload == {"document_id": str(document.id)}
-        and job.status is JobStatus.QUEUED
+        for job in r.world.jobs_of(RELATE_JOB, status=JobStatus.QUEUED)
+        if job.payload == {"document_id": str(document.id)}
     )
 
 

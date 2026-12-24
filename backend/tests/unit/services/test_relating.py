@@ -300,7 +300,7 @@ async def test_a_first_letter_dated_later_hands_the_matter_on(world: World) -> N
         related = await relate(uow, first, NOW, zone=world.zone)
         await uow.commit()
     assert pairs(list(related.dropped)) == {(third.id, first.id, RelationState.SET)}
-    queued = [job.payload for job in world.database.jobs.values() if job.kind == RELATE_JOB]
+    queued = [job.payload for job in world.jobs_of(RELATE_JOB)]
     assert queued == [document_payload(third.id)]
     assert pairs(await s.relate(third)) == {(third.id, second.id, RelationState.SET)}
 
@@ -974,5 +974,5 @@ async def test_a_conflict_while_relating_aside_is_tried_again(
     await world.drain(pipeline)
     assert not conflicts
     assert len(await stored_relations(world, reminder)) == 1
-    relate_jobs = [job for job in world.database.jobs.values() if job.kind == RELATE_JOB]
+    relate_jobs = world.jobs_of(RELATE_JOB)
     assert relate_jobs and all(job.status is JobStatus.DONE for job in relate_jobs)

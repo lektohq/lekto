@@ -133,8 +133,8 @@ async def test_the_ocr_the_model_reads_holds_its_job_longer(world: World) -> Non
         async def run(self, document: Document) -> NodeResult:
             held.extend(
                 job.locked_until - world.clock.now()
-                for job in world.database.jobs.values()
-                if job.status is JobStatus.RUNNING and job.locked_until is not None
+                for job in world.jobs_of(status=JobStatus.RUNNING)
+                if job.locked_until is not None
             )
             return await super().run(document)
 

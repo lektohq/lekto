@@ -131,7 +131,7 @@ async def test_nobody_is_told_who_switched_it_off_or_has_no_device(world: World)
     await waiting(world, service, quiet)
     await waiting(world, service, deviceless)
     assert await told(world, service, sender) == []
-    assert [j for j in world.database.jobs.values() if j.kind == PUSH_JOB] == []
+    assert world.jobs_of(PUSH_JOB) == []
 
 
 async def test_a_document_seen_and_deleted_meanwhile_is_not_told(world: World) -> None:
@@ -201,11 +201,7 @@ async def test_a_notification_that_fails_runs_again_later(world: World) -> None:
     await with_device(world, service, owner)
     await waiting(world, service, owner)
     assert await told(world, service, sender) != []
-    (job,) = [
-        job
-        for job in world.database.jobs.values()
-        if job.kind == PUSH_JOB and job.payload.get("kind") == PushKind.WAITING.value
-    ]
+    (job,) = world.pushes(PushKind.WAITING)
     assert job.status is JobStatus.QUEUED
     assert job.last_error == "RuntimeError: broken"
 
@@ -233,14 +229,9 @@ async def test_a_given_up_job_reaches_who_manages_the_system_but_not_a_notificat
 
     await give_up("logo")
     await give_up(PUSH_JOB)
-    notices = [
-        (j.payload["user_id"], j.payload["kind"], j.payload["params"])
-        for j in world.database.jobs.values()
-        if j.kind == PUSH_JOB and j.payload.get("kind") == "job_failed"
-    ]
-    assert sorted(notices) == sorted(
-        (str(user.id), "job_failed", {"kind": "logo"}) for user in (admin, system)
-    )
+    notices = world.pushes(PushKind.JOB_FAILED)
+    assert [job.payload["params"] for job in notices] == [{"kind": "logo"}] * 2
+    assert {job.payload["user_id"] for job in notices} == {str(admin.id), str(system.id)}
 
 
 async def test_a_notice_names_what_it_is_about_to_who_holds_its_right(world: World) -> None:

@@ -172,4 +172,4 @@ class Meanings:
 
 
 def index_jobs(world: World) -> list[Job]:
-    return [job for job in world.database.jobs.values() if job.kind == INDEX_JOB]
+    return world.jobs_of(INDEX_JOB)

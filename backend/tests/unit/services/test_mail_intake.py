@@ -30,7 +30,7 @@ from lekto.core.domain.events import MailboxFetched
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.ids import DocumentId, DocumentTypeId, SpaceId, new_id
 from lekto.core.domain.intake import Decider, Fallback
-from lekto.core.domain.jobs import JobState
+from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.mail import (
     FetchStart,
     MailAction,
@@ -134,9 +134,7 @@ async def test_everything_for_a_person_makes_documents_of_a_mail(world: World) -
         (record,) = await uow.mail_records.page(mailbox.id, limit=5)
         origins = await uow.mail_origins.of_record(record.id)
         stored = await uow.mailboxes.get(mailbox.id)
-        queued = await uow.jobs.find(
-            now=world.clock.now(), states=[JobState.PLANNED], kind=FETCH_JOB, limit=5
-        )
+    queued = world.jobs_of(FETCH_JOB, status=JobStatus.QUEUED)
     assert (record.outcome, record.documents, record.subject) == (
         MailOutcome.TAKEN,
         3,
@@ -375,10 +373,7 @@ async def test_mails_before_the_setup_leave_the_room_to_the_new_ones(world: Worl
     assert await service.run_next_job()
     names = [document.original_filename for document in await world.visible(person.id)]
     assert names == ["Neu.eml"]
-    async with world.uow() as uow:
-        (job,) = await uow.jobs.find(
-            now=world.clock.now(), states=[JobState.PLANNED], kind=FETCH_JOB, limit=5
-        )
+    (job,) = world.jobs_of(FETCH_JOB, status=JobStatus.QUEUED)
     assert job.run_at == world.clock.now() + mailbox.interval  # not at once
 
 
@@ -420,13 +415,13 @@ async def test_a_refused_login_shows_at_the_mailbox(world: World) -> None:
     assert stored.status.error.code is ReasonCode.MAIL_LOGIN_FAILED
     assert stored.status.last_success_at is None and stored.status.last_attempt_at is not None
     # The admins hear of it once: a fetch that fails again tells nobody.
-    notices = [j for j in world.database.jobs.values() if j.kind == PUSH_JOB]
+    notices = world.jobs_of(PUSH_JOB)
     assert [(j.payload["user_id"], j.payload["kind"]) for j in notices] == [
         (str(admin.id), "mailbox_failed")
     ]
     world.clock.advance(timedelta(hours=1))
     await _fetch(world, world.mail_intake())
-    assert len([j for j in world.database.jobs.values() if j.kind == PUSH_JOB]) == 1
+    assert len(world.jobs_of(PUSH_JOB)) == 1
 
 
 async def test_fetch_now_brings_the_next_fetch_forward(world: World) -> None:

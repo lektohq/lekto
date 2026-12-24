@@ -285,8 +285,8 @@ def watched(world: World, read: VisionRead) -> tuple[PipelineService, list[timed
         async def run(self, document: Document) -> NodeResult:
             held.extend(
                 job.locked_until - world.clock.now()
-                for job in world.database.jobs.values()
-                if job.status is JobStatus.RUNNING and job.locked_until is not None
+                for job in world.jobs_of(status=JobStatus.RUNNING)
+                if job.locked_until is not None
             )
             return await super().run(document)
 

@@ -111,11 +111,7 @@ NUMBER = Identifier(IdentifierKind.CUSTOMER_NUMBER, "8801")
 
 
 async def queued(world: World) -> list[dict[str, object]]:
-    return [
-        dict(job.payload)
-        for job in world.database.jobs.values()
-        if job.kind == LOGO_JOB and job.status is JobStatus.QUEUED
-    ]
+    return [dict(job.payload) for job in world.jobs_of(LOGO_JOB, status=JobStatus.QUEUED)]
 
 
 async def run_all(logos: LogoService) -> int:
@@ -201,7 +197,7 @@ async def test_a_fetch_queued_before_fetching_was_switched_off_ends_at_once(
     admin = await world.user(role=Role.ADMIN)
     master, _ = world.fetching(FakeLogoFetcher({"nord.example": PNG}))
     contact = await master.create_contact(Actor(admin.id), "Nord", identifiers=[DOMAIN])
-    (job,) = [job for job in world.database.jobs.values() if job.kind == LOGO_JOB]
+    (job,) = world.jobs_of(LOGO_JOB)
     assert await world.logos.run_next_job() is True  # without fetching now
     ended = world.database.jobs[job.id]
     # Switched off on purpose: done, not failed, and no notice to the admins.
@@ -210,7 +206,7 @@ async def test_a_fetch_queued_before_fetching_was_switched_off_ends_at_once(
         {"skipped": FETCHING_OFF},
         1,
     )
-    assert [job for job in world.database.jobs.values() if job.kind == PUSH_JOB] == []
+    assert world.jobs_of(PUSH_JOB) == []
     assert await world.logos.run_next_job() is False
     assert (await stored(world, contact.id)).logo is None
 
@@ -421,7 +417,7 @@ async def test_a_logo_that_breaks_the_normaliser_is_a_failed_fetch(world: World)
     contact = await master.create_contact(Actor(admin.id), "Nord", identifiers=[DOMAIN, other])
     await logos.request_fetch(Actor(admin.id), contact.id)
     await run_all(logos)
-    jobs = [job for job in world.database.jobs.values() if job.kind == LOGO_JOB]
+    jobs = world.jobs_of(LOGO_JOB)
     assert {job.status for job in jobs} == {JobStatus.DONE}
     failed = (await stored(world, contact.id)).logo_failure
     # Both were tried; neither is queued again by `fetch-logos`.
@@ -444,7 +440,7 @@ async def test_a_broken_job_is_tried_again_and_given_up(world: World) -> None:
         assert await logos.run_next_job()
         world.clock.advance(timedelta(minutes=5 * (attempt + 1)))
     assert await logos.run_next_job() is False
-    statuses = [job.status for job in world.database.jobs.values() if job.kind == LOGO_JOB]
+    statuses = [job.status for job in world.jobs_of(LOGO_JOB)]
     assert statuses == [JobStatus.FAILED]
 
 

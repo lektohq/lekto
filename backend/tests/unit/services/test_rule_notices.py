@@ -319,7 +319,7 @@ async def test_who_switched_rules_off_or_has_no_device_gets_none(world: World) -
     await changed(r, owner, document, contact_id=acme.id)
 
     assert await told(world, service, sender) == []
-    assert [job for job in world.database.jobs.values() if job.kind == PUSH_JOB] == []
+    assert world.jobs_of(PUSH_JOB) == []
     [notice] = await told_in_log(r, document, Node.APPLY_RULES)
     assert (notice["to"], notice["skipped"]) == ([], [])
 
@@ -539,7 +539,7 @@ async def test_two_rules_notifying_one_person_in_a_minute_send_two_notifications
 
     await changed(r, owner, document, contact_id=acme.id)
 
-    jobs = [job for job in world.database.jobs.values() if job.kind == PUSH_JOB]
+    jobs = world.jobs_of(PUSH_JOB)
     assert len(jobs) == 2
     messages = await told(world, service, sender)
     assert {message.params["rule"]: message.tag for message in messages} == {
@@ -564,9 +564,7 @@ async def test_who_has_no_device_is_not_told_and_not_named(world: World) -> None
 
     [notice] = await told_in_log(r, document, Node.APPLY_RULES)
     assert (notice["to"], notice["skipped"]) == ([str(john.id)], [])
-    pushes = [
-        job.payload["user_id"] for job in world.database.jobs.values() if job.kind == PUSH_JOB
-    ]
+    pushes = [job.payload["user_id"] for job in world.jobs_of(PUSH_JOB)]
     assert pushes == [str(john.id)]
     assert len(await told(world, service, sender)) == 1
 
@@ -648,7 +646,7 @@ async def test_a_notification_whose_text_lacks_a_value_goes_nowhere_and_the_log_
     await changed(r, owner, document, contact_id=acme.id)
 
     assert await told(world, service, sender) == []
-    assert [job for job in world.database.jobs.values() if job.kind == PUSH_JOB] == []
+    assert world.jobs_of(PUSH_JOB) == []
     (entry,) = [e for e in await r.rule_entries(document, RULES_CHANGE)]
     assert NOTICES not in entry.result.output
     assert notes(entry.result.output) == [("notify", "skipped")]

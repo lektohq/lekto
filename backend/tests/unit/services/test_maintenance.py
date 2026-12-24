@@ -28,7 +28,7 @@ from tests.unit.services.support import MAINTENANCE_INTERVAL, World
 
 
 def cleanup_jobs(world: World) -> list[JobStatus]:
-    return [job.status for job in world.database.jobs.values() if job.kind == CLEANUP_JOB]
+    return [job.status for job in world.jobs_of(CLEANUP_JOB)]
 
 
 async def test_schedule_queues_one_cleanup(world: World) -> None:
@@ -42,19 +42,19 @@ async def test_cleanup_runs_and_schedules_the_next_one(world: World) -> None:
     service = world.maintenance()
     owner = await world.user()
     await world.arrive(owner)
-    step_jobs = len(world.database.jobs)
+    step_jobs = len(world.jobs_of())
 
     await service.schedule()
     world.clock.advance(RETENTION)  # the node jobs are not older than the retention yet
     assert await service.run_next_job()
-    assert len(world.database.jobs) == step_jobs + 2
+    assert len(world.jobs_of()) == step_jobs + 2
     assert sorted(cleanup_jobs(world)) == [JobStatus.DONE, JobStatus.QUEUED]
     assert not await service.run_next_job()  # the next one is due in an hour
 
     world.clock.advance(MAINTENANCE_INTERVAL)
     assert await service.run_next_job()
     assert sorted(cleanup_jobs(world)) == [JobStatus.DONE, JobStatus.QUEUED]  # old run removed
-    assert len(world.database.jobs) == 2
+    assert len(world.jobs_of()) == 2
 
 
 async def test_a_concurrent_change_while_the_cleanup_is_held_runs_it_again(
@@ -70,7 +70,7 @@ async def test_a_concurrent_change_while_the_cleanup_is_held_runs_it_again(
 
     monkeypatch.setattr(maintenance, "_forget_old_mails", deadlock)
     assert await service.run_next_job()
-    (job,) = [job for job in world.database.jobs.values() if job.kind == CLEANUP_JOB]
+    (job,) = world.jobs_of(CLEANUP_JOB)
     assert job.status is JobStatus.QUEUED and "deadlock" in (job.last_error or "")
 
 
@@ -100,7 +100,7 @@ async def test_a_failed_cleanup_is_tried_again_later(world: World) -> None:
     service = world.maintenance(BrokenBus(world.database, retry=builders.EVENT_RETRY))
     await service.schedule()
     assert await service.run_next_job()
-    (job,) = world.database.jobs.values()
+    (job,) = world.jobs_of()
     assert (job.status, job.run_at, job.last_error) == (
         JobStatus.QUEUED,
         world.clock.now() + MAINTENANCE_INTERVAL,
@@ -162,7 +162,7 @@ async def test_deleting_a_document_removes_its_files(world: World) -> None:
             assert not await world.object_store.exists(key)
     assert not await world.object_store.exists(original_key(gone.sha256))
     assert await world.object_store.exists(original_key(other.sha256))  # Bob's upload has it
-    assert [j.status for j in world.database.jobs.values() if j.kind == REMOVE_FILES_JOB] == [
+    assert [j.status for j in world.jobs_of(REMOVE_FILES_JOB)] == [
         JobStatus.DONE,
         JobStatus.DONE,
     ]
@@ -179,7 +179,7 @@ async def test_removing_files_is_retried(world: World, monkeypatch: pytest.Monke
 
     monkeypatch.setattr(world.object_store, "delete", broken)
     assert await service.run_next_job()
-    [job] = [j for j in world.database.jobs.values() if j.kind == REMOVE_FILES_JOB]
+    [job] = world.jobs_of(REMOVE_FILES_JOB)
     assert job.status is JobStatus.QUEUED and job.last_error is not None
     monkeypatch.undo()
     world.clock.advance(timedelta(minutes=1))
@@ -290,7 +290,7 @@ async def test_a_cancelled_cleanup_gives_its_job_back_at_once(world: World) -> N
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await task
-    (job,) = world.database.jobs.values()
+    (job,) = world.jobs_of()
     assert (job.status, job.tries, job.last_error) == (
         JobStatus.QUEUED,
         0,
