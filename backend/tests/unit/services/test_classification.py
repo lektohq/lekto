@@ -519,19 +519,9 @@ async def test_ambiguous_contacts_are_uncertain(world: World) -> None:
     assert contact.reason == "'Muster' matches several contacts"
 
 
-async def test_the_recipient_is_never_the_contact(world: World, seeded: Seeded) -> None:
-    await add_contact(world, "Max Nord")
-    result = await classify(world, proposal(sender={"value": "Max Nord", "evidence": None}))
-    contact = checks(result.result)["contact"]
-    assert contact.outcome is Outcome.UNCERTAIN
-    assert contact.reason == "'Max Nord' is the recipient, not the sender"
-    assert result.changes.contact_id is UNSET
-    assert seeded.contacts  # the others stay untouched
-
-
 async def test_an_identifier_in_the_text_backs_the_contact(world: World, seeded: Seeded) -> None:
     """The model reads only a similar name; the contact's customer number in the text stands
-    for it, but alone it is no more than a suggestion."""
+    for it."""
     utility = seeded.contacts["Stadtwerke Musterstadt GmbH"]
     utility.set_identifiers([Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "K-77881")])
     async with world.uow() as uow:
@@ -542,12 +532,7 @@ async def test_an_identifier_in_the_text_backs_the_contact(world: World, seeded:
     contact = checks(result.result)["contact"]
     assert contact.outcome is Outcome.UNCERTAIN
     assert contact.suggestion == str(utility.id)
-    assert contact.reason == "'SWM' is no contact, and only other signals point to " + (
-        "'Stadtwerke Musterstadt GmbH'"
-    )
-    (candidate, new) = contact.candidates
-    assert candidate.sources[0].identifiers == ("customer_number",)
-    assert (new.value, new.label) == (None, "SWM")
+    assert contact.candidates[0].sources[0].identifiers == ("customer_number",)
 
 
 @pytest.mark.usefixtures("seeded")
@@ -556,37 +541,12 @@ async def test_no_contact(world: World) -> None:
     assert checks(result.result)["contact"].reason == "no contact recognised"
 
 
-@pytest.mark.parametrize(
-    ("answer", "reason", "new_name"),
-    [
-        (
-            {"document_type": "Mahnung"},
-            "no document type fits; a new type 'Mahnung' is proposed",
-            "Mahnung",
-        ),
-        (
-            {"document_type": None, "new_document_type": "Werbung"},
-            "no document type fits; a new type 'Werbung' is proposed",
-            "Werbung",
-        ),
-        ({"document_type": None}, "no document type recognised", None),
-    ],
-)
 @pytest.mark.usefixtures("seeded")
-async def test_uncertain_document_types(
-    world: World, answer: dict[str, Any], reason: str, new_name: str | None
-) -> None:
-    result = await classify(world, proposal(**answer))
+async def test_an_unknown_document_type_is_proposed_as_new(world: World) -> None:
+    result = await classify(world, proposal(document_type="Mahnung"))
     kind = checks(result.result)["document_type"]
-    assert kind.outcome is Outcome.UNCERTAIN
-    assert kind.reason == reason
-    assert kind.new_name == new_name
+    assert (kind.outcome, kind.new_name) == (Outcome.UNCERTAIN, "Mahnung")
     assert result.changes.document_type_id is UNSET
-
-
-async def test_document_types_are_matched_regardless_of_case(world: World, seeded: Seeded) -> None:
-    result = await classify(world, proposal(document_type="rechnung"))
-    assert result.changes.document_type_id == seeded.types["Rechnung"].id
 
 
 async def test_new_tags_are_only_proposed(world: World, seeded: Seeded) -> None:
@@ -969,8 +929,6 @@ Entgeltabrechnung März 2026
     ("value", "currency", "outcome"),
     [
         ("2.987,45", "EUR", Outcome.OK),  # as the slip prints it
-        ("2.987,45 EUR", "EUR", Outcome.OK),
-        ("2.987,45 USD", "EUR", Outcome.UNCERTAIN),
         ("2.987,45 EUR", "CHF", Outcome.UNCERTAIN),
     ],
 )

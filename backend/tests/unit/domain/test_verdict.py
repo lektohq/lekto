@@ -10,7 +10,7 @@ from lekto.core.domain.classification import CandidateSource, FieldCheck
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId
 from lekto.core.domain.master_data import Assignment, Contact, Tag, TagScope
 from lekto.core.domain.pipeline import Outcome
-from lekto.core.domain.reasons import ReasonCode, written
+from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.verdict import (
     ClassifierView,
     FactsView,
@@ -421,6 +421,12 @@ def test_a_new_type_is_proposed() -> None:
     check = judge_type(Signals(model=model(new_document_type="Sammelbestätigung")), TYPES)
     assert (check.outcome, check.new_name) == (Outcome.UNCERTAIN, "Sammelbestätigung")
     assert check.reason == "no document type fits; a new type 'Sammelbestätigung' is proposed"
+    # Named like one of the list, but none of it: the same.
+    named = judge_type(Signals(model=model(document_type="Mahnung")), TYPES)
+    assert (named.outcome, named.new_name) == (Outcome.UNCERTAIN, "Mahnung")
+    none = judge_type(Signals(model=model()), TYPES)
+    assert (none.outcome, none.new_name) == (Outcome.UNCERTAIN, None)
+    assert none.reasons == (because(ReasonCode.TYPE_NONE),)
 
 
 def test_a_type_proposed_as_new_that_exists_by_now_is_the_one_the_model_names() -> None:
