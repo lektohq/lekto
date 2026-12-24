@@ -10,10 +10,11 @@ from datetime import datetime, timedelta
 import pytest
 
 from lekto.adapters.inbound.rest.schemas.outgoing import RuleAskBody
+from lekto.composition.container import links_of
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import AuthenticationError, ConflictError
 from lekto.core.domain.ids import RuleId, TaskId, WebhookId, new_id
-from lekto.core.domain.links import Links
+from lekto.core.domain.links import TASK_RESULT, Links
 from lekto.core.domain.pipeline import Node, NodeResult, NodeStatus, Outcome
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
@@ -34,7 +35,7 @@ from tests.unit.services.flows import (
     task_of,
     token_of,
 )
-from tests.unit.services.support import LINK_BASE, World
+from tests.unit.services.support import World
 
 URL = "http://flow.lan:1880/ask"
 MINUTE = timedelta(minutes=1)
@@ -137,6 +138,11 @@ async def flow(
     return Flow(world, owner, created.webhook, pipeline)
 
 
+def _result_link(world: World, task: object) -> str | None:
+    """Where the result of a task goes to (`Lekto-Callback`)."""
+    return links_of(world.settings).api(TASK_RESULT.format(id=task))
+
+
 def body_of(request: WebhookRequest) -> dict[str, object]:
     data = json.loads(request.body)
     assert isinstance(data, dict)
@@ -162,9 +168,7 @@ async def test_the_node_waits_running_externally_until_the_answer_comes(world: W
     task = body_of(request)["task"]
     assert isinstance(task, dict)
     assert request.headers["lekto-task-id"] == task["id"]
-    assert request.headers["lekto-callback"] == (
-        f"{LINK_BASE}/api/v1/external/tasks/{task['id']}/result"
-    )
+    assert request.headers["lekto-callback"] == _result_link(world, task["id"])
     assert request.headers["lekto-deadline"] == task["deadline"] == "2026-10-06T12:05:00Z"
     assert token_of(request) == task["token"] and str(task["token"]).startswith("lkt_")
     assert "webhook-signature" not in request.headers
@@ -378,11 +382,12 @@ async def test_a_template_body_sees_the_task(world: World) -> None:
         body_template='{"ask": {{ title | json }}, "reply": {{ task.callback | json }}, '
         '"key": {{ task.token | json }}}',
     )
-    await f.arrive()
+    document = await f.arrive()
     (request,) = f.asked()
     data = body_of(request)
     assert data["key"] == token_of(request)
-    assert str(data["reply"]).startswith(f"{LINK_BASE}/api/v1/external/tasks/")
+    (task,) = await f.tasks(document)
+    assert data["reply"] == _result_link(world, task.id)
 
 
 async def test_a_body_that_cannot_be_made_fails_the_task_at_once(world: World) -> None:

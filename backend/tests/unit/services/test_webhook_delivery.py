@@ -64,8 +64,9 @@ from lekto.core.services.webhooks.management import serving_model_call
 from tests import builders
 from tests.builders import NOW, UNCERTAIN
 from tests.unit.services.rules_support import channel_api, definition, rule_world
-from tests.unit.services.support import World
+from tests.unit.services.support import LINK_BASE, World
 
+SECOND = timedelta(seconds=1)
 URL = "http://n8n.lan:5678/webhook/lekto"
 
 
@@ -488,7 +489,7 @@ async def test_a_renewed_secret_signs_next_to_the_new_one_during_the_grace_perio
         expected_signature(secret, request) for secret in (new, old)
     )
     # After the grace period only the new one signs.
-    world.clock.advance(timedelta(hours=25))
+    world.clock.advance(builders.WEBHOOKS.secret_grace)
     await queue(world, document, service)
     await service.run_next_job()
     request = world.sender.requests[1]
@@ -506,13 +507,15 @@ async def test_temporary_failures_are_repeated_with_a_growing_delay(
     service = world.webhook_delivery()
     await queue(world, document, service)
 
+    first = builders.WEBHOOKS.retry_delay
+    second = 2 * first
     await service.run_next_job()
     assert not await service.run_next_job()  # waits for the retry
-    world.clock.advance(timedelta(seconds=30))
+    world.clock.advance(first)
     await service.run_next_job()
-    world.clock.advance(timedelta(seconds=59))
+    world.clock.advance(second - SECOND)
     assert not await service.run_next_job()
-    world.clock.advance(timedelta(seconds=1))  # 60 s after the second failure
+    world.clock.advance(SECOND)
     await service.run_next_job()
 
     rows = await log(world, webhook)
@@ -521,8 +524,8 @@ async def test_temporary_failures_are_repeated_with_a_growing_delay(
         (2, DeliveryOutcome.RETRYING),
         (3, DeliveryOutcome.DELIVERED),
     ]
-    assert rows[0].next_attempt_at == NOW + timedelta(seconds=30)
-    assert rows[1].next_attempt_at == NOW + timedelta(seconds=30 + 60)
+    assert rows[0].next_attempt_at == NOW + first
+    assert rows[1].next_attempt_at == NOW + first + second
     assert rows[0].status_code == (None if status == "unreachable" else status)
     assert (rows[0].error is not None) == (status == "unreachable")
 
@@ -712,7 +715,7 @@ async def test_a_full_body_carries_the_document_as_it_is(world: World) -> None:
     assert shown["document_type"]["name"] == "Rechnung"
     assert shown["fields"] == {"betrag": {"amount": "120.50", "currency": "EUR"}}
     assert shown["lane"] == "green"
-    assert shown["link"] == f"https://lekto.example.org/ui/documents/{document.id}"
+    assert shown["link"] == f"{LINK_BASE}/ui/documents/{document.id}"
     EventBody.model_validate(body)  # as the contract describes it
 
 
@@ -742,7 +745,7 @@ async def test_a_template_body_is_what_the_template_makes(world: World) -> None:
         "from": "Stadtwerke",
         "event": "document.lane_changed",
         "topic": None,
-        "open": f"https://lekto.example.org/ui/documents/{document.id}",
+        "open": f"{LINK_BASE}/ui/documents/{document.id}",
     }
 
 

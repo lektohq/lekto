@@ -35,7 +35,7 @@ from tests import builders
 from tests.builders import DEFAULT_SETTINGS, SAMPLES, drain
 from tests.unit.services.support import World, ingest
 
-MODEL = {"model": "fake-vlm", "endpoint": "vlm.example:443"}
+MODEL = {"model": FAKE_VISION.model, "endpoint": FAKE_VISION.endpoint}
 POOR = PageReading(page=1, words=40, unsure=10)  # a quarter of its words unsure
 WELL = PageWords(1, (ReadWord("Rechnung", 96, Box(0.1, 0.1, 0.2, 0.02), 0.02),))
 
@@ -293,7 +293,8 @@ def watched(world: World, read: VisionRead) -> tuple[PipelineService, list[timed
 
     ocr = FakeOcr(vision=FAKE_VISION, words=(WELL,))
     service = pipeline(world, ocr, read)
-    node = Watched(world.object_store, ocr, read=read, poor_reading=0.08)
+    poor = DEFAULT_SETTINGS.ocr_poor_reading_threshold
+    node = Watched(world.object_store, ocr, read=read, poor_reading=poor)
     service.replace_executor(Node.OCR, node)
     return service, held
 

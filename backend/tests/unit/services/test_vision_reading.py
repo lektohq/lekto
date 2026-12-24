@@ -32,7 +32,10 @@ from tests import builders
 from tests.builders import Returns
 from tests.unit.services.support import World, ingest
 
-MODEL: dict[str, Any] = {"vision_base_url": "https://vlm.example/v1", "vision_model": "fake-vlm"}
+MODEL: dict[str, Any] = {
+    "vision_base_url": "https://vlm.example/v1",
+    "vision_model": FAKE_VISION.model,
+}
 """The settings of a vision language model."""
 
 
@@ -79,8 +82,8 @@ async def test_the_model_reads_only_when_a_person_asks(world: World) -> None:
         # Counted from its words, all sure.
         "readings": [PageReading.of(1, FAKE_VISION_WORDS[0].words).to_json()],
         "vision": {
-            "model": "fake-vlm",
-            "endpoint": "vlm.example:443",
+            "model": FAKE_VISION.model,
+            "endpoint": FAKE_VISION.endpoint,
             "prompt": "read-fake",
             "calls": 1,
             "why": "vision_read",
@@ -99,15 +102,16 @@ async def test_the_model_reads_only_when_a_person_asks(world: World) -> None:
         ],
     }
     assert read.result.reason == (
-        "every page was read by the vision language model fake-vlm (vlm.example:443)"
+        "every page was read by the vision language model "
+        f"{FAKE_VISION.model} ({FAKE_VISION.endpoint})"
     )
-    assert read.result.model_version == "fake-ocr 1, vision language model fake-vlm"
+    assert read.result.model_version == f"fake-ocr 1, vision language model {FAKE_VISION.model}"
     # What was sent is kept like the language model's prompts.
     assert await world.object_store.exists(exchanges_key(document.id, Node.OCR))
     (exchange,) = await world.documents.exchanges(Actor(owner.id), document.id, Node.OCR)
     assert exchange.run == asked.processing.run
     (call,) = exchange.calls
-    assert (call.model, call.usage["prompt_tokens"]) == ("fake-vlm", 1500)
+    assert (call.model, call.usage["prompt_tokens"]) == (FAKE_VISION.model, 1500)
 
 
 async def test_the_model_a_person_asked_reads_pages_with_text_of_their_own(world: World) -> None:
@@ -120,7 +124,7 @@ async def test_the_model_a_person_asked_reads_pages_with_text_of_their_own(world
     assert len(ocr.vision_calls) == 1
     *_, read = await ocr_runs(world, owner, document)
     assert read.result.reasons == (
-        because(ReasonCode.VISION_READ, model="fake-vlm", endpoint="vlm.example:443"),
+        because(ReasonCode.VISION_READ, model=FAKE_VISION.model, endpoint=FAKE_VISION.endpoint),
     )
     # Tesseract had read none of its pages.
     assert "tesseract" not in read.result.output
@@ -191,7 +195,7 @@ async def test_a_retry_after_the_model_failed_asks_it_again(world: World) -> Non
     owner, document = await ingest(world, service)
     await service.read_with_vision(Actor(owner.id), document.id)
     await world.drain(service)
-    world.clock.advance(timedelta(minutes=10))
+    world.clock.advance(builders.RETRY.delay)
     await world.drain(service)
     document = await world.documents.get(Actor(owner.id), document.id)
     assert document.processing.status is ProcessingStatus.COMPLETED
@@ -236,7 +240,7 @@ async def test_the_model_a_person_asked_reads_where_tesseract_fails(
     *_, read = await ocr_runs(world, owner, document)
     assert read.result.outcome is Outcome.OK
     assert read.result.reasons == (
-        because(ReasonCode.VISION_READ, model="fake-vlm", endpoint="vlm.example:443"),
+        because(ReasonCode.VISION_READ, model=FAKE_VISION.model, endpoint=FAKE_VISION.endpoint),
         because(ReasonCode.VISION_DISPUTED, numbers=len(iban)),
     )
     # Nothing tells how Tesseract had read the page; the worker's log says why.

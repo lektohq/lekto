@@ -195,7 +195,7 @@ async def test_renewing_the_secret_keeps_the_old_one_for_the_grace_period(world:
     renewed = await service.renew_secret(Actor(user.id), created.webhook.id)
     assert renewed.secret != created.secret
     webhook = await service.get(Actor(user.id), created.webhook.id)
-    assert webhook.previous_valid_until == world.clock.now() + timedelta(hours=24)
+    assert webhook.previous_valid_until == world.clock.now() + builders.WEBHOOKS.secret_grace
     secrets = [
         world.cipher.decrypt(item, context=secret_context(webhook.id)).decode()
         for item in webhook.encrypted_secrets(world.clock.now())
