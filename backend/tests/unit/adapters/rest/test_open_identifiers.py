@@ -7,7 +7,7 @@ import json
 import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.adapters.outbound.memory.unit_of_work import MemoryContactRepository
+from lekto.adapters.outbound.memory.master_data import MemoryContactRepository
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.labels import grid_layout

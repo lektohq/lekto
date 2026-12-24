@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from lekto.adapters.outbound.memory.unit_of_work import MemoryContactRepository
+from lekto.adapters.outbound.memory.master_data import MemoryContactRepository
 from lekto.core.domain.classification import CONTACT, FieldCheck, checks_to_json
 from lekto.core.domain.classification import DOCUMENT_TYPE as TYPE
 from lekto.core.domain.document_facts import rejected

@@ -10,7 +10,7 @@ from uuid import UUID
 import pytest
 
 from lekto.adapters.outbound.memory import MemoryEventBus
-from lekto.adapters.outbound.memory.unit_of_work import MemoryDocumentRepository
+from lekto.adapters.outbound.memory.documents import MemoryDocumentRepository
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.dates import End, Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges

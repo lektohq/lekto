@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from lekto.adapters.outbound.memory.unit_of_work import MemoryProposalRepository
+from lekto.adapters.outbound.memory.proposals import MemoryProposalRepository
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
     ConcurrencyError,

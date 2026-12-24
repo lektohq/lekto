@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from lekto.adapters.outbound.memory.unit_of_work import MemoryDocumentRepository
+from lekto.adapters.outbound.memory.documents import MemoryDocumentRepository
 from lekto.core.domain.classification import FieldCheck
 from lekto.core.domain.documents import Document, DocumentChanges, Sha256
 from lekto.core.domain.errors import (

@@ -6,7 +6,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`.""
 
 import pytest
 
-from lekto.adapters.outbound.memory.unit_of_work import MemoryUserRepository
+from lekto.adapters.outbound.memory.users import MemoryUserRepository
 from lekto.core.domain.errors import (
     AuthenticationError,
     ConcurrencyError,

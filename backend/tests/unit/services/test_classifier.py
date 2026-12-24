@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory import FakeClassifier
-from lekto.adapters.outbound.memory.unit_of_work import MemoryDocumentFactRepository
+from lekto.adapters.outbound.memory.facts import MemoryDocumentFactRepository
 from lekto.core.domain.classifier import KEPT_MODELS
 from lekto.core.domain.document_facts import (
     DocumentFact,
