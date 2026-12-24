@@ -4,6 +4,7 @@ document is filed.
 
 Why it is built so: `.knowledge/plans/date-trigger.md`."""
 
+from dataclasses import dataclass
 from typing import Any
 
 import pytest
@@ -13,12 +14,19 @@ from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.ids import DocumentId, RuleId, UserId, new_id
 from lekto.core.domain.json_value import JsonObject, as_list
+from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import RULES_APPLY, RULES_CHANGE, Lane, Node
-from lekto.core.domain.push import NOTICES_LIMIT, PendingNotice, PushKind, PushPreferences
+from lekto.core.domain.push import (
+    NOTICES_LIMIT,
+    PendingNotice,
+    PushKind,
+    PushMessage,
+    PushPreferences,
+)
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import ForceReview, Notify, Recipients, RuleDefinition, Trigger
-from lekto.core.domain.spaces import SpaceRole
+from lekto.core.domain.rules import ForceReview, Notify, Recipients, Rule, RuleDefinition, Trigger
+from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.push import LINKED, PushService
@@ -36,6 +44,7 @@ from tests.unit.services.support import World
 from tests.unit.services.test_push import push, told, with_device
 
 CHANGE = (Trigger.CHANGE,)
+BILL = Notify("Bill")
 
 
 async def listening(r: RuleWorld, *users: User) -> tuple[PushService, FakePushSender]:
@@ -51,6 +60,46 @@ async def changed(r: RuleWorld, owner: User, document: Document, **changes: Any)
     await r.documents.change_metadata(Actor(owner.id), document.id, DocumentChanges(**changes))
 
 
+@dataclass(frozen=True)
+class Bills:
+    """A rule "Bills" of `owner`'s space, which tells them of each document that gets the
+    contact ACME; their device listens."""
+
+    r: RuleWorld
+    owner: User
+    acme: Contact
+    rule: Rule
+    service: PushService
+    sender: FakePushSender
+
+    async def bill(self, document: Document, **changes: Any) -> None:
+        """Give `document` the contact, and whatever else `changes` says."""
+        await changed(self.r, self.owner, document, contact_id=self.acme.id, **changes)
+
+    async def told(self) -> list[PushMessage]:
+        return await told(self.r.world, self.service, self.sender)
+
+
+async def bills(world: World, notify: Notify = BILL) -> Bills:
+    r = await rule_world(world)
+    owner = await world.user()
+    acme = await r.contact("ACME")
+    rule = await r.personal_rule(
+        owner, definition("Bills", contact_is(acme.id), notify, triggers=CHANGE)
+    )
+    return Bills(r, owner, acme, rule, *await listening(r, owner))
+
+
+async def household(
+    world: World, *, erika: SpaceRole = SpaceRole.READ
+) -> tuple[RuleWorld, User, User, Space]:
+    """John and Erika, and the space "Haushalt" John shares with Erika."""
+    john, other = await world.user("john"), await world.user("erika")
+    space = await world.spaces.create(Actor(john.id), "Haushalt")
+    await world.spaces.set_member(Actor(john.id), space.id, other.id, erika)
+    return await rule_world(world), john, other, space
+
+
 async def told_in_log(r: RuleWorld, document: Document, node: Node) -> list[JsonObject]:
     """What the last entry of `node` (the rules outside processing, filing on arrival) says
     the rules notified."""
@@ -63,24 +112,12 @@ async def told_in_log(r: RuleWorld, document: Document, node: Node) -> list[Json
 
 
 async def test_a_change_rule_notifies_the_editors_with_its_words(world: World) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    rule = await r.personal_rule(
-        owner,
-        definition(
-            "Bills",
-            contact_is(acme.id),
-            Notify("Bill from {{ contact }}", "Pay {{ title }}"),
-            triggers=CHANGE,
-        ),
-    )
-    service, sender = await listening(r, owner)
-    document = await r.arrive(owner)
+    s = await bills(world, Notify("Bill from {{ contact }}", "Pay {{ title }}"))
+    document = await s.r.arrive(s.owner)
 
-    await changed(r, owner, document, contact_id=acme.id, title="Rent")
+    await s.bill(document, title="Rent")
 
-    (message,) = await told(world, service, sender)
+    (message,) = await s.told()
     assert message.kind is PushKind.RULE
     assert message.params == {
         "count": 1,
@@ -89,26 +126,20 @@ async def test_a_change_rule_notifies_the_editors_with_its_words(world: World) -
         "text": "Pay Rent",
     }
     assert message.url == f"/ui/documents/{document.id}"
-    assert message.tag == f"lekto-rule-{rule.id}"
-    [notice] = await told_in_log(r, document, Node.APPLY_RULES)
-    assert (notice["to"], notice["skipped"]) == ([str(owner.id)], [])
-    assert await told(world, service, sender) == []  # nothing new since
+    assert message.tag == f"lekto-rule-{s.rule.id}"
+    [notice] = await told_in_log(s.r, document, Node.APPLY_RULES)
+    assert (notice["to"], notice["skipped"]) == ([str(s.owner.id)], [])
+    assert await s.told() == []  # nothing new since
 
 
 async def test_the_documents_of_a_rule_go_into_one_notification(world: World) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
-    )
-    service, sender = await listening(r, owner)
-    documents = [await r.arrive(owner) for _ in range(4)]
+    s = await bills(world)
+    documents = [await s.r.arrive(s.owner) for _ in range(4)]
 
     for number, document in enumerate(documents):
-        await changed(r, owner, document, contact_id=acme.id, title=f"Bill {number}")
+        await s.bill(document, title=f"Bill {number}")
 
-    (message,) = await told(world, service, sender)
+    (message,) = await s.told()
     assert message.params == {"count": 4, "rule": "Bills", "titles": ["Bill 3", "Bill 2", "Bill 1"]}
     assert message.url == "/ui/documents?" + "&".join(f"ids={d.id}" for d in documents)
 
@@ -118,18 +149,12 @@ async def test_a_notification_links_its_newest_documents_only(
 ) -> None:
     """A push message carries 4 KB at most: the count stays, the link takes the newest."""
     monkeypatch.setattr("lekto.core.services.push.LINKED", 2)
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
-    )
-    service, sender = await listening(r, owner)
-    documents = [await r.arrive(owner) for _ in range(3)]
+    s = await bills(world)
+    documents = [await s.r.arrive(s.owner) for _ in range(3)]
     for document in documents:
-        await changed(r, owner, document, contact_id=acme.id)
+        await s.bill(document)
 
-    (message,) = await told(world, service, sender)
+    (message,) = await s.told()
     assert message.params["count"] == 3
     assert message.url == "/ui/documents?" + "&".join(f"ids={d.id}" for d in documents[1:])
     assert LINKED == 40
@@ -141,23 +166,18 @@ async def test_the_limit_of_kept_notifications_holds_for_each_rule(
     """One rule's many give way to its own newest, not to another rule's notification; the
     count keeps those that gave way."""
     monkeypatch.setattr("lekto.core.domain.push.NOTICES_LIMIT", 3)
-    r = await rule_world(world)
-    owner = await world.user()
-    acme, bank = await r.contact("ACME"), await r.contact("Bank")
-    await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
+    s = await bills(world)
+    bank = await s.r.contact("Bank")
+    await s.r.personal_rule(
+        s.owner, definition("Bank", contact_is(bank.id), Notify("Bank"), triggers=CHANGE)
     )
-    await r.personal_rule(
-        owner, definition("Bank", contact_is(bank.id), Notify("Bank"), triggers=CHANGE)
-    )
-    service, sender = await listening(r, owner)
-    documents = [await r.arrive(owner) for _ in range(6)]
+    documents = [await s.r.arrive(s.owner) for _ in range(6)]
 
-    await changed(r, owner, documents[0], contact_id=acme.id)
+    await s.bill(documents[0])
     for number, document in enumerate(documents[1:]):
-        await changed(r, owner, document, contact_id=bank.id, title=f"Bank {number}")
+        await changed(s.r, s.owner, document, contact_id=bank.id, title=f"Bank {number}")
 
-    messages = {message.params["rule"]: message for message in await told(world, service, sender)}
+    messages = {message.params["rule"]: message for message in await s.told()}
     assert set(messages) == {"Bills", "Bank"}
     assert messages["Bills"].params["count"] == 1
     assert messages["Bank"].params["count"] == 5
@@ -167,62 +187,46 @@ async def test_the_limit_of_kept_notifications_holds_for_each_rule(
 async def test_a_rule_with_more_documents_than_the_limit_in_a_quiet_minute_counts_them_all(
     world: World,
 ) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
-    )
-    service, sender = await listening(r, owner)
-    documents = [await r.arrive(owner) for _ in range(NOTICES_LIMIT + 1)]
+    s = await bills(world)
+    documents = [await s.r.arrive(s.owner) for _ in range(NOTICES_LIMIT + 1)]
 
     for document in documents:
-        await changed(r, owner, document, contact_id=acme.id)
+        await s.bill(document)
 
-    (message,) = await told(world, service, sender)
+    (message,) = await s.told()
     assert message.params["count"] == NOTICES_LIMIT + 1
-    assert await told(world, service, sender) == []
+    assert await s.told() == []
 
 
 async def test_one_document_left_among_those_that_gave_way_is_counted_not_told(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("lekto.core.domain.push.NOTICES_LIMIT", 1)
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
-    )
-    service, sender = await listening(r, owner)
-    one, two = await r.arrive(owner), await r.arrive(owner)
+    s = await bills(world)
+    one, two = await s.r.arrive(s.owner), await s.r.arrive(s.owner)
 
-    await changed(r, owner, one, contact_id=acme.id)
-    await changed(r, owner, two, contact_id=acme.id)
+    await s.bill(one)
+    await s.bill(two)
 
-    (message,) = await told(world, service, sender)
+    (message,) = await s.told()
     assert message.params == {"count": 2, "rule": "Bills", "titles": ["scan"]}
     assert message.url == f"/ui/documents?ids={two.id}"
 
 
 async def test_notifications_kept_while_the_kind_is_off_are_dropped(world: World) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
-    )
-    service, sender = await listening(r, owner)
-    old, new = await r.arrive(owner), await r.arrive(owner)
-    await changed(r, owner, old, contact_id=acme.id)
+    s = await bills(world)
+    old, new = await s.r.arrive(s.owner), await s.r.arrive(s.owner)
+    await s.bill(old)
     everything = frozenset(PushKind)
-    await service.set_preferences(Actor(owner.id), kinds=frozenset({PushKind.WAITING}), titles=True)
+    await s.service.set_preferences(
+        Actor(s.owner.id), kinds=frozenset({PushKind.WAITING}), titles=True
+    )
 
-    assert await told(world, service, sender) == []  # the job runs with the kind off
-    await service.set_preferences(Actor(owner.id), kinds=everything, titles=True)
-    await changed(r, owner, new, contact_id=acme.id)
+    assert await s.told() == []  # the job runs with the kind off
+    await s.service.set_preferences(Actor(s.owner.id), kinds=everything, titles=True)
+    await s.bill(new)
 
-    (message,) = await told(world, service, sender)
+    (message,) = await s.told()
     assert message.params["count"] == 1
     assert message.url == f"/ui/documents/{new.id}"
 
@@ -264,18 +268,12 @@ async def test_the_titles_a_notification_names_belong_to_the_documents_it_links(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr("lekto.core.services.push.LINKED", 4)
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
-    )
-    service, sender = await listening(r, owner)
-    documents = [await r.arrive(owner) for _ in range(6)]
+    s = await bills(world)
+    documents = [await s.r.arrive(s.owner) for _ in range(6)]
     for number, document in enumerate(documents):
-        await changed(r, owner, document, contact_id=acme.id, title=f"Bill {number}")
+        await s.bill(document, title=f"Bill {number}")
 
-    (message,) = await told(world, service, sender)
+    (message,) = await s.told()
 
     assert message.params["count"] == 6
     assert message.params["titles"] == ["Bill 5", "Bill 4", "Bill 3"]
@@ -283,22 +281,18 @@ async def test_the_titles_a_notification_names_belong_to_the_documents_it_links(
 
 
 async def test_without_titles_neither_the_rule_nor_its_words_show(world: World) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill", "Pay"), triggers=CHANGE)
+    s = await bills(world, Notify("Bill", "Pay"))
+    await s.service.set_preferences(
+        Actor(s.owner.id), kinds=frozenset({PushKind.RULE}), titles=False
     )
-    service, sender = await listening(r, owner)
-    await service.set_preferences(Actor(owner.id), kinds=frozenset({PushKind.RULE}), titles=False)
-    one, two = await r.arrive(owner), await r.arrive(owner)
+    one, two = await s.r.arrive(s.owner), await s.r.arrive(s.owner)
 
-    await changed(r, owner, one, contact_id=acme.id)
-    (alone,) = await told(world, service, sender)
-    await changed(r, owner, one, contact_id=None)
-    await changed(r, owner, one, contact_id=acme.id)
-    await changed(r, owner, two, contact_id=acme.id)
-    (both,) = await told(world, service, sender)
+    await s.bill(one)
+    (alone,) = await s.told()
+    await changed(s.r, s.owner, one, contact_id=None)
+    await s.bill(one)
+    await s.bill(two)
+    (both,) = await s.told()
 
     assert alone.params == {"count": 1}
     assert both.params == {"count": 2}
@@ -306,21 +300,17 @@ async def test_without_titles_neither_the_rule_nor_its_words_show(world: World) 
 
 async def test_who_switched_rules_off_or_has_no_device_gets_none(world: World) -> None:
     """They are not skipped: the rule could have reached them."""
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
+    s = await bills(world)
+    await s.service.set_preferences(
+        Actor(s.owner.id), kinds=frozenset({PushKind.WAITING}), titles=True
     )
-    service, sender = await listening(r, owner)
-    await service.set_preferences(Actor(owner.id), kinds=frozenset({PushKind.WAITING}), titles=True)
-    document = await r.arrive(owner)
+    document = await s.r.arrive(s.owner)
 
-    await changed(r, owner, document, contact_id=acme.id)
+    await s.bill(document)
 
-    assert await told(world, service, sender) == []
+    assert await s.told() == []
     assert world.jobs_of(PUSH_JOB) == []
-    [notice] = await told_in_log(r, document, Node.APPLY_RULES)
+    [notice] = await told_in_log(s.r, document, Node.APPLY_RULES)
     assert (notice["to"], notice["skipped"]) == ([], [])
 
 
@@ -386,10 +376,8 @@ async def test_on_arrival_a_rule_notifies_once_the_document_is_filed(world: Worl
 
 
 async def test_a_space_s_rule_notifies_its_members_by_name_only(world: World) -> None:
-    r = await rule_world(world)
-    john, erika, stranger = await world.user("john"), await world.user("erika"), await world.user()
-    space = await world.spaces.create(Actor(john.id), "Haushalt")
-    await world.spaces.set_member(Actor(john.id), space.id, erika.id, SpaceRole.READ)
+    r, john, erika, space = await household(world)
+    stranger = await world.user()
 
     def naming(*users: UserId) -> RuleDefinition:
         return definition(
@@ -448,11 +436,8 @@ async def test_a_rule_naming_a_user_who_left_is_saved_or_switched_on_without_the
 
 
 async def test_the_editors_of_a_space_are_notified_and_its_readers_are_not(world: World) -> None:
-    r = await rule_world(world)
+    r, john, erika, space = await household(world)
     acme = await r.contact("ACME")
-    john, erika = await world.user("john"), await world.user("erika")
-    space = await world.spaces.create(Actor(john.id), "Haushalt")
-    await world.spaces.set_member(Actor(john.id), space.id, erika.id, SpaceRole.READ)
     await r.space_rule(
         john, space.id, definition("Look", contact_is(acme.id), Notify("Look"), triggers=CHANGE)
     )
@@ -470,11 +455,8 @@ async def test_the_editors_of_a_space_are_notified_and_its_readers_are_not(world
 
 
 async def test_who_lost_the_space_before_the_notification_goes_gets_none(world: World) -> None:
-    r = await rule_world(world)
+    r, john, erika, space = await household(world)
     acme = await r.contact("ACME")
-    john, erika = await world.user("john"), await world.user("erika")
-    space = await world.spaces.create(Actor(john.id), "Haushalt")
-    await world.spaces.set_member(Actor(john.id), space.id, erika.id, SpaceRole.READ)
     await r.global_rule(
         definition(
             "Look",
@@ -495,10 +477,8 @@ async def test_who_lost_the_space_before_the_notification_goes_gets_none(world: 
 
 
 async def test_a_space_s_rule_changed_or_switched_on_names_members_only(world: World) -> None:
-    r = await rule_world(world)
-    john, erika, stranger = await world.user("john"), await world.user("erika"), await world.user()
-    space = await world.spaces.create(Actor(john.id), "Haushalt")
-    await world.spaces.set_member(Actor(john.id), space.id, erika.id, SpaceRole.READ)
+    r, john, erika, space = await household(world)
+    stranger = await world.user()
 
     def naming(*users: User) -> RuleDefinition:
         notify = Notify(
@@ -525,35 +505,23 @@ async def test_a_space_s_rule_changed_or_switched_on_names_members_only(world: W
 async def test_two_rules_notifying_one_person_in_a_minute_send_two_notifications(
     world: World,
 ) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    first = await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
+    s = await bills(world)
+    second = await s.r.personal_rule(
+        s.owner, definition("Look", contact_is(s.acme.id), Notify("Look"), triggers=CHANGE)
     )
-    second = await r.personal_rule(
-        owner, definition("Look", contact_is(acme.id), Notify("Look"), triggers=CHANGE)
-    )
-    service, sender = await listening(r, owner)
-    document = await r.arrive(owner)
 
-    await changed(r, owner, document, contact_id=acme.id)
+    await s.bill(await s.r.arrive(s.owner))
 
-    jobs = world.jobs_of(PUSH_JOB)
-    assert len(jobs) == 2
-    messages = await told(world, service, sender)
-    assert {message.params["rule"]: message.tag for message in messages} == {
-        "Bills": f"lekto-rule-{first.id}",
+    assert len(world.jobs_of(PUSH_JOB)) == 2
+    assert {message.params["rule"]: message.tag for message in await s.told()} == {
+        "Bills": f"lekto-rule-{s.rule.id}",
         "Look": f"lekto-rule-{second.id}",
     }
 
 
 async def test_who_has_no_device_is_not_told_and_not_named(world: World) -> None:
-    r = await rule_world(world)
+    r, john, _, space = await household(world, erika=SpaceRole.EDIT)
     acme = await r.contact("ACME")
-    john, erika = await world.user("john"), await world.user("erika")
-    space = await world.spaces.create(Actor(john.id), "Haushalt")
-    await world.spaces.set_member(Actor(john.id), space.id, erika.id, SpaceRole.EDIT)
     await r.space_rule(
         john, space.id, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
     )
@@ -570,84 +538,48 @@ async def test_who_has_no_device_is_not_told_and_not_named(world: World) -> None
 
 
 async def test_one_document_a_rule_notifies_twice_in_a_minute_counts_once(world: World) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill {{ title }}"), triggers=CHANGE)
-    )
-    service, sender = await listening(r, owner)
-    document = await r.arrive(owner)
+    s = await bills(world, Notify("Bill {{ title }}"))
+    document = await s.r.arrive(s.owner)
 
-    await changed(r, owner, document, contact_id=acme.id, title="First")
-    await changed(r, owner, document, contact_id=None)
-    await changed(r, owner, document, contact_id=acme.id, title="Second")
+    await s.bill(document, title="First")
+    await changed(s.r, s.owner, document, contact_id=None)
+    await s.bill(document, title="Second")
 
-    (message,) = await told(world, service, sender)
+    (message,) = await s.told()
     assert message.params == {"count": 1, "rule": "Bills", "title": "Bill Second", "text": ""}
 
 
 async def test_a_long_title_and_text_are_cut_where_the_rule_wrote_them(world: World) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner,
-        definition(
-            "Bills",
-            contact_is(acme.id),
-            Notify("{{ title }}", "{{ title }} {{ title }} {{ title }}"),
-            triggers=CHANGE,
-        ),
-    )
-    service, sender = await listening(r, owner)
-    document = await r.arrive(owner)
+    s = await bills(world, Notify("{{ title }}", "{{ title }} {{ title }} {{ title }}"))
+    document = await s.r.arrive(s.owner)
 
-    await changed(r, owner, document, contact_id=acme.id, title="x" * 150)
+    await s.bill(document, title="x" * 150)
 
-    (message,) = await told(world, service, sender)
+    (message,) = await s.told()
     assert message.params["title"] == "x" * 99 + "…"
     assert message.params["text"] == " ".join(["x" * 150] * 3)[:299] + "…"
 
 
 async def test_the_titles_of_several_documents_are_cut_at_their_limit(world: World) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner, definition("Bills", contact_is(acme.id), Notify("Bill"), triggers=CHANGE)
-    )
-    service, sender = await listening(r, owner)
+    s = await bills(world)
     for _ in range(2):
-        await changed(r, owner, await r.arrive(owner), contact_id=acme.id, title="y" * 150)
+        await s.bill(await s.r.arrive(s.owner), title="y" * 150)
 
-    (message,) = await told(world, service, sender)
+    (message,) = await s.told()
     assert message.params["titles"] == ["y" * 99 + "…"] * 2
 
 
 async def test_a_notification_whose_text_lacks_a_value_goes_nowhere_and_the_log_says_why(
     world: World,
 ) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    await r.personal_rule(
-        owner,
-        definition(
-            "Bills",
-            contact_is(acme.id),
-            Notify("Bill", "Type {{ document_type }}"),
-            triggers=CHANGE,
-        ),
-    )
-    service, sender = await listening(r, owner)
-    document = await r.arrive(owner)
+    s = await bills(world, Notify("Bill", "Type {{ document_type }}"))
+    document = await s.r.arrive(s.owner)
 
-    await changed(r, owner, document, contact_id=acme.id)
+    await s.bill(document)
 
-    assert await told(world, service, sender) == []
+    assert await s.told() == []
     assert world.jobs_of(PUSH_JOB) == []
-    (entry,) = [e for e in await r.rule_entries(document, RULES_CHANGE)]
+    (entry,) = [e for e in await s.r.rule_entries(document, RULES_CHANGE)]
     assert NOTICES not in entry.result.output
     assert notes(entry.result.output) == [("notify", "skipped")]
 
