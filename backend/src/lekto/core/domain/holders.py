@@ -42,7 +42,13 @@ from lekto.core.domain.document_facts import (
     quote_reason,
 )
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.evidence import contains, normalise
+from lekto.core.domain.evidence import (
+    contains,
+    has_worded_date,
+    normalise,
+    numbers_in,
+    text_currencies,
+)
 from lekto.core.domain.facts import identifier_spans
 from lekto.core.domain.identifiers import (
     FREE_MAIL,
@@ -59,11 +65,9 @@ from lekto.core.domain.reasons import Reason, ReasonCode, because
 
 _DATE = r"\d{1,2}\.\d{1,2}\.\d{2,4}|\d{1,2}/\d{1,2}/\d{2,4}|\d{4}-\d{2}-\d{2}"
 _AMOUNT = r"[-+]?\d[\d.]*,\d{2}|[-+]?\d{1,3}(?:,\d{3})*\.\d{2}"
-_CURRENCY = r"(?:€|EUR|£|GBP|\$|USD|CHF)"
+_DATE_IN_DIGITS = re.compile(_DATE)
 # What ends a name in a column: a date or an amount after two spaces, or three spaces.
 _NAME_END = re.compile(rf"\s{{2,}}(?:{_DATE})\b|\s{{2,}}(?:{_AMOUNT})|\s{{3,}}")
-# A line of a booking: a date, or an amount with its currency.
-_BOOKING = re.compile(rf"{_DATE}|(?:{_AMOUNT})\s*{_CURRENCY}|[€£$]\s*(?:{_AMOUNT})")
 _BANK = re.compile(
     r"bank|\bbk\b|landesbk|sparkasse|raiffeisen|\bbic\b|swift|kreditinstitut|\beg\b|\bblz\b"
     r"|sort\s+code|routing",
@@ -216,9 +220,22 @@ def booking_holder(places: Sequence[Place]) -> Holder | None:
     """Whose a customer number is by where it stands: another party's where each of its places
     is a booking (a line with a date or an amount: "KdNr 4711 Lastschrift 01.02.2026 -24,99",
     the payee's number on a bank statement), else none told (the document's contact's)."""
-    if places and all(_BOOKING.search(place.line) for place in places):
+    if places and all(_is_booking(place.line) for place in places):
         return Holder(HolderKind.THIRD_PARTY, HolderSource.RULE)
     return None
+
+
+def _is_booking(line: str) -> bool:
+    """Whether a line is one of a booking: a date, or an amount with decimals and a currency.
+    Digits with dashes are a date only as `2026-03-31`: `12-10-08` is a sort code as well."""
+    if _DATE_IN_DIGITS.search(line):
+        return True
+    text = normalise(line)
+    if has_worded_date(text):
+        return True
+    return bool(text_currencies(line, text)) and any(
+        number.as_tuple().exponent == -2 for number in numbers_in(text)
+    )
 
 
 def only_in_bookings(text: str, kind: IdentifierKind, value: str) -> bool:
@@ -378,7 +395,7 @@ def _names_beside(place: Place) -> list[tuple[str, bool]]:
     head = _COLUMNS.split(head)[-1] if head else ""
     candidates = [(head, place.line)]
     # The lines above count only where its line is no booking.
-    if not _BOOKING.search(place.line):
+    if not _is_booking(place.line):
         candidates += [(_segment(raw, start), raw) for raw in place.above]
     found = []
     for index, (text, raw) in enumerate(candidates):
@@ -390,7 +407,7 @@ def _names_beside(place: Place) -> list[tuple[str, bool]]:
         kind = _KINDS_OF_BOOKING.match(text)
         text = text[kind.end() :].strip(" :;,.-") if kind else text
         if kind and not _WORD.search(match_key(text)):
-            found.append(("", _BOOKING.search(raw) is not None))
+            found.append(("", _is_booking(raw)))
             continue
         if not _WORD.search(match_key(text)):
             continue
@@ -400,7 +417,7 @@ def _names_beside(place: Place) -> list[tuple[str, bool]]:
             continue
         if len(text.split()) > _NAME_WORDS or re.search(r"[@:/]|www|\d{3}", text):
             continue
-        found.append((text, _BOOKING.search(raw) is not None))
+        found.append((text, _is_booking(raw)))
     return found
 
 

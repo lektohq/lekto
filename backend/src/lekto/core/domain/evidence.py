@@ -161,11 +161,18 @@ _DATE_PATTERNS: tuple[tuple[re.Pattern[str], tuple[str, str, str]], ...] = (
     (re.compile(rf"\b{_MONTH}\s*{_DAY},?\s*(\d{{4}})(?!\d)"), ("m", "d", "y")),
 )
 
+_WORDED_DATES = _DATE_PATTERNS[2:]
+
 
 def dates_in(text: str) -> set[date]:
     """All dates written in the normalised `text`. A two-digit year gives both its readings
     (`12.03.24`: 1924 and 2024): a date is compared, not guessed (`_years`)."""
     return {day for _, _, days in _dated(text) for day in days}
+
+
+def has_worded_date(text: str) -> bool:
+    """Whether the normalised `text` has a date with its month in words (`31. März 2026`)."""
+    return any(pattern.search(text) for pattern, _ in _WORDED_DATES)
 
 
 def _dated(text: str) -> Iterator[tuple[int, int, tuple[date, ...]]]:

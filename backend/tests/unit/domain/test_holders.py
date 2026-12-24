@@ -99,6 +99,27 @@ def test_a_customer_number_in_a_booking_is_the_payee_s() -> None:
     assert found["81234"] == (HolderKind.THIRD_PARTY, None)
 
 
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Autogiro Musterel AB KdNr 4711000815   -249,00 SEK",
+        "2 oktober Musterel KdNr 4711000815   249,00 kr",
+        "2. Oktober 2026   Musterfunk KdNr 4711000815   -24,99",
+        "2 October 2026   Musterfunk KdNr 4711000815   24.99",
+    ],
+)
+def test_a_booking_in_any_currency_and_with_its_month_in_words(line: str) -> None:
+    assert only_in_bookings(line, IdentifierKind.CUSTOMER_NUMBER, "4711000815")
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["Sort code 12-10-08   KdNr 4711000815", "KdNr 4711000815 EUR", "KdNr 4711000815   24,99"],
+)
+def test_a_sort_code_a_currency_or_an_amount_alone_makes_no_booking(line: str) -> None:
+    assert not only_in_bookings(line, IdentifierKind.CUSTOMER_NUMBER, "4711000815")
+
+
 def test_a_customer_number_outside_bookings_tells_no_holder() -> None:
     letter = "Stadtwerke Musterstadt GmbH\nIhre Kundennummer: 4711000815\nSehr geehrter Herr Nord,"
     assert holders_of(letter) == {}
