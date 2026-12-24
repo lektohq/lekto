@@ -28,8 +28,6 @@ from lekto.core.domain.labels import LabelCheck, LabelOutcome
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
-from lekto.core.domain.rights import Actor
-from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.services.pipeline import MetadataResult
 from tests import builders
@@ -426,8 +424,7 @@ async def test_the_document_list_filters_by_the_inbox(api: Api) -> None:
 
 async def test_a_review_of_rules_stands_in_the_inbox_and_is_confirmed_as_it_is(api: Api) -> None:
     owner, reader = await api.user(), await api.user()
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    shared = await api.shared_space(owner, readers=[reader])
     id = await upload(api, auth(owner), space=str(shared.id))
     url = f"{DOCUMENTS}/{id}"
     rule = RuleId(new_id())

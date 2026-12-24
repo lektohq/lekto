@@ -7,8 +7,6 @@ Why it is built so: `.knowledge/plans/trash.md`."""
 import json
 from datetime import timedelta
 
-from lekto.core.domain.rights import Actor
-from lekto.core.domain.spaces import SpaceRole
 from tests.api import auth
 from tests.unit.adapters.rest.support import DOCUMENTS, Api, unique_pdf, upload
 
@@ -66,8 +64,7 @@ async def test_the_trash_lists_counts_and_restores(api: Api) -> None:
 async def test_the_trash_names_what_a_document_went_into_to_its_readers_only(api: Api) -> None:
     owner, colleague = await api.user(), await api.user()
     o, c = auth(owner), auth(colleague)
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, colleague.id, SpaceRole.EDIT)
+    shared = await api.shared_space(owner, editors=[colleague])
     # The target lies in the owner's personal space, the merged one in a space of two.
     stack = await upload(api, o)
     scan = await upload(api, o, content=unique_pdf("scan"), space=str(shared.id))

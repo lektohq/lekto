@@ -4,7 +4,7 @@ permission matrix (its actors and documents: `test_permission_matrix`). The MCP 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`.
 """
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import timedelta
@@ -31,7 +31,7 @@ from lekto.composition.settings import Settings
 from lekto.core.domain.identity import TokenScope
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.pipeline import SIGNALS, Node
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services.imports import ImportedFieldsNode, ImportedJudgeNode, ImportedSignal
@@ -106,6 +106,30 @@ class Api:
 
     async def admin(self, name: str | None = None) -> User:
         return await self.user(name, Role.ADMIN)
+
+    async def shared_space(
+        self,
+        owner: User,
+        *,
+        readers: Sequence[User] = (),
+        editors: Sequence[User] = (),
+        name: str = "Shared",
+    ) -> Space:
+        """A space of `owner` that `readers` may read and `editors` change."""
+        spaces, actor = self.services.spaces, Actor(owner.id)
+        space = await spaces.create(actor, name)
+        for members, role in ((readers, SpaceRole.READ), (editors, SpaceRole.EDIT)):
+            for member in members:
+                await spaces.set_member(actor, space.id, member.id, role)
+        return space
+
+    async def token(
+        self, user: User, *rights: str, scope: TokenScope | None = None
+    ) -> dict[str, str]:
+        """Headers with another API token of `user`: with these `rights`, or a `scope`."""
+        allowed = scope or frozenset(map(TokenRight, rights))
+        _, token = await self.services.auth.create_api_token(Actor(user.id), "narrow", allowed)
+        return bearer(token)
 
     def new_client(self, *, raise_app_exceptions: bool = True) -> httpx2.AsyncClient:
         """Another client of the app; `raise_app_exceptions=False` answers what the server
@@ -274,12 +298,8 @@ async def build_scene(api: Api) -> Scene:
     stranger, admin = await api.user("stranger"), await api.admin("admin")
     gone = await api.user("deactivated")
     retired = await api.admin("retired")
-    spaces = api.services.spaces
-    shared = await spaces.create(Actor(owner.id), "Shared")
-    for user, level in [(reader, SpaceRole.READ), (writer, SpaceRole.EDIT)]:
-        await spaces.set_member(Actor(owner.id), shared.id, user.id, level)
-    await spaces.set_member(Actor(owner.id), shared.id, gone.id, SpaceRole.EDIT)
-    own_space = await spaces.create(Actor(owner.id), "Private")
+    shared = await api.shared_space(owner, readers=[reader], editors=[writer, gone])
+    own_space = await api.shared_space(owner, name="Private")
 
     async def put(name: str, *, drain: bool = True) -> str:
         return await upload(
@@ -308,7 +328,6 @@ async def build_scene(api: Api) -> Scene:
         await api.container.object_store.put(preview_key(document), b"RIFF", content_type="x")
     contact = await api.services.master_data.create_contact(Actor(admin.id), "ACME")
 
-    _, read_token = await api.services.auth.create_api_token(Actor(owner.id), "r", TokenScope.READ)
     _, expired = await api.services.auth.create_api_token(
         Actor(owner.id),
         "e",
@@ -328,7 +347,7 @@ async def build_scene(api: Api) -> Scene:
         "writer": auth(writer),
         "stranger": auth(stranger),
         "admin": auth(admin),
-        "read_token": bearer(read_token),
+        "read_token": await api.token(owner, scope=TokenScope.READ),
         "expired_token": bearer(expired),
         "revoked_token": bearer(revoked),
         "deactivated": auth(gone),

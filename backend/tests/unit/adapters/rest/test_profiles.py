@@ -18,7 +18,7 @@ from lekto.core.domain.labels import grid_layout
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
-from tests.api import auth, bearer
+from tests.api import auth
 from tests.person_numbers import tax_id
 from tests.unit.adapters.rest.support import (
     OWN_PROFILE,
@@ -126,8 +126,8 @@ async def test_a_profile_needs_a_session_and_an_admin_token_fills_name_email_and
     assert refused.json()["reason"]["code"] == "session_needed_profile"
     after = (await read_profile(api, erika)).json()
     assert after["aliases"] == ["E. M."] and after["birth_date"] == "1980-06-15"
-    _, read_only = await api.services.auth.create_api_token(Actor(admin.id), "r", TokenScope.READ)
-    assert (await patch(api, path, {"email": None}, bearer(read_only))).status_code == 403
+    read_only = await api.token(admin, scope=TokenScope.READ)
+    assert (await patch(api, path, {"email": None}, read_only)).status_code == 403
 
 
 async def test_display_names_are_unique_and_never_another_users_username(api: Api) -> None:
@@ -228,8 +228,7 @@ async def test_the_persons_a_document_names(api: Api) -> None:
         erika,
         {"display_name": "Erika Mustermann", "identifiers": [{"kind": "tax_id", "value": TAX_ID}]},
     )
-    shared = await api.services.spaces.create(Actor(erika.id), "Shared")
-    await api.services.spaces.set_member(Actor(erika.id), shared.id, reader.id, SpaceRole.READ)
+    shared = await api.shared_space(erika, readers=[reader])
     document = await upload(api, auth(erika), space=str(shared.id))
 
     facts = (await get(api, f"/documents/{document}/facts", auth(erika))).json()

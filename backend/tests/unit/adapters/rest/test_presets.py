@@ -8,8 +8,7 @@ from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.outbound.memory.presets import FakePresetSource
 from lekto.core.domain.identity import TokenScope
 from lekto.core.domain.presets import PresetFile
-from lekto.core.domain.rights import Actor
-from tests.api import auth, bearer
+from tests.api import auth
 from tests.unit.adapters.rest.support import Api, post
 
 UUID_TEXT = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -114,15 +113,11 @@ tags:
 
 async def test_a_token_makes_only_what_its_rights_allow(api: Api) -> None:
     admin = await api.admin()
-    _, reader = await api.services.auth.create_api_token(Actor(admin.id), "r", TokenScope.READ)
+    reader = await api.token(admin, scope=TokenScope.READ)
     preset = {"yaml": "tags:\n  - name: Money\nlenses:\n  - name: Open\n"}
-    preview = await api.client.post(
-        f"{PREFIX}/presets/preview", json=preset, headers=bearer(reader)
-    )
+    preview = await api.client.post(f"{PREFIX}/presets/preview", json=preset, headers=reader)
     assert preview.status_code == 200, preview.text
-    imported = await api.client.post(
-        f"{PREFIX}/presets/import", json=preset, headers=bearer(reader)
-    )
+    imported = await api.client.post(f"{PREFIX}/presets/import", json=preset, headers=reader)
     assert imported.status_code == 200, imported.text
     assert imported.json()["things"] == []
     assert {
@@ -132,11 +127,11 @@ async def test_a_token_makes_only_what_its_rights_allow(api: Api) -> None:
         ("Money", "token_lacks_right", "master_data:write"),
         ("Open", "token_lacks_right", "lenses:write"),
     }
-    _, uploader = await api.services.auth.create_api_token(Actor(admin.id), "u", TokenScope.UPLOAD)
+    uploader = await api.token(admin, scope=TokenScope.UPLOAD)
     tag = await post(api, "/tags", {"name": "Taxes"}, auth(admin))
     export = f"{PREFIX}/tags/{tag['id']}/export"
-    assert (await api.client.get(export, headers=bearer(reader))).status_code == 200
-    assert (await api.client.get(export, headers=bearer(uploader))).status_code == 403
+    assert (await api.client.get(export, headers=reader)).status_code == 200
+    assert (await api.client.get(export, headers=uploader)).status_code == 403
 
 
 async def test_a_webhook_of_a_template_needs_its_url_and_gives_its_secret_once(api: Api) -> None:

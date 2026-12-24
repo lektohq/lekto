@@ -39,7 +39,7 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.objects import page_key, text_key
 from lekto.core.services.pipeline import MetadataResult
 from tests import builders
-from tests.api import auth, bearer, serving
+from tests.api import auth, serving
 from tests.builders import SAMPLES
 from tests.unit.adapters.mcp.support import (
     TEXT,
@@ -785,8 +785,7 @@ async def test_documents_retry_repeats_what_failed(api: Api) -> None:
 async def test_a_document_is_resubmitted_hidden_and_kept_through_the_tools(api: Api) -> None:
     owner, reader = await api.user(), await api.user()
     o, r = auth(owner), auth(reader)
-    space = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), space.id, reader.id, SpaceRole.READ)
+    space = await api.shared_space(owner, readers=[reader])
     id = await upload(api, o, content=unique_pdf("states"), space=str(space.id))
     short = shorts(id).pop()
     today = api.clock.now().date()
@@ -984,8 +983,7 @@ async def test_a_document_kept_until_today_is_counted_expired_in_the_zone_of_tz(
 async def test_documents_delete_lays_it_in_the_trash_and_restore_takes_it_out(api: Api) -> None:
     owner, reader = await api.user(), await api.user()
     o = auth(owner)
-    space = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), space.id, reader.id, SpaceRole.READ)
+    space = await api.shared_space(owner, readers=[reader])
     ids = [
         await upload(api, o, content=unique_pdf(f"trash {number}"), space=str(space.id))
         for number in range(3)
@@ -1037,8 +1035,7 @@ async def test_a_read_token_sees_the_trash_but_neither_deletes_nor_restores(
 
 async def test_the_trash_names_what_a_document_went_into_to_its_readers_only(api: Api) -> None:
     owner, colleague = await api.user(), await api.user()
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, colleague.id, SpaceRole.EDIT)
+    shared = await api.shared_space(owner, editors=[colleague])
     # The target lies in the owner's personal space, the merged one in a space of two.
     stack = await upload(api, auth(owner))
     scan = await upload(api, auth(owner), content=unique_pdf("scan"), space=str(shared.id))
@@ -1713,10 +1710,8 @@ async def test_expected_list_names_the_series_one_may_read(api: Api, scene: Scen
 
 async def test_an_upload_token_gets_no_tool(api: Api, scene: Scene) -> None:
     """A token of the scope `upload` sends shared files from a phone; MCP is closed to it."""
-    _, token = await api.services.auth.create_api_token(
-        Actor(scene.owner.id), "shortcut", TokenScope.UPLOAD
-    )
-    response = await ask_for_tools(api.client, {"Authorization": f"Bearer {token}"})
+    token = await api.token(scene.owner, scope=TokenScope.UPLOAD)
+    response = await ask_for_tools(api.client, token)
     assert response.status_code == 403
     assert response.json()["detail"] == "this API token may only upload documents"
     assert response.json()["reason"]["code"] == "upload_only_token"
@@ -1729,11 +1724,9 @@ async def test_proposals_list_names_a_title_only_with_documents_read(api: Api) -
     made = await api.client.post(f"{PREFIX}/proposals", json=body, headers=auth(admin))
     assert made.status_code == 201, made.text
     decider = {TokenRight.MASTER_DATA_READ, TokenRight.MANAGE_CONTACTS_CREATE}
-    _, token = await api.services.auth.create_api_token(Actor(admin.id), "md", frozenset(decider))
-    (listed,) = data(await call(api, bearer(token), "proposals_list"))["proposals"]
+    token = await api.token(admin, *decider)
+    (listed,) = data(await call(api, token, "proposals_list"))["proposals"]
     assert "documents" not in listed and listed["other_documents"] == 1
-    _, reading = await api.services.auth.create_api_token(
-        Actor(admin.id), "read", frozenset({*decider, TokenRight.DOCUMENTS_READ})
-    )
-    (titled,) = data(await call(api, bearer(reading), "proposals_list"))["proposals"]
+    reading = await api.token(admin, *decider, TokenRight.DOCUMENTS_READ)
+    (titled,) = data(await call(api, reading, "proposals_list"))["proposals"]
     assert [item["title"] for item in titled["documents"]] == ["Bill 2026"]

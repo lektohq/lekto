@@ -20,7 +20,7 @@ from lekto.core.domain.pipeline import Node, NodeResult
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import User
 from lekto.core.services._executors import DeferredResult, NodeExecutor
-from tests.api import auth, bearer
+from tests.api import auth
 from tests.builders import SAMPLES
 from tests.unit.adapters.rest.support import DOCUMENTS, Api, imported_nodes, post, sample_file
 
@@ -270,22 +270,18 @@ async def test_an_upload_token_uploads_for_its_own_user_alone(api: Api) -> None:
     admin, user, owner = await api.admin(), await api.user(), await api.user()
     data = await master_data(api, admin)
     for who in (admin, user):
-        _, shortcut = await api.services.auth.create_api_token(
-            Actor(who.id), "phone", TokenScope.UPLOAD
-        )
+        shortcut = await api.token(who, scope=TokenScope.UPLOAD)
         for fields, named in [
             ({"uploaded_by": str(owner.id)}, ["uploaded_by"]),
             ({"channel": "migration"}, ["channel"]),
             ({"channel": "migration", "metadata": metadata(data)}, ["channel", "metadata"]),
         ]:
-            refused = await bring_over(api, bearer(shortcut), **fields)
+            refused = await bring_over(api, shortcut, **fields)
             assert refused.status_code == 403, refused.text
             reason = refused.json()["reason"]
             assert reason == {"code": "upload_only_token_fields", "params": {"fields": named}}
-    _, shortcut = await api.services.auth.create_api_token(
-        Actor(admin.id), "phone", TokenScope.UPLOAD
-    )
-    taken = await bring_over(api, bearer(shortcut))
+    shortcut = await api.token(admin, scope=TokenScope.UPLOAD)
+    taken = await bring_over(api, shortcut)
     assert taken.status_code == 202, taken.text
     document = (await api.client.get(taken.json()["status_url"], headers=auth(admin))).json()
     assert document["uploaded_by"] == str(admin.id)
@@ -303,8 +299,8 @@ async def test_an_uploader_who_is_gone_or_inactive_is_not_found(api: Api) -> Non
 
 async def test_a_deactivated_admin_and_a_read_token_can_neither(api: Api) -> None:
     admin, owner, boss = await api.admin(), await api.user(), await api.admin()
-    _, token = await api.services.auth.create_api_token(Actor(admin.id), "read", TokenScope.READ)
-    response = await bring_over(api, bearer(token), uploaded_by=str(owner.id))
+    token = await api.token(admin, scope=TokenScope.READ)
+    response = await bring_over(api, token, uploaded_by=str(owner.id))
     assert response.status_code == 403
     await api.services.users.update(Actor(boss.id), admin.id, active=False)
     response = await bring_over(api, auth(admin), uploaded_by=str(owner.id))
@@ -831,9 +827,9 @@ async def test_an_admin_token_creates_users_without_password(api: Api) -> None:
     assert (
         await api.client.post(f"{PREFIX}/users", json={"username": "x"}, headers=auth(user))
     ).status_code == 403
-    _, read = await api.services.auth.create_api_token(Actor(admin.id), "r", TokenScope.READ)
+    read = await api.token(admin, scope=TokenScope.READ)
     assert (
-        await api.client.post(f"{PREFIX}/users", json={"username": "y"}, headers=bearer(read))
+        await api.client.post(f"{PREFIX}/users", json={"username": "y"}, headers=read)
     ).status_code == 403
     # With a session, a password and the role admin work as before.
     async with api.sign_in(admin) as session:

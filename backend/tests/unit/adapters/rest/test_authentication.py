@@ -521,10 +521,7 @@ async def test_an_upload_token_uploads_and_does_nothing_else(api: Api) -> None:
     """The scope `upload` (a shortcut on a phone): `POST /documents`, nothing else, not even
     reading what it uploaded."""
     user = await api.user()
-    _, token = await api.services.auth.create_api_token(
-        Actor(user.id), "shortcut", TokenScope.UPLOAD
-    )
-    headers = bearer(token)
+    headers = await api.token(user, scope=TokenScope.UPLOAD)
     files = sample_file()
     uploaded = await api.client.post(f"{PREFIX}/documents", files=files, headers=headers)
     assert uploaded.status_code == 202, uploaded.text
@@ -546,9 +543,9 @@ async def test_an_upload_token_uploads_and_does_nothing_else(api: Api) -> None:
 
 async def test_a_read_token_does_not_upload(api: Api) -> None:
     user = await api.user()
-    _, token = await api.services.auth.create_api_token(Actor(user.id), "reader", TokenScope.READ)
+    token = await api.token(user, scope=TokenScope.READ)
     files = sample_file()
-    refused = await api.client.post(f"{PREFIX}/documents", files=files, headers=bearer(token))
+    refused = await api.client.post(f"{PREFIX}/documents", files=files, headers=token)
     assert refused.status_code == 403
     assert refused.json()["reason"]["code"] == "read_only_token"
 
@@ -595,9 +592,9 @@ def test_the_posts_that_only_read_are_marked(api: Api) -> None:
 @pytest.mark.parametrize("path", sorted(READING_POSTS))
 async def test_a_read_token_may_call_a_post_that_only_reads(api: Api, path: str) -> None:
     admin = await api.admin()
-    _, token = await api.services.auth.create_api_token(Actor(admin.id), "reader", TokenScope.READ)
+    token = await api.token(admin, scope=TokenScope.READ)
     url = PREFIX + path.replace("{id}", "00000000-0000-0000-0000-000000000001")
-    answer = await api.client.post(url, json={}, headers=bearer(token))
+    answer = await api.client.post(url, json={}, headers=token)
     if answer.status_code == 403:
         assert answer.json()["reason"]["code"] != "read_only_token", path
 

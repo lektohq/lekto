@@ -41,7 +41,6 @@ from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.proposals import ProposalKind
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.ports.embeddings import EmbeddingResult
 from tests import builders
@@ -82,8 +81,7 @@ async def listening(
 async def test_events_reach_only_users_who_may_read_the_document(api: Api) -> None:
     owner, reader, stranger = await api.user(), await api.user(), await api.user()
     admin = await api.admin()
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    shared = await api.shared_space(owner, readers=[reader])
 
     async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
         streams, tasks = await listening(client, (owner, reader, stranger, admin))
@@ -437,8 +435,7 @@ async def test_the_review_of_a_green_document_reaches_its_editors_only(api: Api)
     and `document.confirmed` reach only who may edit it; its other events reach the reader as
     before. Of a yellow document a reader hears nothing: a reader reads green documents only."""
     owner, reader, admin = await api.user(), await api.user(), await api.admin()
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    shared = await api.shared_space(owner, readers=[reader])
     green = builders.processed(owner, shared)
     yellow = builders.processed(owner, shared, {Node.JUDGE: UNCERTAIN})
     async with api.container.unit_of_work() as uow:
@@ -482,8 +479,7 @@ async def test_a_changed_resubmission_reaches_its_editors_only(api: Api) -> None
     `document.updated` with `resubmission`: it reaches who may edit the document, not who only
     reads it, and the other changes reach both."""
     owner, reader, admin = await api.user(), await api.user(), await api.admin()
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    shared = await api.shared_space(owner, readers=[reader])
     green = builders.processed(owner, shared)
     async with api.container.unit_of_work() as uow:
         await uow.documents.add(green)
@@ -522,8 +518,7 @@ async def test_the_day_of_a_resubmission_reaches_its_editors_only(api: Api) -> N
     """`document.date_reached` of the resubmission reaches who may edit the document; of the
     retention date, its reader too."""
     owner, reader, admin = await api.user(), await api.user(), await api.admin()
-    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
-    await api.services.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
+    shared = await api.shared_space(owner, readers=[reader])
     green = builders.processed(owner, shared)
     async with api.container.unit_of_work() as uow:
         await uow.documents.add(green)

@@ -5,7 +5,7 @@ from typing import Any
 
 from lekto.adapters.inbound.rest import PREFIX
 from tests import builders
-from tests.api import auth, bearer
+from tests.api import auth
 from tests.unit.adapters.rest.support import (
     DOCUMENTS,
     Api,
@@ -132,16 +132,6 @@ async def test_the_outlook_takes_an_admins_token_that_counts_every_user(api: Api
     )
     assert typed.status_code == 200, typed.text
 
-    async def token(*rights: str) -> dict[str, str]:
-        async with api.sign_in(admin) as session:
-            created = await session.client.post(
-                f"{PREFIX}/auth/tokens",
-                json={"name": "master data", "rights": ["master_data:write", *rights]},
-                headers=session.headers,
-            )
-        assert created.status_code == 201, created.text
-        return bearer(created.json()["token"])
-
     async def outlook(headers: dict[str, str]) -> Any:
         return await api.client.post(
             f"{PREFIX}/document-types/{kind['id']}/retention-outlook",
@@ -149,10 +139,10 @@ async def test_the_outlook_takes_an_admins_token_that_counts_every_user(api: Api
             headers=headers,
         )
 
-    refused = await outlook(await token("admin:manage"))
+    refused = await outlook(await api.token(admin, "master_data:write", "admin:manage"))
     assert refused.status_code == 403, refused.text
     assert refused.json()["reason"]["params"] == {"right": "admin:count_all"}
-    counted = await outlook(await token("admin:count_all"))
+    counted = await outlook(await api.token(admin, "master_data:write", "admin:count_all"))
     assert counted.status_code == 200, counted.text
     assert counted.json() == {"documents": 1, "expired": 0}
 
