@@ -29,7 +29,7 @@ from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.ids import ContactId, UserId, new_id
 from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.master_data import Contact
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role
 from lekto.core.ports.logos import FetchedLogo
 from lekto.core.services._push_queue import PUSH_JOB
@@ -530,17 +530,21 @@ async def test_the_row_is_written_before_the_file(world: World) -> None:
     assert order == ["update", "put"]
 
 
-async def test_only_admins_have_the_missing_logos_fetched(world: World) -> None:
-    """The page "System", tab "Maintenance": fetch-logos as an admin asks; a user may not,
-    and without fetching nobody can."""
+async def test_who_manages_the_system_has_the_missing_logos_fetched(world: World) -> None:
+    """The page "System", tab "Maintenance": fetch-logos as an admin asks, or a role lets one
+    who manages the system; not who maintains the contacts, and without fetching nobody."""
     admin, user = await world.user(role=Role.ADMIN), await world.user()
+    keeper, clerk = await world.user("keeper"), await world.user("clerk")
+    await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM], [keeper.id])
+    await world.roles.create(Actor(admin.id), "Contacts", [TokenRight.MANAGE_CONTACTS], [clerk.id])
     contact = await world.master_data.create_contact(Actor(admin.id), "Nord", identifiers=[DOMAIN])
     with pytest.raises(LogoFetchDisabledError):
         await world.logos.request_fetch_all(Actor(admin.id))
     _, logos = world.fetching(FakeLogoFetcher({"nord.example": PNG}))
-    with pytest.raises(PermissionDeniedError):
-        await logos.request_fetch_all(Actor(user.id))
-    assert await logos.request_fetch_all(Actor(admin.id)) == 1
+    for other in (user, clerk):
+        with pytest.raises(PermissionDeniedError):
+            await logos.request_fetch_all(Actor(other.id))
+    assert await logos.request_fetch_all(Actor(keeper.id)) == 1
     assert await logos.request_fetch_all(Actor(admin.id)) == 0  # queued already
     await run_all(logos)
     assert (await stored(world, contact.id)).logo is not None

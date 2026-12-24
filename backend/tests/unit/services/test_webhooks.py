@@ -692,3 +692,11 @@ async def test_a_token_needs_its_right_for_an_address_in_the_own_network(world: 
         await world.webhooks.update(without, public.webhook.id, url=url)
     allowed = Actor(admin.id, writes | {TokenRight.MANAGE_PRIVATE_WEBHOOKS})
     await world.webhooks.update(allowed, public.webhook.id, url=url)
+    # The webhook of another admin, who may have one there, does not lend the right.
+    other = await world.user("other", role=Role.ADMIN)
+    theirs = await world.webhooks.create(Actor(other.id), name="y", url=URL, event_types=["*"])
+    manage = writes | {TokenRight.ADMIN_MANAGE}
+    with pytest.raises(ValidationError):
+        await world.webhooks.update(Actor(admin.id, manage), theirs.webhook.id, url=url)
+    allowed = Actor(admin.id, manage | {TokenRight.MANAGE_PRIVATE_WEBHOOKS})
+    await world.webhooks.update(allowed, theirs.webhook.id, url=url)

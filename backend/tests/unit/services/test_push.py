@@ -25,7 +25,7 @@ from lekto.core.ports.push import PushOutcome
 from lekto.core.services import _jobs
 from lekto.core.services import push as push_module
 from lekto.core.services._jobs import JobRunner
-from lekto.core.services._push_queue import PUSH_DELAY, PUSH_JOB
+from lekto.core.services._push_queue import PUSH_DELAY, PUSH_JOB, queue_push
 from lekto.core.services.inbox import in_inbox
 from lekto.core.services.push import PushService
 from tests import builders
@@ -248,28 +248,34 @@ async def test_a_given_up_job_reaches_who_manages_the_system_but_not_a_notificat
     )
 
 
-async def test_a_notice_names_what_it_is_about(world: World) -> None:
+async def test_a_notice_names_what_it_is_about_to_who_holds_its_right(world: World) -> None:
+    """An admin, or whose role gives the right when it is told; not who holds another."""
     sender = FakePushSender()
     service = push(world, sender)
-    admin = await world.user(role=Role.ADMIN)
-    await with_device(world, service, admin)
+    admin = await world.user("admin", role=Role.ADMIN)
+    intake, system = await world.user("intake"), await world.user("system")
+    await world.roles.create(Actor(admin.id), "Intake", [TokenRight.MANAGE_INTAKE], [intake.id])
+    await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM], [system.id])
+    for number, user in enumerate((admin, intake, system)):
+        await with_device(world, service, user, number)
     async with world.uow() as uow:
-        from lekto.core.services._push_queue import queue_push
-
         await queue_push(
             uow,
             world.clock.now(),
-            [admin.id],
+            [admin.id, intake.id, system.id],
             PushKind.MAILBOX_FAILED,
             {"mailbox_id": "m-1", "name": "Rechnungen"},
         )
         await uow.commit()
-    (message,) = await told(world, service, sender)
-    assert (message.kind, message.params, message.url) == (
-        PushKind.MAILBOX_FAILED,
-        {"mailbox_id": "m-1", "name": "Rechnungen"},
-        "/ui/system/mailboxes/m-1",
-    )
+    messages = await told(world, service, sender)
+    assert [(message.kind, message.params, message.url) for message in messages] == [
+        (
+            PushKind.MAILBOX_FAILED,
+            {"mailbox_id": "m-1", "name": "Rechnungen"},
+            "/ui/system/mailboxes/m-1",
+        )
+    ] * 2
+    assert {device.user_id for device, _ in sender.sent} == {admin.id, intake.id}
 
 
 async def test_a_proposal_is_told_to_who_may_still_create_its_kind(world: World) -> None:

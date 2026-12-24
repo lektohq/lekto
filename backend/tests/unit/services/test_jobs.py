@@ -13,7 +13,7 @@ from lekto.core.domain.ids import JobId
 from lekto.core.domain.jobs import OPEN_STATES, Job, JobState, JobStatus, RetryPolicy
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import Node
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role
 from lekto.core.services._jobs import NODE_JOB, JobRunner, NodeJob
 from lekto.core.services.jobs import JobsService, KindSummary, RetryWay
@@ -105,7 +105,7 @@ async def test_a_job_names_a_document_only_to_those_who_may_read_it(world: World
     assert (mine.total, theirs.total) == (1, 1)
 
 
-async def test_errors_and_retries_are_for_admins(world: World) -> None:
+async def test_errors_and_retries_are_for_who_manages_the_system(world: World) -> None:
     document, failed = await document_of(world)
     async with world.uow() as uow:
         contact = Contact.create(name="Stadtwerke", now=NOW)
@@ -116,7 +116,10 @@ async def test_errors_and_retries_are_for_admins(world: World) -> None:
     admin = await world.user("admin", role=Role.ADMIN)
     assert document.uploaded_by is not None
 
+    keeper = await world.user("keeper")
+    await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM], [keeper.id])
     seen = await jobs(world).list(Actor(admin.id), states=[JobState.FAILED])
+    by_role = await jobs(world).list(Actor(keeper.id), states=[JobState.FAILED])
     by_user = await jobs(world).list(Actor(document.uploaded_by), states=[JobState.FAILED])
 
     views = {view.job.id: view for view in seen.jobs}
@@ -129,6 +132,10 @@ async def test_errors_and_retries_are_for_admins(world: World) -> None:
         RetryWay.JOB,
         "Stadtwerke",
     )
+    # Whose role gives the right sees them too, but does not retry what they cannot read.
+    views = {view.job.id: view for view in by_role.jobs}
+    assert (views[failed].error, views[failed].retry) == ("OCRmyPDF: page 3 unreadable", None)
+    assert (views[logo].error, views[logo].retry) == ("timeout after 10 s", RetryWay.JOB)
     assert {(view.error, view.retry) for view in by_user.jobs} == {(None, None)}
 
 

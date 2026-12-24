@@ -1,6 +1,8 @@
 """Master data maintained through a role, by someone who is no admin: what comes back and what
 stays of what they do not see (`.knowledge/plans/roles-and-proposals.md`)."""
 
+from collections.abc import Awaitable
+
 import pytest
 
 from lekto.core.domain.documents import DocumentChanges
@@ -8,9 +10,18 @@ from lekto.core.domain.errors import ConflictError, PermissionDeniedError, Valid
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.master_data import Assignment, TagScope
+from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.retention_periods import RetentionPeriod
-from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rights import (
+    CONTACTS,
+    DOCUMENT_TYPES,
+    FIELDS,
+    TAGS,
+    Actor,
+    TokenRight,
+    Upkeep,
+)
 from lekto.core.domain.users import Role, User
 from lekto.core.services.profiles import ProfileChanges, ProfileService
 from tests.builders import incoming
@@ -18,6 +29,7 @@ from tests.contracts.images import image
 from tests.unit.services.support import World
 
 PNG = image((200, 100))
+UPKEEP = (CONTACTS, DOCUMENT_TYPES, TAGS, FIELDS)
 
 
 async def _maintainer(world: World, *rights: TokenRight) -> tuple[User, User]:
@@ -229,3 +241,50 @@ async def test_a_conflict_names_to_who_maintains_contacts_only_what_they_see(wor
         with pytest.raises(ConflictError) as refused:
             await world.master_data.add_identifier(Actor(admin.id), bakery.id, given)
         assert refused.value.reason.code is told
+
+
+@pytest.mark.parametrize("held", [right for kind in UPKEEP for right in kind])
+async def test_a_right_reaches_its_own_kind_of_master_data_alone(
+    world: World, held: TokenRight
+) -> None:
+    """Creating needs the right to create or to maintain the kind, changing, deleting, the
+    fields of a type and the export as a preset the one to maintain it. A group goes with what
+    it groups, a topic with the tags."""
+    admin, clerk = await _maintainer(world, held)
+    data, boss, me = world.master_data, Actor(admin.id), Actor(clerk.id)
+    contact = await data.create_contact(boss, "ACME")
+    kind = await data.create_document_type(boss, "Invoice")
+    tags = {scope: await data.create_tag(boss, f"Old {scope}", scope=scope) for scope in TagScope}
+    field = await data.create_field(boss, "Amount", FieldType.TEXT, document_type_ids=[kind.id])
+    contacts, types, labels, fields = UPKEEP
+    calls: list[tuple[Upkeep, bool, Awaitable[object]]] = [
+        (contacts, True, data.create_contact(me, "Nord")),
+        (types, True, data.create_document_type(me, "Payslip")),
+        (fields, True, data.create_field(me, "Note", FieldType.TEXT)),
+        (contacts, False, data.change_contact(me, contact.id, name="Nord Ltd")),
+        (types, False, data.change_document_type(me, kind.id, name="Bill")),
+        (fields, False, data.assign_fields(me, kind.id, {field.id: True})),
+        (
+            contacts,
+            False,
+            world.presets.export(me, PresetKind.CONTACT_GROUP, tags[TagScope.CONTACT].id),
+        ),
+        (types, False, world.presets.export(me, PresetKind.DOCUMENT_TYPE, kind.id)),
+        (labels, False, world.presets.export(me, PresetKind.TAG, tags[TagScope.DOCUMENT].id)),
+        (fields, False, world.presets.export(me, PresetKind.FIELD, field.id)),
+    ]
+    for scope, upkeep in {
+        TagScope.DOCUMENT: labels,
+        TagScope.TOPIC: labels,
+        TagScope.CONTACT: contacts,
+        TagScope.DOCUMENT_TYPE: types,
+    }.items():
+        calls.append((upkeep, True, data.create_tag(me, f"New {scope}", scope=scope)))
+        calls.append((upkeep, False, data.change_tag(me, tags[scope].id, name=f"Mine {scope}")))
+    for upkeep, creating, call in calls:
+        if held is upkeep.maintain or (creating and held is upkeep.create):
+            await call
+            continue
+        with pytest.raises(PermissionDeniedError) as error:
+            await call
+        assert _missing(error, upkeep.create if creating else upkeep.maintain)

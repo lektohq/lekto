@@ -681,3 +681,23 @@ async def test_a_new_tag_with_a_retention_needs_the_right_to_maintain_tags(world
     assert refused.refused.params == {"right": TokenRight.MANAGE_TAGS.value}
     result = await presets(other).import_(Actor(creator.id), Source(yaml=untaxed), [])
     assert [(thing.name, thing.action) for thing in result.things] == [("Plain", "created")]
+
+
+async def test_a_new_field_of_a_preset_needs_the_right_to_create_fields(world: World) -> None:
+    admin = Actor((await world.user(role=Role.ADMIN)).id)
+    field = await world.master_data.create_field(admin, "Note", FieldType.TEXT)
+    text = await presets(world).export(admin, PresetKind.FIELD, field.id)
+
+    other = World()
+    other_admin = Actor((await other.user(role=Role.ADMIN)).id)
+    creator, clerk = await other.user("creator"), await other.user("clerk")
+    for name, right, user in (
+        ("Fields", TokenRight.MANAGE_FIELDS_CREATE, creator),
+        ("Tags", TokenRight.MANAGE_TAGS, clerk),
+    ):
+        await other.roles.create(other_admin, name, [right], [user.id])
+    (refused,) = (await presets(other).import_(Actor(clerk.id), Source(yaml=text), [])).refused
+    assert refused.refused is not None
+    assert refused.refused.params == {"right": TokenRight.MANAGE_FIELDS_CREATE.value}
+    result = await presets(other).import_(Actor(creator.id), Source(yaml=text), [])
+    assert [(thing.name, thing.action) for thing in result.things] == [("Note", "created")]

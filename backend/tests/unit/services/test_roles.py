@@ -88,8 +88,9 @@ async def test_a_role_has_a_free_name_and_rights_of_roles_alone(world: World) ->
     with pytest.raises(ConflictError):
         await world.roles.create(Actor(admin.id), "INTAKE", [])
     other = await world.roles.create(Actor(admin.id), "System", [TokenRight.MANAGE_SYSTEM])
-    with pytest.raises(ConflictError):
+    with pytest.raises(ConflictError) as taken:
         await world.roles.change(Actor(admin.id), other.role.id, name="intake")
+    assert _code(taken) is ReasonCode.NAME_TAKEN
     for right in (TokenRight.ADMIN_MANAGE, TokenRight.DOCUMENTS_READ):
         with pytest.raises(ValidationError) as refused:
             await world.roles.create(Actor(admin.id), "More", [right])
