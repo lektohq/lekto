@@ -234,17 +234,6 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
         "form": ("amount with currency"),
     }
     assert context["general_fields"] == ["a1"]
-    schema = context["answer_schema"]
-    assert "never the sender" in schema["properties"]["recipient"]["description"]
-    assert (
-        "character by character"
-        in (schema["properties"]["fields"]["items"]["properties"]["evidence"]["description"])
-    )
-    # The rules of the prompt, word for word, with the instance's language for a new name (the
-    # setting's default, `de`): the prompt's form (`propose-8`) is not the contract.
-    named = ("sender", "recipient", "document_type", "topic", "tags", "title", "language", "fields")
-    for name in named:
-        assert schema["properties"][name]["description"] == propose_rules("German")[name], name
 
     # The proposal names another type than the judge decides: the fields are read anew.
     answer = proposal(document_type="Vertrag", fields=FIELDS)
@@ -276,15 +265,38 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
     amount = f.seeded.fields["Rechnungsbetrag"]
     assert document.fields[amount.id] == Money(Decimal("84.20"), "EUR")
 
-    # The context, without the task and its links, and the answer lie beside the document.
+
+async def test_the_propose_context_carries_the_prompt_s_rules(world: World) -> None:
+    """Word for word, with the instance's language for a new name (the setting's default, `de`):
+    the prompt's form (`propose-8`) is not the contract."""
+    f = await calls(world, ModelCallKind.PROPOSE)
+    await f.arrive()
+    (request,) = f.sent()
+    asked = body(request)["answer_schema"]["properties"]
+    assert "never the sender" in asked["recipient"]["description"]
+    evidence = asked["fields"]["items"]["properties"]["evidence"]
+    assert "character by character" in evidence["description"]
+    named = ("sender", "recipient", "document_type", "topic", "tags", "title", "language", "fields")
+    rules = propose_rules("German")
+    assert {name: asked[name]["description"] for name in named} == {
+        name: rules[name] for name in named
+    }
+
+
+async def test_the_exchange_lies_beside_the_document_without_its_links(world: World) -> None:
+    f = await calls(world, ModelCallKind.PROPOSE)
+    document = await f.arrive()
+    (request,) = f.sent()
+    answer = proposal(fields=FIELDS)
+    assert await f.answer(request, ok(answer)) is None
     kept = json.loads(await world.object_store.get(exchanges_key(document.id, Node.SIGNAL_LLM)))
     (run,) = exchanges_from_json(kept)
     (call,) = run.calls
-    assert json.loads(call.user)["contract"] == "propose-ext-1"
-    assert "task" not in json.loads(call.user) and call.model == "agent 1"
+    context = json.loads(call.user)
+    assert (context["contract"], call.model) == ("propose-ext-1", "agent 1")
+    assert "task" not in context
     # How many page images went as links, not the links.
-    kept_document = json.loads(call.user)["document"]
-    assert kept_document["page_images"] == 2 and "structure" not in kept_document
+    assert context["document"]["page_images"] == 2 and "structure" not in context["document"]
     assert json.loads(call.answer) == answer
 
 
