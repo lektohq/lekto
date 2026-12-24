@@ -190,7 +190,8 @@ name of the page ("Regel"), never "Edit " with an empty name.
 `AppShell` sets the width: a page marks itself `data-wide` (fills the window) or `data-roomy`
 (wide, scrolling) to get the wide one.
 
-Content inside a standard page may be narrower for reading (a form column), never the page itself.
+Content inside a standard page may be narrower for reading (a form column), never the page itself:
+its outermost element sets no width.
 From desktop width the document page fills the window and scrolls only inside its panes. On the
 phone the page scrolls.
 

@@ -2073,6 +2073,67 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('leaves the width of a page to AppShell', () => {
+		// "Page widths": the two widths stand in the shell alone, and only the documents ask for
+		// the wide one.
+		const DOCUMENTS = [
+			'/src/routes/(app)/documents/+page.svelte',
+			'/src/routes/(app)/documents/[id]/+page.svelte'
+		];
+		const SHELL = '/src/lib/components/AppShell.svelte';
+		expect(
+			offenders((source) => line(source, /(?<![\w-])max-w-(?:page|wide)(?![\w-])/), {
+				except: [SHELL]
+			})
+		).toEqual([]);
+		const marked = (source: string) =>
+			elementsOf(source, 'div', 'section', 'form').some((node) =>
+				attributesOf(node).some(({ name }) => name === 'data-wide' || name === 'data-roomy')
+			);
+		expect(
+			offenders((source) => (marked(source) ? 'wide' : null), {
+				except: DOCUMENTS,
+				files: components
+			})
+		).toEqual([]);
+		// The outermost elements of a page set no width of their own, nor do those of the component
+		// that is the page. A form column inside may, and a snippet is no page.
+		const WIDTH = /(?<![\w-])(?:(?:min-|max-)?w-(?!full|0)|size-|mx-auto|container)[^\s'"`}]*/;
+		const roots = (nodes: Node[]): Node[] =>
+			nodes.flatMap((node) => {
+				if (Array.isArray(node.attributes)) return [node];
+				if (node.type === 'SnippetBlock') return [];
+				return Object.values(node)
+					.filter((part) => (part as Node | null)?.type === 'Fragment')
+					.flatMap((part) => roots((part as Node).nodes as Node[]));
+			});
+		const width = (source: string): string | null => {
+			for (const root of roots(treeOf(source).fragment.nodes as unknown as Node[])) {
+				if (root.type === 'Component') {
+					const path = new RegExp(`import ${root.name} from '#lib/([^']+)'`).exec(source)?.[1];
+					const own = path && /Page|Rule/.test(path) && components[`/src/lib/${path}`];
+					const found = own ? width(own) : null;
+					if (found) return found;
+				}
+				const set = attributesOf(root).find(({ name }) => name === 'class');
+				const { start, end } = (set ?? {}) as { start?: number; end?: number };
+				const found = set && WIDTH.exec(source.slice(start, end))?.[0];
+				if (found) return found;
+			}
+			return null;
+		};
+		expect(width('<div class="flex max-w-3xl flex-col"></div>')).toBe('max-w-3xl');
+		expect(width('{#if ready}<div class="mx-auto w-full"></div>{/if}')).toBe('mx-auto');
+		expect(width('<div class="flex w-full"><form class="max-w-3xl"></form></div>')).toBeNull();
+		const pages = Object.fromEntries(
+			Object.entries(components).filter(([path]) =>
+				/\/routes\/\(app\)\/.*\+page\.svelte$/.test(path)
+			)
+		);
+		expect(Object.keys(pages).length).toBeGreaterThan(20);
+		expect(offenders(width, { files: pages })).toEqual([]);
+	});
+
 	it('takes the classes of a tone from tones.ts, never written by hand', () => {
 		// "Colour roles": ground, edge, ring and text of a lane and of a note, with every variant.
 		const TONE =
