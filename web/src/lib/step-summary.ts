@@ -16,7 +16,7 @@ import { count, list, object, text } from '#lib/json.ts';
 import { byPerson, isConfirmation, WRITTEN_BY } from '#lib/runs.ts';
 import { separationOf } from '#lib/separation.ts';
 import { kind, named, namedContacts, percent, person, SIGNAL_NODES } from '#lib/signals.ts';
-import { tokenOf, viaToken } from '#lib/via-token.ts';
+import { viaToken } from '#lib/via-token.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
 type ProcessingStatus = components['schemas']['ProcessingStatus'];
@@ -29,20 +29,19 @@ const SEPARATOR = ' · ';
  * null for any other entry. */
 export function confirmationOf(
 	entry: LogEntry
-): { by: unknown; via: string | null; before: 'uncertain' | 'failed' } | null {
+): { by: string | null; via: string | null; before: 'uncertain' | 'failed' } | null {
 	if (!isConfirmation(entry)) return null;
-	const output = object(entry.output);
-	const before = output.outcome_before;
+	const before = object(entry.output).outcome_before;
 	return before === 'uncertain' || before === 'failed'
-		? { by: output.confirmed_by, via: tokenOf(output), before }
+		? { by: entry.by, via: entry.via_token, before }
 		: null;
 }
 
 /** Who set off an entry outside processing (a change, a rule applied on request, a space they
  * chose), and through which API token; null for any other entry. */
-export function actorOf(entry: LogEntry): { by: unknown; via: string | null } | null {
-	const input = object(entry.input);
-	return input.actor === undefined ? null : { by: input.actor, via: tokenOf(input) };
+export function actorOf(entry: LogEntry): { by: string; via: string | null } | null {
+	if (entry.by === null || isConfirmation(entry)) return null;
+	return { by: entry.by, via: entry.via_token };
 }
 
 /** Whether a step counts as OK although its last entry is uncertain: a later step of its run

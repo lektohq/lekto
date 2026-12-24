@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { tokenOf, viaToken } from './via-token.ts';
+import { viaToken } from './via-token.ts';
 
 // DESIGN.md, Names of people: the token a person decided through stands after their name, the
 // same way everywhere; every file that has it (`via_token` from the API, or a confirmation or an
@@ -15,18 +15,11 @@ const sources = import.meta.glob<string>(
 );
 const OWN = new Set(['/src/lib/via-token.ts']);
 /** What hands a reader the token: the API's field, and the log's readers that carry it. */
-const CARRIERS = /via_token|\b(?:tokenOf|confirmationOf|actorOf)\(/;
+const CARRIERS = /via_token|\b(?:confirmationOf|actorOf)\(/;
 /** What names a person. */
 const NAMES = /\b(?:person|userLabel)\(|inbox_by_you/;
 
 describe('via token', () => {
-	it('reads the name of the token from an entry', () => {
-		expect(tokenOf({ actor: 'u', via_token: { id: 't', name: 'Claude' } })).toBe('Claude');
-		expect(tokenOf({ actor: 'u' })).toBeNull();
-		expect(tokenOf({ via_token: { id: 't', name: '' } })).toBeNull();
-		expect(tokenOf(null)).toBeNull();
-	});
-
 	it('puts the token after the name', () => {
 		expect(viaToken('John', 'Claude')).toBe(m.by_token({ name: 'John', token: 'Claude' }));
 		expect(viaToken('John', null)).toBe('John');

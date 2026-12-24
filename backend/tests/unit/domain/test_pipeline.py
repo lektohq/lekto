@@ -15,11 +15,16 @@ from lekto.core.domain.events import (
     NodeStarted,
     ReviewRequired,
 )
+from lekto.core.domain.ids import UserId, new_id
 from lekto.core.domain.pipeline import (
+    ACTOR,
+    CHOSEN_SPACE,
+    CONFIRMED_BY,
     CURRENT_SIGNALS,
     GRAPH,
     NODES,
     PERSON,
+    PERSON_SPACE,
     RULES_CHANGE,
     SIGNALS,
     Lane,
@@ -32,6 +37,7 @@ from lekto.core.domain.pipeline import (
     Processing,
     ProcessingHistory,
     ProcessingStatus,
+    via_entry,
 )
 from lekto.core.domain.reasons import written
 from tests import builders
@@ -848,3 +854,51 @@ def test_separating_names_the_first_part_while_the_node_runs() -> None:
         None,
     )
     assert document.processing.due() == ()  # OCR and the pages wait for the node's result
+
+
+def test_an_entry_names_who_decided_and_the_token() -> None:
+    person = UserId(new_id())
+    confirmed = NodeResult(
+        outcome=Outcome.OK,
+        model_version=PERSON,
+        output={CONFIRMED_BY: str(person), **via_entry(builders.VIA)},
+    )
+    changed = NodeResult(outcome=Outcome.OK, input={ACTOR: str(person)})
+    assert confirmed.decided_by == (person, builders.VIA)
+    assert changed.decided_by == (person, None)
+    assert OK.decided_by == (None, None)
+
+
+def test_the_log_names_who_last_chose_a_space() -> None:
+    document, first, last = received(), new_id(), new_id()
+    space, other = new_id(), new_id()
+
+    def chose(person: object, chosen: object, *, confirming: bool = False) -> NodeRun:
+        said = {CHOSEN_SPACE: str(chosen)}
+        result = (
+            NodeResult(
+                outcome=Outcome.OK,
+                model_version=PERSON,
+                output={CONFIRMED_BY: str(person), **said},
+            )
+            if confirming
+            else NodeResult(
+                outcome=Outcome.OK, model_version=PERSON_SPACE, input={ACTOR: str(person), **said}
+            )
+        )
+        return NodeRun(
+            document_id=document.id,
+            node=Node.RECEIVE,
+            run=1,
+            result=result,
+            pipeline_version="test",
+            started_at=NOW,
+            duration=timedelta(0),
+        )
+
+    history = ProcessingHistory(
+        [chose(first, space), chose(last, space, confirming=True), chose(first, other)]
+    )
+    assert history.space_chooser(space) == last
+    assert history.space_chooser(other) == first
+    assert history.space_chooser(new_id()) is None

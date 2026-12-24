@@ -155,11 +155,11 @@ describe('stepSummary', () => {
 	});
 
 	it('tells who settled what a step left uncertain or failed', () => {
-		const confirmed = (before: LogEntry['outcome'], more = {}) =>
+		const confirmed = (before: LogEntry['outcome'], token: string | null = null) =>
 			stepSummary(
 				'judge',
 				nodeState('judge'),
-				confirmedEntry('judge', 1, before, ERIKA, more),
+				confirmedEntry('judge', 1, before, ERIKA, {}, token),
 				'completed',
 				lookup
 			);
@@ -170,17 +170,14 @@ describe('stepSummary', () => {
 		expect(summary('judge', { fields }, { outcome: 'uncertain' })).toBe(
 			m.summary_overruled_settled()
 		);
-		expect(
-			confirmationOf(entry('judge', { confirmed_by: ERIKA, outcome_before: 'ok' }, {}))
-		).toBeNull();
+		expect(confirmationOf(confirmedEntry('judge', 1, 'ok', ERIKA))).toBeNull();
 		expect(confirmationOf(confirmedEntry('judge', 1, 'failed', ERIKA))).toEqual({
 			by: ERIKA,
 			via: null,
 			before: 'failed'
 		});
 		// Through an API token: the token stands after the name.
-		const token = { id: 't', name: 'Claude' };
-		expect(confirmed('uncertain', { via_token: token })).toBe(
+		expect(confirmed('uncertain', 'Claude')).toBe(
 			m.summary_overruled_confirmed({
 				name: m.by_token({ name: 'Jane Doe', token: 'Claude' })
 			})
@@ -188,14 +185,13 @@ describe('stepSummary', () => {
 	});
 
 	it('names who set off an entry outside processing, with the token', () => {
-		const change = (input: Record<string, unknown>) =>
-			actorOf(entry('apply_rules', {}, { model_version: 'rules:change', input }));
-		expect(change({ actor: ERIKA })).toEqual({ by: ERIKA, via: null });
-		expect(change({ actor: ERIKA, via_token: { id: 't', name: 'Claude' } })).toEqual({
-			by: ERIKA,
-			via: 'Claude'
-		});
-		expect(change({ trigger: 'change' })).toBeNull();
+		const change = (by: string | null, token: string | null = null) =>
+			actorOf(entry('apply_rules', {}, { model_version: 'rules:change', by, via_token: token }));
+		expect(change(ERIKA)).toEqual({ by: ERIKA, via: null });
+		expect(change(ERIKA, 'Claude')).toEqual({ by: ERIKA, via: 'Claude' });
+		expect(change(null)).toBeNull();
+		// Who confirmed a step stands in the sentence on it (`confirmationOf`).
+		expect(actorOf(confirmedEntry('judge', 1, 'uncertain', ERIKA))).toBeNull();
 	});
 
 	it('counts the fields read and the rules that took effect', () => {

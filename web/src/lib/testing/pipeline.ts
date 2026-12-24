@@ -45,6 +45,8 @@ export function logEntry(node: Node, run = 1, extra: Partial<LogEntry> = {}): Lo
 		reason: (extra.outcome ?? 'ok') === 'ok' ? null : 'why',
 		confidence: null,
 		model_version: null,
+		by: null,
+		via_token: null,
 		input: {},
 		output: {},
 		pipeline_version: 'test',
@@ -55,17 +57,20 @@ export function logEntry(node: Node, run = 1, extra: Partial<LogEntry> = {}): Lo
 }
 
 /** The entry the inbox writes for a step a person overruled: `by` settled what had ended as
- * `before`; `output` is what else it holds. */
+ * `before`, through the API token named `token`; `output` is what else it holds. */
 export function confirmedEntry(
 	node: Node,
 	run: number,
 	before: LogEntry['outcome'],
 	by: string,
-	output: Record<string, unknown> = {}
+	output: Record<string, unknown> = {},
+	token: string | null = null
 ): LogEntry {
 	return logEntry(node, run, {
 		model_version: 'person',
-		output: { confirmed_by: by, outcome_before: before, ...output }
+		by,
+		via_token: token,
+		output: { outcome_before: before, ...output }
 	});
 }
 

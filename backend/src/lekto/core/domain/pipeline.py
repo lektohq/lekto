@@ -12,8 +12,8 @@ from uuid import UUID
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.ids import DocumentId, UserId
+from lekto.core.domain.json_value import JsonObject, as_uuid
 from lekto.core.domain.reasons import Reason, text_of
 from lekto.core.domain.validation import require_utc
 
@@ -173,6 +173,16 @@ class NodeResult:
         """The reasons in English (`Reason.text`), joined by "; "."""
         return text_of(self.reasons)
 
+    @property
+    def decided_by(self) -> tuple[UserId | None, ViaToken | None]:
+        """The person who set off the entry (`ACTOR`) or confirmed the node (`CONFIRMED_BY`),
+        and the API token they acted through; both None for what Lekto did by itself."""
+        for part, key in ((self.input, ACTOR), (self.output, CONFIRMED_BY)):
+            person = as_uuid(part.get(key))
+            if person is not None:
+                return UserId(person), ViaToken.from_json(part.get(VIA_TOKEN))
+        return None, None
+
     def left_open(self, *reasons: Reason) -> Self:
         """The same result left to a person for `reasons`: nothing in it is sure any more."""
         confidence = None if self.confidence is None else 0.0
@@ -326,20 +336,20 @@ class ProcessingHistory:
         """Every entry, the latest first."""
         return reversed(self.log)
 
-    def space_chooser(self, space: UUID) -> UUID | None:
+    def space_chooser(self, space: UUID) -> UserId | None:
         """Who last put the document into `space` by hand (confirming, uploading into a given
         space, moving), if anyone; read from the entries of people, `PERSON_SPACE` (outside
         processing) included. Entries written before the space was recorded name none."""
         for entry in self.newest_first():
             result = entry.result
             if result.model_version == PERSON_SPACE:
-                actor, chosen = result.input.get(ACTOR), result.input.get(CHOSEN_SPACE)
+                chosen = result.input.get(CHOSEN_SPACE)
             elif result.model_version == PERSON:
-                actor, chosen = result.output.get(CONFIRMED_BY), result.output.get(CHOSEN_SPACE)
+                chosen = result.output.get(CHOSEN_SPACE)
             else:
                 continue
             if chosen == str(space):
-                return UUID(actor) if isinstance(actor, str) else None
+                return result.decided_by[0]
         return None
 
     def latest(self, node: Node, *, made: bool = False, by_model: bool = False) -> NodeRun | None:

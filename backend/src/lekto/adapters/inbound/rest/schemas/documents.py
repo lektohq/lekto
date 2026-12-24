@@ -777,6 +777,18 @@ class LogEntry(BaseModel):
         )
     )
     model_version: str | None = Field(examples=["ocrmypdf 17.13.0, tesseract 5.5.0"])
+    by: UUID | None = Field(
+        description=(
+            "The person who confirmed the step, or who set off an entry beside processing (a "
+            "change, a rule applied on request, a space they chose); null for what Lekto did by "
+            "itself. The account may be gone."
+        )
+    )
+    via_token: str | None = Field(
+        description=(
+            "The name of the API token `by` acted through, as it was then; null in the web UI."
+        )
+    )
     input: dict[str, Any]
     output: dict[str, Any]
     pipeline_version: str
@@ -786,6 +798,7 @@ class LogEntry(BaseModel):
     @classmethod
     def of(cls, run: NodeRun) -> LogEntry:
         result = run.result
+        by, via = result.decided_by
         return cls(
             node=run.node,
             run=run.run,
@@ -794,6 +807,8 @@ class LogEntry(BaseModel):
             reasons=[ReasonOut.of(reason) for reason in result.reasons],
             confidence=result.confidence,
             model_version=result.model_version,
+            by=by,
+            via_token=None if via is None else via.name,
             input=dict(result.input),
             output=dict(result.output),
             pipeline_version=run.pipeline_version,

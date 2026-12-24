@@ -10321,6 +10321,16 @@ export interface components {
 			 * @example ocrmypdf 17.13.0, tesseract 5.5.0
 			 */
 			model_version: string | null;
+			/**
+			 * By
+			 * @description The person who confirmed the step, or who set off an entry beside processing (a change, a rule applied on request, a space they chose); null for what Lekto did by itself. The account may be gone.
+			 */
+			by: string | null;
+			/**
+			 * Via Token
+			 * @description The name of the API token `by` acted through, as it was then; null in the web UI.
+			 */
+			via_token: string | null;
 			/** Input */
 			input: {
 				[key: string]: unknown;
