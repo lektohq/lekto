@@ -556,11 +556,7 @@ class NeighboursSignal:
         neighbours: list[Neighbour] = []
         async with self._uow() as uow:
             known = await uow.documents.confirmed_labels(owner.id)
-            # They vote on the tags and topics the classification sets only, not on those set
-            # by hand, nor on closed tags.
-            tags = await uow.tags.list_all()
-            targets = {tag.id for tag in TagTree.of(tags).targets()}
-            topics = {tag.id for tag in tags if tag.is_topic_target}
+            tree = TagTree.of(await uow.tags.list_all())
             for hit in hits:
                 found = await uow.documents.find(hit.id)
                 if found is None or found.confirmed_at is None:
@@ -568,14 +564,15 @@ class NeighboursSignal:
                 space = await uow.spaces.find(found.space_id)
                 if space is None or reach_access(owner, found, space) is None:
                     continue
+                tags, topic = tree.taught(found.tag_ids, found.topic_id)
                 neighbours.append(
                     Neighbour(
                         document=str(found.id),
                         contact=found.contact_id,
                         document_type=found.document_type_id,
-                        tags=frozenset(found.tag_ids & targets),
+                        tags=tags,
                         similarity=None if hit.score is None else round(hit.score, 4),
-                        topic=found.topic_id if found.topic_id in topics else None,
+                        topic=topic,
                         space=_vote(found, space, candidates),
                     )
                 )
@@ -583,8 +580,8 @@ class NeighboursSignal:
             return abstained(because(ReasonCode.NO_SIMILAR))
         known = replace(
             known,
-            tags=known.tags & targets,
-            topics=known.topics & topics,
+            tags=known.tags & tree.target_ids,
+            topics=known.topics & tree.topic_target_ids,
             spaces=known.spaces & frozenset(candidates.spaces if candidates else ()),
         )
         output: JsonObject = {

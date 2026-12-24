@@ -336,11 +336,7 @@ class ClassifierService:
         """The documents a person confirmed the metadata or decided the space of, with their
         texts (one without a text yet is left out)."""
         async with self._uow() as uow:
-            # Only the tags and topics the classification sets are learned, not those set by
-            # hand, nor closed tags.
-            tags = await uow.tags.list_all()
-            targets = {tag.id for tag in TagTree.of(tags).targets()}
-            topics = {tag.id for tag in tags if tag.is_topic_target}
+            tree = TagTree.of(await uow.tags.list_all())
             spaces = {space.id: space for space in await uow.spaces.list_all()}
             names = {contact.id: contact.names() for contact in await uow.contacts.list_all()}
         documents = [
@@ -357,12 +353,13 @@ class ClassifierService:
             except NotFoundError:
                 continue
             text = shorten(raw, self.policy.text_limit).text
+            tags, topic = tree.taught(document.tag_ids, document.topic_id)
             example = TrainingExample(
                 text=text,
                 contact=document.contact_id,
                 document_type=document.document_type_id,
-                tags=frozenset(document.tag_ids & targets),
-                topic=document.topic_id if document.topic_id in topics else None,
+                tags=tags,
+                topic=topic,
                 space=space_label(document, spaces.get(document.space_id)),
                 labelled=document.confirmed_at is not None,
             )

@@ -102,6 +102,25 @@ class TagTree:
         are not closed."""
         return [tag for tag in self.tags.values() if tag.is_target and tag.id not in self.closed]
 
+    @cached_property
+    def target_ids(self) -> frozenset[TagId]:
+        return frozenset(tag.id for tag in self.targets())
+
+    def topic_targets(self) -> list[Tag]:
+        """The topics the classification proposes and sets (`Tag.is_topic_target`)."""
+        return [tag for tag in self.tags.values() if tag.is_topic_target]
+
+    @cached_property
+    def topic_target_ids(self) -> frozenset[TagId]:
+        return frozenset(tag.id for tag in self.topic_targets())
+
+    def taught(
+        self, tags: Iterable[TagId], topic: TagId | None
+    ) -> tuple[frozenset[TagId], TagId | None]:
+        """What the tags and the topic of a confirmed document teach the classification: those
+        it sets itself, not those set by hand, nor closed tags."""
+        return self.target_ids.intersection(tags), topic if topic in self.topic_target_ids else None
+
     def with_ancestors(self, ids: Iterable[TagId]) -> frozenset[TagId]:
         """`ids` and the ancestors of each (an unknown id stays as it is)."""
         return frozenset(

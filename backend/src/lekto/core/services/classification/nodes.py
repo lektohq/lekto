@@ -656,11 +656,10 @@ class LlmSignal(_ModelStep):
             types = sorted(
                 await uow.document_types.list_all(), key=lambda item: sort_key(item.name)
             )
-            every = await uow.tags.list_all()
-            # Only the tags the classification sets: document tags, not those set by hand,
-            # nor closed ones.
-            tags = sorted(TagTree.of(every).targets(), key=lambda item: sort_key(item.name))
-            topics = {item.id: item.name for item in every if item.is_topic_target}
+            # Only the tags and topics the classification sets.
+            tree = TagTree.of(await uow.tags.list_all())
+            tags = sorted(tree.targets(), key=lambda item: sort_key(item.name))
+            topics = {item.id: item.name for item in tree.topic_targets()}
             definitions = sorted(
                 (item for item in await uow.fields.list_all() if item.is_read),
                 key=lambda item: item.name,

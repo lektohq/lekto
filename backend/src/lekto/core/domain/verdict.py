@@ -808,7 +808,8 @@ def judge_topic(
             reasons=(because(ReasonCode.TOPIC_WITHOUT_CONTACT),),
             proposed=proposed,
         )
-    names = {tag.id: tag for tag in tags if tag.is_topic_target and tag.id in owner.topic_ids}
+    topics = TagTree.of(tags).topic_targets()
+    names = {tag.id: tag for tag in topics if tag.id in owner.topic_ids}
     by_model = _by_name(list(names.values()), model.topic) if model and model.topic else None
     classifier = signals.classifier
     evidence = {
