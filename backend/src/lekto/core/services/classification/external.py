@@ -48,7 +48,7 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, Task, TaskKind, TaskStatus
 from lekto.core.domain.validation import one_line
-from lekto.core.domain.webhooks import ModelCallKind, Webhook
+from lekto.core.domain.webhooks import MODEL_CALLS, Webhook
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services.classification.answers import (
@@ -92,12 +92,6 @@ CONTRACT = "contract"
 """Key of the contract in the context, in `Task.context` and in the node's input."""
 EXTERNAL = "external"
 """`model_version` of a node a webhook answered for without naming what answered."""
-
-NODES: Mapping[TaskKind, Node] = {TaskKind.PROPOSE: Node.SIGNAL_LLM, TaskKind.EXTRACT: Node.FIELDS}
-_ROLES: Mapping[TaskKind, ModelCallKind] = {
-    TaskKind.PROPOSE: ModelCallKind.PROPOSE,
-    TaskKind.EXTRACT: ModelCallKind.EXTRACT,
-}
 _FIELDS, _SPACES = "fields", "spaces"
 _FACTS, _HOLDERS = "facts", "holders"
 
@@ -458,7 +452,7 @@ async def model_call_state(
         return None
     async with uow() as unit:
         task = await _latest(unit, document, kind)
-        webhook = await serving_model_call(unit, _ROLES[kind])
+        webhook = await serving_model_call(unit, MODEL_CALLS[kind].kind)
         used = webhook if task is None else await unit.webhooks.find(task.webhook_id)
     if task is None and webhook is None:
         return None
@@ -469,7 +463,9 @@ async def model_call_state(
 async def _latest(uow: UnitOfWork, document: Document, kind: TaskKind) -> Task | None:
     """The latest task of the model call in the document's run; one cancelled because its
     webhook serves no more does not count: the node asks anew."""
-    tasks = await uow.tasks.list_for_run(document.id, NODES[kind], document.processing.run)
+    tasks = await uow.tasks.list_for_run(
+        document.id, MODEL_CALLS[kind].node, document.processing.run
+    )
     return next(
         (
             task
@@ -494,7 +490,7 @@ class ExternalCall:
         self, uow: UnitOfWork, document: Document, now: datetime
     ) -> NodeResult | Delegation:
         kind = self.state.kind
-        node = NODES[kind]
+        node = MODEL_CALLS[kind].node
         task = await _latest(uow, document, kind)
         if task is not None and task.status.settled:
             return Delegation(None, again=True)
@@ -509,7 +505,7 @@ class ExternalCall:
             return NodeResult(outcome=Outcome.UNCERTAIN, reasons=(stopped,))
         if self.context is None:
             return Delegation(None, again=True)  # it waits to be sent: the next run sends it
-        serving = await serving_model_call(uow, _ROLES[kind])
+        serving = await serving_model_call(uow, MODEL_CALLS[kind].kind)
         webhook = serving if task is None else await uow.webhooks.find(task.webhook_id)
         if webhook is None or serving is None or serving.id != webhook.id:
             # The role moved on (or the webhook went) since the node read it: it asks anew,

@@ -78,9 +78,10 @@ from lekto.core.domain.permissions import edits_in_reach, in_reach
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.domain.tasks import Task, TaskKind, TaskStatus
+from lekto.core.domain.tasks import Task, TaskStatus
 from lekto.core.domain.templates import RULE
 from lekto.core.domain.webhooks import (
+    MODEL_CALLS,
     RULE_SEND,
     TEST_EVENT,
     BodyFormat,
@@ -884,7 +885,6 @@ async def _owners_who_may_read(
     return allowed
 
 
-MODEL_CALLS = frozenset({TaskKind.PROPOSE.value, TaskKind.EXTRACT.value})
 # Events about a document out of sight (deleted, in the trash): who hears of them is fixed in
 # the event.
 _READERS_FIXED = frozenset({DocumentDeleted.type, DocumentTrashed.type})

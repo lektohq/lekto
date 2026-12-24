@@ -33,6 +33,7 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
+from typing import NamedTuple
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -49,6 +50,7 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.json_value import JsonObject, loads
+from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, TaskKind, validate_timeout
 from lekto.core.domain.validation import (
@@ -100,6 +102,19 @@ class ModelCallKind(StrEnum):
 
     PROPOSE = "propose"  # the language model's proposal (`signal_llm`)
     EXTRACT = "extract"  # the values of fields the proposal did not give (`fields`)
+
+
+class ModelCall(NamedTuple):
+    """What a task of a model call stands for: the call a webhook took over, for which node."""
+
+    kind: ModelCallKind
+    node: Node
+
+
+MODEL_CALLS: Mapping[TaskKind, ModelCall] = {
+    TaskKind.PROPOSE: ModelCall(ModelCallKind.PROPOSE, Node.SIGNAL_LLM),
+    TaskKind.EXTRACT: ModelCall(ModelCallKind.EXTRACT, Node.FIELDS),
+}
 
 
 @dataclass(frozen=True)
