@@ -76,6 +76,8 @@ class TemplateRendererContract:
         assert render("{{ field.nummer }} ({{ pages }})", VALUES) == "R-2026-0815 (2)"
         assert render("{{ tags | join: ', ' }}", VALUES) == "Strom, Gas"
         assert render("{% for tag in tags %}[{{ tag }}]{% endfor %}", VALUES) == "[Strom][Gas]"
+        numbered = "{% for tag in tags %}{{ forloop.index }}. {{ tag }} {% endfor %}"
+        assert render(numbered, VALUES) == "1. Strom 2. Gas "
 
     def test_dates_and_amounts(self, template_renderer: TemplateRenderer) -> None:
         render = template_renderer.render
@@ -178,6 +180,12 @@ class TemplateRendererContract:
             "{% assign x = 'a' %}{{ x }}{{ field.betrag.amount }}"
         )
         assert used == {"contact", "tags", "field.betrag.amount"}
+        # What Liquid gives a template in a loop is no value it uses.
+        loops = (
+            "{% for tag in tags %}{{ forloop.index }}{{ forloop['last'] }}{% endfor %}"
+            "{% tablerow tag in tags %}{{ tablerowloop.col }}{% endtablerow %}"
+        )
+        assert template_renderer.check(loops) == {"tags"}
         # Liquid's name for all values is a name like any other: no way around the check.
         assert template_renderer.check("{{ self.contact }}") == {"self.contact"}
 

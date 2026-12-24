@@ -9,10 +9,11 @@ from contextlib import contextmanager
 from datetime import date
 from decimal import Decimal
 
+import liquid
 import pytest
 
 from lekto.adapters.outbound.liquid import LiquidTemplateRenderer, language_name, parse_locale
-from lekto.adapters.outbound.liquid.renderer import MAX_RESULT
+from lekto.adapters.outbound.liquid.renderer import LOOP_NAMES, MAX_RESULT
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import Money, Writing
 from lekto.core.domain.periods import Period
@@ -27,6 +28,19 @@ def template_renderer() -> LiquidTemplateRenderer:
 
 class TestLiquidTemplateRenderer(TemplateRendererContract):
     pass
+
+
+@pytest.mark.parametrize(("tag", "name"), [("for", "forloop"), ("tablerow", "tablerowloop")])
+def test_the_library_still_takes_the_names_of_its_loops_for_values(tag: str, name: str) -> None:
+    """The reason for `LOOP_NAMES`. Red after an update of python-liquid: the workaround has
+    done its work."""
+    template = f"{{% {tag} tag in tags %}}{{{{ {name}.first }}}}{{% end{tag} %}}"
+    assert name in LOOP_NAMES
+    assert f"{name}.first" in liquid.parse(template).global_variable_paths(), (
+        f"python-liquid knows {name!r} as a name of its loop again: take it out of `LOOP_NAMES` "
+        "in renderer.py and out of this test; with none left, `check` returns "
+        "`parsed.global_variable_paths()` again"
+    )
 
 
 def test_the_settings_shape_dates_and_amounts() -> None:
