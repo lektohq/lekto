@@ -21,7 +21,7 @@ import {
 	type ApiTree,
 	type TreeGroup
 } from '#lib/rules/tree.ts';
-import { isMoney, isPeriod } from '#lib/fields.ts';
+import { emptyValue, isMoney, isPeriod } from '#lib/fields.ts';
 import { FOLDER_FIELD_OPERATORS } from '#lib/folder-fields.ts';
 import { isKeyword, MAIL_FIELD_OPERATORS, MAIL_TEXT_FIELDS } from '#lib/mail-traits.ts';
 import { readIsoDay } from '#lib/dates.ts';
@@ -601,7 +601,7 @@ export function defaultValue(
 	if (conditionField === 'hidden') return true;
 	if (conditionField === 'field' && field && op !== 'contains' && op !== 'matches') {
 		if (field.data_type === 'boolean') return true;
-		if (field.data_type === 'amount') return { amount: '', currency: 'EUR' };
+		if (field.data_type === 'amount') return emptyValue('amount');
 		// A period's `gt` and `lt` compare with a date: it starts after, it ends before.
 		if (field.data_type === 'period' && op !== 'gt' && op !== 'lt') return { start: '', end: '' };
 	}
