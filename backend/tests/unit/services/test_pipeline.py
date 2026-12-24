@@ -882,7 +882,8 @@ class Changes:
         self.add_tags = add_tags
 
     async def run(self, document: Document) -> MetadataResult:
-        return MetadataResult(NodeResult(outcome=Outcome.OK), self.changes, self.add_tags)
+        sure = NodeResult(outcome=Outcome.OK, confidence=0.97)
+        return MetadataResult(sure, self.changes, self.add_tags)
 
 
 async def test_a_step_changes_metadata_with_its_result(world: World) -> None:
@@ -923,5 +924,5 @@ async def test_changes_that_no_longer_fit_make_the_step_uncertain(world: World) 
     assert stored.contact_id is None
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     classified = next(entry for entry in log if entry.node is Node.JUDGE)
-    assert classified.result.outcome is Outcome.UNCERTAIN
-    assert (classified.result.reason or "").startswith("the master data changed during the node")
+    assert (classified.result.outcome, classified.result.confidence) == (Outcome.UNCERTAIN, 0)
+    assert [reason.code for reason in classified.result.reasons] == [ReasonCode.MASTER_DATA_CHANGED]

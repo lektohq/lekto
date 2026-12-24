@@ -205,7 +205,7 @@ class MetadataResult:
             changed = document.apply_changes(changes, definitions, now)
         except (NotFoundError, ValidationError) as error:
             meanwhile = because(ReasonCode.MASTER_DATA_CHANGED, detail=str(error))
-            return replace(self.result, outcome=Outcome.UNCERTAIN, reasons=(meanwhile,))
+            return self.result.left_open(meanwhile)
         if self.confirms:
             document.mark_confirmed(now)
             document.confirm_space(now)
@@ -214,9 +214,7 @@ class MetadataResult:
         if self.space is not None and self.space != document.space_id:
             stays = await _judged_move(uow, document, self.space, now)
             if stays is not None:
-                return replace(
-                    self.result, outcome=Outcome.UNCERTAIN, reasons=(*self.result.reasons, stays)
-                )
+                return self.result.left_open(*self.result.reasons, stays)
         return self.result
 
 

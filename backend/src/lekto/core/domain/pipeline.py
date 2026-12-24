@@ -4,7 +4,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import Self
@@ -172,6 +172,11 @@ class NodeResult:
     def reason(self) -> str | None:
         """The reasons in English (`Reason.text`), joined by "; "."""
         return text_of(self.reasons)
+
+    def left_open(self, *reasons: Reason) -> Self:
+        """The same result left to a person for `reasons`: nothing in it is sure any more."""
+        confidence = None if self.confidence is None else 0.0
+        return replace(self, outcome=Outcome.UNCERTAIN, reasons=reasons, confidence=confidence)
 
 
 class NodeUnavailableError[R](Exception):

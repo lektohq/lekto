@@ -188,6 +188,25 @@ async def test_a_space_that_shows_it_to_no_one_new_is_moved_to(world: World) -> 
 
 
 @pytest.mark.usefixtures("seeded")
+async def test_a_space_that_changed_since_it_was_judged_is_not_moved_to(world: World) -> None:
+    """Someone new reads Haushalt by the time the result is stored: the document stays, and a
+    person decides."""
+    john, _, shared = await household(world, erika_in_john=SpaceRole.EDIT)
+    document = await johns_invoice(world, john)
+    result = await judge(world, document, model(proposal(space="s2")))
+    assert isinstance(result, MetadataResult) and result.space == shared.id
+    await world.spaces.set_member(
+        Actor(john.id), shared.id, (await world.user()).id, SpaceRole.READ
+    )
+    async with world.uow() as uow:
+        stored = await uow.documents.get(document.id)
+        applied = await result.apply(uow, stored, builders.NOW)
+    assert stored.space_id == document.space_id
+    assert (applied.outcome, applied.confidence) == (Outcome.UNCERTAIN, 0)
+    assert applied.reasons[-1].code is ReasonCode.SPACE_CHANGED_MEANWHILE
+
+
+@pytest.mark.usefixtures("seeded")
 async def test_a_space_where_a_reader_would_edit_is_only_suggested(world: World) -> None:
     """Erika only reads John's personal space, the green documents; in Haushalt she would see
     this one before it is confirmed."""
