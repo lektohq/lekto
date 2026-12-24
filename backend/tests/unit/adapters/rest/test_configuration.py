@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
 
 import pytest
 from pydantic import TypeAdapter
@@ -15,6 +16,14 @@ from tests.builders import NOW
 from tests.unit.adapters.rest.support import Api
 
 URL = f"{PREFIX}/configuration"
+
+
+async def record_worker(api: Api, **settings: Any) -> None:
+    """The worker started with these settings, the others as shipped."""
+    worker = configuration_view(builders.settings_of(**settings))
+    async with api.container.unit_of_work() as uow:
+        await uow.instance.record_worker_configuration(replace(worker, recorded_at=NOW))
+        await uow.commit()
 
 
 async def test_admins_see_the_settings_of_the_api_and_the_worker(api: Api) -> None:
@@ -73,10 +82,7 @@ async def test_admins_see_the_last_run_of_the_rules_by_date(api: Api) -> None:
 async def test_a_worker_that_runs_the_rules_by_date_at_another_time_differs(api: Api) -> None:
     """The rule editor shows the API's time (`GET /rules/dates`); the worker runs at its own."""
     admin = await api.admin()
-    worker = configuration_view(builders.settings_of(rule_date_time=time(5, 0)))
-    async with api.container.unit_of_work() as uow:
-        await uow.instance.record_worker_configuration(replace(worker, recorded_at=NOW))
-        await uow.commit()
+    await record_worker(api, rule_date_time=time(5, 0))
 
     shown = (await api.client.get(f"{PREFIX}/rules/dates", headers=auth(admin))).json()
     body = (await api.client.get(URL, headers=auth(admin))).json()
@@ -105,10 +111,7 @@ async def test_a_worker_with_another_value_of_a_setting_both_read_differs(
     """The API reads them for the summaries of jobs and deliveries and for the test send of a
     webhook; the worker for the cleanup and the deliveries."""
     admin = await api.admin()
-    worker = configuration_view(builders.settings_of(**{name: value}))
-    async with api.container.unit_of_work() as uow:
-        await uow.instance.record_worker_configuration(replace(worker, recorded_at=NOW))
-        await uow.commit()
+    await record_worker(api, **{name: value})
 
     body = (await api.client.get(URL, headers=auth(admin))).json()
 
@@ -136,10 +139,7 @@ async def test_a_worker_with_another_threshold_the_api_reads_too_differs(
     """The API shows the thresholds of the classifier, counts the poorly read pages of a
     document and learns an alias when a document is confirmed; the worker judges with them."""
     admin = await api.admin()
-    worker = configuration_view(builders.settings_of(**{name: 0.5}))
-    async with api.container.unit_of_work() as uow:
-        await uow.instance.record_worker_configuration(replace(worker, recorded_at=NOW))
-        await uow.commit()
+    await record_worker(api, **{name: 0.5})
 
     body = (await api.client.get(URL, headers=auth(admin))).json()
 

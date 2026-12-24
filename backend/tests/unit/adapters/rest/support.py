@@ -28,14 +28,20 @@ from lekto.composition.container import (
     build_services,
 )
 from lekto.composition.settings import Settings
+from lekto.core.domain.classification import Candidate, CandidateSource, FieldCheck, checks_to_json
+from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.identity import TokenScope
-from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.pipeline import SIGNALS, Node
+from lekto.core.domain.ids import DocumentId, new_id
+from lekto.core.domain.labels import LabelCheck, LabelOutcome
+from lekto.core.domain.master_data import Contact
+from lekto.core.domain.pipeline import SIGNALS, Node, NodeResult, Outcome
+from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services.imports import ImportedFieldsNode, ImportedJudgeNode, ImportedSignal
 from lekto.core.services.objects import archive_key, preview_key
+from lekto.core.services.pipeline import MetadataResult
 from tests import builders
 from tests.api import auth, bearer, issue_token
 from tests.builders import PASSWORD, SAMPLES, UNCERTAIN, PlaceholderNode, Returns
@@ -250,6 +256,69 @@ async def upload(
     if drain:
         await api.drain()
     return str(response.json()["id"])
+
+
+def open_contact_and_date(contact: Contact) -> NodeResult:
+    """What a judge leaves open: whether the document is of `contact`, and its date."""
+    checks = [
+        FieldCheck(
+            field="contact",
+            outcome=Outcome.UNCERTAIN,
+            confidence=0.8,
+            reasons=(written("'Stadtwerk' is similar to the contact 'Stadtwerke'"),),
+            proposed="Stadtwerk",
+            suggestion=str(contact.id),
+            candidates=(
+                Candidate(
+                    value=str(contact.id),
+                    label="Stadtwerke",
+                    sources=(
+                        CandidateSource(signal="signal_llm", score=0.8, quote="Stadtwerk"),
+                        CandidateSource(
+                            signal="signal_neighbours",
+                            names=True,
+                            score=2 / 3,
+                            votes=2,
+                            of=3,
+                            documents=(str(new_id()),) * 2,
+                        ),
+                        CandidateSource(
+                            signal="signal_facts", identifiers=("iban",), named_in_text=True
+                        ),
+                    ),
+                ),
+            ),
+        ),
+        FieldCheck(
+            field="document_date",
+            outcome=Outcome.UNCERTAIN,
+            confidence=0,
+            reasons=(written("the date does not appear in the text"),),
+            proposed="2026-03-31",
+            label=LabelCheck("Datum", LabelOutcome.APART),
+        ),
+    ]
+    return NodeResult(
+        outcome=Outcome.UNCERTAIN,
+        reasons=(written("contact, document_date"),),
+        model_version="fake-llm 1",
+        input={"truncated": False},
+        output={"fields": checks_to_json(checks)},
+    )
+
+
+async def yellow(
+    api: Api, owner: User, changes: DocumentChanges | None = None
+) -> tuple[str, Contact]:
+    """A yellow document of `owner` whose contact and date are open, and the contact suggested
+    for it; `changes` are what its judge has set."""
+    contact = builders.contact("Stadtwerke")
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.add(contact)
+        await uow.commit()
+    judged = MetadataResult(open_contact_and_date(contact), changes or DocumentChanges())
+    api.services.pipeline.replace_executor(Node.JUDGE, Returns(judged))
+    return await upload(api, auth(owner)), contact
 
 
 ACTORS = [

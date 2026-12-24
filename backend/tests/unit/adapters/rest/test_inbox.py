@@ -14,28 +14,19 @@ from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.rest.cursors import encode_cursor
 from lekto.adapters.inbound.rest.schemas.inbox import FieldCheckOut, Question
 from lekto.core.domain.classification import (
-    Candidate,
-    CandidateSource,
     FieldCheck,
-    checks_to_json,
     field_key,
 )
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId, new_id
 from lekto.core.domain.inbox import QUESTIONS
-from lekto.core.domain.labels import LabelCheck, LabelOutcome
-from lekto.core.domain.master_data import Contact
-from lekto.core.domain.pipeline import Node, NodeResult, Outcome
-from lekto.core.domain.reasons import written
+from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.users import User
-from lekto.core.services.pipeline import MetadataResult
 from tests import builders
 from tests.api import auth
-from tests.builders import NOW, Returns
-from tests.unit.adapters.rest.support import DOCUMENTS, Api, sample_file, unique_pdf, upload
-
-NEIGHBOUR = UUID("01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b")
+from tests.builders import NOW
+from tests.unit.adapters.rest.support import DOCUMENTS, Api, unique_pdf, upload, yellow
 
 
 def test_a_check_names_the_question_it_asks() -> None:
@@ -57,66 +48,12 @@ def test_a_check_names_the_question_it_asks() -> None:
     assert [question.value for question in Question] == [group.value for group in QUESTIONS]
 
 
-def uncertain(contact: Contact) -> NodeResult:
-    checks = [
-        FieldCheck(
-            field="contact",
-            outcome=Outcome.UNCERTAIN,
-            confidence=0.8,
-            reasons=(written("'Stadtwerk' is similar to the contact 'Stadtwerke'"),),
-            proposed="Stadtwerk",
-            suggestion=str(contact.id),
-            candidates=(
-                Candidate(
-                    value=str(contact.id),
-                    label="Stadtwerke",
-                    sources=(
-                        CandidateSource(signal="signal_llm", score=0.8, quote="Stadtwerk"),
-                        CandidateSource(
-                            signal="signal_neighbours",
-                            names=True,
-                            score=2 / 3,
-                            votes=2,
-                            of=3,
-                            documents=(str(NEIGHBOUR), str(NEIGHBOUR)),
-                        ),
-                        CandidateSource(
-                            signal="signal_facts", identifiers=("iban",), named_in_text=True
-                        ),
-                    ),
-                ),
-            ),
-        ),
-        FieldCheck(
-            field="document_date",
-            outcome=Outcome.UNCERTAIN,
-            confidence=0,
-            reasons=(written("the date does not appear in the text"),),
-            proposed="2026-03-31",
-            label=LabelCheck("Datum", LabelOutcome.APART),
-        ),
-    ]
-    return NodeResult(
-        outcome=Outcome.UNCERTAIN,
-        reasons=(written("contact, document_date"),),
-        model_version="fake-llm 1",
-        input={"truncated": False},
-        output={"fields": checks_to_json(checks)},
-    )
-
-
 async def test_the_inbox_pages_through_its_groups(api: Api) -> None:
     """A yellow document with two questions stands in both groups; a page goes on in the group
     its cursor names, and a cursor without one asks for the first
     page. The summary counts the groups."""
     owner = await api.user()
-    contact = builders.contact("Stadtwerke")
-    async with api.container.unit_of_work() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
-    api.services.pipeline.replace_executor(Node.JUDGE, Returns(uncertain(contact)))
-    await api.client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
-    await api.drain()
+    await yellow(api, owner)
     inbox = f"{PREFIX}/inbox"
 
     first = (await api.client.get(inbox, params={"limit": 1}, headers=auth(owner))).json()
@@ -139,14 +76,8 @@ async def test_the_inbox_pages_through_its_groups(api: Api) -> None:
 
 async def test_confirm_from_the_inbox(api: Api) -> None:
     owner = await api.user()
-    contact = builders.contact("Stadtwerke")
-    async with api.container.unit_of_work() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
-    api.services.pipeline.replace_executor(Node.JUDGE, Returns(uncertain(contact)))
-    response = await api.client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
-    url = response.json()["status_url"]
-    await api.drain()
+    id, contact = await yellow(api, owner)
+    url = f"{DOCUMENTS}/{id}"
 
     inbox = (await api.client.get(f"{PREFIX}/inbox", headers=auth(owner))).json()
     # Once under each question it leaves open, in the order of the details.
@@ -228,20 +159,15 @@ async def test_confirming_with_another_type_reads_its_fields_unless_told_otherwi
     api: Api, named: dict[str, str], resumes: str
 ) -> None:
     owner = await api.user()
-    contact = builders.contact("Stadtwerke")
     old, new = (builders.document_type(name) for name in ("Contract", "Invoice"))
     number = builders.field("Contract number", FieldType.TEXT, document_type_ids=[old.id])
     async with api.container.unit_of_work() as uow:
-        await uow.contacts.add(contact)
         for kind in (old, new):
             await uow.document_types.add(kind)
         await uow.fields.add(number)
         await uow.commit()
-    judged = MetadataResult(uncertain(contact), DocumentChanges(document_type_id=old.id))
-    api.services.pipeline.replace_executor(Node.JUDGE, Returns(judged))
-    response = await api.client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
-    url = response.json()["status_url"]
-    await api.drain()
+    id, _ = await yellow(api, owner, DocumentChanges(document_type_id=old.id))
+    url = f"{DOCUMENTS}/{id}"
 
     async def confirm(**changes: object) -> Response:
         decided = {"contact_id": None, "document_date": None, **changes}
@@ -266,14 +192,8 @@ async def test_confirming_a_hand_over_answers_that_the_document_is_out_of_reach(
     api: Api,
 ) -> None:
     owner, friend = await api.user(), await api.user()
-    contact = builders.contact("Stadtwerke")
-    async with api.container.unit_of_work() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
-    api.services.pipeline.replace_executor(Node.JUDGE, Returns(uncertain(contact)))
-    response = await api.client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
-    url = response.json()["status_url"]
-    await api.drain()
+    id, _ = await yellow(api, owner)
+    url = f"{DOCUMENTS}/{id}"
     theirs = (await api.client.get(f"{PREFIX}/users/{friend.id}", headers=auth(owner))).json()
     confirmed = await api.client.post(
         f"{url}/confirm",
@@ -285,10 +205,10 @@ async def test_confirming_a_hand_over_answers_that_the_document_is_out_of_reach(
         headers=auth(owner),
     )
     assert confirmed.status_code == 202, confirmed.text
-    assert confirmed.json() == {"id": url.rsplit("/", 1)[-1], "access": None}
+    assert confirmed.json() == {"id": id, "access": None}
     await api.drain()
     received = (await api.client.get(f"{PREFIX}/inbox", headers=auth(friend))).json()
-    assert [item["document"]["id"] for item in received["items"]] == [url.rsplit("/", 1)[-1]]
+    assert [item["document"]["id"] for item in received["items"]] == [id]
     assert received["items"][0]["tab"] == "new"
 
 

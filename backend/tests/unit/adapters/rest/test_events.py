@@ -19,6 +19,7 @@ from lekto.adapters.inbound.rest import PREFIX, close_event_streams
 from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, Listener, message
 from lekto.adapters.outbound.memory import FakeEmbeddings
 from lekto.composition.openapi import openapi_document
+from lekto.core.domain.documents import Document
 from lekto.core.domain.events import (
     ClassifierTrained,
     DateReached,
@@ -56,6 +57,30 @@ def heard_by(hub: EventHub, actor: Actor) -> AbstractAsyncContextManager[Listene
     place = hub.place(actor.id)
     assert place is not None
     return hub.listen(actor, place)
+
+
+async def heard(api: Api, events: Sequence[DomainEvent], *users: User) -> list[list[DomainEvent]]:
+    """What each of `users` hears of `events`, in their order."""
+    hub = EventHub(api.services.documents)
+    async with AsyncExitStack() as stack:
+        listeners = [
+            await stack.enter_async_context(heard_by(hub, Actor(user.id))) for user in users
+        ]
+        for event in events:
+            await hub.handle(event)
+        queues = [listener.queue for listener in listeners]
+        waiting = [[queue.get_nowait() for _ in range(queue.qsize())] for queue in queues]
+    return [[item for item in items if isinstance(item, DomainEvent)] for items in waiting]
+
+
+async def green_with_a_reader(api: Api) -> tuple[User, User, User, Document]:
+    """The owner of a shared space, who may only read it, an admin, and a green document in it."""
+    owner, reader, admin = await api.user(), await api.user(), await api.admin()
+    green = builders.processed(owner, await api.shared_space(owner, readers=[reader]))
+    async with api.container.unit_of_work() as uow:
+        await uow.documents.add(green)
+        await uow.commit()
+    return owner, reader, admin, green
 
 
 def places_held(hub: EventHub, user: User) -> int:
@@ -434,12 +459,10 @@ async def test_the_review_of_a_green_document_reaches_its_editors_only(api: Api)
     """A reader keeps a green document under a rule's review, but its `document.review_required`
     and `document.confirmed` reach only who may edit it; its other events reach the reader as
     before. Of a yellow document a reader hears nothing: a reader reads green documents only."""
-    owner, reader, admin = await api.user(), await api.user(), await api.admin()
-    shared = await api.shared_space(owner, readers=[reader])
-    green = builders.processed(owner, shared)
-    yellow = builders.processed(owner, shared, {Node.JUDGE: UNCERTAIN})
+    owner, reader, admin, green = await green_with_a_reader(api)
     async with api.container.unit_of_work() as uow:
-        await uow.documents.add(green)
+        shared = await uow.spaces.get(green.space_id)
+        yellow = builders.processed(owner, shared, {Node.JUDGE: UNCERTAIN})
         await uow.documents.add(yellow)
         await uow.commit()
     review = builders.rule_review("check")
@@ -450,27 +473,19 @@ async def test_the_review_of_a_green_document_reaches_its_editors_only(api: Api)
         DocumentUpdated(document_id=green.id, occurred_at=NOW, fields=("title",)),
         ReviewRequired(document_id=yellow.id, occurred_at=NOW, lane=Lane.YELLOW),
     ]
-    hub = EventHub(api.services.documents)
-    async with (
-        heard_by(hub, Actor(owner.id)) as editing,
-        heard_by(hub, Actor(reader.id)) as reading,
-        heard_by(hub, Actor(admin.id)) as administering,
-    ):
-        for event in events:
-            await hub.handle(event)
+    editing, reading, administering = await heard(api, events, owner, reader, admin)
 
-        def heard(listener: Listener) -> list[str]:
-            items = [listener.queue.get_nowait() for _ in range(listener.queue.qsize())]
-            return [item.type for item in items if isinstance(item, DomainEvent)]
+    def told(items: list[DomainEvent]) -> list[object]:
+        return [item.type for item in items]
 
-        everything = [
-            "document.review_required",
-            "document.confirmed",
-            "document.updated",
-            "document.review_required",
-        ]
-        assert heard(editing) == heard(administering) == everything
-        assert heard(reading) == ["document.updated"]
+    everything = [
+        "document.review_required",
+        "document.confirmed",
+        "document.updated",
+        "document.review_required",
+    ]
+    assert told(editing) == told(administering) == everything
+    assert told(reading) == ["document.updated"]
     assert "review" not in message(events[1])
 
 
@@ -478,12 +493,7 @@ async def test_a_changed_resubmission_reaches_its_editors_only(api: Api) -> None
     """Setting a resubmission, putting it off ("later") and clearing it by confirming send
     `document.updated` with `resubmission`: it reaches who may edit the document, not who only
     reads it, and the other changes reach both."""
-    owner, reader, admin = await api.user(), await api.user(), await api.admin()
-    shared = await api.shared_space(owner, readers=[reader])
-    green = builders.processed(owner, shared)
-    async with api.container.unit_of_work() as uow:
-        await uow.documents.add(green)
-        await uow.commit()
+    owner, reader, admin, green = await green_with_a_reader(api)
     today, week = NOW.date(), NOW.date() + timedelta(days=7)
 
     def resubmission(day: date) -> Resubmission:
@@ -496,49 +506,28 @@ async def test_a_changed_resubmission_reaches_its_editors_only(api: Api) -> None
         *green.pull_events(),
         DocumentUpdated(document_id=green.id, occurred_at=NOW, fields=("title",)),
     ]
-    hub = EventHub(api.services.documents)
-    async with (
-        heard_by(hub, Actor(owner.id)) as editing,
-        heard_by(hub, Actor(reader.id)) as reading,
-        heard_by(hub, Actor(admin.id)) as administering,
-    ):
-        for event in events:
-            await hub.handle(event)
+    editing, reading, administering = await heard(api, events, owner, reader, admin)
 
-        def heard(listener: Listener) -> list[object]:
-            items = [listener.queue.get_nowait() for _ in range(listener.queue.qsize())]
-            return [message(item)["fields"] for item in items if isinstance(item, DomainEvent)]
+    def told(items: list[DomainEvent]) -> list[object]:
+        return [message(item)["fields"] for item in items]
 
-        changed = [["resubmission"]] * 3 + [["title"]]
-        assert heard(editing) == heard(administering) == changed
-        assert heard(reading) == [["title"]]
+    changed = [["resubmission"]] * 3 + [["title"]]
+    assert told(editing) == told(administering) == changed
+    assert told(reading) == [["title"]]
 
 
 async def test_the_day_of_a_resubmission_reaches_its_editors_only(api: Api) -> None:
     """`document.date_reached` of the resubmission reaches who may edit the document; of the
     retention date, its reader too."""
-    owner, reader, admin = await api.user(), await api.user(), await api.admin()
-    shared = await api.shared_space(owner, readers=[reader])
-    green = builders.processed(owner, shared)
-    async with api.container.unit_of_work() as uow:
-        await uow.documents.add(green)
-        await uow.commit()
+    owner, reader, admin, green = await green_with_a_reader(api)
     events = [
         DateReached(document_id=green.id, occurred_at=NOW, date=name, day=NOW.date())
         for name in ("resubmission", "retention")
     ]
-    hub = EventHub(api.services.documents)
-    async with (
-        heard_by(hub, Actor(owner.id)) as editing,
-        heard_by(hub, Actor(reader.id)) as reading,
-        heard_by(hub, Actor(admin.id)) as administering,
-    ):
-        for event in events:
-            await hub.handle(event)
+    editing, reading, administering = await heard(api, events, owner, reader, admin)
 
-        def heard(listener: Listener) -> list[object]:
-            items = [listener.queue.get_nowait() for _ in range(listener.queue.qsize())]
-            return [message(item)["date"] for item in items if isinstance(item, DomainEvent)]
+    def told(items: list[DomainEvent]) -> list[object]:
+        return [message(item)["date"] for item in items]
 
-        assert heard(editing) == heard(administering) == ["resubmission", "retention"]
-        assert heard(reading) == ["retention"]
+    assert told(editing) == told(administering) == ["resubmission", "retention"]
+    assert told(reading) == ["retention"]
