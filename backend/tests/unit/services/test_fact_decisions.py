@@ -36,7 +36,6 @@ from tests import builders
 from tests.unit.services.classification_support import (
     REMINDER,
     apply_facts,
-    contacts,
     output,
     read_facts,
 )
@@ -61,6 +60,22 @@ async def kept(world: World, document: Document) -> dict[tuple[K, str], object]:
 
 def decide(action: FactAction, kind: K, value: str, **given: object) -> FactDecision:
     return FactDecision(action=action, kind=kind, value=value, **given)  # type: ignore[arg-type]
+
+
+AT_CONTACT = decide(
+    FactAction.CORRECT, K.CUSTOMER_NUMBER, "12345678", new_value="20047719", at_contact=True
+)
+
+
+async def bank_with(world: World, *numbers: Identifier) -> Contact:
+    bank = builders.contact("Bank", identifiers=list(numbers))
+    await world.add(bank)
+    return bank
+
+
+async def numbers_of(world: World, contact: Contact) -> dict[str, Identifier]:
+    async with world.uow() as uow:
+        return {item.value: item for item in (await uow.contacts.get(contact.id)).identifiers}
 
 
 async def test_a_person_adds_corrects_rejects_and_withdraws(world: World) -> None:
@@ -203,9 +218,7 @@ async def test_the_first_decision_about_the_facts_is_a_verdict(world: World) -> 
 
 
 async def test_a_rejected_fact_is_no_evidence_of_a_contact(world: World) -> None:
-    number = Identifier.parse(K.CUSTOMER_NUMBER, "12345678")
-    bank = builders.contact("Bank", identifiers=[number])
-    await contacts(world, bank)
+    await bank_with(world, Identifier(K.CUSTOMER_NUMBER, "12345678"))
     owner = await world.user()
     document = await with_facts(world, owner)
     await world.documents.decide_fact(
@@ -217,28 +230,18 @@ async def test_a_rejected_fact_is_no_evidence_of_a_contact(world: World) -> None
 
 async def test_an_admin_corrects_a_number_at_the_contact_too(world: World) -> None:
     """The old value is rejected there; one entered by hand gives way to one entered by hand."""
-    entered = Identifier(K.CUSTOMER_NUMBER, "12345678")
-    bank = builders.contact("Bank", identifiers=[entered])
-    await contacts(world, bank)
+    bank = await bank_with(world, Identifier(K.CUSTOMER_NUMBER, "12345678"))
     admin = await world.user(role=Role.ADMIN)
     document = await with_facts(world, await world.user(), bank)
     await world.documents.decide_fact(
         Actor(admin.id),
         document.id,
-        decide(
-            FactAction.CORRECT,
-            K.CUSTOMER_NUMBER,
-            "12345678",
-            new_value="20047719",
-            at_contact=True,
-        ),
+        AT_CONTACT,
     )
-    async with world.uow() as uow:
-        identifiers = (await uow.contacts.get(bank.id)).identifiers
-    assert sorted((item.value, item.source) for item in identifiers) == [
-        ("12345678", IdentifierSource.REJECTED),
-        ("20047719", IdentifierSource.MANUAL),
-    ]
+    assert {value: item.source for value, item in (await numbers_of(world, bank)).items()} == {
+        "12345678": IdentifierSource.REJECTED,
+        "20047719": IdentifierSource.MANUAL,
+    }
     # The documents waiting that show the new value are judged again, not this one: the person
     # correcting it decides it (`services._rejudge`).
     queued = await builders.queued_jobs(world.uow, REJUDGE_JOB, now=world.clock.now())
@@ -257,33 +260,27 @@ async def test_an_admin_corrects_a_number_at_the_contact_too(world: World) -> No
 async def test_who_maintains_contacts_corrects_a_number_at_the_contact_too(world: World) -> None:
     """A role that maintains contacts corrects at the contact; one that only creates them is
     refused with the right it lacks, and the document keeps its fact as it was."""
-    bank = builders.contact("Bank", identifiers=[Identifier(K.CUSTOMER_NUMBER, "12345678")])
-    await contacts(world, bank)
+    bank = await bank_with(world, Identifier(K.CUSTOMER_NUMBER, "12345678"))
     admin = await world.user(role=Role.ADMIN)
     clerk, helper = await world.user("clerk"), await world.user("helper")
     await world.roles.create(Actor(admin.id), "Contacts", [TokenRight.MANAGE_CONTACTS], [clerk.id])
     await world.roles.create(
         Actor(admin.id), "New contacts", [TokenRight.MANAGE_CONTACTS_CREATE], [helper.id]
     )
-    correction = decide(
-        FactAction.CORRECT, K.CUSTOMER_NUMBER, "12345678", new_value="20047719", at_contact=True
-    )
     refused = await with_facts(world, helper, bank)
     with pytest.raises(PermissionDeniedError) as error:
-        await world.documents.decide_fact(Actor(helper.id), refused.id, correction)
+        await world.documents.decide_fact(Actor(helper.id), refused.id, AT_CONTACT)
     assert (error.value.reason.code, error.value.reason.params) == (
         ReasonCode.RIGHT_MISSING,
         {"right": "manage:contacts"},
     )
     assert (K.CUSTOMER_NUMBER, "20047719") not in await kept(world, refused)
     document = await with_facts(world, clerk, bank)
-    await world.documents.decide_fact(Actor(clerk.id), document.id, correction)
-    async with world.uow() as uow:
-        identifiers = (await uow.contacts.get(bank.id)).identifiers
-    assert sorted((item.value, item.source) for item in identifiers) == [
-        ("12345678", IdentifierSource.REJECTED),
-        ("20047719", IdentifierSource.MANUAL),
-    ]
+    await world.documents.decide_fact(Actor(clerk.id), document.id, AT_CONTACT)
+    assert {value: item.source for value, item in (await numbers_of(world, bank)).items()} == {
+        "12345678": IdentifierSource.REJECTED,
+        "20047719": IdentifierSource.MANUAL,
+    }
 
 
 async def test_a_learned_number_corrected_at_the_contact_stays_learned_where_it_was(
@@ -291,8 +288,7 @@ async def test_a_learned_number_corrected_at_the_contact_stays_learned_where_it_
 ) -> None:
     """Who saw the old value sees the new one: learned in the owner's space only, the
     corrected one too; the wrong one is rejected, so training does not learn it again."""
-    bank = builders.contact("Bank")
-    await contacts(world, bank)
+    bank = await bank_with(world)
     admin, owner, other = (
         await world.user(role=Role.ADMIN),
         await world.user(),
@@ -312,16 +308,9 @@ async def test_a_learned_number_corrected_at_the_contact_stays_learned_where_it_
     await world.documents.decide_fact(
         Actor(admin.id),
         document.id,
-        decide(
-            FactAction.CORRECT,
-            K.CUSTOMER_NUMBER,
-            "12345678",
-            new_value="20047719",
-            at_contact=True,
-        ),
+        AT_CONTACT,
     )
-    async with world.uow() as uow:
-        identifiers = {item.value: item for item in (await uow.contacts.get(bank.id)).identifiers}
+    identifiers = await numbers_of(world, bank)
     assert identifiers["12345678"].source is IdentifierSource.REJECTED
     corrected = identifiers["20047719"]
     assert (corrected.source, corrected.learned_in) == (

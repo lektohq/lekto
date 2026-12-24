@@ -336,10 +336,7 @@ async def test_long_texts_are_shortened_but_checked_in_full(world: World) -> Non
 
 @pytest.mark.usefixtures("seeded")
 async def test_many_tags_list_those_named_in_the_text_first(world: World) -> None:
-    async with world.uow() as uow:
-        for number in range(10):
-            await uow.tags.add(builders.tag(f"Aaa {number}"))
-        await uow.commit()
+    await world.add(*(builders.tag(f"Aaa {number}") for number in range(10)))
     fake = model(proposal())
     text = INVOICE + "\nTarif: Strom Basis\n"
     await signal_step(world, fake, max_tags=3).run(await document_with(world, text))
@@ -350,9 +347,7 @@ async def test_many_tags_list_those_named_in_the_text_first(world: World) -> Non
 
 async def add_contact(world: World, name: str, *aliases: str) -> Contact:
     contact = builders.contact(name, aliases=aliases)
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
+    await world.add(contact)
     return contact
 
 
@@ -408,11 +403,7 @@ async def test_a_copied_line_of_the_lists_is_kept_as_the_name(world: World) -> N
 
 @pytest.mark.usefixtures("seeded")
 async def test_type_descriptions_are_listed(world: World) -> None:
-    async with world.uow() as uow:
-        await uow.document_types.add(
-            builders.document_type("Lohnabrechnung", description="Entgeltbescheinigung")
-        )
-        await uow.commit()
+    await world.add(builders.document_type("Lohnabrechnung", description="Entgeltbescheinigung"))
     fake = model(proposal())
     await signal_step(world, fake).run(await document_with(world))
     assert "- Lohnabrechnung: Entgeltbescheinigung\n- Rechnung — fields: " in fake.requests[0].task
@@ -576,10 +567,7 @@ async def test_new_tags_are_only_proposed(world: World, seeded: Seeded) -> None:
 async def test_tags_set_by_hand_are_neither_listed_nor_set(world: World, seeded: Seeded) -> None:
     paid = builders.tag("Bezahlt", assignment=Assignment.MANUAL)
     group = builders.tag("Versorger", scope=TagScope.CONTACT)
-    async with world.uow() as uow:
-        await uow.tags.add(paid)
-        await uow.tags.add(group)
-        await uow.commit()
+    await world.add(paid, group)
     fake = model(proposal(tags=["Strom", "Bezahlt", "Versorger"]))
     result = await judge(world, await document_with(world, INVOICE), fake)
     assert "- Bezahlt" not in fake.requests[0].task and "- Versorger" not in fake.requests[0].task
@@ -865,9 +853,7 @@ async def test_a_date_lies_at_most_366_days_after_today_in_the_zone_of_tz(
     UTC still the 6th."""
     invoice = seeded.types["Rechnung"]
     period = builders.field("Zeitraum", FieldType.PERIOD, document_type_ids=[invoice.id])
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    await world.add(period)
     world.clock.set(builders.LATE)
     stated, span = f"Stand: {day}", f"Zeitraum: 2027-10-01 bis {day}"
     read: JsonObject = {"value": day, "evidence": stated}
@@ -979,9 +965,7 @@ async def test_a_number_the_model_gives_as_a_json_number_is_read_as_written(
     reading = builders.field(
         "Zählerstand", FieldType.NUMBER, document_type_ids=[seeded.types["Rechnung"].id]
     )
-    async with world.uow() as uow:
-        await uow.fields.add(reading)
-        await uow.commit()
+    await world.add(reading)
     text = PAY_SLIP + (
         "| Summe | 12.345.678.901.234.567,25 |\n| Summe | 12.345.678.901.234.567,25- |\n"
         "| Zählerstand | 1.234.567.890.123.456,789 |\n| Zählerstand alt | 4711 |\n"
@@ -1457,9 +1441,7 @@ async def test_a_period_is_matched_as_the_quote_check_reads_it(
     period = builders.field(
         "Bezugszeitraum", FieldType.PERIOD, document_type_ids=[seeded.types["Rechnung"].id]
     )
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    await world.add(period)
     # Keys by name: a1 Bezahlt, a2 Bezugszeitraum, a3 Fällig am, a4 and a5 the invoice's.
     answer: JsonObject = {
         "fields": {

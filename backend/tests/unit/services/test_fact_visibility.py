@@ -14,7 +14,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from tests import builders
-from tests.unit.services.classification_support import apply_facts, contacts, record
+from tests.unit.services.classification_support import apply_facts, record
 from tests.unit.services.support import World
 
 K = IdentifierKind.CUSTOMER_NUMBER
@@ -39,7 +39,7 @@ async def _scene(world: World) -> tuple[Any, Any, Any, Any, Contact]:
     bank.set_learned(
         [Identifier(K, LEARNED, IdentifierSource.LEARNED, learned_in=frozenset({erikas.id}))]
     )
-    await contacts(world, bank)
+    await world.add(bank)
     document = await world.stored(john, TEXT)
     async with world.uow() as uow:
         moved = await uow.documents.get(document.id)

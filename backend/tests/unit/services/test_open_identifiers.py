@@ -72,10 +72,7 @@ async def setting(world: World) -> tuple[User, Contact, Contact]:
     admin = await world.user(role=Role.ADMIN)
     utility, bank = (builders.contact(name) for name in ("Stadtwerke", "Bank"))
     utility.set_learned([Identifier(*CUSTOMER, IdentifierSource.LEARNED)])
-    async with world.uow() as uow:
-        await uow.contacts.add(utility)
-        await uow.contacts.add(bank)
-        await uow.commit()
+    await world.add(utility, bank)
     await confirmed(world, admin, utility, [CUSTOMER, SITE, SHARED])
     await confirmed(world, admin, utility, [CUSTOMER, SHARED])
     await confirmed(world, admin, bank, [SHARED])
@@ -226,9 +223,7 @@ async def test_a_suggestion_goes_into_a_profile_or_is_declined_there(world: Worl
     Neither works with an API token."""
     admin = await world.user(role=Role.ADMIN)
     bank = builders.contact("Bank")
-    async with world.uow() as uow:
-        await uow.contacts.add(bank)
-        await uow.commit()
+    await world.add(bank)
     yours = Holder(HolderKind.RECIPIENT, HolderSource.RULE)
     await confirmed(world, admin, bank, [IBAN], yours)
     (item,) = (await world.open_identifiers.page(Actor(admin.id))).items
@@ -265,9 +260,7 @@ async def test_a_person_without_a_display_name_is_named_by_their_username(world:
     admin = await world.user(role=Role.ADMIN)
     assert admin.display_name is None
     bank = builders.contact("Bank")
-    async with world.uow() as uow:
-        await uow.contacts.add(bank)
-        await uow.commit()
+    await world.add(bank)
     await confirmed(world, admin, bank, [IBAN], Holder(HolderKind.RECIPIENT, HolderSource.RULE))
     page = await world.open_identifiers.page(Actor(admin.id), words=admin.username)
     assert [item.person for item in page.items] == [admin.id]

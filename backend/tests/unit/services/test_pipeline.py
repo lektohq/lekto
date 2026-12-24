@@ -892,9 +892,7 @@ class Changes:
 
 async def test_a_step_changes_metadata_with_its_result(world: World) -> None:
     tag = builders.tag("Strom")
-    async with world.uow() as uow:
-        await uow.tags.add(tag)
-        await uow.commit()
+    await world.add(tag)
     changes = DocumentChanges(tag_ids=frozenset({tag.id}))
     pipeline = world.pipeline({Node.JUDGE: Changes(changes)})
     owner, document = await receive(world, pipeline)
@@ -906,10 +904,7 @@ async def test_a_step_changes_metadata_with_its_result(world: World) -> None:
 
 async def test_classified_tags_are_added_to_the_documents_tags(world: World) -> None:
     mine, strom = builders.tag("Mine"), builders.tag("Strom")
-    async with world.uow() as uow:
-        await uow.tags.add(mine)
-        await uow.tags.add(strom)
-        await uow.commit()
+    await world.add(mine, strom)
     pipeline = world.pipeline({Node.JUDGE: Changes(DocumentChanges(), frozenset({strom.id}))})
     owner, document = await receive(world, pipeline)
     await world.documents.change_metadata(

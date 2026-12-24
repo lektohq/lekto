@@ -897,9 +897,7 @@ async def test_the_first_matching_rule_takes_a_mail(world: World) -> None:
         Actor(admin.id), "Haushalt", members={person.id: SpaceRole.EDIT}
     )
     letter = builders.document_type("E-Mail", now=world.clock.now())
-    async with world.uow() as uow:
-        await uow.document_types.add(letter)
-        await uow.commit()
+    await world.add(letter)
     await _rule(
         world,
         admin,
@@ -985,9 +983,7 @@ async def test_only_admins_set_up_mail_rules_that_fit(world: World) -> None:
 async def test_the_mail_text_gets_the_type_of_its_rule(world: World) -> None:
     admin, person, mailbox = await _setup(world, everything=False)
     letter = builders.document_type("E-Mail", now=world.clock.now())
-    async with world.uow() as uow:
-        await uow.document_types.add(letter)
-        await uow.commit()
+    await world.add(letter)
     await _rule(world, admin, mailbox, user_id=person.id, text_type_id=letter.id)
     pipeline = world.pipeline(keep={Node.APPLY_RULES})
     _deliver(world, mails.rich_mail())
@@ -1129,9 +1125,7 @@ async def test_a_type_a_mailbox_files_mail_texts_as_stays(world: World) -> None:
     """The mailbox's type for the mail text is a use like a field's: deleting the type is
     refused, not left to the database's foreign key."""
     letter = builders.document_type("E-Mail", now=world.clock.now())
-    async with world.uow() as uow:
-        await uow.document_types.add(letter)
-        await uow.commit()
+    await world.add(letter)
     admin, _, _ = await _setup(world, body_type_id=letter.id)
     with pytest.raises(ConflictError) as raised:
         await world.master_data.delete_document_type(Actor(admin.id), letter.id)
@@ -1144,9 +1138,7 @@ async def test_a_rule_whose_space_or_type_is_gone_pauses_with_the_reason(world: 
         Actor(admin.id), "Haushalt", members={person.id: SpaceRole.EDIT, admin.id: SpaceRole.EDIT}
     )
     letter = builders.document_type("E-Mail", now=world.clock.now())
-    async with world.uow() as uow:
-        await uow.document_types.add(letter)
-        await uow.commit()
+    await world.add(letter)
     spaced = await _rule(
         world, admin, mailbox, name="Space", priority=2, user_id=person.id, space_id=household.id
     )
@@ -1175,9 +1167,7 @@ async def test_deleting_the_type_a_rule_names_pauses_it_at_once(world: World) ->
     transaction."""
     admin, person, mailbox = await _setup(world)
     letter = builders.document_type("E-Mail", now=world.clock.now())
-    async with world.uow() as uow:
-        await uow.document_types.add(letter)
-        await uow.commit()
+    await world.add(letter)
     await _rule(world, admin, mailbox, name="Typ", user_id=person.id, text_type_id=letter.id)
     await _rule(world, admin, mailbox, name="Bleibt", user_id=person.id)
     await world.master_data.delete_document_type(Actor(admin.id), letter.id)

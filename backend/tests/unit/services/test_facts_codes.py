@@ -24,7 +24,6 @@ from tests import builders
 from tests.unit.services.classification_support import (
     REMINDER,
     apply_facts,
-    contacts,
     output,
     read_facts,
 )
@@ -43,7 +42,7 @@ async def with_archive(world: World, document: Document) -> Document:
 
 async def test_the_identifiers_and_the_payee_of_a_code_count(world: World) -> None:
     payee = builders.contact("Lekto Test GmbH")
-    await contacts(world, payee)
+    await world.add(payee)
     text = "Rechnung 4711\nBetrag 123,45 EUR\n"  # neither the payee nor its IBAN in the text
     document = await with_archive(world, await world.stored(await world.user(), text))
     result = await read_facts(world, document, FakeCodeReader([FAKE_GIRO_CODE]))
@@ -106,7 +105,7 @@ async def contacts_of(world: World, iban: str) -> frozenset[ContactId]:
 
 async def test_the_identifiers_a_document_shows_are_kept(world: World) -> None:
     utility, bank = (builders.contact(name) for name in ("Werke", "Bank"))
-    await contacts(world, utility, bank)
+    await world.add(utility, bank)
     await confirmed(world, utility, [FAKE_GIRO_CODE])
     await confirmed(world, bank, [])
     # The owner's own IBAN stands on both; the GiroCode's only on the utility's.
@@ -118,7 +117,7 @@ async def test_the_facts_keep_where_they_come_from_and_their_role(world: World) 
     """The text's IBAN by its pattern, where it stands and as written; the GiroCode's by the
     code; both with the role of their kind; the report names both."""
     utility = builders.contact("Werke")
-    await contacts(world, utility)
+    await world.add(utility)
     document = await confirmed(world, utility, [FAKE_GIRO_CODE])
     async with world.uow() as uow:
         kept = {fact.value: fact for fact in await uow.document_facts.of_document(document.id)}
@@ -133,7 +132,7 @@ async def test_the_facts_keep_where_they_come_from_and_their_role(world: World) 
 
 async def test_admins_learn_which_other_contacts_show_an_identifier(world: World) -> None:
     utility, bank = (builders.contact(name) for name in ("Werke", "Bank"))
-    await contacts(world, utility, bank)
+    await world.add(utility, bank)
     await confirmed(world, utility, [FAKE_GIRO_CODE])
     await confirmed(world, bank, [])
     document = await with_archive(
@@ -152,7 +151,7 @@ async def test_admins_learn_which_other_contacts_show_an_identifier(world: World
 
 async def test_read_codes_reads_the_facts_of_documents_from_before(world: World) -> None:
     utility = builders.contact("Werke")
-    await contacts(world, utility)
+    await world.add(utility)
     owner = await world.user()
     document = await with_archive(
         world, await world.stored(owner, TEXT, contact=utility, confirmed=True)
@@ -216,7 +215,7 @@ async def test_the_report_shows_an_identifier_rejected_at_a_contact(world: World
     owner = await world.user(role=Role.ADMIN)
     bank = builders.contact("Beispielbank")
     bank.set_identifiers([], rejected=[Identifier(*CUSTOMER)])
-    await contacts(world, bank)
+    await world.add(bank)
     document = await world.stored(owner, TEXT)
     result = await apply_facts(world, document)
     report = await world.documents.facts(Actor(owner.id), document.id)

@@ -72,10 +72,7 @@ async def scene(world: World, *, sure_date: bool, space_suggestion: SpaceId | No
     owner = await world.user()
     named = builders.contact("Stadtwerke")
     other = builders.contact("Gemeindewerke")
-    async with world.uow() as uow:
-        await uow.contacts.add(named)
-        await uow.contacts.add(other)
-        await uow.commit()
+    await world.add(named, other)
     verdict = judged(named, other, sure_date=sure_date, space_suggestion=space_suggestion)
     pipeline = world.pipeline({Node.JUDGE: Returns(verdict)})
     return Scene(owner, named, other, pipeline)
@@ -226,9 +223,7 @@ async def test_tags_set_by_hand_alone_decide_nothing(world: World) -> None:
     document = await received(s)
     await world.drain(s.pipeline)
     status = builders.tag("to pay", assignment=Assignment.MANUAL)
-    async with world.uow() as uow:
-        await uow.tags.add(status)
-        await uow.commit()
+    await world.add(status)
 
     await world.documents.change_metadata(
         Actor(s.owner.id), document.id, DocumentChanges(tag_ids=frozenset({status.id}))

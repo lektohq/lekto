@@ -56,9 +56,7 @@ async def _held(
     )
     contact = builders.contact(name)
     contact.identifiers = [held]  # as stored: `create` takes every one as entered
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
+    await world.add(contact)
     return contact
 
 

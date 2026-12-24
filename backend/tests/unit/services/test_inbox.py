@@ -38,6 +38,7 @@ from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
+from lekto.core.services.documents import DocumentView
 from lekto.core.services.inbox import OpenNode, decide, field_checks
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.relating import RELATE_JOB
@@ -57,6 +58,18 @@ class Scene:
     pipeline: PipelineService
     document: Document
 
+    async def confirm(
+        self, document: Document | None = None, *, space: SpaceId | None = None, **changes: Any
+    ) -> DocumentView | None:
+        """The owner confirms it (or `document`) with the date it lacks and its suggestions."""
+        return await self.pipeline.confirm(
+            Actor(self.owner.id),
+            (document or self.document).id,
+            DocumentChanges(document_date=date(2026, 3, 31), **changes),
+            accept_suggestions=True,
+            space=space,
+        )
+
 
 def classified(contact: Contact) -> NodeResult:
     similar = unsure(CONTACT, str(contact.id), proposed="Stadtwerk", confidence=0.8)
@@ -72,10 +85,7 @@ async def scene(world: World) -> Scene:
     owner = await world.user()
     contact = builders.contact("Stadtwerke")
     amount = builders.field("Betrag", FieldType.AMOUNT)
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.fields.add(amount)
-        await uow.commit()
+    await world.add(contact, amount)
     pipeline = world.pipeline(
         {
             Node.JUDGE: Returns(classified(contact)),
@@ -98,13 +108,7 @@ async def test_confirming_into_another_users_personal_space_hands_it_over(
     s = await scene(world)
     receiver = await world.user()
     home = await world.personal_space(receiver)
-    view = await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-        space=home.id,
-    )
+    view = await s.confirm(space=home.id)
     assert view is None
     confirmed = [event for event in world.events() if isinstance(event, DocumentConfirmed)]
     moved = [event for event in world.events() if isinstance(event, DocumentMoved)]
@@ -129,13 +133,7 @@ async def test_confirming_into_a_space_the_caller_only_reads(world: World) -> No
     other = await world.user()
     home = await world.personal_space(other)
     await world.spaces.set_member(Actor(other.id), home.id, s.owner.id, SpaceRole.READ)
-    view = await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-        space=home.id,
-    )
+    view = await s.confirm(space=home.id)
     assert view is None
     await world.drain(s.pipeline)
     document = await world.documents.get(Actor(s.owner.id), s.document.id)
@@ -151,13 +149,7 @@ async def test_confirming_into_a_space_of_the_same_editors_makes_nothing_new(
 ) -> None:
     s = await scene(world)
     archive = await world.spaces.create(Actor(s.owner.id), "Archive")
-    view = await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-        space=archive.id,
-    )
+    view = await s.confirm(space=archive.id)
     assert view is not None and view.access is SpaceRole.EDIT
     await world.drain(s.pipeline)
     document = await world.documents.get(Actor(s.owner.id), s.document.id)
@@ -169,12 +161,7 @@ async def test_a_person_confirms_the_metadata(world: World) -> None:
     the pipeline deriving the metadata, confirms nothing."""
     s = await scene(world)
     assert s.document.confirmed_at is None
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm()
     await world.drain(s.pipeline)
     confirmed = await world.documents.get(Actor(s.owner.id), s.document.id)
     assert confirmed.confirmed_at == world.clock.now()
@@ -292,12 +279,7 @@ async def test_confirming_needs_a_decision_on_every_open_field(world: World) -> 
 
 async def test_a_confirmed_document_is_filed(world: World) -> None:
     s = await scene(world)
-    view = await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    view = await s.confirm()
     assert view is not None
     confirmed = view.document
     assert view.access is SpaceRole.EDIT
@@ -346,12 +328,7 @@ async def contacts(world: World) -> dict[str, list[str]]:
 
 async def test_accepting_the_suggested_contact_learns_the_name_read(world: World) -> None:
     s = await scene(world)
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm()
     assert await contacts(world) == {"Stadtwerke": ["Stadtwerk"]}
     log = await world.documents.processing_log(Actor(s.owner.id), s.document.id)
     rules = next(
@@ -375,12 +352,7 @@ async def test_choosing_another_contact_learns_there_by_any_user(world: World) -
         suggested.set_aliases(["Stadtwerk"])
         await uow.contacts.update(suggested)
         await uow.commit()
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(contact_id=chosen.id, document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm(contact_id=chosen.id)
     assert await contacts(world) == {"Stadtwerk Netz": ["Stadtwerk"], "Stadtwerke": []}
 
 
@@ -388,26 +360,14 @@ async def test_an_unrelated_name_is_not_learned(world: World) -> None:
     """The model read something else (often the recipient): no alias for the chosen one."""
     s = await scene(world)
     chosen = builders.contact("Gemeindewerke")
-    async with world.uow() as uow:
-        await uow.contacts.add(chosen)
-        await uow.commit()
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(contact_id=chosen.id, document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await world.add(chosen)
+    await s.confirm(contact_id=chosen.id)
     assert await contacts(world) == {"Gemeindewerke": [], "Stadtwerke": []}
 
 
 async def test_nothing_is_learned_without_a_chosen_contact(world: World) -> None:
     s = await scene(world)
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(contact_id=None, document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm(contact_id=None)
     assert await contacts(world) == {"Stadtwerke": []}
     log = await world.documents.processing_log(Actor(s.owner.id), s.document.id)
     assert all("learned_alias" not in entry.result.output for entry in log)
@@ -418,18 +378,11 @@ async def test_values_set_meanwhile_are_kept(world: World) -> None:
     the empty ones."""
     s = await scene(world)
     chosen = builders.contact("Gemeindewerke")
-    async with world.uow() as uow:
-        await uow.contacts.add(chosen)
-        await uow.commit()
+    await world.add(chosen)
     await world.documents.change_metadata(
         Actor(s.owner.id), s.document.id, DocumentChanges(contact_id=chosen.id)
     )
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        s.document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm()
     await world.drain(s.pipeline)
     document = await world.documents.get(Actor(s.owner.id), s.document.id)
     assert document.contact_id == chosen.id
@@ -518,12 +471,7 @@ async def typed(
         for whose, kinds in {"old": [old], "new": [new], "both": [old, new]}.items()
         for assignment in Assignment
     }
-    async with world.uow() as uow:
-        for kind in types.values():
-            await uow.document_types.add(kind)
-        for definition in fields.values():
-            await uow.fields.add(definition)
-        await uow.commit()
+    await world.add(*types.values(), *fields.values())
     judged = checked(
         unsure("document_date", "2026-03-31"),
         *([] if suggested is None else [unsure("document_type", str(types[suggested].id))]),
@@ -844,9 +792,7 @@ async def test_a_document_nothing_was_recognised_in_is_classified_by_a_person(
     # Red stays red, but its checks are open as an uncertain judge's.
     owner = await world.user()
     contact = builders.contact("Muster Bäckerei")
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
+    await world.add(contact)
     pipeline = world.pipeline({Node.JUDGE: Returns(recognised_nothing())})
     document = await pipeline.receive(
         Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
@@ -926,12 +872,7 @@ async def test_a_confirmed_document_becomes_visible_to_the_spaces_readers(world:
     )
     await world.drain(s.pipeline)
     assert await world.visible(reader.id) == []  # yellow: the editors' only
-    await s.pipeline.confirm(
-        Actor(s.owner.id),
-        document.id,
-        DocumentChanges(document_date=date(2026, 3, 31)),
-        accept_suggestions=True,
-    )
+    await s.confirm(document)
     await world.drain(s.pipeline)
     (visible,) = await world.visible(reader.id)
     assert (visible.id, visible.lane) == (document.id, Lane.GREEN)

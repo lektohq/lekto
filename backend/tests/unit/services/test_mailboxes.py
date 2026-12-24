@@ -102,9 +102,7 @@ async def test_a_change_without_a_password_keeps_it(world: World) -> None:
 async def test_settings_are_checked(world: World) -> None:
     admin, person = await _admin(world), await world.user()
     kind = builders.document_type("Mail")
-    async with world.uow() as uow:
-        await uow.document_types.add(kind)
-        await uow.commit()
+    await world.add(kind)
     mailbox = await _create(
         world,
         admin,

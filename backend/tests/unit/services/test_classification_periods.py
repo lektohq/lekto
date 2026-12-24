@@ -45,10 +45,7 @@ async def seeded(world: World, *, required: bool = True) -> tuple[DocumentType, 
         document_type_ids=[kind.id],
         required_types=[kind.id] if required else [],
     )
-    async with world.uow() as uow:
-        await uow.document_types.add(kind)
-        await uow.fields.add(period)
-        await uow.commit()
+    await world.add(kind, period)
     return kind, period
 
 

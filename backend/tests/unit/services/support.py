@@ -33,10 +33,11 @@ from lekto.core.domain import media_types
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.editing import EditPart, PagePick
 from lekto.core.domain.events import DomainEvent
+from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.identity import ProviderGroups
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
 from lekto.core.domain.links import Links
-from lekto.core.domain.master_data import Contact
+from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome, ProcessingHistory
 from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.rights import Actor
@@ -506,6 +507,21 @@ class World:
             await uow.users.update(stored)
             await uow.commit()
 
+    async def add(self, *items: Contact | DocumentType | Tag | FieldDefinition) -> None:
+        """Stored directly, without the service: no right is asked for, no event comes."""
+        async with self.uow() as uow:
+            for item in items:
+                match item:
+                    case Contact():
+                        await uow.contacts.add(item)
+                    case DocumentType():
+                        await uow.document_types.add(item)
+                    case Tag():
+                        await uow.tags.add(item)
+                    case FieldDefinition():
+                        await uow.fields.add(item)
+            await uow.commit()
+
     async def mark_confirmed(self, document: Document) -> None:
         """Set directly on the stored document: nothing runs again as after a person's."""
         async with self.uow() as uow:
@@ -613,16 +629,12 @@ class StoredScene:
 
     async def contact(self, name: str) -> ContactId:
         contact = builders.contact(name)
-        async with self.world.uow() as uow:
-            await uow.contacts.add(contact)
-            await uow.commit()
+        await self.world.add(contact)
         return contact.id
 
     async def document_type(self, name: str, *, target: bool = False) -> DocumentTypeId:
         kind = builders.document_type(name, relation_target=target)
-        async with self.world.uow() as uow:
-            await uow.document_types.add(kind)
-            await uow.commit()
+        await self.world.add(kind)
         return kind.id
 
 

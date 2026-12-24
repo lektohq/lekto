@@ -164,9 +164,7 @@ async def test_a_new_name_or_alias_of_a_contact_judges_again(world: World) -> No
     )
     admin, pipeline, _ = await received(world, judge)
     contact = builders.contact("Muster Werke")
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
+    await world.add(contact)
     # Only another spelling: nothing new to know, no job.
     await world.master_data.change_contact(Actor(admin.id), contact.id, name="muster werke")
     assert await queued(world) == []
@@ -213,9 +211,7 @@ async def test_a_name_learned_on_confirming_judges_the_others_again(
     judge = Proposes({"confirmed.pdf": {CONTACT: read}, "waiting.pdf": {CONTACT: read}})
     admin, pipeline, documents = await received(world, judge)
     contact = builders.contact("Muster Verkehrsbetriebe")
-    async with world.uow() as uow:
-        await uow.contacts.add(contact)
-        await uow.commit()
+    await world.add(contact)
     await pipeline.confirm(
         Actor(admin.id), documents["confirmed.pdf"].id, DocumentChanges(contact_id=contact.id)
     )

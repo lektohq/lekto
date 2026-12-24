@@ -507,9 +507,7 @@ async def test_a_document_of_another_type_and_the_same_period_is_a_companion(
     payslip = await s.document_type("Lohnabrechnung")
     sheet = await s.document_type("Zeitnachweis")
     period = builders.field("Zeitraum", FieldType.PERIOD)
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    await world.add(period)
     march = Period(date(2027, 3, 1), date(2027, 3, 31))
     times = await s.document(
         contact=employer, kind=sheet, dated=date(2027, 4, 2), fields=((period, march),)
@@ -540,9 +538,7 @@ async def test_a_correction_refers_to_the_original_of_the_same_period(world: Wor
     employer = await s.contact("Arbeitgeber")
     payslip = await s.document_type("Lohnabrechnung")
     period = builders.field("Bezugszeitraum", FieldType.PERIOD)
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    await world.add(period)
     september = Period(date(2026, 9, 1), date(2026, 9, 30))
     original = await s.document(
         contact=employer, kind=payslip, dated=date(2026, 9, 30), fields=((period, september),)
@@ -587,9 +583,7 @@ async def test_a_third_party_s_numbers_keep_no_documents_apart(world: World) -> 
     bank = await s.contact("Musterbank")
     statement = await s.document_type("Kontoauszug")
     period = builders.field("Zeitraum", FieldType.PERIOD)
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    await world.add(period)
     march = Period(date(2027, 3, 1), date(2027, 3, 31))
     original = await s.document(
         contact=bank,
@@ -872,9 +866,7 @@ async def test_two_people_s_payslips_by_their_tax_ids(world: World) -> None:
     employer = await s.contact("Arbeitgeber")
     payslip = await s.document_type("Lohnabrechnung")
     period = builders.field("Bezugszeitraum", FieldType.PERIOD)
-    async with world.uow() as uow:
-        await uow.fields.add(period)
-        await uow.commit()
+    await world.add(period)
     may = Period(date(2026, 5, 1), date(2026, 5, 31))
     await s.document(
         contact=employer,

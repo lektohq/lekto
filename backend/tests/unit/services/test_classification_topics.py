@@ -57,13 +57,7 @@ async def seed(world: World) -> tuple[Contact, Contact, dict[str, Tag]]:
         ],
     )
     sued = builders.contact("Süd Bank", topic_ids=[topics["Girokonto"].id])
-    async with world.uow() as uow:
-        for topic in topics.values():
-            await uow.tags.add(topic)
-        await uow.contacts.add(nord)
-        await uow.contacts.add(sued)
-        await uow.document_types.add(builders.document_type("Lohnabrechnung"))
-        await uow.commit()
+    await world.add(*topics.values(), nord, sued, builders.document_type("Lohnabrechnung"))
     return nord, sued, topics
 
 

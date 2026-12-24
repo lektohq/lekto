@@ -89,16 +89,12 @@ async def seed(world: World, contacts: tuple[str, ...] = ()) -> Seeded:
         seeded.fields[name] = builders.field(
             name, data_type, document_type_ids=scope, required_types=scope or ()
         )
-    async with world.uow() as uow:
-        for contact in seeded.contacts.values():
-            await uow.contacts.add(contact)
-        for kind in seeded.types.values():
-            await uow.document_types.add(kind)
-        for tag in seeded.tags.values():
-            await uow.tags.add(tag)
-        for field in seeded.fields.values():
-            await uow.fields.add(field)
-        await uow.commit()
+    await world.add(
+        *seeded.contacts.values(),
+        *seeded.types.values(),
+        *seeded.tags.values(),
+        *seeded.fields.values(),
+    )
     return seeded
 
 
@@ -350,10 +346,3 @@ def responder(
 
 def output(result: NodeResult | FactsResult) -> Any:
     return (result.result if isinstance(result, FactsResult) else result).output
-
-
-async def contacts(world: World, *items: Contact) -> None:
-    async with world.uow() as uow:
-        for item in items:
-            await uow.contacts.add(item)
-        await uow.commit()

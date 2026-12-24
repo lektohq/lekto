@@ -355,10 +355,7 @@ async def test_the_report_suggests_the_least_similarity_of_what_the_neighbours_n
 async def test_every_fifth_is_held_out_and_nothing_is_stored(world: World, count: int) -> None:
     utility = builders.contact("Muster Stadtwerke")
     bank = builders.contact("Muster Bank")
-    async with world.uow() as uow:
-        await uow.contacts.add(utility)
-        await uow.contacts.add(bank)
-        await uow.commit()
+    await world.add(utility, bank)
     for index in range(count):
         contact = utility if index % 2 else bank
         await world.stored(
@@ -383,9 +380,7 @@ async def test_the_real_signal_looks_for_each_held_out_document_s_neighbours(wor
     uploader is deactivated abstain, counted by their reason."""
     owner, gone = await world.user(), await world.user()
     utility = builders.contact("Muster Stadtwerke")
-    async with world.uow() as uow:
-        await uow.contacts.add(utility)
-        await uow.commit()
+    await world.add(utility)
     meanings, letters = Meanings(world), []
     for number in range(60):
         text = f"Muster Stadtwerke Abschlag Strom Zählerstand {number}"

@@ -20,7 +20,6 @@ from lekto.core.services.classification.signals import (
 from lekto.core.services.classifier import ClassifierService
 from tests import builders
 from tests.unit.services.classification_support import (
-    contacts,
     output,
     read_facts,
 )
@@ -48,7 +47,7 @@ async def test_facts_are_names_and_identifiers_in_the_text(world: World) -> None
     rejected.set_identifiers(
         [], rejected=[Identifier.parse(IdentifierKind.EMAIL_DOMAIN, "musterstadt.example")]
     )
-    await contacts(world, utility, insurer, rejected)
+    await world.add(utility, insurer, rejected)
     document = await world.stored(await world.user(), TEXT)
 
     result = await read_facts(world, document)
@@ -70,7 +69,7 @@ async def test_a_payee_s_number_is_no_evidence_of_its_contact(world: World) -> N
     number = Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "4711-0815")
     utility = builders.contact("Stadtwerke Musterstadt", identifiers=[number])
     bank = builders.contact("Beispielbank")
-    await contacts(world, utility, bank)
+    await world.add(utility, bank)
     text = (
         "Beispielbank   Kontoauszug 10/2026\n"
         "02.10.2026   Lastschrift   Stadtwerke Musterstadt KdNr 4711-0815   -45,00 EUR\n"
@@ -97,7 +96,7 @@ async def test_the_classifier_proposes_with_its_probabilities(world: World) -> N
     owner = await world.user()
     utility = builders.contact("Stadtwerke")
     bank = builders.contact("Beispielbank")
-    await contacts(world, utility, bank)
+    await world.add(utility, bank)
     service = ClassifierService(
         world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
     )
@@ -170,7 +169,7 @@ class Broken:
 async def test_neighbours_are_the_confirmed_documents_the_owner_may_read(world: World) -> None:
     owner, stranger = await world.user(), await world.user()
     utility = builders.contact("Stadtwerke")
-    await contacts(world, utility)
+    await world.add(utility)
     meanings = Meanings(world)
     text = "Stadtwerke Musterstadt Stromrechnung Zählerstand Kilowattstunden"
     near = await world.stored(owner, text, contact=utility, confirmed=True)

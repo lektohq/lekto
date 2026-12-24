@@ -293,11 +293,9 @@ async def test_a_webhook_that_answers_a_contact_with_its_other_names_means_the_c
 ) -> None:
     letter = INVOICE.replace("Stadtwerke Musterstadt GmbH", "Nord Krankenversicherung AG")
     f = await calls(world, ModelCallKind.PROPOSE, text=letter)
-    async with world.uow() as uow:
-        await uow.contacts.add(
-            builders.contact("Nord Versicherungsgruppe", aliases=["Nord Krankenversicherung AG"])
-        )
-        await uow.commit()
+    await world.add(
+        builders.contact("Nord Versicherungsgruppe", aliases=["Nord Krankenversicherung AG"])
+    )
     document = await f.arrive()
     (request,) = f.sent()
     (listed,) = (item for item in body(request)["contacts"] if item["aliases"])

@@ -68,10 +68,7 @@ async def corpus(world: World) -> tuple[User, Contact, Contact]:
     owner = await world.user()
     utility = builders.contact("Stadtwerke")
     bank = builders.contact("Beispielbank")
-    async with world.uow() as uow:
-        await uow.contacts.add(utility)
-        await uow.contacts.add(bank)
-        await uow.commit()
+    await world.add(utility, bank)
     for number in range(2):
         await world.stored(
             owner,
@@ -242,10 +239,7 @@ async def test_a_learned_number_knows_whose_it_is_and_where_it_was_learned(world
     erika, bob = await world.user(), await world.user()
     employer = builders.contact("Arbeitgeber")
     utility = builders.contact("Stadtwerke")
-    async with world.uow() as uow:
-        await uow.contacts.add(employer)
-        await uow.contacts.add(utility)
-        await uow.commit()
+    await world.add(employer, utility)
     own = await world.personal_space(erika)
     family = await world.spaces.create(Actor(erika.id), "Familie")
     for number in range(2):

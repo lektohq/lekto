@@ -192,9 +192,7 @@ async def test_the_period_limits_what_is_counted(world: World) -> None:
 async def test_verdicts_per_field_with_custom_fields_by_name(world: World) -> None:
     owner = await world.user()
     amount = builders.field("Betrag", FieldType.AMOUNT)
-    async with world.uow() as uow:
-        await uow.fields.add(amount)
-        await uow.commit()
+    await world.add(amount)
     gone = field_key(FieldId(new_id()))
     await seed(
         world,

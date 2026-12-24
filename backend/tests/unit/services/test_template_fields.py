@@ -367,15 +367,13 @@ async def test_a_template_field_keeps_the_resubmission_from_readers(setup: Setup
     await setup.world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
     invoice = await setup.rules.document_type(INVOICE)
     reminder_type = await setup.rules.document_type(REMINDER)
-    async with setup.world.uow() as uow:
-        saved = builders.field(
-            "Erinnerung",
-            FieldType.TEXT,
-            assignment=Assignment.TEMPLATE,
-            template="{{ resubmission_note | default: 'none' }}",
-        )
-        await uow.fields.add(saved)
-        await uow.commit()
+    saved = builders.field(
+        "Erinnerung",
+        FieldType.TEXT,
+        assignment=Assignment.TEMPLATE,
+        template="{{ resubmission_note | default: 'none' }}",
+    )
+    await setup.world.add(saved)
     looped = await setup.field(
         "Erinnerungen",
         "{% for item in related_list.rechnung %}{{ item.resubmission_note }}{% endfor %}",
