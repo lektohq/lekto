@@ -7,6 +7,7 @@
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import LaneBadge from '#lib/components/LaneBadge.svelte';
 	import { formatNumber } from '#lib/i18n.ts';
+	import { pageRange } from '#lib/page-edit.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { pageGroups, partsOf, type PageGroup, type Separation } from '#lib/separation.ts';
 	import { summaryOfSheets } from '#lib/step-summary.ts';
@@ -52,13 +53,7 @@
 		};
 	});
 
-	const pagesText = (pages: readonly number[]) => {
-		const first = String(pages[0]);
-		const last = String(pages.at(-1));
-		return first === last
-			? m.page_edit_part_page({ page: first })
-			: m.page_edit_part_pages({ first, last });
-	};
+	const pagesText = (pages: readonly number[]) => pageRange(pages[0], pages.at(-1) ?? pages[0]);
 
 	const HATCHED =
 		'bg-[repeating-linear-gradient(135deg,var(--border)_0_3px,var(--card)_3px_7px)] text-foreground';

@@ -4,8 +4,29 @@
  * their order, each turned or not, and where the stack is cut into parts. Every change makes
  * a new stack; undoing goes back to an earlier one (`History`).
  */
+import { m } from '#lib/paraglide/messages.js';
 
 export type Turn = 0 | 90 | 180 | 270;
+
+/** The class that turns a page's image, its names in full. */
+export const TURNED: Record<Turn, string> = {
+	0: '',
+	90: 'rotate-90',
+	180: 'rotate-180',
+	270: '-rotate-90'
+};
+
+/** Whether a page turned so lies on its side. */
+export function sideways(turn: Turn | undefined): boolean {
+	return turn === 90 || turn === 270;
+}
+
+/** A page or a run of pages in words: "S. 3", "S. 1–3". */
+export function pageRange(first: number, last: number): string {
+	return first === last
+		? m.page_edit_part_page({ page: String(first) })
+		: m.page_edit_part_pages({ first: String(first), last: String(last) });
+}
 
 /** One page on the stack. `source` 0 is the document's original, 1, 2, … what was added (a
  * file, or the original of another document), in the order it was added. */

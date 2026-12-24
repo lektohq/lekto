@@ -4,6 +4,7 @@
 	import PageViewer from '#lib/components/PageViewer.svelte';
 	import PageImage from '#lib/components/pages/PageImage.svelte';
 	import type { Place, ShownPage } from '#lib/document-view.ts';
+	import { TURNED, sideways } from '#lib/page-edit.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Layout } from '#lib/viewer/zoom.ts';
 
@@ -36,15 +37,12 @@
 	// Each page's height to its width, unturned.
 	let aspects = $state<Record<number, number>>({});
 	const aspectOf = (number: number) => aspects[number] ?? Math.SQRT2;
-	const sideways = (page: ShownPage | undefined) => page?.turn === 90 || page?.turn === 270;
 	const sizes = $derived(
 		pages.map((page, index) => ({
 			width: WIDTH,
-			height: WIDTH * (sideways(page) ? 1 / aspectOf(index + 1) : aspectOf(index + 1))
+			height: WIDTH * (sideways(page.turn) ? 1 / aspectOf(index + 1) : aspectOf(index + 1))
 		}))
 	);
-	// The class names in full.
-	const TURNED = { 0: '', 90: 'rotate-90', 180: 'rotate-180', 270: '-rotate-90' } as const;
 
 	let viewer = $state<PageViewer | null>(null);
 
@@ -66,8 +64,8 @@
 					'absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2',
 					TURNED[shown?.turn ?? 0]
 				]}
-				style:width={sideways(shown) ? `${100 / aspect}%` : '100%'}
-				style:height={sideways(shown) ? `${100 * aspect}%` : '100%'}
+				style:width={sideways(shown?.turn) ? `${100 / aspect}%` : '100%'}
+				style:height={sideways(shown?.turn) ? `${100 * aspect}%` : '100%'}
 			>
 				{#if shown}
 					<PageImage

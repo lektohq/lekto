@@ -11,6 +11,7 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { formatMoment, formatList, quoted } from '#lib/i18n.ts';
 	import { userName, type Lookup } from '#lib/masterdata.svelte.ts';
+	import { pageRange } from '#lib/page-edit.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type Version = components['schemas']['DocumentVersionOut'];
@@ -70,12 +71,7 @@
 		const pages = Array.isArray(picks)
 			? picks.map((pick) => Number((pick as { page?: unknown }).page)).filter(Number.isFinite)
 			: [];
-		if (pages.length === 0) return '';
-		const first = String(Math.min(...pages));
-		const last = String(Math.max(...pages));
-		return first === last
-			? m.page_edit_part_page({ page: first })
-			: m.page_edit_part_pages({ first, last });
+		return pages.length > 0 ? pageRange(Math.min(...pages), Math.max(...pages)) : '';
 	}
 
 	/** Where a version taken over in a merge came from, or null. */

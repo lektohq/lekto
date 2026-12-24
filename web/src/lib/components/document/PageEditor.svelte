@@ -56,7 +56,9 @@
 		toggleCut,
 		turn,
 		unchanged,
-		type Stack
+		type Stack,
+		TURNED,
+		pageRange
 	} from '#lib/page-edit.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
@@ -205,9 +207,6 @@
 
 	const place = (key: string) => stack.findIndex((page) => page.key === key);
 
-	// The class names in full.
-	const TURNED = { 0: '', 90: 'rotate-90', 180: 'rotate-180', 270: '-rotate-90' } as const;
-
 	function chooseAll() {
 		chosen = new Set(stack.map((page) => page.key));
 	}
@@ -222,7 +221,7 @@
 				step === 'parts' ? (replacing === index ? m.page_edit_version() : m.page_edit_new()) : null;
 			return {
 				title: m.page_edit_part({ number: String(index + 1) }),
-				meta: [pagesOf(ranges[index]), becomes].filter(Boolean).join(' · '),
+				meta: [pageRange(...ranges[index]), becomes].filter(Boolean).join(' · '),
 				pages: part.map((page) => ({ src: page.image, turn: page.rotate }))
 			};
 		});
@@ -495,10 +494,6 @@
 				? m.page_edit_chosen_one()
 				: m.page_edit_chosen({ count: formatNumber(chosen.size) })
 	);
-	const pagesOf = ([first, last]: [number, number]) =>
-		first === last
-			? m.page_edit_part_page({ page: String(first) })
-			: m.page_edit_part_pages({ first: String(first), last: String(last) });
 	const pageCount = $derived(
 		stack.length === 1
 			? m.page_edit_pages_one()
@@ -541,7 +536,7 @@
 	/** The question before applying: a row per part, then what is deleted. */
 	const changes = $derived<DetailRow[]>([
 		...parts.map((_, index): DetailRow => [
-			`${m.page_edit_part({ number: String(index + 1) })} · ${pagesOf(ranges[index])}`,
+			`${m.page_edit_part({ number: String(index + 1) })} · ${pageRange(...ranges[index])}`,
 			becoming,
 			String(index)
 		]),
@@ -711,7 +706,7 @@
 {#snippet partBadges()}
 	{#each ranges as range, index (index)}
 		<Badge variant="muted">
-			{m.page_edit_part({ number: String(index + 1) })} · {pagesOf(range)}
+			{m.page_edit_part({ number: String(index + 1) })} · {pageRange(...range)}
 		</Badge>
 	{/each}
 {/snippet}
@@ -841,7 +836,7 @@
 					</span>
 					<span class="flex min-w-0 flex-1 flex-col gap-0.5">
 						<span class="font-semibold">{m.page_edit_part({ number: String(index + 1) })}</span>
-						<span class="text-sm text-muted-foreground">{pagesOf(ranges[index])}</span>
+						<span class="text-sm text-muted-foreground">{pageRange(...ranges[index])}</span>
 					</span>
 					<span
 						class="grid size-9 shrink-0 place-items-center rounded-full border bg-panel text-brand"
