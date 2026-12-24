@@ -5,6 +5,12 @@ import pytest
 
 _TESTS_DIR = Path(__file__).parent
 
+# The shared suites, contracts and helpers name what differs too, as pytest does by itself only in
+# the files it collects.
+pytest.register_assert_rewrite(
+    *(f"tests.{path.stem}" for path in _TESTS_DIR.iterdir() if path.stem != "conftest")
+)
+
 
 def pytest_addoption(parser: pytest.Parser) -> None:
     parser.addoption(
