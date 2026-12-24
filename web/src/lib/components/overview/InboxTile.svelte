@@ -1,9 +1,5 @@
 <script lang="ts">
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
-	import OctagonX from '@lucide/svelte/icons/octagon-x';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
-	import type { Component } from 'svelte';
 	import { BASE } from '#lib/base.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Figure from '#lib/components/overview/Figure.svelte';
@@ -14,6 +10,7 @@
 	import { formatNumber } from '#lib/i18n.ts';
 	import { inbox } from '#lib/inbox.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { TONE_ICONS, type Lane } from '#lib/tones.ts';
 
 	// The inbox on the overview: everything open and, while there is, its lanes (badges with icon
 	// and word), from the counter the header keeps up to date. No line under them; on a phone a
@@ -22,15 +19,11 @@
 	const href = `${BASE}/inbox`;
 </script>
 
-{#snippet lane(
-	variant: 'red' | 'yellow' | 'green',
-	Icon: Component,
-	count: number,
-	label: typeof m.overview_lane_red
-)}
+{#snippet lane(tone: Lane, count: number, label: typeof m.overview_lane_red)}
 	{#if count > 0}
+		{@const Icon = TONE_ICONS[tone]}
 		<li>
-			<Badge {variant}>
+			<Badge variant={tone}>
 				<Icon aria-hidden="true" /><span class="sm:hidden" aria-hidden="true">
 					{formatNumber(count)}
 				</span><span class="max-sm:sr-only">{label({ count: formatNumber(count) })}</span>
@@ -51,9 +44,9 @@
 		<Figure count={summary.open} label={m.overview_open()} />
 		{#if summary.open > 0}
 			<ul class="flex flex-wrap gap-1.5">
-				{@render lane('red', OctagonX, summary.intervene, m.overview_lane_red)}
-				{@render lane('yellow', TriangleAlert, summary.review, m.overview_lane_yellow)}
-				{@render lane('green', CircleCheck, summary.new, m.overview_lane_new)}
+				{@render lane('red', summary.intervene, m.overview_lane_red)}
+				{@render lane('yellow', summary.review, m.overview_lane_yellow)}
+				{@render lane('green', summary.new, m.overview_lane_new)}
 			</ul>
 		{/if}
 	{/if}

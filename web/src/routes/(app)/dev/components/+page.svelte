@@ -1,6 +1,5 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
 	import List from '@lucide/svelte/icons/list';
@@ -770,7 +769,7 @@
 		</div>
 		<!-- A state in its tone: with its icon, or a plain fact without one. -->
 		<div class="flex flex-wrap items-center gap-2">
-			<StatusBadge tone="green" label={m.jobs_state_done()} icon={CircleCheck} />
+			<StatusBadge tone="green" label={m.jobs_state_done()} />
 			<StatusBadge tone="muted" label={m.jobs_state_due()} />
 		</div>
 		<!-- A recommendation goes without an icon. -->

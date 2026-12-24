@@ -1,16 +1,13 @@
 <script lang="ts">
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import History from '@lucide/svelte/icons/history';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
-	import OctagonX from '@lucide/svelte/icons/octagon-x';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import type { Snippet } from 'svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Changes, Headline } from '#lib/run-summary.ts';
-	import { TONE_DOT, TONE_FILL, WAITING_DOT } from '#lib/tones.ts';
+	import { TONE_DOT, TONE_FILL, WAITING_DOT, TONE_ICONS } from '#lib/tones.ts';
 	import type { Counts } from '#lib/steps.ts';
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
@@ -37,12 +34,7 @@
 		band: Snippet;
 	} = $props();
 
-	const icons = {
-		running: LoaderCircle,
-		yellow: TriangleAlert,
-		red: OctagonX,
-		green: CircleCheck
-	};
+	const icons = { ...TONE_ICONS, running: LoaderCircle };
 	const Icon = $derived(icons[headline.tone]);
 
 	// The counts in words, the number in bold: only what there is.

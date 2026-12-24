@@ -1,6 +1,4 @@
 <script lang="ts">
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
-	import OctagonX from '@lucide/svelte/icons/octagon-x';
 	import RotateCw from '@lucide/svelte/icons/rotate-cw';
 	import Wrench from '@lucide/svelte/icons/wrench';
 	import { onMount } from 'svelte';
@@ -206,12 +204,6 @@
 		failed: 'red',
 		done: 'green'
 	};
-	// A state in a lane's tone says it with an icon too, never by colour alone (web/DESIGN.md,
-	// "Badges"); the others are plain facts.
-	const STATE_ICONS: Partial<Record<JobState, typeof CircleCheck>> = {
-		failed: OctagonX,
-		done: CircleCheck
-	};
 	const NUMBER = 'text-right tabular-nums';
 </script>
 
@@ -330,7 +322,6 @@
 										<StatusBadge
 											tone={TONES[job.state]}
 											label={STATE_LABELS[job.state]()}
-											icon={STATE_ICONS[job.state]}
 										/>
 									</Table.Cell>
 									<Table.Cell class="max-w-[22rem]">

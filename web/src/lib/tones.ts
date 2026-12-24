@@ -7,10 +7,24 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
+import CircleCheck from '@lucide/svelte/icons/circle-check';
+import Clock from '@lucide/svelte/icons/clock';
+import OctagonX from '@lucide/svelte/icons/octagon-x';
+import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
+
 export type Tone = 'green' | 'yellow' | 'red' | 'running' | 'muted' | 'note' | 'primary';
 
 /** The three lanes of a document. */
 export type Lane = 'green' | 'yellow' | 'red';
+
+/** The icon of a lane's tone and of what is still running: a state is never colour alone
+ * (web/DESIGN.md, "Badges"). The other tones are plain facts and have none. */
+export const TONE_ICONS = {
+	green: CircleCheck,
+	yellow: TriangleAlert,
+	red: OctagonX,
+	running: Clock
+} satisfies Partial<Record<Tone, typeof CircleCheck>>;
 
 /** Ground and text of a tone. */
 export const TONE_FILL: Record<Tone, string> = {

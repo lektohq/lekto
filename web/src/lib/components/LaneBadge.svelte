@@ -1,18 +1,6 @@
 <script lang="ts" module>
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
-	import Clock from '@lucide/svelte/icons/clock';
-	import OctagonX from '@lucide/svelte/icons/octagon-x';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import { m } from '#lib/paraglide/messages.js';
-	import { laneTone, type Lane } from '#lib/tones.ts';
-
-	/** The icon of each lane, and of a document that has none yet (`running`). */
-	export const LANE_ICONS = {
-		green: CircleCheck,
-		yellow: TriangleAlert,
-		red: OctagonX,
-		running: Clock
-	};
+	import { laneTone, TONE_ICONS, type Lane } from '#lib/tones.ts';
 
 	/** The word of each lane, and of a document that has none yet (`running`). */
 	export const LANE_LABELS: Record<Lane | 'running', () => string> = {
@@ -35,7 +23,7 @@
 	}: { lane: Lane | null; size?: 'md' | 'lg'; class?: string } = $props();
 
 	const key = $derived(lane ?? 'running');
-	const Icon = $derived(LANE_ICONS[key]);
+	const Icon = $derived(TONE_ICONS[key]);
 </script>
 
 <Badge data-lane={lane ?? 'running'} variant={laneTone(lane)} {size} class={className}>
