@@ -4,7 +4,6 @@ a confirmed review) is not undone by rules later in the processing run; whose va
 
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import timedelta
 
 import pytest
 
@@ -31,6 +30,7 @@ from lekto.core.domain.rules import ForceReview, RemoveTags, SetSpace, Trigger
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.rules.running import values_of_person
+from tests import builders
 from tests.builders import FAILED, NOW, document
 from tests.unit.services.rules_support import (
     channel_api,
@@ -223,15 +223,7 @@ def rules_set(value: str | None) -> JsonObject:
 
 def entry(node: Node, version: str, run: int, output: JsonObject) -> NodeRun:
     result = NodeResult(outcome=Outcome.OK, model_version=version, output=output)
-    return NodeRun(
-        document_id=DocumentId(new_id()),
-        node=node,
-        run=run,
-        result=result,
-        pipeline_version="1",
-        started_at=NOW,
-        duration=timedelta(0),
-    )
+    return builders.node_run(DocumentId(new_id()), node, result, run=run)
 
 
 @pytest.mark.parametrize(

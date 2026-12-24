@@ -22,10 +22,11 @@ from lekto.core.domain.ids import SpaceId
 from lekto.core.domain.master_data import Assignment, Contact, Tag
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import User
 from lekto.core.services.pipeline import MetadataResult, PipelineService
+from tests import builders
 from tests.builders import NOW, Returns, incoming
 from tests.unit.services.support import World
 
@@ -201,13 +202,7 @@ async def test_confirming_a_document_with_relations_takes_them(world: World) -> 
     )
     async with world.uow() as uow:
         await uow.document_relations.put(
-            Relation(
-                newer=document.id,
-                older=other.id,
-                origin=RelationOrigin.LEKTO,
-                state=RelationState.SET,
-                created_at=NOW,
-            )
+            builders.relation(document, other, state=RelationState.SET)
         )
         await uow.commit()
 

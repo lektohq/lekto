@@ -4,7 +4,7 @@
 import asyncio
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
-from datetime import date, timedelta
+from datetime import date
 from typing import Any, Self
 from zoneinfo import ZoneInfo
 
@@ -553,19 +553,12 @@ class StoredScene:
 def node_run(document: Document, node: Node, output: dict[str, object], *, why: str) -> NodeRun:
     """The first run of `node` that gave `output`: the judge's uncertain about `why`, any other
     node's OK."""
-    return NodeRun(
-        document_id=document.id,
-        node=node,
-        run=1,
-        result=NodeResult(
-            outcome=Outcome.UNCERTAIN if node is Node.JUDGE else Outcome.OK,
-            reasons=(written(why),) if node is Node.JUDGE else (),
-            output=output,  # type: ignore[arg-type]
-        ),
-        pipeline_version="1",
-        started_at=builders.NOW,
-        duration=timedelta(seconds=1),
+    result = NodeResult(
+        outcome=Outcome.UNCERTAIN if node is Node.JUDGE else Outcome.OK,
+        reasons=(written(why),) if node is Node.JUDGE else (),
+        output=output,  # type: ignore[arg-type]
     )
+    return builders.node_run(document, node, result)
 
 
 async def ingest(

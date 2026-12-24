@@ -39,7 +39,7 @@ from lekto.core.domain.ids import FieldId, TagId, new_id
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.labels import LabelOutcome
 from lekto.core.domain.pipeline import Lane, Outcome
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.text import Shortened
 from lekto.core.ports.llm import StructuredRequest
@@ -486,9 +486,7 @@ async def test_each_document_of_the_corpus_is_named_in_the_relations() -> None:
     case, first, second = (builders.processed(owner, space) for _ in range(3))
 
     def related(other: Document, state: RelationState) -> Related:
-        relation = Relation(
-            newer=case.id, older=other.id, origin=RelationOrigin.LEKTO, state=state, created_at=NOW
-        )
+        relation = builders.relation(case, other, state=state)
         return Related(relation, other, Direction.REFERS_TO, changeable=True)
 
     class Relations:

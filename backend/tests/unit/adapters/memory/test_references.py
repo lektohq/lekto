@@ -18,10 +18,9 @@ from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identity import ApiToken
 from lekto.core.domain.master_data import Contact
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import RelationOrigin, RelationState
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.roles import CustomRole
-from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.repository import UserRepository
 from tests import builders
 from tests.builders import HOUR, NOW
@@ -269,24 +268,14 @@ async def test_what_names_a_removed_user_stays_without_them() -> None:
         await uow.documents.add(newer)
         await uow.documents.add(older)
         await uow.document_versions.add(
-            DocumentVersion(
-                document_id=newer.id,
-                number=1,
-                sha256=Sha256(hashlib.sha256(b"scan").hexdigest()),
-                original_filename="scan.pdf",
-                media_type="application/pdf",
-                kind=VersionKind.RECEIVED,
-                created_at=NOW,
-                created_by=gone.id,
-            )
+            builders.version(newer, sha256=Sha256(hashlib.sha256(b"scan").hexdigest()))
         )
         await uow.document_relations.put(
-            Relation(
-                newer=newer.id,
-                older=older.id,
+            builders.relation(
+                newer,
+                older,
                 origin=RelationOrigin.PERSON,
                 state=RelationState.SET,
-                created_at=NOW,
                 decided_by=gone.id,
                 decided_at=NOW,
             )

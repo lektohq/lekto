@@ -4,7 +4,7 @@ directions, and what a person decided stays.
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date
 from typing import Any
 
 import pytest
@@ -26,7 +26,7 @@ from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId
 from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.periods import Period
-from lekto.core.domain.pipeline import Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import AddTags, Condition, ConditionField, Operator
@@ -941,17 +941,13 @@ async def test_the_log_names_no_removed_relation_to_a_document_the_reader_does_n
         for document in (reminder, visible, hidden):
             await uow.documents.add(document)
         await uow.processing_log.append(
-            NodeRun(
-                document_id=reminder.id,
-                node=Node.RELATE,
-                run=1,
-                result=NodeResult(
+            builders.node_run(
+                reminder,
+                Node.RELATE,
+                NodeResult(
                     outcome=Outcome.OK,
                     output={"relations": [], "dropped": [removed(visible), removed(hidden)]},
                 ),
-                pipeline_version="1",
-                started_at=NOW,
-                duration=timedelta(seconds=1),
             )
         )
         await uow.commit()

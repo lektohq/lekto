@@ -28,12 +28,11 @@ from lekto.core.domain.mail_rules import MailRule, MailRuleChanges
 from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.proposals import Proposal, ProposalKind
 from lekto.core.domain.push import PushDevice
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import RelationState
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.roles import CustomRole
 from lekto.core.domain.rules import Rule
 from lekto.core.domain.users import User
-from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.repository import DateEventMark, DateSource
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
@@ -111,13 +110,7 @@ def _relation(*, newer_goes: bool) -> Build:
     async def build(uow_factory: UnitOfWorkFactory) -> Scene:
         owner, newer, older = await _documents(uow_factory)
         gone, kept = (newer, older) if newer_goes else (older, newer)
-        relation = Relation(
-            newer=newer.id,
-            older=older.id,
-            origin=RelationOrigin.LEKTO,
-            state=RelationState.SUGGESTED,
-            created_at=NOW,
-        )
+        relation = builders.relation(newer, older)
         decided = replace(
             relation, state=RelationState.SET, decided_by=owner.id, decided_at=NOW + HOUR
         )
@@ -132,17 +125,8 @@ def _relation(*, newer_goes: bool) -> Build:
 
 
 async def _versions(uow_factory: UnitOfWorkFactory) -> Scene:
-    owner, document, _ = await _documents(uow_factory)
-    version = DocumentVersion(
-        document_id=document.id,
-        number=1,
-        sha256=Sha256(hashlib.sha256(b"scan").hexdigest()),
-        original_filename="scan.pdf",
-        media_type="application/pdf",
-        kind=VersionKind.RECEIVED,
-        created_at=NOW,
-        created_by=owner.id,
-    )
+    _, document, _ = await _documents(uow_factory)
+    version = builders.version(document, sha256=Sha256(hashlib.sha256(b"scan").hexdigest()))
     return Scene(
         write=lambda uow: uow.document_versions.add(version),
         change=lambda uow: uow.document_versions.mark_trashed(document.id, True),

@@ -254,9 +254,9 @@ async def test_the_preview_shows_the_day(world: World, scene: Scene, arrival: Ar
         stored.document_type_id = kind
         await uow.documents.update(stored)
         await uow.document_relations.put(
-            Relation(
-                newer=newer.id,
-                older=older.id,
+            builders.relation(
+                newer,
+                older,
                 origin=RelationOrigin.PERSON,
                 state=RelationState.SET,
                 created_at=arrival.at,
@@ -560,13 +560,8 @@ async def test_a_relation_no_day_supports_any_more_goes(
 
 
 def _by_lekto(newer: Document, older: Document, kind: EvidenceKind, arrival: Arrival) -> Relation:
-    return Relation(
-        newer=newer.id,
-        older=older.id,
-        origin=RelationOrigin.LEKTO,
-        state=RelationState.SET,
-        evidence={"kind": kind.value},
-        created_at=arrival.at,
+    return builders.relation(
+        newer, older, state=RelationState.SET, evidence={"kind": kind.value}, created_at=arrival.at
     )
 
 

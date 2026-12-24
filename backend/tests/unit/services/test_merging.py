@@ -23,14 +23,15 @@ from lekto.core.domain.first_runs import RELATIONS
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
 from lekto.core.domain.versions import MOVED, VersionKind
 from lekto.core.services import editing
 from lekto.core.services.objects import archive_key, derivative_keys, original_key, page_key
-from tests.builders import HOUR, NOW, incoming
+from tests import builders
+from tests.builders import HOUR, incoming
 from tests.unit.services.support import STACK, TRASH_DAYS, World, part, received
 
 SCAN = fake_pdf(2, "the forgotten page and its blank back")
@@ -47,13 +48,7 @@ async def two(world: World) -> tuple[User, Document, Document]:
 async def relation(world: World, newer: Document, older: Document) -> None:
     async with world.uow() as uow:
         await uow.document_relations.put(
-            Relation(
-                newer=newer.id,
-                older=older.id,
-                origin=RelationOrigin.PERSON,
-                state=RelationState.SET,
-                created_at=NOW,
-            )
+            builders.relation(newer, older, origin=RelationOrigin.PERSON, state=RelationState.SET)
         )
         await uow.commit()
 

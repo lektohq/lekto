@@ -65,19 +65,18 @@ from lekto.core.domain.mail_rules import (
 )
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.periods import Period, local_day
-from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.pipeline import NODES, Node, NodeResult, Outcome
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.proposals import Proposal, ProposalKind, ProposalStatus
 from lekto.core.domain.push import PushPreferences
 from lekto.core.domain.reasons import ReasonCode, because, written
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import RelationOrigin, RelationState
 from lekto.core.domain.rights import ADMIN_RIGHTS, ROLE_RIGHTS, Actor, TokenRight
 from lekto.core.domain.roles import CustomRole
 from lekto.core.domain.rules import ForceReview, RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.templates import WEBHOOK_NAMES, TemplateValue, unknown_values
 from lekto.core.domain.users import Role
-from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services.rules.running import provenance
@@ -236,16 +235,12 @@ class SqlAdapterSuite(ServicesOverPersistence):
             confidence=0.9,
             value=field_to_json(period),
         )
-        entry = NodeRun(
-            document_id=document.id,
-            node=Node.FIELDS,
-            run=1,
-            result=NodeResult(
+        entry = builders.node_run(
+            document,
+            Node.FIELDS,
+            NodeResult(
                 outcome=Outcome.OK, model_version="model-1", output={CHECKS: [check.to_json()]}
             ),
-            pipeline_version="0.1.0",
-            started_at=NOW,
-            duration=timedelta(0),
         )
         async with uow_factory() as uow:
             await uow.fields.add(when)
@@ -680,22 +675,12 @@ class SqlAdapterSuite(ServicesOverPersistence):
         shared = builders.space(admin, readers=[erika])
         document = builders.processed(admin, shared)
         history = builders.processed(erika, shared)  # uploaded by her
-        version = DocumentVersion(
-            document_id=history.id,
-            number=1,
-            sha256=history.sha256,
-            original_filename="scan.pdf",
-            media_type="application/pdf",
-            kind=VersionKind.RECEIVED,
-            created_at=NOW,
-            created_by=erika.id,
-        )
-        relation = Relation(
-            newer=history.id,
-            older=document.id,
+        version = builders.version(history)
+        relation = builders.relation(
+            history,
+            document,
             origin=RelationOrigin.PERSON,
             state=RelationState.SET,
-            created_at=NOW,
             decided_by=erika.id,
             decided_at=NOW,
         )

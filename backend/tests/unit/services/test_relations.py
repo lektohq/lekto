@@ -117,13 +117,10 @@ async def test_a_suggestion_is_accepted_or_rejected_for_good(world: World) -> No
     async with world.uow() as uow:
         for newer in (reminder, credit):
             await uow.document_relations.put(
-                Relation(
-                    newer=newer.id,
-                    older=invoice.id,
-                    origin=RelationOrigin.LEKTO,
-                    state=RelationState.SUGGESTED,
+                builders.relation(
+                    newer,
+                    invoice,
                     evidence={"kind": "fact", "fact_kind": "invoice_number", "value": "4711"},
-                    created_at=NOW,
                 )
             )
         await uow.commit()
@@ -196,15 +193,7 @@ async def test_a_rejection_outlasts_setting_and_removing_by_hand(world: World) -
     invoice = await stored(world, owner, space, date(2026, 6, 4))
     reminder = await stored(world, owner, space, date(2026, 7, 20))
     async with world.uow() as uow:
-        await uow.document_relations.put(
-            Relation(
-                newer=reminder.id,
-                older=invoice.id,
-                origin=RelationOrigin.LEKTO,
-                state=RelationState.SUGGESTED,
-                created_at=NOW,
-            )
-        )
+        await uow.document_relations.put(builders.relation(reminder, invoice))
         await uow.commit()
     relations = service(world)
     await relations.unrelate(Actor(owner.id), reminder.id, invoice.id)

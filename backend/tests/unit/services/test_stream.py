@@ -9,7 +9,7 @@ import pytest
 from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.ids import ContactId, DocumentTypeId
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.series import SeriesState
 from lekto.core.ports.repository import DocumentFilter
@@ -47,12 +47,8 @@ class Scene(StoredScene):
     async def relate(self, newer: Document, older: Document) -> None:
         async with self.world.uow() as uow:
             await uow.document_relations.put(
-                Relation(
-                    newer=newer.id,
-                    older=older.id,
-                    origin=RelationOrigin.PERSON,
-                    state=RelationState.SET,
-                    created_at=NOW,
+                builders.relation(
+                    newer, older, origin=RelationOrigin.PERSON, state=RelationState.SET
                 )
             )
             await uow.commit()

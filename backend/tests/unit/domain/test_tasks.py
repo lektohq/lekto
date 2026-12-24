@@ -8,36 +8,21 @@ from datetime import timedelta
 import pytest
 
 from lekto.core.domain.errors import InvalidTransitionError, ValidationError
-from lekto.core.domain.ids import DocumentId, RuleId, SpaceId, UserId, WebhookId, new_id
-from lekto.core.domain.pipeline import Node
+from lekto.core.domain.ids import RuleId, SpaceId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.tasks import (
     MAX_REASON,
     Task,
-    TaskKind,
     TaskStatus,
     TaskStep,
     parse_answer,
     validate_timeout,
 )
+from tests import builders
 from tests.builders import NOW
 
 MINUTE = timedelta(minutes=1)
 GONE = because(ReasonCode.TASK_RUN_OVER)
-
-
-def a_task(timeout: timedelta = 5 * MINUTE) -> Task:
-    return Task.create(
-        kind=TaskKind.ASK,
-        document_id=DocumentId(new_id()),
-        node=Node.APPLY_RULES,
-        run=1,
-        webhook_id=WebhookId(new_id()),
-        owner_id=UserId(new_id()),
-        step=TaskStep(RuleId(new_id()), 3, "Invoices", "accounting"),
-        timeout=timeout,
-        now=NOW,
-    )
 
 
 def test_a_step_keeps_the_space_it_was_asked_in() -> None:
@@ -49,7 +34,7 @@ def test_a_step_keeps_the_space_it_was_asked_in() -> None:
 
 
 def test_a_task_waits_until_it_is_sent_and_its_deadline_starts_then() -> None:
-    task = a_task()
+    task = builders.task()
     assert (task.status, task.deadline, task.token_hash) == (TaskStatus.QUEUED, None, None)
     task.open("hash", b"request", NOW + MINUTE)
     assert (task.status, task.deadline) == (TaskStatus.OPEN, NOW + 6 * MINUTE)
@@ -58,7 +43,7 @@ def test_a_task_waits_until_it_is_sent_and_its_deadline_starts_then() -> None:
 
 
 def test_an_answer_ends_it_and_forgets_the_request() -> None:
-    task = a_task()
+    task = builders.task()
     task.open("hash", b"request", NOW)
     task.answered({"paid": True}, "flow", NOW + MINUTE)
     assert (task.status, task.answer, task.producer) == (
@@ -73,7 +58,7 @@ def test_an_answer_ends_it_and_forgets_the_request() -> None:
 
 
 def test_it_expires_only_once_the_deadline_passed() -> None:
-    task = a_task()
+    task = builders.task()
     task.open("hash", b"request", NOW)
     no_answer = because(ReasonCode.TASK_NO_ANSWER, webhook="HA")
     assert not task.expire(no_answer, NOW + 4 * MINUTE)
@@ -82,7 +67,7 @@ def test_it_expires_only_once_the_deadline_passed() -> None:
 
 
 def test_a_queued_task_may_fail_or_be_cancelled_but_not_answered() -> None:
-    task = a_task()
+    task = builders.task()
     with pytest.raises(InvalidTransitionError):
         task.answered({}, None, NOW)
     assert task.cancel(GONE, NOW)
@@ -90,7 +75,7 @@ def test_a_queued_task_may_fail_or_be_cancelled_but_not_answered() -> None:
 
 
 def test_its_states_are_consistent() -> None:
-    task = a_task()
+    task = builders.task()
     with pytest.raises(ValidationError, match="reason"):
         Task(**{**vars(task), "status": TaskStatus.FAILED, "settled_at": NOW})
     with pytest.raises(ValidationError, match="sent"):

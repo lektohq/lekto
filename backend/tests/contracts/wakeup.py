@@ -8,11 +8,11 @@ from typing import Protocol
 
 import pytest
 
-from lekto.core.domain.ids import JobId
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.ports.wakeup import Channel, Signal, Wakeup
 from tests.builders import NOW
 from tests.contracts.event_bus import received
+from tests.contracts.job_queue import enqueue
 
 SOON = timedelta(seconds=5)
 """Long enough for a signal across a connection; a test waits this long only when it fails."""
@@ -24,16 +24,6 @@ class WakeupFactory(Protocol):
     """Creates a wakeup on the same database as `uow_factory`."""
 
     def __call__(self) -> Wakeup: ...
-
-
-async def enqueue(
-    uow_factory: UnitOfWorkFactory, kind: str = "test", *, commit: bool = True
-) -> JobId | None:
-    async with uow_factory() as uow:
-        job = await uow.jobs.enqueue(kind, {}, run_at=NOW)
-        if commit:
-            await uow.commit()
-    return job
 
 
 class WakeupContract:
@@ -87,7 +77,8 @@ class WakeupContract:
             await uow.jobs.enqueue("test", {}, run_at=NOW)
             await uow.outbox.add([received()])
             await uow.rollback()
-        await enqueue(uow_factory, commit=False)
+        async with uow_factory() as uow:  # left without a commit
+            await uow.jobs.enqueue("test", {}, run_at=NOW)
         assert not await jobs.wait(NOT)
         assert not await events.wait(NOT)
         await wakeup.aclose()

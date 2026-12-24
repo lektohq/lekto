@@ -5,7 +5,6 @@ contacts stored directly."""
 import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import timedelta
 from typing import Any
 
 from lekto.adapters.outbound.memory import FakeLanguageModel, FakeTextLocator
@@ -18,7 +17,6 @@ from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.pipeline import (
     Node,
     NodeResult,
-    NodeRun,
     Outcome,
 )
 from lekto.core.domain.users import User
@@ -222,15 +220,7 @@ def fields_step(world: World, fake: FakeLanguageModel | None) -> FieldsNode:
 async def record(world: World, document: Document, node: Node, result: NodeResult) -> None:
     async with world.uow() as uow:
         await uow.processing_log.append(
-            NodeRun(
-                document_id=document.id,
-                node=node,
-                run=document.processing.run,
-                result=result,
-                pipeline_version="test",
-                started_at=NOW,
-                duration=timedelta(0),
-            )
+            builders.node_run(document, node, result, run=document.processing.run)
         )
         await uow.commit()
 

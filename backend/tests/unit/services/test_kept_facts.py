@@ -7,7 +7,6 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judgin
 import asyncio
 import threading
 from collections.abc import Callable
-from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -18,7 +17,7 @@ from lekto.core.domain.document_facts import FactOrigin, HolderKind, ReadFact, f
 from lekto.core.domain.evidence import normalise
 from lekto.core.domain.holders import ReadHolder
 from lekto.core.domain.identifiers import IdentifierKind, identifiers_in, places_in
-from lekto.core.domain.pipeline import Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.services.classification import kept_facts
 from lekto.core.services.classification.answers import read_fact_to_json
 from lekto.core.services.classification.kept_facts import TextFacts, keep_facts, merged_facts
@@ -113,17 +112,13 @@ async def test_the_facts_signal_waits_for_the_model_s_half_before_it_reads_it(
     keeping = world.uow()
     async with keeping as uow:
         await uow.processing_log.append(
-            NodeRun(
-                document_id=document.id,
-                node=Node.SIGNAL_LLM,
-                run=1,
-                result=NodeResult(
+            builders.node_run(
+                document,
+                Node.SIGNAL_LLM,
+                NodeResult(
                     outcome=Outcome.OK,
                     output={MODEL_FACTS: [read_fact_to_json(fact) for fact in model]},
                 ),
-                pipeline_version="1",
-                started_at=builders.NOW,
-                duration=timedelta(seconds=1),
             )
         )
         await keep_facts(uow, document.id, await TextFacts.read(TEXT), model)

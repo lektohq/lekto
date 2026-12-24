@@ -5,13 +5,12 @@ and one rejected show as unknown; admins see every one
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
-from datetime import timedelta
 from typing import Any
 
 from lekto.adapters.outbound.memory import FakeCodeReader
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.master_data import Contact
-from lekto.core.domain.pipeline import Node, NodeRun
+from lekto.core.domain.pipeline import Node
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
@@ -52,17 +51,7 @@ async def _scene(world: World) -> tuple[Any, Any, Any, Any, Contact]:
     result = await FactsSignal(world.uow, world.object_store, FakeCodeReader([])).run(moved)
     async with world.uow() as uow:
         applied = await result.apply(uow, await uow.documents.get(document.id), builders.NOW)  # type: ignore[union-attr]
-        await uow.processing_log.append(
-            NodeRun(
-                document_id=document.id,
-                node=Node.SIGNAL_FACTS,
-                run=1,
-                result=applied,
-                pipeline_version="1",
-                started_at=builders.NOW,
-                duration=timedelta(seconds=1),
-            )
-        )
+        await uow.processing_log.append(builders.node_run(document, Node.SIGNAL_FACTS, applied))
         await uow.commit()
     return bert, erika, admin, document, bank
 

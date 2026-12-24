@@ -190,29 +190,14 @@ async def _member_no_user(uow: UnitOfWork, owner: User, space: Space, document: 
 async def _relation_to_no_document(
     uow: UnitOfWork, owner: User, space: Space, document: Document
 ) -> None:
-    relation = Relation(
-        newer=document.id,
-        older=DocumentId(new_id()),
-        origin=RelationOrigin.LEKTO,
-        state=RelationState.SUGGESTED,
-        evidence={},
-        created_at=NOW,
-    )
+    relation = builders.relation(document, DocumentId(new_id()))
     await uow.document_relations.put(relation)
 
 
 async def _log_of_no_document(
     uow: UnitOfWork, owner: User, space: Space, document: Document
 ) -> None:
-    entry = NodeRun(
-        document_id=DocumentId(new_id()),
-        node=Node.RECEIVE,
-        run=1,
-        result=OK,
-        pipeline_version="0.1.0",
-        started_at=NOW,
-        duration=timedelta(0),
-    )
+    entry = builders.node_run(DocumentId(new_id()), Node.RECEIVE, OK)
     await uow.processing_log.append(entry)
 
 
@@ -1573,16 +1558,7 @@ class UnitOfWorkContract:
         share its file with one that came in again, until it is restored."""
         alice, space = await owner_with_space(uow_factory)
         old = builders.document(alice, space, content="again")
-        version = DocumentVersion(
-            document_id=old.id,
-            number=1,
-            sha256=old.sha256,
-            original_filename="scan.pdf",
-            media_type="application/pdf",
-            kind=VersionKind.RECEIVED,
-            created_at=NOW,
-            created_by=alice.id,
-        )
+        version = builders.version(old)
         async with uow_factory() as uow:
             await uow.documents.add(old)
             await uow.document_versions.add(version)
@@ -1815,16 +1791,7 @@ class UnitOfWorkContract:
         versions; a number once per document; gone with their document."""
         owner, space = await owner_with_space(uow_factory)
         document, other = builders.processed(owner, space), builders.processed(owner, space)
-        first = DocumentVersion(
-            document_id=document.id,
-            number=1,
-            sha256=document.sha256,
-            original_filename="stack.pdf",
-            media_type="application/pdf",
-            kind=VersionKind.RECEIVED,
-            created_at=NOW,
-            created_by=owner.id,
-        )
+        first = builders.version(document, original_filename="stack.pdf")
         second = replace(
             first,
             number=2,
@@ -1870,33 +1837,10 @@ class UnitOfWorkContract:
         read changes nothing stored."""
         owner, space = await owner_with_space(uow_factory)
         newer, older = builders.processed(owner, space), builders.processed(owner, space)
-        version = DocumentVersion(
-            document_id=newer.id,
-            number=1,
-            sha256=newer.sha256,
-            original_filename="scan.pdf",
-            media_type="application/pdf",
-            kind=VersionKind.RECEIVED,
-            created_at=NOW,
-            created_by=owner.id,
-            detail={"pages": 1},
-        )
-        relation = Relation(
-            newer=newer.id,
-            older=older.id,
-            origin=RelationOrigin.LEKTO,
-            state=RelationState.SUGGESTED,
-            evidence={"kind": "mail"},
-            created_at=NOW,
-        )
-        run = NodeRun(
-            document_id=newer.id,
-            node=Node.RECEIVE,
-            run=1,
-            result=NodeResult(outcome=Outcome.OK, output={"pages": 1}),
-            pipeline_version="0.1.0",
-            started_at=NOW,
-            duration=timedelta(0),
+        version = builders.version(newer, detail={"pages": 1})
+        relation = builders.relation(newer, older, evidence={"kind": "mail"})
+        run = builders.node_run(
+            newer, Node.RECEIVE, NodeResult(outcome=Outcome.OK, output={"pages": 1})
         )
 
         def change(version: DocumentVersion, relation: Relation, run: NodeRun) -> None:
@@ -1931,16 +1875,7 @@ class UnitOfWorkContract:
         same; not onto a number taken, and only from where it is."""
         owner, space = await owner_with_space(uow_factory)
         source, target = builders.processed(owner, space), builders.processed(owner, space)
-        mine = DocumentVersion(
-            document_id=source.id,
-            number=1,
-            sha256=source.sha256,
-            original_filename="scan.pdf",
-            media_type="application/pdf",
-            kind=VersionKind.RECEIVED,
-            created_at=NOW,
-            created_by=owner.id,
-        )
+        mine = builders.version(source)
         kept = replace(mine, document_id=target.id, sha256=target.sha256)
         moved = replace(mine, document_id=target.id, number=2, detail={"moved": {"version": 1}})
         async with uow_factory() as uow:
@@ -1968,13 +1903,10 @@ class UnitOfWorkContract:
         place, removed, and gone with either document."""
         owner, space = await owner_with_space(uow_factory)
         invoice, reminder, other = (builders.processed(owner, space) for _ in range(3))
-        relation = Relation(
-            newer=reminder.id,
-            older=invoice.id,
-            origin=RelationOrigin.LEKTO,
-            state=RelationState.SUGGESTED,
+        relation = builders.relation(
+            reminder,
+            invoice,
             evidence={"kind": "fact", "fact_kind": "invoice_number", "value": "4711"},
-            created_at=NOW,
         )
         async with uow_factory() as uow:
             for document in (invoice, reminder, other):
@@ -1994,9 +1926,9 @@ class UnitOfWorkContract:
             decided_at=NOW + timedelta(minutes=1),
             decided_via=builders.VIA,
         )
-        later = Relation(
-            newer=other.id,
-            older=invoice.id,
+        later = builders.relation(
+            other,
+            invoice,
             origin=RelationOrigin.PERSON,
             state=RelationState.SET,
             created_at=NOW + timedelta(minutes=2),
@@ -2850,13 +2782,8 @@ class UnitOfWorkContract:
             )
 
         def related(newer: Document, older: Document) -> Relation:
-            return Relation(
-                newer=newer.id,
-                older=older.id,
-                origin=RelationOrigin.PERSON,
-                state=RelationState.SET,
-                evidence={},
-                created_at=NOW,
+            return builders.relation(
+                newer, older, origin=RelationOrigin.PERSON, state=RelationState.SET
             )
 
         async with uow_factory() as uow:
@@ -3041,12 +2968,8 @@ class UnitOfWorkContract:
         lens = DocumentFilter(checks=Group(mode="all", items=(Within(filter=asked),)))
         for letter in (later, earlier):
             async with uow_factory() as uow:
-                link = Relation(
-                    newer=arrived.id,
-                    older=letter.id,
-                    origin=RelationOrigin.PERSON,
-                    state=RelationState.SET,
-                    created_at=NOW,
+                link = builders.relation(
+                    arrived, letter, origin=RelationOrigin.PERSON, state=RelationState.SET
                 )
                 await uow.document_relations.put(link)
                 newer, _ = ordered(
@@ -3227,15 +3150,7 @@ class UnitOfWorkContract:
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
         document = builders.document(owner, space)
-        entry = NodeRun(
-            document_id=document.id,
-            node=Node.RECEIVE,
-            run=1,
-            result=OK,
-            pipeline_version="0.1.0",
-            started_at=NOW,
-            duration=timedelta(0),
-        )
+        entry = builders.node_run(document, Node.RECEIVE, OK)
         async with uow_factory() as uow:
             await uow.documents.add(document)
             await uow.processing_log.append(entry)
@@ -3253,15 +3168,7 @@ class UnitOfWorkContract:
         owner, space = await owner_with_space(uow_factory)
         document, other = builders.document(owner, space), builders.document(owner, space)
         entries = [
-            NodeRun(
-                document_id=document.id,
-                node=node,
-                run=1,
-                result=result,
-                pipeline_version="0.1.0",
-                started_at=NOW,
-                duration=timedelta(milliseconds=250),
-            )
+            builders.node_run(document, node, result, duration=timedelta(milliseconds=250))
             for node, result in [
                 (Node.RECEIVE, OK),
                 (
@@ -3301,14 +3208,11 @@ class UnitOfWorkContract:
         documents = [builders.document(owner, space) for _ in range(3)]
 
         def entry(document: Document, version: str | None, run: int) -> NodeRun:
-            return NodeRun(
-                document_id=document.id,
-                node=Node.FIELDS,
+            return builders.node_run(
+                document,
+                Node.FIELDS,
+                NodeResult(outcome=Outcome.OK, model_version=version, output={"n": run}),
                 run=run,
-                result=NodeResult(outcome=Outcome.OK, model_version=version, output={"n": run}),
-                pipeline_version="0.1.0",
-                started_at=NOW,
-                duration=timedelta(0),
             )
 
         first, second, gone = documents

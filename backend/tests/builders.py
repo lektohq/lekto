@@ -36,14 +36,25 @@ from lekto.composition.container import (
 from lekto.composition.settings import Settings
 from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.identity import Credential, ViaToken, check_new_password
-from lekto.core.domain.ids import ApiTokenId, DocumentId, SpaceId, UserId, new_id
+from lekto.core.domain.ids import (
+    ApiTokenId,
+    DocumentId,
+    RuleId,
+    SpaceId,
+    UserId,
+    WebhookId,
+    new_id,
+)
 from lekto.core.domain.jobs import Job, JobState
-from lekto.core.domain.pipeline import Lane, Node, NodeResult, Outcome
+from lekto.core.domain.pipeline import Lane, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.reasons import written
+from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.search import IndexDocument, Visibility
 from lekto.core.domain.spaces import Space, SpaceRole
+from lekto.core.domain.tasks import Task, TaskKind, TaskStep
 from lekto.core.domain.text_match import path_regex, path_subject
 from lekto.core.domain.users import Role, User
+from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.identity import PasswordHasher
 from lekto.core.ports.search_index import SearchQuery
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
@@ -311,6 +322,69 @@ def processed(
     result = run_pipeline(document(owner, in_space, content=content), results)
     result.pull_events()
     return result
+
+
+def _id_of(document: Document | DocumentId) -> DocumentId:
+    return document.id if isinstance(document, Document) else document
+
+
+def node_run(
+    document: Document | DocumentId,
+    node: Node = Node.RECEIVE,
+    result: NodeResult = OK,
+    **fields: Any,
+) -> NodeRun:
+    """The entry of a node in the processing log, of the first run unless `fields` say
+    otherwise."""
+    values: dict[str, Any] = {
+        "run": 1,
+        "pipeline_version": "0.1.0",
+        "started_at": NOW,
+        "duration": timedelta(0),
+    }
+    return NodeRun(document_id=_id_of(document), node=node, result=result, **{**values, **fields})
+
+
+def version(document: Document, **fields: Any) -> DocumentVersion:
+    """The version `document` came in with: its file, by who uploaded it; `fields` override any
+    of its fields."""
+    values: dict[str, Any] = {
+        "number": 1,
+        "sha256": document.sha256,
+        "original_filename": "scan.pdf",
+        "media_type": "application/pdf",
+        "kind": VersionKind.RECEIVED,
+        "created_at": NOW,
+        "created_by": document.uploaded_by,
+    }
+    return DocumentVersion(document_id=document.id, **{**values, **fields})
+
+
+def relation(newer: Document | DocumentId, older: Document | DocumentId, **fields: Any) -> Relation:
+    """A relation Lekto suggests, from the newer to the older document; `fields` override any
+    of its fields."""
+    values: dict[str, Any] = {
+        "origin": RelationOrigin.LEKTO,
+        "state": RelationState.SUGGESTED,
+        "created_at": NOW,
+    }
+    return Relation(newer=_id_of(newer), older=_id_of(older), **{**values, **fields})
+
+
+def task(**fields: Any) -> Task:
+    """A task of a rule's step, not sent yet; `fields` override what it is created with."""
+    values: dict[str, Any] = {
+        "kind": TaskKind.ASK,
+        "document_id": DocumentId(new_id()),
+        "node": Node.APPLY_RULES,
+        "run": 1,
+        "webhook_id": WebhookId(new_id()),
+        "owner_id": UserId(new_id()),
+        "step": TaskStep(RuleId(new_id()), 2, "Invoices", "ask", SpaceId(new_id())),
+        "timeout": timedelta(minutes=5),
+        "now": NOW,
+    }
+    return Task.create(**{**values, **fields})
 
 
 # Received files of the tests; the directory is removed when the test process ends.
