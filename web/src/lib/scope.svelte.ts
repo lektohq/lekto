@@ -5,19 +5,10 @@
  */
 import { canListAllUsers } from '#lib/permissions.ts';
 import { session } from '#lib/session.svelte.ts';
-
-const KEY = 'lekto.scope.all-users';
-
-function stored(): boolean {
-	try {
-		return globalThis.localStorage?.getItem(KEY) === '1';
-	} catch {
-		return false; // no storage (private window, blocked site data): off
-	}
-}
+import { STORED, store, stored } from '#lib/stored.ts';
 
 class Scope {
-	#chosen = $state(stored());
+	#chosen = $state(stored(STORED.allUsers) === '1');
 
 	/** Whether the lists cover all users: an admin chose so. */
 	get allUsers(): boolean {
@@ -31,12 +22,7 @@ class Scope {
 
 	set(allUsers: boolean): void {
 		this.#chosen = allUsers;
-		try {
-			if (allUsers) globalThis.localStorage?.setItem(KEY, '1');
-			else globalThis.localStorage?.removeItem(KEY);
-		} catch {
-			// Kept for this page only.
-		}
+		store(STORED.allUsers, allUsers ? '1' : null);
 	}
 }
 

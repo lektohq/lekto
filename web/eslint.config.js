@@ -32,5 +32,18 @@ export default defineConfig(
 			// calls are built from it (`#lib/navigation.ts`), not by SvelteKit's `resolve()`.
 			'svelte/no-navigation-without-resolve': 'off'
 		}
+	},
+	{
+		// What the browser remembers goes through one module, with its keys and its fallback.
+		files: ['src/**/*.ts', 'src/**/*.svelte'],
+		ignores: ['src/lib/stored.ts', 'src/**/*.test.ts'],
+		rules: {
+			'no-restricted-globals': ['error', { name: 'localStorage', message: 'Use #lib/stored.ts.' }],
+			'no-restricted-properties': [
+				'error',
+				{ object: 'globalThis', property: 'localStorage', message: 'Use #lib/stored.ts.' },
+				{ object: 'window', property: 'localStorage', message: 'Use #lib/stored.ts.' }
+			]
+		}
 	}
 );

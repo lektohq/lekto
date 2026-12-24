@@ -7,6 +7,7 @@
  * (web/DESIGN.md, "Master data tabs").
  */
 import { m } from '#lib/paraglide/messages.js';
+import { STORED, store, stored } from '#lib/stored.ts';
 
 export const MASTER_SORTS = ['name', 'documents'] as const;
 export type MasterSort = (typeof MASTER_SORTS)[number];
@@ -18,31 +19,17 @@ function isSort(value: string | null): value is MasterSort {
 	return (MASTER_SORTS as readonly (string | null)[]).includes(value);
 }
 
-function key(list: SortedList): string {
-	return `lekto.master-sort.${list}`;
-}
-
 /** The sort of `list`: from the URL, else remembered, else by name. */
 export function masterSortOf(params: Pick<URLSearchParams, 'get'>, list: SortedList): MasterSort {
 	const asked = params.get('sort');
 	if (isSort(asked)) return asked;
-	let found: string | null = null;
-	try {
-		found = globalThis.localStorage?.getItem(key(list)) ?? null;
-	} catch {
-		// Not readable: by name.
-	}
+	const found = stored(STORED.masterSort(list));
 	return isSort(found) ? found : 'name';
 }
 
 /** Remember `sort` for `list`; by name is forgotten rather than stored. */
 export function rememberMasterSort(list: SortedList, sort: MasterSort): void {
-	try {
-		if (sort === 'name') globalThis.localStorage?.removeItem(key(list));
-		else globalThis.localStorage?.setItem(key(list), sort);
-	} catch {
-		// Not remembered: by name next time.
-	}
+	store(STORED.masterSort(list), sort === 'name' ? null : sort);
 }
 
 /** The sorts a list offers, for `SortMenu`. */

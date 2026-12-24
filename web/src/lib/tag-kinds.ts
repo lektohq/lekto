@@ -10,6 +10,7 @@
 import type { TagKind } from '#lib/masterdata-api.ts';
 import type { Tag } from '#lib/masterdata.svelte.ts';
 import { above, matchesQuery } from '#lib/tags.ts';
+import { STORED, store, stored } from '#lib/stored.ts';
 
 /** The kinds in the order of their sections. */
 export const TAG_KIND_ORDER: readonly TagKind[] = [
@@ -17,9 +18,7 @@ export const TAG_KIND_ORDER: readonly TagKind[] = [
 	'contact-groups',
 	'type-groups',
 	'topics'
-];
-
-const COLLAPSED_KEY = 'lekto.master-data.tags.collapsed';
+]);
 
 /** The kind the URL filters by; null (all kinds) for none or an unknown one. */
 export function kindFilter(params: Pick<URLSearchParams, 'get'>): TagKind | null {
@@ -30,21 +29,16 @@ export function kindFilter(params: Pick<URLSearchParams, 'get'>): TagKind | null
 /** The kinds whose sections this browser keeps collapsed. */
 export function rememberedCollapsed(): TagKind[] {
 	try {
-		const stored = JSON.parse(globalThis.localStorage?.getItem(COLLAPSED_KEY) ?? '[]');
-		return Array.isArray(stored) ? TAG_KIND_ORDER.filter((kind) => stored.includes(kind)) : [];
+		const kinds = JSON.parse(stored(STORED.tagsCollapsed) ?? '[]');
+		return Array.isArray(kinds) ? TAG_KIND_ORDER.filter((kind) => kinds.includes(kind)) : [];
 	} catch {
-		return []; // no storage or garbage in it: all open
+		return []; // garbage in it: all open
 	}
 }
 
 export function rememberCollapsed(kinds: Iterable<TagKind>): void {
-	try {
-		const list = TAG_KIND_ORDER.filter((kind) => [...kinds].includes(kind));
-		if (list.length === 0) globalThis.localStorage?.removeItem(COLLAPSED_KEY);
-		else globalThis.localStorage?.setItem(COLLAPSED_KEY, JSON.stringify(list));
-	} catch {
-		// Kept for this page only.
-	}
+	const list = TAG_KIND_ORDER.filter((kind) => [...kinds].includes(kind));
+	store(STORED.tagsCollapsed, list.length === 0 ? null : JSON.stringify(list));
 }
 
 /** What a search shows of `tags` (one tree): the matches and the tags above them, in the order
