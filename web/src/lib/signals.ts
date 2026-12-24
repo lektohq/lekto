@@ -16,6 +16,7 @@ import { count, list, object, text, type Json } from '#lib/json.ts';
 import { userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { labelled, outputReasonText } from '#lib/reasons.ts';
+import { WRITTEN_BY } from '#lib/runs.ts';
 import { own } from '#lib/utils.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
@@ -365,7 +366,7 @@ function stepText(step: Json, lookup: Lookup | null): string {
  * draw their details (`StepDetails`): of them only why one abstained stands here. */
 export function signalSummary(entry: LogEntry, lookup: Lookup | null): SummaryRow[] {
 	if (entry.node === 'judge') return judged(object(entry.output), lookup);
-	if (entry.node === 'fields' && entry.model_version === 'fields:template') {
+	if (entry.node === 'fields' && entry.model_version === WRITTEN_BY.templates) {
 		return computedRows(entry, lookup);
 	}
 	if (entry.node === 'fields') return labels(object(entry.output), lookup);

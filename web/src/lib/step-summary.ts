@@ -12,6 +12,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { labelled, outputReasonText, reasonsText } from '#lib/reasons.ts';
 import type { Node, NodeState } from '#lib/pipeline.ts';
 import { count, list, object, text } from '#lib/json.ts';
+import { byPerson, isConfirmation, WRITTEN_BY } from '#lib/runs.ts';
 import { kind, named, namedContacts, percent, person, SIGNAL_NODES } from '#lib/signals.ts';
 import { tokenOf, viaToken } from '#lib/via-token.ts';
 import { own } from '#lib/utils.ts';
@@ -22,20 +23,13 @@ type Json = Record<string, unknown>;
 
 const SEPARATOR = ' · ';
 
-/** Whether a person wrote the entry (`person`, `person:<id>`) or it came with the source
- * system's metadata (`imported`), not the step itself. */
-export function byPerson(entry: LogEntry): boolean {
-	const version = entry.model_version ?? '';
-	return version === 'imported' || version === 'person' || version.startsWith('person:');
-}
-
 /** A person's confirmation of a step that had not ended OK (the entry the inbox writes for a
  * step it overrules): who confirmed it, through which API token, and how the step had ended;
  * null for any other entry. */
 export function confirmationOf(
 	entry: LogEntry
 ): { by: unknown; via: string | null; before: 'uncertain' | 'failed' } | null {
-	if (entry.model_version !== 'person') return null;
+	if (!isConfirmation(entry)) return null;
 	const output = object(entry.output);
 	const before = output.outcome_before;
 	return before === 'uncertain' || before === 'failed'
@@ -83,7 +77,7 @@ export function stepSummary(
 	if (settled(state, entry)) return m.summary_overruled_settled();
 	if (entry.outcome === 'failed') return reasonsText(entry.reasons, entry.reason, labelled(lookup));
 	if (byPerson(entry)) {
-		return entry.model_version === 'imported' ? m.summary_imported() : m.summary_person();
+		return entry.model_version === WRITTEN_BY.imported ? m.summary_imported() : m.summary_person();
 	}
 	const output = object(entry.output);
 	const abstained = outputReasonText(output.abstained_reason, output.abstained, labelled(lookup));

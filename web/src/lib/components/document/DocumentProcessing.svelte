@@ -36,11 +36,20 @@
 		type Node
 	} from '#lib/pipeline.ts';
 	import { changesOf, headlineOf } from '#lib/run-summary.ts';
-	import { beside, glance, lastOf, runNumbers, runTokens, startedAgain } from '#lib/runs.ts';
+	import {
+		beside,
+		glance,
+		lastOf,
+		runNumbers,
+		runTokens,
+		startedAgain,
+		byPerson,
+		isConfirmation
+	} from '#lib/runs.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { decidedBy, matrixOf, verdictOf } from '#lib/signal-matrix.ts';
 	import { classifierThresholds } from '#lib/step-details.ts';
-	import { byPerson, stepSummary } from '#lib/step-summary.ts';
+	import { stepSummary } from '#lib/step-summary.ts';
 	import { countsOf, phaseSeconds, phasesOf, stepsOf, stuck, type Step } from '#lib/steps.ts';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 
@@ -228,15 +237,12 @@
 	// holds now; in a past run the matrix shows the verdict as it ended.
 	const decided = $derived(
 		isCurrent
-			? decidedBy(
-					judged.findLast((entry) => entry.model_version === 'person'),
-					{
-						contact: document.contact_id,
-						document_type: document.document_type_id,
-						topic: document.topic_id,
-						space: document.space_id
-					}
-				)
+			? decidedBy(judged.findLast(isConfirmation), {
+					contact: document.contact_id,
+					document_type: document.document_type_id,
+					topic: document.topic_id,
+					space: document.space_id
+				})
 			: new Map<string, unknown>()
 	);
 	const matrix = $derived(

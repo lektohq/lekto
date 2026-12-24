@@ -18,9 +18,37 @@ type Lane = components['schemas']['Lane'];
 type LogEntry = components['schemas']['LogEntry'];
 type ProcessingStatus = components['schemas']['ProcessingStatus'];
 
+/** Who wrote an entry that no model did: the `model_version` of the processing log (the backend's
+ * `core/domain/pipeline.py`). */
+export const WRITTEN_BY = {
+	/** A person confirmed a node's results. */
+	person: 'person',
+	/** It came with the metadata of the system before. */
+	imported: 'imported',
+	/** Lekto computed template fields, beside the node's run. */
+	templates: 'fields:template'
+} as const;
+
 /** The kinds of entries written beside a node's run that say nothing about how it ended: what
- * Lekto computed for template fields after its run (`fields:template`). */
-const BESIDE: ReadonlySet<string> = new Set(['fields:template']);
+ * Lekto computed for template fields after its run. */
+const BESIDE: ReadonlySet<string> = new Set([WRITTEN_BY.templates]);
+
+/** Whether a person confirmed a node's results with `entry`; what else a person wrote (the space
+ * they chose) does not count. */
+export function isConfirmation(entry: Pick<LogEntry, 'model_version'>): boolean {
+	return entry.model_version === WRITTEN_BY.person;
+}
+
+/** Whether a person wrote the entry (`person`, `person:space`) or it came with the metadata of
+ * the system before, not the step itself. */
+export function byPerson(entry: Pick<LogEntry, 'model_version'>): boolean {
+	const version = entry.model_version ?? '';
+	return (
+		version === WRITTEN_BY.imported ||
+		version === WRITTEN_BY.person ||
+		version.startsWith(`${WRITTEN_BY.person}:`)
+	);
+}
 
 /** Whether `entry` was written beside its node's run (`BESIDE`). */
 export function beside(entry: LogEntry): boolean {

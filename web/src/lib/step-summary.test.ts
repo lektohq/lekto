@@ -3,7 +3,8 @@ import type { components } from '#lib/api/schema.ts';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { Node, NodeState } from '#lib/pipeline.ts';
-import { actorOf, byPerson, confirmationOf, stepSummary } from './step-summary.ts';
+import { byPerson } from './runs.ts';
+import { actorOf, confirmationOf, stepSummary } from './step-summary.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { logEntry, nodeState } from '#lib/testing/pipeline.ts';
 
