@@ -168,7 +168,7 @@ async def events(
     async def still_allowed() -> bool:
         return await still_authenticated(request, context, user.id)
 
-    async with hub.listen(user, document, place) as listener:
+    async with hub.listen(user, place, document) as listener:
         yield ServerSentEvent(comment=READY)
         async for event in listener.events(
             still_allowed, context.stream_recheck_interval, context.stream_keep_alive

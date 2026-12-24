@@ -5,11 +5,9 @@ classifier, and for a searcher that the meaning of their query is ready
 `EventHub` subscribes to the event bus (subscriber `api.sse`, dispatched by the API process
 with `waiting.dispatch_events`) and hands each document event to the open streams of the users
 who may read the document at that moment (one only for its editors, `DocumentEvent.for_editors`:
-who may edit it), and `classifier.trained` to every stream that does not
-follow one document (a token's only with `system:read`); `mailbox.fetched` and
-`intake_folder.scanned` to those streams of the users who hold `manage:intake` (an admin, or a
-role gives it; a token's only with the right); `proposal.changed` to those of who may create the
-proposal's kind and of its proposers. Events are pushed only to connected
+who may edit it), and each event about no document (`SystemEvent`) to the streams that do not
+follow one, of those who hold its right (a token's only with the right). Events are pushed only
+to connected
 clients; there is no replay: a client that reconnects fetches the current state. One API
 instance is assumed.
 
@@ -24,7 +22,7 @@ import asyncio
 import dataclasses
 import logging
 from collections import Counter
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import Any
@@ -32,16 +30,13 @@ from typing import Any
 from fastapi.encoders import jsonable_encoder
 
 from lekto.core.domain.events import (
-    ClassifierTrained,
     DocumentDeleted,
     DocumentEvent,
     DocumentTrashed,
     DocumentUpdated,
     DomainEvent,
-    IntakeFolderScanned,
-    MailboxFetched,
-    ProposalChanged,
     SearchMeaningReady,
+    SystemEvent,
 )
 from lekto.core.domain.ids import DocumentId, UserId
 from lekto.core.domain.rights import Actor, TokenRight
@@ -146,20 +141,13 @@ class EventHub:
         bus.subscribe(SUBSCRIBER, self.handle)
 
     async def handle(self, event: DomainEvent) -> None:
-        if isinstance(event, ClassifierTrained):
-            self._to_all(event, TokenRight.SYSTEM_READ)
-            return
-        if isinstance(event, MailboxFetched):
-            await self._to_holders(event, TokenRight.MANAGE_INTAKE)
-            return
-        if isinstance(event, IntakeFolderScanned):
-            await self._to_holders(event, TokenRight.MANAGE_INTAKE)
-            return
-        if isinstance(event, ProposalChanged):
-            await self._to_holders(event, event.proposal_kind.right, also=event.proposers)
-            return
-        if not isinstance(event, DocumentEvent):
-            return
+        if isinstance(event, SystemEvent):
+            await self._to_holders(event)
+        elif isinstance(event, DocumentEvent):
+            await self._to_readers(event)
+
+    async def _to_readers(self, event: DocumentEvent) -> None:
+        """To the streams of those who may read the event's document."""
         listeners = [
             listener
             for listener in self._listeners
@@ -188,28 +176,18 @@ class EventHub:
             if listener.user == event.user_id and listener.document is None:
                 listener.offer(event)
 
-    async def _to_holders(
-        self, event: DomainEvent, right: TokenRight, *, also: Collection[UserId] = ()
-    ) -> None:
-        """To the streams of those who hold `right` now, a right of a role or an admin right,
-        and of the users `also`, that do not follow one document."""
+    async def _to_holders(self, event: SystemEvent) -> None:
+        """To the streams that do not follow one document, of those who hold the event's right
+        now and of the users it names."""
         listeners = [listener for listener in self._listeners if listener.document is None]
         if not listeners:
             return
-        holders = await self._documents.who_may({listener.actor for listener in listeners}, right)
+        holders = await self._documents.who_may(
+            {listener.actor for listener in listeners}, event.right
+        )
         for listener in listeners:
-            if listener.actor in holders or listener.user in also:
+            if listener.actor in holders or listener.user in event.named:
                 listener.offer(event)
-
-    def _to_all(self, event: DomainEvent, right: TokenRight) -> None:
-        """To the streams that do not follow one document, of those with `right`."""
-        for listener in list(self._listeners):
-            if listener.document is None and listener.actor.may(right):
-                listener.offer(event)
-
-    def open_streams(self, user: UserId) -> int:
-        """How many streams `user` holds open, or is about to (the places they hold)."""
-        return self._places[user]
 
     def place(self, user: UserId) -> Place | None:
         """One more of `user`'s places, None while they hold `MAX_STREAMS`. Counted and taken in
@@ -217,9 +195,6 @@ class EventHub:
         more than the bound between counting and listening."""
         if self._places[user] >= MAX_STREAMS:
             return None
-        return self._take(user)
-
-    def _take(self, user: UserId) -> Place:
         self._places[user] += 1
         return Place(user, self._free)
 
@@ -230,12 +205,10 @@ class EventHub:
 
     @asynccontextmanager
     async def listen(
-        self, actor: Actor, document: DocumentId | None = None, place: Place | None = None
+        self, actor: Actor, place: Place, document: DocumentId | None = None
     ) -> AsyncIterator[Listener]:
-        """A listener for `actor` until the block ends, in a place the caller took (`place`);
-        without one it takes a place of its own, beyond the bound. The place is freed with
-        it."""
-        held = place or self._take(actor.id)
+        """A listener for `actor` until the block ends, in the `place` the caller took, which is
+        freed with it."""
         listener = Listener(actor, document)
         if self._closed:
             listener.offer(_CLOSED)
@@ -244,7 +217,7 @@ class EventHub:
             yield listener
         finally:
             self._listeners.discard(listener)
-            held.free()
+            place.free()
 
     def close(self) -> None:
         """End all streams, e.g. when the server shuts down."""
@@ -255,10 +228,5 @@ class EventHub:
 
 def message(event: DomainEvent) -> dict[str, Any]:
     """The JSON payload of an event."""
-    fields = {
-        field.name: getattr(event, field.name)
-        for field in dataclasses.fields(event)
-        if field.name not in ("readers", "user_id", "related", "review", "proposers")
-    }
-    payload: dict[str, Any] = jsonable_encoder({"type": event.type, **fields})
+    payload: dict[str, Any] = jsonable_encoder({"type": event.type, **event.told()})
     return payload
