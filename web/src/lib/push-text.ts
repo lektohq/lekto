@@ -1,4 +1,5 @@
 import { formatNumber } from '#lib/i18n.ts';
+import * as json from '#lib/json.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /**
@@ -36,22 +37,17 @@ export interface PushText {
 
 type Locale = 'de' | 'en';
 
-function text(value: unknown): string {
-	return typeof value === 'string' ? value : '';
-}
-
-function count(value: unknown): number {
-	return typeof value === 'number' && Number.isFinite(value) ? value : 0;
-}
+/** A parameter as a word of a sentence. */
+const text = (value: unknown): string => json.text(value) ?? '';
 
 export function pushText(payload: PushPayload): PushText {
 	const options = { locale: (payload.locale === 'de' ? 'de' : 'en') as Locale };
 	const params = payload.params ?? {};
 	switch (payload.kind) {
 		case 'waiting': {
-			const waiting = Math.max(1, count(params.count));
-			const fresh = count(params.new);
-			const titles = Array.isArray(params.titles) ? params.titles.map(text).filter(Boolean) : [];
+			const waiting = Math.max(1, json.count(params.count));
+			const fresh = json.count(params.new);
+			const titles = json.texts(params.titles);
 			const title =
 				waiting === 1
 					? m.push_waiting_one({}, options)
@@ -82,12 +78,12 @@ export function pushText(payload: PushPayload): PushText {
 			};
 		case 'rule': {
 			// One document: the title and text the rule wrote; several: counted, with titles.
-			const documents = Math.max(1, count(params.count));
+			const documents = Math.max(1, json.count(params.count));
 			const rule = text(params.rule);
 			if (documents === 1 && text(params.title))
 				return { title: text(params.title), body: text(params.text) };
 			if (documents === 1) return { title: m.push_rule_one({}, options), body: '' };
-			const titles = Array.isArray(params.titles) ? params.titles.map(text).filter(Boolean) : [];
+			const titles = json.texts(params.titles);
 			return {
 				title: rule
 					? m.push_rule_named({ rule, count: formatNumber(documents) }, options)
@@ -110,7 +106,7 @@ export function pushText(payload: PushPayload): PushText {
 			const kind = Object.hasOwn(KIND, text(params.proposal_kind))
 				? KIND[text(params.proposal_kind)]({}, options)
 				: '';
-			const documents = Math.max(1, count(params.documents));
+			const documents = Math.max(1, json.count(params.documents));
 			const name = text(params.name);
 			const by = text(params.by);
 			// Without the documents' titles on a locked screen: neither the name nor who proposed it.

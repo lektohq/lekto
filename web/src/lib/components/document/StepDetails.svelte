@@ -37,14 +37,9 @@
 	import { formatNumber } from '#lib/i18n.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { object } from '#lib/signals.ts';
-	import {
-		classifierRanks,
-		neighbourList,
-		ocrNotes,
-		pageBars,
-		pageCharacters
-	} from '#lib/step-details.ts';
+	import { object } from '#lib/json.ts';
+	import { neighbourList, pageBars } from '#lib/signals.ts';
+	import { classifierRanks, ocrNotes, pageCharacters } from '#lib/step-details.ts';
 	import { LANE_MARK, TONE_DOT } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';

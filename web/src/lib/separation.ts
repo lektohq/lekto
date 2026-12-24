@@ -4,7 +4,7 @@
  * its sheets and where the parts went; for a part of a stack, where it came from; or why it did
  * not look.
  */
-import { count, list, object, text } from '#lib/signals.ts';
+import { count, list, object, text } from '#lib/json.ts';
 
 type Json = Record<string, unknown>;
 

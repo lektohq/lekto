@@ -12,6 +12,7 @@ import { describeValue, fieldLabel } from '#lib/describe.ts';
 import { formatDate, formatList, formatNumber, formatPercent } from '#lib/i18n.ts';
 import { kindLabel, printed } from '#lib/identifiers.ts';
 import type { Strength } from '#lib/facts.ts';
+import { count, list, object, text, type Json } from '#lib/json.ts';
 import { userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { labelled, outputReasonText } from '#lib/reasons.ts';
@@ -35,15 +36,7 @@ export interface SummaryRow {
 	items: SummaryItem[];
 }
 
-type Json = Record<string, unknown>;
-
-export const object = (value: unknown): Json =>
-	value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : {};
-export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-export const text = (value: unknown): string | null =>
-	typeof value === 'string' && value.trim() !== '' ? value : null;
-export const percent = (value: unknown) => formatPercent(typeof value === 'number' ? value : 0);
-export const count = (value: unknown) => (typeof value === 'number' ? value : 0);
+export const percent = (value: unknown) => formatPercent(count(value));
 
 export const kind = (value: unknown): string => kindLabel(String(value));
 

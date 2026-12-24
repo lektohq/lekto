@@ -11,18 +11,8 @@ import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { labelled, outputReasonText, reasonsText } from '#lib/reasons.ts';
 import type { Node, NodeState } from '#lib/pipeline.ts';
-import {
-	count,
-	kind,
-	list,
-	named,
-	namedContacts,
-	object,
-	percent,
-	person,
-	SIGNAL_NODES,
-	text
-} from '#lib/signals.ts';
+import { count, list, object, text } from '#lib/json.ts';
+import { kind, named, namedContacts, percent, person, SIGNAL_NODES } from '#lib/signals.ts';
 import { tokenOf, viaToken } from '#lib/via-token.ts';
 import { own } from '#lib/utils.ts';
 

@@ -5,7 +5,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 import { m } from '#lib/paraglide/messages.js';
-import { object } from '#lib/signals.ts';
+import { object } from '#lib/json.ts';
 
 /** The name of the API token a log entry's input or output names (`via_token`); null for an
  * entry written in the web UI or before tokens were kept. */

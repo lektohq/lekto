@@ -26,6 +26,7 @@
 	import { formatTime } from '#lib/i18n.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
+	import { list, object } from '#lib/json.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		durationSeconds,
@@ -38,7 +39,6 @@
 	import { beside, glance, lastOf, runNumbers, runTokens, startedAgain } from '#lib/runs.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { decidedBy, matrixOf, verdictOf } from '#lib/signal-matrix.ts';
-	import { list, object } from '#lib/signals.ts';
 	import { classifierThresholds } from '#lib/step-details.ts';
 	import { byPerson, stepSummary } from '#lib/step-summary.ts';
 	import { countsOf, phaseSeconds, phasesOf, stepsOf, stuck, type Step } from '#lib/steps.ts';

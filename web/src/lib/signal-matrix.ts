@@ -13,7 +13,8 @@ import { choiceTitle, filingKind, type Viewer } from '#lib/filing.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { NODE_LABELS } from '#lib/node-labels.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { list, object, SIGNAL_NODES, text } from '#lib/signals.ts';
+import { list, object, text } from '#lib/json.ts';
+import { SIGNAL_NODES } from '#lib/signals.ts';
 import { byPerson } from '#lib/step-summary.ts';
 
 type LogEntry = components['schemas']['LogEntry'];

@@ -14,7 +14,8 @@
 	import { labelled, reasonsText } from '#lib/reasons.ts';
 	import { lastOf } from '#lib/runs.ts';
 	import { separationOf } from '#lib/separation.ts';
-	import { object, person } from '#lib/signals.ts';
+	import { object } from '#lib/json.ts';
+	import { person } from '#lib/signals.ts';
 	import { drawsDetails, drawsFacts } from '#lib/step-details.ts';
 	import { actorOf, confirmationOf } from '#lib/step-summary.ts';
 	import type { Step } from '#lib/steps.ts';
