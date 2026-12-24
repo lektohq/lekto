@@ -3,6 +3,7 @@
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { LineChart, Spline } from 'layerchart';
 	import { onMount, untrack } from 'svelte';
+	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import { latest } from '#lib/latest.ts';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
@@ -10,6 +11,7 @@
 	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { fieldLabel } from '#lib/describe.ts';
+	import Meter from '#lib/components/Meter.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
@@ -284,19 +286,7 @@
 							{#each [[m.field_contact(), accuracy.contact], [m.field_document_type(), accuracy.document_type]] as const as [label, value] (label)}
 								<div class="grid grid-cols-[120px_1fr_48px] items-center gap-3">
 									<span class="text-meta">{label}</span>
-									<div
-										role="progressbar"
-										aria-label={label}
-										aria-valuemin={0}
-										aria-valuemax={100}
-										aria-valuenow={Math.round((value ?? 0) * 100)}
-										class="h-2.5 overflow-hidden rounded-full bg-muted"
-									>
-										<div
-											class="h-full rounded-full bg-primary"
-											style:width="{(value ?? 0) * 100}%"
-										></div>
-									</div>
+									<Meter value={value ?? 0} {label} />
 									<span class="text-right font-semibold tabular-nums">{percent(value)}</span>
 								</div>
 							{/each}
@@ -327,19 +317,12 @@
 						{m.classifier_next_of({ needed: formatNumber(needed) })}
 					</span>
 				</div>
-				<div
-					role="progressbar"
+				<Progress
+					value={Math.min(done, needed)}
+					max={Math.max(1, needed)}
 					aria-label={m.classifier_next_label()}
-					aria-valuemin={0}
-					aria-valuemax={needed}
-					aria-valuenow={Math.min(done, needed)}
-					class="h-2.5 overflow-hidden rounded-full bg-muted"
-				>
-					<div
-						class="h-full rounded-full bg-primary"
-						style:width="{Math.min(100, (100 * done) / Math.max(1, needed))}%"
-					></div>
-				</div>
+					class="h-2.5"
+				/>
 				<span class="text-meta text-muted-foreground">
 					{status.model
 						? m.classifier_next_text({ number: status.model.number })
@@ -500,12 +483,7 @@
 															</Badge>
 														{/if}
 													</span>
-													<div class="h-1.5 overflow-hidden rounded-full bg-muted">
-														<div
-															class="h-full rounded-full bg-primary"
-															style:width="{cell.rate.share * 100}%"
-														></div>
-													</div>
+													<Meter value={cell.rate.share} size="sm" />
 													<span class="text-xs text-muted-foreground">
 														{m.classifier_signal_of({
 															count: formatNumber(cell.rate.named),

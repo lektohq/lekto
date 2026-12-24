@@ -10,6 +10,7 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
+	import Meter from '#lib/components/Meter.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
@@ -90,19 +91,6 @@
 	const since = $derived(status ? formatDate(status.since, { dateStyle: 'medium' }) : '');
 </script>
 
-{#snippet bar(value: number, label: string)}
-	<div
-		role="progressbar"
-		aria-label={label}
-		aria-valuemin={0}
-		aria-valuemax={100}
-		aria-valuenow={Math.round(value * 100)}
-		class="h-3 overflow-hidden rounded-full bg-muted"
-	>
-		<div class="h-full rounded-full bg-primary" style:width="{value * 100}%"></div>
-	</div>
-{/snippet}
-
 <div class="flex flex-col gap-6">
 	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
 	{#if !missing}
@@ -140,7 +128,7 @@
 						</span>
 						<span class="text-figure tabular-nums">{formatPercent(inIndex)}</span>
 					</div>
-					{@render bar(inIndex, m.search_in_index())}
+					<Meter value={inIndex} label={m.search_in_index()} size="lg" />
 				</div>
 				{#if meaning}
 					<div class="flex flex-col gap-2">
@@ -156,7 +144,7 @@
 							</span>
 							<span class="text-figure tabular-nums">{formatPercent(embedded)}</span>
 						</div>
-						{@render bar(embedded, m.search_meaning())}
+						<Meter value={embedded} label={m.search_meaning()} size="lg" />
 					</div>
 				{/if}
 				<div class="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-3">

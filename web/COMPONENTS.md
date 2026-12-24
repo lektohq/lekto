@@ -118,6 +118,7 @@ the building blocks.
 | `LaneBadge`   | A document's lane as a badge                                   | [Badges](DESIGN.md#badges) |
 | `SidewaysRow` | A row of small things that stays one line and scrolls sideways | [Badges](DESIGN.md#badges) |
 | `VolumeMeter` | How loud something is, as three rising bars, beside its words  | [Badges](DESIGN.md#badges) |
+| `Meter`       | A share as a bar; not how far a task is                        | [Badges](DESIGN.md#badges) |
 
 ### Help and tooltips
 

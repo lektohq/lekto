@@ -62,8 +62,7 @@ const EXCEPTIONS = {
 		'/src/lib/components/document/StepDetails.svelte',
 		'/src/lib/components/documents/StreamView.svelte',
 		'/src/lib/components/system/AutomationTab.svelte',
-		'/src/lib/components/system/ClassifierTab.svelte',
-		'/src/lib/components/system/SearchTab.svelte',
+		'/src/lib/components/Meter.svelte',
 		'/src/lib/components/VerdictBar.svelte',
 		'/src/routes/(app)/documents/+page.svelte'
 	]),
@@ -178,12 +177,13 @@ const PANELS = new Set([
 	'/src/lib/components/LensEditor.svelte'
 ]);
 
-/** Where a `Progress` stands (DESIGN.md, "Choosing many"): the selection bars of a run on many, and
- * the summary of an upload. */
+/** Where a `Progress` stands (DESIGN.md, "Choosing many"): the selection bars of a run on many,
+ * the summary of an upload, and the way to the classifier's next training. */
 const PROGRESS = new Set([
 	'/src/lib/components/DocumentsBulkBar.svelte',
 	'/src/lib/components/rules/RuleApplyBar.svelte',
 	'/src/lib/components/UploadSummary.svelte',
+	'/src/lib/components/system/ClassifierTab.svelte',
 	// The living style guide shows every part once.
 	'/src/routes/(app)/dev/components/+page.svelte'
 ]);
@@ -207,7 +207,6 @@ const NOT_IN_STYLE_GUIDE = [
 	'ChannelRulesList',
 	'ChannelSection',
 	'ChannelStatus',
-	'ClassifierTab',
 	'CodeThumb',
 	'ComputedField',
 	'ComputedValuesTab',
@@ -257,7 +256,6 @@ const NOT_IN_STYLE_GUIDE = [
 	'RuleRow',
 	'RuleTakerRows',
 	'RuleView',
-	'SearchTab',
 	'SeparationDetails',
 	'ShortcutsDialog',
 	'SteadyText',

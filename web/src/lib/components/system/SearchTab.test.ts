@@ -35,7 +35,7 @@ describe('the search index tab', () => {
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/search/status': () => status }));
 		render(SearchTab);
 		expect(await screen.findByText(m.search_writing())).toBeTruthy();
-		const bars = screen.getAllByRole('progressbar');
+		const bars = screen.getAllByRole('meter');
 		expect(bars.map((bar) => bar.getAttribute('aria-valuenow'))).toEqual(['98', '99']);
 		expect(screen.getByText('snowflake-arctic-embed2')).toBeTruthy();
 		expect(screen.getByText(m.search_with_embedding())).toBeTruthy();
@@ -51,7 +51,7 @@ describe('the search index tab', () => {
 		expect(await screen.findByText(m.search_in_index())).toBeTruthy();
 		expect(screen.queryByText(m.search_meaning())).toBeNull();
 		expect(screen.queryByText(m.search_with_embedding())).toBeNull();
-		expect(screen.getAllByRole('progressbar')).toHaveLength(1);
+		expect(screen.getAllByRole('meter')).toHaveLength(1);
 	});
 
 	it('lets an admin check the index, a user not', async () => {

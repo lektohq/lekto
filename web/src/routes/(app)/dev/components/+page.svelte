@@ -123,6 +123,7 @@
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import Stepper from '#lib/components/Stepper.svelte';
+	import Meter from '#lib/components/Meter.svelte';
 	import VolumeMeter from '#lib/components/VolumeMeter.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -781,6 +782,7 @@
 			{#each [1, 2, 3] as const as level (level)}
 				<span class="flex items-center gap-2">{level} <VolumeMeter {level} /></span>
 			{/each}
+			<Meter value={0.7} label={m.dev_sample_heading()} class="w-40" />
 		</div>
 	</section>
 
