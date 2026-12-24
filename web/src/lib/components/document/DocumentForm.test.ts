@@ -32,7 +32,7 @@ import { payableBy, PAYABLE_PREVIEW, PAYABLE_BY } from '#lib/testing/templates.t
 import { settled } from '#lib/testing/time.ts';
 import { events } from '#lib/events.svelte.ts';
 import type { components } from '#lib/api/schema.ts';
-import type { Mark, Review } from '#lib/document-view.ts';
+import type { Mark } from '#lib/document-view.ts';
 import type { Item } from '#lib/masterdata-api.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
@@ -335,22 +335,6 @@ describe('DocumentForm', () => {
 		expect(screen.queryByRole('link', { name: /Belege|evidence/ })).toBeNull();
 	});
 
-	it('shows each page of a quote once, and many behind +N', async () => {
-		const pages = [1, 5, 7, 9, 9, 13, 14, 17, 18].map((page) => ({ ...place, page }));
-		const many = structuredClone(review) as unknown as {
-			open: { fields: { locations: unknown }[] }[];
-		};
-		many.open[0].fields[0].locations = pages;
-		render(DocumentForm, props({ review: many as unknown as Review }));
-		const card = screen.getByRole('group', { name: m.field_contact() });
-		const chips = () => within(card).getAllByRole('button', { name: /Seite \d+$|page \d+$/ });
-		// Eight pages (9 twice): six chips, two behind +2.
-		expect(chips()).toHaveLength(6);
-		await userEvent.click(within(card).getByRole('button', { name: m.source_more({ count: 2 }) }));
-		expect(chips()).toHaveLength(8);
-		expect(within(card).getByText('Stadtwerke Musterstadt GmbH', { selector: 'q' })).toBeTruthy();
-	});
-
 	it('tells under a field what belongs in it', () => {
 		render(DocumentForm, props());
 		const number = screen.getByRole('group', { name: /Rechnungsnummer/ });
@@ -365,7 +349,7 @@ describe('DocumentForm', () => {
 		const card = screen.getByRole('group', { name: m.field_contact() });
 		expect(within(card).getByText('Name nur ähnlich')).toBeTruthy();
 		expect(within(card).getByText(m.review_evidence())).toBeTruthy();
-		expect(within(card).getByText('Stadtwerke Musterstadt GmbH')).toBeTruthy();
+		expect(within(card).getByText('Stadtwerke Musterstadt GmbH', { selector: 'q' })).toBeTruthy();
 		// The suggestion is preselected.
 		const select = screen.getByRole('combobox', { name: m.field_contact() });
 		expect(selectedValue(select)).toBe(CONTACT);
@@ -1126,15 +1110,9 @@ describe('DocumentForm', () => {
 			expect((move as HTMLButtonElement).disabled).toBe(true);
 		});
 
-		it('names readers of a document that is not green yet as reading it once it is', () => {
-			render(
-				DocumentForm,
-				props({
-					document: { ...documentOf('processing', null), space_id: HOME },
-					review: null,
-					lookup: household
-				})
-			);
+		it('says that Lekto filed a document nobody decided on, and tells the box its lane', () => {
+			const running = documentOf('processing', null);
+			render(DocumentForm, props({ document: running, review: null, lookup: household }));
 			const calm = screen.getByTestId('filing-calm');
 			expect(within(calm).getByText(m.filing_member_read_later({ name: 'Jane Doe' }))).toBeTruthy();
 			expect(within(calm).getByText(m.filing_decided_lekto())).toBeTruthy();

@@ -46,7 +46,8 @@ describe('a field with the pages of its quote', () => {
 			onjump: () => {},
 			children: input
 		};
-		const eight = [1, 2, 3, 4, 5, 6, 7, 8];
+		// The quote stands on page 4 twice: one chip.
+		const eight = [1, 2, 3, 4, 4, 5, 6, 7, 8];
 		const { rerender } = render(FieldShell, { ...props, evidence: on(eight) });
 		expect(chips()).toHaveLength(6);
 		// Who speaks to the page says what they read: a chip's name begins with it.
