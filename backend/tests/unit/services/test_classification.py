@@ -51,7 +51,7 @@ from lekto.core.domain.ids import TagId, new_id
 from lekto.core.domain.json_value import JsonObject, require_object
 from lekto.core.domain.labels import LabelCheck, LabelOutcome
 from lekto.core.domain.locations import Box, Location
-from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
+from lekto.core.domain.master_data import Assignment, Contact, DocumentType, TagScope
 from lekto.core.domain.pipeline import (
     PERSON,
     Lane,
@@ -338,7 +338,7 @@ async def test_many_tags_list_those_named_in_the_text_first(world: World) -> Non
     await seed(world)
     async with world.uow() as uow:
         for number in range(10):
-            await uow.tags.add(Tag.create(name=f"Aaa {number}", now=NOW))
+            await uow.tags.add(builders.tag(f"Aaa {number}"))
         await uow.commit()
     fake = model(proposal())
     text = INVOICE + "\nTarif: Strom Basis\n"
@@ -349,7 +349,7 @@ async def test_many_tags_list_those_named_in_the_text_first(world: World) -> Non
 
 
 async def add_contact(world: World, name: str, *aliases: str) -> Contact:
-    contact = Contact.create(name=name, now=NOW, aliases=aliases)
+    contact = builders.contact(name, aliases=aliases)
     async with world.uow() as uow:
         await uow.contacts.add(contact)
         await uow.commit()
@@ -410,7 +410,7 @@ async def test_type_descriptions_are_listed(world: World) -> None:
     await seed(world)
     async with world.uow() as uow:
         await uow.document_types.add(
-            DocumentType.create(name="Lohnabrechnung", now=NOW, description="Entgeltbescheinigung")
+            builders.document_type("Lohnabrechnung", description="Entgeltbescheinigung")
         )
         await uow.commit()
     fake = model(proposal())
@@ -615,8 +615,8 @@ async def test_new_tags_are_only_proposed(world: World) -> None:
 
 async def test_tags_set_by_hand_are_neither_listed_nor_set(world: World) -> None:
     seeded = await seed(world)
-    paid = Tag.create(name="Bezahlt", now=NOW, assignment=Assignment.MANUAL)
-    group = Tag.create(name="Versorger", now=NOW, scope=TagScope.CONTACT)
+    paid = builders.tag("Bezahlt", assignment=Assignment.MANUAL)
+    group = builders.tag("Versorger", scope=TagScope.CONTACT)
     async with world.uow() as uow:
         await uow.tags.add(paid)
         await uow.tags.add(group)
@@ -904,9 +904,7 @@ async def test_a_date_lies_at_most_366_days_after_today_in_the_zone_of_tz(
     UTC still the 6th."""
     seeded = await seed(world)
     invoice = seeded.types["Rechnung"]
-    period = FieldDefinition.create(
-        name="Zeitraum", data_type=FieldType.PERIOD, document_type_ids=[invoice.id], now=NOW
-    )
+    period = builders.field("Zeitraum", FieldType.PERIOD, document_type_ids=[invoice.id])
     async with world.uow() as uow:
         await uow.fields.add(period)
         await uow.commit()
@@ -1030,11 +1028,8 @@ async def test_a_number_the_model_gives_as_a_json_number_is_read_as_written(
     """Against the schema, which asks for text; in a German document a point before three
     digits stays a decimal point."""
     seeded = await seed(world)
-    reading = FieldDefinition.create(
-        name="Zählerstand",
-        data_type=FieldType.NUMBER,
-        document_type_ids=[seeded.types["Rechnung"].id],
-        now=NOW,
+    reading = builders.field(
+        "Zählerstand", FieldType.NUMBER, document_type_ids=[seeded.types["Rechnung"].id]
     )
     async with world.uow() as uow:
         await uow.fields.add(reading)
@@ -1541,11 +1536,8 @@ async def test_a_period_is_matched_as_the_quote_check_reads_it(
     world: World, confidence: int, reason: str | None
 ) -> None:
     seeded, document = await scanned(world, scan(PAYSLIP, {"Juni": confidence}))
-    period = FieldDefinition.create(
-        name="Bezugszeitraum",
-        data_type=FieldType.PERIOD,
-        document_type_ids=[seeded.types["Rechnung"].id],
-        now=NOW,
+    period = builders.field(
+        "Bezugszeitraum", FieldType.PERIOD, document_type_ids=[seeded.types["Rechnung"].id]
     )
     async with world.uow() as uow:
         await uow.fields.add(period)
@@ -2692,7 +2684,7 @@ def test_only_identifiers_the_signal_does_not_find_join_its_view() -> None:
     one of another party, not one that stands only in a booking (a payee's on a statement);
     one with a topic backs the topic too."""
     topic = TagId(new_id())
-    utility = Contact.create(name="Muster Werke", now=NOW)
+    utility = builders.contact("Muster Werke")
     numbers = {
         "read": Identifier(IdentifierKind.CUSTOMER_NUMBER, "12345", topic_id=topic),
         "pattern": Identifier(IdentifierKind.CUSTOMER_NUMBER, "23456"),
@@ -2739,7 +2731,7 @@ _PASSED = FieldCheck(field="due", outcome=Outcome.OK, confidence=1, value="2026-
 
 
 def _of_type(data_type: FieldType) -> FieldDefinition:
-    return FieldDefinition.create(name="Due", data_type=data_type, now=NOW)
+    return builders.field("Due", data_type)
 
 
 async def demoted_date_of_the_document(monkeypatch: pytest.MonkeyPatch) -> FieldCheck:

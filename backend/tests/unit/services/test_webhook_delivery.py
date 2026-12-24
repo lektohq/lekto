@@ -32,12 +32,11 @@ from lekto.core.domain.events import (
     LaneChanged,
     ReviewRequired,
 )
-from lekto.core.domain.fields import FieldDefinition, FieldType, Money
+from lekto.core.domain.fields import FieldType, Money
 from lekto.core.domain.ids import DocumentId, RuleId, WebhookId, new_id
 from lekto.core.domain.jobs import Job, JobStatus
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.locations import Box
-from lekto.core.domain.master_data import Contact, DocumentType
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.resubmission import Resubmission
@@ -723,11 +722,9 @@ async def test_header_values_that_cannot_be_decrypted_give_up_without_sending(
 
 async def described(world: World, owner: User) -> Document:
     """A green document of the owner with a contact, a type and an amount."""
-    contact = Contact.create(name="Stadtwerke", now=NOW)
-    kind = DocumentType.create(name="Rechnung", now=NOW)
-    amount = FieldDefinition.create(
-        name="Betrag", data_type=FieldType.AMOUNT, document_type_ids=[kind.id], now=NOW
-    )
+    contact = builders.contact("Stadtwerke")
+    kind = builders.document_type("Rechnung")
+    amount = builders.field("Betrag", FieldType.AMOUNT, document_type_ids=[kind.id])
     document = builders.processed(owner, await world.personal_space(owner))
     document.title = "Strom März"
     document.contact_id, document.document_type_id = contact.id, kind.id

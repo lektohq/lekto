@@ -30,7 +30,7 @@ from lekto.core.domain.users import User
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.services.objects import text_key
 from tests import builders, probes
-from tests.builders import NOW, SAMPLES, incoming, settings_of
+from tests.builders import SAMPLES, incoming, settings_of
 from tests.integration.services import (
     default_locator,
     default_parser,
@@ -154,14 +154,10 @@ async def scene(tmp_path: Path, stub: VisionStub, case: Case, read: str = "reque
     configured = settings_of(vision_base_url=stub.url, vision_model=stub.model, vision_read=read)
     services = build_services(container, configured)
     owner = await builders.seed_user(container.unit_of_work)
-    contact = Contact.create(name=case.contact, now=NOW)
-    kind = DocumentType.create(name=case.kind, now=NOW)
-    field = FieldDefinition.create(
-        name=case.field,
-        data_type=FieldType.AMOUNT,
-        document_type_ids=[kind.id],
-        required_types=[kind.id],
-        now=NOW,
+    contact = builders.contact(case.contact)
+    kind = builders.document_type(case.kind)
+    field = builders.field(
+        case.field, FieldType.AMOUNT, document_type_ids=[kind.id], required_types=[kind.id]
     )
     async with container.unit_of_work() as uow:
         await uow.contacts.add(contact)

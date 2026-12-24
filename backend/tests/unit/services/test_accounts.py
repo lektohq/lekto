@@ -26,7 +26,6 @@ from lekto.core.domain.intake import Fallback
 from lekto.core.domain.intake_folders import IntakeFolder, IntakeFolderChanges
 from lekto.core.domain.mail import Mailbox, MailboxChanges
 from lekto.core.domain.mail_rules import MailRuleChanges
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.push import PushKind, PushPreferences
 from lekto.core.domain.reasons import ReasonCode, because
@@ -319,7 +318,7 @@ async def test_deleting_a_user_without_documents(world: World) -> None:
     signed_in = await world.auth.login("alice", PASSWORD)
     [device] = signed_in.devices
     number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=user.id)
-    employer = Contact.create(name="Employer", now=NOW, identifiers=[number])
+    employer = builders.contact("Employer", identifiers=[number])
     rule = space_rule(friend, shared.id)
     applied = application(rule, user)
     async with world.uow() as uow:

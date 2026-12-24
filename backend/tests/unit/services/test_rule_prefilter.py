@@ -5,25 +5,26 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judgin
 from datetime import UTC, datetime
 
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, new_id
-from lekto.core.domain.master_data import Tag, TagScope
+from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.preset_names import VALUE_KINDS
 from lekto.core.domain.presets import TAG_KINDS
 from lekto.core.domain.rules import TAG_FIELDS, Condition, ConditionField, Group, Operator
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.services.rules.prefilter import prefilter
+from tests import builders
 
 NOW = datetime(2026, 11, 3, 12, 0, tzinfo=UTC)
 BASE = DocumentFilter()
 ACME, BANK = ContactId(new_id()), ContactId(new_id())
 INVOICE = DocumentTypeId(new_id())
 
-BILLS = Tag.create(name="Bills", now=NOW)
-POWER = Tag.create(name="Power", now=NOW, parent_id=BILLS.id)
-SAVINGS = Tag.create(name="Savings", now=NOW, scope=TagScope.TOPIC)
-INSURERS = Tag.create(name="Insurers", now=NOW, scope=TagScope.CONTACT)
-HEALTH = Tag.create(name="Health", now=NOW, scope=TagScope.CONTACT, parent_id=INSURERS.id)
-RECEIPTS = Tag.create(name="Receipts", now=NOW, scope=TagScope.DOCUMENT_TYPE)
+BILLS = builders.tag("Bills")
+POWER = builders.tag("Power", parent=BILLS)
+SAVINGS = builders.tag("Savings", scope=TagScope.TOPIC)
+INSURERS = builders.tag("Insurers", scope=TagScope.CONTACT)
+HEALTH = builders.tag("Health", scope=TagScope.CONTACT, parent=INSURERS)
+RECEIPTS = builders.tag("Receipts", scope=TagScope.DOCUMENT_TYPE)
 TREE = TagTree.of([BILLS, POWER, SAVINGS, INSURERS, HEALTH, RECEIPTS])
 
 

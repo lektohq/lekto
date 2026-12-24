@@ -41,7 +41,7 @@ from lekto.core.domain.configuration import ConfigurationView
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConflictError, ValidationError
 from lekto.core.domain.events import DomainEvent
-from lekto.core.domain.fields import FieldDefinition, FieldType, Money, field_to_json
+from lekto.core.domain.fields import FieldType, Money, field_to_json
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identity import (
     ApiToken,
@@ -63,7 +63,6 @@ from lekto.core.domain.mail_rules import (
     MailRule,
     MailRuleChanges,
 )
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.periods import Period, local_day
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, Outcome
 from lekto.core.domain.profiles import Profile
@@ -181,8 +180,8 @@ class SqlAdapterSuite(ServicesOverPersistence):
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
-        number = FieldDefinition.create(name="n", data_type=FieldType.NUMBER, now=NOW)
-        amount = FieldDefinition.create(name="a", data_type=FieldType.AMOUNT, now=NOW)
+        number = builders.field("n", FieldType.NUMBER)
+        amount = builders.field("a", FieldType.AMOUNT)
         precise = Decimal("12345678901234567890.123456789012345678")
         money = Money(Decimal("0.10"), "EUR")
         document = builders.document(owner, space)
@@ -225,7 +224,7 @@ class SqlAdapterSuite(ServicesOverPersistence):
         """Postgres gives `jsonb` back with its keys sorted (`end` before `start`): the rules
         still see the period as the model's value and do not overwrite it."""
         owner, space = await owner_with_space(uow_factory)
-        when = FieldDefinition.create(name="Zeitraum", data_type=FieldType.PERIOD, now=NOW)
+        when = builders.field("Zeitraum", FieldType.PERIOD)
         period = Period.month(2026, 1)
         document = builders.document(owner, space)
         document.apply_changes(DocumentChanges(fields={when.id: period}), {when.id: when}, NOW)
@@ -709,7 +708,7 @@ class SqlAdapterSuite(ServicesOverPersistence):
             await uow.proposals.add(proposal)
             await uow.rules.add(rule)
             await uow.rule_applications.add(application(rule, erika))
-            await uow.contacts.add(Contact.create(name="Employer", now=NOW, identifiers=[number]))
+            await uow.contacts.add(builders.contact("Employer", identifiers=[number]))
             await uow.profiles.add(
                 Profile(
                     id=erika.id,

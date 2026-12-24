@@ -71,7 +71,7 @@ async def setting(world: World) -> tuple[User, Contact, Contact]:
     fits the utility's name, stands in a document of the utility only, the other customer
     number in documents of both (open nowhere)."""
     admin = await world.user(role=Role.ADMIN)
-    utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
+    utility, bank = (builders.contact(name) for name in ("Stadtwerke", "Bank"))
     utility.set_learned([Identifier(*CUSTOMER, IdentifierSource.LEARNED)])
     async with world.uow() as uow:
         await uow.contacts.add(utility)
@@ -226,7 +226,7 @@ async def test_a_suggestion_goes_into_a_profile_or_is_declined_there(world: Worl
     personal space): confirmed, it is in their profile; declined, it is not suggested again.
     Neither works with an API token."""
     admin = await world.user(role=Role.ADMIN)
-    bank = Contact.create(name="Bank", now=NOW)
+    bank = builders.contact("Bank")
     async with world.uow() as uow:
         await uow.contacts.add(bank)
         await uow.commit()
@@ -265,7 +265,7 @@ async def test_a_person_without_a_display_name_is_named_by_their_username(world:
     them by that name."""
     admin = await world.user(role=Role.ADMIN)
     assert admin.display_name is None
-    bank = Contact.create(name="Bank", now=NOW)
+    bank = builders.contact("Bank")
     async with world.uow() as uow:
         await uow.contacts.add(bank)
         await uow.commit()

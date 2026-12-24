@@ -22,7 +22,6 @@ from lekto.composition import container
 from lekto.composition.__main__ import main
 from lekto.composition.settings import load_settings
 from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.master_data import Contact
 from lekto.core.services.objects import text_key
 from tests import builders
 from tests.builders import PASSWORD, SECRET_KEY, TRUSTED_PROXY
@@ -278,10 +277,7 @@ async def _confirmed_letters(count: int) -> None:
     try:
         owner = builders.user()
         space = builders.space(owner)
-        contacts = [
-            Contact.create(name=name, now=builders.NOW)
-            for name in ("Muster Stadtwerke", "Muster Bank")
-        ]
+        contacts = [builders.contact(name) for name in ("Muster Stadtwerke", "Muster Bank")]
         async with built.unit_of_work() as uow:
             await uow.users.add(owner)
             await uow.spaces.add(space)

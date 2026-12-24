@@ -20,17 +20,18 @@ from lekto.core.domain.classification import (
     field_key,
 )
 from lekto.core.domain.documents import DocumentChanges, RuleReview
-from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.fields import FieldType
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId, new_id
 from lekto.core.domain.inbox import QUESTIONS
 from lekto.core.domain.labels import LabelCheck, LabelOutcome
-from lekto.core.domain.master_data import Contact, DocumentType
+from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.services.pipeline import MetadataResult
+from tests import builders
 from tests.api import auth
 from tests.builders import NOW, Returns
 from tests.unit.adapters.rest.support import DOCUMENTS, Api, sample_file, unique_pdf, upload
@@ -111,7 +112,7 @@ async def test_the_inbox_pages_through_its_groups(api: Api) -> None:
     its cursor names, and a cursor without one asks for the first
     page. The summary counts the groups."""
     owner = await api.user()
-    contact = Contact.create(name="Stadtwerke", now=NOW)
+    contact = builders.contact("Stadtwerke")
     async with api.container.unit_of_work() as uow:
         await uow.contacts.add(contact)
         await uow.commit()
@@ -140,7 +141,7 @@ async def test_the_inbox_pages_through_its_groups(api: Api) -> None:
 
 async def test_confirm_from_the_inbox(api: Api) -> None:
     owner = await api.user()
-    contact = Contact.create(name="Stadtwerke", now=NOW)
+    contact = builders.contact("Stadtwerke")
     async with api.container.unit_of_work() as uow:
         await uow.contacts.add(contact)
         await uow.commit()
@@ -229,11 +230,9 @@ async def test_confirming_with_another_type_reads_its_fields_unless_told_otherwi
     api: Api, named: dict[str, str], resumes: str
 ) -> None:
     owner = await api.user()
-    contact = Contact.create(name="Stadtwerke", now=NOW)
-    old, new = (DocumentType.create(name=name, now=NOW) for name in ("Contract", "Invoice"))
-    number = FieldDefinition.create(
-        name="Contract number", data_type=FieldType.TEXT, document_type_ids=[old.id], now=NOW
-    )
+    contact = builders.contact("Stadtwerke")
+    old, new = (builders.document_type(name) for name in ("Contract", "Invoice"))
+    number = builders.field("Contract number", FieldType.TEXT, document_type_ids=[old.id])
     async with api.container.unit_of_work() as uow:
         await uow.contacts.add(contact)
         for kind in (old, new):
@@ -269,7 +268,7 @@ async def test_confirming_a_hand_over_answers_that_the_document_is_out_of_reach(
     api: Api,
 ) -> None:
     owner, friend = await api.user(), await api.user()
-    contact = Contact.create(name="Stadtwerke", now=NOW)
+    contact = builders.contact("Stadtwerke")
     async with api.container.unit_of_work() as uow:
         await uow.contacts.add(contact)
         await uow.commit()

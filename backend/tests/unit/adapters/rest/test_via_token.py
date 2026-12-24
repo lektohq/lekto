@@ -26,7 +26,7 @@ from lekto.core.domain.relations import RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
 from tests import builders
 from tests.api import auth
-from tests.builders import NOW, Returns
+from tests.builders import Returns
 from tests.unit.adapters.rest.support import DOCUMENTS, Api, post, unique_pdf, upload
 
 TOKEN = "tests"
@@ -64,7 +64,7 @@ async def verdict_tokens(api: Api, id: str) -> set[str | None]:
 
 async def test_a_confirmation_through_a_token_carries_it(api: Api) -> None:
     owner = await api.user()
-    contact = Contact.create(name="Stadtwerke", now=NOW)
+    contact = builders.contact("Stadtwerke")
     async with api.container.unit_of_work() as uow:
         await uow.contacts.add(contact)
         await uow.commit()

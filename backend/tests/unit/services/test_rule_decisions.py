@@ -9,7 +9,7 @@ import pytest
 
 from lekto.core.domain.classification import FieldCheck, checks_to_json, field_key
 from lekto.core.domain.documents import Document, DocumentChanges
-from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.fields import FieldType
 from lekto.core.domain.ids import DocumentId, SpaceId, new_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import (
@@ -31,7 +31,7 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.rules.running import values_of_person
 from tests import builders
-from tests.builders import FAILED, NOW, document
+from tests.builders import FAILED, document
 from tests.unit.services.rules_support import (
     channel_api,
     contact_is,
@@ -190,7 +190,7 @@ async def test_a_change_rule_into_a_space_no_longer_shared_is_only_reported(
 
 # --- whose value a field has ------------------------------------------------------------------
 
-NUMBER = FieldDefinition.create(name="Number", data_type=FieldType.TEXT, now=NOW)
+NUMBER = builders.field("Number", FieldType.TEXT)
 KEY = field_key(NUMBER.id)
 
 

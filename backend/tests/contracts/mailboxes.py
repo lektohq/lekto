@@ -8,9 +8,9 @@ import pytest
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.mail import FetchStart, Mailbox, MailboxChanges, MailboxStatus, MailSecurity
-from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
+from tests import builders
 from tests.builders import HOUR, NOW
 from tests.contracts.unit_of_work import a_user
 
@@ -35,7 +35,7 @@ class MailboxRepositoryContract:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         person = await a_user(uow_factory)
-        kind = DocumentType.create(name="Mail", now=NOW)
+        kind = builders.document_type("Mail")
         async with uow_factory() as uow:
             await uow.document_types.add(kind)
             await uow.commit()
@@ -82,7 +82,7 @@ class MailboxRepositoryContract:
 
     async def test_the_type_it_names_stays(self, uow_factory: UnitOfWorkFactory) -> None:
         person = await a_user(uow_factory)
-        kind = DocumentType.create(name="Mail", now=NOW)
+        kind = builders.document_type("Mail")
         async with uow_factory() as uow:
             await uow.document_types.add(kind)
             await uow.mailboxes.add(

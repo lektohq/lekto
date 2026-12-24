@@ -12,7 +12,7 @@ from lekto.adapters.outbound.liquid import LiquidTemplateRenderer
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money
 from lekto.core.domain.ids import DocumentTypeId, FieldId, new_id
-from lekto.core.domain.master_data import Assignment, Tag, TagScope
+from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.template_fields import (
     Reads,
@@ -37,10 +37,9 @@ def field(
     data_type: FieldType = FieldType.AMOUNT,
     types: frozenset[DocumentTypeId] | None = None,
 ) -> FieldDefinition:
-    return FieldDefinition.create(
-        name=name,
-        data_type=data_type,
-        now=builders.NOW,
+    return builders.field(
+        name,
+        data_type,
         document_type_ids=types,
         assignment=Assignment.TEMPLATE if template else Assignment.AUTO,
         template=template,
@@ -61,9 +60,7 @@ def test_a_template_field_has_a_template_and_only_it() -> None:
     assert raised.value.reason is not None
     assert raised.value.reason.code is ReasonCode.TEMPLATE_FIELD_NEEDS_TEMPLATE
     with pytest.raises(ValidationError) as raised:
-        FieldDefinition.create(
-            name="Netto", data_type=FieldType.AMOUNT, now=builders.NOW, template="{{ x }}"
-        )
+        builders.field("Netto", FieldType.AMOUNT, template="{{ x }}")
     assert raised.value.reason is not None
     assert raised.value.reason.code is ReasonCode.TEMPLATE_ONLY_FOR_TEMPLATE_FIELDS
     net = field("Netto", "{{ field.brutto }}")
@@ -75,9 +72,7 @@ def test_a_template_field_has_a_template_and_only_it() -> None:
 
 def test_a_tag_is_never_computed() -> None:
     with pytest.raises(ValidationError) as raised:
-        Tag.create(
-            name="Steuer", scope=TagScope.DOCUMENT, now=builders.NOW, assignment=Assignment.TEMPLATE
-        )
+        builders.tag("Steuer", scope=TagScope.DOCUMENT, assignment=Assignment.TEMPLATE)
     assert raised.value.reason is not None
     assert raised.value.reason.code is ReasonCode.TEMPLATE_FIELDS_ONLY
 

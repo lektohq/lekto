@@ -12,7 +12,7 @@ from lekto.adapters.outbound.memory import (
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import EmbeddingsError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
-from lekto.core.domain.master_data import Assignment, Contact, Tag
+from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import NodeUnavailableError
 from lekto.core.domain.search import EmbeddingStamp, IndexDocument
 from lekto.core.ports.embeddings import EmbeddingResult
@@ -47,9 +47,9 @@ DIMENSIONS = 256
 
 async def test_facts_are_names_and_identifiers_in_the_text(world: World) -> None:
     number = Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "4711-0815")
-    utility = Contact.create(name="Stadtwerke Musterstadt", now=builders.NOW, identifiers=[number])
-    insurer = Contact.create(name="Nord Versicherungsgruppe", now=builders.NOW, aliases=["Nord KV"])
-    rejected = Contact.create(name="Bank", now=builders.NOW)
+    utility = builders.contact("Stadtwerke Musterstadt", identifiers=[number])
+    insurer = builders.contact("Nord Versicherungsgruppe", aliases=["Nord KV"])
+    rejected = builders.contact("Bank")
     rejected.set_identifiers(
         [], rejected=[Identifier.parse(IdentifierKind.EMAIL_DOMAIN, "musterstadt.example")]
     )
@@ -73,8 +73,8 @@ async def test_a_payee_s_number_is_no_evidence_of_its_contact(world: World) -> N
     identifier, but a third party's there, so no evidence that the statement is the
     utility's."""
     number = Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "4711-0815")
-    utility = Contact.create(name="Stadtwerke Musterstadt", now=builders.NOW, identifiers=[number])
-    bank = Contact.create(name="Beispielbank", now=builders.NOW)
+    utility = builders.contact("Stadtwerke Musterstadt", identifiers=[number])
+    bank = builders.contact("Beispielbank")
     await contacts(world, utility, bank)
     text = (
         "Beispielbank   Kontoauszug 10/2026\n"
@@ -100,8 +100,8 @@ async def test_without_text_facts_abstain(world: World) -> None:
 
 async def test_the_classifier_proposes_with_its_probabilities(world: World) -> None:
     owner = await world.user()
-    utility = Contact.create(name="Stadtwerke", now=builders.NOW)
-    bank = Contact.create(name="Beispielbank", now=builders.NOW)
+    utility = builders.contact("Stadtwerke")
+    bank = builders.contact("Beispielbank")
     await contacts(world, utility, bank)
     service = ClassifierService(
         world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
@@ -179,7 +179,7 @@ class Broken:
 
 async def test_neighbours_are_the_confirmed_documents_the_owner_may_read(world: World) -> None:
     owner, stranger = await world.user(), await world.user()
-    utility = Contact.create(name="Stadtwerke", now=builders.NOW)
+    utility = builders.contact("Stadtwerke")
     await contacts(world, utility)
     embeddings = BagOfWordsEmbeddings(dimensions=DIMENSIONS)
     index = MemorySearchIndex(dimensions=DIMENSIONS)
@@ -240,8 +240,8 @@ async def test_neighbours_are_the_confirmed_documents_the_owner_may_read(world: 
         "spaces": [],
     }
     # They vote on the tags the classification sets, not on those set by hand.
-    electricity = Tag.create(name="Strom", now=builders.NOW)
-    paid = Tag.create(name="Bezahlt", now=builders.NOW, assignment=Assignment.MANUAL)
+    electricity = builders.tag("Strom")
+    paid = builders.tag("Bezahlt", assignment=Assignment.MANUAL)
     async with world.uow() as uow:
         await uow.tags.add(electricity)
         await uow.tags.add(paid)

@@ -33,7 +33,6 @@ from lekto.core.domain.events import (
 )
 from lekto.core.domain.ids import ContactId, DocumentId, TagId
 from lekto.core.domain.jobs import JobStatus
-from lekto.core.domain.master_data import Tag
 from lekto.core.domain.pipeline import (
     CURRENT_SIGNALS,
     NODES,
@@ -890,7 +889,7 @@ class Changes:
 
 
 async def test_a_step_changes_metadata_with_its_result(world: World) -> None:
-    tag = Tag.create(name="Strom", now=NOW)
+    tag = builders.tag("Strom")
     async with world.uow() as uow:
         await uow.tags.add(tag)
         await uow.commit()
@@ -904,7 +903,7 @@ async def test_a_step_changes_metadata_with_its_result(world: World) -> None:
 
 
 async def test_classified_tags_are_added_to_the_documents_tags(world: World) -> None:
-    mine, strom = Tag.create(name="Mine", now=NOW), Tag.create(name="Strom", now=NOW)
+    mine, strom = builders.tag("Mine"), builders.tag("Strom")
     async with world.uow() as uow:
         await uow.tags.add(mine)
         await uow.tags.add(strom)

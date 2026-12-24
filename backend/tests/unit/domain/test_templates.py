@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lekto.core.domain.documents import Document
-from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url, template_key
+from lekto.core.domain.fields import FieldType, Money, Url, template_key
 from lekto.core.domain.ids import SpaceId, UserId, new_id
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
@@ -33,7 +33,7 @@ from tests import builders
 )
 def test_a_field_s_key_in_templates(name: str, key: str) -> None:
     assert template_key(name) == key
-    definition = FieldDefinition.create(name=name, data_type=FieldType.TEXT, now=builders.NOW)
+    definition = builders.field(name, FieldType.TEXT)
     assert definition.key == key
 
 
@@ -42,9 +42,9 @@ def test_the_values_of_a_document(zone: ZoneInfo, at: datetime, day: date) -> No
     """The day it came in (`added`) in the zone."""
     document = builders.document(UserId(new_id()), SpaceId(new_id()), filename="Scan 2026-03.pdf")
     document.created_at = at
-    amount = FieldDefinition.create(name="LA_Brutto", data_type=FieldType.AMOUNT, now=builders.NOW)
-    link = FieldDefinition.create(name="Portal", data_type=FieldType.LINK, now=builders.NOW)
-    empty = FieldDefinition.create(name="Netto", data_type=FieldType.AMOUNT, now=builders.NOW)
+    amount = builders.field("LA_Brutto", FieldType.AMOUNT)
+    link = builders.field("Portal", FieldType.LINK)
+    empty = builders.field("Netto", FieldType.AMOUNT)
     values = template_values(
         document,
         zone=zone,

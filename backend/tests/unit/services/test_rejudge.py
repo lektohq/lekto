@@ -21,7 +21,6 @@ from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource, Key
 from lekto.core.domain.ids import DocumentId, new_id
 from lekto.core.domain.jobs import JobStatus
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import REJUDGE, Lane, Node, NodeResult, Outcome, ProcessingStatus
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
@@ -31,6 +30,7 @@ from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob
 from lekto.core.services.master_data import replace_learned_identifiers
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.profiles import ContactNumber, ProfileChanges, ProfileService
+from tests import builders
 from tests.builders import NOW, incoming, queued_jobs
 from tests.unit.domain.facts_support import fact
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
@@ -168,7 +168,7 @@ async def test_a_new_name_or_alias_of_a_contact_judges_again(world: World) -> No
         {"alias.pdf": {CONTACT: "Muster Verkehr"}, "renamed.pdf": {CONTACT: "Muster Netz"}}
     )
     admin, pipeline, _ = await received(world, judge)
-    contact = Contact.create(name="Muster Werke", now=NOW)
+    contact = builders.contact("Muster Werke")
     async with world.uow() as uow:
         await uow.contacts.add(contact)
         await uow.commit()
@@ -217,7 +217,7 @@ async def test_a_name_learned_on_confirming_judges_the_others_again(
     # The alias as the contact keeps it, on one line, is what the others are judged against.
     judge = Proposes({"confirmed.pdf": {CONTACT: read}, "waiting.pdf": {CONTACT: read}})
     admin, pipeline, documents = await received(world, judge)
-    contact = Contact.create(name="Muster Verkehrsbetriebe", now=NOW)
+    contact = builders.contact("Muster Verkehrsbetriebe")
     async with world.uow() as uow:
         await uow.contacts.add(contact)
         await uow.commit()

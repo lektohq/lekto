@@ -379,8 +379,8 @@ async def confirmed(
 
 @pytest.mark.parametrize("count", [49, 60])
 async def test_every_fifth_is_held_out_and_nothing_is_stored(world: World, count: int) -> None:
-    utility = Contact.create(name="Muster Stadtwerke", now=builders.NOW)
-    bank = Contact.create(name="Muster Bank", now=builders.NOW)
+    utility = builders.contact("Muster Stadtwerke")
+    bank = builders.contact("Muster Bank")
     async with world.uow() as uow:
         await uow.contacts.add(utility)
         await uow.contacts.add(bank)
@@ -404,7 +404,7 @@ async def test_the_real_signal_looks_for_each_held_out_document_s_neighbours(wor
     uploader is deactivated abstain, counted by their reason."""
     owner, gone = await world.user(), await world.user()
     space = await world.personal_space(owner)
-    utility = Contact.create(name="Muster Stadtwerke", now=builders.NOW)
+    utility = builders.contact("Muster Stadtwerke")
     async with world.uow() as uow:
         await uow.contacts.add(utility)
         await uow.commit()

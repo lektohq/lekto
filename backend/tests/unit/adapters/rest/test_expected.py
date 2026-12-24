@@ -4,7 +4,6 @@ from datetime import date, datetime
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.master_data import Contact, DocumentType
 from tests import builders
 from tests.api import auth
 from tests.unit.adapters.rest.support import Api
@@ -24,8 +23,8 @@ async def test_the_expected_documents_of_the_caller(api: Api) -> None:
 async def test_a_series_as_the_api_gives_it(api: Api) -> None:
     owner = await api.user()
     uow = api.container.unit_of_work
-    contact = Contact.create(name="Stadtwerke", now=builders.NOW)
-    kind = DocumentType.create(name="Abschlag", now=builders.NOW)
+    contact = builders.contact("Stadtwerke")
+    kind = builders.document_type("Abschlag")
     async with uow() as unit:
         await unit.contacts.add(contact)
         await unit.document_types.add(kind)
@@ -64,8 +63,8 @@ async def test_a_series_as_the_api_gives_it(api: Api) -> None:
 async def test_where_a_document_stands_in_its_series(api: Api) -> None:
     owner = await api.user()
     uow = api.container.unit_of_work
-    contact = Contact.create(name="Stadtwerke", now=builders.NOW)
-    kind = DocumentType.create(name="Abschlag", now=builders.NOW)
+    contact = builders.contact("Stadtwerke")
+    kind = builders.document_type("Abschlag")
     documents = []
     async with uow() as unit:
         await unit.contacts.add(contact)

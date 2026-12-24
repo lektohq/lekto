@@ -18,7 +18,7 @@ from lekto.core.domain.events import (
 )
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import FieldId, RuleId, new_id
-from lekto.core.domain.master_data import DocumentType, Tag, TagScope
+from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode, written
@@ -98,18 +98,12 @@ def test_a_period_goes_to_json_and_back() -> None:
 # --- where a document's period comes from -----------------------------------------------------
 
 
-def tag(name: str, scope: TagScope = TagScope.DOCUMENT, parent: Tag | None = None) -> Tag:
-    return Tag.create(
-        name=name, now=builders.NOW, scope=scope, parent_id=None if parent is None else parent.id
-    )
-
-
 def test_the_latest_period_of_type_groups_and_tags_holds() -> None:
-    group = tag("Belege", TagScope.DOCUMENT_TYPE)
+    group = builders.tag("Belege", scope=TagScope.DOCUMENT_TYPE)
     group.set_retention(years(6))
-    tax = tag("Steuer")
+    tax = builders.tag("Steuer")
     tax.set_retention(years(8))
-    invoice = DocumentType.create(name="Rechnung", now=builders.NOW)
+    invoice = builders.document_type("Rechnung")
     invoice.set_retention(years(10))
     invoice.set_groups([group.id])
     tree = TagTree.of([group, tax])
@@ -130,15 +124,15 @@ def test_the_latest_period_of_type_groups_and_tags_holds() -> None:
 
 def test_of_equal_dates_the_first_source_holds() -> None:
     """Type, group and tag give the same day: the type's holds, then the group's."""
-    group = tag("Belege", TagScope.DOCUMENT_TYPE)
+    group = builders.tag("Belege", scope=TagScope.DOCUMENT_TYPE)
     group.set_retention(years(10))
-    tax = tag("Steuer")
+    tax = builders.tag("Steuer")
     tax.set_retention(years(10))
-    invoice = DocumentType.create(name="Rechnung", now=builders.NOW)
+    invoice = builders.document_type("Rechnung")
     invoice.set_groups([group.id])
     tree = TagTree.of([group, tax])
     day = date(2026, 3, 15)
-    with_type = DocumentType.create(name="Vertrag", now=builders.NOW)
+    with_type = builders.document_type("Vertrag")
     with_type.set_retention(years(10))
     with_type.set_groups([group.id])
     assert retained(sources(with_type, {tax.id}, tree), day, {}, ADDED, UTC) == Retention(
@@ -150,11 +144,11 @@ def test_of_equal_dates_the_first_source_holds() -> None:
 
 
 def test_never_beats_every_period_and_a_shorter_tag_shortens_nothing() -> None:
-    dispute = tag("Rechtsstreit")
+    dispute = builders.tag("Rechtsstreit")
     dispute.set_retention(RetentionPeriod.never())
-    short = tag("Kurz")
+    short = builders.tag("Kurz")
     short.set_retention(years(2))
-    invoice = DocumentType.create(name="Rechnung", now=builders.NOW)
+    invoice = builders.document_type("Rechnung")
     invoice.set_retention(years(10))
     tree = TagTree.of([dispute, short])
     longest = retained(sources(invoice, {short.id}, tree), date(2026, 3, 15), {}, ADDED, UTC)
@@ -166,23 +160,23 @@ def test_never_beats_every_period_and_a_shorter_tag_shortens_nothing() -> None:
 
 
 def test_a_group_or_tag_without_a_period_takes_the_one_above_it() -> None:
-    papers = tag("Unterlagen")
+    papers = builders.tag("Unterlagen")
     papers.set_retention(years(3))
-    car = tag("Auto", parent=papers)
-    group = tag("Belege", TagScope.DOCUMENT_TYPE)
+    car = builders.tag("Auto", parent=papers)
+    group = builders.tag("Belege", scope=TagScope.DOCUMENT_TYPE)
     group.set_retention(years(6))
-    below = tag("Quittungen", TagScope.DOCUMENT_TYPE, parent=group)
-    receipt = DocumentType.create(name="Quittung", now=builders.NOW)
+    below = builders.tag("Quittungen", scope=TagScope.DOCUMENT_TYPE, parent=group)
+    receipt = builders.document_type("Quittung")
     receipt.set_groups([below.id])
     tree = TagTree.of([papers, car, group, below])
     assert held_by(tree, car.id) == papers
     assert held_by(tree, papers.id) == papers
     # Of two above with a period, the nearest.
-    archive = tag("Archiv")
+    archive = builders.tag("Archiv")
     archive.set_retention(years(30))
-    files = tag("Akten", parent=archive)
+    files = builders.tag("Akten", parent=archive)
     files.set_retention(years(5))
-    loose = tag("Lose", parent=files)
+    loose = builders.tag("Lose", parent=files)
     assert held_by(TagTree.of([archive, files, loose]), loose.id) == files
     found = sources(receipt, {car.id}, tree)
     assert {(source.origin, source.id) for source in found} == {
@@ -193,7 +187,7 @@ def test_a_group_or_tag_without_a_period_takes_the_one_above_it() -> None:
 
 
 def test_only_document_tags_and_type_groups_hold_a_period() -> None:
-    topic = tag("Arbeit", TagScope.TOPIC)
+    topic = builders.tag("Arbeit", scope=TagScope.TOPIC)
     with pytest.raises(ValidationError, match="document tags and type groups"):
         topic.set_retention(years(1))
 

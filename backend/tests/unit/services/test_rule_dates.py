@@ -132,10 +132,6 @@ async def date_entries(r: RuleWorld, document: Document) -> list[dict[str, objec
     ]
 
 
-async def field(r: RuleWorld, name: str, kind: FieldType = FieldType.DATE) -> FieldDefinition:
-    return await r.world.master_data.create_field(Actor(r.admin.id), name, kind)
-
-
 async def global_by_date(r: RuleWorld, trigger: DateTrigger, *actions: Action) -> Rule:
     return await r.global_rule(by_date("Notice", trigger, *actions))
 
@@ -146,7 +142,7 @@ async def global_by_date(r: RuleWorld, trigger: DateTrigger, *actions: Action) -
 async def test_a_rule_runs_the_morning_its_day_comes_and_not_the_day_after(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     tag = await r.tag("notice")
     # Saved on 6 October (builders.NOW): the window begins that day.
     await global_by_date(r, before(notice, 14), add_tags(tag.id))
@@ -173,7 +169,7 @@ async def test_a_date_changed_to_later_runs_again_and_one_before_the_window_neve
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
     moved = await dated(r, owner, notice, date(2026, 10, 7))
     passed = await dated(r, owner, notice, date(2026, 10, 1))  # before the rule was saved
@@ -196,7 +192,7 @@ async def test_saving_or_switching_on_a_rule_sets_nothing_off_for_days_passed(
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     document = await dated(r, owner, notice, date(2026, 10, 7))
     await run_on(r, date(2026, 10, 7))  # no rule yet
     await run_on(r, date(2026, 10, 8))
@@ -211,7 +207,7 @@ async def test_saving_or_switching_on_a_rule_sets_nothing_off_for_days_passed(
 async def test_a_worker_down_for_days_catches_each_day_up_once(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
     documents = [
         await dated(r, owner, notice, date(2026, 10, day)) for day in (7, 8, 9, 10, 11, 12)
@@ -246,7 +242,7 @@ async def test_a_run_late_by_utc_takes_the_day_in_the_time_zone(world: World) ->
     """The run of 6 October, 07:00, held up until `LATE`: it is the run of the 7th."""
     r = await rule_world(world)
     owner = await world.user()
-    due = await field(r, "Due")
+    due = await r.field("Due")
     urgent = await r.tag("Urgent")
     await r.global_rule(by_date("Due", before(due, 0), add_tags(urgent.id)))
     document = await dated(r, owner, due, date(2026, 10, 7))
@@ -293,7 +289,7 @@ async def test_a_rule_whose_day_is_the_calendar_s_end_does_not_stop_the_other_ru
     2027)."""
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
     odd = (await r.tag("odd")).id
     for years in (2026, -7972):
@@ -309,7 +305,7 @@ async def test_a_rule_whose_day_is_the_calendar_s_end_does_not_stop_the_other_ru
 async def test_a_document_in_the_trash_never_sets_a_rule_off(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
     document = await dated(r, owner, notice, date(2026, 10, 7))
     await r.documents.delete(Actor(owner.id), document.id)
@@ -348,7 +344,7 @@ async def test_a_document_in_processing_runs_once_it_is_done(world: World) -> No
 async def test_a_space_rule_runs_on_the_documents_of_its_space_only(world: World) -> None:
     r = await rule_world(world)
     owner, other = await world.user(), await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await r.personal_rule(
         owner, by_date("Mine", before(notice, 0), add_tags((await r.tag("x")).id))
     )
@@ -397,7 +393,7 @@ async def test_a_document_moved_during_the_run_gets_no_rule_of_the_space_it_left
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     archive = await world.spaces.create(Actor(owner.id), "Archive")
     rule = await r.personal_rule(
         owner, by_date("Mine", before(notice, 0), add_tags((await r.tag("mine")).id))
@@ -429,7 +425,7 @@ async def test_a_document_moved_during_the_run_gets_no_rule_of_the_space_it_left
 async def test_the_end_of_a_period_and_the_conditions_on_the_day(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    term = await field(r, "Term", FieldType.PERIOD)
+    term = await r.field("Term", FieldType.PERIOD)
     tag = await r.tag("ends")
     rule = RuleDefinition(
         name="Ends",
@@ -451,7 +447,7 @@ async def test_the_end_of_a_period_and_the_conditions_on_the_day(world: World) -
 async def test_the_templates_see_the_day_reached(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(
         r,
         before(notice, 14),
@@ -466,8 +462,8 @@ async def test_the_templates_see_the_day_reached(world: World) -> None:
 async def test_a_condition_after_a_step_sees_what_it_wrote_of_the_day(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
-    note = await field(r, "Note", FieldType.TEXT)
+    notice = await r.field("Cancellable by")
+    note = await r.field("Note", FieldType.TEXT)
     noted = Condition(
         field=ConditionField.FIELD, op=Operator.CONTAINS, value="2026-10-21", field_id=note.id
     )
@@ -489,7 +485,7 @@ async def test_a_rule_notifies_the_editors_on_the_day(world: World) -> None:
     sender = FakePushSender()
     service = push(world, sender)
     await with_device(world, service, owner)
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(
         r, before(notice, 14), Notify("Cancel by {{ trigger.day | date: '%d.%m.%Y' }}")
     )
@@ -509,7 +505,7 @@ async def test_a_date_set_after_the_run_to_the_day_of_the_run_sets_the_rule_off_
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
     document = await dated(r, owner, notice, date(2026, 10, 20))
     await run_on(r, date(2026, 10, 7))
@@ -530,7 +526,7 @@ async def test_a_rule_saved_before_the_run_does_not_reach_back_to_the_days_betwe
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await run_on(r, date(2026, 10, 7))
     world.clock.set(datetime(2026, 10, 9, 6, tzinfo=BERLIN).astimezone(ZoneInfo("UTC")))
     await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
@@ -547,7 +543,7 @@ async def test_a_rule_saved_after_midnight_counts_from_the_day_in_the_time_zone(
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     # 00:30 on 7 October in Berlin is still 6 October in UTC.
     world.clock.set(datetime(2026, 10, 7, 0, 30, tzinfo=BERLIN).astimezone(ZoneInfo("UTC")))
     await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
@@ -569,7 +565,7 @@ async def test_the_dry_run_reaches_the_dates_that_passed_and_applying_marks_them
     day has come, today included, and applying runs the rule on them as on their day, once."""
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     world.clock.set(
         datetime(2026, 10, 7, 6, tzinfo=BERLIN).astimezone(ZoneInfo("UTC"))
     )  # before the run
@@ -612,7 +608,7 @@ async def test_applying_leaves_the_day_to_the_run_where_the_change_does_not_fit(
     runs the rule on it and logs why."""
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     world.clock.set(datetime(2026, 10, 7, 6, tzinfo=BERLIN).astimezone(ZoneInfo("UTC")))
     today = await dated(r, owner, notice, date(2026, 10, 21))  # its day: today
     too_long = SetTitle("{% for i in (1..501) %}x{% endfor %}")
@@ -634,7 +630,7 @@ async def test_a_rule_applied_while_the_run_goes_does_not_run_there_again(
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     rule = await global_by_date(r, before(notice, 0), SetTitle("Due {{ trigger.day }}"))
     document = await dated(r, owner, notice, date(2026, 10, 7))
     original = DateRules._document
@@ -662,7 +658,7 @@ async def test_a_rule_applied_while_the_run_goes_does_not_run_there_again(
 async def test_the_dry_run_takes_the_day_in_the_time_zone_after_midnight(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     # 00:30 on 7 October in Berlin is still 6 October in UTC.
     world.clock.set(datetime(2026, 10, 7, 0, 30, tzinfo=BERLIN).astimezone(ZoneInfo("UTC")))
     rule = await global_by_date(r, before(notice, 0), SetTitle("Due {{ trigger.day }}"))
@@ -681,7 +677,7 @@ async def test_the_dry_run_leaves_out_the_documents_the_rule_ran_on_for_their_da
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     rule = await global_by_date(r, before(notice, 0), Notify("Due {{ trigger.day }}"))
     ran = await dated(r, owner, notice, date(2026, 10, 7))
     await run_on(r, date(2026, 10, 7))
@@ -698,7 +694,7 @@ async def test_the_dry_run_names_a_document_whose_date_moved_to_another_day_that
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     rule = await global_by_date(r, before(notice, 0), Notify("Due {{ trigger.day }}"))
     document = await dated(r, owner, notice, date(2026, 10, 7))
     await run_on(r, date(2026, 10, 7))
@@ -724,7 +720,7 @@ async def test_the_dry_run_names_a_document_whose_mark_was_pending_and_is_done_n
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     rule = await global_by_date(r, before(notice, 0), SetTitle("Due {{ trigger.day }}"))
     document = await dated(r, owner, notice, date(2026, 10, 6))
     async with world.uow() as uow:  # the rule asked for it while the document was in processing
@@ -743,7 +739,7 @@ async def test_applying_does_not_run_the_rule_where_it_ran_for_the_day_meanwhile
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     rule = await global_by_date(r, before(notice, 0), Notify("Due {{ trigger.day }}"))
     ran = await dated(r, owner, notice, date(2026, 10, 7))
     waiting = await dated(r, owner, notice, date(2026, 10, 7))
@@ -777,7 +773,7 @@ async def test_a_run_over_its_budget_goes_on_in_a_new_job(
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
     documents = [await dated(r, owner, notice, date(2026, 10, 7)) for _ in range(5)]
     monkeypatch.setattr(dates_module, "monotonic", Ticking())
@@ -799,7 +795,7 @@ async def test_a_document_changed_meanwhile_is_tried_again(
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
     document = await dated(r, owner, notice, date(2026, 10, 7))
     original = DateRules._apply
@@ -880,7 +876,7 @@ async def test_the_pending_mark_of_a_document_in_the_trash_is_forgotten(world: W
 async def test_a_date_changed_in_processing_sets_off_the_new_day_only(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     rule = await global_by_date(r, before(notice, 0), add_tags((await r.tag("due")).id))
     document = await dated(r, owner, notice, date(2026, 10, 20))
     async with world.uow() as uow:  # marked pending for the day it had when it was in processing
@@ -901,7 +897,7 @@ async def test_a_condition_that_holds_only_the_day_after_does_not_set_the_rule_o
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     tag = await r.tag("confirmed")
     await r.global_rule(
         RuleDefinition(
@@ -927,7 +923,7 @@ async def test_a_condition_that_holds_only_the_day_after_does_not_set_the_rule_o
 async def test_a_value_a_person_set_stays_when_the_day_comes(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(r, before(notice, 0), SetTitle("Due {{ trigger.day }}"))
     document = await dated(r, owner, notice, date(2026, 10, 7))
     await r.documents.change_metadata(
@@ -944,7 +940,7 @@ async def test_a_document_a_rule_files_into_a_space_meets_the_rules_of_that_spac
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     archive = await world.spaces.create(Actor(owner.id), "Archive")
     tag = await r.tag("archived")
     await r.space_rule(owner, archive.id, definition("Tag", channel_api(), add_tags(tag.id)))
@@ -1000,8 +996,8 @@ def reached(world: World, document: Document) -> list[tuple[str, date]]:
 async def test_the_dates_of_today_send_date_reached(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    due = await field(r, "Due")
-    term = await field(r, "Term", FieldType.PERIOD)
+    due = await r.field("Due")
+    term = await r.field("Term", FieldType.PERIOD)
     document = await dated(r, owner, due, date(2026, 10, 7))
     await r.documents.change_metadata(
         Actor(owner.id),
@@ -1047,7 +1043,7 @@ async def test_a_date_set_after_the_run_to_its_day_sends_date_reached_with_the_n
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    due = await field(r, "Due")
+    due = await r.field("Due")
     await run_on(r, date(2026, 10, 7))
     document = await dated(r, owner, due, date(2026, 10, 7))  # after the run, its day
     await r.documents.change_metadata(
@@ -1067,7 +1063,7 @@ async def test_a_second_date_of_the_document_on_a_day_sent_sends_date_reached_wi
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    due = await field(r, "Due")
+    due = await r.field("Due")
     document = await r.arrive(owner)
     await r.documents.change_metadata(
         Actor(owner.id), document.id, DocumentChanges(document_date=date(2026, 10, 7))
@@ -1088,7 +1084,7 @@ async def test_a_second_date_of_the_document_on_a_day_sent_sends_date_reached_wi
 async def test_a_worker_down_for_days_sends_date_reached_once_for_each_day(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    due = await field(r, "Due")
+    due = await r.field("Due")
     documents = [await dated(r, owner, due, date(2026, 10, day)) for day in (6, 7, 8, 9, 10, 11)]
     await run_on(r, date(2026, 10, 7))
     await run_on(r, date(2026, 10, 11))  # three days without a run
@@ -1105,7 +1101,7 @@ async def test_a_worker_down_for_days_sends_date_reached_once_for_each_day(world
 async def test_a_renamed_field_sends_no_second_date_reached_for_its_day(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    due = await field(r, "Due")
+    due = await r.field("Due")
     document = await dated(r, owner, due, date(2026, 10, 7))
     await run_on(r, date(2026, 10, 7))
     await r.world.master_data.change_field(Actor(r.admin.id), due.id, name="Deadline")
@@ -1122,7 +1118,7 @@ async def test_a_run_that_fails_before_it_is_recorded_sends_date_reached_once_ag
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    due = await field(r, "Due")
+    due = await r.field("Due")
     document = await dated(r, owner, due, date(2026, 10, 7))
     original = MemoryInstanceRepository.record_date_run
     failures = 0
@@ -1150,7 +1146,7 @@ async def test_the_marks_stay_and_the_dry_run_leaves_the_document_out_days_later
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     rule = await global_by_date(r, before(notice, 0), Notify("Due {{ trigger.day }}"))
     ran = await dated(r, owner, notice, date(2026, 10, 7))
     await run_on(r, date(2026, 10, 7))
@@ -1171,7 +1167,7 @@ async def test_the_marks_stay_and_the_dry_run_leaves_the_document_out_days_later
 async def test_only_a_rule_by_date_writes_the_day_reached(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     title = SetTitle("{{ trigger.date }} {{ trigger.day | date: '%Y' }} {{ trigger.reached }}")
     assert await r.personal_rule(owner, by_date("Days", before(notice, 1), title))
     with pytest.raises(ValidationError, match=r"actions\[0\]: unknown value trigger\.date"):
@@ -1192,7 +1188,7 @@ async def test_a_forced_review_on_its_day_holds_the_green_document_for_its_edito
     is; the editors learn of it as of a yellow one."""
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(r, before(notice, 14), ForceReview("cancel in time"))
     document = await dated(r, owner, notice, date(2026, 10, 21))
     seen = len(world.events())
@@ -1227,7 +1223,7 @@ async def test_a_forced_review_on_its_day_holds_the_green_document_for_its_edito
 async def test_confirming_a_review_with_a_space_is_refused(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await global_by_date(r, before(notice, 14), ForceReview("cancel in time"))
     document = await dated(r, owner, notice, date(2026, 10, 21))
     await run_on(r, date(2026, 10, 7))

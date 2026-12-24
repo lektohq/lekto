@@ -146,7 +146,7 @@ async def scene(world: World, arrival: Arrival) -> Scene:
 async def test_a_rule_writes_the_day_and_reads_a_year_by_it(world: World, arrival: Arrival) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    born = await world.master_data.create_field(Actor(r.admin.id), "Geboren", FieldType.DATE)
+    born = await r.field("Geboren", FieldType.DATE)
     await r.personal_rule(
         owner,
         definition(
@@ -168,8 +168,7 @@ async def test_processing_computes_a_template_field_with_the_day(
     """As the rules see it, and as it is stored after them."""
     r = await rule_world(world)
     owner = await world.user()
-    field = await world.master_data.create_field(
-        Actor(r.admin.id),
+    field = await r.field(
         "Eingang",
         FieldType.TEXT,
         assignment=Assignment.TEMPLATE,

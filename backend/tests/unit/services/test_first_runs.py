@@ -19,7 +19,7 @@ from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.first_runs import FACTS, RELATIONS, Decision, FieldVerdict, Verdict
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import SpaceId
-from lekto.core.domain.master_data import Assignment, Contact, Tag
+from lekto.core.domain.master_data import Assignment, Contact
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.relations import RelationState
@@ -101,8 +101,8 @@ def judged(
 
 async def scene(world: World, *, sure_date: bool, space_suggestion: SpaceId | None = None) -> Scene:
     owner = await world.user()
-    named = Contact.create(name="Stadtwerke", now=NOW)
-    other = Contact.create(name="Gemeindewerke", now=NOW)
+    named = builders.contact("Stadtwerke")
+    other = builders.contact("Gemeindewerke")
     async with world.uow() as uow:
         await uow.contacts.add(named)
         await uow.contacts.add(other)
@@ -256,7 +256,7 @@ async def test_tags_set_by_hand_alone_decide_nothing(world: World) -> None:
     s = await scene(world, sure_date=True)
     document = await received(s)
     await world.drain(s.pipeline)
-    status = Tag.create(name="to pay", now=NOW, assignment=Assignment.MANUAL)
+    status = builders.tag("to pay", assignment=Assignment.MANUAL)
     async with world.uow() as uow:
         await uow.tags.add(status)
         await uow.commit()

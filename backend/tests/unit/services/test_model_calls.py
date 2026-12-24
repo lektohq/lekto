@@ -24,7 +24,6 @@ from lekto.core.domain.fields import Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, TaskId
 from lekto.core.domain.json_value import JsonObject, JsonValue, Written
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import (
     Lane,
     Node,
@@ -54,7 +53,7 @@ from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.tasks.files import file_link
 from lekto.core.services.tasks.settling import Delegation
 from tests import builders
-from tests.builders import NOW, OK
+from tests.builders import OK
 from tests.unit.services.classification_support import (
     FIELDS,
     IBAN,
@@ -302,9 +301,7 @@ async def test_a_webhook_that_answers_a_contact_with_its_other_names_means_the_c
     f = await calls(world, ModelCallKind.PROPOSE, text=letter)
     async with world.uow() as uow:
         await uow.contacts.add(
-            Contact.create(
-                name="Nord Versicherungsgruppe", now=NOW, aliases=["Nord Krankenversicherung AG"]
-            )
+            builders.contact("Nord Versicherungsgruppe", aliases=["Nord Krankenversicherung AG"])
         )
         await uow.commit()
     document = await f.arrive()

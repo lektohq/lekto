@@ -35,7 +35,7 @@ from lekto.core.domain.ids import (
     new_id,
     short_id,
 )
-from lekto.core.domain.master_data import Contact, DocumentType, Tag, TagScope
+from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane, Node, NodeResult
 from lekto.core.domain.resubmission import Resubmission
@@ -253,8 +253,7 @@ async def store_library(uow_factory: UnitOfWorkFactory) -> None:
     """The library in the repositories: `OWNER` edits both spaces."""
     owner = replace(builders.user(), id=OWNER)
     definitions = {
-        id: replace(FieldDefinition.create(name=type.value, data_type=type, now=NOW), id=id)
-        for id, type in FIELDS.items()
+        id: replace(builders.field(type.value, type), id=id) for id, type in FIELDS.items()
     }
     tags = {
         **{TAX: ("Tax", TagScope.DOCUMENT), PAID: ("Paid", TagScope.DOCUMENT)},
@@ -267,14 +266,14 @@ async def store_library(uow_factory: UnitOfWorkFactory) -> None:
         await uow.spaces.add(replace(builders.personal_space(owner), id=HOME))
         await uow.spaces.add(replace(builders.space(owner), id=SHARED))
         for tag, (name, scope) in tags.items():
-            created = Tag.create(name=name, now=NOW, scope=scope)
+            created = builders.tag(name, scope=scope)
             await uow.tags.add(replace(created, id=tag, parent_id=ABOVE.get(tag)))
         for contact, name in ((NORD, "Nord"), (SUED, "Süd")):
-            made = Contact.create(name=name, now=NOW, topic_ids=[HEALTH, WORK])
+            made = builders.contact(name, topic_ids=[HEALTH, WORK])
             made.set_groups(CONTACT_GROUPS[contact])
             await uow.contacts.add(replace(made, id=contact))
         for type, name in ((INVOICE, "Invoice"), (CONTRACT, "Contract")):
-            kind = DocumentType.create(name=name, now=NOW)
+            kind = builders.document_type(name)
             kind.set_groups(TYPE_GROUPS.get(type, frozenset()))
             await uow.document_types.add(replace(kind, id=type))
         for definition in definitions.values():
@@ -403,9 +402,7 @@ _OVER_FIFTY = Condition(
     value={"amount": "50.00", "currency": "EUR"},
     field_id=TOTAL,
 )
-_TOTAL = replace(
-    FieldDefinition.create(name="Total", data_type=FieldType.AMOUNT, now=NOW), id=TOTAL
-)
+_TOTAL = replace(builders.field("Total", FieldType.AMOUNT), id=TOTAL)
 
 ROWS = (
     Row("no criterion", EVERY),

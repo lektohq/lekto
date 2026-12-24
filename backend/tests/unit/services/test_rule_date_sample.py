@@ -28,10 +28,6 @@ def rules_in(r: RuleWorld, zone: ZoneInfo) -> RuleService:
     return RuleService(r.world.uow, r.world.clock, TEMPLATES, r.matcher, zone=zone)
 
 
-async def field(r: RuleWorld, name: str, kind: FieldType = FieldType.DATE) -> FieldDefinition:
-    return await r.world.master_data.create_field(Actor(r.admin.id), name, kind)
-
-
 def on(field: FieldDefinition, bound: Bound | None = None, days: int = 0) -> DateTrigger:
     """The day of `field` (of a period its `bound`), shifted by `days` (before: negative)."""
     return DateTrigger(
@@ -76,7 +72,7 @@ async def test_a_shift_before_shows_the_document_whose_day_comes_not_one_already
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await holding(r, owner, notice, date(2026, 10, 15))  # reached 1 October: passed
     later = await holding(r, owner, notice, date(2026, 11, 10))  # reaches 27 October
     await holding(r, owner, notice, date(2027, 1, 10))
@@ -89,7 +85,7 @@ async def test_a_shift_before_shows_the_document_whose_day_comes_not_one_already
 async def test_a_period_shows_the_next_start_or_the_next_end(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    term = await field(r, "Term", FieldType.PERIOD)
+    term = await r.field("Term", FieldType.PERIOD)
     running = await holding(r, owner, term, Period(date(2025, 1, 1), date(2027, 6, 30)))
     starting = await holding(r, owner, term, Period(date(2026, 12, 1), date(2027, 1, 31)))
     ending = await holding(r, owner, term, Period(date(2026, 1, 1), date(2026, 11, 30)))
@@ -141,7 +137,7 @@ async def test_today_is_the_day_in_the_zone_of_tz(world: World) -> None:
     """At 23:30 on 6 October in UTC it is 7 October in Berlin: a day of the 6th has passed."""
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     today = await holding(r, owner, notice, date(2026, 10, 6))
     world.clock.set(datetime(2026, 10, 6, 23, 30, tzinfo=UTC))
 
@@ -157,7 +153,7 @@ async def test_without_a_day_to_come_the_one_passed_last_and_without_any_none(
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice, empty = await field(r, "Cancellable by"), await field(r, "Never set")
+    notice, empty = await r.field("Cancellable by"), await r.field("Never set")
     await holding(r, owner, notice, date(2026, 9, 25))  # reached 11 September
     last = await holding(r, owner, notice, date(2026, 10, 10))  # reached 26 September
     await holding(r, owner, notice, date(2026, 9, 1))
@@ -174,7 +170,7 @@ async def test_without_a_day_to_come_the_one_passed_last_and_without_any_none(
 async def test_it_looks_a_hundred_years_ahead_and_back(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     await holding(r, owner, notice, date(2127, 1, 1))
     await holding(r, owner, notice, date(1926, 10, 1))
     assert await sample(r, owner, on(notice)) is None
@@ -209,7 +205,7 @@ async def test_only_documents_within_the_caller_s_reach_and_of_the_rule_s_space(
 ) -> None:
     r = await rule_world(world)
     owner, reader, stranger = await world.user(), await world.user(), await world.user()
-    notice = await field(r, "Cancellable by")
+    notice = await r.field("Cancellable by")
     shared = await world.spaces.create(Actor(owner.id), "Haushalt")
     await world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
     await holding(r, stranger, notice, date(2026, 10, 10))
@@ -239,8 +235,8 @@ async def test_only_documents_within_the_caller_s_reach_and_of_the_rule_s_space(
 async def test_the_field_must_exist_and_hold_a_date(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    note = await field(r, "Note", FieldType.TEXT)
-    term = await field(r, "Term", FieldType.PERIOD)
+    note = await r.field("Note", FieldType.TEXT)
+    term = await r.field("Term", FieldType.PERIOD)
 
     with pytest.raises(ValidationError, match="holds no date"):
         await sample(r, owner, on(note))

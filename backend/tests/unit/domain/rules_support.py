@@ -156,9 +156,7 @@ def check_or_none(result: RulePlan, field: str) -> Any:
 
 
 def field(data_type: FieldType, *choices: str) -> FieldDefinition:
-    return FieldDefinition.create(
-        name=data_type.value, data_type=data_type, now=NOW, choices=choices
-    )
+    return builders.field(data_type.value, data_type, choices=choices)
 
 
 AMOUNT = field(FieldType.AMOUNT)
@@ -177,14 +175,12 @@ DEFINITIONS = {
 def tagged() -> tuple[dict[str, Tag], Taxonomy]:
     """Insurance with Health (with Dental); the contact group Insurer with Health insurer,
     whose member is ACME; the type group Bills, whose member is INVOICE."""
-    insurance = Tag.create(name="Insurance", now=NOW)
-    health = Tag.create(name="Health", now=NOW, parent_id=insurance.id)
-    dental = Tag.create(name="Dental", now=NOW, parent_id=health.id)
-    insurer = Tag.create(name="Insurer", now=NOW, scope=TagScope.CONTACT)
-    health_insurer = Tag.create(
-        name="Health insurer", now=NOW, scope=TagScope.CONTACT, parent_id=insurer.id
-    )
-    bills = Tag.create(name="Bills", now=NOW, scope=TagScope.DOCUMENT_TYPE)
+    insurance = builders.tag("Insurance")
+    health = builders.tag("Health", parent=insurance)
+    dental = builders.tag("Dental", parent=health)
+    insurer = builders.tag("Insurer", scope=TagScope.CONTACT)
+    health_insurer = builders.tag("Health insurer", scope=TagScope.CONTACT, parent=insurer)
+    bills = builders.tag("Bills", scope=TagScope.DOCUMENT_TYPE)
     tags = {
         "insurance": insurance,
         "health": health,
@@ -200,9 +196,9 @@ def tagged() -> tuple[dict[str, Tag], Taxonomy]:
 
 def topics() -> tuple[dict[str, Tag], Taxonomy]:
     """Health below Insurance, and Work; ACME enables Health and Work, BETA Work."""
-    insurance = Tag.create(name="Insurance", now=NOW, scope=TagScope.TOPIC)
-    health = Tag.create(name="Health", now=NOW, scope=TagScope.TOPIC, parent_id=insurance.id)
-    work = Tag.create(name="Work", now=NOW, scope=TagScope.TOPIC)
+    insurance = builders.tag("Insurance", scope=TagScope.TOPIC)
+    health = builders.tag("Health", scope=TagScope.TOPIC, parent=insurance)
+    work = builders.tag("Work", scope=TagScope.TOPIC)
     tags = {"insurance": insurance, "health": health, "work": work}
     topics: dict[UUID, frozenset[TagId]] = {
         ACME: frozenset({health.id, work.id}),

@@ -52,7 +52,7 @@ from lekto.core.services.classification.prompts import (
 )
 from lekto.core.services.relations import Direction, DocumentRelations, Related
 from tests import builders
-from tests.builders import NOW, settings_of
+from tests.builders import settings_of
 
 if TYPE_CHECKING:
     from lekto.adapters.inbound.evaluation.runner import CaseResult, Environment
@@ -361,7 +361,7 @@ def test_the_fixed_answer_reads_the_keys_the_prompts_ask_for() -> None:
     of the document that looks like a field is not one."""
 
     def field(name: str, kind: FieldType = FieldType.TEXT, **more: Any) -> FieldDefinition:
-        return FieldDefinition.create(name=name, data_type=kind, now=NOW, **more)
+        return builders.field(name, kind, **more)
 
     gross, period = field("Bruttolohn", FieldType.AMOUNT), field("Zeitraum", FieldType.PERIOD)
     total = field("Summe", FieldType.AMOUNT, description="Der Gesamtbetrag")

@@ -33,7 +33,7 @@ async def _scene(world: World) -> tuple[Any, Any, Any, Any, Contact]:
     shared = await world.spaces.create(Actor(john.id), "Shared")
     await world.spaces.set_member(Actor(john.id), shared.id, bert.id, SpaceRole.EDIT)
     erikas = await world.personal_space(erika)
-    bank = Contact.create(name="Muster Bank", now=builders.NOW)
+    bank = builders.contact("Muster Bank")
     bank.set_identifiers(
         [Identifier(K, PUBLIC), Identifier(K, ERIKAS, user_id=erika.id)],
         rejected=[Identifier(K, REJECTED)],

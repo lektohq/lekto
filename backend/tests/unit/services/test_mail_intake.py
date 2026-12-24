@@ -51,7 +51,6 @@ from lekto.core.domain.mail_rules import (
     MailRuleChanges,
 )
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
-from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
@@ -904,7 +903,7 @@ async def test_the_first_matching_rule_takes_a_mail(world: World) -> None:
     household = await world.spaces.create(
         Actor(admin.id), "Haushalt", members={person.id: SpaceRole.EDIT}
     )
-    letter = DocumentType.create(name="E-Mail", now=world.clock.now())
+    letter = builders.document_type("E-Mail", now=world.clock.now())
     async with world.uow() as uow:
         await uow.document_types.add(letter)
         await uow.commit()
@@ -992,7 +991,7 @@ async def test_only_admins_set_up_mail_rules_that_fit(world: World) -> None:
 
 async def test_the_mail_text_gets_the_type_of_its_rule(world: World) -> None:
     admin, person, mailbox = await _setup(world, everything=False)
-    letter = DocumentType.create(name="E-Mail", now=world.clock.now())
+    letter = builders.document_type("E-Mail", now=world.clock.now())
     async with world.uow() as uow:
         await uow.document_types.add(letter)
         await uow.commit()
@@ -1145,7 +1144,7 @@ async def test_a_mail_that_cannot_be_taken_is_recorded_as_failed_with_its_rule(
 async def test_a_type_a_mailbox_files_mail_texts_as_stays(world: World) -> None:
     """The mailbox's type for the mail text is a use like a field's: deleting the type is
     refused, not left to the database's foreign key."""
-    letter = DocumentType.create(name="E-Mail", now=world.clock.now())
+    letter = builders.document_type("E-Mail", now=world.clock.now())
     async with world.uow() as uow:
         await uow.document_types.add(letter)
         await uow.commit()
@@ -1160,7 +1159,7 @@ async def test_a_rule_whose_space_or_type_is_gone_pauses_with_the_reason(world: 
     household = await world.spaces.create(
         Actor(admin.id), "Haushalt", members={person.id: SpaceRole.EDIT, admin.id: SpaceRole.EDIT}
     )
-    letter = DocumentType.create(name="E-Mail", now=world.clock.now())
+    letter = builders.document_type("E-Mail", now=world.clock.now())
     async with world.uow() as uow:
         await uow.document_types.add(letter)
         await uow.commit()
@@ -1191,7 +1190,7 @@ async def test_deleting_the_type_a_rule_names_pauses_it_at_once(world: World) ->
     """Without a mail coming: a deleted type pauses the mail rules that name it in the same
     transaction."""
     admin, person, mailbox = await _setup(world)
-    letter = DocumentType.create(name="E-Mail", now=world.clock.now())
+    letter = builders.document_type("E-Mail", now=world.clock.now())
     async with world.uow() as uow:
         await uow.document_types.add(letter)
         await uow.commit()

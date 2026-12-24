@@ -23,11 +23,11 @@ from lekto.core.domain.fields import (
 )
 from lekto.core.domain.ids import DocumentTypeId, new_id
 from lekto.core.domain.periods import Period, PeriodKind
-from tests.builders import NOW
+from tests import builders
 
 
 def definition(data_type: FieldType, choices: tuple[str, ...] = ()) -> FieldDefinition:
-    return FieldDefinition.create(name="field", data_type=data_type, now=NOW, choices=choices)
+    return builders.field("field", data_type, choices=choices)
 
 
 ACCEPTED: list[tuple[FieldType, object, object]] = [
@@ -304,9 +304,7 @@ def test_choices_belong_to_choice_fields_only() -> None:
 def test_scope_is_global_or_bound_to_document_types() -> None:
     invoice, letter = DocumentTypeId(new_id()), DocumentTypeId(new_id())
     everywhere = definition(FieldType.TEXT)
-    bound = FieldDefinition.create(
-        name="IBAN", data_type=FieldType.TEXT, now=NOW, document_type_ids=[invoice]
-    )
+    bound = builders.field("IBAN", FieldType.TEXT, document_type_ids=[invoice])
     assert everywhere.is_global
     assert everywhere.applies_to(None)
     assert everywhere.applies_to(letter)
@@ -317,16 +315,14 @@ def test_scope_is_global_or_bound_to_document_types() -> None:
 
 
 def test_choices_and_scope_change() -> None:
-    kind = FieldDefinition.create(
-        name="Kind", data_type=FieldType.CHOICE, now=NOW, choices=["a", "b"]
-    )
+    kind = builders.field("Kind", FieldType.CHOICE, choices=["a", "b"])
     assert kind.change_choices(["b", "c"]) == frozenset({"a"})
     assert kind.choices == ("b", "c")
     with pytest.raises(ValidationError):
         kind.change_choices([])
     with pytest.raises(ValidationError):
         kind.change_choices(["x", "x"])
-    text = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+    text = builders.field("Note", FieldType.TEXT)
     with pytest.raises(ValidationError):
         text.change_choices(["a"])
     one, two = DocumentTypeId(new_id()), DocumentTypeId(new_id())
@@ -399,14 +395,14 @@ def test_a_template_value_is_read_as_its_field_has_it(
     data_type: FieldType, text: str, expected: FieldValue | None
 ) -> None:
     choices = ("monthly", "yearly", "Typ  A") if data_type is FieldType.CHOICE else ()
-    definition = FieldDefinition.create(name="F", data_type=data_type, now=NOW, choices=choices)
+    definition = builders.field("F", data_type, choices=choices)
 
     assert read_written(definition, text, Writing("de", "EUR"), received=RECEIVED) == expected
 
 
 def test_the_writing_settles_ambiguous_numbers_and_missing_currencies() -> None:
-    number = FieldDefinition.create(name="N", data_type=FieldType.NUMBER, now=NOW)
-    amount = FieldDefinition.create(name="A", data_type=FieldType.AMOUNT, now=NOW)
+    number = builders.field("N", FieldType.NUMBER)
+    amount = builders.field("A", FieldType.AMOUNT)
     english = Writing("en", "GBP")
 
     assert read_written(number, "1,234", Writing("de", "EUR")) == Decimal("1.234")

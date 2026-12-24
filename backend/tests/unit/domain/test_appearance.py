@@ -1,6 +1,6 @@
 """Icons, colours and logos: the forms the core accepts."""
 
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import timedelta, timezone
 
 import pytest
 
@@ -15,9 +15,9 @@ from lekto.core.domain.appearance import (
 )
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
-from lekto.core.domain.master_data import Contact, DocumentType, Tag, TagScope
-
-NOW = datetime(2026, 10, 17, 12, 0, tzinfo=UTC)
+from lekto.core.domain.master_data import TagScope
+from tests import builders
+from tests.builders import NOW
 
 
 @pytest.mark.parametrize(
@@ -51,18 +51,18 @@ def test_a_colour_is_one_of_the_palette_or_hex() -> None:
 
 
 def test_tags_and_types_check_their_looks() -> None:
-    tag = Tag.create(name="Health", now=NOW, icon="heart-pulse", color="#AABBCC")
+    tag = builders.tag("Health", icon="heart-pulse", color="#AABBCC")
     assert (tag.icon, tag.color) == ("heart-pulse", "#aabbcc")
     tag.set_icon(None)
     tag.set_color("pink")
     assert (tag.icon, tag.color) == (None, "pink")
-    group = Tag.create(name="Insurer", now=NOW, scope=TagScope.CONTACT, icon="shield")
+    group = builders.tag("Insurer", scope=TagScope.CONTACT, icon="shield")
     assert group.icon == "shield"
     with pytest.raises(ValidationError):
         tag.set_color("lila")
     with pytest.raises(ValidationError):
-        Tag.create(name="X", now=NOW, icon="Heart")
-    kind = DocumentType.create(name="Invoice", now=NOW, icon="receipt")
+        builders.tag("X", icon="Heart")
+    kind = builders.document_type("Invoice", icon="receipt")
     kind.set_icon("receipt-euro")
     assert kind.icon == "receipt-euro"
     with pytest.raises(ValidationError):
@@ -87,9 +87,8 @@ def test_a_logo_names_where_it_came_from() -> None:
 
 
 def test_a_contact_keeps_its_logo_and_the_domains_whose_fetch_failed() -> None:
-    contact = Contact.create(
-        name="Nord",
-        now=NOW,
+    contact = builders.contact(
+        "Nord",
         identifiers=[
             Identifier(IdentifierKind.EMAIL_DOMAIN, "nord.example"),
             Identifier(IdentifierKind.CUSTOMER_NUMBER, "4711"),

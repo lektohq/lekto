@@ -30,7 +30,7 @@ from lekto.core.domain.events import (
     NodeCompleted,
     ReviewRequired,
 )
-from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.fields import FieldType
 from lekto.core.domain.ids import (
     ContactId,
     DocumentTypeId,
@@ -193,10 +193,8 @@ def test_tags_set_by_hand_alone_confirm_nothing() -> None:
 
 def test_field_values_are_validated_and_scoped() -> None:
     invoice, letter = DocumentTypeId(new_id()), DocumentTypeId(new_id())
-    total = FieldDefinition.create(
-        name="Total", data_type=FieldType.NUMBER, now=NOW, document_type_ids=[invoice]
-    )
-    note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+    total = builders.field("Total", FieldType.NUMBER, document_type_ids=[invoice])
+    note = builders.field("Note", FieldType.TEXT)
     definitions = {total.id: total, note.id: note}
     document = builders.received()
 
@@ -204,9 +202,7 @@ def test_field_values_are_validated_and_scoped() -> None:
         document.apply_changes(DocumentChanges(fields={total.id: 10}), definitions, LATER)
     with pytest.raises(NotFoundError):
         document.apply_changes(
-            DocumentChanges(
-                fields={FieldDefinition.create(name="x", data_type=FieldType.TEXT, now=NOW).id: "x"}
-            ),
+            DocumentChanges(fields={builders.field("x", FieldType.TEXT).id: "x"}),
             definitions,
             LATER,
         )
@@ -232,10 +228,8 @@ def test_field_values_are_validated_and_scoped() -> None:
 
 def test_field_values_are_checked_without_a_document() -> None:
     invoice = DocumentTypeId(new_id())
-    total = FieldDefinition.create(
-        name="Total", data_type=FieldType.NUMBER, now=NOW, document_type_ids=[invoice]
-    )
-    note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+    total = builders.field("Total", FieldType.NUMBER, document_type_ids=[invoice])
+    note = builders.field("Note", FieldType.TEXT)
     definitions = {total.id: total, note.id: note}
     changes = DocumentChanges(fields={total.id: 10, note.id: None})
     assert checked_fields(changes, definitions, invoice) == {total.id: Decimal(10)}
@@ -246,7 +240,7 @@ def test_field_values_are_checked_without_a_document() -> None:
 
 
 def test_failed_validation_changes_nothing() -> None:
-    note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+    note = builders.field("Note", FieldType.TEXT)
     document = builders.received()
     with pytest.raises(ValidationError):
         document.apply_changes(

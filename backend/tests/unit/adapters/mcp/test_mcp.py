@@ -25,11 +25,11 @@ from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.classification import FieldCheck, checks_to_json
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.documents import DocumentChanges, RuleReview
-from lekto.core.domain.fields import FieldDefinition, FieldType, Money
+from lekto.core.domain.fields import FieldType, Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import TokenScope
 from lekto.core.domain.ids import DocumentId, RuleId, SpaceId, new_id, short_id
-from lekto.core.domain.master_data import Assignment, DocumentType, TagScope
+from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.retention import Retention, RetentionOrigin
@@ -767,13 +767,8 @@ async def test_inbox_confirm_decides_and_names_the_token(api: Api, scene: Scene)
 
 async def test_inbox_confirm_with_another_type_reads_its_fields(api: Api) -> None:
     owner = await api.user()
-    old, new = (DocumentType.create(name=name, now=builders.NOW) for name in ("Contract", "Bill"))
-    number = FieldDefinition.create(
-        name="Contract number",
-        data_type=FieldType.TEXT,
-        document_type_ids=[old.id],
-        now=builders.NOW,
-    )
+    old, new = (builders.document_type(name) for name in ("Contract", "Bill"))
+    number = builders.field("Contract number", FieldType.TEXT, document_type_ids=[old.id])
     async with api.container.unit_of_work() as uow:
         for kind in (old, new):
             await uow.document_types.add(kind)

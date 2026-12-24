@@ -22,7 +22,6 @@ from lekto.core.domain.ids import (
     TagId,
     new_id,
 )
-from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.progress import ProgressStatus
 from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rules import (
@@ -348,7 +347,7 @@ class RuleRepositoriesContract:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         (admin,) = await users(uow_factory, 1)
-        kind = DocumentType.create(name="Lohnabrechnung", now=NOW)
+        kind = builders.document_type("Lohnabrechnung")
         async with uow_factory() as uow:
             await uow.document_types.add(kind)
             await uow.commit()

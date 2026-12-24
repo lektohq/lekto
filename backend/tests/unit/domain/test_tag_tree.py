@@ -1,28 +1,19 @@
-from datetime import UTC, datetime
-
 import pytest
 
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.ids import TagId
 from lekto.core.domain.master_data import Assignment, Tag, TagScope
 from lekto.core.domain.tag_tree import MAX_LEVELS, SEPARATOR, TagTree
-
-NOW = datetime(2026, 10, 16, 12, 0, tzinfo=UTC)
-
-
-def tag(name: str, parent: Tag | None = None, scope: TagScope = TagScope.DOCUMENT) -> Tag:
-    return Tag.create(
-        name=name, now=NOW, scope=scope, parent_id=None if parent is None else parent.id
-    )
+from tests.builders import NOW, tag
 
 
 @pytest.fixture
 def insurance() -> dict[str, Tag]:
     """Insurance with Health (with Dental) and Car; Bills; a contact group named Insurance."""
     top = tag("Insurance")
-    health = tag("Health", top)
-    dental = tag("Dental", health)
-    car = tag("Car", top)
+    health = tag("Health", parent=top)
+    dental = tag("Dental", parent=health)
+    car = tag("Car", parent=top)
     bills = tag("Bills")
     group = tag("Insurance", scope=TagScope.CONTACT)
     return {
@@ -46,7 +37,7 @@ def test_ancestors_descendants_and_paths(insurance: dict[str, Tag]) -> None:
     assert tree.path(dental.id) == ["Insurance", "Health", "Dental"]
     assert tree.label(dental.id) == SEPARATOR.join(["Insurance", "Health", "Dental"])
     assert (tree.depth(dental.id), tree.height(top.id), tree.height(dental.id)) == (3, 3, 1)
-    unknown = TagId(Tag.create(name="x", now=NOW).id)
+    unknown = TagId(tag("x").id)
     assert tree.ancestors(unknown) == [] and tree.with_descendants([unknown]) == {unknown}
     with pytest.raises(NotFoundError):
         tree.path(unknown)
@@ -88,13 +79,13 @@ def test_a_parent_of_another_scope_or_below_is_refused(insurance: dict[str, Tag]
     with pytest.raises(ValidationError, match="below it"):
         tree.check_parent(top, top.id)
     with pytest.raises(NotFoundError):
-        tree.check_parent(top, Tag.create(name="gone", now=NOW).id)
+        tree.check_parent(top, tag("gone").id)
 
 
 def test_at_most_five_levels_with_the_subtree(insurance: dict[str, Tag]) -> None:
     levels = [tag("1")]
     for number in range(2, MAX_LEVELS + 1):
-        levels.append(tag(str(number), levels[-1]))
+        levels.append(tag(str(number), parent=levels[-1]))
     tree = TagTree.of([*insurance.values(), *levels])
     tree.check_parent(tag("new"), levels[-2].id)  # a new tag as the fifth level
     with pytest.raises(ValidationError, match="5 levels"):

@@ -35,7 +35,6 @@ from lekto.core.domain.events import DomainEvent
 from lekto.core.domain.identity import ProviderGroups
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
 from lekto.core.domain.links import Links
-from lekto.core.domain.master_data import Contact, DocumentType
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome, ProcessingHistory
 from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.rights import Actor
@@ -536,14 +535,14 @@ class StoredScene:
         return cls(world, owner, await world.personal_space(owner))
 
     async def contact(self, name: str) -> ContactId:
-        contact = Contact.create(name=name, now=builders.NOW)
+        contact = builders.contact(name)
         async with self.world.uow() as uow:
             await uow.contacts.add(contact)
             await uow.commit()
         return contact.id
 
     async def document_type(self, name: str, *, target: bool = False) -> DocumentTypeId:
-        kind = DocumentType.create(name=name, now=builders.NOW, relation_target=target)
+        kind = builders.document_type(name, relation_target=target)
         async with self.world.uow() as uow:
             await uow.document_types.add(kind)
             await uow.commit()

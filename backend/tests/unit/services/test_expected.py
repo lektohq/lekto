@@ -31,8 +31,8 @@ V2 = (IdentifierKind.CONTRACT_NUMBER, "V-2")
 
 
 async def seed(world: World) -> tuple[Contact, DocumentType]:
-    contact = Contact.create(name="Stadtwerke", now=NOW)
-    kind = DocumentType.create(name="Abschlag", now=NOW)
+    contact = builders.contact("Stadtwerke")
+    kind = builders.document_type("Abschlag")
     async with world.uow() as uow:
         await uow.contacts.add(contact)
         await uow.document_types.add(kind)

@@ -346,7 +346,7 @@ async def test_deleting_master_data_and_spaces_disables_the_rules_that_use_them(
     by_type = await r.personal_rule(owner, definition("T", channel_api(), SetDocumentType(kind.id)))
     by_tag = await r.global_rule(definition("G", channel_api(), AddTags(frozenset({tag.id}))))
     by_space = await r.personal_rule(owner, definition("D", channel_api(), SetSpace(space.id)))
-    note = await world.master_data.create_field(Actor(r.admin.id), "Note", FieldType.TEXT)
+    note = await r.field("Note", FieldType.TEXT)
     by_field = await r.personal_rule(
         owner, definition("A", channel_api(), SetField(note.id, "from a rule"))
     )
@@ -380,9 +380,7 @@ async def test_deleting_master_data_and_spaces_disables_the_rules_that_use_them(
 async def test_removing_a_choice_a_rule_uses_disables_the_rule(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    size = await world.master_data.create_field(
-        Actor(r.admin.id), "Size", FieldType.CHOICE, choices=["S", "M"]
-    )
+    size = await r.field("Size", FieldType.CHOICE, choices=["S", "M"])
     small = await r.personal_rule(owner, definition("S", channel_api(), SetField(size.id, "S")))
     medium = await r.personal_rule(owner, definition("M", channel_api(), SetField(size.id, "M")))
 
@@ -529,9 +527,8 @@ async def test_a_rule_s_templates_are_checked(world: World, action: object, mess
 async def test_templates_name_fields_by_their_key(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    service = world.master_data
-    gross = await service.create_field(Actor(r.admin.id), "LA_Brutto", FieldType.AMOUNT)
-    note = await service.create_field(Actor(r.admin.id), "Notiz", FieldType.TEXT)
+    gross = await r.field("LA_Brutto", FieldType.AMOUNT)
+    note = await r.field("Notiz", FieldType.TEXT)
     actions = (
         SetTitle("Lohn {{ field.la_brutto }}"),
         SetField(note.id, "{{ field.la_brutto.amount }} {{ field.la_brutto.currency }}"),
@@ -556,9 +553,9 @@ async def test_renaming_a_field_rewrites_the_templates_that_use_it(world: World)
     r = await rule_world(world)
     owner = await world.user()
     service = world.master_data
-    gross = await service.create_field(Actor(r.admin.id), "LA_Brutto", FieldType.AMOUNT)
-    note = await service.create_field(Actor(r.admin.id), "Notiz", FieldType.TEXT)
-    old = await service.create_field(Actor(r.admin.id), "LA_Brutto_alt", FieldType.AMOUNT)
+    gross = await r.field("LA_Brutto", FieldType.AMOUNT)
+    note = await r.field("Notiz", FieldType.TEXT)
+    old = await r.field("LA_Brutto_alt", FieldType.AMOUNT)
     uses = await r.personal_rule(
         owner,
         definition(
@@ -590,8 +587,8 @@ async def test_a_field_a_template_uses_is_not_deleted(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
     service = world.master_data
-    gross = await service.create_field(Actor(r.admin.id), "LA_Brutto", FieldType.AMOUNT)
-    net = await service.create_field(Actor(r.admin.id), "Netto", FieldType.AMOUNT)
+    gross = await r.field("LA_Brutto", FieldType.AMOUNT)
+    net = await r.field("Netto", FieldType.AMOUNT)
     rule = await r.personal_rule(
         owner, definition("Lohn", channel_api(), ForceReview("{{ field.la_brutto.amount }}"))
     )
@@ -611,7 +608,7 @@ async def test_a_field_a_resubmission_counts_from_is_not_deleted(world: World) -
     r = await rule_world(world)
     owner = await world.user()
     service = world.master_data
-    notice = await service.create_field(Actor(r.admin.id), "Cancellable by", FieldType.DATE)
+    notice = await r.field("Cancellable by", FieldType.DATE)
     rule = await r.personal_rule(
         owner,
         definition(
@@ -635,11 +632,9 @@ async def test_fixed_values_with_braces_block_nothing(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
     service = world.master_data
-    kind = await service.create_field(
-        Actor(r.admin.id), "Art", FieldType.CHOICE, choices=["A {{ B", "C"]
-    )
-    link = await service.create_field(Actor(r.admin.id), "Portal", FieldType.LINK)
-    gross = await service.create_field(Actor(r.admin.id), "Betrag", FieldType.AMOUNT)
+    kind = await r.field("Art", FieldType.CHOICE, choices=["A {{ B", "C"])
+    link = await r.field("Portal", FieldType.LINK)
+    gross = await r.field("Betrag", FieldType.AMOUNT)
     actions = (
         SetField(kind.id, "A {{ B"),
         SetField(link.id, "https://portal.example/field.betrag"),
@@ -654,7 +649,7 @@ async def test_fixed_values_with_braces_block_nothing(world: World) -> None:
         actions[1],
         SetTitle("{{ field.brutto }}"),
     )
-    other = await service.create_field(Actor(r.admin.id), "Notiz", FieldType.TEXT)
+    other = await r.field("Notiz", FieldType.TEXT)
     await service.delete_field(Actor(r.admin.id), other.id)
 
 
@@ -768,9 +763,7 @@ async def test_the_preview_of_a_rule_by_date_sees_the_day_the_document_reaches(
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    notice = await r.world.master_data.create_field(
-        Actor(r.admin.id), "Cancellable by", FieldType.DATE
-    )
+    notice = await r.field("Cancellable by", FieldType.DATE)
     dated = await r.arrive(owner)
     await r.documents.change_metadata(
         Actor(owner.id), dated.id, DocumentChanges(fields={notice.id: date(2027, 1, 20)})

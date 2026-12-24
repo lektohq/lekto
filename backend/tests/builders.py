@@ -35,6 +35,7 @@ from lekto.composition.container import (
 )
 from lekto.composition.settings import Settings
 from lekto.core.domain.documents import Document, Sha256
+from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.identity import Credential, ViaToken, check_new_password
 from lekto.core.domain.ids import (
@@ -52,6 +53,7 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.jobs import Job, JobState
 from lekto.core.domain.mail_intake import MailOrigin, OriginRole
+from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
@@ -248,6 +250,27 @@ async def seed_account(
 
 def personal_space(user: User) -> Space:
     return Space.create_personal(user=user.id, now=NOW)
+
+
+def contact(name: str, **fields: Any) -> Contact:
+    """`fields` as `Contact.create` takes them, at `NOW` unless they say when."""
+    return Contact.create(**{"name": name, "now": NOW, **fields})
+
+
+def document_type(name: str, **fields: Any) -> DocumentType:
+    """`fields` as `DocumentType.create` takes them, at `NOW` unless they say when."""
+    return DocumentType.create(**{"name": name, "now": NOW, **fields})
+
+
+def tag(name: str, *, parent: Tag | None = None, **fields: Any) -> Tag:
+    """`fields` as `Tag.create` takes them, at `NOW` unless they say when; below `parent`."""
+    above = {} if parent is None else {"parent_id": parent.id}
+    return Tag.create(**{"name": name, "now": NOW, **above, **fields})
+
+
+def field(name: str, data_type: FieldType, **fields: Any) -> FieldDefinition:
+    """`fields` as `FieldDefinition.create` takes them, at `NOW` unless they say when."""
+    return FieldDefinition.create(**{"name": name, "data_type": data_type, "now": NOW, **fields})
 
 
 def path_results(

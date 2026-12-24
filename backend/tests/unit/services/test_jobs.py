@@ -11,13 +11,13 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConflictError, PermissionDeniedError
 from lekto.core.domain.ids import JobId
 from lekto.core.domain.jobs import OPEN_STATES, Job, JobState, JobStatus, RetryPolicy
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role
 from lekto.core.services._jobs import NODE_JOB, JobRunner, NodeJob
 from lekto.core.services.jobs import JobsService, KindSummary, RetryWay
+from tests import builders
 from tests.builders import NOW, incoming
 from tests.unit.services.support import World
 
@@ -109,7 +109,7 @@ async def test_a_job_names_a_document_only_to_those_who_may_read_it(world: World
 async def test_errors_and_retries_are_for_who_manages_the_system(world: World) -> None:
     document, failed = await document_of(world)
     async with world.uow() as uow:
-        contact = Contact.create(name="Stadtwerke", now=NOW)
+        contact = builders.contact("Stadtwerke")
         await uow.contacts.add(contact)
         await uow.jobs.enqueue("contacts.logo", {"contact_id": str(contact.id)}, run_at=NOW)
         await uow.commit()

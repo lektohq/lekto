@@ -7,7 +7,6 @@ from uuid import uuid4
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.lenses import MAX_FILTER_VALUES
-from lekto.core.domain.master_data import Contact
 from tests import builders
 from tests.api import auth
 from tests.unit.adapters.rest.support import Api, post
@@ -198,7 +197,7 @@ async def test_a_lens_takes_only_a_value_its_owner_finds_elsewhere(api: Api) -> 
     assert (await post(api, "/lenses", body, auth(admin)))["filter"]["facts"][0]["value"] == value
 
     number = Identifier(IdentifierKind.CUSTOMER_NUMBER, value)
-    contact = Contact.create(name="Muster Werke", now=builders.NOW, identifiers=[number])
+    contact = builders.contact("Muster Werke", identifiers=[number])
     async with api.container.unit_of_work() as uow:
         await uow.contacts.add(contact)
         await uow.commit()

@@ -31,7 +31,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.events import ClassifierTrained
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource, Key
 from lekto.core.domain.ids import ContactId
-from lekto.core.domain.master_data import Assignment, Contact, Tag, TagScope
+from lekto.core.domain.master_data import Assignment, Contact, TagScope
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
@@ -79,8 +79,8 @@ async def confirmed(
 
 async def corpus(world: World) -> tuple[User, Contact, Contact]:
     owner = await world.user()
-    utility = Contact.create(name="Stadtwerke", now=builders.NOW)
-    bank = Contact.create(name="Beispielbank", now=builders.NOW)
+    utility = builders.contact("Stadtwerke")
+    bank = builders.contact("Beispielbank")
     async with world.uow() as uow:
         await uow.contacts.add(utility)
         await uow.contacts.add(bank)
@@ -245,8 +245,8 @@ async def test_a_learned_number_knows_whose_it_is_and_where_it_was_learned(world
     number as hers, seen by the members of that space. A customer number in a shared space that
     names nobody surely is nobody's."""
     erika, bob = await world.user(), await world.user()
-    employer = Contact.create(name="Arbeitgeber", now=builders.NOW)
-    utility = Contact.create(name="Stadtwerke", now=builders.NOW)
+    employer = builders.contact("Arbeitgeber")
+    utility = builders.contact("Stadtwerke")
     async with world.uow() as uow:
         await uow.contacts.add(employer)
         await uow.contacts.add(utility)
@@ -278,8 +278,8 @@ async def test_a_learned_number_knows_whose_it_is_and_where_it_was_learned(world
 
 async def test_only_the_tags_the_classification_sets_are_learned(world: World) -> None:
     owner, utility, _ = await corpus(world)
-    electricity = Tag.create(name="Strom", now=builders.NOW)
-    paid = Tag.create(name="Bezahlt", now=builders.NOW, assignment=Assignment.MANUAL)
+    electricity = builders.tag("Strom")
+    paid = builders.tag("Bezahlt", assignment=Assignment.MANUAL)
     async with world.uow() as uow:
         await uow.tags.add(electricity)
         await uow.tags.add(paid)
@@ -304,10 +304,8 @@ async def test_topics_are_learned_and_given_to_the_identifiers_of_one_topic(
     learned as a class). The utility's customer number stands only in documents of "Strom": it
     points to it."""
     _, utility, bank = await corpus(world)
-    power = Tag.create(name="Strom", now=builders.NOW, scope=TagScope.TOPIC)
-    account = Tag.create(
-        name="Girokonto", now=builders.NOW, scope=TagScope.TOPIC, assignment=Assignment.MANUAL
-    )
+    power = builders.tag("Strom", scope=TagScope.TOPIC)
+    account = builders.tag("Girokonto", scope=TagScope.TOPIC, assignment=Assignment.MANUAL)
     async with world.uow() as uow:
         await uow.tags.add(power)
         await uow.tags.add(account)

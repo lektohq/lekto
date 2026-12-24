@@ -6,10 +6,11 @@ from typing import Any
 from lekto.core.domain.documents import UNSET, Document
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.json_value import JsonObject, JsonValue
-from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
+from lekto.core.domain.master_data import Assignment, Contact, Tag, TagScope
 from lekto.core.domain.pipeline import NodeResult, Outcome
 from lekto.core.services.classification.signals import FactsResult, FactsSignal
 from lekto.core.services.pipeline import MetadataResult
+from tests import builders
 from tests.builders import NOW
 from tests.unit.services.classification_support import (
     checks,
@@ -43,27 +44,24 @@ async def seed(world: World) -> tuple[Contact, Contact, dict[str, Tag]]:
     """Nord enables Arbeit and Krankenversicherung, its personnel number points to Arbeit;
     Süd enables Girokonto; Privat is set by hand."""
     topics = {
-        name: Tag.create(name=name, now=NOW, scope=TagScope.TOPIC)
+        name: builders.tag(name, scope=TagScope.TOPIC)
         for name in ("Arbeit", "Krankenversicherung", "Girokonto")
     }
-    topics["Privat"] = Tag.create(
-        name="Privat", now=NOW, scope=TagScope.TOPIC, assignment=Assignment.MANUAL
-    )
-    nord = Contact.create(
-        name="Nord Versicherungsgruppe AG",
-        now=NOW,
+    topics["Privat"] = builders.tag("Privat", scope=TagScope.TOPIC, assignment=Assignment.MANUAL)
+    nord = builders.contact(
+        "Nord Versicherungsgruppe AG",
         topic_ids=[topics[name].id for name in ("Arbeit", "Krankenversicherung", "Privat")],
         identifiers=[
             Identifier.parse(IdentifierKind.PERSONNEL_NUMBER, "4711", topic_id=topics["Arbeit"].id)
         ],
     )
-    sued = Contact.create(name="Süd Bank", now=NOW, topic_ids=[topics["Girokonto"].id])
+    sued = builders.contact("Süd Bank", topic_ids=[topics["Girokonto"].id])
     async with world.uow() as uow:
         for topic in topics.values():
             await uow.tags.add(topic)
         await uow.contacts.add(nord)
         await uow.contacts.add(sued)
-        await uow.document_types.add(DocumentType.create(name="Lohnabrechnung", now=NOW))
+        await uow.document_types.add(builders.document_type("Lohnabrechnung"))
         await uow.commit()
     return nord, sued, topics
 

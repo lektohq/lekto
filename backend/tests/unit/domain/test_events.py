@@ -1,7 +1,6 @@
 """What an event says to who hears of it."""
 
 import dataclasses
-from datetime import UTC, datetime
 
 from lekto.core.domain.events import (
     EVENT_TYPES,
@@ -10,8 +9,7 @@ from lekto.core.domain.events import (
     SearchMeaningReady,
 )
 from lekto.core.domain.ids import DocumentId, UserId, new_id
-
-NOW = datetime(2026, 10, 6, 12, tzinfo=UTC)
+from tests.builders import NOW
 
 
 def _internal(kind: type[DomainEvent]) -> set[str]:

@@ -3,7 +3,6 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from dataclasses import replace
-from datetime import UTC, datetime
 
 import pytest
 
@@ -30,10 +29,9 @@ from lekto.core.domain.identifiers import (
 )
 from lekto.core.domain.identifiers.registry import LEARNED_KINDS
 from lekto.core.domain.ids import ContactId, SpaceId, TagId, UserId, new_id
-from lekto.core.domain.master_data import Contact
+from tests import builders
 from tests.person_numbers import social_security_number
 
-NOW = datetime(2026, 10, 13, tzinfo=UTC)
 IBAN = IdentifierKind.IBAN
 CUSTOMER = IdentifierKind.CUSTOMER_NUMBER
 PERSONNEL = IdentifierKind.PERSONNEL_NUMBER
@@ -455,7 +453,7 @@ def test_a_contact_keeps_entered_learned_and_rejected_identifiers_apart() -> Non
     customer = Identifier(CUSTOMER, "88770011")
     domain = Identifier(DOMAIN, "stadtwerke.example")
     contract = Identifier(IdentifierKind.CONTRACT_NUMBER, "C-0815")
-    contact = Contact.create(name="Stadtwerke", now=NOW, identifiers=[customer])
+    contact = builders.contact("Stadtwerke", identifiers=[customer])
     contact.set_learned([domain, contract, customer])
     assert [(item.kind, item.source) for item in contact.identifiers] == [
         (CUSTOMER, IdentifierSource.MANUAL),
@@ -484,7 +482,7 @@ def test_a_contact_keeps_entered_learned_and_rejected_identifiers_apart() -> Non
 def test_one_identifier_is_entered_rejected_and_corrected_beside_the_others() -> None:
     customer = Identifier(CUSTOMER, "88770011")
     domain = Identifier(DOMAIN, "stadtwerke.example")
-    contact = Contact.create(name="Stadtwerke", now=NOW, identifiers=[customer])
+    contact = builders.contact("Stadtwerke", identifiers=[customer])
     contact.set_learned([domain])
 
     def held() -> dict[str, IdentifierSource]:
@@ -513,7 +511,7 @@ def test_a_corrected_number_keeps_whose_it_is() -> None:
     user, space = UserId(new_id()), SpaceId(new_id())
     learned = Identifier(CUSTOMER, "K1", IdentifierSource.LEARNED, None, user, frozenset({space}))
     entered = Identifier(CUSTOMER, "K3")
-    contact = Contact.create(name="Stadtwerke", now=NOW, identifiers=[entered])
+    contact = builders.contact("Stadtwerke", identifiers=[entered])
     contact.set_learned([learned])
     contact.correct_identifier(learned.key, (CUSTOMER, "K2"))
     assert contact.evidence() == [entered, replace(learned, value="K2")]

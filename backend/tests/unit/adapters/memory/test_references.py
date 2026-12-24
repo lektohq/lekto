@@ -17,7 +17,6 @@ from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identity import ApiToken
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.relations import RelationOrigin, RelationState
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.roles import CustomRole
@@ -254,7 +253,7 @@ async def test_what_names_a_removed_user_stays_without_them() -> None:
     factory = MemoryUnitOfWorkFactory(MemoryDatabase())
     owner = await builders.seed_user(factory)
     gone = builders.user()
-    contact = Contact.create(name="Stadtwerke", now=NOW)
+    contact = builders.contact("Stadtwerke")
     ours, theirs = (
         Identifier(IdentifierKind.CUSTOMER_NUMBER, value, user_id=user.id)
         for value, user in (("4711", owner), ("4712", gone))

@@ -28,7 +28,6 @@ from lekto.core.domain.mail_rules import (
     unfit,
 )
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
-from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.reasons import ReasonCode, because
 from tests import builders
 from tests.builders import HOUR, NOW
@@ -224,7 +223,7 @@ def test_a_rule_read_without_its_steps_takes_a_change_only_with_them_anew() -> N
 
 def test_a_rule_is_unfit_for_a_type_gone() -> None:
     person = builders.user()
-    kind = DocumentType.create(name="Rechnung", now=NOW)
+    kind = builders.document_type("Rechnung")
     full = rule(user_id=person.id, text_type_id=kind.id)
     assert unfit(full, person, None, kind) is None
     assert unfit(full, person, None, None) is ReasonCode.MAIL_RULE_TYPE_GONE

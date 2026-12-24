@@ -367,10 +367,9 @@ async def test_a_template_field_keeps_the_resubmission_from_readers(setup: Setup
     invoice = await setup.rules.document_type(INVOICE)
     reminder_type = await setup.rules.document_type(REMINDER)
     async with setup.world.uow() as uow:
-        saved = FieldDefinition.create(
-            name="Erinnerung",
-            data_type=FieldType.TEXT,
-            now=builders.NOW,
+        saved = builders.field(
+            "Erinnerung",
+            FieldType.TEXT,
             assignment=Assignment.TEMPLATE,
             template="{{ resubmission_note | default: 'none' }}",
         )

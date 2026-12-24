@@ -11,7 +11,7 @@ from lekto.core.domain.classification import (
     field_key,
 )
 from lekto.core.domain.documents import Channel, Document
-from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.fields import FieldType
 from lekto.core.domain.first_runs import FACTS, Decision, FieldVerdict, FirstRun, Verdict
 from lekto.core.domain.ids import FieldId, new_id
 from lekto.core.domain.pipeline import Lane, Node
@@ -191,7 +191,7 @@ async def test_the_period_limits_what_is_counted(world: World) -> None:
 
 async def test_verdicts_per_field_with_custom_fields_by_name(world: World) -> None:
     owner = await world.user()
-    amount = FieldDefinition.create(name="Betrag", data_type=FieldType.AMOUNT, now=NOW)
+    amount = builders.field("Betrag", FieldType.AMOUNT)
     async with world.uow() as uow:
         await uow.fields.add(amount)
         await uow.commit()

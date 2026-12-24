@@ -185,9 +185,7 @@ async def test_a_field_is_set_where_its_type_has_it_and_removed_again(world: Wor
     r = await rule_world(world)
     owner = await world.user()
     invoice, letter = await r.document_type("Invoice"), await r.document_type("Letter")
-    total = await world.master_data.create_field(
-        Actor(r.admin.id), "Total", FieldType.AMOUNT, document_type_ids=[invoice.id]
-    )
+    total = await r.field("Total", FieldType.AMOUNT, document_type_ids=[invoice.id])
     first, second, other = [await r.arrive(owner) for _ in range(3)]
     for document, type_ in ((first, invoice), (second, invoice), (other, letter)):
         await r.documents.change_metadata(
@@ -236,7 +234,7 @@ async def test_a_field_deleted_after_the_start_skips_the_documents_and_the_job_g
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    total = await world.master_data.create_field(Actor(r.admin.id), "Total", FieldType.NUMBER)
+    total = await r.field("Total", FieldType.NUMBER)
     first, second = await r.arrive(owner), await r.arrive(owner)
     bulk_service = service(r)
     operation = await bulk_service.start(

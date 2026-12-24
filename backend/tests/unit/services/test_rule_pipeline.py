@@ -78,7 +78,7 @@ async def test_rules_act_on_arrival_and_the_log_names_rule_and_version(world: Wo
     owner, stranger = await world.user(), await world.user()
     acme = await r.contact("ACME")
     tax, checked, foreign = await r.tag("tax"), await r.tag("checked"), await r.tag("foreign")
-    note = await world.master_data.create_field(Actor(r.admin.id), "Note", FieldType.TEXT)
+    note = await r.field("Note", FieldType.TEXT)
     household = await world.spaces.create(Actor(owner.id), "Household")
     rule = await r.personal_rule(owner, definition("Draft", channel_api(), SetTitle("Draft")))
     rule = await r.rules.change(
@@ -164,9 +164,7 @@ async def test_a_required_field_set_by_hand_waits_for_a_person(world: World) -> 
     document yellow; confirming without a value is no decision, with one it files."""
     r = await rule_world(world)
     owner = await world.user()
-    asn = await world.master_data.create_field(
-        Actor(r.admin.id), "ASN", FieldType.NUMBER, required=True, assignment=Assignment.MANUAL
-    )
+    asn = await r.field("ASN", FieldType.NUMBER, required=True, assignment=Assignment.MANUAL)
 
     document = await r.arrive(owner)
 
@@ -193,9 +191,7 @@ async def test_a_required_field_set_by_hand_waits_for_a_person(world: World) -> 
 async def test_a_rule_gives_a_field_set_by_hand_its_value(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    asn = await world.master_data.create_field(
-        Actor(r.admin.id), "ASN", FieldType.TEXT, required=True, assignment=Assignment.MANUAL
-    )
+    asn = await r.field("ASN", FieldType.TEXT, required=True, assignment=Assignment.MANUAL)
     await r.personal_rule(owner, definition("ASN", channel_api(), SetField(asn.id, "A-1")))
 
     document = await r.arrive(owner)
@@ -552,7 +548,7 @@ async def test_a_rule_reads_the_facts_into_a_field(world: World) -> None:
     document without one the rule leaves alone."""
     r = await rule_world(world)
     owner = await world.user()
-    note = await world.master_data.create_field(Actor(r.admin.id), "Bezug", FieldType.TEXT)
+    note = await r.field("Bezug", FieldType.TEXT)
     refers = Condition(
         field=ConditionField.FACT,
         op=Operator.PRESENT,
@@ -579,7 +575,7 @@ async def test_a_persons_fact_decision_runs_the_change_rules(world: World) -> No
     on the facts before and after the decision, so a field a rule fills follows it."""
     r = await rule_world(world)
     owner = await world.user()
-    note = await world.master_data.create_field(Actor(r.admin.id), "Bezug", FieldType.TEXT)
+    note = await r.field("Bezug", FieldType.TEXT)
     refers = Condition(
         field=ConditionField.FACT,
         op=Operator.MATCHES,

@@ -18,7 +18,7 @@ from lekto.core.services.classification.prompts import (
     propose_task,
 )
 from lekto.core.services.pipeline import MetadataResult
-from tests.builders import NOW
+from tests import builders
 from tests.unit.services.classification_support import checks, document_with, fields_step, model
 from tests.unit.services.support import World
 
@@ -33,13 +33,12 @@ SEPTEMBER = {"start": "2026-09-01", "end": "2026-09-30"}
 
 
 async def seeded(world: World, *, required: bool = True) -> tuple[DocumentType, FieldDefinition]:
-    kind = DocumentType.create(name="Zeitnachweis", now=NOW)
-    period = FieldDefinition.create(
-        name="Bezugszeitraum",
-        data_type=FieldType.PERIOD,
+    kind = builders.document_type("Zeitnachweis")
+    period = builders.field(
+        "Bezugszeitraum",
+        FieldType.PERIOD,
         document_type_ids=[kind.id],
         required_types=[kind.id] if required else [],
-        now=NOW,
     )
     async with world.uow() as uow:
         await uow.document_types.add(kind)
@@ -137,7 +136,7 @@ async def test_a_period_as_written(world: World, written: str, expected: Any) ->
 
 
 def test_the_prompts_ask_for_a_period_in_its_form() -> None:
-    period = FieldDefinition.create(name="Bezugszeitraum", data_type=FieldType.PERIOD, now=NOW)
+    period = builders.field("Bezugszeitraum", FieldType.PERIOD)
     keys = field_keys([period])
     schema: Any = extract_schema(keys)
     value = schema["properties"]["fields"]["properties"]["a1"]["properties"]["value"]

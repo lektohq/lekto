@@ -10,7 +10,6 @@ import pytest
 
 from lekto.core.domain.errors import MissingValueError, ValidationError
 from lekto.core.domain.fields import (
-    FieldDefinition,
     FieldType,
     FieldValue,
     Money,
@@ -20,6 +19,7 @@ from lekto.core.domain.fields import (
 from lekto.core.domain.periods import Period
 from lekto.core.domain.templates import TemplateValue
 from lekto.core.ports.templates import TemplateRenderer
+from tests import builders
 
 VALUES: dict[str, TemplateValue] = {
     "contact": "Stadtwerke Musterstadt",
@@ -61,9 +61,7 @@ class TemplateRendererContract:
     ) -> None:
         """A field set from another field's value gets that value (`fields.read_written` with
         the renderer's `writing`)."""
-        definition = FieldDefinition.create(
-            name="F", data_type=data_type, now=datetime(2026, 10, 1, tzinfo=UTC)
-        )
+        definition = builders.field("F", data_type, now=datetime(2026, 10, 1, tzinfo=UTC))
         written = template_renderer.render("{{ value }}", {"value": value})
         read: FieldValue | None = read_written(definition, written, template_renderer.writing)
         assert read == (Url(str(value)) if data_type is FieldType.LINK else value)

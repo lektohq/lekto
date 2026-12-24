@@ -22,7 +22,6 @@ from lekto.core.domain.documents import Document, RuleReview
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.ids import DocumentId, RuleId, TagId, UserId, new_id
 from lekto.core.domain.inbox import DONE_PERIOD, Confirmation, InboxGroup, InboxTab, left_at
-from lekto.core.domain.master_data import Tag
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.spaces import Space
@@ -414,7 +413,7 @@ class InboxRepositoryContract:
         editor = await builders.seed_user(uow_factory)
         admin = (await builders.seed_user(uow_factory)).id
         shared = builders.space(editor, readers=[owner])
-        paid = Tag.create(name="paid", now=NOW)
+        paid = builders.tag("paid")
         async with uow_factory() as uow:
             await uow.spaces.add(shared)
             await uow.tags.add(paid)

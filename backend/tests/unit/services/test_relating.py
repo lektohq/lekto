@@ -506,7 +506,7 @@ async def test_a_document_of_another_type_and_the_same_period_is_a_companion(
     employer = await s.contact("Arbeitgeber")
     payslip = await s.document_type("Lohnabrechnung")
     sheet = await s.document_type("Zeitnachweis")
-    period = FieldDefinition.create(name="Zeitraum", data_type=FieldType.PERIOD, now=NOW)
+    period = builders.field("Zeitraum", FieldType.PERIOD)
     async with world.uow() as uow:
         await uow.fields.add(period)
         await uow.commit()
@@ -539,7 +539,7 @@ async def test_a_correction_refers_to_the_original_of_the_same_period(world: Wor
     s = await Scene.of(world)
     employer = await s.contact("Arbeitgeber")
     payslip = await s.document_type("Lohnabrechnung")
-    period = FieldDefinition.create(name="Bezugszeitraum", data_type=FieldType.PERIOD, now=NOW)
+    period = builders.field("Bezugszeitraum", FieldType.PERIOD)
     async with world.uow() as uow:
         await uow.fields.add(period)
         await uow.commit()
@@ -586,7 +586,7 @@ async def test_a_third_party_s_numbers_keep_no_documents_apart(world: World) -> 
     s = await Scene.of(world)
     bank = await s.contact("Musterbank")
     statement = await s.document_type("Kontoauszug")
-    period = FieldDefinition.create(name="Zeitraum", data_type=FieldType.PERIOD, now=NOW)
+    period = builders.field("Zeitraum", FieldType.PERIOD)
     async with world.uow() as uow:
         await uow.fields.add(period)
         await uow.commit()
@@ -871,7 +871,7 @@ async def test_two_people_s_payslips_by_their_tax_ids(world: World) -> None:
     s = await Scene.of(world)
     employer = await s.contact("Arbeitgeber")
     payslip = await s.document_type("Lohnabrechnung")
-    period = FieldDefinition.create(name="Bezugszeitraum", data_type=FieldType.PERIOD, now=NOW)
+    period = builders.field("Bezugszeitraum", FieldType.PERIOD)
     async with world.uow() as uow:
         await uow.fields.add(period)
         await uow.commit()

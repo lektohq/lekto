@@ -77,9 +77,7 @@ async def test_renaming_a_field_renames_it_in_the_pattern_and_its_rule(world: Wo
     r = await rule_world(world)
     service = world.master_data
     kind = await service.create_document_type(Actor(r.admin.id), "Lohn")
-    gross = await service.create_field(
-        Actor(r.admin.id), "LA_Brutto", FieldType.AMOUNT, document_type_ids=[kind.id]
-    )
+    gross = await r.field("LA_Brutto", FieldType.AMOUNT, document_type_ids=[kind.id])
     await service.change_document_type(
         Actor(r.admin.id), kind.id, title_pattern="Lohn {{ field.la_brutto }}"
     )

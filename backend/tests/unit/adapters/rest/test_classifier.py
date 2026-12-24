@@ -5,7 +5,6 @@ from dataclasses import replace
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.master_data import Contact
 from lekto.core.services.objects import text_key
 from tests import builders
 from tests.api import auth
@@ -58,7 +57,7 @@ async def test_the_status_of_a_trained_model(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     async with api.container.unit_of_work() as uow:
         space = await uow.spaces.get_personal(owner.id)
-        contacts = [Contact.create(name=name, now=builders.NOW) for name in ("Bank", "Werk")]
+        contacts = [builders.contact(name) for name in ("Bank", "Werk")]
         for contact in contacts:
             await uow.contacts.add(contact)
         for number in range(4):

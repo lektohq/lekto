@@ -35,6 +35,7 @@ from lekto.core.services.inbox import OpenNode, decide, field_checks
 from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.relating import RELATE_JOB
+from tests import builders
 from tests.builders import FAILED, NOW, Returns, document, incoming
 from tests.unit.services.support import World
 
@@ -98,8 +99,8 @@ def extracted(amount: FieldDefinition) -> NodeResult:
 
 async def scene(world: World) -> Scene:
     owner = await world.user()
-    contact = Contact.create(name="Stadtwerke", now=NOW)
-    amount = FieldDefinition.create(name="Betrag", data_type=FieldType.AMOUNT, now=NOW)
+    contact = builders.contact("Stadtwerke")
+    amount = builders.field("Betrag", FieldType.AMOUNT)
     async with world.uow() as uow:
         await uow.contacts.add(contact)
         await uow.fields.add(amount)
@@ -256,7 +257,7 @@ async def test_the_model_deriving_contact_type_or_tags_ends_the_confirmation(
     world: World,
 ) -> None:
     s = await scene(world)
-    other = Contact.create(name="Andere", now=NOW)
+    other = builders.contact("Andere")
     async with world.uow() as uow:
         await uow.contacts.add(other)
         document = await uow.documents.get(s.document.id)
@@ -396,7 +397,7 @@ async def test_accepting_the_suggested_contact_learns_the_name_read(world: World
 async def test_choosing_another_contact_learns_there_by_any_user(world: World) -> None:
     """The owner is no admin; the alias moves from the suggested contact."""
     s = await scene(world)
-    chosen = Contact.create(name="Stadtwerk Netz", now=NOW)
+    chosen = builders.contact("Stadtwerk Netz")
     async with world.uow() as uow:
         await uow.contacts.add(chosen)
         suggested = await uow.contacts.get(s.contact.id)
@@ -415,7 +416,7 @@ async def test_choosing_another_contact_learns_there_by_any_user(world: World) -
 async def test_an_unrelated_name_is_not_learned(world: World) -> None:
     """The model read something else (often the recipient): no alias for the chosen one."""
     s = await scene(world)
-    chosen = Contact.create(name="Gemeindewerke", now=NOW)
+    chosen = builders.contact("Gemeindewerke")
     async with world.uow() as uow:
         await uow.contacts.add(chosen)
         await uow.commit()
@@ -445,7 +446,7 @@ async def test_values_set_meanwhile_are_kept(world: World) -> None:
     """A value the owner set after the run (PATCH) decides its field; suggestions fill only
     the empty ones."""
     s = await scene(world)
-    chosen = Contact.create(name="Gemeindewerke", now=NOW)
+    chosen = builders.contact("Gemeindewerke")
     async with world.uow() as uow:
         await uow.contacts.add(chosen)
         await uow.commit()
@@ -552,16 +553,15 @@ async def typed(
     """The document `holds` one type; the judge suggests another (`suggested`). Its template
     fields are open too with `computed_open`, as when a field became one meanwhile."""
     owner = owner or await world.user()
-    types = {name: DocumentType.create(name=name, now=NOW) for name in ("Contract", "Invoice")}
+    types = {name: builders.document_type(name) for name in ("Contract", "Invoice")}
     old, new = types["Contract"].id, types["Invoice"].id
     fields = {
-        f"{whose} {assignment.value}": FieldDefinition.create(
-            name=f"{whose} {assignment.value}",
-            data_type=FieldType.TEXT,
+        f"{whose} {assignment.value}": builders.field(
+            f"{whose} {assignment.value}",
+            FieldType.TEXT,
             document_type_ids=kinds,
             assignment=assignment,
             template="{{ title }}" if assignment is Assignment.TEMPLATE else None,
-            now=NOW,
         )
         for whose, kinds in {"old": [old], "new": [new], "both": [old, new]}.items()
         for assignment in Assignment
@@ -895,7 +895,7 @@ async def test_a_document_nothing_was_recognised_in_is_classified_by_a_person(
 ) -> None:
     # Red stays red, but its checks are open as an uncertain judge's.
     owner = await world.user()
-    contact = Contact.create(name="Muster Bäckerei", now=NOW)
+    contact = builders.contact("Muster Bäckerei")
     async with world.uow() as uow:
         await uow.contacts.add(contact)
         await uow.commit()
@@ -1012,7 +1012,7 @@ def test_suggestions_that_do_not_fit_are_refused() -> None:
 
 
 def test_fields_of_removed_fields_need_no_decision() -> None:
-    gone = FieldDefinition.create(name="Alt", data_type=FieldType.TEXT, now=NOW)
+    gone = builders.field("Alt", FieldType.TEXT)
     check = FieldCheck(
         field=field_key(gone.id), outcome=Outcome.UNCERTAIN, confidence=0, reasons=(written("x"),)
     )

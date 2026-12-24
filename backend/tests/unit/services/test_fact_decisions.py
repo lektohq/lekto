@@ -209,7 +209,7 @@ async def test_the_first_decision_about_the_facts_is_a_verdict(world: World) -> 
 
 async def test_a_rejected_fact_is_no_evidence_of_a_contact(world: World) -> None:
     number = Identifier.parse(K.CUSTOMER_NUMBER, "12345678")
-    bank = Contact.create(name="Bank", now=builders.NOW, identifiers=[number])
+    bank = builders.contact("Bank", identifiers=[number])
     await contacts(world, bank)
     owner = await world.user()
     document = await with_facts(world, owner)
@@ -223,7 +223,7 @@ async def test_a_rejected_fact_is_no_evidence_of_a_contact(world: World) -> None
 async def test_an_admin_corrects_a_number_at_the_contact_too(world: World) -> None:
     """The old value is rejected there; one entered by hand gives way to one entered by hand."""
     entered = Identifier(K.CUSTOMER_NUMBER, "12345678")
-    bank = Contact.create(name="Bank", now=builders.NOW, identifiers=[entered])
+    bank = builders.contact("Bank", identifiers=[entered])
     await contacts(world, bank)
     admin = await world.user(role=Role.ADMIN)
     document = await with_facts(world, await world.user(), bank)
@@ -262,9 +262,7 @@ async def test_an_admin_corrects_a_number_at_the_contact_too(world: World) -> No
 async def test_who_maintains_contacts_corrects_a_number_at_the_contact_too(world: World) -> None:
     """A role that maintains contacts corrects at the contact; one that only creates them is
     refused with the right it lacks, and the document keeps its fact as it was."""
-    bank = Contact.create(
-        name="Bank", now=builders.NOW, identifiers=[Identifier(K.CUSTOMER_NUMBER, "12345678")]
-    )
+    bank = builders.contact("Bank", identifiers=[Identifier(K.CUSTOMER_NUMBER, "12345678")])
     await contacts(world, bank)
     admin = await world.user(role=Role.ADMIN)
     clerk, helper = await world.user("clerk"), await world.user("helper")
@@ -298,7 +296,7 @@ async def test_a_learned_number_corrected_at_the_contact_stays_learned_where_it_
 ) -> None:
     """Who saw the old value sees the new one: learned in the owner's space only, the
     corrected one too; the wrong one is rejected, so training does not learn it again."""
-    bank = Contact.create(name="Bank", now=builders.NOW)
+    bank = builders.contact("Bank")
     await contacts(world, bank)
     admin, owner, other = (
         await world.user(role=Role.ADMIN),

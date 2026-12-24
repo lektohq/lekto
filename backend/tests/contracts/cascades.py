@@ -24,7 +24,6 @@ from lekto.core.domain.identity import ApiToken
 from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.mail_intake import MailOutcome
 from lekto.core.domain.mail_rules import MailRule, MailRuleChanges
-from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.proposals import Proposal, ProposalKind
 from lekto.core.domain.push import PushDevice
 from lekto.core.domain.relations import RelationState
@@ -443,7 +442,7 @@ async def _user_role(uow_factory: UnitOfWorkFactory) -> Scene:
 
 
 async def _title_rule(uow_factory: UnitOfWorkFactory) -> Scene:
-    kind = DocumentType.create(name="Invoice", now=NOW)
+    kind = builders.document_type("Invoice")
     await _run(uow_factory, lambda uow: uow.document_types.add(kind))
     rule = global_rule(await a_user(uow_factory))
     rule.managed_by = kind.id

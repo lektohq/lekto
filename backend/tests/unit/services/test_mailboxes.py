@@ -18,10 +18,10 @@ from lekto.core.domain.mail import (
     MailSecurity,
     password_context,
 )
-from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
+from tests import builders
 from tests.builders import NOW
 from tests.mails import LOGIN
 from tests.unit.services.support import World
@@ -101,7 +101,7 @@ async def test_a_change_without_a_password_keeps_it(world: World) -> None:
 
 async def test_settings_are_checked(world: World) -> None:
     admin, person = await _admin(world), await world.user()
-    kind = DocumentType.create(name="Mail", now=NOW)
+    kind = builders.document_type("Mail")
     async with world.uow() as uow:
         await uow.document_types.add(kind)
         await uow.commit()

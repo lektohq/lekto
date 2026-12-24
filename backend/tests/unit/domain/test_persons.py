@@ -155,7 +155,7 @@ def test_the_aliases_of_a_profile_are_one_line_each_and_the_same_name_once() -> 
 
 def test_a_contact_names_a_user_only_by_a_customer_or_personnel_number() -> None:
     user = UserId(new_id())
-    contact = Contact.create(name="Insurer", now=builders.NOW)
+    contact = builders.contact("Insurer")
     contact.set_identifiers([Identifier.parse(CUSTOMER, "K-1001", user_id=user)])
     assert contact.identifiers[0].user_id == user
     with pytest.raises(ValidationError, match="names the user"):
@@ -181,9 +181,8 @@ def test_a_user_keeps_their_numbers_at_a_contact() -> None:
     the contact stays; a number entered for someone else, or for nobody, is taken."""
     erika, bob = UserId(new_id()), UserId(new_id())
     topic = TagId(new_id())
-    insurer = Contact.create(
-        name="Insurer",
-        now=builders.NOW,
+    insurer = builders.contact(
+        "Insurer",
         topic_ids=[topic],
         identifiers=[
             Identifier.parse(IdentifierKind.EMAIL_DOMAIN, "insurer.example"),
@@ -264,7 +263,7 @@ def test_persons_by_their_evidence() -> None:
 
 def test_a_contacts_number_names_its_user() -> None:
     erika = _erika()
-    contact = Contact.create(name="Insurer", now=builders.NOW)
+    contact = builders.contact("Insurer")
     contact.set_identifiers([Identifier.parse(CUSTOMER, "K-4711", user_id=erika.user_id)])
     facts = facts_in("Kundennummer K-4711", [contact], persons=[erika], places=True)
     (person,) = facts.persons
@@ -307,14 +306,14 @@ def test_a_customer_number_that_stands_in_a_persons_number_is_theirs() -> None:
 def test_a_deactivated_or_unlisted_user_is_never_named() -> None:
     """Only the persons given are found, also by a contact's number that names a user."""
     erika = _erika()
-    contact = Contact.create(name="Insurer", now=builders.NOW)
+    contact = builders.contact("Insurer")
     contact.set_identifiers([Identifier.parse(CUSTOMER, "K-4711", user_id=erika.user_id)])
     assert facts_in("Kundennummer K-4711", [contact], persons=[]).persons == ()
 
 
 def test_a_person_in_public_form_is_found_by_their_display_name_alone() -> None:
     erika = _erika()
-    contact = Contact.create(name="Insurer", now=builders.NOW)
+    contact = builders.contact("Insurer")
     contact.set_identifiers([Identifier.parse(CUSTOMER, "K-4711", user_id=erika.user_id)])
     text = f"E. Mustermann, 15.06.1980, Steuer-ID {TAX_ID}, Kundennummer K-4711"
     assert facts_in(text, [contact], persons=[erika.public()]).persons == ()

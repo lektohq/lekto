@@ -103,7 +103,7 @@ async def steps_world(world: World, *, body: BodyFormat = BodyFormat.FULL) -> St
     created = await world.webhooks.create(
         Actor(owner.id), name="Node-RED", url=URL, event_types=[], signed=False, body=body
     )
-    beleg = await world.master_data.create_field(Actor(r.admin.id), "Beleg", FieldType.TEXT)
+    beleg = await r.field("Beleg", FieldType.TEXT)
     pipeline = r.pipeline()
     return Steps(r, owner, created.webhook, beleg, pipeline)
 

@@ -1,14 +1,17 @@
 """Rules on the services of `World`: a pattern matcher whose patterns can time out, a
 classification that sets values like the model, and builders for rule definitions."""
 
+import dataclasses
 import re
 import uuid
 from collections.abc import Iterable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
+from typing import Any
 
 from lekto.core.domain.classification import FieldCheck, checks_to_json
 from lekto.core.domain.documents import Channel, Document, DocumentChanges
 from lekto.core.domain.errors import PatternTimeoutError, ValidationError
+from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import Contact, DocumentType, Tag
@@ -202,7 +205,7 @@ class RuleWorld:
 
     world: World
     admin: User
-    matcher: FakeMatcher = field(default_factory=FakeMatcher)
+    matcher: FakeMatcher = dataclasses.field(default_factory=FakeMatcher)
 
     def __post_init__(self) -> None:
         self.world.swap(patterns=self.matcher)
@@ -245,6 +248,11 @@ class RuleWorld:
 
     async def document_type(self, name: str) -> DocumentType:
         return await self.world.master_data.create_document_type(Actor(self.admin.id), name)
+
+    async def field(
+        self, name: str, kind: FieldType = FieldType.DATE, **more: Any
+    ) -> FieldDefinition:
+        return await self.world.master_data.create_field(Actor(self.admin.id), name, kind, **more)
 
     async def personal_rule(self, owner: User, rule: RuleDefinition) -> Rule:
         """A rule of `owner`'s personal space, where their uploads land."""

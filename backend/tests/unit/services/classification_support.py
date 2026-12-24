@@ -39,7 +39,6 @@ from lekto.core.services.objects import (
 from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests import builders
-from tests.builders import NOW
 from tests.unit.services.support import World
 
 INVOICE = """\
@@ -75,9 +74,9 @@ class Seeded:
 async def seed(world: World, contacts: tuple[str, ...] = ()) -> Seeded:
     names = contacts or ("Stadtwerke Musterstadt GmbH", "Stadtwerke Beispielstadt", "AOK Bayern")
     seeded = Seeded(
-        contacts={name: Contact.create(name=name, now=NOW) for name in names},
-        types={name: DocumentType.create(name=name, now=NOW) for name in ("Rechnung", "Vertrag")},
-        tags={name: Tag.create(name=name, now=NOW) for name in ("Strom", "Versicherung")},
+        contacts={name: builders.contact(name) for name in names},
+        types={name: builders.document_type(name) for name in ("Rechnung", "Vertrag")},
+        tags={name: builders.tag(name) for name in ("Strom", "Versicherung")},
         fields={},
     )
     invoice = seeded.types["Rechnung"].id
@@ -88,12 +87,8 @@ async def seed(world: World, contacts: tuple[str, ...] = ()) -> Seeded:
         ("Bezahlt", FieldType.BOOLEAN, None),
     ]:
         # Bound to the invoice, the fields are required for it; the global one is optional.
-        seeded.fields[name] = FieldDefinition.create(
-            name=name,
-            data_type=data_type,
-            document_type_ids=scope,
-            required_types=scope or (),
-            now=NOW,
+        seeded.fields[name] = builders.field(
+            name, data_type, document_type_ids=scope, required_types=scope or ()
         )
     async with world.uow() as uow:
         for contact in seeded.contacts.values():

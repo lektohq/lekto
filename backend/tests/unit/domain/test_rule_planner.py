@@ -14,7 +14,7 @@ from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.dates import Shift, Unit
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url, Writing
+from lekto.core.domain.fields import FieldType, Money, Url, Writing
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.ids import ContactId, FieldId, RuleId, SpaceId, TagId, new_id
 from lekto.core.domain.json_value import JsonValue
@@ -62,6 +62,7 @@ from lekto.core.domain.rules import (
     SetTopic,
 )
 from lekto.core.domain.templates import json_value
+from tests import builders
 from tests.builders import NOW
 from tests.unit.domain.rules_support import (
     ACME,
@@ -749,7 +750,7 @@ def test_the_title_sees_fields_tags_space_and_uploader() -> None:
 
 
 def test_a_text_field_from_a_template() -> None:
-    number = FieldDefinition.create(name="Reference", data_type=FieldType.TEXT, now=NOW)
+    number = builders.field("Reference", FieldType.TEXT)
     result = run(
         [rule(SetContact(ACME), SetField(number.id, "{{ contact | upcase }}-{{ filename }}"))],
         situation(doc(), definitions={number.id: number}),
@@ -1009,12 +1010,7 @@ def test_set_field() -> None:
 
 
 def test_field_for_another_document_type_is_skipped() -> None:
-    bound = FieldDefinition.create(
-        name="invoice number",
-        data_type=FieldType.TEXT,
-        now=NOW,
-        document_type_ids=[INVOICE],
-    )
+    bound = builders.field("invoice number", FieldType.TEXT, document_type_ids=[INVOICE])
     definitions = {bound.id: bound}
 
     letter = run(

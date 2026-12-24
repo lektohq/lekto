@@ -54,7 +54,7 @@ async def _held(
     held = Identifier(
         IdentifierKind.CONTRACT_NUMBER, IBAN, source=source, user_id=None if of is None else of.id
     )
-    contact = Contact.create(name=name, now=builders.NOW)
+    contact = builders.contact(name)
     contact.identifiers = [held]  # as stored: `create` takes every one as entered
     async with world.uow() as uow:
         await uow.contacts.add(contact)
@@ -118,7 +118,7 @@ async def test_a_refused_hint_leaves_the_contacts_as_they_were(world: World) -> 
     user = await world.user("john")
     # A contact's number of an address: its letters and digits.
     number = "JOHNEXAMPLECOM"
-    contacts = [Contact.create(name=name, now=builders.NOW) for name in ("Alpha", "Beta")]
+    contacts = [builders.contact(name) for name in ("Alpha", "Beta")]
     contacts[0].identifiers = [
         Identifier(IdentifierKind.CUSTOMER_NUMBER, number, source=IdentifierSource.LEARNED)
     ]
