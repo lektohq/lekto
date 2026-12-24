@@ -13,9 +13,11 @@ from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import DocumentText
 from lekto.core.domain.fields import FieldDefinition, Money, Url
+from lekto.core.domain.ids import new_id
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.periods import Period
+from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rule_conditions import (
     Facts,
     FolderOf,
@@ -23,6 +25,7 @@ from lekto.core.domain.rule_conditions import (
     Match,
     Truth,
     evaluate,
+    holds,
     matches,
     pattern_subjects,
     pattern_text,
@@ -38,6 +41,7 @@ from lekto.core.domain.rules import (
     RuleDefinition,
     SetSpace,
 )
+from tests import builders
 from tests.builders import path_results
 from tests.unit.domain.rules_support import (
     ACME,
@@ -605,12 +609,12 @@ def test_a_pattern_on_the_folder_holds_as_computed_beforehand() -> None:
     out of time is missing and does not match."""
     condition = cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "**/post")
     key = ("subfolder", "**/post")
-    for folder, holds in (
+    for folder, fits in (
         (FOLDER, False),
         (replace(FOLDER, matches={key: True}), True),
         (replace(FOLDER, matches={key: False}), False),
     ):
-        assert evaluate(all_(condition), Facts.of(doc(), folder=folder), {}) is holds
+        assert evaluate(all_(condition), Facts.of(doc(), folder=folder), {}) is fits
 
 
 def test_a_file_directly_in_the_folder_has_no_subfolder_to_match() -> None:
@@ -647,3 +651,25 @@ def test_conditions_on_the_folder_take_a_pattern_of_paths_not_a_regular_expressi
     )
     assert {value for _, value, _ in definition.patterns()} == {"Rechnung [0-9]+"}
     assert definition.path_patterns() == {("subfolder", "**/post")}
+
+
+def test_conditions_on_the_retention_the_resubmission_and_hiding() -> None:
+    owner = builders.user()
+    document = builders.processed(owner, builders.personal_space(owner))
+    document.retention = Retention(until=date.max, origin=RetentionOrigin.TAG, source_id=new_id())
+
+    def check(field: ConditionField, op: Operator, value: JsonValue = None) -> bool:
+        condition = Condition(field=field, op=op, value=value)
+        return holds(condition, Facts.of(document), {})
+
+    # Kept for good: set and after every day, before none.
+    assert check(ConditionField.RETENTION, Operator.PRESENT)
+    assert check(ConditionField.RETENTION, Operator.GT, "2099-12-31")
+    assert not check(ConditionField.RETENTION, Operator.LT, "2099-12-31")
+    assert check(ConditionField.RESUBMISSION, Operator.MISSING)
+    assert check(ConditionField.HIDDEN, Operator.IS, False)
+    assert not check(ConditionField.HIDDEN, Operator.IS, True)
+    with pytest.raises(ValidationError, match="true or false"):
+        Condition(field=ConditionField.HIDDEN, op=Operator.IS, value="yes")
+    with pytest.raises(ValidationError, match="operator 'present'"):
+        Condition(field=ConditionField.HIDDEN, op=Operator.PRESENT)

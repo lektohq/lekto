@@ -41,6 +41,8 @@ from lekto.core.domain.rules import (
     ConditionField,
     ForceReview,
     Group,
+    Hide,
+    MoveToTrash,
     Operator,
     References,
     RemoveTags,
@@ -1075,3 +1077,18 @@ def test_a_rule_moves_and_its_versions_name_the_space() -> None:
     )
     with pytest.raises(ValidationError, match="title pattern is global"):
         pattern.change(definition(), ADMIN, NOW, scope=RuleScope.SPACE, space_id=other)
+
+
+def test_no_step_follows_the_trash_and_no_trigger_counts_from_the_run() -> None:
+    anything = Group(mode="all", items=(Condition(field=ConditionField.TAGS, op=Operator.PRESENT),))
+    with pytest.raises(ValidationError, match=r"actions\[1\]: no step comes after 'trash'"):
+        RuleDefinition(name="Weg", conditions=anything, actions=(MoveToTrash(), Hide()))
+    RuleDefinition(name="Weg", conditions=anything, actions=(Hide(), MoveToTrash()))
+    with pytest.raises(ValidationError, match="counts from a date of the document"):
+        RuleDefinition(
+            name="Lauf",
+            conditions=anything,
+            actions=(Hide(),),
+            triggers=frozenset({Trigger.DATE}),
+            date=DateTrigger(base=DateBase.RUN_DAY),
+        )

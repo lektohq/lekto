@@ -6,7 +6,7 @@ import json
 import pytest
 
 from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger
-from lekto.core.domain.dates import End, Shift
+from lekto.core.domain.dates import End, Shift, Unit
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import (
     ContactId,
@@ -26,6 +26,8 @@ from lekto.core.domain.rules import (
     ConditionField,
     ForceReview,
     Group,
+    Hide,
+    MoveToTrash,
     Notify,
     Operator,
     Recipients,
@@ -35,11 +37,17 @@ from lekto.core.domain.rules import (
     SetContact,
     SetDocumentType,
     SetField,
+    SetResubmission,
     SetSpace,
     SetTitle,
     Trigger,
 )
-from lekto.core.domain.rules_json import definition_from_json, definition_to_json
+from lekto.core.domain.rules_json import (
+    action_from_json,
+    action_to_json,
+    definition_from_json,
+    definition_to_json,
+)
 
 CONTACT = ContactId(new_id())
 TYPE = DocumentTypeId(new_id())
@@ -329,3 +337,17 @@ def test_a_notification_names_its_recipients() -> None:
         )
     with pytest.raises(ValidationError, match="needs a title"):
         Notify(title=" ")
+
+
+def test_the_actions_on_the_document_itself_go_to_json_and_back() -> None:
+    for action in (
+        SetResubmission(
+            DateTrigger(base=DateBase.RUN_DAY, shift=Shift(14, Unit.DAYS)), "Zahlung prüfen"
+        ),
+        SetResubmission(DateTrigger(base=DateBase.RETENTION, shift=Shift(-3, Unit.DAYS))),
+        Hide(),
+        MoveToTrash(),
+    ):
+        assert action_from_json(action_to_json(action)) == action
+    with pytest.raises(ValidationError, match="unknown key 'reason'"):
+        action_from_json({"type": "trash", "reason": "x"})

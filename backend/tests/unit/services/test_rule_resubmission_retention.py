@@ -14,28 +14,22 @@ from lekto.core.domain.documents import Document, DocumentChanges, RuleReview
 from lekto.core.domain.errors import InvalidTransitionError, ValidationError
 from lekto.core.domain.events import DocumentHidden
 from lekto.core.domain.ids import RuleId, new_id
-from lekto.core.domain.json_value import JsonValue, as_list
+from lekto.core.domain.json_value import as_list
 from lekto.core.domain.pipeline import RULES_CHANGE, Lane, Node
 from lekto.core.domain.reasons import ReasonCode, because, reasons_from_json, written
-from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rule_conditions import Facts, holds
 from lekto.core.domain.rule_planner import HIDDEN, TRASH, NoteKind, RuleAct
 from lekto.core.domain.rules import (
     AddTags,
-    Condition,
-    ConditionField,
     ForceReview,
     Hide,
     MoveToTrash,
-    Operator,
     Rule,
     SetContact,
     SetResubmission,
     SetSpace,
     SetTitle,
 )
-from lekto.core.domain.rules_json import action_from_json, action_to_json
 from lekto.core.domain.trash import TrashReason
 from lekto.core.services.rules.running import HIDES, TRASHES, act
 from tests import builders
@@ -63,51 +57,6 @@ def in_days(days: int, base: DateBase = DateBase.RUN_DAY) -> DateTrigger:
 async def last_notes(r: RuleWorld, document: Document) -> list[tuple[str, str]]:
     """The notes of the rules in the last run on a change."""
     return notes((await r.rule_entries(document, RULES_CHANGE))[-1].result.output)
-
-
-# --- the definition -----------------------------------------------------------------------------
-
-
-def test_the_actions_go_to_json_and_back() -> None:
-    for action in (
-        SetResubmission(in_days(14), "Zahlung prüfen"),
-        SetResubmission(in_days(-3, DateBase.RETENTION)),
-        Hide(),
-        MoveToTrash(),
-    ):
-        assert action_from_json(action_to_json(action)) == action
-    with pytest.raises(ValidationError, match="unknown key 'reason'"):
-        action_from_json({"type": "trash", "reason": "x"})
-
-
-def test_no_step_follows_the_trash_and_no_trigger_counts_from_the_run() -> None:
-    with pytest.raises(ValidationError, match=r"actions\[1\]: no step comes after 'trash'"):
-        definition("Weg", channel_api(), MoveToTrash(), Hide())
-    definition("Weg", channel_api(), Hide(), MoveToTrash())
-    with pytest.raises(ValidationError, match="counts from a date of the document"):
-        by_date("Lauf", in_days(0), Hide())
-
-
-def test_the_conditions_compare_the_dates_and_the_state() -> None:
-    owner = builders.user()
-    document = builders.processed(owner, builders.personal_space(owner))
-    document.retention = Retention(until=date.max, origin=RetentionOrigin.TAG, source_id=new_id())
-
-    def check(field: ConditionField, op: Operator, value: JsonValue = None) -> bool:
-        condition = Condition(field=field, op=op, value=value)
-        return holds(condition, Facts.of(document), {})
-
-    # Kept for good: set and after every day, before none.
-    assert check(ConditionField.RETENTION, Operator.PRESENT)
-    assert check(ConditionField.RETENTION, Operator.GT, "2099-12-31")
-    assert not check(ConditionField.RETENTION, Operator.LT, "2099-12-31")
-    assert check(ConditionField.RESUBMISSION, Operator.MISSING)
-    assert check(ConditionField.HIDDEN, Operator.IS, False)
-    assert not check(ConditionField.HIDDEN, Operator.IS, True)
-    with pytest.raises(ValidationError, match="true or false"):
-        Condition(field=ConditionField.HIDDEN, op=Operator.IS, value="yes")
-    with pytest.raises(ValidationError, match="operator 'present'"):
-        Condition(field=ConditionField.HIDDEN, op=Operator.PRESENT)
 
 
 # --- the resubmission ---------------------------------------------------------------------------

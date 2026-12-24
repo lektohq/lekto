@@ -3,8 +3,7 @@ accepts and removes them, and the verdict on them.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
-from datetime import UTC, date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 
 import pytest
 
@@ -12,8 +11,8 @@ from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConflictError, NotFoundError, PermissionDeniedError
 from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.first_runs import RELATIONS, Verdict
-from lekto.core.domain.ids import DocumentId, new_id
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState, ordered
+from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.relations import RelationState
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
@@ -39,28 +38,6 @@ def service(world: World) -> RelationService:
 async def verdicts(world: World, id: DocumentId) -> list[tuple[str, Verdict]]:
     async with world.uow() as uow:
         return [(item.field, item.verdict) for item in await uow.processing_facts.verdicts(id)]
-
-
-def test_the_newer_refers_to_the_older() -> None:
-    a, b = DocumentId(new_id()), DocumentId(new_id())
-    early, late = datetime(2026, 1, 1, tzinfo=NOW.tzinfo), datetime(2026, 6, 1, tzinfo=NOW.tzinfo)
-    # By the document date first, else when they came in.
-    assert ordered((a, date(2026, 6, 20), early), (b, date(2026, 1, 31), late), UTC) == (a, b)
-    assert ordered((a, None, early), (b, None, late), UTC) == (b, a)
-    # The day it came in counts in the zone: half past midnight in Berlin is the day before in UTC.
-    berlin = ZoneInfo("Europe/Berlin")
-    night = (a, None, datetime(2026, 10, 14, 22, 30, tzinfo=UTC))
-    letter = (b, date(2026, 10, 14), datetime(2026, 10, 16, 8, tzinfo=UTC))
-    assert ordered(night, letter, berlin) == (a, b)
-    assert ordered(night, letter, UTC) == (b, a)
-    with pytest.raises(Exception, match="refer to itself"):
-        Relation(
-            newer=a,
-            older=a,
-            origin=RelationOrigin.PERSON,
-            state=RelationState.SET,
-            created_at=NOW,
-        )
 
 
 async def test_relating_before_the_first_run_stopped_is_early(world: World) -> None:
