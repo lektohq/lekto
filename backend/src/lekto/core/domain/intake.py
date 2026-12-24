@@ -26,7 +26,9 @@ from lekto.core.domain.ids import SpaceId, UserId
 from lekto.core.domain.json_value import (
     JsonObject,
     JsonValue,
+    at_place,
     require_known,
+    require_member,
     require_object,
     require_text,
 )
@@ -137,17 +139,13 @@ def condition_from_json[Field: StrEnum, Operator: StrEnum, C](
     refuses comes with the place."""
     object_ = require_object(data, where)
     require_known(object_, {"field", "op", "value"}, where)
-    field, op, value = (object_.get(key) for key in ("field", "op", "value"))
-    if str(field) not in fields:
-        raise ValidationError(f"{where}.field: no field '{field}'")
-    if str(op) not in operators:
-        raise ValidationError(f"{where}.op: no operator '{op}'")
+    field = require_member(fields, object_.get("field"), f"{where}.field")
+    op = require_member(operators, object_.get("op"), f"{where}.op")
+    value = object_.get("value")
     if value is not None or not without_value:
         value = require_text(value, f"{where}.value")
-    try:
-        return build(fields(str(field)), operators(str(op)), value)
-    except ValidationError as error:
-        raise ValidationError(f"{where}: {error}") from None
+    with at_place(where):
+        return build(field, op, value)
 
 
 def conditions_to_json[C: IntakeCondition[Any]](conditions: Group[C] | None) -> JsonObject | None:

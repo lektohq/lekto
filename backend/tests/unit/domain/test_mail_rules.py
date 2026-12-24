@@ -194,7 +194,7 @@ def test_the_steps_in_json() -> None:
     assert steps_from_json([]) == ()
     cases: list[tuple[JsonValue, str]] = [
         ({"action": "read"}, "after: expected a list"),
-        ([{"action": "nope"}], "after\\[0\\]: "),
+        ([{"action": "nope"}], "after\\[0\\].action: one of "),
         ([{"action": "flag", "value": "pink"}], "after\\[0\\]: flag"),
         ([{"action": "read", "value": 1}], "after\\[0\\].value"),
         ([{"action": "read", "x": 1}], "after\\[0\\]: unknown key"),

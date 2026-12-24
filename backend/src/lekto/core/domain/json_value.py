@@ -7,7 +7,8 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
 
 import json
 import math
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -198,6 +199,15 @@ def as_uuid(value: JsonValue) -> UUID | None:
         return None
 
 
+@contextmanager
+def at_place(place: str) -> Iterator[None]:
+    """Prefix the message of a ValidationError with `place`."""
+    try:
+        yield
+    except ValidationError as error:
+        raise ValidationError(f"{place}: {error}") from None
+
+
 def require_object(value: JsonValue, where: str) -> JsonObject:
     found = as_object(value)
     if found is None:
@@ -217,6 +227,10 @@ def require_uuid(value: JsonValue, where: str) -> UUID:
     if found is None:
         raise ValidationError(f"{where}: {value!r} is no id")
     return found
+
+
+def optional_uuid(value: JsonValue, where: str) -> UUID | None:
+    return None if value is None else require_uuid(value, where)
 
 
 def require_text(value: JsonValue, where: str) -> str:

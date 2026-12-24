@@ -42,8 +42,10 @@ from lekto.core.domain.ids import DocumentTypeId, MailboxId, MailRuleId, UserId,
 from lekto.core.domain.intake import rule_order as rule_order
 from lekto.core.domain.json_value import (
     JsonValue,
+    at_place,
     require_known,
     require_list,
+    require_member,
     require_object,
     require_text,
 )
@@ -184,10 +186,9 @@ def steps_from_json(data: JsonValue) -> tuple[MailStep, ...]:
         value = object_.get("value")
         if value is not None:
             value = require_text(value, f"{where}.value")
-        try:
-            steps.append(MailStep(MailAction(str(object_.get("action"))), value))
-        except (ValueError, ValidationError) as error:
-            raise ValidationError(f"{where}: {error}") from None
+        action = require_member(MailAction, object_.get("action"), f"{where}.action")
+        with at_place(where):
+            steps.append(MailStep(action, value))
     check_steps(tuple(steps))
     return tuple(steps)
 

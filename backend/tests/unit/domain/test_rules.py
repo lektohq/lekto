@@ -27,7 +27,7 @@ from lekto.core.domain.ids import (
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.progress import ProgressStatus
-from lekto.core.domain.reasons import written
+from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.rules import (
     MAX_ACTIONS,
     MAX_CONDITIONS,
@@ -259,9 +259,11 @@ def test_conditions_nest_at_most_max_depth() -> None:
 
 def test_a_rule_has_at_most_max_conditions() -> None:
     definition(conditions=group(*[ALWAYS] * MAX_CONDITIONS))
-    with pytest.raises(ValidationError, match=f"at most {MAX_CONDITIONS} conditions"):
+    with pytest.raises(ValidationError, match=f"at most {MAX_CONDITIONS} conditions") as refused:
         # counted across nested groups
         definition(conditions=group(*[ALWAYS] * (MAX_CONDITIONS - 1), group(ALWAYS, ALWAYS)))
+    assert refused.value.reason is not None
+    assert refused.value.reason.code is ReasonCode.CONDITIONS_LIMIT
 
 
 def test_a_rule_has_at_most_max_actions() -> None:

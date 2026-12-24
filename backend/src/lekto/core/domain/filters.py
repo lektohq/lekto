@@ -10,26 +10,30 @@ name lenses again, `MAX_LENS_DEPTH` deep; together at most `MAX_CONDITIONS` cond
 rule.
 """
 
-from collections.abc import Iterator, Mapping
-from contextlib import contextmanager
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
 
-from lekto.core.domain.condition_tree import MAX_CONDITIONS, MAX_DEPTH, Group
+from lekto.core.domain.condition_tree import Group, check_limits, condition_places
 from lekto.core.domain.condition_tree import group_from_json as tree_from_json
 from lekto.core.domain.condition_tree import group_to_json as tree_to_json
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.fields import FieldDefinition, require_known_currency
+from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.ids import FieldId, LensId
-from lekto.core.domain.json_value import JsonObject, JsonValue, require_object, require_uuid
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.json_value import (
+    JsonObject,
+    JsonValue,
+    at_place,
+    require_known,
+    require_object,
+    require_uuid,
+)
 from lekto.core.domain.rules import (
-    FIELD_TYPE_OPERATORS,
     Condition,
     ConditionField,
     Operator,
-    condition_value,
+    check_field_condition,
 )
 from lekto.core.domain.rules_json import condition_from_json as rule_condition_from_json
 from lekto.core.domain.rules_json import condition_to_json as rule_condition_to_json
@@ -125,18 +129,10 @@ def check_tree(group: Group[FilterCondition]) -> None:
     """The tree nested at most `MAX_DEPTH` deep with at most `MAX_CONDITIONS` conditions, each
     one a filter takes. ValidationError otherwise; the lenses it names count later
     (`count_conditions`)."""
-    if group.depth > MAX_DEPTH:
-        raise ValidationError(f"conditions may be nested at most {MAX_DEPTH} deep")
-    count_conditions(len(group.conditions()))
+    check_limits([group])
     for place, condition in condition_places(group):
-        with _at(place):
+        with at_place(place):
             check_condition(condition)
-
-
-def count_conditions(count: int) -> None:
-    """ValidationError for more than `MAX_CONDITIONS` conditions, the lenses' counted in."""
-    if count > MAX_CONDITIONS:
-        raise ValidationError(because(ReasonCode.CONDITIONS_LIMIT, max=MAX_CONDITIONS))
 
 
 def lens_ids(group: Group[FilterCondition]) -> list[LensId]:
@@ -164,31 +160,8 @@ def check_fields(
     for place, condition in condition_places(group):
         if not isinstance(condition, Condition) or condition.field_id is None:
             continue
-        with _at(place):
-            field = definitions.get(condition.field_id)
-            if field is None:
-                raise ValidationError(f"field {condition.field_id} does not exist")
-            if condition.op not in FIELD_TYPE_OPERATORS[field.data_type]:
-                raise ValidationError(
-                    f"operator '{condition.op}' does not apply to field '{field.name}' "
-                    f"({field.data_type})"
-                )
-            if condition.op is Operator.CONTAINS:
-                continue
-            for value in condition.values:
-                require_known_currency(field, condition_value(field, condition.op, value), value)
-
-
-def condition_places(
-    group: Group[FilterCondition], where: str = "conditions"
-) -> Iterator[tuple[str, FilterCondition]]:
-    """The conditions of the tree with their place in the JSON form, depth first."""
-    for index, item in enumerate(group.items):
-        place = f"{where}.{group.mode}[{index}]"
-        if isinstance(item, Group):
-            yield from condition_places(item, place)
-        else:
-            yield place, item
+        with at_place(place):
+            check_field_condition(condition, definitions)
 
 
 # --- JSON -------------------------------------------------------------------------------------
@@ -216,24 +189,12 @@ def condition_from_json(data: JsonValue, where: str = "condition") -> FilterCond
     object_ = require_object(data, where)
     if object_.get("field") != LENS:
         condition = rule_condition_from_json(data, where)
-        with _at(where):
+        with at_place(where):
             check_condition(condition)
         return condition
-    unknown = sorted(set(object_) - {"field", "op", "value"})
-    if unknown:
-        raise ValidationError(f"{where}: unknown key '{unknown[0]}'")
+    require_known(object_, {"field", "op", "value"}, where)
     op = object_.get("op")
     if op not in ("is", "is_not"):
         raise ValidationError(f"{where}.op: a lens is 'is' or 'is_not', not {op!r}")
-    with _at(where):
-        lens = LensId(require_uuid(object_.get("value"), "value"))
+    lens = LensId(require_uuid(object_.get("value"), f"{where}.value"))
     return LensCondition(lens_id=lens, inside=op == "is")
-
-
-@contextmanager
-def _at(place: str) -> Iterator[None]:
-    """Prefix the message of a ValidationError with `place`."""
-    try:
-        yield
-    except ValidationError as error:
-        raise ValidationError(f"{place}: {error}") from None

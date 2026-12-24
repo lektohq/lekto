@@ -3417,7 +3417,7 @@
 	"reason_lens_condition_depth": "Lenses können höchstens {max} Ebenen tief Lenses enthalten.",
 	"reason_lens_condition_words": "Die Lens „{name}“ sucht nach Wörtern: Eine Bedingung kann keine Suche enthalten.",
 	"reason_lens_condition_breaks": "Die Lens „{name}“, die diese enthält, ginge dann nicht mehr: {problem}",
-	"reason_conditions_limit": "Ein Filter hat höchstens {max} Bedingungen, die der genannten Lenses mitgezählt.",
+	"reason_conditions_limit": "Regeln und Filter haben höchstens {max} Bedingungen, die der genannten Lenses mitgezählt.",
 	"reason_conditions_too_long": "Die Bedingungen sind zu lang für eine Adresse: Nimm weniger Bedingungen oder Werte.",
 	"reason_rules_limit": "Höchstens {max} Regeln je Space.",
 	"reason_webhooks_limit": "Höchstens {max} Webhooks je Nutzer.",

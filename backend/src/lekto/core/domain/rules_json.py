@@ -22,6 +22,8 @@ from lekto.core.domain.ids import (
 from lekto.core.domain.json_value import (
     JsonObject,
     JsonValue,
+    at_place,
+    optional_uuid,
     require_bool,
     require_int,
     require_known,
@@ -96,22 +98,20 @@ def date_trigger_from_json(data: JsonValue, where: str = "date") -> DateTrigger:
     """ValidationError, naming the place, if `data` is no trigger `date`."""
     object_ = require_object(data, where)
     require_known(object_, {"base", "field_id", "bound", "shift", "end_of"}, where)
-    field_id = object_.get("field_id")
-    bound = object_.get("bound")
-    end = object_.get("end_of")
-    shift = object_.get("shift")
-    try:
+    base = require_member(DateBase, object_.get("base"), f"{where}.base")
+    field_id = optional_uuid(object_.get("field_id"), f"{where}.field_id")
+    bound, shift, end = (object_.get(key) for key in ("bound", "shift", "end_of"))
+    block = None if shift is None else _shift(shift, f"{where}.shift")
+    day = None if bound is None else require_member(Bound, bound, f"{where}.bound")
+    end_of = None if end is None else require_member(End, end, f"{where}.end_of")
+    with at_place(where):
         return DateTrigger(
-            base=require_member(DateBase, object_.get("base"), f"{where}.base"),
-            field_id=None if field_id is None else FieldId(require_uuid(field_id, "field_id")),
-            bound=None if bound is None else require_member(Bound, bound, f"{where}.bound"),
-            shift=None if shift is None else _shift(shift, f"{where}.shift"),
-            end_of=None if end is None else require_member(End, end, f"{where}.end_of"),
+            base=base,
+            field_id=None if field_id is None else FieldId(field_id),
+            bound=day,
+            shift=block,
+            end_of=end_of,
         )
-    except ValidationError as error:
-        if str(error).startswith(where):
-            raise
-        raise ValidationError(f"{where}: {error}") from None
 
 
 def _shift(data: JsonValue, where: str) -> Shift:
@@ -224,68 +224,82 @@ def condition_from_json(data: JsonValue, where: str = "condition") -> Condition:
         {"field", "op", "value", "field_id", "case_sensitive", "path", "fact_kind"},
         where,
     )
+    field = require_member(ConditionField, object_.get("field"), f"{where}.field")
+    op = require_member(Operator, object_.get("op"), f"{where}.op")
     fact_kind = object_.get("fact_kind")
-    field_id = object_.get("field_id")
+    if fact_kind is not None:
+        fact_kind = require_member(IdentifierKind, fact_kind, f"{where}.fact_kind")
+    field_id = optional_uuid(object_.get("field_id"), f"{where}.field_id")
     path = object_.get("path")
     if path is not None:
         path = require_text(path, f"{where}.path")
     case_sensitive = require_bool(object_.get("case_sensitive", False), f"{where}.case_sensitive")
-    try:
+    with at_place(where):
         return Condition(
-            field=require_member(ConditionField, object_.get("field"), f"{where}.field"),
-            op=require_member(Operator, object_.get("op"), f"{where}.op"),
+            field=field,
+            op=op,
             value=object_.get("value"),
-            field_id=None if field_id is None else FieldId(require_uuid(field_id, "field_id")),
+            field_id=None if field_id is None else FieldId(field_id),
             case_sensitive=case_sensitive,
             path=path,
-            fact_kind=None
-            if fact_kind is None
-            else require_member(IdentifierKind, fact_kind, f"{where}.fact_kind"),
+            fact_kind=fact_kind,
         )
-    except ValidationError as error:
-        raise ValidationError(f"{where}: {error}") from None
+
+
+_ACTION_KEYS: dict[str, tuple[str, ...]] = {
+    "set_space": ("space_id",),
+    "set_contact": ("contact_id",),
+    "set_document_type": ("document_type_id",),
+    "set_topic": ("topic_id",),
+    "set_title": ("template",),
+    "add_tags": ("tag_ids",),
+    "remove_tags": ("tag_ids",),
+    "set_field": ("field_id", "value"),
+    "force_review": ("reason",),
+    "send_webhook": ("webhook_id",),
+    "notify": ("recipients", "user_ids", "title", "text"),
+    "set_resubmission": ("date", "note"),
+    "hide": (),
+    "trash": (),
+    "ask_webhook": ("name", "webhook_id", "timeout_seconds", "missing"),
+    "condition": ("conditions",),
+}
+"""What the JSON form of each action holds beside its `type`."""
 
 
 def action_from_json(data: JsonValue, where: str = "action") -> Action:
     object_ = require_object(data, where)
     kind = object_.get("type")
-    try:
+    if not isinstance(kind, str) or kind not in _ACTION_KEYS:
+        raise ValidationError(f"{where}.type: unknown action {kind!r}")
+    require_known(object_, {"type", *_ACTION_KEYS[kind]}, where)
+    with at_place(where):
         match kind:
             case "set_space":
-                require_known(object_, {"type", "space_id"}, where)
                 return SetSpace(SpaceId(require_uuid(object_.get("space_id"), "space_id")))
             case "set_contact":
-                require_known(object_, {"type", "contact_id"}, where)
                 return SetContact(ContactId(require_uuid(object_.get("contact_id"), "contact_id")))
             case "set_document_type":
-                require_known(object_, {"type", "document_type_id"}, where)
                 type_id = require_uuid(object_.get("document_type_id"), "document_type_id")
                 return SetDocumentType(DocumentTypeId(type_id))
             case "set_topic":
-                require_known(object_, {"type", "topic_id"}, where)
                 return SetTopic(TagId(require_uuid(object_.get("topic_id"), "topic_id")))
             case "set_title":
-                require_known(object_, {"type", "template"}, where)
                 return SetTitle(require_text(object_.get("template"), "template"))
             case "add_tags" | "remove_tags":
-                require_known(object_, {"type", "tag_ids"}, where)
                 ids = require_list(object_.get("tag_ids"), "tag_ids")
                 tags = frozenset(TagId(require_uuid(item, "tag_ids")) for item in ids)
                 return AddTags(tags) if kind == "add_tags" else RemoveTags(tags)
             case "set_field":
-                require_known(object_, {"type", "field_id", "value"}, where)
                 return SetField(
                     FieldId(require_uuid(object_.get("field_id"), "field_id")),
                     object_.get("value"),
                 )
             case "force_review":
-                require_known(object_, {"type", "reason"}, where)
                 return ForceReview(require_text(object_.get("reason"), "reason"))
             case "send_webhook":
-                require_known(object_, {"type", "webhook_id"}, where)
                 return SendWebhook(WebhookId(require_uuid(object_.get("webhook_id"), "webhook_id")))
             case "notify":
-                require_known(object_, {"type", "recipients", "user_ids", "title", "text"}, where)
                 users = require_list(object_.get("user_ids", []), "user_ids")
                 recipients = object_.get("recipients", Recipients.EDITORS.value)
                 return Notify(
@@ -295,19 +309,13 @@ def action_from_json(data: JsonValue, where: str = "action") -> Action:
                     user_ids=frozenset(UserId(require_uuid(item, "user_ids")) for item in users),
                 )
             case "set_resubmission":
-                require_known(object_, {"type", "date", "note"}, where)
                 note = require_text(object_.get("note", ""), "note")
                 return SetResubmission(date_trigger_from_json(object_.get("date"), "date"), note)
             case "hide":
-                require_known(object_, {"type"}, where)
                 return Hide()
             case "trash":
-                require_known(object_, {"type"}, where)
                 return MoveToTrash()
             case "ask_webhook":
-                require_known(
-                    object_, {"type", "name", "webhook_id", "timeout_seconds", "missing"}, where
-                )
                 timeout = object_.get("timeout_seconds", AskWebhook.timeout_seconds)
                 return AskWebhook(
                     name=require_text(object_.get("name"), "name"),
@@ -318,14 +326,11 @@ def action_from_json(data: JsonValue, where: str = "action") -> Action:
                     ),
                 )
             case "condition":
-                require_known(object_, {"type", "conditions"}, where)
                 # `null`: an update dropped every condition of the step (`StepCondition`).
                 if "conditions" in object_ and object_["conditions"] is None:
                     return StepCondition(None)
                 return StepCondition(group_from_json(object_.get("conditions"), "conditions"))
-    except ValidationError as error:
-        raise ValidationError(f"{where}: {error}") from None
-    raise ValidationError(f"{where}.type: unknown action {kind!r}")
+    raise AssertionError(f"no reader for the action {kind!r}")
 
 
 # --- helpers ----------------------------------------------------------------------------------

@@ -960,7 +960,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "lens '{name}', which contains this one, would no longer work: {problem:reason}"
     ),
     ReasonCode.CONDITIONS_LIMIT: (
-        "a filter has at most {max:number} conditions, those of the lenses it names counted in"
+        "a rule or filter has at most {max:number} conditions, those of the lenses it names "
+        "counted in"
     ),
     ReasonCode.CONDITIONS_TOO_LONG: (
         "the conditions are too long for an address: fewer conditions or values"

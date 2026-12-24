@@ -244,6 +244,14 @@ VALID_RULE: JsonObject = {
             {"actions": [{"type": "set_title", "template": "x", "extra": 1}]},
             r"actions\[0\]: unknown key 'extra'",
         ),
+        (
+            {"conditions": {"all": [{"field": "contact", "op": "is", "field_id": 1}]}},
+            r"conditions.all\[0\].field_id: 1 is no id",
+        ),
+        (
+            {"conditions": {"all": [{"field": "contact", "op": "has", "value": "x"}]}},
+            r"conditions.all\[0\].op: one of .*, not 'has'",
+        ),
         ({"triggers": ["date"]}, "date is given exactly with the trigger 'date'"),
         (
             {"triggers": ["date"], "date": {"base": "added", "when": "now"}},
@@ -281,7 +289,8 @@ VALID_RULE: JsonObject = {
     ],
 )
 def test_definition_json_errors_name_the_place(change: JsonObject, message: str) -> None:
-    with pytest.raises(ValidationError, match=message):
+    """Once, whatever check finds the error."""
+    with pytest.raises(ValidationError, match=f"^{message}"):
         definition_from_json({**VALID_RULE, **change})
 
 
