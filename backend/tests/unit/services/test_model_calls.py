@@ -48,7 +48,7 @@ from lekto.core.services.classification.external import (
 from lekto.core.services.classification.nodes import FieldsNode, LlmSignal
 from lekto.core.services.classification.prompts import propose_rules
 from lekto.core.services.nodes import PagesResult
-from lekto.core.services.objects import exchanges_key, page_key, structure_key, text_key
+from lekto.core.services.objects import exchanges_key, page_key, structure_key
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.tasks.files import file_link
 from lekto.core.services.tasks.settling import Delegation
@@ -79,7 +79,7 @@ class Parsed:
 
     async def run(self, document: Document) -> NodeResult:
         store = self.world.object_store
-        await store.put(text_key(document.id), self.text.encode(), content_type=media_types.TEXT)
+        await self.world.put_text(document, self.text)
         await store.put(structure_key(document.id), STRUCTURE, content_type=media_types.JSON)
         return OK
 
@@ -690,7 +690,7 @@ async def test_a_role_that_moved_on_meanwhile_sends_nothing(world: World) -> Non
     received = await f.pipeline.receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
     async with world.uow() as uow:
         document = await uow.documents.get(received.id)
-    await world.object_store.put(text_key(document.id), INVOICE.encode(), content_type="text/plain")
+    await world.put_text(document, INVOICE)
     signal = LlmSignal(
         world.uow,
         world.object_store,

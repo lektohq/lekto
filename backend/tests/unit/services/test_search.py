@@ -36,7 +36,7 @@ from lekto.core.ports.repository import DocumentFilter, Expiry
 from lekto.core.ports.search_index import SearchHit, SearchQuery, SearchResult, TextMatch
 from lekto.core.services import search as search_module
 from lekto.core.services.fact_decisions import FactAction, FactDecision
-from lekto.core.services.objects import structure_key, text_key
+from lekto.core.services.objects import structure_key
 from lekto.core.services.search import (
     KEEP_VECTORS,
     WARM_EVERY,
@@ -734,7 +734,7 @@ async def test_the_places_of_a_hit_leave_out_leftovers_and_mark_the_best(scene: 
     text = "Weihnachten im Haus\nIhr Weihnachtsgeld und die HU\nWeihnachtsgeld"
     store = scene.setup.world.object_store
     document = scene.private_document.id
-    await store.put(text_key(document), text.encode(), content_type="text/plain")
+    await scene.setup.world.put_text(document, text)
     layout = json.dumps(grid_layout(text)).encode()
     await store.put(structure_key(document), layout, content_type="application/json")
 

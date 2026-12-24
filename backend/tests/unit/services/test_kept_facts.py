@@ -23,7 +23,6 @@ from lekto.core.services.classification.answers import read_fact_to_json
 from lekto.core.services.classification.kept_facts import TextFacts, keep_facts, merged_facts
 from lekto.core.services.classification.signals import MODEL_FACTS, FactsResult, FactsSignal
 from tests import builders
-from tests.unit.services.classification_support import stored
 from tests.unit.services.support import World
 
 TEXT = (
@@ -62,7 +61,7 @@ async def test_the_facts_are_merged_outside_the_loop_with_the_text_normalised_on
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     owner = await world.user()
-    document = await stored(world, owner, TEXT)
+    document = await world.stored(owner, TEXT)
     read = await TextFacts.read(TEXT)
     model = [ReadFact(kind="customer_number", value="12345", evidence="Kundennummer 12345")]
     told = [
@@ -105,7 +104,7 @@ async def test_the_facts_signal_waits_for_the_model_s_half_before_it_reads_it(
     stores meanwhile. It reads the model's facts from the log after the lock, so both halves
     stay."""
     owner = await world.user()
-    document = await stored(world, owner, TEXT)
+    document = await world.stored(owner, TEXT)
     patterns = await FactsSignal(world.uow, world.object_store, FakeCodeReader([])).run(document)
     assert isinstance(patterns, FactsResult)
     model = [ReadFact(kind="customer_number", value="12345", evidence="Kundennummer 12345")]

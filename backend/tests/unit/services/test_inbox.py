@@ -32,7 +32,6 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services.inbox import OpenNode, decide, field_checks
-from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.relating import RELATE_JOB
 from tests import builders
@@ -594,7 +593,7 @@ async def typed(
         Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
     )
     if parsed is OK:
-        await world.object_store.put(text_key(received.id), b"Text", content_type="text/plain")
+        await world.put_text(received, b"Text")
     await world.drain(pipeline)
     return Typed(owner, pipeline, received.id, types, fields)
 
@@ -777,7 +776,7 @@ async def test_a_text_a_person_confirmed_without_is_none_to_read(
     goes on with them again, as there is still nothing to read."""
     s = await typed(world, None, parsed=FAILED, rules_ask=[unsure("title")])
     if stored is not None:
-        await world.object_store.put(text_key(s.id), stored, content_type="text/plain")
+        await world.put_text(s.id, stored)
     await s.confirm("Contract")
     await world.drain(s.pipeline)
     async with world.uow() as uow:

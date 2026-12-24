@@ -33,7 +33,6 @@ from lekto.core.domain.identifiers import Identifier, IdentifierKind, Identifier
 from lekto.core.domain.ids import ContactId
 from lekto.core.domain.master_data import Assignment, Contact, TagScope
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.classifier import TrainedModel, TrainingExample
 from lekto.core.ports.repository import DocumentFilter
@@ -44,7 +43,7 @@ from lekto.core.services.classifier import (
     ClassifierService,
 )
 from lekto.core.services.master_data import replace_learned_identifiers
-from lekto.core.services.objects import classifier_key, text_key
+from lekto.core.services.objects import classifier_key
 from tests import builders
 from tests.unit.services.support import World
 
@@ -63,20 +62,6 @@ def service(world: World, **policy: Any) -> ClassifierService:
     )
 
 
-async def confirmed(
-    world: World, owner: User, contact: Contact, text: str, space: Space | None = None
-) -> Document:
-    space = space or await world.personal_space(owner)
-    document = builders.processed(owner, space, content=text)
-    document.apply_changes(DocumentChanges(contact_id=contact.id), {}, world.clock.now())
-    document.mark_confirmed(world.clock.now())
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
-    await world.object_store.put(text_key(document.id), text.encode(), content_type="text/markdown")
-    return document
-
-
 async def corpus(world: World) -> tuple[User, Contact, Contact]:
     owner = await world.user()
     utility = builders.contact("Stadtwerke")
@@ -86,14 +71,19 @@ async def corpus(world: World) -> tuple[User, Contact, Contact]:
         await uow.contacts.add(bank)
         await uow.commit()
     for number in range(2):
-        await confirmed(
-            world,
+        await world.stored(
             owner,
-            utility,
             f"Stadtwerke Stromrechnung Zählerstand {number} Kundennummer K-4711 "
             f"IBAN {THEIR_IBAN} von {OWN_IBAN}",
+            contact=utility,
+            confirmed=True,
         )
-        await confirmed(world, owner, bank, f"Beispielbank Kontoauszug Saldo {number} {OWN_IBAN}")
+        await world.stored(
+            owner,
+            f"Beispielbank Kontoauszug Saldo {number} {OWN_IBAN}",
+            contact=bank,
+            confirmed=True,
+        )
     return owner, utility, bank
 
 
@@ -127,7 +117,9 @@ async def test_from_fifty_examples_a_fifth_held_out_measures_the_model(
     owner, utility, bank = await corpus(world)
     for number in range(56):
         contact = utility if number % 2 else bank
-        await confirmed(world, owner, contact, f"{contact.name} Schreiben {number}")
+        await world.stored(
+            owner, f"{contact.name} Schreiben {number}", contact=contact, confirmed=True
+        )
     model = await service(world).train()
     assert model.examples == 60
     assert model.summary.accuracy == Accuracy(tested=12, contact=1.0, document_type=None)
@@ -170,12 +162,12 @@ async def test_a_number_counts_only_where_it_is_its_contact_s(world: World) -> N
     customer = (IdentifierKind.CUSTOMER_NUMBER, "K4711")
     payee = Holder(HolderKind.THIRD_PARTY, HolderSource.RULE)
     for number in range(2):
-        statement = await confirmed(
-            world,
+        statement = await world.stored(
             owner,
-            bank,
             f"Beispielbank Kontoauszug {number}\n"
             "01.10.2026   Lastschrift Stadtwerke KdNr K-4711   -45,00 EUR",
+            contact=bank,
+            confirmed=True,
         )
         await keep_fact(world, statement, customer, payee)
     await service(world).train()
@@ -254,14 +246,18 @@ async def test_a_learned_number_knows_whose_it_is_and_where_it_was_learned(world
     own = await world.personal_space(erika)
     family = await world.spaces.create(Actor(erika.id), "Familie")
     for number in range(2):
-        await confirmed(
-            world,
+        await world.stored(
             erika,
-            employer,
             f"Arbeitgeber Lohnabrechnung {number} Personalnummer 12345 IBAN {THEIR_IBAN}",
+            contact=employer,
+            confirmed=True,
         )
-        await confirmed(
-            world, bob, utility, f"Stadtwerke Abschlag {number} Kundennummer K-4711", family
+        await world.stored(
+            bob,
+            f"Stadtwerke Abschlag {number} Kundennummer K-4711",
+            contact=utility,
+            space=family,
+            confirmed=True,
         )
     await service(world).train()
     async with world.uow() as uow:
@@ -384,7 +380,7 @@ async def test_the_check_queues_a_training_when_enough_was_confirmed(world: Worl
     owner, utility, _ = await corpus(world)
     classifier = service(world, min_examples=5)
     assert not await classifier.check()
-    await confirmed(world, owner, utility, "Stadtwerke Abschlag")
+    await world.stored(owner, "Stadtwerke Abschlag", contact=utility, confirmed=True)
     assert await classifier.check()
     await classifier.schedule()
     assert await classifier.run_next_job()  # the check, which queues the next one
@@ -395,7 +391,7 @@ async def test_the_check_queues_a_training_when_enough_was_confirmed(world: Worl
         assert (await uow.classifier_models.latest()) is not None
     # One confirmation since: not enough for another.
     world.clock.advance(timedelta(minutes=1))
-    await confirmed(world, owner, utility, "Stadtwerke Jahresabrechnung")
+    await world.stored(owner, "Stadtwerke Jahresabrechnung", contact=utility, confirmed=True)
     assert not await classifier.check()
 
 

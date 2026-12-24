@@ -452,9 +452,7 @@ async def test_downloads_need_read_access(world: World, scene: Scene, tmp_path: 
 
 async def test_the_text_is_read_in_pieces(world: World, scene: Scene) -> None:
     text = "Strom März 84,20 €\n" * 5  # more than one piece, with non-ASCII characters
-    await world.object_store.put(
-        text_key(scene.document.id), text.encode(), content_type="text/markdown"
-    )
+    await world.put_text(scene.document, text)
     first = await world.documents.read_text(Actor(scene.reader.id), scene.document.id, limit=30)
     assert (first.text, first.offset, first.total_length) == (text[:30], 0, len(text))
     assert first.next_offset == 30
@@ -478,9 +476,7 @@ async def test_a_piece_of_text_holds_at_most_what_the_service_allows(
     world: World, scene: Scene
 ) -> None:
     """None or a larger limit give a whole piece, for REST and MCP alike."""
-    await world.object_store.put(
-        text_key(scene.document.id), b"0123456789", content_type="text/markdown"
-    )
+    await world.put_text(scene.document, b"0123456789")
     documents = DocumentService(
         world.uow, world.clock, world.object_store, text_max=4, zone=world.zone
     )
@@ -495,9 +491,7 @@ async def test_a_piece_of_text_holds_at_most_what_the_service_allows(
 
 
 async def test_the_text_is_for_readers_only(world: World, scene: Scene) -> None:
-    await world.object_store.put(
-        text_key(scene.document.id), b"secret", content_type="text/markdown"
-    )
+    await world.put_text(scene.document, b"secret")
     with pytest.raises(NotFoundError):
         await world.documents.read_text(Actor(scene.stranger.id), scene.document.id, limit=10)
     with pytest.raises(NotFoundError):

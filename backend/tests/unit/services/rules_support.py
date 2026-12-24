@@ -34,7 +34,6 @@ from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
 from lekto.core.services._executors import NodeExecutor
 from lekto.core.services.documents import DocumentService
-from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import IncomingFile, MetadataResult, PipelineService
 from lekto.core.services.rules import RuleService
 from lekto.core.services.rules.retroactive import RuleApplicationService
@@ -282,9 +281,7 @@ class RuleWorld:
             Actor(owner.id), incoming_pdf(), filename=filename, space=space
         )
         if text is not None:
-            await self.world.object_store.put(
-                text_key(received.id), text.encode(), content_type="text/markdown"
-            )
+            await self.world.put_text(received, text)
         await self.world.drain(pipeline)
         return await self.stored(received)
 

@@ -76,7 +76,7 @@ async def test_a_document_in_processing_is_indexed_in_its_space(setup: Setup) ->
     received = await setup.world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1 a"), filename="a.pdf"
     )
-    await setup.put_text(received.id, "Stromrechnung")
+    await setup.world.put_text(received.id, "Stromrechnung")
     await setup.settle(pipeline=False)
     entry = setup.entry(received.id)
     assert entry.lane_value == "processing"
@@ -503,7 +503,7 @@ async def test_a_changed_text_embeds_only_its_changed_sections(setup: Setup) -> 
     assert before is not None
     calls = len(setup.embeddings.calls)
 
-    await setup.put_text(document.id, LONG_TEXT.replace("drei ", "vier "))
+    await setup.world.put_text(document.id, LONG_TEXT.replace("drei ", "vier "))
     await setup.indexing.index_document(document.id)
     after = setup.entry(document.id).vectors
     assert after is not None
@@ -511,7 +511,7 @@ async def test_a_changed_text_embeds_only_its_changed_sections(setup: Setup) -> 
     assert [len(call) for call in setup.embeddings.calls[calls:]] == [1]
 
     # Fewer sections need no embedding at all.
-    await setup.put_text(document.id, LONG_TEXT.rsplit("\n\n", 1)[0])
+    await setup.world.put_text(document.id, LONG_TEXT.rsplit("\n\n", 1)[0])
     await setup.indexing.index_document(document.id)
     assert setup.entry(document.id).vectors == before[:2]
     assert len(setup.embeddings.calls) == calls + 1
@@ -584,7 +584,7 @@ async def test_a_failing_embedding_service_is_waited_for(world: World) -> None:
     received = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1 c"), filename="c.pdf"
     )
-    await setup.put_text(received.id, "Text")
+    await setup.world.put_text(received.id, "Text")
     await setup.bus.dispatch()
     indexing = setup.indexing
     assert await run_due(indexing) == 1  # the events `received` and `node_completed`, coalesced
@@ -611,7 +611,7 @@ async def test_the_last_attempt_writes_without_vectors_and_the_reconciliation_ad
     received = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1 d"), filename="d.pdf"
     )
-    await setup.put_text(received.id, "Text")
+    await setup.world.put_text(received.id, "Text")
     await setup.bus.dispatch()
     indexing = setup.indexing
     for _ in range(10):
@@ -661,7 +661,7 @@ async def test_vectors_of_another_length_are_refused(world: World) -> None:
     received = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1 f"), filename="f.pdf"
     )
-    await setup.put_text(received.id, "Text")
+    await setup.world.put_text(received.id, "Text")
     with pytest.raises(EmbeddingsError, match="do not have the 3 dimensions configured"):
         await setup.indexing.index_document(received.id)
     assert setup.entry(received.id).vectors == ()  # still found by its words
@@ -877,7 +877,7 @@ async def test_a_job_whose_embedding_failed_measures_no_duration(world: World) -
     received = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1 f"), filename="f.pdf"
     )
-    await setup.put_text(received.id, "Text")
+    await setup.world.put_text(received.id, "Text")
     indexed = await setup.indexing.index_document(received.id, tolerate_embedding_failure=True)
     assert (indexed.sections, indexed.embedding_failed) == (0, True)
     assert indexed.to_json() == {"sections": 0, "embedding_failed": True}

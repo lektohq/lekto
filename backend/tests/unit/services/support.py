@@ -29,12 +29,14 @@ from lekto.composition.container import (
     build_services,
     links_of,
 )
+from lekto.core.domain import media_types
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.editing import EditPart, PagePick
 from lekto.core.domain.events import DomainEvent
 from lekto.core.domain.identity import ProviderGroups
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
 from lekto.core.domain.links import Links
+from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome, ProcessingHistory
 from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.rights import Actor
@@ -68,6 +70,7 @@ from lekto.core.services.mail_rules import MailRuleService
 from lekto.core.services.mailboxes import MailboxService
 from lekto.core.services.maintenance import MaintenanceService
 from lekto.core.services.master_data import MasterDataService
+from lekto.core.services.objects import text_key
 from lekto.core.services.oidc import OidcService
 from lekto.core.services.open_identifiers import OpenIdentifierService
 from lekto.core.services.pipeline import PipelineService
@@ -483,6 +486,35 @@ class World:
     async def personal_space(self, user: User) -> Space:
         async with self.uow() as uow:
             return await uow.spaces.get_personal(user.id)
+
+    async def put_text(self, document: Document | DocumentId, text: str | bytes) -> None:
+        """`text` as the parsed text of the document, stored as the parse step stores it."""
+        id = document.id if isinstance(document, Document) else document
+        data = text.encode() if isinstance(text, str) else text
+        await self.object_store.put(text_key(id), data, content_type=media_types.TEXT)
+
+    async def stored(
+        self,
+        owner: User,
+        text: str,
+        *,
+        space: Space | None = None,
+        contact: Contact | None = None,
+        confirmed: bool = False,
+    ) -> Document:
+        """A document of `owner` that went through the pipeline, with `text` as its parsed text,
+        stored directly; in their personal space unless another is given."""
+        document = builders.processed(owner, space or await self.personal_space(owner))
+        if contact is not None:
+            changes = DocumentChanges(contact_id=contact.id)
+            document.apply_changes(changes, {}, self.clock.now())
+        if confirmed:
+            document.mark_confirmed(self.clock.now())
+        async with self.uow() as uow:
+            await uow.documents.add(document)
+            await uow.commit()
+        await self.put_text(document, text)
+        return document
 
     async def visible(self, user: UserId) -> list[Document]:
         """The documents within `user`'s reach, oldest first (as the lists read them)."""

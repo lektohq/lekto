@@ -18,7 +18,6 @@ from lekto.core.domain.open_identifiers import OpenSource
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
-from lekto.core.services.objects import text_key
 from lekto.core.services.open_identifiers import OpenAction, OpenDecision
 from tests import builders
 from tests.builders import NOW
@@ -63,7 +62,7 @@ async def confirmed(
         await uow.documents.add(document)
         await uow.document_facts.replace_found(document.id, facts)
         await uow.commit()
-    await world.object_store.put(text_key(document.id), TEXT.encode(), content_type="text/plain")
+    await world.put_text(document, TEXT)
 
 
 async def setting(world: World) -> tuple[User, Contact, Contact]:

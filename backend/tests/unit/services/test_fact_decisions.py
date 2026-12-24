@@ -34,9 +34,8 @@ from lekto.core.services.classification.signals import FactsSignal
 from lekto.core.services.documents import IdentifierFact
 from lekto.core.services.fact_decisions import FactAction, FactDecision
 from lekto.core.services.master_data import replace_learned_identifiers
-from lekto.core.services.objects import text_key
 from tests import builders
-from tests.unit.services.classification_support import contacts, output, stored
+from tests.unit.services.classification_support import contacts, output
 from tests.unit.services.support import World
 
 K = IdentifierKind
@@ -51,7 +50,7 @@ async def run_facts(world: World, document: Document) -> None:
 
 
 async def with_facts(world: World, owner: User, contact: Contact | None = None) -> Document:
-    document = await stored(world, owner, TEXT, contact)
+    document = await world.stored(owner, TEXT, contact=contact)
     await run_facts(world, document)
     return document
 
@@ -182,7 +181,7 @@ async def test_only_editors_and_admins_decide(world: World) -> None:
     async with world.uow() as uow:
         await uow.documents.add(document)
         await uow.commit()
-    await world.object_store.put(text_key(document.id), TEXT.encode(), content_type="text/md")
+    await world.put_text(document, TEXT)
     await run_facts(world, document)
     reject = decide(FactAction.REJECT, K.INVOICE_NUMBER, "M77")
     with pytest.raises(PermissionDeniedError):
@@ -339,7 +338,7 @@ async def test_a_learned_number_corrected_at_the_contact_stays_learned_where_it_
 
 async def test_a_decision_before_the_first_run_stopped_is_early(world: World) -> None:
     owner = await world.user()
-    document = await stored(world, owner, TEXT)
+    document = await world.stored(owner, TEXT)
     await run_facts(world, document)
     async with world.uow() as uow:
         current = await uow.documents.get(document.id)
@@ -360,7 +359,7 @@ async def test_admins_see_and_decide_the_found_facts_of_a_person(world: World) -
     """A tax ID the patterns found is in no list of identifiers: admins see it among the
     further facts and decide it; others never see a person's."""
     owner, admin = await world.user(), await world.user(role=Role.ADMIN)
-    document = await stored(world, owner, "Steuer-ID 86 095 742 001\nRechnungsnummer: M-77")
+    document = await world.stored(owner, "Steuer-ID 86 095 742 001\nRechnungsnummer: M-77")
     await run_facts(world, document)
     tax = (K.TAX_ID, "86095742001")
     seen = await world.documents.facts(Actor(admin.id), document.id)
@@ -377,7 +376,7 @@ async def test_a_number_the_patterns_miss_is_an_identifier_of_the_report(world: 
     it among the identifiers as the judge counts it, to attach while no contact has it, not
     among the other kept facts (`domain.document_facts.read_identifiers`)."""
     admin = await world.user(role=Role.ADMIN)
-    document = await stored(world, admin, TEXT + "K" + " " * 32 + "K-77881\n")
+    document = await world.stored(admin, TEXT + "K" + " " * 32 + "K-77881\n")
     number = Identifier.parse(K.CUSTOMER_NUMBER, "K-77881")
     read = DocumentFact(
         kind=number.kind,

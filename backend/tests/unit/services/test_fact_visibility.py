@@ -16,7 +16,7 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from lekto.core.services.classification.signals import FactsSignal
 from tests import builders
-from tests.unit.services.classification_support import contacts, stored
+from tests.unit.services.classification_support import contacts
 from tests.unit.services.support import World
 
 K = IdentifierKind.CUSTOMER_NUMBER
@@ -42,7 +42,7 @@ async def _scene(world: World) -> tuple[Any, Any, Any, Any, Contact]:
         [Identifier(K, LEARNED, IdentifierSource.LEARNED, learned_in=frozenset({erikas.id}))]
     )
     await contacts(world, bank)
-    document = await stored(world, john, TEXT)
+    document = await world.stored(john, TEXT)
     async with world.uow() as uow:
         moved = await uow.documents.get(document.id)
         moved.space_id = shared.id

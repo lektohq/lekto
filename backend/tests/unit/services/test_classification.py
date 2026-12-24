@@ -95,7 +95,6 @@ from lekto.core.services.objects import (
     exchanges_key,
     load_text,
     reading_key,
-    text_key,
 )
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from tests import builders
@@ -1970,9 +1969,7 @@ async def run(world: World, fake: FakeLanguageModel, text: str = INVOICE) -> tup
     document = await pipeline.receive(
         Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
     )
-    await world.object_store.put(
-        text_key(document.id), text.encode(), content_type="text/markdown; charset=utf-8"
-    )
+    await world.put_text(document, text)
     await world.drain(pipeline)
     return owner, await world.documents.get(Actor(owner.id), document.id)
 
@@ -2206,9 +2203,7 @@ async def test_a_value_a_person_entered_stays_theirs_when_processing_ran_since(
         )
         file = incoming(b"%PDF-1.7\nother\n%%EOF\n")
         await pipeline.new_version(actor, document.id, file, filename="b.pdf")
-        await world.object_store.put(
-            text_key(document.id), INVOICE.encode(), content_type="text/markdown"
-        )
+        await world.put_text(document, INVOICE)
     elif since == "read at last":
         failing = pipeline_of(world, FakeLanguageModel(responder(contract, none)))
         failing.replace_executor(Node.FIELDS, Returns(FAILED))
@@ -2606,11 +2601,7 @@ async def test_a_text_with_a_byte_that_is_no_utf_8_is_read_with_a_replacement(
 ) -> None:
     await seed(world)
     document = await document_with(world)
-    await world.object_store.put(
-        text_key(document.id),
-        INVOICE.encode() + b"\nKundennummer 4711 \xff\n",
-        content_type="text/markdown; charset=utf-8",
-    )
+    await world.put_text(document, INVOICE.encode() + b"\nKundennummer 4711 \xff\n")
     assert "�" in await load_text(world.object_store, document.id)
     result = await signal_step(world, model(proposal())).run(document)
     assert result.outcome is Outcome.OK, result.reason

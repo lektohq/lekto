@@ -19,15 +19,12 @@ from lekto.adapters.outbound.memory import (
     FakeClassifier,
     MemorySearchIndex,
 )
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, new_id
 from lekto.core.domain.json_value import JsonObject, JsonValue
-from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import NodeResult, NodeUnavailableError, Outcome
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.search import EmbeddingStamp, IndexDocument
-from lekto.core.domain.spaces import Space
-from lekto.core.domain.users import User
 from lekto.core.domain.verdict import ClassifierThresholds
 from lekto.core.ports.classifier import Prediction, TrainingExample
 from lekto.core.services.calibration import (
@@ -43,7 +40,6 @@ from lekto.core.services.calibration import (
 )
 from lekto.core.services.classification.signals import NeighboursSignal, abstained
 from lekto.core.services.classifier import ClassifierService, HeldOut
-from lekto.core.services.objects import text_key
 from tests import builders
 from tests.unit.services.support import World
 
@@ -358,25 +354,6 @@ async def test_the_report_suggests_the_least_similarity_of_what_the_neighbours_n
 # --- held out by the classifier service -----------------------------------------------------
 
 
-async def confirmed(
-    world: World,
-    contact: Contact,
-    text: str,
-    owner: User | None = None,
-    space: Space | None = None,
-) -> Document:
-    owner = owner or await world.user()
-    space = space or await world.personal_space(owner)
-    document = builders.processed(owner, space, content=text)
-    document.apply_changes(DocumentChanges(contact_id=contact.id), {}, world.clock.now())
-    document.mark_confirmed(world.clock.now())
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
-    await world.object_store.put(text_key(document.id), text.encode(), content_type="text/markdown")
-    return document
-
-
 @pytest.mark.parametrize("count", [49, 60])
 async def test_every_fifth_is_held_out_and_nothing_is_stored(world: World, count: int) -> None:
     utility = builders.contact("Muster Stadtwerke")
@@ -387,7 +364,12 @@ async def test_every_fifth_is_held_out_and_nothing_is_stored(world: World, count
         await uow.commit()
     for index in range(count):
         contact = utility if index % 2 else bank
-        await confirmed(world, contact, f"{contact.name} Rechnung Kundennummer {index}")
+        await world.stored(
+            await world.user(),
+            f"{contact.name} Rechnung Kundennummer {index}",
+            contact=contact,
+            confirmed=True,
+        )
     classifier = ClassifierService(
         world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
     )
@@ -413,7 +395,7 @@ async def test_the_real_signal_looks_for_each_held_out_document_s_neighbours(wor
     letters = []
     for number in range(60):
         text = f"Muster Stadtwerke Abschlag Strom Zählerstand {number}"
-        document = await confirmed(world, utility, text, owner, space)
+        document = await world.stored(owner, text, contact=utility, space=space, confirmed=True)
         letters.append(document)
         (vector,) = (await embeddings.embed([text])).vectors
         await index.upsert(

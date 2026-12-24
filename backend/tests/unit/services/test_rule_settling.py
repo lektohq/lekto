@@ -33,7 +33,6 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
-from lekto.core.services.objects import text_key
 from lekto.core.services.rules.running import (
     CHANGES_UNFIT,
     HIDES,
@@ -92,9 +91,7 @@ async def _on_arrival(
     pipeline = r.pipeline(model)
     document = await pipeline.receive(Actor(owner.id), incoming_pdf(), filename="scan.pdf")
     if text is not None:
-        await r.world.object_store.put(
-            text_key(document.id), text.encode(), content_type="text/markdown"
-        )
+        await r.world.put_text(document, text)
     await r.world.drain(pipeline)
     return document
 

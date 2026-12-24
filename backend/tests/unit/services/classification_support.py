@@ -2,7 +2,6 @@
 without a model share: a seeded world, a fake model and its answers, the steps, documents and
 contacts stored directly."""
 
-import itertools
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
@@ -10,7 +9,7 @@ from typing import Any
 from lekto.adapters.outbound.memory import FakeLanguageModel, FakeTextLocator
 from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain.classification import FieldCheck, checks_from_json
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import Document
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import Contact, DocumentType, Tag
@@ -19,7 +18,6 @@ from lekto.core.domain.pipeline import (
     NodeResult,
     Outcome,
 )
-from lekto.core.domain.users import User
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.services.classification.nodes import (
     ClassificationPolicy,
@@ -32,9 +30,6 @@ from lekto.core.services.classification.prompts import FACTS_SCHEMA
 from lekto.core.services.classification.signals import (
     FactsResult,
     FactsSignal,
-)
-from lekto.core.services.objects import (
-    text_key,
 )
 from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.rules.nodes import ApplyRulesNode
@@ -166,9 +161,7 @@ async def document_with(
     async with world.uow() as uow:
         await uow.documents.add(document)
         await uow.commit()
-    await world.object_store.put(
-        text_key(document.id), text.encode(), content_type="text/markdown; charset=utf-8"
-    )
+    await world.put_text(document, text)
     return document
 
 
@@ -268,23 +261,8 @@ def responder(
     return respond
 
 
-_numbers = itertools.count()
-
-
 def output(result: NodeResult | FactsResult) -> Any:
     return (result.result if isinstance(result, FactsResult) else result).output
-
-
-async def stored(world: World, owner: User, text: str, contact: Contact | None = None) -> Document:
-    space = await world.personal_space(owner)
-    document = builders.processed(owner, space, content=f"{text} {next(_numbers)}")
-    if contact is not None:
-        document.apply_changes(DocumentChanges(contact_id=contact.id), {}, builders.NOW)
-    async with world.uow() as uow:
-        await uow.documents.add(document)
-        await uow.commit()
-    await world.object_store.put(text_key(document.id), text.encode(), content_type="text/md")
-    return document
 
 
 async def contacts(world: World, *items: Contact) -> None:

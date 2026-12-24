@@ -63,7 +63,6 @@ from lekto.core.services._channel import LEASE, MAX_PER_RUN
 from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.classification.signals import FactsResult, FactsSignal, sender_line
 from lekto.core.services.mail_intake import FETCH_JOB, MailIntakeService, fetch_key
-from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.relating import relate
 from lekto.core.services.rules.nodes import ApplyRulesNode
@@ -555,9 +554,7 @@ async def test_an_attachment_counts_its_sender_as_evidence(world: World) -> None
         origins = await uow.mail_origins.of_record(record.id)
         attachment = await uow.documents.get(origins[1].document_id)
     assert origins[1].role is OriginRole.ATTACHMENT
-    await world.object_store.put(
-        text_key(attachment.id), b"Rechnung 4711", content_type="text/plain; charset=utf-8"
-    )
+    await world.put_text(attachment, b"Rechnung 4711")
     found = await FactsSignal(world.uow, world.object_store).run(attachment)
     assert isinstance(found, FactsResult)
     identifiers = found.result.output["identifiers"]

@@ -31,7 +31,6 @@ from lekto.core.services.classification.signals import (
     _candidate_spaces,
 )
 from lekto.core.services.inbox import open_nodes
-from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.rules import RuleService
 from tests import builders, person_numbers
@@ -78,9 +77,7 @@ async def johns_invoice(world: World, john: User) -> Document:
     async with world.uow() as uow:
         await uow.documents.add(document)
         await uow.commit()
-    await world.object_store.put(
-        text_key(document.id), INVOICE.encode(), content_type="text/markdown; charset=utf-8"
-    )
+    await world.put_text(document, INVOICE)
     return document
 
 
@@ -256,9 +253,7 @@ async def arrive(world: World, uploader: User, answer: dict[str, Any]) -> Docume
     received = await pipeline.receive(
         Actor(uploader.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
     )
-    await world.object_store.put(
-        text_key(received.id), INVOICE.encode(), content_type="text/markdown; charset=utf-8"
-    )
+    await world.put_text(received, INVOICE)
     await world.drain(pipeline)
     async with world.uow() as uow:
         return await uow.documents.get(received.id)
@@ -395,9 +390,7 @@ async def johns_upload_of(world: World, john: User, text: str) -> Document:
     async with world.uow() as uow:
         await uow.documents.add(document)
         await uow.commit()
-    await world.object_store.put(
-        text_key(document.id), text.encode(), content_type="text/markdown; charset=utf-8"
-    )
+    await world.put_text(document, text)
     return document
 
 

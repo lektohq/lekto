@@ -16,7 +16,6 @@ from lekto.core.ports.embeddings import EmbeddingResult
 from lekto.core.ports.search_index import IndexBuild
 from lekto.core.services.indexing import INDEX_JOB, SUBSCRIBER, IndexingPolicy, IndexingService
 from lekto.core.services.master_data import MasterDataService
-from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import PipelineService
 from tests import builders
 from tests.builders import incoming
@@ -126,12 +125,9 @@ class Setup:
         received = await self.world.pipeline().receive(
             Actor(owner.id), incoming(b"%PDF-1.7 " + text.encode()), filename="strom.pdf"
         )
-        await self.put_text(received.id, text)
+        await self.world.put_text(received, text)
         await self.settle()
         return await self.world.documents.get(Actor(owner.id), received.id)
-
-    async def put_text(self, id: DocumentId, text: str) -> None:
-        await self.world.object_store.put(text_key(id), text.encode(), content_type="text/plain")
 
     def entry(self, id: DocumentId) -> IndexDocument:
         return self.index.documents[id]

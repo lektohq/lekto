@@ -27,7 +27,6 @@ from tests import builders
 from tests.unit.services.classification_support import (
     contacts,
     output,
-    stored,
 )
 from tests.unit.services.support import World
 
@@ -54,7 +53,7 @@ async def test_facts_are_names_and_identifiers_in_the_text(world: World) -> None
         [], rejected=[Identifier.parse(IdentifierKind.EMAIL_DOMAIN, "musterstadt.example")]
     )
     await contacts(world, utility, insurer, rejected)
-    document = await stored(world, await world.user(), TEXT)
+    document = await world.stored(await world.user(), TEXT)
 
     result = await FactsSignal(world.uow, world.object_store).run(document)
     assert output(result)["named"] == [
@@ -80,7 +79,7 @@ async def test_a_payee_s_number_is_no_evidence_of_its_contact(world: World) -> N
         "Beispielbank   Kontoauszug 10/2026\n"
         "02.10.2026   Lastschrift   Stadtwerke Musterstadt KdNr 4711-0815   -45,00 EUR\n"
     )
-    document = await stored(world, await world.user(), text)
+    document = await world.stored(await world.user(), text)
     result = await FactsSignal(world.uow, world.object_store).run(document)
     assert output(result)["identifiers"] == []
     assert output(result)["foreign_identifiers"] == [
@@ -107,12 +106,12 @@ async def test_the_classifier_proposes_with_its_probabilities(world: World) -> N
         world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
     )
     signal = ClassifierSignal(world.object_store, service, world.uow)
-    document = await stored(world, owner, "Stadtwerke Stromrechnung Zählerstand")
+    document = await world.stored(owner, "Stadtwerke Stromrechnung Zählerstand")
     assert output(await signal.run(document))[ABSTAINED] == "no model is trained yet"
 
     for number in range(2):
         for contact, text in ((utility, "Stadtwerke Stromrechnung"), (bank, "Beispielbank Saldo")):
-            confirmed = await stored(world, owner, f"{text} {number}", contact)
+            confirmed = await world.stored(owner, f"{text} {number}", contact=contact)
             async with world.uow() as uow:
                 current = await uow.documents.get(confirmed.id)
                 current.mark_confirmed(builders.NOW)
@@ -142,7 +141,7 @@ async def test_the_classifier_names_spaces_among_the_uploader_s_candidates(world
     )
     for number in range(2):
         for text, space in (("Stadtwerke Stromrechnung", None), ("Beispielbank Saldo", shared)):
-            document = await stored(world, owner, f"{text} {number}")
+            document = await world.stored(owner, f"{text} {number}")
             async with world.uow() as uow:
                 current = await uow.documents.get(document.id)
                 if space is None:
@@ -155,13 +154,13 @@ async def test_the_classifier_names_spaces_among_the_uploader_s_candidates(world
     signal = ClassifierSignal(world.object_store, service, world.uow)
     home = str((await world.personal_space(owner)).id)
 
-    mine = output(await signal.run(await stored(world, owner, "Stadtwerke Stromrechnung")))
+    mine = output(await signal.run(await world.stored(owner, "Stadtwerke Stromrechnung")))
     (best, probability), _ = mine["spaces"]
     assert best == home and probability > 0.5
     assert sorted(mine["known"]["spaces"]) == sorted([home, str(shared.id)])
     assert mine["contacts"] == []  # the space alone teaches no contact
 
-    theirs = output(await signal.run(await stored(world, stranger, "Beispielbank Saldo")))
+    theirs = output(await signal.run(await world.stored(stranger, "Beispielbank Saldo")))
     assert [space for space, _ in theirs["spaces"]] == [
         str((await world.personal_space(stranger)).id)
     ]
@@ -211,13 +210,13 @@ async def test_neighbours_are_the_confirmed_documents_the_owner_may_read(world: 
             ]
         )
 
-    near = await stored(world, owner, text, utility)
+    near = await world.stored(owner, text, contact=utility)
     await indexed(near, confirmed=True)
-    unconfirmed = await stored(world, owner, text, utility)
+    unconfirmed = await world.stored(owner, text, contact=utility)
     await indexed(unconfirmed, confirmed=False)
-    foreign = await stored(world, stranger, text, utility)
+    foreign = await world.stored(stranger, text, contact=utility)
     await indexed(foreign, confirmed=True)
-    document = await stored(world, owner, text)
+    document = await world.stored(owner, text)
     await indexed(document, confirmed=False)
 
     signal = NeighboursSignal(
