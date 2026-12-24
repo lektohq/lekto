@@ -3,7 +3,7 @@ documents the problems it can return (`.knowledge/architecture/lekto-reasons-res
 
 import logging
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -63,6 +63,7 @@ __all__ = [
     "PROBLEM_JSON",
     "STATUSES",
     "Problem",
+    "http_problem",
     "install",
     "problem",
     "problem_responses",
@@ -81,30 +82,7 @@ def install(app: FastAPI) -> None:
         raise error
 
     async def domain_error(request: Request, error: Exception) -> JSONResponse:
-        detail = str(error)
-        coded = _reason_of(error)
-        if isinstance(error, DuplicateDocumentError):
-            return problem(409, detail, reason=coded, existing_document_id=error.existing)
-        if isinstance(error, SpaceWriteDeniedError):
-            return problem(403, detail, reason=coded, space_id=error.space_id)
-        if isinstance(error, UserDeletionBlockedError):
-            spaces = [blocking_space_out(item) for item in error.spaces]
-            return problem(409, detail, reason=coded, blocking_spaces=spaces)
-        if isinstance(error, InputError) and coded is not None:
-            errors = [InputErrorOut(field=error.field, message=detail, reason=coded)]
-            return problem(422, detail, reason=coded, errors=errors)
-        if isinstance(error, OpenFieldsError):
-            return problem(422, detail, reason=coded, open_fields=list(error.fields))
-        if isinstance(error, SecondFactorRequiredError):
-            return problem(401, detail, reason=coded, second_factor_required=True)
-        if isinstance(error, AuthenticationError):
-            return problem(401, detail, reason=coded, headers={"WWW-Authenticate": "Bearer"})
-        if isinstance(error, UploadTooLargeError):
-            return problem(413, detail, reason=ReasonOut.of(error.reason))
-        if isinstance(error, TooManyAttemptsError):
-            seconds = max(1, math.ceil(error.retry_after.total_seconds()))
-            return problem(429, detail, reason=coded, headers={"Retry-After": str(seconds)})
-        return problem(status_of(error), detail, reason=coded)
+        return problem(status_of(error), str(error), reason=_reason_of(error), **_more_of(error))
 
     async def validation_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, RequestValidationError)
@@ -117,9 +95,7 @@ def install(app: FastAPI) -> None:
 
     async def http_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, HTTPException)
-        reason = getattr(error, "reason", None)  # `middleware.RequestTooLargeError` has one
-        coded = ReasonOut.of(reason) if isinstance(reason, Reason) else None
-        return problem(error.status_code, str(error.detail), reason=coded, headers=error.headers)
+        return http_problem(error)
 
     async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
         # Details stay in the server log; the client learns only that something broke. The
@@ -176,11 +152,52 @@ NOT_FROM_REQUESTS: frozenset[type[DomainError]] = frozenset(
 only. One that reached a route would answer 500; a test holds every other one to a status."""
 
 
+def http_problem(error: HTTPException) -> JSONResponse:
+    return problem(
+        error.status_code, str(error.detail), reason=_reason_of(error), headers=error.headers
+    )
+
+
 def _reason_of(error: Exception) -> ReasonOut | None:
-    """The code of a domain error that has one of its own; None for one raised with a text."""
-    if not isinstance(error, DomainError) or error.reason.code is ReasonCode.ERROR:
+    """The code of an error that has one of its own (a domain error, a body too large); None
+    for one raised with a text."""
+    reason = getattr(error, "reason", None)
+    if not isinstance(reason, Reason) or reason.code is ReasonCode.ERROR:
         return None
-    return ReasonOut.of(error.reason)
+    return ReasonOut.of(reason)
+
+
+def _wrong_input(error: InputError) -> dict[str, Any]:
+    coded = _reason_of(error)
+    if coded is None:
+        return {}
+    return {"errors": [InputErrorOut(field=error.field, message=str(error), reason=coded)]}
+
+
+def _retry_after(error: TooManyAttemptsError) -> dict[str, Any]:
+    seconds = max(1, math.ceil(error.retry_after.total_seconds()))
+    return {"headers": {"Retry-After": str(seconds)}}
+
+
+# Most specific first, as `STATUSES`.
+_MORE: list[tuple[type[Exception], Callable[[Any], dict[str, Any]]]] = [
+    (DuplicateDocumentError, lambda error: {"existing_document_id": error.existing}),
+    (SpaceWriteDeniedError, lambda error: {"space_id": error.space_id}),
+    (
+        UserDeletionBlockedError,
+        lambda error: {"blocking_spaces": [blocking_space_out(item) for item in error.spaces]},
+    ),
+    (InputError, _wrong_input),
+    (OpenFieldsError, lambda error: {"open_fields": list(error.fields)}),
+    (SecondFactorRequiredError, lambda error: {"second_factor_required": True}),
+    (AuthenticationError, lambda error: {"headers": {"WWW-Authenticate": "Bearer"}}),
+    (TooManyAttemptsError, _retry_after),
+]
+"""What the answer to an error says beyond its text and reason: fields, headers."""
+
+
+def _more_of(error: Exception) -> dict[str, Any]:
+    return next((more(error) for kind, more in _MORE if isinstance(error, kind)), {})
 
 
 # Pydantic's error types (`ErrorDetails.type`) by the reason a client translates, with the
