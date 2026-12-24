@@ -1,7 +1,8 @@
 import { formatNumber } from '#lib/i18n.ts';
 import * as json from '#lib/json.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { baseLocale, isLocale, type Locale } from '#lib/paraglide/runtime.js';
+import { baseLocale, isLocale } from '#lib/paraglide/runtime.js';
+import { PROPOSAL_KIND_LABELS } from '#lib/proposal-kinds.ts';
 
 /**
  * The words of a notification (web/DESIGN.md, "App"). The server sends data only (its kind and
@@ -97,13 +98,9 @@ export function pushText(payload: PushPayload): PushText {
 			};
 		case 'proposals': {
 			// A new proposal: its kind and name, who proposed it, and for how many documents by now.
-			const KIND: Record<string, (inputs: object, options: { locale: Locale }) => string> = {
-				contact: m.proposal_kind_contact,
-				document_type: m.proposal_kind_document_type,
-				tag: m.proposal_kind_tag
-			};
-			const kind = Object.hasOwn(KIND, text(params.proposal_kind))
-				? KIND[text(params.proposal_kind)]({}, options)
+			const proposed = text(params.proposal_kind) as keyof typeof PROPOSAL_KIND_LABELS;
+			const kind = Object.hasOwn(PROPOSAL_KIND_LABELS, proposed)
+				? PROPOSAL_KIND_LABELS[proposed]({}, options)
 				: '';
 			const documents = Math.max(1, json.count(params.documents));
 			const name = text(params.name);
