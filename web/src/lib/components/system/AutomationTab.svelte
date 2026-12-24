@@ -4,7 +4,12 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { BarChart } from 'layerchart';
 	import { untrack } from 'svelte';
-	import VerdictBar, { VERDICT_TONES } from '#lib/components/VerdictBar.svelte';
+	import VerdictBar, {
+		decidedIn,
+		VERDICT_KINDS,
+		VERDICT_TONES,
+		verdictCounts
+	} from '#lib/components/VerdictBar.svelte';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -204,19 +209,8 @@
 			.map((lanes) => lanes.green / (lanes.green + lanes.yellow + lanes.red))
 	);
 
-	const decided = (field: Field) =>
-		field.verdicts.taken +
-		field.verdicts.accepted +
-		field.verdicts.corrected +
-		field.verdicts.added;
+	const decided = (field: Field) => decidedIn(field.verdicts);
 	const hits = (field: Field) => field.verdicts.taken + field.verdicts.accepted;
-	const counts = (field: Field) =>
-		m.automation_field_counts({
-			taken: formatNumber(field.verdicts.taken),
-			accepted: formatNumber(field.verdicts.accepted),
-			corrected: formatNumber(field.verdicts.corrected),
-			added: formatNumber(field.verdicts.added)
-		});
 	const fixed = $derived((report?.fields ?? []).filter((item) => !item.name && decided(item) > 0));
 	const custom = $derived((report?.fields ?? []).filter((item) => item.name && decided(item) > 0));
 	const customTotal = $derived(
@@ -475,10 +469,9 @@
 				<EmptyNote size="line">{m.automation_hits_none()}</EmptyNote>
 			{:else}
 				<div class="mt-3.5 flex flex-wrap gap-x-[18px] gap-y-2 text-meta text-muted-foreground">
-					{@render swatch(VERDICT_TONES.taken, m.automation_verdict_taken())}
-					{@render swatch(VERDICT_TONES.accepted, m.automation_verdict_accepted())}
-					{@render swatch(VERDICT_TONES.corrected, m.automation_verdict_corrected())}
-					{@render swatch(VERDICT_TONES.added, m.automation_verdict_added())}
+					{#each VERDICT_KINDS as { kind, label } (kind)}
+						{@render swatch(VERDICT_TONES[kind], label())}
+					{/each}
 				</div>
 				<div
 					class="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(400px,100%),1fr))] gap-x-10 gap-y-[22px]"
@@ -501,8 +494,10 @@
 									</span>
 								</span>
 							</div>
-							<VerdictBar verdicts={field.verdicts} label={counts(field)} class="h-3" />
-							<span class="text-xs text-muted-foreground tabular-nums">{counts(field)}</span>
+							<VerdictBar verdicts={field.verdicts} class="h-3" />
+							<span class="text-xs text-muted-foreground tabular-nums">
+								{verdictCounts(field.verdicts)}
+							</span>
 						</div>
 					{/each}
 				</div>
@@ -546,7 +541,7 @@
 									</span>
 								</span>
 							</div>
-							<VerdictBar verdicts={customTotal.verdicts} label={counts(customTotal)} class="h-3" />
+							<VerdictBar verdicts={customTotal.verdicts} class="h-3" />
 						</div>
 						{#if openCustom}
 							<div
@@ -566,7 +561,7 @@
 												{percent(hits(field), decided(field))}
 											</span>
 										</div>
-										<VerdictBar verdicts={field.verdicts} label={counts(field)} class="h-2" />
+										<VerdictBar verdicts={field.verdicts} class="h-2" />
 									</div>
 								{/each}
 							</div>

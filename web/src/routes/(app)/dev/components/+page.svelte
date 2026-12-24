@@ -1282,11 +1282,7 @@
 		<Card.Root class="max-w-2xl p-5">
 			<FieldValuesTab field={SAMPLE_FIELDS[0]} values={SAMPLE_VALUES} />
 		</Card.Root>
-		<VerdictBar
-			verdicts={{ taken: 7, accepted: 1, corrected: 2, added: 1 }}
-			label={m.dev_sample_text()}
-			class="h-3 max-w-md"
-		/>
+		<VerdictBar verdicts={{ taken: 7, accepted: 1, corrected: 2, added: 1 }} class="h-3 max-w-md" />
 		<div class="max-w-3xl">
 			<IdentifiersEditor
 				bind:rows={sampleNumbers}

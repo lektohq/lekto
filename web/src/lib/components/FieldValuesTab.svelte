@@ -4,7 +4,12 @@
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import VerdictBar, { VERDICT_TONES, type Verdicts } from '#lib/components/VerdictBar.svelte';
+	import VerdictBar, {
+		decidedIn,
+		VERDICT_KINDS,
+		VERDICT_TONES,
+		type Verdicts
+	} from '#lib/components/VerdictBar.svelte';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -19,27 +24,12 @@
 	// passage the model quoted, the verdict and the document as a link.
 	let { field, values }: { field: FieldDefinition; values: FieldValues } = $props();
 
-	const KINDS: { kind: Kind; label: () => string }[] = [
-		{ kind: 'taken', label: m.automation_verdict_taken },
-		{ kind: 'accepted', label: m.automation_verdict_accepted },
-		{ kind: 'corrected', label: m.automation_verdict_corrected },
-		{ kind: 'added', label: m.field_values_added }
-	];
 	const verdicts = $derived({
 		taken: values.counts.taken ?? 0,
 		accepted: values.counts.accepted ?? 0,
 		corrected: values.counts.corrected ?? 0,
 		added: values.counts.added ?? 0
 	});
-	const total = $derived(verdicts.taken + verdicts.accepted + verdicts.corrected + verdicts.added);
-	const counts = $derived(
-		m.automation_field_counts({
-			taken: formatNumber(verdicts.taken),
-			accepted: formatNumber(verdicts.accepted),
-			corrected: formatNumber(verdicts.corrected),
-			added: formatNumber(verdicts.added)
-		})
-	);
 	const days = $derived(Math.round((Date.now() - new Date(values.since).getTime()) / 86_400_000));
 
 	/** A value as the field shows it; a dash for none. */
@@ -57,7 +47,7 @@
 		</span>
 	</div>
 	<dl class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-		{#each KINDS as { kind, label } (kind)}
+		{#each VERDICT_KINDS as { kind, label } (kind)}
 			<div class="flex flex-col gap-0.5 rounded-lg border px-3 py-2">
 				<dt class="order-2 flex items-center gap-1.5 text-meta text-muted-foreground">
 					<span aria-hidden="true" class={cn('size-2.5 shrink-0 rounded-xs', VERDICT_TONES[kind])}
@@ -68,8 +58,8 @@
 			</div>
 		{/each}
 	</dl>
-	{#if total > 0}
-		<VerdictBar {verdicts} label={counts} class="h-2" />
+	{#if decidedIn(verdicts) > 0}
+		<VerdictBar {verdicts} class="h-2" />
 	{/if}
 
 	<p class="mt-2 text-sm font-medium">{m.field_values_latest()}</p>
@@ -99,7 +89,7 @@
 									aria-hidden="true"
 									class={cn('size-2.5 shrink-0 rounded-xs', VERDICT_TONES[kind])}
 								></span>
-								{KINDS.find((entry) => entry.kind === kind)?.label()}
+								{VERDICT_KINDS.find((entry) => entry.kind === kind)?.label()}
 							</span>
 						{/if}
 					</div>

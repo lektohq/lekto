@@ -39,7 +39,7 @@ all but the migration at first) and a **Period** (**30 days**, **12 months**, **
 | **By month** | the documents of each month by the lane of their first run: whether more gets through without a review over time |
 | **Throughput time** | from receiving a document to the first stop of its first run, the wait for a worker included; beside it the working time, the steps alone |
 | **Time per step** | how long each step of the first run took per document: where the time goes |
-| **Hit rate in operation** | per field, what a person's first decision did with the value of the first run: **taken over**, **suggestion accepted**, **corrected** or **added (the automation had none)** |
+| **Hit rate in operation** | per field, what a person's first decision did with the value of the first run: **taken over**, **suggestion accepted**, **corrected** or **added by hand** where Lekto read nothing |
 
 Green documents nobody touched are not counted as hits: not contradicted, but not confirmed
 either. **Decided** tells decisions in the web UI (**In Lekto**) from those through an API
