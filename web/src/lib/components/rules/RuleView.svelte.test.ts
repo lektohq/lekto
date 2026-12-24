@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { describeDate } from '#lib/rules/describe.ts';
-import { dateFromApi, type ReadDefinition } from '#lib/rules/model.ts';
+import { describeDate, describeCondition } from '#lib/rules/describe.ts';
+import { dateFromApi, newCondition, type ReadDefinition } from '#lib/rules/model.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import RuleView from './RuleView.svelte';
 
@@ -52,6 +52,8 @@ describe('a version of a rule', () => {
 		const channel = { field: 'channel' as const, op: 'is' as const, value: 'api' };
 		const conditions = { all: [{ ...channel, case_sensitive: false }], not: false };
 		render(RuleView, { definition: version(conditions), lookup });
+		const shown = { ...newCondition('channel'), value: channel.value };
+		expect(screen.getByText(describeCondition(shown, lookup))).toBeTruthy();
 		expect(screen.queryByText(m.rule_conditions_dropped())).toBeNull();
 	});
 
