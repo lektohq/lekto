@@ -4,7 +4,7 @@ as the caller may see it (`.knowledge/decisions/2026-11-01-mcp.md`). Rules
 are made, changed and applied in the web UI; identifiers are decided there."""
 
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated
 from uuid import UUID
 
 from mcp.server.mcpserver import Context
@@ -170,14 +170,14 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def identifiers_open(
         ctx: Context,
-        source: Literal["learned", "suggested"] | None = None,
+        source: OpenSource | None = None,
         query: Annotated[str | None, Field(max_length=MAX_IDENTIFIER_VALUE)] = None,
         offset: Annotated[int, Field(ge=0, le=MAX_POSITION)] = 0,
     ) -> str:
         user = principal_of(ctx).actor
         page = await context.services.open_identifiers.page(
             user,
-            source=None if source is None else OpenSource(source),
+            source=source,
             words=query,
             offset=offset,
             limit=OPEN_SIZE,

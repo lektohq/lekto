@@ -3,7 +3,7 @@
 decided in the web UI (decision 3)."""
 
 from datetime import date, datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
@@ -32,8 +32,6 @@ from lekto.core.domain.rights import TokenRight
 INBOX_SIZE = 20
 """Documents one page of the inbox returns unless the client asks for more."""
 INBOX_MAX = 50
-
-type TabName = Literal["new", "review", "intervene", "processing", "done"]
 
 
 class DoneOut(BaseModel):
@@ -79,7 +77,7 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def inbox_list(
         ctx: Context,
-        tab: TabName | None = None,
+        tab: InboxTab | None = None,
         limit: Annotated[int, Field(ge=1, le=INBOX_MAX)] = INBOX_SIZE,
         after: Annotated[str | None, Field(description="next_after of the page before.")] = None,
     ) -> str:
@@ -88,7 +86,7 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
         position = None if after is None else await context.services.documents.resolve(user, after)
         items = await context.services.inbox.items(
             user,
-            tab=None if tab is None else InboxTab(tab),
+            tab=tab,
             after=position,
             limit=limit,
         )

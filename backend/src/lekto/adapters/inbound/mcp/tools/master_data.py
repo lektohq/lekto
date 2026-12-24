@@ -2,7 +2,7 @@
 is changed in the web UI; `.knowledge/architecture/lekto-reasons-inbound.md`)."""
 
 from collections.abc import Iterable
-from typing import Annotated, Literal
+from typing import Annotated
 
 from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
@@ -22,8 +22,6 @@ from lekto.core.domain.validation import MAX_NAME
 from lekto.core.ports.repository import CountBy
 
 PATH_SEPARATOR = " / "
-type Scope = Literal["document", "contact", "document_type", "topic"]
-"""`TagScope` as a parameter, without the enum's docstring in the schema."""
 
 
 class IdentifierOut(BaseModel):
@@ -209,11 +207,11 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
         needs=TokenRight.MASTER_DATA_READ,
     )
     async def tags_list(
-        ctx: Context, scope: Annotated[Scope | None, Field(description="Default: all.")] = None
+        ctx: Context, scope: Annotated[TagScope | None, Field(description="Default: all.")] = None
     ) -> str:
         user = principal_of(ctx).actor
         tree = TagTree.of(await context.services.master_data.list_tags(user))
-        scopes = list(TagScope) if scope is None else [TagScope(scope)]
+        scopes = list(TagScope) if scope is None else [scope]
         listed: dict[str, list[str]] = {}
         for wanted in scopes:
             for tag in tree.of_scope(wanted):

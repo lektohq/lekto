@@ -1,7 +1,7 @@
 """The tools of the domain `facts`: a person's decision about a number a document shows
 (`.knowledge/decisions/2026-11-01-mcp.md`). A correction at the contact stays in the web UI."""
 
-from typing import Annotated, Literal
+from typing import Annotated
 
 from mcp.server.mcpserver import Context
 from pydantic import Field
@@ -16,8 +16,6 @@ from lekto.core.domain.ids import short_id
 from lekto.core.domain.rights import TokenRight
 from lekto.core.services.fact_decisions import FactAction, FactDecision
 
-type Action = Literal["add", "correct", "reject", "withdraw"]
-
 
 def add_fact_tools(tools: Tools, context: ApiContext) -> None:
     @tools.write(
@@ -31,7 +29,7 @@ def add_fact_tools(tools: Tools, context: ApiContext) -> None:
     async def facts_decide(
         ctx: Context,
         id: str,
-        action: Action,
+        action: FactAction,
         kind: str,
         value: Annotated[str, Field(min_length=1, max_length=MAX_IDENTIFIER_VALUE)],
         new_value: Annotated[
@@ -42,7 +40,7 @@ def add_fact_tools(tools: Tools, context: ApiContext) -> None:
         user = principal.actor
         document = await context.services.documents.resolve(user, id)
         decision = FactDecision(
-            action=FactAction(action),
+            action=action,
             kind=identifier_kind(kind, "fact"),
             value=value,
             new_value=new_value,

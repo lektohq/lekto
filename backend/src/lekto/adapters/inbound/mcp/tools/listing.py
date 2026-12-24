@@ -3,7 +3,7 @@ server (`.knowledge/decisions/2026-11-01-mcp.md`, decisions 1 and 7)."""
 
 from dataclasses import replace
 from datetime import date
-from typing import Annotated, Literal, get_args
+from typing import Annotated
 
 from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
@@ -28,12 +28,6 @@ MAX_SHOWN_FIELDS = 10
 LIST_SIZE = 20
 """Documents one list returns unless the client asks for more."""
 LIST_MAX = 50
-
-type LaneName = Literal["green", "yellow", "red", "processing"]
-type GroupName = Literal["year", "month", "contact", "document_type", "topic", "tag"]
-
-if set(get_args(LaneName.__value__)) != {lane.value for lane in LaneFilter}:
-    raise RuntimeError("LaneName must name every LaneFilter")  # one lane more reaches both
 
 
 _CREATED = DocumentOrder(SortKey.CREATED)
@@ -92,7 +86,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         document_type: str | None = None,
         tags: Annotated[list[str] | None, Field(max_length=MAX_FILTER_VALUES)] = None,
         topics: Annotated[list[str] | None, Field(max_length=MAX_FILTER_VALUES)] = None,
-        lane: LaneName | None = None,
+        lane: LaneFilter | None = None,
         document_date_from: date | None = None,
         document_date_to: date | None = None,
         query: Annotated[str | None, Field(min_length=1, max_length=MAX_QUERY_LENGTH)] = None,
@@ -100,7 +94,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         hidden: HiddenFilter | None = None,
         expired: bool | None = None,
         resubmission: bool | None = None,
-        group_by: GroupName | None = None,
+        group_by: GroupBy | None = None,
         sum: str | None = None,
         fields: Annotated[list[str] | None, Field(max_length=MAX_SHOWN_FIELDS)] = None,
         limit: Annotated[int, Field(ge=1, le=LIST_MAX)] = LIST_SIZE,
@@ -119,7 +113,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         if topics:
             filter = replace(filter, topics=frozenset(names.find_topic(t) for t in topics))
         if lane is not None:
-            filter = replace(filter, lanes=frozenset({LANES[LaneFilter(lane)]}))
+            filter = replace(filter, lanes=frozenset({LANES[lane]}))
         if document_date_from is not None or document_date_to is not None:
             period = Period.between(document_date_from, document_date_to)
             filter = replace(filter, document_dates=period)
@@ -138,7 +132,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
             counted = await context.services.documents.aggregate(
                 user,
                 filter,
-                by=None if group_by is None else GroupBy(group_by),
+                by=group_by,
                 field=summed,
                 among=among,
             )
@@ -211,16 +205,16 @@ def _sum(sums: tuple[FieldSum, ...]) -> SumOut:
     } or None
 
 
-def _counted(counted: Aggregate, by: GroupName | None, names: Names, words: bool) -> CountOut:
+def _counted(counted: Aggregate, by: GroupBy | None, names: Names, words: bool) -> CountOut:
     def key(value: GroupKey) -> str | None:
         if value is None or isinstance(value, str):
             return value
         match by:
-            case "contact":
+            case GroupBy.CONTACT:
                 return names.contact(value)
-            case "document_type":
+            case GroupBy.DOCUMENT_TYPE:
                 return names.document_type(value)
-            case "topic":
+            case GroupBy.TOPIC:
                 return names.topic(value)
         return next(iter(names.tag_names([value])), None)
 

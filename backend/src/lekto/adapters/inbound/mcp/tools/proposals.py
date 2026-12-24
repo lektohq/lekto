@@ -1,7 +1,7 @@
 """The tools of names proposed for master data: proposing one for a document, and the list for
 who may create them."""
 
-from typing import Annotated, Literal
+from typing import Annotated
 
 from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
@@ -15,8 +15,6 @@ from lekto.core.domain.proposals import ProposalKind, ProposalStatus
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.services.proposals import ProposalView
-
-Kind = Literal["contact", "document_type", "tag"]
 
 
 class ProposedOut(BaseModel):
@@ -70,14 +68,10 @@ def add_proposal_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def proposals_list(
         ctx: Context,
-        status: Annotated[
-            Literal["open", "rejected", "done"] | None, Field(description="Default: open.")
-        ] = None,
+        status: Annotated[ProposalStatus | None, Field(description="Default: open.")] = None,
     ) -> str:
         user = principal_of(ctx).actor
-        views = await context.services.proposals.list_proposals(
-            user, status=None if status is None else ProposalStatus(status)
-        )
+        views = await context.services.proposals.list_proposals(user, status=status)
         names = await people(context, user)
         return compact(ProposalsOut(proposals=[_out(view, names) for view in views]))
 
@@ -93,10 +87,10 @@ def add_proposal_tools(tools: Tools, context: ApiContext) -> None:
     async def documents_propose(
         ctx: Context,
         id: str,
-        kind: Kind,
+        kind: ProposalKind,
         name: Annotated[str, Field(min_length=1, max_length=MAX_NAME)],
     ) -> str:
         user = principal_of(ctx).actor
         document = await context.services.documents.resolve(user, id)
-        view = await context.services.proposals.propose(user, document, ProposalKind(kind), name)
+        view = await context.services.proposals.propose(user, document, kind, name)
         return compact(_out(view, await people(context, user)))
