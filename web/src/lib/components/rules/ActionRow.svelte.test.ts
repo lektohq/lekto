@@ -422,13 +422,14 @@ describe('notifying', () => {
 			const problem = new ApiError(
 				404,
 				problemOf(404, {
-					detail: `user ${id} not found`,
+					detail: 'worded otherwise',
 					code: 'not_found',
 					params: { kind: 'user', id }
 				}),
 				null
 			);
-			const error = saveErrors(problem, model, people).byKey[action.key];
+			const { byKey, missing } = saveErrors(problem, model, people);
+			const error = byKey[action.key];
 			expect(error).toBe(text);
 			render(ActionRow, {
 				action,
@@ -437,6 +438,7 @@ describe('notifying', () => {
 				spaceId: 'house',
 				model,
 				error,
+				missing,
 				onremove: vi.fn()
 			});
 			return {

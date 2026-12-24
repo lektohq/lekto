@@ -615,7 +615,7 @@ describe('errors of saving', () => {
 			byKey: { [group.items[1].key]: "operator 'contains' does not apply" },
 			general: null
 		});
-		const missing = failed(404, `tag ${ID(4)} not found`, {
+		const missing = failed(404, 'worded otherwise', {
 			code: 'not_found',
 			params: { kind: 'tag', id: ID(4) }
 		});

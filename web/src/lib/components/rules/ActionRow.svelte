@@ -55,6 +55,7 @@
 		targets,
 		spaceId = null,
 		error,
+		missing = null,
 		model = null,
 		sample = null,
 		errors = {},
@@ -71,6 +72,8 @@
 		targets: readonly { value: string; label: string }[];
 		spaceId?: string | null;
 		error?: string;
+		/** The kind of what the API did not find, if that is the error. */
+		missing?: string | null;
 		model?: RuleModel | null;
 		sample?: DateSample | null;
 		errors?: Record<string, string>;
@@ -87,9 +90,7 @@
 	const invalid = $derived(Boolean(error));
 	// The API refusing a person of a notification (deleted or deactivated since, or not visible)
 	// is the one problem of the persons it has not found itself.
-	const personRefused = $derived(
-		error === m.rule_error_missing() || error === m.rule_error_deactivated()
-	);
+	const personRefused = $derived(invalid && missing === 'user');
 	// A problem of the persons of a notification: none chosen, more than the limit, or one refused.
 	const personsWrong = $derived(
 		action.type === 'notify' &&
