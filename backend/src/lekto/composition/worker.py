@@ -8,7 +8,7 @@ import logging
 import signal
 
 from lekto.adapters.inbound.worker import Worker
-from lekto.composition.container import Container, Services, build_container, build_services
+from lekto.composition.container import Container, Services, opened
 from lekto.composition.settings import Settings
 from lekto.core.services.indexing import SUBSCRIBER
 from lekto.core.services.push import SUBSCRIBER as PUSH_SUBSCRIBER
@@ -23,9 +23,7 @@ async def run_worker(settings: Settings) -> None:
     """Run the worker until it receives SIGTERM or SIGINT; then finish running jobs (up to
     `LEKTO_WORKER_SHUTDOWN_TIMEOUT`) and close the database engine and the object store. First
     it keeps its configuration for the admins' page of the settings."""
-    container = build_container(settings)
-    try:
-        services = build_services(container, settings)
+    async with opened(settings) as (container, services):
         await record_configuration(services)
         worker = build_worker(container, settings, services)
         loop = asyncio.get_running_loop()
@@ -36,8 +34,6 @@ async def run_worker(settings: Settings) -> None:
         finally:
             for signum in (signal.SIGTERM, signal.SIGINT):
                 loop.remove_signal_handler(signum)
-    finally:
-        await container.aclose()
 
 
 async def record_configuration(services: Services) -> None:

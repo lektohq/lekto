@@ -3,7 +3,7 @@ the foreground, and learn identifiers of contacts from them. The same training t
 as a job (after enough confirmations, or `POST /classifier/train`). Running both at once costs
 only time: one stores its model after the other."""
 
-from lekto.composition.container import build_container, build_services
+from lekto.composition.container import opened
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.settings import Settings, named
 from lekto.core.domain.classifier import ClassifierModel
@@ -14,10 +14,6 @@ async def run_training(settings: Settings) -> ClassifierModel:
         raise ConfigurationError(
             f"{named('classifier_type')} is none: there is no classifier to train"
         )
-    container = build_container(settings)
-    try:
-        services = build_services(container, settings)
+    async with opened(settings) as (_, services):
         assert services.classifier is not None
         return await services.classifier.train()
-    finally:
-        await container.aclose()

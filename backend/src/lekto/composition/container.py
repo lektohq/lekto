@@ -5,7 +5,8 @@ a name the settings allow (their `Literal`s) or a fixed one.
 """
 
 import os
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path, PurePosixPath
@@ -1252,6 +1253,16 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         search=search,
         classifier=classifier,
     )
+
+
+@asynccontextmanager
+async def opened(settings: Settings) -> AsyncIterator[tuple[Container, Services]]:
+    """The container of `settings` with its services, closed at the end."""
+    container = build_container(settings)
+    try:
+        yield container, build_services(container, settings)
+    finally:
+        await container.aclose()
 
 
 def _select[T](adapter: str, factories: Mapping[str, Factory[T]], settings: Settings) -> T:

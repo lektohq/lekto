@@ -28,8 +28,8 @@ from lekto.composition.bootstrap import ensure_first_admin
 from lekto.composition.container import (
     Container,
     Services,
-    build_container,
     build_services,
+    opened,
     public_base,
 )
 from lekto.composition.settings import Settings
@@ -173,9 +173,7 @@ class _Server(uvicorn.Server):
 async def run_api(settings: Settings) -> None:
     """Serve the API until SIGTERM or SIGINT, then close the database engine and the object
     store."""
-    container = build_container(settings)
-    try:
-        services = build_services(container, settings)
+    async with opened(settings) as (container, services):
         await ensure_first_admin(services.users, settings)
         app = build_app(container, settings, services)
         config = uvicorn.Config(
@@ -190,5 +188,3 @@ async def run_api(settings: Settings) -> None:
             forwarded_allow_ips=settings.api_forwarded_allow_ips,
         )
         await _Server(config, app).serve()
-    finally:
-        await container.aclose()

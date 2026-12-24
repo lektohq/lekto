@@ -38,7 +38,7 @@ from lekto.adapters.outbound.sql import SchemaState
 from lekto.adapters.outbound.webpush.sender import new_private_key, private_key_of, public_bytes
 from lekto.composition.api import run_api
 from lekto.composition.calibrate import run_calibration
-from lekto.composition.container import Services, build_container, build_services
+from lekto.composition.container import Services, opened
 from lekto.composition.database import check_schema, migrate_database
 from lekto.composition.endpoints import external_endpoints, unguarded_search
 from lekto.composition.env_file import apply_env_file
@@ -408,11 +408,8 @@ def _queue(
     many); it logs how many (as `counted`)."""
 
     async def run(settings: Settings) -> int:
-        container = build_container(settings)
-        try:
-            return await work(build_services(container, settings))
-        finally:
-            await container.aclose()
+        async with opened(settings) as (_, services):
+            return await work(services)
 
     def command(settings: Settings, arguments: argparse.Namespace) -> int:
         name: str = arguments.command

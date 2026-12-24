@@ -17,10 +17,9 @@ from lekto.adapters.inbound.evaluation.calibration_report import (
     render_calibration,
 )
 from lekto.composition.container import (
-    build_container,
-    build_services,
     classifier_policy_of,
     neighbours_policy_of,
+    opened,
 )
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.settings import Settings, named
@@ -48,9 +47,7 @@ async def run_calibration(
     # Before measuring: where the report goes must take it.
     if not report.parent.is_dir() or not os.access(report.parent, os.W_OK):
         raise ConfigurationError(f"cannot write the report to {report}: give --output")
-    container = build_container(settings)
-    try:
-        services = build_services(container, settings)
+    async with opened(settings) as (container, services):
         assert services.classifier is not None
         neighbours = (
             NeighboursSignal(
@@ -68,8 +65,6 @@ async def run_calibration(
         say: Callable[[int, int], None] | None = _progress if progress else None
         calibration = await CalibrationService(services.classifier, neighbours).measure(say)
         method = services.classifier.name
-    finally:
-        await container.aclose()
     if calibration is None:
         raise ConfigurationError(
             f"fewer than {HOLDOUT_FROM} confirmed documents: too few to hold some out"
