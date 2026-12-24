@@ -30,19 +30,16 @@ from lekto.core.domain.rules import (
     MoveToTrash,
     Operator,
     Rule,
-    SendWebhook,
     SetContact,
     SetResubmission,
     SetSpace,
     SetTitle,
 )
 from lekto.core.domain.rules_json import action_from_json, action_to_json
-from lekto.core.domain.spaces import Space
 from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
 from lekto.core.services.rules.running import HIDES, TRASHES, act
 from tests import builders
-from tests.builders import incoming_pdf
 from tests.unit.services.rules_support import (
     CHANGE,
     INGEST,
@@ -54,7 +51,6 @@ from tests.unit.services.rules_support import (
     rule_world,
 )
 from tests.unit.services.support import World
-from tests.unit.services.test_rule_webhooks import hook, sent
 
 TODAY = builders.NOW.date()
 
@@ -503,118 +499,14 @@ async def test_a_change_rule_lays_the_document_in_the_trash_after_its_other_acti
     assert {effect["field"] for effect in _applied(entry.result.output)} == {"tags", TRASH}
 
 
-async def _office_with_a_rule(r: RuleWorld, owner: User) -> Space:
-    """A space whose rule would change a document that arrives and set a resubmission."""
-    office = await r.world.spaces.create(Actor(owner.id), "Office")
-    await r.space_rule(
-        owner,
-        office.id,
-        definition(
-            "Office",
-            channel_api(),
-            SetTitle("touched in the trash"),
-            SetResubmission(in_days(7)),
-            triggers=INGEST,
-        ),
-    )
-    return office
-
-
-async def _assert_trashed_untouched(world: World, document: Document) -> None:
-    async with world.uow() as uow:
-        trashed = await uow.documents.find_with_trash(document.id)
-    assert trashed is not None and trashed.trash is not None
-    assert trashed.title != "touched in the trash"
-    assert trashed.resubmission is None
-
-
-async def test_a_change_rule_that_trashes_the_document_in_another_space_runs_no_rule_there(
-    world: World,
-) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    office = await _office_with_a_rule(r, owner)
-    await r.personal_rule(
-        owner,
-        definition("Weg", contact_is(acme.id), SetSpace(office.id), MoveToTrash(), triggers=CHANGE),
-    )
-    document = await r.arrive(owner)
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
-    await _assert_trashed_untouched(world, document)
-
-
-async def test_rules_of_the_spaces_in_a_chain_stop_at_the_one_that_trashes(world: World) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    acme = await r.contact("ACME")
-    office = await _office_with_a_rule(r, owner)
-    archive = await world.spaces.create(Actor(owner.id), "Archive")
-    await r.space_rule(
-        owner,
-        archive.id,
-        definition(
-            "Weg",
-            channel_api(),
-            SetSpace(office.id),
-            MoveToTrash(),
-            triggers=INGEST,
-        ),
-    )
-    await r.personal_rule(
-        owner,
-        definition("Ablage", contact_is(acme.id), SetSpace(archive.id), triggers=CHANGE),
-    )
-    document = await r.arrive(owner)
-    await r.documents.change_metadata(
-        Actor(owner.id), document.id, DocumentChanges(contact_id=acme.id)
-    )
-    await _assert_trashed_untouched(world, document)
-
-
-async def test_a_rule_by_date_that_trashes_the_document_in_another_space_runs_no_rule_there(
-    world: World,
-) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    office = await _office_with_a_rule(r, owner)
-    await r.global_rule(
-        by_date(
-            "Weg",
-            DateTrigger(base=DateBase.DOCUMENT_DATE),
-            SetSpace(office.id),
-            MoveToTrash(),
-        )
-    )
-    document = await r.arrive(owner)
-    await changed(r, owner, document, document_date=TODAY + timedelta(days=1))
-    await r.run_on(TODAY + timedelta(days=1))
-    await _assert_trashed_untouched(world, document)
-
-
-async def test_applying_a_rule_that_trashes_the_document_in_another_space_runs_no_rule_there(
-    world: World,
-) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    office = await _office_with_a_rule(r, owner)
-    document = await r.arrive(owner)
-    rule = await r.personal_rule(
-        owner,
-        definition("Weg", channel_api(), SetSpace(office.id), MoveToTrash(), triggers=CHANGE),
-    )
-    await r.apply(owner, rule, document)
-    await _assert_trashed_untouched(world, document)
-
-
 async def test_the_dry_run_of_a_rule_that_trashes_the_document_in_another_space_answers(
     world: World,
 ) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    office = await _office_with_a_rule(r, owner)
+    office = await world.spaces.create(Actor(owner.id), "Office")
+    touch = definition("Office", channel_api(), SetTitle("touched in the trash"), triggers=INGEST)
+    await r.space_rule(owner, office.id, touch)
     document = await r.arrive(owner)
     rule = await r.personal_rule(
         owner,
@@ -623,40 +515,6 @@ async def test_the_dry_run_of_a_rule_that_trashes_the_document_in_another_space_
     preview = await r.applications.preview(Actor(owner.id), rule.id)
     assert [item.document.id for item in preview.items] == [document.id]
     assert (await r.world.reload(document)).title != "touched in the trash"
-
-
-async def test_on_arrival_a_rule_that_trashes_the_document_in_another_space_runs_no_rule_there(
-    world: World,
-) -> None:
-    r = await rule_world(world)
-    owner = await world.user()
-    office = await _office_with_a_rule(r, owner)
-    webhook = await hook(world, owner)
-    await r.space_rule(
-        owner,
-        office.id,
-        definition("Office tells", channel_api(), SendWebhook(webhook.id), triggers=INGEST),
-    )
-    await r.personal_rule(
-        owner,
-        definition(
-            "Weg",
-            channel_api(),
-            SetSpace(office.id),
-            SendWebhook(webhook.id),
-            MoveToTrash(),
-            triggers=INGEST,
-        ),
-    )
-    pipeline = r.pipeline()
-    document = await pipeline.receive(Actor(owner.id), incoming_pdf(), filename="scan.pdf")
-    await world.drain(pipeline)
-    await _assert_trashed_untouched(world, document)
-    # What the rules of the same run send still goes, the rule of the space it was filed into
-    # on the way sends nothing.
-    (payload,) = sent(world)
-    rule = payload["rule"]
-    assert isinstance(rule, dict) and rule["name"] == "Weg"
 
 
 async def test_a_document_in_the_trash_is_not_hidden_by_a_rule(world: World) -> None:

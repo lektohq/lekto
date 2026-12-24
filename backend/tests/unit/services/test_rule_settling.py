@@ -9,6 +9,7 @@ from typing import Protocol
 import pytest
 
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
+from lekto.core.domain.dates import Shift, Unit
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import ApiTokenId, new_id
@@ -26,6 +27,7 @@ from lekto.core.domain.rules import (
     RuleDefinition,
     SendWebhook,
     SetDocumentType,
+    SetResubmission,
     SetSpace,
     SetTitle,
 )
@@ -277,6 +279,8 @@ async def test_a_request_its_owner_may_not_send_there_is_reported(world: World, 
 
 @every_way
 async def test_no_rule_follows_into_the_next_space_from_the_trash(world: World, way: Way) -> None:
+    """What the rule that trashes the document sends goes; the space's rule neither changes
+    the document nor sends."""
     r = await rule_world(world)
     owner = await world.user()
     webhook = await hook(world, owner)
@@ -285,18 +289,24 @@ async def test_no_rule_follows_into_the_next_space_from_the_trash(world: World, 
         r,
         owner,
         definition(
-            "Tag", channel_api(), add_tags(tag.id), SendWebhook(webhook.id), triggers=INGEST
+            "Tag",
+            channel_api(),
+            add_tags(tag.id),
+            SetResubmission(DateTrigger(base=DateBase.RUN_DAY, shift=Shift(7, Unit.DAYS))),
+            SendWebhook(webhook.id),
+            triggers=INGEST,
         ),
     )
 
-    document = await way(
-        r, owner, Classifies(), channel_api(), (SetSpace(archive.id), MoveToTrash())
-    )
+    actions = (SetSpace(archive.id), SendWebhook(webhook.id), MoveToTrash())
+    document = await way(r, owner, Classifies(), channel_api(), actions)
 
     stored = await _now(r, document)
     assert stored.trash is not None and stored.space_id == archive.id
-    assert stored.tag_ids == frozenset()
-    assert sent(world) == []
+    assert stored.tag_ids == frozenset() and stored.resubmission is None
+    (payload,) = sent(world)
+    rule = payload["rule"]
+    assert isinstance(rule, dict) and rule["name"] == "Rule"
     assert TRASHES in await _logged(r, document)
 
 
