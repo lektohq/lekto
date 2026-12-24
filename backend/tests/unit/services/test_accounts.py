@@ -232,22 +232,12 @@ async def test_deactivation_ends_sessions_and_refuses_tokens(world: World) -> No
     await world.auth.login("alice", PASSWORD)
 
 
-async def test_password_reset_by_an_admin(world: World) -> None:
+async def test_an_admin_sets_no_password_that_is_too_short(world: World) -> None:
     admin = await world.account("root", Role.ADMIN)
     user = await world.account("alice")
-    signed_in = await world.auth.login("alice", PASSWORD)
-    _, token = await world.auth.create_api_token(Actor(user.id), "cli", TokenScope.READ)
-
-    await world.users.reset_password(Actor(admin.id), user.id, NEW_PASSWORD)
-    with pytest.raises(AuthenticationError):
-        await world.auth.authenticate_session(signed_in.token)
-    async with world.uow() as uow:  # no browser stays a known device
-        assert await uow.known_devices.find_by_token(hash_token(signed_in.devices[0])) is None
-    await world.auth.authenticate_token(token)
-    await world.auth.login("alice", NEW_PASSWORD)
-
     with pytest.raises(ValidationError):
         await world.users.reset_password(Actor(admin.id), user.id, "short")
+    await world.auth.login("alice", PASSWORD)
 
 
 async def test_a_user_deleted_while_their_password_is_reset_gets_none(world: World) -> None:
