@@ -6,7 +6,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { TEMPLATES_GUIDE } from '#lib/templates/guide.ts';
 import { newDate } from '#lib/rules/model.ts';
 import TemplateInput from './TemplateInput.svelte';
-import { type Routes, fakeApi, json } from '#lib/testing/api.ts';
+import { type Routes, fakeApi, json, calls } from '#lib/testing/api.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { settled } from '#lib/testing/time.ts';
 
@@ -169,8 +169,7 @@ describe('TemplateInput', () => {
 		const cancel = within(sheet).getByRole('button', { name: m.cancel() });
 		expect(cancel.className).toContain('hover:bg-muted');
 		expect(cancel.className).not.toContain('border-border');
-		const asked = fetchMock.mock.calls.map(([request]) => new URL(request.url).pathname);
-		expect(asked).not.toContain('/api/v1/fields');
+		expect(calls(fetchMock)).not.toContain('GET /api/v1/fields');
 	});
 
 	it('opens the editor with a document of the type, its values, and applies the draft', async () => {

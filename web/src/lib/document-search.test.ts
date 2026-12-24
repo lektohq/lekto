@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi, problem } from '#lib/testing/api.ts';
+import { fakeApi, problem, sentTo, calls } from '#lib/testing/api.ts';
 import { TYPING_PAUSE_MS } from './coalesce.ts';
 import { searchTyped } from './document-search.ts';
 
@@ -34,9 +34,8 @@ describe('the documents a picker finds for what was typed', () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(TYPING_PAUSE_MS);
 		await vi.waitFor(() => expect(shown).toEqual([[doc('c', 'Stromrechnung April')]]));
-		const request = fetchMock.mock.calls[0][0];
-		expect(await request.json()).toEqual({ q: 'Strom' });
-		expect(new URL(request.url).searchParams.get('semantic_ratio')).toBe('0');
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/search')).toEqual({ q: 'Strom' });
+		expect(calls(fetchMock)[0]).toContain('semantic_ratio=0');
 	});
 
 	it('falls back on the newest ones by their title where the search does not answer', async () => {

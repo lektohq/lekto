@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
 import { saveErrors } from '#lib/rules/errors.ts';
-import { fakeApi, problemOf, recording, type Sent } from '#lib/testing/api.ts';
+import { fakeApi, problemOf, recording, type Sent, calls } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -82,8 +82,7 @@ describe('a template of an action', () => {
 		const api = previews();
 		row(newAction('set_title'));
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		const asked = api.mock.calls.map(([request]) => new URL(request.url).pathname);
-		expect(asked).not.toContain('/api/v1/fields');
+		expect(calls(api)).not.toContain('GET /api/v1/fields');
 	});
 });
 

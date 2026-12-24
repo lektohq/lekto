@@ -9,7 +9,8 @@ import {
 	fakeApi,
 	problem,
 	held,
-	inTurn
+	inTurn,
+	sentTo
 } from '#lib/testing/api.ts';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -228,15 +229,15 @@ describe('RelationsCard', () => {
 			screen.getByRole('button', { name: m.relations_accept({ title: 'Rechnung 4711' }) })
 		);
 		await waitFor(() => expect(screen.getByText(m.relations_refers_to())).toBeTruthy());
-		const posted = fetchMock.mock.calls.find(([request]) => request.method === 'POST')?.[0];
-		expect(new URL(posted!.url).pathname).toBe('/api/v1/documents/reminder/relations');
-		expect(await posted!.clone().json()).toEqual({ document_id: 'invoice' });
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/reminder/relations')).toEqual({
+			document_id: 'invoice'
+		});
 		expect(screen.queryByText(m.relations_suggested())).toBeNull();
 		// The picker is named as it reads, and asks for nothing until it opens. The row with the
 		// button pressed is gone: the focus goes on there.
 		const add = screen.getByRole('button', { name: m.relations_add() });
 		await waitFor(() => expect(document.activeElement).toBe(add));
-		expect(fetchMock.mock.calls.some(([request]) => request.url.includes('limit=50'))).toBe(false);
+		expect(calls(fetchMock).join(' ')).not.toContain('limit=50');
 	});
 
 	it.each([

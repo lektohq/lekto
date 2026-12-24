@@ -7,7 +7,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, masterData, problem, type Routes } from '#lib/testing/api.ts';
+import { fakeApi, masterData, problem, type Routes, calls } from '#lib/testing/api.ts';
 import { contactOf, documentTypeOf, fieldOf, tagOf } from '#lib/testing/master-data.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -205,7 +205,7 @@ describe('the load of', () => {
 		{ name: 'the proposals', tab: ProposalsPanel, props: {}, path: 'proposals' }
 	];
 	const asked = (path: string) =>
-		fetchMock.mock.calls.filter(([{ url }]) => new URL(url).pathname === `/api/v1/${path}`);
+		calls(fetchMock).filter((call) => call.split('?')[0] === `GET /api/v1/${path}`);
 
 	it.each(TABS)('$name: again after a dialog saved', async ({ tab, props, path }) => {
 		render(tab as never, props as never);
@@ -219,7 +219,7 @@ describe('the load of', () => {
 		await waitFor(() => expect(asked(path)).toHaveLength(1));
 		scope.set(true);
 		await waitFor(() => expect(asked(path)).toHaveLength(2));
-		expect(new URL(asked(path)[1][0].url).searchParams.get('all_users')).toBe('true');
+		expect(asked(path)[1]).toContain('all_users=true');
 	});
 
 	it.each(TABS)('$name: says what went wrong and tries again', async ({ tab, props, path }) => {

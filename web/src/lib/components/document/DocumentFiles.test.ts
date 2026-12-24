@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, sentTo } from '#lib/testing/api.ts';
 import {
 	documentOf,
 	filesOf,
@@ -184,10 +184,7 @@ describe('DocumentFiles', () => {
 		await userEvent.type(field, '2026-06-30T09:15');
 		await userEvent.click(within(dialog).getByText(m.save()));
 		await vi.waitFor(() => expect(onchanged).toHaveBeenCalledOnce());
-		const patch = fetchMock.mock.calls
-			.map(([request]) => request)
-			.find((r) => r.method === 'PATCH')!;
-		expect(await patch.json()).toEqual({
+		expect(await sentTo(fetchMock, 'PATCH /api/v1/documents/doc-1')).toEqual({
 			created_at: new Date('2026-06-30T09:15').toISOString()
 		});
 	});

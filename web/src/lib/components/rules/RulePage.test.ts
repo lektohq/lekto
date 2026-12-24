@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { m } from '#lib/paraglide/messages.js';
-import { calls, fakeApi, notFound, problem } from '#lib/testing/api.ts';
+import { fakeApi, notFound, problem, sentTo } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { selectedValue } from '#lib/testing/select.ts';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
@@ -153,9 +153,7 @@ describe.each(CHANNELS)('the editor of a $name rule, as a page', (channel) => {
 		await waitFor(() =>
 			expect(goto).toHaveBeenCalledWith(`/ui/rules/${channel.path}/r1/apply?saved=1`)
 		);
-		const sent = api.mock.calls.find(([request]) => request.method === 'PATCH')![0];
-		expect((await sent.json()).enabled).toBe(false);
-		expect(calls(api)).toContain(`PATCH /api/v1/${channel.api}/r1`);
+		expect((await sentTo(api, `PATCH /api/v1/${channel.api}/r1`)).enabled).toBe(false);
 	});
 
 	it('starts a new rule at the place the address names, else at the first one', async () => {

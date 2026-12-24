@@ -10,7 +10,8 @@ import {
 	type Routes,
 	ruleDates,
 	held,
-	inTurn
+	inTurn,
+	sentTo
 } from '#lib/testing/api.ts';
 import {
 	documentOf as documentWith,
@@ -315,7 +316,7 @@ describe('DocumentForm', () => {
 		const locked = screen.getByRole('button', { name: /Zahlbar bis/ });
 		expect(locked.textContent).toContain(formatDate('2026-04-09'));
 		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
-		const sent = await fetchMock.mock.calls[0][0].json();
+		const sent = await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run');
 		expect(sent).toEqual({ fields: { [NOTE]: 'Bitte prüfen' } });
 	});
 
@@ -525,10 +526,7 @@ describe('DocumentForm', () => {
 			const dialog = await screen.findByRole('dialog', { name: m.propose_title_contact() });
 			expect(within(dialog).getByRole<HTMLInputElement>('textbox').value).toBe('Muster Netz');
 			await userEvent.click(within(dialog).getByRole('button', { name: m.propose_submit() }));
-			const sent = fetchMock.mock.calls.find(
-				([request]) => new URL(request.url).pathname === '/api/v1/proposals'
-			);
-			expect(await sent?.[0].json()).toEqual({
+			expect(await sentTo(fetchMock, 'POST /api/v1/proposals')).toEqual({
 				kind: 'contact',
 				name: 'Muster Netz',
 				document_id: 'doc-1'
@@ -726,9 +724,7 @@ describe('DocumentForm', () => {
 		const onconfirmed = vi.fn();
 		render(DocumentForm, props({ onconfirmed }));
 		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
-		const request = fetchMock.mock.calls[0][0];
-		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/confirm');
-		expect(await request.json()).toEqual({
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
 			changes: { contact_id: CONTACT },
 			accept_suggestions: false
 		});
@@ -748,9 +744,9 @@ describe('DocumentForm', () => {
 			)
 		).toBeTruthy();
 		await userEvent.click(within(box).getByRole('button', { name: m.review_confirm() }));
-		const request = fetchMock.mock.calls[0][0];
-		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/confirm');
-		expect(await request.json()).toEqual({ accept_suggestions: false });
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
+			accept_suggestions: false
+		});
 		expect(onconfirmed).toHaveBeenCalledWith('doc-2');
 	});
 
@@ -850,8 +846,7 @@ describe('DocumentForm', () => {
 		await fireEvent.blur(notation);
 		expect(button.disabled).toBe(false);
 		await userEvent.click(button);
-		expect(fetchMock.mock.calls[0][0].url).toMatch(/\/dry-run$/);
-		const sent = await fetchMock.mock.calls[0][0].json();
+		const sent = await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run');
 		expect(sent.fields).toMatchObject({
 			[PERIOD]: { start: '2026-11-01', end: '2026-11-30' }
 		});
@@ -938,7 +933,7 @@ describe('DocumentForm', () => {
 				m.filing_hint_move_readers({ space: 'Haushalt', names: 'Jane Doe' })
 			);
 			await userEvent.click(confirmButton());
-			expect(await fetchMock.mock.calls[0][0].json()).toEqual({
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
 				changes: {},
 				accept_suggestions: true
 			});
@@ -953,7 +948,7 @@ describe('DocumentForm', () => {
 			await userEvent.click(radio(m.filing_stay({ space: m.space_personal() })));
 			expect(screen.queryByTestId('filing-hint')).toBeNull();
 			await userEvent.click(confirmButton());
-			expect(await fetchMock.mock.calls[0][0].json()).toEqual({
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
 				changes: {},
 				accept_suggestions: false
 			});
@@ -983,7 +978,9 @@ describe('DocumentForm', () => {
 				m.filing_hint_hand_over({ name: 'Jane Doe' })
 			);
 			await userEvent.click(confirmButton());
-			expect(await fetchMock.mock.calls[0][0].json()).toMatchObject({ accept_suggestions: true });
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toMatchObject({
+				accept_suggestions: true
+			});
 			await waitFor(() =>
 				expect(success).toHaveBeenCalledWith(m.move_handed_over({ name: 'Jane Doe' }))
 			);
@@ -1009,7 +1006,7 @@ describe('DocumentForm', () => {
 			await userEvent.click(radio(m.filing_move({ space: 'Haushalt' })));
 			expect(confirmButton().disabled).toBe(false);
 			await userEvent.click(confirmButton());
-			expect(await fetchMock.mock.calls[0][0].json()).toEqual({
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
 				changes: {},
 				accept_suggestions: false,
 				space_id: HOME
@@ -1028,7 +1025,7 @@ describe('DocumentForm', () => {
 			expect(confirmButton().disabled).toBe(true);
 			await userEvent.click(radio(m.filing_stay({ space: 'Haushalt' })));
 			await userEvent.click(confirmButton());
-			expect(await fetchMock.mock.calls[0][0].json()).toEqual({
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
 				changes: {},
 				accept_suggestions: false
 			});
@@ -1071,7 +1068,9 @@ describe('DocumentForm', () => {
 			);
 			await userEvent.click(confirmButton());
 			await waitFor(() => expect(onconfirmed).toHaveBeenCalledWith(null));
-			expect(await fetchMock.mock.calls[0][0].json()).toMatchObject({ space_id: ERIKAS });
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toMatchObject({
+				space_id: ERIKAS
+			});
 			expect(success).toHaveBeenCalledWith(m.move_handed_over({ name: 'Jane Doe' }));
 		});
 
@@ -1164,9 +1163,7 @@ describe('DocumentForm', () => {
 		expect(screen.queryByRole('button', { name: m.retry_node() })).toBeNull();
 		await choose(userEvent, screen.getByRole('combobox', { name: m.field_contact() }), CONTACT);
 		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
-		const request = fetchMock.mock.calls[0][0];
-		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/confirm');
-		expect(await request.json()).toEqual({
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
 			changes: { contact_id: CONTACT, document_type_id: INVOICE, document_date: '2026-03-12' },
 			accept_suggestions: false
 		});
@@ -1191,7 +1188,7 @@ describe('DocumentForm', () => {
 		render(DocumentForm, props({ review: typed, lookup: withOther, next: null }));
 		await choose(userEvent, screen.getByRole('combobox', { name: m.field_document_type() }), OTHER);
 		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
-		expect(await fetchMock.mock.calls[0][0].json()).toEqual({
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
 			changes: { document_type_id: OTHER, fields: { [NOTE]: 'bezahlt' } },
 			accept_suggestions: false
 		});
@@ -1219,7 +1216,7 @@ describe('DocumentForm', () => {
 		await userEvent.type(document.getElementById(`field-${ASN}`) as HTMLInputElement, 'A-17');
 		await choose(userEvent, screen.getByRole('combobox', { name: m.field_document_type() }), OTHER);
 		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
-		const sent = await fetchMock.mock.calls[0][0].json();
+		const sent = await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm');
 		expect(sent.changes.fields).toEqual({ [ASN]: 'A-17' });
 		expect(sent).not.toHaveProperty('resume_at');
 	});
@@ -1296,7 +1293,10 @@ describe('the topic', () => {
 		await chooseTopic('Arbeit');
 		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
 		// Another topic chosen with another contact is sent with it.
-		expect(await fetchMock.mock.calls[0][0].json()).toEqual({ contact_id: BANK, topic_id: WORK });
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run')).toEqual({
+			contact_id: BANK,
+			topic_id: WORK
+		});
 		await userEvent.click(await screen.findByRole('button', { name: m.cancel() }));
 		await closed();
 		await choose(userEvent, select(m.field_contact()), BANK);
@@ -1363,12 +1363,10 @@ describe('the topic', () => {
 	});
 	// The dry run of the form's change: what it sends; the dialog is closed again.
 	const sentPatch = async () => {
-		const calls = fetchMock.mock.calls.length;
 		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
-		const body = await fetchMock.mock.calls[calls][0].json();
 		await userEvent.click(await screen.findByRole('button', { name: m.cancel() }));
 		await closed();
-		return body;
+		return sentTo(fetchMock, 'POST /api/v1/documents/doc-1/dry-run');
 	};
 
 	it('leaves a topic the next contact does not enable to the API to clear', async () => {
@@ -1574,7 +1572,7 @@ describe('the topic', () => {
 		expect(topicName()).toBe('Arbeit');
 		await clearTopic('Arbeit');
 		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
-		expect(await fetchMock.mock.calls[0][0].json()).toEqual({
+		expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/confirm')).toEqual({
 			changes: { topic_id: null },
 			accept_suggestions: false
 		});

@@ -9,7 +9,7 @@ import { formatDate } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, masterData, problem, held } from '#lib/testing/api.ts';
+import { calls, fakeApi, masterData, problem, held, sentTo } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import Page from './+page.svelte';
 import { signIn } from '#lib/testing/session.ts';
@@ -252,8 +252,8 @@ describe("a rule's dry run", () => {
 
 		await user.click(screen.getByRole('button', { name: m.rule_apply_action() }));
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/rules/r1/apply'));
-		const sent = api.mock.calls.find(([request]) => request.url.endsWith('/apply'))![0];
-		expect((await sent.json()).document_ids).toEqual(['a', 'b', 'c']);
+		const sent = await sentTo(api, 'POST /api/v1/rules/r1/apply');
+		expect(sent.document_ids).toEqual(['a', 'b', 'c']);
 	});
 
 	it('switches a paused rule on only once applying is taken', async () => {

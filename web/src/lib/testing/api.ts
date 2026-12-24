@@ -224,7 +224,8 @@ export function fakeApi(routes: Routes = {}, otherwise?: Route) {
 				detail: `the fake has no route for ${request.method} ${url.pathname}`
 			});
 		}
-		const answer = await route(request, url);
+		// A copy: the body of the request itself stays to be read by the test (`sentTo`).
+		const answer = await route(request.clone(), url);
 		return answer instanceof Response ? answer : json(answer);
 	});
 }
@@ -258,6 +259,16 @@ export function holdReads(api: ReturnType<typeof fakeApi>): void {
 	api.mockImplementation((request) =>
 		request.method === 'GET' ? new Promise<Response>(() => {}) : answer(request)
 	);
+}
+
+/** The JSON body of the last request a fake API received at `METHOD /path`; a test that finds
+ * none fails with what was asked instead. */
+export async function sentTo(api: ReturnType<typeof fakeApi>, endpoint: string) {
+	const request = api.mock.calls
+		.map(([sent]) => sent)
+		.findLast((sent) => `${sent.method} ${new URL(sent.url).pathname}` === endpoint);
+	if (!request) throw new Error(`no ${endpoint} among: ${calls(api).join(', ') || 'no request'}`);
+	return request.clone().json();
 }
 
 /** The requests a fake API received, as `METHOD /path?query`. */

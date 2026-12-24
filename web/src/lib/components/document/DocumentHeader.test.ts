@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, fakeApi, json, noContent, ruleDates } from '#lib/testing/api.ts';
+import { calls, fakeApi, json, noContent, ruleDates, sentTo } from '#lib/testing/api.ts';
 import { documentOf, filesOf, OWNER, processingOf } from '#lib/testing/documents.ts';
 import { graphOf, nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -116,9 +116,7 @@ describe('DocumentHeader', () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 		await user.click(within(dialog).getByRole('button', { name: m.vision_read() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
-		const [request] = fetchMock.mock.calls[0];
-		expect(request.method).toBe('POST');
-		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/vision');
+		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/vision');
 	});
 
 	it('runs the failed step again from the menu', async () => {
@@ -127,9 +125,7 @@ describe('DocumentHeader', () => {
 		const user = await openMenu();
 		await user.click(await screen.findByRole('menuitem', { name: m.retry_node() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
-		const [request] = fetchMock.mock.calls[0];
-		expect(request.method).toBe('POST');
-		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/retry');
+		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/retry');
 	});
 
 	it('offers nothing without a model', async () => {
@@ -168,8 +164,7 @@ describe('DocumentHeader', () => {
 			);
 			await user.click(within(dialog).getByRole('button', { name: m.reprocess_with_vision() }));
 			await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-			const [request] = fetchMock.mock.calls[0];
-			expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/vision');
+			expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/vision');
 		});
 
 		it('reads with Tesseract when the person says no, and warns', async () => {
@@ -178,9 +173,9 @@ describe('DocumentHeader', () => {
 			expect(within(dialog).getByText(m.reprocess_vision_lost())).toBeTruthy();
 			await user.click(within(dialog).getByRole('button', { name: m.reprocess_title() }));
 			await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-			const [request] = fetchMock.mock.calls[0];
-			expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/reprocess');
-			expect(await request.json()).toEqual({ from_node: 'ocr' });
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/reprocess')).toEqual({
+				from_node: 'ocr'
+			});
 		});
 
 		it('only warns without a model', async () => {
@@ -213,9 +208,9 @@ describe('DocumentHeader', () => {
 			expect(within(dialog).getByText(setting)).toBeTruthy();
 			await user.click(within(dialog).getByRole('button', { name: m.reprocess_title() }));
 			await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-			const [request] = fetchMock.mock.calls[0];
-			expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/reprocess');
-			expect(await request.json()).toEqual({ from_node: 'ocr' });
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/reprocess')).toEqual({
+				from_node: 'ocr'
+			});
 		});
 
 		it('asks where the model read by itself and no longer does', async () => {
@@ -281,9 +276,9 @@ describe('DocumentHeader', () => {
 			]);
 			await user.click(within(dialog).getByRole('button', { name: m.move_title() }));
 			await waitFor(() => expect(onchanged).toHaveBeenCalled());
-			const [request] = fetchMock.mock.calls[0];
-			expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/move');
-			expect(await request.json()).toEqual({ space_id: JOHNS });
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/move')).toEqual({
+				space_id: JOHNS
+			});
 		});
 
 		/** Hands the document over into Erika's personal space; the view goes back to the list. */
@@ -301,7 +296,9 @@ describe('DocumentHeader', () => {
 					persistState: true
 				})
 			);
-			expect(await fetchMock.mock.calls[0][0].json()).toEqual({ space_id: ERIKAS });
+			expect(await sentTo(fetchMock, 'POST /api/v1/documents/doc-1/move')).toEqual({
+				space_id: ERIKAS
+			});
 			expect(onchanged).not.toHaveBeenCalled();
 		}
 
@@ -479,8 +476,7 @@ describe('a document in the trash', () => {
 
 		await userEvent.click(within(banner).getByRole('button', { name: m.trash_restore() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
-		const [request] = fetchMock.mock.calls[0];
-		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/restore');
+		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/restore');
 	});
 
 	it('is deleted for good by an admin, after asking', async () => {
@@ -493,8 +489,6 @@ describe('a document in the trash', () => {
 		expect(fetchMock).not.toHaveBeenCalled();
 		await user.click(within(dialog).getByRole('button', { name: m.trash_purge() }));
 		await waitFor(() => expect(onleave).toHaveBeenCalled());
-		const [request] = fetchMock.mock.calls[0];
-		expect(request.method).toBe('DELETE');
-		expect(new URL(request.url).pathname).toBe('/api/v1/documents/trash/doc-1');
+		expect(calls(fetchMock)).toContain('DELETE /api/v1/documents/trash/doc-1');
 	});
 });

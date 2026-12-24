@@ -6,7 +6,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import type { Proposal } from '#lib/proposals.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, type Routes } from '#lib/testing/api.ts';
+import { calls, fakeApi, type Routes, sentTo } from '#lib/testing/api.ts';
 import { proposalOf, userOf } from '#lib/testing/master-data.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -155,10 +155,9 @@ describe('ProposalsPanel', () => {
 		await userEvent.type(within(dialog).getByLabelText(m.proposal_note()), 'Gibt es schon.');
 		expect(dialog.textContent).toContain('14 / 500');
 		await userEvent.click(within(dialog).getByRole('button', { name: m.proposals_reject() }));
-		const sent = fetchMock.mock.calls.find(
-			([request]) => new URL(request.url).pathname === '/api/v1/proposals/p2/reject'
-		);
-		expect(await sent?.[0].json()).toEqual({ note: 'Gibt es schon.' });
+		expect(await sentTo(fetchMock, 'POST /api/v1/proposals/p2/reject')).toEqual({
+			note: 'Gibt es schon.'
+		});
 		await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(3));
 	});
 
@@ -185,10 +184,7 @@ describe('ProposalsPanel', () => {
 		const note = within(dialog).getByLabelText<HTMLTextAreaElement>(m.proposal_note());
 		expect(note.value).toBe(m.proposal_note_exists({ name: 'Stadtwerke Beispiel GmbH' }));
 		await userEvent.click(within(dialog).getByRole('button', { name: m.proposals_reject() }));
-		const sent = fetchMock.mock.calls.find(
-			([request]) => new URL(request.url).pathname === '/api/v1/proposals/p2/reject'
-		);
-		expect(await sent?.[0].json()).toEqual({
+		expect(await sentTo(fetchMock, 'POST /api/v1/proposals/p2/reject')).toEqual({
 			note: m.proposal_note_exists({ name: 'Stadtwerke Beispiel GmbH' })
 		});
 	});

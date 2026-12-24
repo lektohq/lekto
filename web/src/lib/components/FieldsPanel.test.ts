@@ -11,7 +11,17 @@ import { session } from '#lib/session.svelte.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import FieldsPanel from './FieldsPanel.svelte';
 import { formatMoney } from '#lib/i18n.ts';
-import { type Routes, fakeApi, holdReads, json, noContent, problem, held } from '#lib/testing/api.ts';
+import {
+	type Routes,
+	fakeApi,
+	holdReads,
+	json,
+	noContent,
+	problem,
+	held,
+	sentTo,
+	calls
+} from '#lib/testing/api.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { settled } from '#lib/testing/time.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
@@ -179,10 +189,7 @@ describe('FieldsPanel', () => {
 		await userEvent.clear(position);
 		await userEvent.type(position, '-2');
 		await userEvent.click(screen.getByRole('button', { name: m.save() }));
-		const patch = fetchMock.mock.calls
-			.map((call) => call[0])
-			.find((call) => call.method === 'PATCH');
-		expect(await patch?.json()).toMatchObject({ position: -2 });
+		expect(await sentTo(fetchMock, 'PATCH /api/v1/fields/f2')).toMatchObject({ position: -2 });
 	});
 
 	// Dialog, tab, search and popover one after another: the longest of these under load.
@@ -208,8 +215,7 @@ describe('FieldsPanel', () => {
 		);
 		expect(screen.queryByRole('switch', { name: /Rechnung/ })).toBeNull();
 		await userEvent.click(screen.getByRole('button', { name: m.create() }));
-		const post = fetchMock.mock.calls.map((call) => call[0]).find((call) => call.method === 'POST');
-		expect(await post?.json()).toEqual({
+		expect(await sentTo(fetchMock, 'POST /api/v1/fields')).toEqual({
 			name: 'Betrag',
 			data_type: 'text',
 			description: null,
@@ -231,8 +237,7 @@ describe('FieldsPanel', () => {
 		);
 		await userEvent.click(screen.getByRole('switch', { name: m.field_def_required_everywhere() }));
 		await userEvent.click(screen.getByRole('button', { name: m.create() }));
-		const post = fetchMock.mock.calls.map((call) => call[0]).find((call) => call.method === 'POST');
-		expect(await post?.json()).toMatchObject({
+		expect(await sentTo(fetchMock, 'POST /api/v1/fields')).toMatchObject({
 			name: 'Datum',
 			document_type_ids: null,
 			required: true,
@@ -255,8 +260,10 @@ describe('FieldsPanel', () => {
 		await userEvent.type(await screen.findByLabelText(m.field_name()), 'ASN');
 		await userEvent.click(screen.getByRole('radio', { name: new RegExp(m.field_def_manual()) }));
 		await userEvent.click(screen.getByRole('button', { name: m.create() }));
-		const post = fetchMock.mock.calls.map((call) => call[0]).find((call) => call.method === 'POST');
-		expect(await post?.json()).toMatchObject({ name: 'ASN', assignment: 'manual' });
+		expect(await sentTo(fetchMock, 'POST /api/v1/fields')).toMatchObject({
+			name: 'ASN',
+			assignment: 'manual'
+		});
 	});
 
 	it('shows what belongs in a field and lets an admin change it', async () => {
@@ -273,10 +280,7 @@ describe('FieldsPanel', () => {
 		await userEvent.clear(description);
 		await userEvent.type(description, 'Rechnungsnummer, nicht die Kundennummer');
 		await userEvent.click(screen.getByRole('button', { name: m.save() }));
-		const patch = fetchMock.mock.calls
-			.map((call) => call[0])
-			.find((call) => call.method === 'PATCH');
-		expect(await patch?.json()).toMatchObject({
+		expect(await sentTo(fetchMock, 'PATCH /api/v1/fields/f1')).toMatchObject({
 			description: 'Rechnungsnummer, nicht die Kundennummer'
 		});
 	});
@@ -403,11 +407,9 @@ describe('FieldsPanel', () => {
 		// Gone at once, before the list is loaded again.
 		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(screen.queryByText('Rechnungsnummer')).toBeNull();
-		const deleted = fetchMock.mock.calls
-			.map((call) => call[0])
-			.find((call) => call.method === 'DELETE');
-		expect(new URL(deleted!.url).pathname).toBe('/api/v1/fields/f1');
+		expect(calls(fetchMock)).toContain('DELETE /api/v1/fields/f1');
 	});
+
 	it('shows 25 fields a page, in their order', async () => {
 		serve({
 			'GET /api/v1/fields': () =>
@@ -438,10 +440,6 @@ describe('a field computed from a template', () => {
 		template: TEMPLATE,
 		document_count: 312
 	});
-	const requests = () => fetchMock.mock.calls.map((call) => call[0] as Request);
-	const sent = (method: string, path: string) =>
-		requests().find((call) => call.method === method && new URL(call.url).pathname === path);
-
 	/** The panel with `fields`, the documents counted, a template's preview and example. */
 	function serveTemplates(fields = [...FIELDS, due], more: Routes = {}) {
 		serve({
@@ -500,15 +498,17 @@ describe('a field computed from a template', () => {
 			})
 		).toBeTruthy();
 		await userEvent.click(save);
-		expect(await sent('POST', '/api/v1/fields')?.json()).toMatchObject({
+		expect(await sentTo(fetchMock, 'POST /api/v1/fields')).toMatchObject({
 			name: 'Zahlbar bis',
 			assignment: 'template',
 			template: TEMPLATE
 		});
 		await vi.waitFor(() => expect(success).toHaveBeenCalledWith(m.master_created()));
 		// Not saved yet: the preview asks by the data type.
-		const preview = requests().find((call) => call.url.endsWith('/templates/preview'));
-		expect(await preview?.clone().json()).toMatchObject({ purpose: 'field', data_type: 'text' });
+		expect(await sentTo(fetchMock, 'POST /api/v1/templates/preview')).toMatchObject({
+			purpose: 'field',
+			data_type: 'text'
+		});
 	});
 
 	it('asks with the figures before a field with values is computed from a template', async () => {
@@ -532,9 +532,9 @@ describe('a field computed from a template', () => {
 		expect(within(ask).getByText('41')).toBeTruthy();
 		expect(within(ask).getByText(m.field_switch_emptied())).toBeTruthy();
 		expect(within(ask).getByText('3')).toBeTruthy();
-		expect(sent('PATCH', '/api/v1/fields/f1')).toBeUndefined();
+		expect(calls(fetchMock)).not.toContain('PATCH /api/v1/fields/f1');
 		await userEvent.click(within(ask).getByRole('button', { name: m.field_switch_confirm() }));
-		expect(await sent('PATCH', '/api/v1/fields/f1')?.json()).toMatchObject({
+		expect(await sentTo(fetchMock, 'PATCH /api/v1/fields/f1')).toMatchObject({
 			assignment: 'template',
 			template: 'RE-{{ document_date | date: "%Y" }}'
 		});
@@ -553,7 +553,7 @@ describe('a field computed from a template', () => {
 			name: m.field_recompute_title({ name: 'Zahlbar bis' })
 		});
 		await userEvent.click(within(ask).getByRole('button', { name: m.field_recompute_confirm() }));
-		await vi.waitFor(() => expect(sent('POST', '/api/v1/fields/f4/recompute')).toBeTruthy());
+		await vi.waitFor(() => expect(calls(fetchMock)).toContain('POST /api/v1/fields/f4/recompute'));
 		await vi.waitFor(() => expect(success).toHaveBeenCalled());
 		const [said, options] = success.mock.calls[0];
 		expect(said).toBe(m.field_recompute_started({ name: 'Zahlbar bis', count: 340 }));
@@ -595,8 +595,8 @@ describe('a field computed from a template', () => {
 		// Nothing to ask before saving: "Alle neu berechnen" stays.
 		expect(await within(dialog).findByRole('button', { name: m.field_recompute() })).toBeTruthy();
 		await userEvent.click(within(dialog).getByRole('button', { name: m.save() }));
-		await vi.waitFor(() => expect(sent('PATCH', '/api/v1/fields/f4')).toBeTruthy());
-		expect(sent('POST', '/api/v1/fields/f4/switch-preview')).toBeUndefined();
+		await vi.waitFor(() => expect(calls(fetchMock)).toContain('PATCH /api/v1/fields/f4'));
+		expect(calls(fetchMock)).not.toContain('POST /api/v1/fields/f4/switch-preview');
 	});
 
 	it('asks to compute it anew without a figure where the documents could not be counted', async () => {
@@ -622,10 +622,10 @@ describe('a field computed from a template', () => {
 		expect(within(dialog).getByText(m.field_left_template({ count: 312 }))).toBeTruthy();
 		expect(within(dialog).queryByRole('button', { name: m.field_recompute() })).toBeNull();
 		await userEvent.click(within(dialog).getByRole('button', { name: m.save() }));
-		const body = await sent('PATCH', '/api/v1/fields/f4')?.json();
+		const body = await sentTo(fetchMock, 'PATCH /api/v1/fields/f4');
 		expect(body).toMatchObject({ assignment: 'auto' });
 		expect(body).not.toHaveProperty('template');
-		expect(sent('POST', '/api/v1/fields/f4/switch-preview')).toBeUndefined();
+		expect(calls(fetchMock)).not.toContain('POST /api/v1/fields/f4/switch-preview');
 	});
 
 	it('says in its row that Lekto computes it', async () => {

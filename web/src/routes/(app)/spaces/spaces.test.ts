@@ -9,7 +9,15 @@ import { m } from '#lib/paraglide/messages.js';
 import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { phone } from '#lib/phone.svelte.ts';
-import { calls, fakeApi, holdReads, noContent, problem, type Routes } from '#lib/testing/api.ts';
+import {
+	calls,
+	fakeApi,
+	holdReads,
+	noContent,
+	problem,
+	type Routes,
+	sentTo
+} from '#lib/testing/api.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import Page from './+page.svelte';
 
@@ -150,8 +158,7 @@ describe('spaces', () => {
 		await choose(user, within(dialog).getByLabelText(m.members_add()), 'u3');
 		await user.click(within(dialog).getByRole('button', { name: m.members_grant() }));
 		await waitFor(() => expect(calls(api)).toContain('PUT /api/v1/spaces/house/members/u3'));
-		const put = api.mock.calls.find(([request]) => request.method === 'PUT')![0];
-		expect(await put.json()).toEqual({ role: 'read' });
+		expect(await sentTo(api, 'PUT /api/v1/spaces/house/members/u3')).toEqual({ role: 'read' });
 	});
 	it.each([
 		['wider than a phone', false],
@@ -195,8 +202,10 @@ describe('spaces', () => {
 		);
 		await user.click(within(dialog).getByRole('button', { name: m.create() }));
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/spaces'));
-		const post = api.mock.calls.find(([request]) => request.method === 'POST')![0];
-		expect(await post.json()).toEqual({ name: 'Auto', description: 'Versicherung, Werkstatt' });
+		expect(await sentTo(api, 'POST /api/v1/spaces')).toEqual({
+			name: 'Auto',
+			description: 'Versicherung, Werkstatt'
+		});
 	});
 
 	it('describes the personal space without renaming it', async () => {
@@ -210,8 +219,7 @@ describe('spaces', () => {
 		await user.type(within(dialog).getByLabelText(m.space_description()), 'Arbeit');
 		await user.click(within(dialog).getByRole('button', { name: m.save() }));
 		await waitFor(() => expect(calls(api)).toContain('PATCH /api/v1/spaces/john'));
-		const patch = api.mock.calls.find(([request]) => request.method === 'PATCH')![0];
-		expect(await patch.json()).toEqual({ description: 'Arbeit' });
+		expect(await sentTo(api, 'PATCH /api/v1/spaces/john')).toEqual({ description: 'Arbeit' });
 	});
 
 	it('renames a shared space with its description, and removes an emptied one', async () => {
@@ -227,8 +235,10 @@ describe('spaces', () => {
 		await user.clear(within(dialog).getByLabelText(m.space_description()));
 		await user.click(within(dialog).getByRole('button', { name: m.save() }));
 		await waitFor(() => expect(calls(api)).toContain('PATCH /api/v1/spaces/house'));
-		const patch = api.mock.calls.find(([request]) => request.method === 'PATCH')![0];
-		expect(await patch.json()).toEqual({ name: 'Zuhause', description: null });
+		expect(await sentTo(api, 'PATCH /api/v1/spaces/house')).toEqual({
+			name: 'Zuhause',
+			description: null
+		});
 	});
 
 	it('lets a reader leave a space, after asking', async () => {

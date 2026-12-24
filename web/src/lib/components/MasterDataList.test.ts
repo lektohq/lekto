@@ -7,7 +7,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import MasterDataList from './MasterDataList.svelte';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, holdReads, masterData, noContent, problem } from '#lib/testing/api.ts';
+import { fakeApi, holdReads, masterData, noContent, problem, calls } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
@@ -309,10 +309,7 @@ describe('a contact changed in the background, opened from the list', () => {
 	}
 
 	const lists = () =>
-		fetchMock.mock.calls.filter(
-			([request]) =>
-				request.method === 'GET' && new URL(request.url).pathname === '/api/v1/contacts'
-		).length;
+		calls(fetchMock).filter((call) => call.split('?')[0] === 'GET /api/v1/contacts').length;
 
 	afterEach(() => session.clear());
 

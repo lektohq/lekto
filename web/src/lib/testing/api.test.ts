@@ -1,6 +1,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { describe, expect, it, vi } from 'vitest';
 import { fakeApi, held, inTurn, masterData, notFound, problem, takeUnrouted } from './api.ts';
+import { sentTo } from '#lib/testing/api.ts';
 
 describe('the fake API of the tests', () => {
 	it('answers nothing it has no route for, and tells the setup so', async () => {
@@ -32,6 +33,25 @@ describe('the fake API of the tests', () => {
 		late.answer(['third'], 1);
 		late.answer(['second']);
 		expect(await Promise.all([second, third])).toEqual([['second'], ['third']]);
+	});
+
+	it('reads back what was sent last to an endpoint, whatever else was asked', async () => {
+		const api = fakeApi({
+			'GET /api/v1/tags': () => [],
+			'POST /api/v1/tags': async (request) => request.json()
+		});
+		const post = (name: string) =>
+			api(
+				new Request('http://lekto/api/v1/tags?dry=1', {
+					method: 'POST',
+					body: JSON.stringify({ name })
+				})
+			);
+		await post('a');
+		await post('b');
+		await api(new Request('http://lekto/api/v1/tags'));
+		await expect(sentTo(api, 'PATCH /api/v1/tags')).rejects.toThrow('POST /api/v1/tags?dry=1');
+		expect(await sentTo(api, 'POST /api/v1/tags')).toEqual({ name: 'b' });
 	});
 
 	it('builds a problem as the API sends it: no null, the reason with its code', async () => {
