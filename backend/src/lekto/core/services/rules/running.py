@@ -16,7 +16,6 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Protocol
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import (
     CHANGE_FIELDS,
@@ -88,13 +87,10 @@ from lekto.core.domain.rule_conditions import (
     pattern_text,
 )
 from lekto.core.domain.rule_planner import (
-    Mode,
     Notice,
     RuleAct,
     RulePlan,
     RuleReport,
-    Situation,
-    SpaceTarget,
     applied_values,
     reviewing_rules,
 )
@@ -104,7 +100,6 @@ from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.patterns import PatternMatcher
-from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import may_reach, user_labels
 from lekto.core.services._push_queue import RULE_PARAM, queue_push
@@ -618,109 +613,6 @@ async def taxonomy(uow: UnitOfWork, documents: Iterable[Document], rules: Iterab
             groups[id] = kind.group_ids
             type_names[id] = kind.name
     return Loaded(Taxonomy(await tag_tree(uow), groups, topics), contact_names, type_names)
-
-
-# --- the situation ----------------------------------------------------------------------------
-
-
-async def situation(
-    uow: UnitOfWork,
-    *,
-    mode: Mode,
-    document: Document,
-    rules: Iterable[Rule],
-    definitions: Mapping[FieldId, FieldDefinition],
-    origin: Provenance,
-    templates: TemplateRenderer,
-    locked: Collection[str] = (),
-    person_added_tags: frozenset[TagId] = frozenset(),
-    person_removed_tags: frozenset[TagId] = frozenset(),
-    accept_conflicts: bool = False,
-    loaded: Loaded,
-    applier: UserId | None = None,
-    kept_facts: Sequence[DocumentFact] = (),
-    codes: Sequence[Code] = (),
-    referred_types: Mapping[UserId | None, tuple[DocumentTypeId | None, ...]] | None = None,
-    mail: MailOf | None = None,
-    folder: FolderOf | None = None,
-    zone: ZoneInfo,
-) -> Situation:
-    """Everything `plan` needs to know besides the matching rules. `loaded`: the master data
-    of the run (`taxonomy`, for the document and at least `rules`); beyond it, only the
-    spaces and the users are read. `zone` (`TZ`): in which days are counted."""
-    rules = list(rules)
-    references = [rule.definition.references() for rule in rules]
-    existing: set[object] = set(definitions)
-    names: dict[object, str] = {}
-    contacts = {id for refs in references for id in refs.contacts}
-    types = {id for refs in references for id in refs.document_types}
-    if document.contact_id is not None:
-        contacts.add(document.contact_id)
-    if document.document_type_id is not None:
-        types.add(document.document_type_id)
-    for contact_id in contacts:
-        if (name := loaded.contacts.get(contact_id)) is not None:
-            existing.add(contact_id)
-            names[contact_id] = name
-    for type_id in types:
-        if (name := loaded.types.get(type_id)) is not None:
-            existing.add(type_id)
-            names[type_id] = name
-    tree = loaded.taxonomy.tree
-    shown = {*document.tag_ids, *([] if document.topic_id is None else [document.topic_id])}
-    for tag_id in {id for refs in references for id in refs.tags} | shown:
-        if tag_id in tree:
-            existing.add(tag_id)
-            names[tag_id] = tree.tags[tag_id].name
-    users = {user.id: user for user in await uow.users.list_all()}
-    people = {id: user.label for id, user in users.items()}
-    admins = frozenset(id for id, user in users.items() if user.is_active_admin)
-    current = await uow.spaces.get(document.space_id)
-    names[current.id] = space_label(current, people)
-    spaces: dict[SpaceId, SpaceTarget] = {}
-    for rule in rules:
-        for action in rule.definition.actions:
-            if isinstance(action, SetSpace) and action.space_id not in spaces:
-                space = await uow.spaces.find(action.space_id)
-                if space is not None:
-                    editors = {id for id in space.editors if id in users and users[id].active}
-                    receiver = None if space.personal_of is None else users.get(space.personal_of)
-                    spaces[space.id] = SpaceTarget(
-                        name=space_label(space, people),
-                        filers=admins | editors,
-                        personal=receiver is not None and receiver.active,
-                        widens=current.widens(space),
-                    )
-                    names[space.id] = spaces[space.id].name
-    uploader = None if document.uploaded_by is None else users.get(document.uploaded_by)
-    return Situation(
-        mode=mode,
-        document=document,
-        definitions=definitions,
-        render=templates.render,
-        writing=templates.writing,
-        in_personal_space=current.is_personal,
-        uploader_name=None if uploader is None else uploader.label,
-        spaces=spaces,
-        existing=frozenset(existing),
-        names=names,
-        model_values=origin.model_values,
-        chained=origin.chained,
-        machine_title=origin.machine_title,
-        locked=frozenset(locked),
-        person_added_tags=person_added_tags,
-        person_removed_tags=person_removed_tags,
-        reviewed=origin.reviewed,
-        accept_conflicts=accept_conflicts,
-        taxonomy=loaded.taxonomy,
-        applier=applier,
-        kept_facts=tuple(kept_facts),
-        codes=tuple(codes),
-        referred_types=dict(referred_types or {}),
-        mail=mail,
-        folder=folder,
-        zone=zone,
-    )
 
 
 def checked_rules(rules: Iterable[Rule]) -> list[JsonValue]:

@@ -111,6 +111,7 @@ from lekto.core.services.rules.running import (
     provenance,
     settle,
 )
+from lekto.core.services.rules.situation import RunInput
 from lekto.core.services.rules.steps import run_rules
 
 log = logging.getLogger(__name__)
@@ -701,7 +702,7 @@ class RuleApplicationService:
         definitions = await field_definitions(uow)
         trigger = rule.definition.date
         triggers = (
-            None
+            {}
             if day is None or trigger is None
             else {rule.id: trigger.trigger_values(*day, definitions, self._language)}
         )
@@ -709,17 +710,19 @@ class RuleApplicationService:
             uow,
             self._matcher,
             self._templates,
-            mode=Mode.RETROACTIVE,
-            document=document,
-            rules=[rule],
-            prepared=prepared,
-            origin=provenance(await uow.processing_log.list_for(document.id), document),
-            definitions=definitions,
-            accept_conflicts=accept,
-            applier=user.id,
-            now=self._clock.now(),
-            triggers=triggers,
-            zone=self._zone,
+            RunInput(
+                mode=Mode.RETROACTIVE,
+                document=document,
+                rules=[rule],
+                prepared=prepared,
+                origin=provenance(await uow.processing_log.list_for(document.id), document),
+                definitions=definitions,
+                accept_conflicts=accept,
+                applier=user.id,
+                now=self._clock.now(),
+                triggers=triggers,
+                zone=self._zone,
+            ),
         )
         return run if run.plan.reports else None
 

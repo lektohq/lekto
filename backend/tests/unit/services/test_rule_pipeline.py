@@ -51,6 +51,7 @@ from lekto.core.services.rules.running import (
     prepare,
     provenance,
 )
+from lekto.core.services.rules.situation import RunInput
 from lekto.core.services.rules.steps import run_rules
 from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import (
@@ -526,13 +527,16 @@ async def test_a_rule_run_loads_contacts_types_and_tags_once(
             uow,
             r.matcher,
             TEMPLATES,
-            mode=Mode.INGEST,
-            document=stored,
-            rules=await active_rules(uow, stored.space_id, Trigger.INGEST),
-            prepared=Prepared(),
-            origin=provenance(await uow.processing_log.list_for(stored.id), stored),
-            definitions={},
-            zone=world.zone,
+            RunInput(
+                mode=Mode.INGEST,
+                document=stored,
+                rules=await active_rules(uow, stored.space_id, Trigger.INGEST),
+                prepared=Prepared(),
+                origin=provenance(await uow.processing_log.list_for(stored.id), stored),
+                definitions={},
+                now=world.clock.now(),
+                zone=world.zone,
+            ),
         )
 
     changes = run.plan.changes

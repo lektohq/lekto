@@ -83,7 +83,7 @@ NO_READER = {
     ("lekto.core.domain.rule_planner", "_values"): "a rule acts for the editors of its space",
     ("lekto.core.services._templates", "document_values"): "hands its caller's `editor` on",
     ("lekto.core.services._templates", "webhook_values"): "hands its caller's `editor` on",
-    ("lekto.core.services.rules.steps", "_ask"): (
+    ("lekto.core.services.rules.steps", "_request"): (
         "a rule asks while the document is processed, where only its editors reach it"
     ),
 }

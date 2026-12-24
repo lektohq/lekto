@@ -86,6 +86,7 @@ from lekto.core.services.rules.running import (
     provenance,
     settle,
 )
+from lekto.core.services.rules.situation import RunInput
 from lekto.core.services.rules.steps import run_rules
 
 log = logging.getLogger(__name__)
@@ -361,16 +362,18 @@ class DateRules:
             uow,
             self._matcher,
             self._templates,
-            mode=Mode.CHANGE,
-            document=document,
-            rules=rules,
-            prepared=prepared,
-            origin=origin,
-            definitions=definitions,
-            locked=origin.person,
-            now=now,
-            triggers={item.rule.id: self._values(item, definitions) for item in items},
-            zone=self._zone,
+            RunInput(
+                mode=Mode.CHANGE,
+                document=document,
+                rules=rules,
+                prepared=prepared,
+                origin=origin,
+                definitions=definitions,
+                locked=origin.person,
+                now=now,
+                triggers={item.rule.id: self._values(item, definitions) for item in items},
+                zone=self._zone,
+            ),
         )
         await uow.rules.mark_dates([DateMark(item.rule.id, id, item.reached) for item in items])
         if not run.plan.reports:

@@ -69,7 +69,8 @@ from lekto.core.services.rules.running import (
     reachable_rules,
     space_rules,
 )
-from lekto.core.services.rules.steps import TaskBook, run_rules, task_book
+from lekto.core.services.rules.situation import RunInput, TaskBook
+from lekto.core.services.rules.steps import run_rules, task_book
 from lekto.core.services.tasks.desk import TASKS_LOCK, Ask, TaskDesk
 from lekto.core.services.tasks.settling import Delegation
 
@@ -249,17 +250,19 @@ class RulesResult:
                 uow,
                 self.matcher,
                 self.templates,
-                mode=Mode.INGEST,
-                document=document,
-                rules=rules,
-                prepared=self.prepared,
-                origin=origin,
-                definitions=definitions,
-                locked=origin.person,
-                book=book,
-                links=self.links,
-                now=now,
-                zone=self.zone,
+                RunInput(
+                    mode=Mode.INGEST,
+                    document=document,
+                    rules=rules,
+                    prepared=self.prepared,
+                    origin=origin,
+                    definitions=definitions,
+                    locked=origin.person,
+                    book=book,
+                    links=self.links,
+                    now=now,
+                    zone=self.zone,
+                ),
             )
             output = _merged(output, run.output())
             if run.failures or run.pending:

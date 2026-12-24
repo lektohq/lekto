@@ -70,6 +70,7 @@ from lekto.core.services.rules.running import (
     space_choice,
     space_rules,
 )
+from lekto.core.services.rules.situation import RunInput
 from lekto.core.services.rules.steps import run_rules
 
 
@@ -161,16 +162,18 @@ class ChangeRules:
                 uow,
                 self._matcher,
                 self._templates,
-                mode=Mode.CHANGE,
-                document=document,
-                rules=rules,
-                prepared=prepared,
-                origin=origin,
-                definitions=definitions,
-                locked=locked,
-                applier=None if applier is None else applier.id,
-                now=now,
-                zone=self._zone,
+                RunInput(
+                    mode=Mode.CHANGE,
+                    document=document,
+                    rules=rules,
+                    prepared=prepared,
+                    origin=origin,
+                    definitions=definitions,
+                    locked=locked,
+                    applier=None if applier is None else applier.id,
+                    now=now,
+                    zone=self._zone,
+                ),
             )
             target = run.plan.space
             looping = target is not None and target != here and target in visited
@@ -292,17 +295,19 @@ class ChangeRules:
             uow,
             self._matcher,
             self._templates,
-            mode=Mode.CHANGE,
-            document=document,
-            rules=rules,
-            prepared=prepared,
-            origin=origin,
-            definitions=definitions,
-            before=(before, before_patterns),
-            kept_before=kept_before,
-            locked=origin.person,
-            now=now,
-            zone=self._zone,
+            RunInput(
+                mode=Mode.CHANGE,
+                document=document,
+                rules=rules,
+                prepared=prepared,
+                origin=origin,
+                definitions=definitions,
+                before=(before, before_patterns),
+                kept_before=kept_before,
+                locked=origin.person,
+                now=now,
+                zone=self._zone,
+            ),
         )
         await settle(
             uow,

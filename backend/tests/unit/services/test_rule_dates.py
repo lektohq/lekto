@@ -26,14 +26,19 @@ from lekto.core.domain.push import PushKind
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     Action,
+    Condition,
+    ConditionField,
     ForceReview,
     Notify,
+    Operator,
     Rule,
     RuleDefinition,
     SetContact,
     SetDocumentType,
+    SetField,
     SetSpace,
     SetTitle,
+    StepCondition,
     Trigger,
 )
 from lekto.core.domain.users import User
@@ -456,6 +461,26 @@ async def test_the_templates_see_the_day_reached(world: World) -> None:
     await run_on(r, date(2026, 10, 7))
     title = (await r.stored(document)).title
     assert title == "Cancellable by: 2026-10-21 from 2026-10-07"
+
+
+async def test_a_condition_after_a_step_sees_what_it_wrote_of_the_day(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    notice = await field(r, "Cancellable by")
+    note = await field(r, "Note", FieldType.TEXT)
+    noted = Condition(
+        field=ConditionField.FIELD, op=Operator.CONTAINS, value="2026-10-21", field_id=note.id
+    )
+    await global_by_date(
+        r,
+        before(notice, 14),
+        SetField(note.id, "until {{ trigger.day }}"),
+        StepCondition(all_of(noted)),
+        add_tags((await r.tag("notice")).id),
+    )
+    document = await dated(r, owner, notice, date(2026, 10, 21))
+    await run_on(r, date(2026, 10, 7))
+    assert await tagged(r, document) == [True]
 
 
 async def test_a_rule_notifies_the_editors_on_the_day(world: World) -> None:
