@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { openMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -55,11 +56,7 @@ const ROLES: Role[] = [
 
 /** The menu "+ Rolle" opened. */
 async function openRoleMenu(): Promise<HTMLElement> {
-	await fireEvent.pointerDown(await screen.findByRole('button', { name: m.user_role() }), {
-		button: 0,
-		pointerType: 'mouse'
-	});
-	return screen.findByRole('menu');
+	return openMenu(await screen.findByRole('button', { name: m.user_role() }));
 }
 
 const profile = {

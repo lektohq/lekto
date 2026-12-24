@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi, sentTo } from '#lib/testing/api.ts';
@@ -9,6 +9,7 @@ import {
 	processingOf,
 	versionOf
 } from '#lib/testing/documents.ts';
+import { openMenu } from '#lib/testing/layers.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
 import DocumentHeader from './DocumentHeader.svelte';
@@ -326,10 +327,7 @@ describe('a new version, offered by the head and the card of the versions alike'
 			inbox: null,
 			onchanged: vi.fn()
 		});
-		await fireEvent.pointerDown(screen.getByRole('button', { name: m.doc_more() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
+		await openMenu(screen.getByRole('button', { name: m.doc_more() }));
 		await screen.findByRole('menuitem', { name: new RegExp(m.trash_move()) });
 		return screen.queryByRole('menuitem', { name: m.version_upload() }) !== null;
 	}

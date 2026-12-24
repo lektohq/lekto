@@ -1,9 +1,10 @@
 // The pages of a table: which items show, the page before and after, the numbers near by.
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import Pagination from './Pagination.svelte';
+import { openMenu } from '#lib/testing/layers.ts';
 
 afterEach(() => localStorage.clear());
 
@@ -42,10 +43,7 @@ describe('the pagination', () => {
 			onchange: vi.fn(),
 			onsize
 		});
-		await fireEvent.pointerDown(
-			screen.getByRole('button', { name: m.pagination_size({ size: '50' }) }),
-			{ button: 0, pointerType: 'mouse' }
-		);
+		await openMenu(screen.getByRole('button', { name: m.pagination_size({ size: '50' }) }));
 		await screen.findByRole('menuitemradio', { name: m.pagination_size({ size: '25' }) });
 		const sizes = screen.getAllByRole('menuitemradio');
 		expect(sizes.map((item) => item.textContent?.trim())).toEqual(

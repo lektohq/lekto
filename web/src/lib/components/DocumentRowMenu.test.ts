@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
@@ -7,6 +7,7 @@ import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import DocumentRowMenu from './DocumentRowMenu.svelte';
 import { resubmissionOf } from '#lib/testing/documents.ts';
+import { openMenu, takeFromMenu } from '#lib/testing/layers.ts';
 
 let sent: Sent[] = [];
 
@@ -39,23 +40,15 @@ const document = (hidden: boolean) => ({
 		: null
 });
 
-async function openMenu() {
-	await fireEvent.pointerDown(
-		screen.getByRole('button', { name: m.document_row_menu({ title: 'Strom' }) }),
-		{
-			button: 0,
-			pointerType: 'mouse'
-		}
-	);
-}
+const trigger = () => screen.getByRole('button', { name: m.document_row_menu({ title: 'Strom' }) });
 
 describe('DocumentRowMenu', () => {
 	it('hides a document and reads the list anew', async () => {
 		const onchanged = vi.fn();
 		render(DocumentRowMenu, { document: document(false), href: '/ui/documents/doc-1', onchanged });
-		await openMenu();
-		expect(await screen.findByRole('menuitem', { name: m.document_open() })).toBeTruthy();
-		await userEvent.click(screen.getByRole('menuitem', { name: m.document_hide() }));
+		const menu = await openMenu(trigger());
+		expect(within(menu).getByRole('menuitem', { name: m.document_open() })).toBeTruthy();
+		await userEvent.click(within(menu).getByRole('menuitem', { name: m.document_hide() }));
 		await vi.waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			'PUT /api/v1/documents/doc-1/hidden'
@@ -65,8 +58,7 @@ describe('DocumentRowMenu', () => {
 	it('shows a hidden document again', async () => {
 		const onchanged = vi.fn();
 		render(DocumentRowMenu, { document: document(true), href: '/ui/documents/doc-1', onchanged });
-		await openMenu();
-		await userEvent.click(await screen.findByRole('menuitem', { name: m.document_unhide() }));
+		await takeFromMenu(trigger(), m.document_unhide());
 		await vi.waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			'DELETE /api/v1/documents/doc-1/hidden'
@@ -76,10 +68,7 @@ describe('DocumentRowMenu', () => {
 	it('resubmits it, saying that no rule reacts', async () => {
 		const onchanged = vi.fn();
 		render(DocumentRowMenu, { document: document(false), href: '/ui/documents/doc-1', onchanged });
-		await openMenu();
-		await userEvent.click(
-			await screen.findByRole('menuitem', { name: m.document_resubmit_more() })
-		);
+		await takeFromMenu(trigger(), m.document_resubmit_more());
 		expect(await screen.findByText(m.resubmit_no_rule(), { exact: false })).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.document_resubmit() }));
 		await vi.waitFor(() => expect(onchanged).toHaveBeenCalled());
@@ -99,10 +88,7 @@ describe('DocumentRowMenu', () => {
 			href: '/ui/documents/doc-1',
 			onchanged: vi.fn()
 		});
-		await openMenu();
-		await userEvent.click(
-			await screen.findByRole('menuitem', { name: m.document_resubmit_more() })
-		);
+		await takeFromMenu(trigger(), m.document_resubmit_more());
 		expect(await screen.findByRole('textbox', { name: m.resubmit_note() })).toHaveProperty(
 			'value',
 			'Zahlung prüfen'

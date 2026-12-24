@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lensOf } from '#lib/testing/documents.ts';
 import Lenses from './Lenses.svelte';
+import { openMenu } from '#lib/testing/layers.ts';
 
 const LENSES = [lensOf({ id: 'l1', name: 'Zu zahlen' }), lensOf({ id: 'l2', name: 'Steuer' })];
 
@@ -133,10 +134,7 @@ describe('Lenses', () => {
 			onadd,
 			onimport
 		});
-		await fireEvent.pointerDown(screen.getByRole('button', { name: m.lens_new() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
+		await openMenu(screen.getByRole('button', { name: m.lens_new() }));
 		expect(await screen.findByRole('menuitem', { name: m.lens_new() })).toBeTruthy();
 		expect(screen.getByRole('menuitem', { name: m.preset_new_catalog() })).toBeTruthy();
 		await userEvent.click(screen.getByRole('menuitem', { name: m.preset_new_paste() }));

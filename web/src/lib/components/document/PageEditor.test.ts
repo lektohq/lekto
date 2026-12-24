@@ -7,7 +7,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, problem } from '#lib/testing/api.ts';
 import PageEditor from './PageEditor.svelte';
 import { documentOf, filesOf, versionOf } from '#lib/testing/documents.ts';
-import { left } from '#lib/testing/layers.ts';
+import { left, takeFromMenu } from '#lib/testing/layers.ts';
 
 // The Beam is the app's: here only what the editor hands it.
 vi.mock('#lib/beam.svelte.ts', async (original) => ({
@@ -148,7 +148,6 @@ describe('PageEditor', () => {
 	});
 
 	it('chooses all pages or none from "Auswählen", the tools staying where they are', async () => {
-		const user = userEvent.setup();
 		open();
 		const bar = () => screen.getByRole('region', { name: /selected|gewählt/ });
 		const tools = () =>
@@ -158,9 +157,7 @@ describe('PageEditor', () => {
 		const before = tools();
 		const choose = async (item: string) => {
 			const chooser = within(bar()).getByRole('button', { name: m.bulk_mode() });
-			await fireEvent.pointerDown(chooser, { button: 0, pointerType: 'mouse' });
-			await user.click(await screen.findByRole('menuitem', { name: item }));
-			await left('menu');
+			await takeFromMenu(chooser, item);
 		};
 		await choose(m.page_edit_select_all());
 		expect(screen.getByRole('region', { name: m.page_edit_chosen({ count: 3 }) })).toBeTruthy();

@@ -1,8 +1,9 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, fakeApi, json, noContent, ruleDates, sentTo } from '#lib/testing/api.ts';
 import { documentOf, filesOf, OWNER, processingOf } from '#lib/testing/documents.ts';
+import { openMenu, takeFromMenu } from '#lib/testing/layers.ts';
 import { graphOf, nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -86,19 +87,13 @@ afterEach(() => {
 	session.clear();
 });
 
-/** The menu of further actions; bits-ui opens it on a pointer press. */
-async function openMenu() {
-	await fireEvent.pointerDown(screen.getByRole('button', { name: m.doc_more() }), {
-		button: 0,
-		pointerType: 'mouse'
-	});
-	return userEvent.setup();
-}
+/** What opens the menu of further actions. */
+const more = () => screen.getByRole('button', { name: m.doc_more() });
 
 describe('DocumentHeader', () => {
 	it('offers reading with the model, marked when advised', async () => {
 		render(DocumentHeader, props());
-		await openMenu();
+		await openMenu(more());
 		const item = await screen.findByRole('menuitem', { name: new RegExp(m.vision_read()) });
 		expect(within(item).getByText(m.vision_recommended())).toBeTruthy();
 	});
@@ -106,8 +101,8 @@ describe('DocumentHeader', () => {
 	it('asks before the pages go out, naming where, and then sends the request', async () => {
 		const onchanged = vi.fn();
 		render(DocumentHeader, props({ onchanged }));
-		const user = await openMenu();
-		await user.click(await screen.findByRole('menuitem', { name: new RegExp(m.vision_read()) }));
+		const user = userEvent.setup();
+		await takeFromMenu(more(), new RegExp(m.vision_read()));
 		const dialog = await screen.findByRole('alertdialog');
 		expect(dialog.textContent).toContain(m.vision_advice_no_text());
 		expect(dialog.textContent).toContain(
@@ -122,22 +117,21 @@ describe('DocumentHeader', () => {
 	it('runs the failed step again from the menu', async () => {
 		const onchanged = vi.fn();
 		render(DocumentHeader, props({ onchanged }));
-		const user = await openMenu();
-		await user.click(await screen.findByRole('menuitem', { name: m.retry_node() }));
+		await takeFromMenu(more(), m.retry_node());
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(calls(fetchMock)).toContain('POST /api/v1/documents/doc-1/retry');
 	});
 
 	it('offers nothing without a model', async () => {
 		render(DocumentHeader, props({ vision: null }));
-		await openMenu();
+		await openMenu(more());
 		await screen.findByRole('menuitem', { name: m.trash_move() });
 		expect(screen.queryByRole('menuitem', { name: new RegExp(m.vision_read()) })).toBeNull();
 	});
 
 	it('is not marked without advice', async () => {
 		render(DocumentHeader, props({ document: document(), reading: { ...NO_TEXT, advice: null } }));
-		await openMenu();
+		await openMenu(more());
 		const item = await screen.findByRole('menuitem', { name: m.vision_read() });
 		expect(within(item).queryByText(m.vision_recommended())).toBeNull();
 	});
@@ -150,8 +144,8 @@ describe('DocumentHeader', () => {
 
 		async function openReprocess(overrides: Record<string, unknown> = {}) {
 			render(DocumentHeader, props({ document: document(), reading: read, ...overrides }));
-			const user = await openMenu();
-			await user.click(await screen.findByRole('menuitem', { name: m.reprocess_title() }));
+			const user = userEvent.setup();
+			await takeFromMenu(more(), m.reprocess_title());
 			return { user, dialog: await screen.findByRole('dialog') };
 		}
 
@@ -405,8 +399,7 @@ describe('resubmission and hidden', () => {
 	it('hides a shown document from its menu', async () => {
 		const onchanged = vi.fn();
 		render(DocumentHeader, props({ document: document('ok'), onchanged }));
-		const user = await openMenu();
-		await user.click(await screen.findByRole('menuitem', { name: m.document_hide() }));
+		await takeFromMenu(more(), m.document_hide());
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
 		expect(sent()).toEqual(['PUT /api/v1/documents/doc-1/hidden']);
 	});
@@ -418,8 +411,7 @@ describe('resubmission and hidden', () => {
 		expect(banner).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.document_unhide() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(1));
-		const user = await openMenu();
-		await user.click(await screen.findByRole('menuitem', { name: m.document_unhide() }));
+		await takeFromMenu(more(), m.document_unhide());
 		await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(2));
 		expect(sent()).toEqual([
 			'DELETE /api/v1/documents/doc-1/hidden',

@@ -1,5 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -31,7 +31,7 @@ import Page from './+page.svelte';
 import { FakeEventSource } from '#lib/testing/events.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { elapse, fakeTime, settled as answered } from '#lib/testing/time.ts';
-import { left } from '#lib/testing/layers.ts';
+import { left, takeFromMenu, openMenu } from '#lib/testing/layers.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 
 /** No document in any facet. */
@@ -452,8 +452,7 @@ describe('the archive page', () => {
 		const choose = async (item: string) => {
 			const bar = screen.getByRole('region', { name: /ausgewählt|selected/ });
 			const chooser = within(bar).getByRole('button', { name: m.bulk_mode() });
-			await fireEvent.pointerDown(chooser, { button: 0, pointerType: 'mouse' });
-			await user.click(await screen.findByRole('menuitem', { name: item }));
+			await takeFromMenu(chooser, item);
 		};
 		await choose(m.bulk_select_page());
 		screen.getByRole('region', { name: m.selection_selected({ count: '2' }) });
@@ -465,11 +464,7 @@ describe('the archive page', () => {
 		});
 		expect(all.textContent).toContain(m.bulk_all_hits());
 
-		await fireEvent.pointerDown(within(all).getByRole('button', { name: m.bulk_more() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
-		await user.click(await screen.findByRole('menuitem', { name: m.bulk_confirm() }));
+		await takeFromMenu(within(all).getByRole('button', { name: m.bulk_more() }), m.bulk_confirm());
 		await vi.waitFor(() => expect(sent).toHaveLength(1));
 		expect(sent[0]).toEqual({
 			query: '',
@@ -511,11 +506,7 @@ describe('the archive page', () => {
 		// In the mode the card is the label of its box: a tap on its title chooses it.
 		await userEvent.click(screen.getByText('Gas'));
 		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '1' }) });
-		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_more() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
-		await userEvent.click(await screen.findByRole('menuitem', { name: m.trash_move() }));
+		await takeFromMenu(within(bar).getByRole('button', { name: m.bulk_more() }), m.trash_move());
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 		await vi.waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d2'], action: { kind: 'delete' } }])
@@ -561,10 +552,7 @@ describe('the archive page', () => {
 		const listed = () => calls(api).filter((call) => call.startsWith('GET /api/v1/documents?'));
 		expect(listed().at(-1)).toContain('limit=50');
 		const size = screen.getByRole('button', { name: m.pagination_size({ size: '50' }) });
-		await fireEvent.pointerDown(size, { button: 0, pointerType: 'mouse' });
-		await userEvent.click(
-			await screen.findByRole('menuitemradio', { name: m.pagination_size({ size: '25' }) })
-		);
+		await takeFromMenu(size, m.pagination_size({ size: '25' }), 'menuitemradio');
 		await vi.waitFor(() => expect(listed().at(-1)).toContain('limit=25'));
 		expect(localStorage.getItem('lekto.page-size.documents')).toBe('25');
 		expect(localStorage.getItem('lekto.page-size.jobs')).toBe('100');
@@ -1067,10 +1055,7 @@ describe('the archive page', () => {
 		);
 		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '1' }) });
 		expect(bar.textContent).toContain(m.bulk_search_too_wide());
-		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_mode() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
+		await openMenu(within(bar).getByRole('button', { name: m.bulk_mode() }));
 		await screen.findByRole('menuitem', { name: m.bulk_select_page() });
 		// Whatever the page would offer all of: the hits the search answered, or the most it takes.
 		for (const count of [3500, 1000])
@@ -1447,10 +1432,7 @@ describe('the menu of a row', () => {
 	}
 
 	async function openRowMenu(title: string) {
-		await fireEvent.pointerDown(
-			await screen.findByRole('button', { name: m.document_row_menu({ title }) }),
-			{ button: 0, pointerType: 'mouse' }
-		);
+		await openMenu(await screen.findByRole('button', { name: m.document_row_menu({ title }) }));
 	}
 
 	it('stands at a document its caller edits, not at one it only reads', async () => {
@@ -1508,11 +1490,7 @@ describe('the sums of a lens', () => {
 		calls(api).filter((call) => call.startsWith('GET /api/v1/documents/sums'));
 	const choose = async (user: ReturnType<typeof userEvent.setup>, item: string) => {
 		const bar = screen.getByRole('region', { name: /ausgewählt|selected/ });
-		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_mode() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
-		await user.click(await screen.findByRole('menuitem', { name: item }));
+		await takeFromMenu(within(bar).getByRole('button', { name: m.bulk_mode() }), item);
 	};
 
 	it('are asked for again when the filters change', async () => {
@@ -1603,11 +1581,10 @@ describe('the sums of a lens', () => {
 		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
 		await choose(user, m.bulk_select_all({ count: '55' }));
 		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '55' }) });
-		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_more() }), {
-			button: 0,
-			pointerType: 'mouse'
-		});
-		await user.click(await screen.findByRole('menuitem', { name: m.bulk_set_field() }));
+		await takeFromMenu(
+			within(bar).getByRole('button', { name: m.bulk_more() }),
+			m.bulk_set_field()
+		);
 		const offered = await optionsOf(screen.getByLabelText(m.bulk_field()));
 		expect(offered.map((option) => option.value)).toStrictEqual(['f2', 'f3']);
 		expect(offered[1].label).toContain(

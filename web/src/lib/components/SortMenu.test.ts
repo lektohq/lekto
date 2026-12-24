@@ -1,9 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
-import userEvent from '@testing-library/user-event';
+import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { sortLabel, sortShort } from '#lib/listing.ts';
 import { m } from '#lib/paraglide/messages.js';
 import SortMenu from './SortMenu.svelte';
+import { takeFromMenu } from '#lib/testing/layers.ts';
 
 const OPTIONS = (['-document_date', 'document_date', 'title'] as const).map((value) => ({
 	value,
@@ -12,7 +12,6 @@ const OPTIONS = (['-document_date', 'document_date', 'title'] as const).map((val
 
 describe('SortMenu', () => {
 	it('says by what and which way it sorts, and lists every sort to choose', async () => {
-		const user = userEvent.setup();
 		const onchange = vi.fn();
 		render(SortMenu, {
 			options: OPTIONS,
@@ -24,8 +23,7 @@ describe('SortMenu', () => {
 			name: m.sort_current({ label: sortLabel('-document_date') })
 		});
 		expect(face.textContent).toContain(m.sort_short_document_date());
-		await fireEvent.pointerDown(face, { button: 0, pointerType: 'mouse' });
-		await user.click(await screen.findByRole('menuitemradio', { name: sortLabel('title') }));
+		await takeFromMenu(face, sortLabel('title'), 'menuitemradio');
 		expect(onchange).toHaveBeenCalledWith('title');
 	});
 });
