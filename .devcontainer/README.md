@@ -12,7 +12,7 @@ search index. Nothing here is reachable from outside the machine; Lekto speaks p
 | --- | --- |
 | `dev` | The workspace: target `dev` of the `Dockerfile` (the system packages and the Python of the runtime image, uv, Node.js with pnpm, Git, GitHub CLI, Claude Code; zsh with Oh My Zsh from the feature `common-utils`) |
 | `postgres` | Databases `lekto_dev` (the development instance) and `lekto_test_*` (integration tests, created and dropped per test); `lekto` is only the server's first database |
-| `garage` | S3 object store; `garage-init` creates the key and the buckets `lekto-dev` (the development instance) and `lekto` (tests, below `tests/`) at every start |
+| `garage` | S3 object store; `garage-init` (`docker/garage/init.sh`, the S3 example's too) creates the key and the buckets `lekto-dev` (the development instance) and `lekto` (tests, below `tests/`) at every start |
 | `meilisearch` | Search; indexes `lekto-dev-documents` (the development instance) and `lekto-test-*` (tests) |
 | `greenmail` | A mail server that keeps nothing (IMAP on 3143, its API on 8080): the tests make an account per test; `lekto` (password in `compose.yml`) is one to try a mailbox by hand |
 

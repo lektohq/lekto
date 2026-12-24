@@ -1,5 +1,5 @@
-# Single-node Garage for development. The RPC secret and the admin token come from the
-# environment (GARAGE_RPC_SECRET, GARAGE_ADMIN_TOKEN, see compose.yml).
+# A single-node Garage: the example compose.s3.yml and the devcontainer. The RPC secret and the
+# admin token come from the environment (GARAGE_RPC_SECRET, GARAGE_ADMIN_TOKEN).
 metadata_dir = "/var/lib/garage/meta"
 data_dir = "/var/lib/garage/data"
 db_engine = "sqlite"

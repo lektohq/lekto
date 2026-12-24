@@ -79,7 +79,7 @@ jobs:
           ci='^\.github/(workflows/ci\.yml|compose\.ci\.yml|scripts/ocr-packages\.sh)$'
           lock='^backend/(pyproject\.toml|uv\.lock)$'
           # web/openapi.json: a backend test compares it with the API.
-          code="^backend/|^web/openapi\.json$|^\.devcontainer/(compose\.yml|garage)|$ci"
+          code="^backend/|^web/openapi\.json$|^\.devcontainer/(compose\.yml|garage-init/)|^docker/garage/|$ci"
           migration="^migration/|^web/openapi\.json$|$ci"
           # The backend's unit tests run the migration client against the API, too, and read
           # files outside backend/, held to this pattern and the job `guards` by
@@ -116,7 +116,7 @@ jobs:
           yaml='\.ya?ml$|^\.yamllint$|(^|/)\.gitignore$|^backend/(pyproject\.toml|uv\.lock)$'
           # The documentation site: the pages, its setup, Zensical in the backend's dev group.
           docs="^docs/|^docs-site/|^zensical\.toml$|^\.github/scripts/docs_headers\.py$|$lock|$ci"
-          image="^(Dockerfile|\.dockerignore)$|^\.devcontainer/|$ci"
+          image="^(Dockerfile|\.dockerignore)$|^\.devcontainer/|^docker/garage/|$ci"
           # The backend's parts that shape how the image behaves with its Debian programs: settings
           # and startup, OCR, PDF and pictures, the system checks.
           image_backend='^backend/src/lekto/(composition|adapters/outbound/(ocrmypdf|weasyprint|pdfium|pikepdf|pillow|zxing|system))/'
@@ -287,8 +287,8 @@ jobs:
             check -f compose.postgres.yml -f "compose.$extension.yml"
           done
           check -f compose.yml -f compose.migration.yml --profile migration
-      # The S3 example's Garage bootstrap, a copy of the dev container's, runs here twice, as on
-      # every `up`.
+      # The S3 example's Garage bootstrap (docker/garage, the devcontainer's too) runs here twice,
+      # as on every `up`.
       - name: Garage of the S3 example
         working-directory: docker
         run: |

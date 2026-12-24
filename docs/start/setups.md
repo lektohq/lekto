@@ -42,7 +42,8 @@ on notifications of Postgres (`LISTEN`), which never arrive through transaction 
 
 The originals and what Lekto makes of them (archive PDF, text, previews, page images) lie on the
 volume `/data` or in an S3 bucket (`LEKTO_STORAGE_TYPE`). The file system suits one server; S3 is
-for several servers sharing the files. The example `compose.s3.yml` runs Garage.
+for several servers sharing the files. The example `compose.s3.yml` runs Garage; it needs the
+folder `garage/` beside it.
 
 ## Roles
 

@@ -94,13 +94,15 @@ services:
       GARAGE_RPC_SECRET: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
       GARAGE_ADMIN_TOKEN: *garage-admin-token
     volumes:
-      - ./garage.toml:/etc/garage.toml:ro
+      - ../docker/garage/garage.toml:/etc/garage.toml:ro
       - garage-meta:/var/lib/garage/meta
       - garage-data:/var/lib/garage/data
 
   # Creates layout, access key and bucket; safe to run on every start.
   garage-init:
-    build: garage-init
+    build:
+      context: ../docker/garage
+      dockerfile: ../../.devcontainer/garage-init/Dockerfile
     environment:
       <<: *test-environment
       GARAGE_ADMIN_URL: http://garage:3903

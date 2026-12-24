@@ -1,17 +1,16 @@
 #!/bin/sh
-# Prepare a fresh single-node Garage for development: cluster layout, access key, bucket.
-# Safe to run repeatedly: every step checks the current state first. An existing access key is
-# left alone, so after changing the development credentials, reset the volumes with
-# `docker compose down -v`.
+# Prepare a fresh single-node Garage (the example compose.s3.yml, the devcontainer): cluster
+# layout, access key, buckets. Safe to run repeatedly: every step checks the current state first.
+# An access key that exists is left alone, also when its secret is another one now.
 #
 # Environment:
 #   GARAGE_ADMIN_URL           admin API, e.g. http://garage:3903
 #   GARAGE_ADMIN_TOKEN         admin API token
 #   LEKTO_STORAGE_S3_ACCESS_KEY_ID     access key to import (GK + 24 hex digits)
 #   LEKTO_STORAGE_S3_SECRET_ACCESS_KEY its secret (64 hex digits)
-#   LEKTO_STORAGE_S3_BUCKET            bucket to create (the tests, below their own prefixes)
-#   LEKTO_STORAGE_S3_EXTRA_BUCKETS     further buckets, space-separated (the development instance,
-#                              see .devcontainer/README.md); the same key gets access
+#   LEKTO_STORAGE_S3_BUCKET            bucket to create
+#   LEKTO_STORAGE_S3_EXTRA_BUCKETS     further buckets, space-separated, or unset; the same key
+#                              gets access
 set -eu
 
 : "${GARAGE_ADMIN_URL:?}" "${GARAGE_ADMIN_TOKEN:?}"
@@ -45,27 +44,28 @@ until api GET /v2/GetClusterStatus >/dev/null 2>&1; do
   sleep 1
 done
 
-# Cluster layout: assign the only node a role unless it already has one.
+# Cluster layout: assign the only node a role unless it already has one. The capacity is a
+# weight among nodes, no limit.
 layout=$(api GET /v2/GetClusterLayout)
 if [ "$(echo "$layout" | jq '.roles | length')" -eq 0 ]; then
   node_id=$(api GET /v2/GetClusterStatus | jq -r '.nodes[0].id')
   version=$(echo "$layout" | jq '.version + 1')
   echo "Assigning layout (version $version) to node $node_id"
   api POST /v2/UpdateClusterLayout \
-    "{\"roles\": [{\"id\": \"$node_id\", \"zone\": \"dev\", \"capacity\": 10737418240, \"tags\": []}]}" \
+    "{\"roles\": [{\"id\": \"$node_id\", \"zone\": \"lekto\", \"capacity\": 1000000000000, \"tags\": []}]}" \
     >/dev/null
   api POST /v2/ApplyClusterLayout "{\"version\": $version}" >/dev/null
 else
   echo "Layout already applied"
 fi
 
-# Access key with the fixed development credentials.
+# The access key with the credentials given.
 if [ "$(status GET "/v2/GetKeyInfo?id=$LEKTO_STORAGE_S3_ACCESS_KEY_ID")" = "200" ]; then
   echo "Access key already exists"
 else
   echo "Importing access key $LEKTO_STORAGE_S3_ACCESS_KEY_ID"
   api POST /v2/ImportKey \
-    "{\"name\": \"lekto-dev\", \"accessKeyId\": \"$LEKTO_STORAGE_S3_ACCESS_KEY_ID\", \"secretAccessKey\": \"$LEKTO_STORAGE_S3_SECRET_ACCESS_KEY\"}" \
+    "{\"name\": \"lekto\", \"accessKeyId\": \"$LEKTO_STORAGE_S3_ACCESS_KEY_ID\", \"secretAccessKey\": \"$LEKTO_STORAGE_S3_SECRET_ACCESS_KEY\"}" \
     >/dev/null
 fi
 
