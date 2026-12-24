@@ -1,29 +1,20 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
-import type { Processing } from '#lib/pipeline.ts';
 import { m } from '#lib/paraglide/messages.js';
 import ProcessingProgress from './ProcessingProgress.svelte';
+import { processingOf } from '#lib/testing/documents.ts';
+import { nodeState } from '#lib/testing/pipeline.ts';
 
-const state = (node: string, status: string, outcome: string | null = null) => ({
-	node,
-	status,
-	outcome,
-	started_at: null,
-	finished_at: null
-});
-
-const PROCESSING = {
+const PROCESSING = processingOf({
 	status: 'processing',
-	run: 1,
-	vision: false,
 	nodes: [
-		state('receive', 'done', 'ok'),
-		state('ocr', 'running'),
-		state('pages', 'done', 'ok'),
-		state('parse', 'waiting'),
-		state('file', 'skipped')
+		nodeState('receive'),
+		nodeState('ocr', null, 'running'),
+		nodeState('pages'),
+		nodeState('parse', null, 'waiting'),
+		nodeState('file', null, 'skipped')
 	]
-} as unknown as Processing;
+});
 
 describe('ProcessingProgress', () => {
 	it('shows a segment per node, what runs, and how far it is', () => {

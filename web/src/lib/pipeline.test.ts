@@ -13,7 +13,8 @@ import {
 	type GraphNode,
 	type Processing
 } from './pipeline.ts';
-import { graphOf } from '#lib/testing/pipeline.ts';
+import { processingOf } from '#lib/testing/documents.ts';
+import { graphOf, nodeState } from '#lib/testing/pipeline.ts';
 
 const GRAPH = graphOf({
 	receive: [],
@@ -30,18 +31,12 @@ function processing(
 	status: Processing['status'],
 	outcomes: Partial<Record<GraphNode['node'], 'ok' | 'uncertain' | 'failed'>>
 ): Processing {
-	return {
+	return processingOf({
 		status,
-		run: 1,
-		vision: false,
-		nodes: GRAPH.map(({ node }) => ({
-			node,
-			status: outcomes[node] ? 'done' : 'waiting',
-			outcome: outcomes[node] ?? null,
-			started_at: null,
-			finished_at: null
-		}))
-	};
+		nodes: GRAPH.map(({ node }) =>
+			nodeState(node, outcomes[node] ?? null, outcomes[node] ? 'done' : 'waiting')
+		)
+	});
 }
 
 describe('descendants', () => {

@@ -3,7 +3,8 @@ import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { GraphNode, Processing } from '#lib/pipeline.ts';
 import { adviceText, visionAvailable, type Reading } from './vision.ts';
-import { graphOf } from '#lib/testing/pipeline.ts';
+import { processingOf } from '#lib/testing/documents.ts';
+import { graphOf, nodeState } from '#lib/testing/pipeline.ts';
 
 const GRAPH = graphOf({
 	receive: [],
@@ -18,18 +19,10 @@ function processing(
 	status: Processing['status'],
 	failed: GraphNode['node'] | null = null
 ): Processing {
-	return {
+	return processingOf({
 		status,
-		run: 1,
-		vision: false,
-		nodes: GRAPH.map(({ node }) => ({
-			node,
-			status: 'done',
-			outcome: node === failed ? 'failed' : 'ok',
-			started_at: null,
-			finished_at: null
-		}))
-	};
+		nodes: GRAPH.map(({ node }) => nodeState(node, node === failed ? 'failed' : 'ok'))
+	});
 }
 
 describe('visionAvailable', () => {

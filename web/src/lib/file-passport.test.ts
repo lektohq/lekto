@@ -10,6 +10,8 @@ import {
 	saidBy,
 	type Reviewed
 } from '#lib/file-passport.ts';
+import { processingOf } from '#lib/testing/documents.ts';
+import { nodeState } from '#lib/testing/pipeline.ts';
 
 type Files = components['schemas']['DocumentFilesOut'];
 const entry = (source: 'info' | 'xmp' | 'exif', key: string, value: string) => ({
@@ -112,27 +114,13 @@ describe('the passport of a file', () => {
 			archive: pdf([entry('xmp', 'xmp:ModifyDate', '2026-10-20T07:14:02Z')])
 		} as unknown as Files;
 		const processing = (status: Reviewed['processing']['status']) =>
-			({
+			processingOf({
 				status,
-				run: 1,
-				vision: false,
 				nodes: [
-					{
-						node: 'ocr',
-						status: 'done',
-						outcome: 'ok',
-						started_at: null,
-						finished_at: '2026-10-20T07:14:00Z'
-					},
-					{
-						node: 'file',
-						status: 'done',
-						outcome: 'ok',
-						started_at: null,
-						finished_at: '2026-10-20T07:15:30Z'
-					}
+					nodeState('ocr', 'ok', 'done', { finished_at: '2026-10-20T07:14:00Z' }),
+					nodeState('file', 'ok', 'done', { finished_at: '2026-10-20T07:15:30Z' })
 				]
-			}) as Reviewed['processing'];
+			});
 		const document = (changes: Partial<Reviewed>): Reviewed => ({
 			lane: 'green',
 			first_lane: null,

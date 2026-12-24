@@ -133,7 +133,7 @@ describe('DocumentFiles', () => {
 				first_lane: 'yellow',
 				confirmed_at: null,
 				channel: 'web',
-				processing: { status: 'review', run: 1, vision: false, nodes: [] }
+				processing: processingOf({ status: 'review', nodes: [] })
 			})
 		});
 		const life = within(await screen.findByRole('region', { name: m.files_life() })).getByRole(
@@ -170,7 +170,7 @@ describe('DocumentFiles', () => {
 			first_lane: 'yellow',
 			confirmed_at: '2026-07-04T09:00:00Z',
 			channel: 'web',
-			processing: { status: 'completed', run: 2, vision: false, nodes: [] }
+			processing: processingOf({ run: 2, nodes: [] })
 		});
 		const { rerender } = render(DocumentFiles, { documentId: 'doc-1', document });
 		const label = await screen.findByText(m.files_first_lane());
@@ -353,7 +353,7 @@ describe('a new version, offered by the head and the card of the versions alike'
 	}
 
 	it('neither while it is processed', async () => {
-		const processing = documentOf({ processing: processingOf(true) });
+		const processing = documentOf({ processing: processingOf({ status: 'processing' }) });
 		expect(await headOffers(processing)).toBe(false);
 		document.body.innerHTML = '';
 		expect(await cardOffers(processing)).toBe(false);

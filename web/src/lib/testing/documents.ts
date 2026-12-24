@@ -3,6 +3,7 @@
  * and path.
  */
 import type { components } from '#lib/api/schema.ts';
+import { nodeState } from '#lib/testing/pipeline.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 type Listed = components['schemas']['ListedDocument'];
@@ -13,23 +14,26 @@ type Processing = components['schemas']['Processing'];
 
 export const OWNER = 'user-1';
 
-/** Processing ended (`run` 1, every node done) or, with `running`, at the text recognition. */
-export function processingOf(running = false): Processing {
+/** The state of a document's processing; without `nodes`, received and at the text recognition:
+ * that one runs where `status` is `processing`, else it is done. */
+export function processingOf({
+	status = 'completed',
+	run = 1,
+	vision = false,
+	nodes
+}: Partial<Processing> = {}): Processing {
+	const untimed = { started_at: null, finished_at: null };
 	return {
-		status: running ? 'processing' : 'completed',
-		run: 1,
-		vision: false,
-		nodes: [
-			{ node: 'receive', status: 'done', outcome: 'ok', started_at: null, finished_at: null },
-			{
-				node: 'ocr',
-				status: running ? 'running' : 'done',
-				outcome: running ? null : 'ok',
-				started_at: null,
-				finished_at: null
-			}
+		status,
+		run,
+		vision,
+		nodes: nodes ?? [
+			nodeState('receive', 'ok', 'done', untimed),
+			status === 'processing'
+				? nodeState('ocr', null, 'running', untimed)
+				: nodeState('ocr', 'ok', 'done', untimed)
 		]
-	} as Processing;
+	};
 }
 
 export function documentOf(changes: Partial<Document> = {}): Document {
@@ -53,7 +57,7 @@ export function documentOf(changes: Partial<Document> = {}): Document {
 		first_lane: null,
 		page_count: 1,
 		confirmed_at: null,
-		processing: processingOf(changes.lane === null),
+		processing: processingOf({ status: changes.lane === null ? 'processing' : 'completed' }),
 		reviews: [],
 		created_at: '2026-10-18T08:00:00Z',
 		updated_at: '2026-10-18T08:00:00Z',

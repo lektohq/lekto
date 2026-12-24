@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, fakeApi, json, noContent } from '#lib/testing/api.ts';
-import { documentOf } from '#lib/testing/documents.ts';
+import { documentOf, processingOf } from '#lib/testing/documents.ts';
+import { nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { components } from '#lib/api/schema.ts';
 import { formatDate, quoted } from '#lib/i18n.ts';
@@ -38,18 +39,14 @@ function document(outcome: 'ok' | 'failed' = 'ok'): Document {
 		uploaded_by: OWNER,
 		lane: outcome === 'failed' ? 'red' : 'yellow',
 		created_at: '2026-10-15T08:00:00Z',
-		processing: {
+		processing: processingOf({
 			status: outcome === 'failed' ? 'failed' : 'review',
-			run: 1,
-			vision: false,
-			nodes: graph.map(({ node }) => ({
-				node,
-				status: node === 'file' ? 'waiting' : 'done',
-				outcome: node === 'file' ? null : node === 'parse' ? outcome : 'ok',
-				started_at: null,
-				finished_at: null
-			}))
-		}
+			nodes: graph.map(({ node }) =>
+				node === 'file'
+					? nodeState(node, null, 'waiting')
+					: nodeState(node, node === 'parse' ? outcome : 'ok')
+			)
+		})
 	});
 }
 

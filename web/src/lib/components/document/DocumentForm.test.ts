@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, fakeApi, json, noContent, type Routes } from '#lib/testing/api.ts';
-import { documentOf as documentWith } from '#lib/testing/documents.ts';
+import { documentOf as documentWith, processingOf } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -90,7 +90,7 @@ function documentOf(
 		document_type_id: INVOICE,
 		document_date: '2026-03-12',
 		fields: { [NUMBER]: 'R-2026-03-1182' },
-		processing: { status, run: 1, vision: false, nodes: [] }
+		processing: processingOf({ status, nodes: [] })
 	});
 }
 

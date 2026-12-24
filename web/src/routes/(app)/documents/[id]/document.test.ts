@@ -11,7 +11,14 @@ import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
-import { documentOf, inboxItem, listedOf, OWNER, summaryOf } from '#lib/testing/documents.ts';
+import {
+	documentOf,
+	inboxItem,
+	listedOf,
+	OWNER,
+	summaryOf,
+	processingOf
+} from '#lib/testing/documents.ts';
 import {
 	calls,
 	fakeApi,
@@ -103,7 +110,7 @@ function serve(current: () => Document, routes: Parameters<typeof fakeApi>[0] = 
 function waiting() {
 	const yellow = documentOf({
 		lane: 'yellow',
-		processing: { ...documentOf().processing, status: 'review' }
+		processing: processingOf({ status: 'review' })
 	});
 	const routes = {
 		'GET /api/v1/documents/doc-1/review': () => ({
@@ -629,7 +636,7 @@ describe('confirming from the inbox', () => {
 			documentOf({
 				id,
 				lane: 'yellow',
-				processing: { ...documentOf().processing, status: 'review' }
+				processing: processingOf({ status: 'review' })
 			});
 		const open = (id: string) => () => ({
 			document: yellow(id),

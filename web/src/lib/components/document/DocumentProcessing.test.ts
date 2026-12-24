@@ -10,7 +10,7 @@ import type { GraphNode } from '#lib/pipeline.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import DocumentProcessing from './DocumentProcessing.svelte';
 import { fakeApi } from '#lib/testing/api.ts';
-import { documentOf, filesOf } from '#lib/testing/documents.ts';
+import { documentOf, filesOf, processingOf } from '#lib/testing/documents.ts';
 import { logEntry } from '#lib/testing/pipeline.ts';
 
 type Document = components['schemas']['DocumentDetails'];
@@ -56,7 +56,7 @@ function documentAt(
 	status: Document['processing']['status'],
 	nodes: Document['processing']['nodes']
 ): Document {
-	return documentOf({ space_id: 's-mine', processing: { status, run, vision: false, nodes } });
+	return documentOf({ space_id: 's-mine', processing: processingOf({ status, run, nodes }) });
 }
 
 /** The details of the step open beside the cards, once they are there. */
