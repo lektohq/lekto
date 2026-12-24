@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from lekto.core.domain.mail import MailLogin, MailSecurity
+from lekto.core.domain.mail import DEFAULT_FOLDER, MailLogin, MailSecurity, folder_order
 from lekto.core.domain.mail_traits import SEEN, shown_keywords
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.mail_server import (
@@ -45,7 +45,9 @@ class MemoryFolder:
 class MemoryMailAccount:
     password: str
     security: MailSecurity
-    boxes: dict[str, MemoryFolder] = field(default_factory=lambda: {"INBOX": MemoryFolder(1)})
+    boxes: dict[str, MemoryFolder] = field(
+        default_factory=lambda: {DEFAULT_FOLDER: MemoryFolder(1)}
+    )
     own_keywords: bool = True  # whether it stores keywords of Lekto's own
     known: set[str] = field(default_factory=set)  # every keyword its mails had, as FLAGS keeps
 
@@ -95,10 +97,8 @@ class MemoryMailServer(MailServer):
     async def account(self, login: MailLogin) -> MailAccount:
         account = self._account(login)
         return MailAccount(
-            folders=tuple(
-                sorted(account.boxes, key=lambda name: (name != "INBOX", name.casefold()))
-            ),
-            keywords=account.keywords("INBOX"),
+            folders=folder_order(account.boxes),
+            keywords=account.keywords(DEFAULT_FOLDER),
             own_keywords=account.own_keywords,
         )
 
