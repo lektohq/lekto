@@ -316,7 +316,7 @@ class OidcService:
                 nonce=data["nonce"],
                 code_verifier=data["verifier"],
                 redirect_to=safe_redirect(data["redirect_to"]),
-                link_user=None if data["link_user"] is None else UserId(_uuid(data["link_user"])),
+                link_user=None if data["link_user"] is None else UserId(UUID(data["link_user"])),
                 started_at=datetime.fromisoformat(data["started_at"]),
             )
         except DecryptionError, ValueError, KeyError, TypeError:
@@ -335,7 +335,3 @@ def _new_flow(redirect_to: str, link_user: UserId | None, now: datetime) -> _Flo
         link_user=link_user,
         started_at=now,
     )
-
-
-def _uuid(value: str) -> UUID:
-    return UUID(value)

@@ -51,7 +51,7 @@ from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.identifiers import IdentifierKind, matches
 from lekto.core.domain.identifiers.visibility import seen_by
 from lekto.core.domain.ids import ContactId, DocumentId, FieldId, SpaceId, UserId
-from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.json_value import JsonValue, as_text, as_uuid
 from lekto.core.domain.master_data import Contact, DocumentType, MasterData, Tag, TagScope
 from lekto.core.domain.permissions import (
     can_edit_document,
@@ -469,16 +469,14 @@ async def readable_log(uow: UnitOfWork, user: User, log: Sequence[NodeRun]) -> l
     persons_whole = user.may(TokenRight.ADMIN_MANAGE)
     if persons_whole and user.may(TokenRight.ADMIN_DOCUMENTS_ALL):
         return list(log)
-    readable: dict[str, bool] = {}
+    readable: dict[UUID, bool] = {}
 
-    async def may_read(id: JsonValue) -> bool:
-        if not isinstance(id, str):
+    async def may_read(value: JsonValue) -> bool:
+        id = as_uuid(value)
+        if id is None:
             return False
         if id not in readable:
-            try:
-                document = await uow.documents.find(DocumentId(UUID(id)))
-            except ValueError:
-                document = None
+            document = await uow.documents.find(DocumentId(id))
             readable[id] = document is not None and can_read_document(
                 user, document, await uow.spaces.get(document.space_id)
             )
@@ -518,19 +516,15 @@ async def _identifiers_seen(
     (`seen_by`: entered by hand, naming them, learned in a space of theirs); any other as an
     unknown one, as the facts show it to them."""
     spaces = frozenset(space.id for space in await uow.spaces.list_accessible(user.id))
-    contacts: dict[str, Contact | None] = {}
+    contacts: dict[UUID, Contact | None] = {}
 
     async def seen(item: Mapping[str, JsonValue]) -> bool:
-        id, kind, value = (
-            item.get(key) for key in (IDENTIFIER_CONTACT, IDENTIFIER_KIND, IDENTIFIER_VALUE)
-        )
-        if not isinstance(id, str) or not isinstance(kind, str) or not isinstance(value, str):
+        id = as_uuid(item.get(IDENTIFIER_CONTACT))
+        kind, value = as_text(item.get(IDENTIFIER_KIND)), as_text(item.get(IDENTIFIER_VALUE))
+        if id is None or kind is None or value is None:
             return False
         if id not in contacts:
-            try:
-                contacts[id] = await uow.contacts.find(ContactId(UUID(id)))
-            except ValueError:
-                contacts[id] = None
+            contacts[id] = await uow.contacts.find(ContactId(id))
         contact = contacts[id]
         try:
             key = (IdentifierKind(kind), value)

@@ -14,7 +14,6 @@ import logging
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import timedelta
-from uuid import UUID
 
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
 from lekto.core.domain.events import DomainEvent, ReviewRequired
@@ -421,10 +420,8 @@ async def _proposal_message(
     longer create its kind, or once it is decided or gone meanwhile."""
     if not person.may(proposal_right(params)):
         return None
-    try:
-        proposal = await uow.proposals.find(ProposalId(UUID(str(params.get(PROPOSAL_ID)))))
-    except ValueError:
-        return None
+    id = as_uuid(params.get(PROPOSAL_ID))
+    proposal = None if id is None else await uow.proposals.find(ProposalId(id))
     if proposal is None or proposal.status is not ProposalStatus.OPEN:
         return None
     # Its own notification: a later proposal neither replaces it on the device nor at the push

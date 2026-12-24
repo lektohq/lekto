@@ -13,7 +13,6 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from lekto.core.domain.classification import field_key
@@ -31,7 +30,7 @@ from lekto.core.domain.events import (
 from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.ids import DocumentId, FieldId, UserId
 from lekto.core.domain.jobs import Job
-from lekto.core.domain.json_value import JsonObject, JsonValue
+from lekto.core.domain.json_value import JsonObject, JsonValue, as_uuid
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import TEMPLATE_FIELDS, NodeRun
 from lekto.core.domain.reasons import Reason, ReasonCode, because
@@ -423,11 +422,8 @@ def _reason(data: JsonValue) -> Reason | None:
 
 def _source(entry: NodeRun) -> DocumentId | None:
     """The document whose change a `TEMPLATE_FIELDS` entry followed, if any."""
-    source = entry.result.input.get(SOURCE)
-    try:
-        return None if source is None else DocumentId(UUID(str(source)))
-    except ValueError:
-        return None
+    source = as_uuid(entry.result.input.get(SOURCE))
+    return None if source is None else DocumentId(source)
 
 
 async def _by_person(uow: UnitOfWork, document: Document, field: FieldDefinition) -> bool:

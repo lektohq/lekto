@@ -14,11 +14,11 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
-from uuid import UUID
 
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.ids import ContactId, DocumentId, JobId
 from lekto.core.domain.jobs import FinishedJob, Job, JobState
+from lekto.core.domain.json_value import as_uuid
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -230,11 +230,11 @@ class _Viewer:
         state = job.state(now)
         admin = self._user.may(TokenRight.MANAGE_SYSTEM)
         document, hidden = None, False
-        if (document_id := _uuid(job.payload.get("document_id"))) is not None:
+        if (document_id := as_uuid(job.payload.get("document_id"))) is not None:
             document = await self._documents.ref(DocumentId(document_id))
             hidden = document is None
         contact = None
-        if (contact_id := _uuid(job.payload.get("contact_id"))) is not None:
+        if (contact_id := as_uuid(job.payload.get("contact_id"))) is not None:
             contact = await self._contact(ContactId(contact_id))
         retry = None
         if admin and state is JobState.FAILED:
@@ -257,15 +257,6 @@ class _Viewer:
             contact = await self._uow.contacts.find(id)
             self._contacts[id] = None if contact is None else contact.name
         return self._contacts[id]
-
-
-def _uuid(value: object) -> UUID | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return UUID(value)
-    except ValueError:
-        return None
 
 
 def _node(value: object) -> Node | None:
