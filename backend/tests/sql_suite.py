@@ -36,7 +36,6 @@ from lekto.adapters.outbound.sql.migrations.versions import v0095_fewer_fact_kin
 from lekto.adapters.outbound.sql.types import UtcDateTime, json_type
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.classification import CHECKS, FieldCheck, field_key
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.configuration import ConfigurationView
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConflictError, ValidationError
@@ -82,6 +81,7 @@ from lekto.core.services.rules.running import provenance
 from lekto.core.services.users import UserService
 from tests import builders
 from tests.builders import HOUR, NOW
+from tests.conditions import all_
 from tests.contracts.event_bus import EventBusFactory, Recorder, publish, received
 from tests.contracts.intake_folders import a_folder
 from tests.contracts.lenses import a_lens
@@ -304,7 +304,7 @@ class SqlAdapterSuite(ServicesOverPersistence):
                     name=name,
                     priority=priority,
                     user_id=person,
-                    conditions=Group(mode="all", items=(condition,)),
+                    conditions=all_(condition),
                     after=(MailStep(MailAction.READ),),
                 ),
                 now=NOW,

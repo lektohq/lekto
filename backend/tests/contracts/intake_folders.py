@@ -9,7 +9,6 @@ from typing import Any
 
 import pytest
 
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.folder_intake import (
     FileAfter,
@@ -44,6 +43,7 @@ from lekto.core.domain.intake_folders import (
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests.builders import HOUR, NOW
+from tests.conditions import all_, any_
 from tests.contracts.unit_of_work import a_user
 
 MINUTE = timedelta(minutes=1)
@@ -138,16 +138,9 @@ class FolderRuleRepositoryContract:
             folder.id,
             "Post",
             priority=1,
-            conditions=Group(
-                mode="any",
-                items=(
-                    FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, "**/post"),
-                    Group(
-                        mode="all",
-                        items=(FolderCondition(FolderField.FILE_TYPE, FolderOperator.IS, "pdf"),),
-                        negate=True,
-                    ),
-                ),
+            conditions=any_(
+                FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, "**/post"),
+                all_(FolderCondition(FolderField.FILE_TYPE, FolderOperator.IS, "pdf"), negate=True),
             ),
             space_id=SpaceId(new_id()),
         )

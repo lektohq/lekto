@@ -11,7 +11,6 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactCriterion,
@@ -40,7 +39,7 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane, Node, NodeResult
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import KEPT_FOR_GOOD, Retention, RetentionOrigin
-from lekto.core.domain.rules import Condition, ConditionField, Operator
+from lekto.core.domain.rules import ConditionField, Operator
 from lekto.core.domain.search import IndexDocument
 from lekto.core.ports.repository import (
     Check,
@@ -56,6 +55,7 @@ from lekto.core.ports.repository import (
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import FAILED, NOW, UNCERTAIN
+from tests.conditions import all_, cond
 
 # --- the library --------------------------------------------------------------------------------
 
@@ -396,11 +396,8 @@ def _by(key: SortKey, *, ascending: bool = False, field: FieldId | None = None) 
 
 
 _INVOICE_NUMBER, _ORDER_NUMBER = IdentifierKind.INVOICE_NUMBER, IdentifierKind.ORDER_NUMBER
-_OVER_FIFTY = Condition(
-    field=ConditionField.FIELD,
-    op=Operator.GT,
-    value={"amount": "50.00", "currency": "EUR"},
-    field_id=TOTAL,
+_OVER_FIFTY = cond(
+    ConditionField.FIELD, Operator.GT, {"amount": "50.00", "currency": "EUR"}, field_id=TOTAL
 )
 _TOTAL = replace(builders.field("Total", FieldType.AMOUNT), id=TOTAL)
 
@@ -736,26 +733,21 @@ ROWS = (
     Row(
         "a condition",
         ("Ärztebrief",),
-        DocumentFilter(
-            checks=Group(mode="all", items=(Check(condition=_OVER_FIFTY, field=_TOTAL),))
-        ),
+        DocumentFilter(checks=all_(Check(condition=_OVER_FIFTY, field=_TOTAL))),
         index=DATABASE,
     ),
     Row(
         "outside a lens",
         others("Ärztebrief"),
         DocumentFilter(
-            checks=Group(
-                mode="all",
-                items=(Within(filter=DocumentFilter(contacts=_some(NORD)), inside=False),),
-            )
+            checks=all_(Within(filter=DocumentFilter(contacts=_some(NORD)), inside=False))
         ),
         index=DATABASE,
     ),
     Row(
         "conditions as a person writes them",
         None,
-        DocumentFilter(conditions=Group(mode="all", items=(_OVER_FIFTY,))),
+        DocumentFilter(conditions=all_(_OVER_FIFTY)),
         index=UNPREPARED,
     ),
     Row("expired, not prepared", None, DocumentFilter(expired=True), index=UNPREPARED),

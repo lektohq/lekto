@@ -12,11 +12,12 @@ from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.retention import Retention, RetentionOrigin
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import Condition, ConditionField, Operator
+from lekto.core.domain.rules import ConditionField, Operator
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from lekto.core.ports.repository import DocumentFilter
 from tests import builders
+from tests.conditions import all_, cond
 from tests.unit.services.support import World
 
 
@@ -60,9 +61,7 @@ async def test_the_list_finds_the_expired_and_resubmitted_documents_as_the_calle
     # An admin edits every space.
     assert await found(Actor(admin.id), DocumentFilter(resubmitted=True), True) == {resubmitted.id}
     # A condition on the resubmission sees it as the row "Status" does.
-    present: Group[FilterCondition] = Group(
-        mode="all", items=(Condition(field=ConditionField.RESUBMISSION, op=Operator.PRESENT),)
-    )
+    present: Group[FilterCondition] = all_(cond(ConditionField.RESUBMISSION, Operator.PRESENT))
     assert await found(mine, DocumentFilter(conditions=present)) == {resubmitted.id}
     assert await found(theirs, DocumentFilter(conditions=present)) == set()
     everyone = DocumentFilter(conditions=present)

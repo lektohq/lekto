@@ -17,10 +17,8 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     Action,
     AskWebhook,
-    Condition,
     ConditionField,
     ForceReview,
-    Group,
     Missing,
     Operator,
     RuleScope,
@@ -36,15 +34,9 @@ from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.rules.running import STEPS_LOG
 from tests import builders
 from tests.builders import incoming_pdf
+from tests.conditions import IS_API, all_, cond, definition
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
-from tests.unit.services.rules_support import (
-    INGEST,
-    RuleWorld,
-    add_tags,
-    channel_api,
-    definition,
-    rule_world,
-)
+from tests.unit.services.rules_support import INGEST, RuleWorld, add_tags, rule_world
 from tests.unit.services.support import World
 
 URL = "http://node-red.lan:1880/lekto"
@@ -53,10 +45,8 @@ MINUTE = timedelta(minutes=1)
 
 def paid(name: str = "flow") -> StepCondition:
     """The answer says it is paid."""
-    condition = Condition(
-        field=ConditionField.STEP, op=Operator.IS, value=True, path=f"{name}.paid"
-    )
-    return StepCondition(Group(mode="all", items=(condition,)))
+    condition = cond(ConditionField.STEP, Operator.IS, True, path=f"{name}.paid")
+    return StepCondition(all_(condition))
 
 
 @dataclass
@@ -74,9 +64,7 @@ class Steps:
         return self.r.world
 
     async def rule(self, *steps: Action, name: str = "Paid") -> None:
-        await self.r.personal_rule(
-            self.owner, definition(name, channel_api(), *steps, triggers=INGEST)
-        )
+        await self.r.personal_rule(self.owner, definition(name, IS_API, *steps, triggers=INGEST))
 
     async def arrive(self) -> Document:
         return await arrive(self.world, self.pipeline, self.owner.id)
@@ -294,9 +282,7 @@ async def test_a_webhook_whose_owner_cannot_read_the_document_holds_it(world: Wo
         Actor(s.r.admin.id), name="Admin", url=URL, event_types=[], signed=False
     )
     await s.r.global_rule(
-        definition(
-            "Everything", channel_api(), AskWebhook("flow", admin_hook.webhook.id), triggers=INGEST
-        )
+        definition("Everything", IS_API, AskWebhook("flow", admin_hook.webhook.id), triggers=INGEST)
     )
     document = await s.arrive()
     assert document.lane is Lane.YELLOW and s.asked() == []
@@ -323,14 +309,14 @@ async def _office_asks_through(s: Steps, editor: User) -> tuple[Space, Webhook]:
         office.id,
         definition(
             "Office",
-            channel_api(),
+            IS_API,
             AskWebhook("flow", created.webhook.id),
             paid(),
             add_tags(tag.id),
             triggers=INGEST,
         ),
     )
-    filing = definition("File", channel_api(), SetSpace(office.id), triggers=INGEST)
+    filing = definition("File", IS_API, SetSpace(office.id), triggers=INGEST)
     await s.r.personal_rule(s.owner, filing)
     return office, created.webhook
 
@@ -383,7 +369,7 @@ async def test_steps_refer_only_to_steps_before_and_need_the_public_url(world: W
         await without.create(
             Actor(s.owner.id),
             RuleScope.SPACE,
-            definition("x", channel_api(), AskWebhook("flow", s.webhook.id), triggers=INGEST),
+            definition("x", IS_API, AskWebhook("flow", s.webhook.id), triggers=INGEST),
         )
     assert refused.value.reason.code is ReasonCode.RULE_ASKS_WITHOUT_PUBLIC_URL
 
@@ -405,7 +391,7 @@ async def test_moved_by_hand_a_rule_does_not_ask_and_ends_there(world: World) ->
         archive.id,
         definition(
             "Archive",
-            channel_api(),
+            IS_API,
             add_tags(before.id),
             AskWebhook("flow", s.webhook.id),
             add_tags(after.id),

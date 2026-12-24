@@ -17,7 +17,6 @@ from lekto.core.domain.classification import (
     FieldCheck,
     checks_to_json,
 )
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.ids import DocumentId, TagId, UserId, new_id
@@ -38,6 +37,7 @@ from lekto.core.ports.repository import (
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
 from tests.builders import FAILED, NOW, UNCERTAIN, VIA
+from tests.conditions import all_
 from tests.contracts.unit_of_work import owner_with_space, store_documents
 
 LATER = NOW + timedelta(hours=1)
@@ -382,9 +382,7 @@ class InboxRepositoryContract:
 
         def within(inside: bool, *, open: bool = True) -> DocumentFilter:
             lens = DocumentFilter(inbox=InboxCriterion(owner, everyone=False, open=open))
-            return DocumentFilter(
-                checks=Group(mode="all", items=(Within(filter=lens, inside=inside),))
-            )
+            return DocumentFilter(checks=all_(Within(filter=lens, inside=inside)))
 
         async with uow_factory() as uow:
 

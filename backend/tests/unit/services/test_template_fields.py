@@ -27,7 +27,6 @@ from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import (
     AddTags,
-    Condition,
     ConditionField,
     Operator,
     SetField,
@@ -39,7 +38,8 @@ from lekto.core.services._access import field_definitions
 from lekto.core.services.template_fields import SUBSCRIBER
 from tests import builders
 from tests.builders import sure, unsure
-from tests.unit.services.rules_support import INGEST, Classifies, RuleWorld, all_of, definition
+from tests.conditions import all_, cond, definition
+from tests.unit.services.rules_support import INGEST, Classifies, RuleWorld
 from tests.unit.services.support import World, node_run
 
 INVOICE = "Rechnung"
@@ -163,7 +163,7 @@ async def test_a_change_rule_sees_the_computed_value(setup: Setup) -> None:
     await setup.field("Brutto")
     double = await setup.field("Doppelt", "{{ field.brutto | times: 2 }}")
     tag = await setup.rules.tag("Groß")
-    seen = Condition(field=ConditionField.FIELD, op=Operator.PRESENT, field_id=double.id)
+    seen = cond(ConditionField.FIELD, Operator.PRESENT, field_id=double.id)
     await setup.rules.global_rule(definition("Sieht", seen, AddTags(frozenset({tag.id}))))
     document = await setup.document()
     async with setup.world.uow() as uow:
@@ -183,9 +183,7 @@ async def test_intake_computes_them_and_a_rule_sees_them(setup: Setup) -> None:
     invoice = await setup.rules.document_type(INVOICE)
     named = await setup.field("Art", "{{ document_type }}", data_type=FieldType.TEXT)
     tag = await setup.rules.tag("Benannt")
-    seen = Condition(
-        field=ConditionField.FIELD, op=Operator.IS, value="Rechnung", field_id=named.id
-    )
+    seen = cond(ConditionField.FIELD, Operator.IS, "Rechnung", field_id=named.id)
     rule = definition("Sieht", seen, AddTags(frozenset({tag.id})), triggers=INGEST)
     await setup.rules.global_rule(rule)
     document = await setup.rules.arrive(setup.owner, classify=Classifies(document_type=invoice.id))
@@ -511,7 +509,7 @@ async def test_who_maintains_the_fields_counts_only_documents_within_their_reach
 
 async def test_a_field_a_rule_sets_is_not_switched_to_a_template(setup: Setup) -> None:
     note = await setup.field("Notiz")
-    api = all_of(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="api"))
+    api = all_(cond(ConditionField.CHANNEL, Operator.IS, "api"))
     await setup.rules.global_rule(definition("Setzt", api, SetField(note.id, "1")))
     with pytest.raises(ConflictError) as refused:
         await setup.world.master_data.change_field(

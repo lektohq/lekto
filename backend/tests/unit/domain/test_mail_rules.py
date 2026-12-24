@@ -6,7 +6,6 @@ from dataclasses import replace
 
 import pytest
 
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import MailboxId, SpaceId, UserId, new_id
 from lekto.core.domain.json_value import JsonValue
@@ -32,6 +31,7 @@ from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rules import MAX_PRIORITY
 from tests import builders
 from tests.builders import HOUR, NOW
+from tests.conditions import all_, any_
 from tests.mails import plain_mail, rich_mail
 
 FACTS = MailFacts(
@@ -114,7 +114,7 @@ MISS = MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Newsletter")
 
 
 def test_the_tree_in_json() -> None:
-    tree = Group(mode="any", items=(HIT, Group(mode="all", items=(MISS,), negate=True)))
+    tree = any_(HIT, all_(MISS, negate=True))
     data = conditions_to_json(tree)
     assert data == {
         "any": [
@@ -214,7 +214,7 @@ def test_the_facts_of_a_mail() -> None:
 
 
 def test_a_rule_read_without_its_steps_takes_a_change_only_with_them_anew() -> None:
-    unreadable = rule(conditions=Group(mode="all", items=(HIT,)))
+    unreadable = rule(conditions=all_(HIT))
     unreadable.pause(because(ReasonCode.MAIL_RULE_UNREADABLE, detail="x"), now=NOW)
     unreadable.conditions, unreadable.after = None, ()
     with pytest.raises(ValidationError, match="anew"):

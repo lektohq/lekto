@@ -43,16 +43,13 @@ from lekto.core.services.rules.running import (
 )
 from tests import builders
 from tests.builders import incoming_pdf
+from tests.conditions import IS_API, all_, cond, contact_is, definition
 from tests.unit.services.rules_support import (
     CHANGE,
     INGEST,
     Classifies,
     RuleWorld,
     add_tags,
-    all_of,
-    channel_api,
-    contact_is,
-    definition,
     files_into,
     rule_world,
 )
@@ -104,8 +101,8 @@ async def _on_a_change(
     actions: tuple[Action, ...],
     text: str | None = None,
 ) -> Document:
-    dated = Condition(field=ConditionField.DOCUMENT_DATE, op=Operator.PRESENT)
-    await r.personal_rule(owner, definition("Rule", all_of(when, dated), *actions, triggers=CHANGE))
+    dated = cond(ConditionField.DOCUMENT_DATE, Operator.PRESENT)
+    await r.personal_rule(owner, definition("Rule", all_(when, dated), *actions, triggers=CHANGE))
     document = await r.arrive(owner, classify=model, text=text)
     await _date(r, owner, document)
     return document
@@ -205,7 +202,7 @@ async def test_what_the_rules_send_and_do_goes_with_their_change(world: World, w
         r,
         owner,
         Classifies(),
-        channel_api(),
+        IS_API,
         (SetSpace(archive.id), SendWebhook(webhook.id), Notify("Filed"), Hide()),
     )
 
@@ -227,7 +224,7 @@ async def test_a_change_that_does_not_fit_sends_and_does_nothing(world: World, w
         r,
         owner,
         Classifies(),
-        channel_api(),
+        IS_API,
         (TOO_LONG, SetSpace(archive.id), SendWebhook(webhook.id), Notify("Filed"), Hide()),
     )
 
@@ -245,7 +242,7 @@ async def test_applying_a_rule_lists_a_document_its_change_does_not_fit(world: W
     r = await rule_world(world)
     owner = await world.user()
     document = await r.arrive(owner)
-    rule = await r.personal_rule(owner, definition("Rule", channel_api(), TOO_LONG))
+    rule = await r.personal_rule(owner, definition("Rule", IS_API, TOO_LONG))
 
     started = await r.applications.start(
         Actor(owner.id), rule.id, version=1, documents=[document.id]
@@ -268,7 +265,7 @@ async def test_a_request_its_owner_may_not_send_there_is_reported(world: World, 
     theirs = await world.personal_space(receiver)
 
     document = await way(
-        r, owner, Classifies(), channel_api(), (SetSpace(theirs.id), SendWebhook(webhook.id))
+        r, owner, Classifies(), IS_API, (SetSpace(theirs.id), SendWebhook(webhook.id))
     )
 
     assert (await _now(r, document)).space_id == theirs.id
@@ -290,7 +287,7 @@ async def test_no_rule_follows_into_the_next_space_from_the_trash(world: World, 
         owner,
         definition(
             "Tag",
-            channel_api(),
+            IS_API,
             add_tags(tag.id),
             SetResubmission(DateTrigger(base=DateBase.RUN_DAY, shift=Shift(7, Unit.DAYS))),
             SendWebhook(webhook.id),
@@ -299,7 +296,7 @@ async def test_no_rule_follows_into_the_next_space_from_the_trash(world: World, 
     )
 
     actions = (SetSpace(archive.id), SendWebhook(webhook.id), MoveToTrash())
-    document = await way(r, owner, Classifies(), channel_api(), actions)
+    document = await way(r, owner, Classifies(), IS_API, actions)
 
     stored = await _now(r, document)
     assert stored.trash is not None and stored.space_id == archive.id
@@ -321,11 +318,11 @@ async def test_the_rules_of_the_next_space_run_and_trust_no_more_than_the_first(
     utility = await r.contact("Stadtwerke")
     bill = await r.document_type("Rechnung")
     tag = await r.tag("Archived")
-    is_bill = Condition(field=ConditionField.DOCUMENT_TYPE, op=Operator.IS, value=str(bill.id))
+    is_bill = cond(ConditionField.DOCUMENT_TYPE, Operator.IS, str(bill.id))
     archive = await _archive(
         r,
         john,
-        definition("Tag", channel_api(), add_tags(tag.id), triggers=INGEST),
+        definition("Tag", IS_API, add_tags(tag.id), triggers=INGEST),
         definition("Share", is_bill, SetSpace(shared.id), triggers=INGEST),
     )
 
@@ -350,13 +347,13 @@ async def test_the_rules_of_the_next_space_read_the_text_the_first_were_prepared
     r = await rule_world(world)
     owner = await world.user()
     tag = await r.tag("Archived")
-    securities = Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="Securities")
+    securities = cond(ConditionField.TEXT, Operator.CONTAINS, "Securities")
     archive = await _archive(
         r, owner, definition("Tag", securities, add_tags(tag.id), triggers=INGEST)
     )
 
     document = await way(
-        r, owner, Classifies(), channel_api(), (SetSpace(archive.id),), "Securities account"
+        r, owner, Classifies(), IS_API, (SetSpace(archive.id),), "Securities account"
     )
 
     assert (await _now(r, document)).tag_ids == {tag.id}
@@ -368,9 +365,7 @@ async def test_applying_a_rule_names_who_applied_it_in_the_next_space_too(world:
     r = await rule_world(world)
     owner = await world.user()
     tag = await r.tag("Archived")
-    archive = await _archive(
-        r, owner, definition("Tag", channel_api(), add_tags(tag.id), triggers=INGEST)
-    )
+    archive = await _archive(r, owner, definition("Tag", IS_API, add_tags(tag.id), triggers=INGEST))
     document = await r.arrive(owner)
     rule = await r.personal_rule(owner, files_into(archive))
     via = ViaToken(ApiTokenId(new_id()), "Script")

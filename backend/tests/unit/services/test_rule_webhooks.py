@@ -30,15 +30,13 @@ from lekto.core.services.rules.running import (
     refusal,
 )
 from lekto.core.services.webhooks import DELIVER_JOB
+from tests.conditions import IS_API, definition, has_tag
 from tests.unit.services.rules_support import (
     CHANGE,
     INGEST,
     RuleWorld,
     add_tags,
-    channel_api,
-    definition,
     files_into,
-    has_tag,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -60,9 +58,7 @@ def sent(world: World) -> list[JsonObject]:
 
 async def notifying(r: RuleWorld, owner: User, webhook: Webhook, *more: Action) -> None:
     """A rule of the owner's personal space that sends every upload through `webhook`."""
-    await r.personal_rule(
-        owner, definition("Notify", channel_api(), *more, SendWebhook(webhook.id))
-    )
+    await r.personal_rule(owner, definition("Notify", IS_API, *more, SendWebhook(webhook.id)))
 
 
 async def test_a_green_document_sends_when_it_is_filed(world: World) -> None:
@@ -104,7 +100,7 @@ async def test_a_webhook_whose_owner_cannot_read_the_document_turns_it_yellow(
     r = await rule_world(world)
     owner = await world.user()
     webhook = await hook(world, r.admin)
-    await r.global_rule(definition("Everything", channel_api(), SendWebhook(webhook.id)))
+    await r.global_rule(definition("Everything", IS_API, SendWebhook(webhook.id)))
     document = await r.arrive(owner)
     assert document.lane is Lane.YELLOW
     (entry,) = await r.rule_entries(document, RULES)
@@ -125,7 +121,7 @@ async def test_the_preview_says_why_a_webhook_would_not_be_asked(world: World) -
     owner = await world.user()
     webhook = await hook(world, r.admin)
     document = await r.arrive(owner)
-    rule = await r.global_rule(definition("Everything", channel_api(), SendWebhook(webhook.id)))
+    rule = await r.global_rule(definition("Everything", IS_API, SendWebhook(webhook.id)))
     (item,) = (await r.applications.preview(Actor(owner.id), rule.id)).items
     assert (item.document.id, item.sends) == (document.id, ())
     assert [reason.code for reason in item.refused] == [ReasonCode.RULE_WEBHOOK_UNREADABLE]
@@ -141,7 +137,7 @@ async def test_a_rule_sends_only_through_webhooks_of_whoever_saves_it(world: Wor
     with pytest.raises(ValidationError, match="twice"):
         await r.personal_rule(
             owner,
-            definition("Twice", channel_api(), SendWebhook(mine.id), SendWebhook(mine.id)),
+            definition("Twice", IS_API, SendWebhook(mine.id), SendWebhook(mine.id)),
         )
 
 
@@ -186,7 +182,7 @@ async def test_applying_to_existing_documents_sends_per_document(world: World) -
     tag = await r.tag("old")
     first, second = await r.arrive(owner), await r.arrive(owner)
     rule = await r.personal_rule(
-        owner, definition("Backfill", channel_api(), add_tags(tag.id), SendWebhook(webhook.id))
+        owner, definition("Backfill", IS_API, add_tags(tag.id), SendWebhook(webhook.id))
     )
     world.database.jobs.clear()
     preview = await r.applications.preview(Actor(owner.id), rule.id)
@@ -206,7 +202,7 @@ async def test_applying_to_existing_documents_sends_per_document(world: World) -
 async def test_an_admin_s_global_rule_sends_for_documents_the_admin_reaches(world: World) -> None:
     r = await rule_world(world)
     webhook = await hook(world, r.admin)
-    await r.global_rule(definition("Mine", channel_api(), SendWebhook(webhook.id)))
+    await r.global_rule(definition("Mine", IS_API, SendWebhook(webhook.id)))
     document = await r.arrive(r.admin)
     assert document.lane is Lane.GREEN
     assert [payload["document_id"] for payload in sent(world)] == [str(document.id)]
@@ -223,7 +219,7 @@ async def test_a_move_whose_rules_change_does_not_fit_sends_nothing(world: World
     await r.space_rule(
         other,
         shared.id,
-        definition("Long", channel_api(), too_long, SendWebhook(webhook.id), triggers=INGEST),
+        definition("Long", IS_API, too_long, SendWebhook(webhook.id), triggers=INGEST),
     )
     document = await r.arrive(owner)
     await r.documents.move(Actor(owner.id), document.id, shared.id)
@@ -241,14 +237,12 @@ async def test_rules_that_move_it_back_send_nothing(world: World) -> None:
     webhook = await hook(world, other)
     ingest = (Trigger.INGEST,)
     await r.space_rule(
-        other, shared.id, definition("To them", channel_api(), SetSpace(theirs.id), triggers=ingest)
+        other, shared.id, definition("To them", IS_API, SetSpace(theirs.id), triggers=ingest)
     )
     await r.space_rule(
         other,
         theirs.id,
-        definition(
-            "Back", channel_api(), SetSpace(shared.id), SendWebhook(webhook.id), triggers=ingest
-        ),
+        definition("Back", IS_API, SetSpace(shared.id), SendWebhook(webhook.id), triggers=ingest),
     )
     document = await r.arrive(owner)
     await r.apply(owner, await r.personal_rule(owner, files_into(shared)), document)

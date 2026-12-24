@@ -22,9 +22,7 @@ from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     AddTags,
-    Condition,
     ConditionField,
-    Group,
     Operator,
     Rule,
     RuleDefinition,
@@ -34,6 +32,7 @@ from lekto.core.domain.users import Role, User
 from lekto.core.services import master_data
 from lekto.core.services.master_data import learn_alias, replace_learned_identifiers
 from tests import builders
+from tests.conditions import all_, cond
 from tests.unit.services.support import World
 
 SUGGEST = builders.DEFAULT_SETTINGS.master_data_contact_suggest_threshold
@@ -556,13 +555,13 @@ async def test_a_tag_is_deleted_only_without_tags_below_it_and_unused(world: Wor
     used = await service.create_tag(Actor(admin.id), "Used")
     contact = await service.create_contact(Actor(admin.id), "Nord", group_ids=[insurer.id])
     kind = await service.create_document_type(Actor(admin.id), "Invoice", group_ids=[bills.id])
-    condition = Condition(field=ConditionField.TAGS, op=Operator.CONTAINS, value=str(ruled.id))
+    condition = cond(ConditionField.TAGS, Operator.CONTAINS, str(ruled.id))
     rule = Rule.create(
         scope=RuleScope.GLOBAL,
         space_id=None,
         definition=RuleDefinition(
             name="Tag it",
-            conditions=Group(mode="all", items=(condition,)),
+            conditions=all_(condition),
             actions=(AddTags(frozenset({health.id})),),
         ),
         by=admin.id,

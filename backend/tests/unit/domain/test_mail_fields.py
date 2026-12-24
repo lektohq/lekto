@@ -7,7 +7,6 @@ from collections.abc import Callable
 
 import pytest
 
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import MailboxId, UserId, new_id
 from lekto.core.domain.mail_rules import (
@@ -20,13 +19,13 @@ from lekto.core.domain.mail_rules import (
 from lekto.core.domain.mail_traits import MAIL_OPERATORS, MAX_MAIL_TEXT
 from lekto.core.domain.rules import (
     MAX_PRIORITY,
-    Condition,
     ConditionField,
     ForceReview,
     Operator,
     RuleDefinition,
 )
 from tests.builders import NOW
+from tests.conditions import all_, cond
 
 VALUES = {"importance": "high", "flag": "red", "keyword": "Tax"}
 
@@ -44,9 +43,7 @@ def _takes(build: Callable[[], object]) -> bool:
 def test_both_kinds_of_rule_take_the_same_conditions_on_a_mail(name: str, op: str) -> None:
     value = None if op in ("present", "missing") else VALUES.get(name, "Stadtwerke")
     mail = _takes(lambda: MailCondition(MailField(name), MailOperator(op), value))
-    document = _takes(
-        lambda: Condition(field=ConditionField(f"mail_{name}"), op=Operator(op), value=value)
-    )
+    document = _takes(lambda: cond(ConditionField(f"mail_{name}"), Operator(op), value))
     assert mail == document == (op in MAIL_OPERATORS[name])
 
 
@@ -58,16 +55,16 @@ def test_both_kinds_of_rule_hold_a_mail_text_to_one_limit(
     value = "x" * length
     assert _takes(lambda: MailCondition(MailField(name), MailOperator.IS, value)) is taken
     field = ConditionField(f"mail_{name}")
-    assert _takes(lambda: Condition(field=field, op=Operator.IS, value=value)) is taken
+    assert _takes(lambda: cond(field, Operator.IS, value)) is taken
 
 
 @pytest.mark.parametrize("priority", [True, 1.5, -1, MAX_PRIORITY + 1])
 def test_both_kinds_of_rule_refuse_the_same_priorities(priority: object) -> None:
-    always = Condition(field=ConditionField.CHANNEL, op=Operator.IN, value=["web"])
+    always = cond(ConditionField.CHANNEL, Operator.IN, ["web"])
     with pytest.raises(ValidationError, match="priority must be a whole number"):
         RuleDefinition(
             name="R",
-            conditions=Group(mode="all", items=(always,)),
+            conditions=all_(always),
             actions=(ForceReview("x"),),
             priority=priority,  # type: ignore[arg-type]
         )

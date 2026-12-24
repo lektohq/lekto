@@ -29,7 +29,6 @@ from lekto.core.domain.rules import (
     Condition,
     ConditionField,
     ForceReview,
-    Group,
     Operator,
     RemoveTags,
     Rule,
@@ -48,6 +47,7 @@ from lekto.core.domain.users import User
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import NOW, VIA
+from tests.conditions import all_, any_, cond
 from tests.contracts.unit_of_work import owner_with_space, store_documents, users
 
 LATER = NOW + timedelta(hours=1)
@@ -58,10 +58,7 @@ def simple(name: str = "Tag API uploads", *, priority: int = 100) -> RuleDefinit
     return RuleDefinition(
         name=name,
         priority=priority,
-        conditions=Group(
-            mode="all",
-            items=(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="api"),),
-        ),
+        conditions=all_(cond(ConditionField.CHANNEL, Operator.IS, "api")),
         actions=(AddTags(frozenset({TagId(new_id())})),),
     )
 
@@ -74,56 +71,27 @@ def full() -> RuleDefinition:
         name="Stromrechnung Größe",
         priority=7,
         triggers=frozenset({Trigger.INGEST}),
-        conditions=Group(
-            mode="all",
-            items=(
-                Condition(
-                    field=ConditionField.CONTACT,
-                    op=Operator.IN,
-                    value=[str(new_id()), str(new_id())],
+        conditions=all_(
+            cond(ConditionField.CONTACT, Operator.IN, [str(new_id()), str(new_id())]),
+            cond(ConditionField.TEXT, Operator.MATCHES, r"Strom\s*rechnung", case_sensitive=True),
+            any_(
+                cond(ConditionField.TAGS, Operator.CONTAINS, str(new_id())),
+                cond(ConditionField.CHANNEL, Operator.IS, "migration"),
+                all_(
+                    cond(ConditionField.DOCUMENT_DATE, Operator.LT, "2020-01-01"),
+                    cond(ConditionField.DOCUMENT_TYPE, Operator.MISSING),
                 ),
-                Condition(
-                    field=ConditionField.TEXT,
-                    op=Operator.MATCHES,
-                    value=r"Strom\s*rechnung",
-                    case_sensitive=True,
-                ),
-                Group(
-                    mode="any",
-                    negate=True,
-                    items=(
-                        Condition(
-                            field=ConditionField.TAGS, op=Operator.CONTAINS, value=str(new_id())
-                        ),
-                        Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="migration"),
-                        Group(
-                            mode="all",
-                            items=(
-                                Condition(
-                                    field=ConditionField.DOCUMENT_DATE,
-                                    op=Operator.LT,
-                                    value="2020-01-01",
-                                ),
-                                Condition(field=ConditionField.DOCUMENT_TYPE, op=Operator.MISSING),
-                            ),
-                        ),
-                    ),
-                ),
-                Condition(
-                    field=ConditionField.FIELD,
-                    op=Operator.GT,
-                    value={"amount": "100.50", "currency": "EUR"},
-                    field_id=amount,
-                ),
-                Condition(field=ConditionField.FIELD, op=Operator.PRESENT, field_id=note),
-                Condition(
-                    field=ConditionField.FIELD,
-                    op=Operator.MATCHES,
-                    value="^Zähler",
-                    field_id=note,
-                ),
-                Condition(field=ConditionField.FIELD, op=Operator.IS, value=False, field_id=flag),
+                negate=True,
             ),
+            cond(
+                ConditionField.FIELD,
+                Operator.GT,
+                {"amount": "100.50", "currency": "EUR"},
+                field_id=amount,
+            ),
+            cond(ConditionField.FIELD, Operator.PRESENT, field_id=note),
+            cond(ConditionField.FIELD, Operator.MATCHES, "^Zähler", field_id=note),
+            cond(ConditionField.FIELD, Operator.IS, False, field_id=flag),
         ),
         actions=(
             SetSpace(SpaceId(new_id())),
@@ -353,14 +321,7 @@ class RuleRepositoriesContract:
             await uow.commit()
         title = RuleDefinition(
             name="Lohnabrechnung",
-            conditions=Group(
-                mode="all",
-                items=(
-                    Condition(
-                        field=ConditionField.DOCUMENT_TYPE, op=Operator.IS, value=str(kind.id)
-                    ),
-                ),
-            ),
+            conditions=all_(cond(ConditionField.DOCUMENT_TYPE, Operator.IS, str(kind.id))),
             actions=(SetTitle("Lohn {{ document_date | date: '%Y-%m' }}"),),
         )
         rule = Rule.create(

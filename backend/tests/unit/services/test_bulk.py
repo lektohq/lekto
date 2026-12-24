@@ -46,14 +46,8 @@ from lekto.core.services.bulk import BulkService, Selection
 from lekto.core.services.search import SearchItem, SearchMode, SearchPage, SearchService
 from tests import builders
 from tests.builders import incoming_pdf
-from tests.unit.services.rules_support import (
-    CHANGE,
-    RuleWorld,
-    channel_api,
-    definition,
-    has_tag,
-    rule_world,
-)
+from tests.conditions import IS_API, definition, has_tag
+from tests.unit.services.rules_support import CHANGE, RuleWorld, rule_world
 from tests.unit.services.support import World
 
 
@@ -499,7 +493,7 @@ async def test_move_confirm_reprocess_and_delete_go_through_the_services(world: 
     r = await rule_world(world)
     owner = await world.user()
     archive = await world.spaces.create(Actor(owner.id), "Archive")
-    await r.personal_rule(owner, definition("Check", channel_api(), ForceReview("check")))
+    await r.personal_rule(owner, definition("Check", IS_API, ForceReview("check")))
     waiting, filed = await r.arrive(owner), await r.arrive(owner)
     assert (waiting.lane, filed.lane) == (Lane.YELLOW, Lane.YELLOW)
     bulk_service = service(r)

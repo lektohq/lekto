@@ -21,7 +21,6 @@ from lekto.adapters.outbound.memory.mail_rules import MemoryMailRuleRepository
 from lekto.adapters.outbound.memory.mail_server import MemoryMailAccount, MemoryMailSession
 from lekto.core.domain import mail_intake as intake_domain
 from lekto.core.domain import mail_message
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
 from lekto.core.domain.events import MailboxFetched
@@ -71,6 +70,7 @@ from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.relating import relate
 from tests import builders, mails
 from tests.builders import drain, incoming
+from tests.conditions import all_, any_, cond
 from tests.mails import LOGIN
 from tests.unit.services.classification_support import read_facts
 from tests.unit.services.intake_suite import IntakeSuite
@@ -566,17 +566,10 @@ async def test_a_rule_on_the_marks_and_importance_of_a_mail(world: World) -> Non
         world,
         admin,
         mailbox,
-        conditions=Group(
-            mode="all",
-            items=(
-                MailCondition(MailField.FLAG, MailOperator.IS, "green"),
-                MailCondition(MailField.KEYWORD, MailOperator.CONTAINS, "lekto"),
-                Group(
-                    mode="all",
-                    items=(MailCondition(MailField.IMPORTANCE, MailOperator.IS, "low"),),
-                    negate=True,
-                ),
-            ),
+        conditions=all_(
+            MailCondition(MailField.FLAG, MailOperator.IS, "green"),
+            MailCondition(MailField.KEYWORD, MailOperator.CONTAINS, "lekto"),
+            all_(MailCondition(MailField.IMPORTANCE, MailOperator.IS, "low"), negate=True),
         ),
         user_id=person.id,
     )
@@ -783,10 +776,7 @@ async def test_a_rule_switched_on_later_takes_the_mails_no_rule_took(world: Worl
         world,
         admin,
         mailbox,
-        conditions=Group(
-            mode="all",
-            items=(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Rechnung"),),
-        ),
+        conditions=all_(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Rechnung")),
         user_id=person.id,
         after=(MailStep(MailAction.READ),),
         enabled=False,
@@ -864,10 +854,7 @@ async def test_the_dry_run_names_the_mails_waiting_for_a_rule(world: World) -> N
     await _fetch(world, world.mail_intake())
     draft = MailRuleChanges(
         name="Rechnungen",
-        conditions=Group(
-            mode="all",
-            items=(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Rechnung"),),
-        ),
+        conditions=all_(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Rechnung")),
         user_id=person.id,
     )
     (item,) = await world.mail_rules.dry_run(Actor(admin.id), mailbox.id, draft)
@@ -886,10 +873,7 @@ async def test_the_first_matching_rule_takes_a_mail(world: World) -> None:
         mailbox,
         name="Newsletter",
         priority=2,
-        conditions=Group(
-            mode="all",
-            items=(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Newsletter"),),
-        ),
+        conditions=all_(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Newsletter")),
         parts=MailParts.NOTHING,
         after=(MailStep(MailAction.TRASH),),
     )
@@ -898,9 +882,8 @@ async def test_the_first_matching_rule_takes_a_mail(world: World) -> None:
         admin,
         mailbox,
         priority=1,
-        conditions=Group(
-            mode="all",
-            items=(MailCondition(MailField.SENDER, MailOperator.ENDS_WITH, "@stadtwerke.example"),),
+        conditions=all_(
+            MailCondition(MailField.SENDER, MailOperator.ENDS_WITH, "@stadtwerke.example")
         ),
         user_id=person.id,
         space_id=household.id,
@@ -983,10 +966,7 @@ async def test_a_dry_run_over_the_latest_mails(world: World) -> None:
         mailbox,
         name="Newsletter",
         priority=3,
-        conditions=Group(
-            mode="all",
-            items=(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Newsletter"),),
-        ),
+        conditions=all_(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Newsletter")),
         parts=MailParts.NOTHING,
     )
     _deliver(world, mails.plain_mail("Unser Newsletter"))
@@ -996,9 +976,7 @@ async def test_a_dry_run_over_the_latest_mails(world: World) -> None:
     draft = MailRuleChanges(
         name="Mit Anhängen",
         priority=2,
-        conditions=Group(
-            mode="all", items=(MailCondition(MailField.ATTACHMENTS, MailOperator.PRESENT),)
-        ),
+        conditions=all_(MailCondition(MailField.ATTACHMENTS, MailOperator.PRESENT)),
         user_id=person.id,
     )
     found = await world.mail_rules.dry_run(Actor(admin.id), mailbox.id, draft)
@@ -1371,10 +1349,8 @@ class TestMailIntake(IntakeSuite):
 
     def document_rule(self, channel: Any) -> list[Condition]:
         return [
-            Condition(
-                field=ConditionField.MAIL_SENDER, op=Operator.ENDS_WITH, value="@stadtwerke.example"
-            ),
-            Condition(field=ConditionField.MAIL_MAILBOX, op=Operator.IS, value=str(channel.id)),
+            cond(ConditionField.MAIL_SENDER, Operator.ENDS_WITH, "@stadtwerke.example"),
+            cond(ConditionField.MAIL_MAILBOX, Operator.IS, str(channel.id)),
         ]
 
     async def ready(self, world: World, service: Any) -> None:
@@ -1416,17 +1392,14 @@ class TestMailIntake(IntakeSuite):
         return list(await world.mail_rules.dry_run(Actor(actor.id), channel.id, draft, rule=rule))
 
     def never(self) -> Any:
-        return Group(
-            mode="all", items=(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Nie"),)
-        )
+        return all_(MailCondition(MailField.SUBJECT, MailOperator.CONTAINS, "Nie"))
 
     def only(self, *numbers: int) -> Any:
-        return Group(
-            mode="any",
-            items=tuple(
+        return any_(
+            *(
                 MailCondition(MailField.SUBJECT, MailOperator.IS, f"Mail {number}")
                 for number in numbers
-            ),
+            )
         )
 
     async def fallback_for(self, world: World, admin: User, channel: Any, person: User) -> None:

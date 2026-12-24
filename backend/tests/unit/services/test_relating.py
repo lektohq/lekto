@@ -27,7 +27,7 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import AddTags, Condition, ConditionField, Operator
+from lekto.core.domain.rules import AddTags, ConditionField, Operator
 from lekto.core.services import _aside, relating
 from lekto.core.services import relation_sources as relating_sources
 from lekto.core.services._jobs import document_payload
@@ -36,7 +36,8 @@ from lekto.core.services.relating import RELATE, RELATE_JOB, Relating, queue_rel
 from lekto.core.services.relation_sources import base as relation_base
 from lekto.core.services.relations import RELATIONS_LOCK, find_pair
 from tests import builders
-from tests.unit.services.rules_support import Classifies, definition, rule_world
+from tests.conditions import cond, definition
+from tests.unit.services.rules_support import Classifies, rule_world
 from tests.unit.services.support import StoredScene, World
 
 K = IdentifierKind
@@ -722,7 +723,7 @@ async def test_the_rules_of_the_run_see_the_relation(world: World) -> None:
     shop = await r.contact("Versandhaus")
     invoice_type = await world.master_data.create_document_type(Actor(r.admin.id), "Rechnung")
     reminder_tag = await r.tag("Mahnung")
-    refers = Condition(field=ConditionField.RELATION, op=Operator.IS, value=str(invoice_type.id))
+    refers = cond(ConditionField.RELATION, Operator.IS, str(invoice_type.id))
     await r.personal_rule(
         owner, definition("Mahnungen", refers, AddTags(frozenset({reminder_tag.id})))
     )
@@ -869,7 +870,7 @@ async def test_a_rule_sees_only_relations_its_author_may_read(world: World) -> N
     owner, other = await world.user(), await world.user()
     invoice_type = await world.master_data.create_document_type(Actor(r.admin.id), "Rechnung")
     tag = await r.tag("Mahnung")
-    refers = Condition(field=ConditionField.RELATION, op=Operator.IS, value=str(invoice_type.id))
+    refers = cond(ConditionField.RELATION, Operator.IS, str(invoice_type.id))
     await r.personal_rule(owner, definition("Mahnungen", refers, AddTags(frozenset({tag.id}))))
     shop = await r.contact("Versandhaus")
     facts = FactsSignal(world.uow, world.object_store)

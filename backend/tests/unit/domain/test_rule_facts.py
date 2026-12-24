@@ -21,6 +21,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, new_id
+from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.locations import Box
 from lekto.core.domain.rule_conditions import Facts, evaluate, pattern_subjects
 from lekto.core.domain.rules import (
@@ -37,7 +38,8 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.rules_json import condition_from_json, condition_to_json
 from lekto.core.domain.templates import FACT_LIST, facts_values, unknown_values
-from tests.unit.domain.rules_support import ALWAYS, PAID, all_, doc, rule
+from tests.conditions import ALWAYS, all_, cond
+from tests.unit.domain.rules_support import PAID, doc, rule
 
 K = IdentifierKind
 
@@ -77,13 +79,8 @@ def on(condition: Condition, kept: tuple[DocumentFact, ...] = REMINDER) -> bool 
     return evaluate(all_(condition), facts, {})
 
 
-def fact_cond(op: Operator, value: object = None, kind: K = K.INVOICE_NUMBER) -> Condition:
-    return Condition(
-        field=ConditionField.FACT,
-        op=op,
-        value=value,  # type: ignore[arg-type]
-        fact_kind=kind,
-    )
+def fact_cond(op: Operator, value: JsonValue = None, kind: K = K.INVOICE_NUMBER) -> Condition:
+    return cond(ConditionField.FACT, op, value, fact_kind=kind)
 
 
 def test_a_fact_condition_looks_at_the_facts_of_its_kind() -> None:
@@ -290,7 +287,7 @@ def test_a_relation_condition_looks_at_the_types_it_refers_to() -> None:
         value: object = None,
         referred: tuple[DocumentTypeId | None, ...] = (invoice, None),
     ) -> bool:
-        condition = Condition(field=ConditionField.RELATION, op=op, value=value)  # type: ignore[arg-type]
+        condition = cond(ConditionField.RELATION, op, value)  # type: ignore[arg-type]
         facts = Facts.of(doc(), referred_types=referred)
         return bool(evaluate(all_(condition), facts, {}))
 
@@ -298,7 +295,7 @@ def test_a_relation_condition_looks_at_the_types_it_refers_to() -> None:
     assert holds(Operator.MISSING, referred=())
     assert holds(Operator.IS, str(invoice))
     assert not holds(Operator.IN, [str(contract)])
-    kept = Condition(field=ConditionField.RELATION, op=Operator.IN, value=[str(invoice)])
+    kept = cond(ConditionField.RELATION, Operator.IN, [str(invoice)])
     assert condition_from_json(condition_to_json(kept)) == kept
     rule_ = rule(AddTags(frozenset({PAID})), when=all_(kept))
     assert rule_.definition.references().document_types == frozenset({invoice})

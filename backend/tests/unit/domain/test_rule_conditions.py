@@ -43,6 +43,7 @@ from lekto.core.domain.rules import (
 )
 from tests import builders
 from tests.builders import path_results
+from tests.conditions import IS_API, IS_WEB, all_, any_, cond
 from tests.unit.domain.rules_support import (
     ACME,
     AMOUNT,
@@ -53,8 +54,6 @@ from tests.unit.domain.rules_support import (
     FROM_ACME,
     INTERVAL,
     INVOICE,
-    IS_API,
-    IS_WEB,
     OPEN,
     PAID,
     PAID_FLAG,
@@ -63,9 +62,6 @@ from tests.unit.domain.rules_support import (
     SHARED,
     SPAN,
     URGENT,
-    all_,
-    any_,
-    cond,
     doc,
     notes,
     rule,
@@ -629,7 +625,7 @@ def test_conditions_on_the_retention_the_resubmission_and_hiding() -> None:
     document.retention = Retention(until=date.max, origin=RetentionOrigin.TAG, source_id=new_id())
 
     def check(field: ConditionField, op: Operator, value: JsonValue = None) -> bool:
-        condition = Condition(field=field, op=op, value=value)
+        condition = cond(field, op, value)
         return holds(condition, Facts.of(document), {})
 
     # Kept for good: set and after every day, before none.
@@ -640,6 +636,6 @@ def test_conditions_on_the_retention_the_resubmission_and_hiding() -> None:
     assert check(ConditionField.HIDDEN, Operator.IS, False)
     assert not check(ConditionField.HIDDEN, Operator.IS, True)
     with pytest.raises(ValidationError, match="true or false"):
-        Condition(field=ConditionField.HIDDEN, op=Operator.IS, value="yes")
+        cond(ConditionField.HIDDEN, Operator.IS, "yes")
     with pytest.raises(ValidationError, match="operator 'present'"):
-        Condition(field=ConditionField.HIDDEN, op=Operator.PRESENT)
+        cond(ConditionField.HIDDEN, Operator.PRESENT)

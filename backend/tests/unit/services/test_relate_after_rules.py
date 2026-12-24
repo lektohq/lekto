@@ -15,16 +15,8 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import SetDocumentType, SetTitle
 from lekto.core.services.relating import RELATE_JOB, relates_between
 from tests import builders
-from tests.unit.services.rules_support import (
-    CHANGE,
-    INGEST,
-    RuleWorld,
-    add_tags,
-    channel_api,
-    definition,
-    has_tag,
-    rule_world,
-)
+from tests.conditions import IS_API, definition, has_tag
+from tests.unit.services.rules_support import CHANGE, INGEST, RuleWorld, add_tags, rule_world
 from tests.unit.services.support import World
 
 
@@ -42,10 +34,8 @@ async def test_a_rule_applied_to_existing_documents(world: World) -> None:
     owner = await world.user()
     invoice = (await r.document_type("Invoice")).id
     typed, titled = await r.arrive(owner, filename="A.pdf"), await r.arrive(owner, filename="B.pdf")
-    sets_type = await r.personal_rule(
-        owner, definition("Type", channel_api(), SetDocumentType(invoice))
-    )
-    sets_title = await r.personal_rule(owner, definition("Title", channel_api(), SetTitle("New")))
+    sets_type = await r.personal_rule(owner, definition("Type", IS_API, SetDocumentType(invoice)))
+    sets_title = await r.personal_rule(owner, definition("Title", IS_API, SetTitle("New")))
 
     await r.applications.start(Actor(owner.id), sets_type.id, version=1, documents=[typed.id])
     await r.apply(owner, sets_title, titled)
@@ -83,14 +73,14 @@ async def test_the_rules_of_a_space_a_document_is_moved_into(world: World) -> No
     await r.space_rule(
         owner,
         office.id,
-        definition("Office", channel_api(), SetDocumentType(invoice), triggers=INGEST),
+        definition("Office", IS_API, SetDocumentType(invoice), triggers=INGEST),
     )
     tag = await r.tag("plain")
     plain = await world.spaces.create(Actor(owner.id), "Plain")
     await r.space_rule(
         owner,
         plain.id,
-        definition("Plain", channel_api(), add_tags(tag.id), triggers=INGEST),
+        definition("Plain", IS_API, add_tags(tag.id), triggers=INGEST),
     )
     typed, tagged = await r.arrive(owner, filename="A.pdf"), await r.arrive(owner, filename="B.pdf")
 

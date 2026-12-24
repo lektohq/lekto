@@ -11,9 +11,7 @@ from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.labels import grid_layout
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
-    Condition,
     ConditionField,
-    Group,
     Operator,
     Rule,
     RuleDefinition,
@@ -26,6 +24,7 @@ from lekto.core.services.objects import structure_key, text_key
 from tests import builders
 from tests.api import auth
 from tests.builders import SAMPLES
+from tests.conditions import all_, cond
 from tests.unit.adapters.rest.support import Api, api_with, post, upload
 
 OTHER = (SAMPLES / "screenshot.png").read_bytes()
@@ -108,10 +107,10 @@ async def test_a_condition_step_an_update_emptied_reads_without_conditions(api: 
     admin = await api.admin()
     now = api.clock.now()
     id = RuleId(uuid4())
-    api_channel = Condition(field=ConditionField.CHANNEL, op=Operator.IS, value=Channel.API.value)
+    api_channel = cond(ConditionField.CHANNEL, Operator.IS, Channel.API.value)
     dropped = RuleDefinition(
         name="Tax",
-        conditions=Group(mode="all", items=(api_channel,)),
+        conditions=all_(api_channel),
         actions=(StepCondition(None), SetTitle("Tax")),
     )
     version = RuleVersion(

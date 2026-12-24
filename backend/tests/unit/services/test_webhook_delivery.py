@@ -63,7 +63,8 @@ from lekto.core.services.webhooks.delivery import queue_rule_send
 from lekto.core.services.webhooks.management import serving_model_call
 from tests import builders
 from tests.builders import NOW, UNCERTAIN
-from tests.unit.services.rules_support import channel_api, definition, rule_world
+from tests.conditions import IS_API, definition
+from tests.unit.services.rules_support import rule_world
 from tests.unit.services.support import LINK_BASE, World
 
 SECOND = timedelta(seconds=1)
@@ -614,9 +615,7 @@ async def test_a_webhook_that_takes_tasks_is_never_switched_off(world: World) ->
     document = await seed(world, admin)
     asked, _ = await hook(world, admin)
     ask = AskWebhook("flow", asked.id)
-    await r.personal_rule(
-        admin, definition("Fragen", channel_api(), ask, triggers=[Trigger.INGEST])
-    )
+    await r.personal_rule(admin, definition("Fragen", IS_API, ask, triggers=[Trigger.INGEST]))
     role = ModelCallRole(ModelCallKind.PROPOSE, timedelta(minutes=10))
     created = await world.webhooks.create(
         Actor(admin.id), name="agent", url=URL, event_types=["*"], model_call=role

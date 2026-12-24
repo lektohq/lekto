@@ -33,6 +33,7 @@ from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import Check, DocumentFilter, InboxCriterion
 from lekto.core.services._filters import lens_filter
 from tests import builders
+from tests.conditions import cond
 from tests.unit.services.search_support import Setup
 from tests.unit.services.support import World
 
@@ -72,7 +73,7 @@ def tree(*items: Any, mode: Any = "all", negate: bool = False) -> Group[FilterCo
 
 
 def text(field: ConditionField, op: Operator, value: str) -> Condition:
-    return Condition(field=field, op=op, value=value)
+    return cond(field, op, value)
 
 
 def within(lens: Lens, inside: bool = True) -> LensCondition:
@@ -120,9 +121,7 @@ async def test_texts_compare_as_the_rules_compare_them(scene: Scene) -> None:
     assert await scene.listed(text(name, Operator.STARTS_WITH, "brief")) == filed
     assert await scene.listed(text(ConditionField.FOLDER_SUBFOLDER, Operator.IS, "Post")) == filed
     # As whole words: `Z-3` is not in `Z-3141`.
-    note = Condition(
-        field=ConditionField.FIELD, op=Operator.CONTAINS, value="z-3", field_id=scene.note.id
-    )
+    note = cond(ConditionField.FIELD, Operator.CONTAINS, "z-3", field_id=scene.note.id)
     assert await scene.listed(note) == mailed
     assert await scene.listed(subject, note, mode="any") == mailed
     everyone = {scene.mailed.id, scene.filed.id, scene.plain.id}
@@ -197,7 +196,7 @@ async def test_a_lens_saved_breaks_no_lens_that_contains_it(scene: Scene) -> Non
     }
     assert await lists(top) == everyone
 
-    channel = Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="web")
+    channel = cond(ConditionField.CHANNEL, Operator.IS, "web")
     below = await scene.lens("Below")
     wide = await scene.lens("Wide", within(below), *([channel] * 40))
     with pytest.raises(ValidationError) as many:
@@ -242,15 +241,13 @@ async def test_what_a_filter_of_conditions_refuses(scene: Scene, world: World) -
     with pytest.raises(ValidationError):
         await world.lenses.update(scene.actor, plain.id, LensChanges(query="Strom"))
 
-    tax_id = Condition(
-        field=ConditionField.FACT, op=Operator.PRESENT, fact_kind=IdentifierKind.TAX_ID
-    )
+    tax_id = cond(ConditionField.FACT, Operator.PRESENT, fact_kind=IdentifierKind.TAX_ID)
     with pytest.raises(PermissionDeniedError):
         await world.documents.check_conditions(scene.actor, tree(tax_id))
     with pytest.raises(PermissionDeniedError):
         await scene.listed(tax_id)
 
-    amount = Condition(field=ConditionField.FIELD, op=Operator.GT, value=3, field_id=scene.note.id)
+    amount = cond(ConditionField.FIELD, Operator.GT, 3, field_id=scene.note.id)
     with pytest.raises(ValidationError):  # a text field compares no numbers
         await world.documents.check_conditions(scene.actor, tree(amount))
 
@@ -263,9 +260,9 @@ async def test_what_a_filter_of_conditions_refuses(scene: Scene, world: World) -
 
 def test_a_filter_takes_no_pattern_and_no_text() -> None:
     for condition in (
-        Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="Strom"),
-        Condition(field=ConditionField.CONTACT, op=Operator.PRESENT),
-        Condition(field=ConditionField.FOLDER_FILENAME, op=Operator.MATCHES, value="*.pdf"),
+        cond(ConditionField.TEXT, Operator.CONTAINS, "Strom"),
+        cond(ConditionField.CONTACT, Operator.PRESENT),
+        cond(ConditionField.FOLDER_FILENAME, Operator.MATCHES, "*.pdf"),
     ):
         with pytest.raises(ValidationError):
             LensFilter(conditions=tree(condition))
@@ -305,8 +302,8 @@ def test_a_lens_asks_the_states_it_names_and_leaves_the_hidden_out_unless_told_o
 
 
 def test_a_condition_on_relations_and_no_other_has_a_zone() -> None:
-    relation = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
-    channel = Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="mail")
+    relation = cond(ConditionField.RELATION, Operator.PRESENT)
+    channel = cond(ConditionField.CHANNEL, Operator.IS, "mail")
     for condition, zone in ((relation, None), (channel, UTC_ZONE)):
         with pytest.raises(ValueError, match="zone"):
             Check(condition=condition, zone=zone)

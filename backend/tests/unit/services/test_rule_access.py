@@ -13,10 +13,11 @@ from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import ForceReview, RuleScope
-from tests.unit.services.rules_support import RuleWorld, channel_api, definition, rule_world
+from tests.conditions import IS_API, definition
+from tests.unit.services.rules_support import RuleWorld, rule_world
 from tests.unit.services.support import World
 
-REVIEW = definition("Check", channel_api(), ForceReview("check"))
+REVIEW = definition("Check", IS_API, ForceReview("check"))
 
 type Way = Callable[[RuleWorld, Actor, RuleId], Awaitable[Any]]
 

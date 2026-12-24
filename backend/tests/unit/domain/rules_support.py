@@ -12,8 +12,7 @@ from uuid import UUID
 from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document
 from lekto.core.domain.fields import FieldDefinition, FieldType
-from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, UserId
-from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId, UserId
 from lekto.core.domain.master_data import Tag, TagScope
 from lekto.core.domain.rule_conditions import Facts, Taxonomy, matches
 from lekto.core.domain.rule_planner import Mode, RulePlan, Situation, SpaceTarget, plan
@@ -24,12 +23,12 @@ from lekto.core.domain.rules import (
     Group,
     Operator,
     Rule,
-    RuleDefinition,
     RuleScope,
 )
 from lekto.core.domain.tag_tree import TagTree
 from tests import builders
 from tests.builders import NOW
+from tests.conditions import ALWAYS, all_, cond, definition
 
 
 def _fixed(number: int) -> UUID:
@@ -57,30 +56,6 @@ EXISTING = frozenset({ACME, BETA, INVOICE, LETTER, PAID, OPEN, URGENT})
 NAMES: dict[object, str] = {ACME: "ACME GmbH", BETA: "Beta AG", INVOICE: "Invoice"}
 
 
-def cond(
-    field: ConditionField,
-    op: Operator,
-    value: JsonValue = None,
-    *,
-    field_id: FieldId | None = None,
-    case_sensitive: bool = False,
-) -> Condition:
-    return Condition(
-        field=field, op=op, value=value, field_id=field_id, case_sensitive=case_sensitive
-    )
-
-
-def all_(*items: Condition | Group[Condition], negate: bool = False) -> Group[Condition]:
-    return Group(mode="all", items=items, negate=negate)
-
-
-def any_(*items: Condition | Group[Condition], negate: bool = False) -> Group[Condition]:
-    return Group(mode="any", items=items, negate=negate)
-
-
-IS_API = cond(ConditionField.CHANNEL, Operator.IS, "api")  # true for documents of `doc()`
-IS_WEB = cond(ConditionField.CHANNEL, Operator.IS, "web")  # false for them
-ALWAYS = all_(IS_API)
 FROM_ACME = all_(cond(ConditionField.CONTACT, Operator.IS, str(ACME)))
 
 _numbers = itertools.count(1)
@@ -101,9 +76,7 @@ def rule(
     return Rule.create(
         scope=scope,
         space_id=None if scope is RuleScope.GLOBAL else space,
-        definition=RuleDefinition(
-            name=name or f"rule {number}", conditions=when, actions=actions, priority=priority
-        ),
+        definition=definition(name or f"rule {number}", when, *actions, priority=priority),
         by=by,
         now=NOW + timedelta(minutes=number),
     )

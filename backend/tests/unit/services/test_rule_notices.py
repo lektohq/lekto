@@ -37,16 +37,8 @@ from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.push import LINKED, TITLE_SHOWN, TITLES, PushService
 from lekto.core.services.rules.running import NOTICES
 from tests import builders
-from tests.unit.services.rules_support import (
-    CHANGE,
-    INGEST,
-    RuleWorld,
-    channel_api,
-    contact_is,
-    definition,
-    notes,
-    rule_world,
-)
+from tests.conditions import IS_API, contact_is, definition
+from tests.unit.services.rules_support import CHANGE, INGEST, RuleWorld, notes, rule_world
 from tests.unit.services.support import World
 from tests.unit.services.test_push import push, told, with_device
 
@@ -352,7 +344,7 @@ async def test_on_arrival_a_rule_notifies_once_the_document_is_filed(world: Worl
     owner = await world.user()
     await r.personal_rule(
         owner,
-        definition("New", channel_api(), Notify("New: {{ filename }}"), triggers=INGEST),
+        definition("New", IS_API, Notify("New: {{ filename }}"), triggers=INGEST),
     )
     service, sender = await listening(r, owner)
 
@@ -363,9 +355,7 @@ async def test_on_arrival_a_rule_notifies_once_the_document_is_filed(world: Worl
     [notice] = await told_in_log(r, green, Node.FILE)
     assert notice["to"] == [str(owner.id)]
 
-    await r.personal_rule(
-        owner, definition("Look", channel_api(), ForceReview("look"), triggers=INGEST)
-    )
+    await r.personal_rule(owner, definition("Look", IS_API, ForceReview("look"), triggers=INGEST))
     yellow = await r.arrive(owner)
     assert yellow.lane is Lane.YELLOW
     assert [m for m in await told(world, service, sender) if m.kind is PushKind.RULE] == []
@@ -386,7 +376,7 @@ async def test_a_space_s_rule_notifies_its_members_by_name_only(world: World) ->
     def naming(*users: UserId) -> RuleDefinition:
         return definition(
             "Tell",
-            channel_api(),
+            IS_API,
             Notify("Look", recipients=Recipients.USERS, user_ids=frozenset(users)),
         )
 
@@ -413,7 +403,7 @@ async def test_a_rule_notifies_no_deleted_or_deactivated_user(world: World, stat
     notify = Notify("Due", recipients=Recipients.USERS, user_ids=frozenset({gone.id}))
 
     with pytest.raises(NotFoundError):
-        await r.global_rule(definition("Tell", channel_api(), notify))
+        await r.global_rule(definition("Tell", IS_API, notify))
 
 
 async def test_a_rule_naming_a_user_who_left_is_saved_or_switched_on_without_them(
@@ -426,7 +416,7 @@ async def test_a_rule_naming_a_user_who_left_is_saved_or_switched_on_without_the
         notify = Notify(
             "Due", recipients=Recipients.USERS, user_ids=frozenset(user.id for user in users)
         )
-        return definition("Tell", channel_api(), notify)
+        return definition("Tell", IS_API, notify)
 
     rule = await r.global_rule(naming(alice, bob))
     await r.rules.set_enabled(Actor(r.admin.id), rule.id, False)
@@ -488,7 +478,7 @@ async def test_a_space_s_rule_changed_or_switched_on_names_members_only(world: W
         notify = Notify(
             "Look", recipients=Recipients.USERS, user_ids=frozenset(user.id for user in users)
         )
-        return definition("Tell", channel_api(), notify)
+        return definition("Tell", IS_API, notify)
 
     rule = await r.space_rule(john, space.id, naming(john, erika))
     with pytest.raises(ValidationError) as changing:
@@ -594,7 +584,7 @@ async def test_applying_a_rule_to_documents_that_are_there_notifies(world: World
     service, sender = await listening(r, owner)
     first, second = await r.arrive(owner), await r.arrive(owner)
     rule = await r.personal_rule(
-        owner, definition("Look", channel_api(), Notify("Look at {{ filename }}"))
+        owner, definition("Look", IS_API, Notify("Look at {{ filename }}"))
     )
 
     await r.applications.start(
@@ -615,7 +605,7 @@ async def test_the_dry_run_of_a_rule_that_only_notifies_or_only_asks_a_review_li
     r = await rule_world(world)
     owner = await world.user()
     document = await r.arrive(owner)
-    rule = await r.personal_rule(owner, definition("Look", channel_api(), action))
+    rule = await r.personal_rule(owner, definition("Look", IS_API, action))
 
     preview = await r.applications.preview(Actor(owner.id), rule.id)
 

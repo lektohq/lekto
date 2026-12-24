@@ -21,6 +21,7 @@ from lekto.core.domain.ids import IntakeFolderId, new_id
 from lekto.core.domain.intake import first_match
 from lekto.core.domain.text_match import MAX_PATH_TEXT
 from tests.builders import NOW, path_results, user
+from tests.conditions import all_
 
 FOLDER = IntakeFolderId(new_id())
 FILE = FolderFacts(
@@ -38,7 +39,7 @@ def _rule(name: str = "Rechnungen", **parts: object) -> FolderRule:
 
 
 def _when(*conditions: FolderCondition) -> Group[FolderCondition]:
-    return Group(mode="all", items=conditions)
+    return all_(*conditions)
 
 
 def _with(facts: FolderFacts, *rules: FolderRule) -> FolderFacts:

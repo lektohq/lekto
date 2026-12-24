@@ -7,7 +7,6 @@ from typing import Any
 
 import pytest
 
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConflictError, NotFoundError
 from lekto.core.domain.ids import (
@@ -40,6 +39,7 @@ from lekto.core.domain.rule_conditions import MailOf
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import HOUR, NOW
+from tests.conditions import all_, any_
 from tests.contracts.mailboxes import a_mailbox as mailbox_entity
 from tests.contracts.unit_of_work import owner_with_space, store_documents
 
@@ -381,16 +381,9 @@ class MailRuleRepositoryContract:
             first,
             "Strom",
             1,
-            conditions=Group(
-                mode="any",
-                items=(
-                    MailCondition(MailField.SENDER, MailOperator.ENDS_WITH, "@stadtwerke.example"),
-                    Group(
-                        mode="all",
-                        items=(MailCondition(MailField.ATTACHMENTS, MailOperator.PRESENT),),
-                        negate=True,
-                    ),
-                ),
+            conditions=any_(
+                MailCondition(MailField.SENDER, MailOperator.ENDS_WITH, "@stadtwerke.example"),
+                all_(MailCondition(MailField.ATTACHMENTS, MailOperator.PRESENT), negate=True),
             ),
             space_id=SpaceId(new_id()),
             text_type_id=DocumentTypeId(new_id()),

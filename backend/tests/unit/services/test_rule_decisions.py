@@ -31,16 +31,8 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.rules.running import values_of_person
 from tests import builders
 from tests.builders import FAILED, Returns, checked, document, sure, unsure
-from tests.unit.services.rules_support import (
-    CHANGE,
-    INGEST,
-    channel_api,
-    contact_is,
-    definition,
-    notes,
-    reported,
-    rule_world,
-)
+from tests.conditions import IS_API, contact_is, definition
+from tests.unit.services.rules_support import CHANGE, INGEST, notes, reported, rule_world
 from tests.unit.services.support import World
 
 
@@ -50,7 +42,7 @@ async def test_a_space_chosen_on_upload_stays(world: World) -> None:
     chosen = await world.spaces.create(Actor(owner.id), "Chosen")
     other = await world.spaces.create(Actor(owner.id), "Other")
     await r.space_rule(
-        owner, chosen.id, definition("Other", channel_api(), SetSpace(other.id), triggers=INGEST)
+        owner, chosen.id, definition("Other", IS_API, SetSpace(other.id), triggers=INGEST)
     )
 
     document = await r.arrive(owner, space=chosen.id)

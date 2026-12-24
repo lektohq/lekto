@@ -27,7 +27,6 @@ from lekto.core.domain.push import PushKind
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     Action,
-    Condition,
     ConditionField,
     ForceReview,
     Notify,
@@ -45,16 +44,13 @@ from lekto.core.services.rules import dates as dates_module
 from lekto.core.services.rules.dates import DATES, DATES_JOB, DateRules, _Due
 from tests import builders
 from tests.builders import incoming_pdf
+from tests.conditions import IS_API, all_, cond, definition, has_tag
 from tests.unit.services.rules_support import (
     ZONE,
     RuleWorld,
     add_tags,
-    all_of,
     by_date,
-    channel_api,
-    definition,
     files_into,
-    has_tag,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -390,14 +386,12 @@ async def test_a_condition_after_a_step_sees_what_it_wrote_of_the_day(world: Wor
     owner = await world.user()
     notice = await r.field("Cancellable by")
     note = await r.field("Note", FieldType.TEXT)
-    noted = Condition(
-        field=ConditionField.FIELD, op=Operator.CONTAINS, value="2026-10-21", field_id=note.id
-    )
+    noted = cond(ConditionField.FIELD, Operator.CONTAINS, "2026-10-21", field_id=note.id)
     await global_by_date(
         r,
         before(notice, 14),
         SetField(note.id, "until {{ trigger.day }}"),
-        StepCondition(all_of(noted)),
+        StepCondition(all_(noted)),
         add_tags((await r.tag("notice")).id),
     )
     document = await r.dated(owner, notice, date(2026, 10, 21))
@@ -852,7 +846,7 @@ async def test_a_document_a_rule_files_into_a_space_meets_the_rules_of_that_spac
     notice = await r.field("Cancellable by")
     archive = await world.spaces.create(Actor(owner.id), "Archive")
     tag = await r.tag("archived")
-    await r.space_rule(owner, archive.id, definition("Tag", channel_api(), add_tags(tag.id)))
+    await r.space_rule(owner, archive.id, definition("Tag", IS_API, add_tags(tag.id)))
     await r.personal_rule(owner, by_date("Archive", before(notice, 0), SetSpace(archive.id)))
     document = await r.dated(owner, notice, date(2026, 10, 7))
 
@@ -1072,7 +1066,7 @@ async def test_only_a_rule_by_date_writes_the_day_reached(world: World) -> None:
     title = SetTitle("{{ trigger.date }} {{ trigger.day | date: '%Y' }} {{ trigger.reached }}")
     assert await r.personal_rule(owner, by_date("Days", before(notice, 1), title))
     with pytest.raises(ValidationError, match=r"actions\[0\]: unknown value trigger\.date"):
-        await r.personal_rule(owner, definition("Change", channel_api(), title))
+        await r.personal_rule(owner, definition("Change", IS_API, title))
     with pytest.raises(ValidationError, match=r"unknown value trigger\.when"):
         await r.personal_rule(
             owner, by_date("Typo", before(notice, 1), SetTitle("{{ trigger.when }}"))
@@ -1143,7 +1137,7 @@ async def test_confirming_a_review_keeps_the_verdicts_on_the_metadata(world: Wor
     r = await rule_world(world)
     owner = await world.user()
     contact = await r.contact("Acme")
-    await r.global_rule(definition("Acme", channel_api(), SetContact(contact.id)))
+    await r.global_rule(definition("Acme", IS_API, SetContact(contact.id)))
     await r.global_rule(
         by_date("Review", DateTrigger(base=DateBase.DOCUMENT_DATE), ForceReview("cancel in time"))
     )

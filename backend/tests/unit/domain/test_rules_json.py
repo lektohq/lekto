@@ -24,10 +24,8 @@ from lekto.core.domain.rules import (
     DEFAULT_TRIGGERS,
     MAX_RECIPIENTS,
     AddTags,
-    Condition,
     ConditionField,
     ForceReview,
-    Group,
     Hide,
     MoveToTrash,
     Notify,
@@ -50,6 +48,7 @@ from lekto.core.domain.rules_json import (
     definition_from_json,
     definition_to_json,
 )
+from tests.conditions import all_, any_, cond
 
 CONTACT = ContactId(new_id())
 TYPE = DocumentTypeId(new_id())
@@ -66,44 +65,26 @@ def full_definition() -> RuleDefinition:
         name="Everything",
         priority=250,
         triggers=frozenset({Trigger.INGEST}),
-        conditions=Group(
-            mode="all",
-            items=(
-                Condition(field=ConditionField.CONTACT, op=Operator.IS, value=str(CONTACT)),
-                Condition(field=ConditionField.DOCUMENT_TYPE, op=Operator.IN, value=[str(TYPE)]),
-                Condition(field=ConditionField.TAGS, op=Operator.CONTAINS, value=str(TAG)),
-                Condition(field=ConditionField.TAGS, op=Operator.MISSING),
-                Condition(field=ConditionField.CHANNEL, op=Operator.IN, value=["web", "api"]),
-                Condition(field=ConditionField.DOCUMENT_DATE, op=Operator.GT, value="2026-01-01"),
-                Condition(
-                    field=ConditionField.TEXT,
-                    op=Operator.MATCHES,
-                    value=r"Rechnung\s+Nr",
-                    case_sensitive=True,
-                ),
-                Group(
-                    mode="any",
-                    negate=True,
-                    items=(
-                        Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="Mahnung"),
-                        Group(
-                            mode="all",
-                            items=(
-                                Condition(
-                                    field=ConditionField.FIELD,
-                                    op=Operator.GT,
-                                    value={"amount": "100.00", "currency": "EUR"},
-                                    field_id=FIELD,
-                                ),
-                                Condition(
-                                    field=ConditionField.FIELD,
-                                    op=Operator.PRESENT,
-                                    field_id=FIELD,
-                                ),
-                            ),
-                        ),
+        conditions=all_(
+            cond(ConditionField.CONTACT, Operator.IS, str(CONTACT)),
+            cond(ConditionField.DOCUMENT_TYPE, Operator.IN, [str(TYPE)]),
+            cond(ConditionField.TAGS, Operator.CONTAINS, str(TAG)),
+            cond(ConditionField.TAGS, Operator.MISSING),
+            cond(ConditionField.CHANNEL, Operator.IN, ["web", "api"]),
+            cond(ConditionField.DOCUMENT_DATE, Operator.GT, "2026-01-01"),
+            cond(ConditionField.TEXT, Operator.MATCHES, r"Rechnung\s+Nr", case_sensitive=True),
+            any_(
+                cond(ConditionField.TEXT, Operator.CONTAINS, "Mahnung"),
+                all_(
+                    cond(
+                        ConditionField.FIELD,
+                        Operator.GT,
+                        {"amount": "100.00", "currency": "EUR"},
+                        field_id=FIELD,
                     ),
+                    cond(ConditionField.FIELD, Operator.PRESENT, field_id=FIELD),
                 ),
+                negate=True,
             ),
         ),
         actions=(
@@ -141,9 +122,7 @@ def test_the_trigger_date_round_trips() -> None:
             shift=Shift.parse("-3 months"),
             end_of=End.MONTH,
         ),
-        conditions=Group(
-            mode="all", items=(Condition(field=ConditionField.TAGS, op=Operator.PRESENT),)
-        ),
+        conditions=all_(cond(ConditionField.TAGS, Operator.PRESENT)),
         actions=(ForceReview("cancel"),),
     )
     data = json.loads(json.dumps(definition_to_json(original)))
@@ -217,10 +196,7 @@ def test_definition_json_defaults() -> None:
     assert parsed.triggers == DEFAULT_TRIGGERS == {Trigger.INGEST, Trigger.CHANGE}
     assert parsed.date is None
     assert "date" not in definition_to_json(parsed)
-    assert parsed.conditions == Group(
-        mode="any",
-        items=(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="web"),),
-    )
+    assert parsed.conditions == any_(cond(ConditionField.CHANNEL, Operator.IS, "web"))
 
 
 CHANNEL_JSON: JsonObject = {"field": "channel", "op": "is", "value": "web"}

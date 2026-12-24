@@ -15,7 +15,6 @@ from lekto.adapters.outbound.memory.intake_folders import (
     MemoryFolderRecordRepository,
     MemoryFolderRuleRepository,
 )
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.events import IntakeFolderScanned
 from lekto.core.domain.folder_intake import (
@@ -46,8 +45,9 @@ from lekto.core.services import _channel as channel_module
 from lekto.core.services._push_queue import PUSH_JOB, queue_push
 from lekto.core.services.folder_intake import SCAN_JOB, FolderIntakeService, scan_key
 from tests.builders import drain
+from tests.conditions import all_, any_, cond, definition
 from tests.unit.services.intake_suite import IntakeSuite
-from tests.unit.services.rules_support import FakeMatcher, add_tags, all_of, definition
+from tests.unit.services.rules_support import FakeMatcher, add_tags
 from tests.unit.services.support import World
 
 INBOX = PurePosixPath("/inbox")
@@ -191,9 +191,8 @@ async def test_a_file_no_rule_takes_waits_until_one_does(world: World) -> None:
         person.id,
         FolderRuleChanges(
             name="Post",
-            conditions=Group(
-                mode="all",
-                items=(FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, "**/post"),),
+            conditions=all_(
+                FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, "**/post")
             ),
             space_id=space.id,
         ),
@@ -225,11 +224,8 @@ async def test_a_pattern_runs_through_the_pattern_matcher_and_out_of_time_matche
             person.id,
             FolderRuleChanges(
                 name=name,
-                conditions=Group(
-                    mode="all",
-                    items=(
-                        FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, pattern),
-                    ),
+                conditions=all_(
+                    FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, pattern)
                 ),
             ),
         )
@@ -484,11 +480,9 @@ async def test_a_document_rule_on_the_subfolder_takes_no_other_file_and_none_out
             RuleScope.GLOBAL,
             definition(
                 name,
-                all_of(
-                    Condition(field=ConditionField.FOLDER, op=Operator.IS, value=str(folder.id)),
-                    Condition(
-                        field=ConditionField.FOLDER_SUBFOLDER, op=Operator.MATCHES, value=pattern
-                    ),
+                all_(
+                    cond(ConditionField.FOLDER, Operator.IS, str(folder.id)),
+                    cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, pattern),
                 ),
                 add_tags(tagged.id),
             ),
@@ -559,8 +553,8 @@ class TestFolderIntake(IntakeSuite):
 
     def document_rule(self, channel: Any) -> list[Condition]:
         return [
-            Condition(field=ConditionField.FOLDER, op=Operator.IS, value=str(channel.id)),
-            Condition(field=ConditionField.FOLDER_SUBFOLDER, op=Operator.MATCHES, value="**/post"),
+            cond(ConditionField.FOLDER, Operator.IS, str(channel.id)),
+            cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "**/post"),
         ]
 
     async def ready(self, world: World, service: Any) -> None:
@@ -614,17 +608,14 @@ class TestFolderIntake(IntakeSuite):
         )
 
     def never(self) -> Any:
-        return Group(
-            mode="all", items=(FolderCondition(FolderField.FILENAME, FolderOperator.IS, "nie"),)
-        )
+        return all_(FolderCondition(FolderField.FILENAME, FolderOperator.IS, "nie"))
 
     def only(self, *numbers: int) -> Any:
-        return Group(
-            mode="any",
-            items=tuple(
+        return any_(
+            *(
                 FolderCondition(FolderField.FILENAME, FolderOperator.IS, f"{number}.pdf")
                 for number in numbers
-            ),
+            )
         )
 
     async def fallback_for(self, world: World, admin: User, channel: Any, person: User) -> None:

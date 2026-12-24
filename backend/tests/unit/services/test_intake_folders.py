@@ -33,16 +33,14 @@ from lekto.core.domain.users import Role, User
 from lekto.core.ports.folder_files import FolderCheck
 from lekto.core.services.intake_folders import IntakeFolderService, PathCheck, PathRole
 from tests.builders import drain
+from tests.conditions import all_
 from tests.unit.services.support import World
 
 HOUR = timedelta(hours=1)
 
 
 def _post(pattern: str = "**/post") -> Group[FolderCondition]:
-    return Group(
-        mode="all",
-        items=(FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, pattern),),
-    )
+    return all_(FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, pattern))
 
 
 async def _admin(world: World) -> User:

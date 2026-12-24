@@ -33,14 +33,12 @@ from lekto.core.domain.rules import (
 from lekto.core.domain.trash import TrashReason
 from lekto.core.services.rules.running import HIDES, TRASHES, act
 from tests import builders
+from tests.conditions import IS_API, contact_is, definition
 from tests.unit.services.rules_support import (
     CHANGE,
     INGEST,
     RuleWorld,
     by_date,
-    channel_api,
-    contact_is,
-    definition,
     notes,
     reports,
     rule_world,
@@ -286,8 +284,8 @@ async def test_confirming_a_yellow_document_clears_the_due_resubmission(world: W
     r = await rule_world(world)
     owner = await world.user()
     acme, beta = await r.contact("ACME"), await r.contact("Beta")
-    await r.personal_rule(owner, definition("A", channel_api(), SetContact(acme.id)))
-    await r.personal_rule(owner, definition("B", channel_api(), SetContact(beta.id)))
+    await r.personal_rule(owner, definition("A", IS_API, SetContact(acme.id)))
+    await r.personal_rule(owner, definition("B", IS_API, SetContact(beta.id)))
     document = await r.arrive(owner)
     assert document.lane is Lane.YELLOW
     await r.documents.resubmit(Actor(owner.id), document.id, TODAY, "n")
@@ -310,7 +308,7 @@ async def test_confirming_clears_a_resubmission_due_today_in_the_zone_of_tz(
     if lane is Lane.YELLOW:
         for name in ("ACME", "Beta"):
             contact = await r.contact(name)
-            await r.personal_rule(owner, definition(name, channel_api(), SetContact(contact.id)))
+            await r.personal_rule(owner, definition(name, IS_API, SetContact(contact.id)))
     document = await r.arrive(owner)
     if lane is Lane.GREEN:
         async with world.uow() as uow:
@@ -442,12 +440,12 @@ async def test_the_dry_run_of_a_rule_that_trashes_the_document_in_another_space_
     r = await rule_world(world)
     owner = await world.user()
     office = await world.spaces.create(Actor(owner.id), "Office")
-    touch = definition("Office", channel_api(), SetTitle("touched in the trash"), triggers=INGEST)
+    touch = definition("Office", IS_API, SetTitle("touched in the trash"), triggers=INGEST)
     await r.space_rule(owner, office.id, touch)
     document = await r.arrive(owner)
     rule = await r.personal_rule(
         owner,
-        definition("Weg", channel_api(), SetSpace(office.id), MoveToTrash(), triggers=CHANGE),
+        definition("Weg", IS_API, SetSpace(office.id), MoveToTrash(), triggers=CHANGE),
     )
     preview = await r.applications.preview(Actor(owner.id), rule.id)
     assert [item.document.id for item in preview.items] == [document.id]
@@ -476,7 +474,7 @@ def _applied(output: dict[str, Any]) -> list[dict[str, Any]]:
 async def test_on_arrival_hiding_waits_until_the_document_is_filed(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    await r.personal_rule(owner, definition("Weg", channel_api(), Hide(), triggers=INGEST))
+    await r.personal_rule(owner, definition("Weg", IS_API, Hide(), triggers=INGEST))
     green = await r.arrive(owner)
     assert green.lane is Lane.GREEN and green.hidden is not None
     (filed,) = [entry for entry in await r.log(green) if entry.node is Node.FILE]
@@ -484,7 +482,7 @@ async def test_on_arrival_hiding_waits_until_the_document_is_filed(world: World)
 
     await r.personal_rule(
         owner,
-        definition("Prüfen", channel_api(), ForceReview("erst ansehen"), triggers=INGEST),
+        definition("Prüfen", IS_API, ForceReview("erst ansehen"), triggers=INGEST),
     )
     yellow = await r.arrive(owner)
     assert yellow.lane is Lane.YELLOW and yellow.hidden is None

@@ -74,7 +74,9 @@ from lekto.core.domain.rules_json import (
     group_from_json,
 )
 from lekto.core.domain.validation import MAX_NAME
+from tests import conditions
 from tests.builders import NOW
+from tests.conditions import ALWAYS, all_, any_, cond
 from tests.unit.domain.rules_support import field
 
 OWNER = UserId(new_id())
@@ -89,21 +91,11 @@ FIELD = FieldId(new_id())
 ID = str(new_id())
 WRITING = Writing("de", "EUR")
 
-ALWAYS = Condition(field=ConditionField.CHANNEL, op=Operator.IN, value=["web", "api"])
-
-
-def group(*items: Condition | Group[Condition], mode: str = "all") -> Group[Condition]:
-    return Group(mode="all" if mode == "all" else "any", items=items)
-
 
 def definition(
-    *actions: Action, conditions: Group[Condition] | None = None, name: str = "Invoices"
+    *actions: Action, when: Group[Condition] = ALWAYS, name: str = "Invoices"
 ) -> RuleDefinition:
-    return RuleDefinition(
-        name=name,
-        conditions=conditions or group(ALWAYS),
-        actions=actions or (AddTags(frozenset({TAG})),),
-    )
+    return conditions.definition(name, when, *(actions or (AddTags(frozenset({TAG})),)))
 
 
 # --- conditions -------------------------------------------------------------------------------
@@ -225,7 +217,7 @@ def test_invalid_condition_is_rejected(data: JsonObject, message: str) -> None:
 def test_in_takes_up_to_max_list_values() -> None:
     values: list[JsonValue] = [str(new_id()) for _ in range(MAX_LIST)]
 
-    condition = Condition(field=ConditionField.CONTACT, op=Operator.IN, value=values)
+    condition = cond(ConditionField.CONTACT, Operator.IN, values)
 
     assert condition.values == values
 
@@ -253,11 +245,11 @@ def test_group_rules() -> None:
 
 
 def test_group_lists_conditions_depth_first() -> None:
-    a = Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="a")
-    b = Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="b")
-    c = Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="c")
+    a = cond(ConditionField.TEXT, Operator.CONTAINS, "a")
+    b = cond(ConditionField.TEXT, Operator.CONTAINS, "b")
+    c = cond(ConditionField.TEXT, Operator.CONTAINS, "c")
 
-    tree = group(a, group(b, group(c)), mode="any")
+    tree = any_(a, all_(b, all_(c)))
 
     assert tree.conditions() == [a, b, c]
     assert tree.depth == 3
@@ -274,24 +266,24 @@ def test_negated_group_from_json() -> None:
 
 
 def nested(depth: int) -> Group[Condition]:
-    tree = group(ALWAYS)
+    tree = ALWAYS
     for _ in range(depth - 1):
-        tree = group(tree)
+        tree = all_(tree)
     return tree
 
 
 def test_conditions_nest_at_most_max_depth() -> None:
-    deepest = definition(conditions=nested(MAX_DEPTH)).conditions
+    deepest = definition(when=nested(MAX_DEPTH)).conditions
     assert deepest is not None and deepest.depth == MAX_DEPTH
     with pytest.raises(ValidationError, match=f"nested at most {MAX_DEPTH} deep"):
-        definition(conditions=nested(MAX_DEPTH + 1))
+        definition(when=nested(MAX_DEPTH + 1))
 
 
 def test_a_rule_has_at_most_max_conditions() -> None:
-    definition(conditions=group(*[ALWAYS] * MAX_CONDITIONS))
+    definition(when=all_(*[ALWAYS] * MAX_CONDITIONS))
     with pytest.raises(ValidationError, match=f"at most {MAX_CONDITIONS} conditions") as refused:
         # counted across nested groups
-        definition(conditions=group(*[ALWAYS] * (MAX_CONDITIONS - 1), group(ALWAYS, ALWAYS)))
+        definition(when=all_(*[ALWAYS] * (MAX_CONDITIONS - 1), all_(ALWAYS, ALWAYS)))
     assert refused.value.reason is not None
     assert refused.value.reason.code is ReasonCode.CONDITIONS_LIMIT
 
@@ -317,7 +309,7 @@ def test_rule_name() -> None:
 @pytest.mark.parametrize("priority", [MIN_PRIORITY, 1, DEFAULT_PRIORITY, MAX_PRIORITY])
 def test_priority_in_range(priority: int) -> None:
     rule = RuleDefinition(
-        name="R", conditions=group(ALWAYS), actions=(ForceReview("x"),), priority=priority
+        name="R", conditions=ALWAYS, actions=(ForceReview("x"),), priority=priority
     )
     assert rule.priority == priority
 
@@ -325,18 +317,16 @@ def test_priority_in_range(priority: int) -> None:
 @pytest.mark.parametrize("priority", [MIN_PRIORITY - 1, MAX_PRIORITY + 1, True])
 def test_priority_out_of_range(priority: int) -> None:
     with pytest.raises(ValidationError, match=f"from {MIN_PRIORITY} to {MAX_PRIORITY}"):
-        RuleDefinition(
-            name="R", conditions=group(ALWAYS), actions=(ForceReview("x"),), priority=priority
-        )
+        RuleDefinition(name="R", conditions=ALWAYS, actions=(ForceReview("x"),), priority=priority)
 
 
 def test_definition_needs_triggers_and_actions() -> None:
     with pytest.raises(ValidationError, match="at least one trigger"):
         RuleDefinition(
-            name="R", conditions=group(ALWAYS), actions=(ForceReview("x"),), triggers=frozenset()
+            name="R", conditions=ALWAYS, actions=(ForceReview("x"),), triggers=frozenset()
         )
     with pytest.raises(ValidationError, match="at least one action"):
-        RuleDefinition(name="R", conditions=group(ALWAYS), actions=())
+        RuleDefinition(name="R", conditions=ALWAYS, actions=())
 
 
 @pytest.mark.parametrize(
@@ -439,12 +429,7 @@ def test_global_rules_may_do_everything(action: Action) -> None:
 def field_rule(
     attr: FieldDefinition, op: Operator, value: JsonValue = None, *actions: Action
 ) -> RuleDefinition:
-    return definition(
-        *actions,
-        conditions=group(
-            Condition(field=ConditionField.FIELD, op=op, value=value, field_id=attr.id)
-        ),
-    )
+    return definition(*actions, when=all_(cond(ConditionField.FIELD, op, value, field_id=attr.id)))
 
 
 @pytest.mark.parametrize(
@@ -615,13 +600,11 @@ def test_missing_field_is_rejected() -> None:
 
 def test_errors_of_stored_data_and_scope_name_the_place() -> None:
     number = field(FieldType.NUMBER)
-    condition = Condition(
-        field=ConditionField.FIELD, op=Operator.IS, value="abc", field_id=number.id
-    )
+    condition = cond(ConditionField.FIELD, Operator.IS, "abc", field_id=number.id)
     nested = definition(
         AddTags(frozenset({TAG})),
         SetField(number.id, "seven"),
-        conditions=group(ALWAYS, group(ALWAYS, condition, mode="any")),
+        when=all_(ALWAYS, any_(ALWAYS, condition)),
     )
     with pytest.raises(
         ValidationError, match=r"^conditions\.all\[1\]\.any\[1\]: .*does not accept"
@@ -640,7 +623,7 @@ def test_errors_of_stored_data_and_scope_name_the_place() -> None:
 def dated(base: DateTrigger, *triggers: Trigger) -> RuleDefinition:
     return RuleDefinition(
         name="Notice",
-        conditions=group(ALWAYS),
+        conditions=ALWAYS,
         actions=(AddTags(frozenset({TAG})),),
         triggers=frozenset(triggers or {Trigger.DATE}),
         date=base,
@@ -651,7 +634,7 @@ def test_the_trigger_date_comes_with_its_date() -> None:
     with pytest.raises(ValidationError, match="date is given exactly with the trigger 'date'"):
         RuleDefinition(
             name="R",
-            conditions=group(ALWAYS),
+            conditions=ALWAYS,
             actions=(AddTags(frozenset({TAG})),),
             triggers=frozenset({Trigger.DATE}),
         )
@@ -776,26 +759,18 @@ def test_references() -> None:
         AddTags(frozenset({tags[2]})),
         RemoveTags(frozenset({OTHER_TAG})),
         SetField(FIELD, "x"),
-        conditions=group(
-            Condition(field=ConditionField.CONTACT, op=Operator.IN, value=[str(in_condition), ID]),
-            Condition(
-                field=ConditionField.DOCUMENT_TYPE, op=Operator.IS, value=str(type_in_condition)
+        when=all_(
+            cond(ConditionField.CONTACT, Operator.IN, [str(in_condition), ID]),
+            cond(ConditionField.DOCUMENT_TYPE, Operator.IS, str(type_in_condition)),
+            any_(
+                cond(ConditionField.TAGS, Operator.CONTAINS, str(tags[0])),
+                cond(ConditionField.TAGS, Operator.IN, [str(tags[1])]),
             ),
-            group(
-                Condition(field=ConditionField.TAGS, op=Operator.CONTAINS, value=str(tags[0])),
-                Condition(field=ConditionField.TAGS, op=Operator.IN, value=[str(tags[1])]),
-                mode="any",
-            ),
-            Condition(
-                field=ConditionField.CONTACT_GROUP, op=Operator.CONTAINS, value=str(groups[0])
-            ),
-            Condition(
-                field=ConditionField.DOCUMENT_TYPE_GROUP, op=Operator.IN, value=[str(groups[1])]
-            ),
-            Condition(field=ConditionField.FIELD, op=Operator.IS, value=ID, field_id=attr),
-            # text values and other values that look like ids are no references
-            Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value=str(OTHER_CONTACT)),
-            Condition(field=ConditionField.CONTACT, op=Operator.PRESENT),
+            cond(ConditionField.CONTACT_GROUP, Operator.CONTAINS, str(groups[0])),
+            cond(ConditionField.DOCUMENT_TYPE_GROUP, Operator.IN, [str(groups[1])]),
+            cond(ConditionField.FIELD, Operator.IS, ID, field_id=attr),
+            cond(ConditionField.TEXT, Operator.CONTAINS, str(OTHER_CONTACT)),
+            cond(ConditionField.CONTACT, Operator.PRESENT),
             ALWAYS,
         ),
     )
@@ -823,12 +798,10 @@ def test_references() -> None:
 def test_uses_text_and_patterns() -> None:
     attr = FieldId(new_id())
     rule = definition(
-        conditions=group(
-            Condition(
-                field=ConditionField.TEXT, op=Operator.MATCHES, value="R-\\d+", case_sensitive=True
-            ),
-            Condition(field=ConditionField.FIELD, op=Operator.MATCHES, value="^DE", field_id=attr),
-            Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="Invoice"),
+        when=all_(
+            cond(ConditionField.TEXT, Operator.MATCHES, "R-\\d+", case_sensitive=True),
+            cond(ConditionField.FIELD, Operator.MATCHES, "^DE", field_id=attr),
+            cond(ConditionField.TEXT, Operator.CONTAINS, "Invoice"),
         )
     )
 
@@ -971,7 +944,7 @@ def test_rule_order() -> None:
             scope=scope,
             space_id=None if scope is RuleScope.GLOBAL else SPACE,
             definition=RuleDefinition(
-                name="R", conditions=group(ALWAYS), actions=(ForceReview("x"),), priority=priority
+                name="R", conditions=ALWAYS, actions=(ForceReview("x"),), priority=priority
             ),
             by=ADMIN,
             now=NOW + timedelta(minutes=minutes),
@@ -1058,9 +1031,9 @@ def test_a_topic_condition_and_action() -> None:
     topic, other = TagId(new_id()), TagId(new_id())
     rule = definition(
         SetTopic(topic),
-        conditions=group(
-            Condition(field=ConditionField.TOPIC, op=Operator.IN, value=[str(other)]),
-            Condition(field=ConditionField.TOPIC, op=Operator.MISSING),
+        when=all_(
+            cond(ConditionField.TOPIC, Operator.IN, [str(other)]),
+            cond(ConditionField.TOPIC, Operator.MISSING),
         ),
     )
     data = json.loads(json.dumps(definition_to_json(rule)))
@@ -1071,7 +1044,7 @@ def test_a_topic_condition_and_action() -> None:
     assert dict(references.tag_scopes) == {topic: TagScope.TOPIC, other: TagScope.TOPIC}
     # A topic is one value: is, in, present, missing.
     with pytest.raises(ValidationError, match="'contains' does not apply to topic"):
-        Condition(field=ConditionField.TOPIC, op=Operator.CONTAINS, value=str(topic))
+        cond(ConditionField.TOPIC, Operator.CONTAINS, str(topic))
     with pytest.raises(ValidationError, match="the same field twice"):
         definition(SetTopic(topic), SetTopic(other))
 
@@ -1108,7 +1081,7 @@ def test_a_rule_moves_and_its_versions_name_the_space() -> None:
 
 
 def test_no_step_follows_the_trash_and_no_trigger_counts_from_the_run() -> None:
-    anything = Group(mode="all", items=(Condition(field=ConditionField.TAGS, op=Operator.PRESENT),))
+    anything = all_(cond(ConditionField.TAGS, Operator.PRESENT))
     with pytest.raises(ValidationError, match=r"actions\[1\]: no step comes after 'trash'"):
         RuleDefinition(name="Weg", conditions=anything, actions=(MoveToTrash(), Hide()))
     RuleDefinition(name="Weg", conditions=anything, actions=(Hide(), MoveToTrash()))

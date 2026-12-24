@@ -16,7 +16,7 @@ from lekto.core.domain.classification import (
     TOPIC,
 )
 from lekto.core.domain.date_trigger import DateTrigger
-from lekto.core.domain.documents import Channel, Document, DocumentChanges
+from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import PatternTimeoutError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId
@@ -28,10 +28,6 @@ from lekto.core.domain.rule_planner import Note
 from lekto.core.domain.rules import (
     Action,
     AddTags,
-    Condition,
-    ConditionField,
-    Group,
-    Operator,
     Rule,
     RuleDefinition,
     RuleScope,
@@ -49,6 +45,7 @@ from lekto.core.services.rules.retroactive import RuleApplicationService
 from lekto.core.services.users import UserService
 from tests import builders
 from tests.builders import checked, sure
+from tests.conditions import IS_API, definition
 from tests.unit.services.support import World
 
 MAX_TEXT = builders.DEFAULT_SETTINGS.rule_max_text
@@ -133,62 +130,20 @@ class Titles:
         return MetadataResult(checked(sure(TITLE, self.title)), DocumentChanges(title=self.title))
 
 
-def all_of(*items: Condition | Group[Condition], negate: bool = False) -> Group[Condition]:
-    return Group(mode="all", items=items, negate=negate)
-
-
-def channel_api() -> Condition:
-    """Holds for every document uploaded through the API (the default channel)."""
-    return Condition(field=ConditionField.CHANNEL, op=Operator.IS, value=Channel.API.value)
-
-
-def contact_is(contact: ContactId) -> Condition:
-    return Condition(field=ConditionField.CONTACT, op=Operator.IS, value=str(contact))
-
-
 def add_tags(*tags: TagId) -> AddTags:
     return AddTags(frozenset(tags))
 
 
-def has_tag(tag: TagId) -> Condition:
-    return Condition(field=ConditionField.TAGS, op=Operator.CONTAINS, value=str(tag))
-
-
-def text_matches(pattern: str) -> Condition:
-    return Condition(field=ConditionField.TEXT, op=Operator.MATCHES, value=pattern)
-
-
 def files_into(space: Space, name: str = "File") -> RuleDefinition:
     """A rule that files every arrival through the API into `space`."""
-    return definition(name, channel_api(), SetSpace(space.id), triggers=INGEST)
-
-
-def definition(
-    name: str,
-    conditions: Condition | Group[Condition],
-    *actions: Action,
-    triggers: Iterable[Trigger] | None = None,
-    priority: int = 100,
-    date: DateTrigger | None = None,
-) -> RuleDefinition:
-    """Without `triggers`: on the day of `date`, or on arrival and change without one."""
-    if triggers is None:
-        triggers = INGEST + CHANGE if date is None else ON_DATE
-    return RuleDefinition(
-        name=name,
-        conditions=conditions if isinstance(conditions, Group) else all_of(conditions),
-        actions=actions,
-        triggers=frozenset(triggers),
-        priority=priority,
-        date=date,
-    )
+    return definition(name, IS_API, SetSpace(space.id), triggers=INGEST)
 
 
 def by_date(
     name: str, trigger: DateTrigger, *actions: Action, triggers: Iterable[Trigger] = ON_DATE
 ) -> RuleDefinition:
     """A rule that runs on the day of `trigger` for every document of the default channel."""
-    return definition(name, channel_api(), *actions, triggers=triggers, date=trigger)
+    return definition(name, IS_API, *actions, triggers=triggers, date=trigger)
 
 
 # --- the world ----------------------------------------------------------------------------------

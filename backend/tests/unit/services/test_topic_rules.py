@@ -19,19 +19,13 @@ from lekto.core.domain.rules import (
     Trigger,
 )
 from lekto.core.domain.spaces import SpaceRole
-from tests.unit.services.rules_support import (
-    Classifies,
-    channel_api,
-    contact_is,
-    definition,
-    notes,
-    rule_world,
-)
+from tests.conditions import IS_API, cond, contact_is, definition
+from tests.unit.services.rules_support import Classifies, notes, rule_world
 from tests.unit.services.support import World
 
 
 def topic_is(topic: TagId) -> Condition:
-    return Condition(field=ConditionField.TOPIC, op=Operator.IS, value=str(topic))
+    return cond(ConditionField.TOPIC, Operator.IS, str(topic))
 
 
 async def test_a_rule_sets_a_topic_the_contact_enables(world: World) -> None:
@@ -156,7 +150,7 @@ async def test_a_topic_the_confirmed_contact_cleared_is_no_decision_of_the_perso
     )
     nord = await service.create_contact(Actor(r.admin.id), "Nord", topic_ids=[health.id])
     sued = await service.create_contact(Actor(r.admin.id), "Süd", topic_ids=[work.id])
-    await r.personal_rule(owner, definition("look", channel_api(), ForceReview("look at it")))
+    await r.personal_rule(owner, definition("look", IS_API, ForceReview("look at it")))
     await r.personal_rule(owner, definition("Süd at work", contact_is(sued.id), SetTopic(work.id)))
     document = await r.arrive(owner, classify=Classifies(contact=nord.id, topic=health.id))
     assert (document.lane, document.topic_id) == (Lane.YELLOW, health.id)
@@ -183,7 +177,7 @@ async def test_a_rule_keeps_the_topic_a_person_chose(world: World) -> None:
     sued = await service.create_contact(Actor(r.admin.id), "Süd")
     await r.personal_rule(
         owner,
-        definition("ingest", channel_api(), SetContact(nord.id), triggers=[Trigger.INGEST]),
+        definition("ingest", IS_API, SetContact(nord.id), triggers=[Trigger.INGEST]),
     )
     await r.personal_rule(
         owner,

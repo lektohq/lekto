@@ -11,7 +11,6 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from lekto.core.domain.classification import FieldCheck, field_key
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.events import LaneChanged
@@ -27,7 +26,6 @@ from lekto.core.domain.relations import EvidenceKind, Relation, RelationOrigin, 
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     AskWebhook,
-    Condition,
     ConditionField,
     Operator,
     SetField,
@@ -41,6 +39,7 @@ from lekto.core.services.classification.signals import FactsSignal
 from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.relating import queue_relate, recognise, relate
 from tests import builders
+from tests.conditions import IS_API, all_, cond, definition
 from tests.unit.services.classification_support import (
     FIELDS,
     INVOICE,
@@ -53,13 +52,7 @@ from tests.unit.services.classification_support import (
     proposal,
 )
 from tests.unit.services.classification_support import seed as seed_master_data
-from tests.unit.services.rules_support import (
-    INGEST,
-    Classifies,
-    channel_api,
-    definition,
-    rule_world,
-)
+from tests.unit.services.rules_support import INGEST, Classifies, rule_world
 from tests.unit.services.support import StoredScene, World
 from tests.unit.services.test_model_calls import body, calls, ok
 
@@ -155,7 +148,7 @@ async def test_a_rule_writes_the_day_and_reads_a_year_by_it(world: World, arriva
         owner,
         definition(
             "Eingang",
-            channel_api(),
+            IS_API,
             SetTitle("Eingang {{ added }}"),
             SetField(born.id, f"{{{{ '{arrival.written}' }}}}"),
             triggers=INGEST,
@@ -182,7 +175,7 @@ async def test_processing_computes_a_template_field_with_the_day(
         owner,
         definition(
             "Titel",
-            channel_api(),
+            IS_API,
             SetTitle("Eingang {{ field.eingang }}"),
             triggers=INGEST,
         ),
@@ -330,7 +323,7 @@ async def test_a_rule_that_asks_a_webhook_tells_it_the_day(
         owner,
         definition(
             "Fragt",
-            channel_api(),
+            IS_API,
             AskWebhook("flow", created.webhook.id),
             triggers=INGEST,
         ),
@@ -468,8 +461,8 @@ async def test_a_document_refers_to_the_older_by_the_day(
             for id in (newer.id, older.id)
         }
     assert judged == {newer.id: [RELATIONS], older.id: []}
-    refers = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
-    filter = DocumentFilter(conditions=Group(mode="all", items=(refers,)))
+    refers = cond(ConditionField.RELATION, Operator.PRESENT)
+    filter = DocumentFilter(conditions=all_(refers))
     views = await world.documents.query(scene.actor, filter)
     assert [view.document.id for view in views] == [newer.id]
     assert await world.documents.count(scene.actor, filter) == 1
@@ -595,7 +588,7 @@ async def test_a_rule_sees_what_an_arriving_document_refers_to_by_the_day(
     owner = await world.user()
     scene = Scene(StoredScene(world, owner, await world.personal_space(owner)), arrival)
     shop = await r.contact("Versandhaus")
-    refers = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
+    refers = cond(ConditionField.RELATION, Operator.PRESENT)
     await r.personal_rule(owner, definition("Bezug", refers, SetTitle("Bezieht sich")))
     number = (IdentifierKind.INVOICE_NUMBER, "VB889911")
     letter = await scene.document(

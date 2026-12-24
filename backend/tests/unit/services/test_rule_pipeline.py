@@ -29,7 +29,6 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.rule_planner import Mode
 from lekto.core.domain.rules import (
     AddTags,
-    Condition,
     ConditionField,
     ForceReview,
     Operator,
@@ -55,19 +54,15 @@ from lekto.core.services.rules.running import (
 from lekto.core.services.rules.situation import RunInput
 from lekto.core.services.rules.steps import run_rules
 from tests.builders import TEMPLATES, incoming_pdf
+from tests.conditions import IS_API, cond, contact_is, definition, has_tag, text_matches
 from tests.unit.services.rules_support import (
     CHANGE,
     Classifies,
     Titles,
     add_tags,
-    channel_api,
-    contact_is,
-    definition,
-    has_tag,
     notes,
     reports,
     rule_world,
-    text_matches,
 )
 from tests.unit.services.support import World
 
@@ -79,13 +74,13 @@ async def test_rules_act_on_arrival_and_the_log_names_rule_and_version(world: Wo
     tax, checked, foreign = await r.tag("tax"), await r.tag("checked"), await r.tag("foreign")
     note = await r.field("Note", FieldType.TEXT)
     household = await world.spaces.create(Actor(owner.id), "Household")
-    rule = await r.personal_rule(owner, definition("Draft", channel_api(), SetTitle("Draft")))
+    rule = await r.personal_rule(owner, definition("Draft", IS_API, SetTitle("Draft")))
     rule = await r.rules.change(
         Actor(owner.id),
         rule.id,
         definition(
             "ACME",
-            channel_api(),
+            IS_API,
             SetContact(acme.id),
             SetTitle("{{ contact }} {{ filename }}"),
             add_tags(tax.id),
@@ -93,9 +88,9 @@ async def test_rules_act_on_arrival_and_the_log_names_rule_and_version(world: Wo
             SetSpace(household.id),
         ),
     )
-    shared = await r.global_rule(definition("Checked", channel_api(), add_tags(checked.id)))
+    shared = await r.global_rule(definition("Checked", IS_API, add_tags(checked.id)))
     # Another user's rule never acts on the owner's documents.
-    await r.personal_rule(stranger, definition("Foreign", channel_api(), add_tags(foreign.id)))
+    await r.personal_rule(stranger, definition("Foreign", IS_API, add_tags(foreign.id)))
 
     document = await r.arrive(owner, filename="Bill 2026.pdf")
 
@@ -128,8 +123,8 @@ async def test_conflicting_rules_wait_in_the_inbox_until_the_owner_decides(world
     r = await rule_world(world)
     owner = await world.user()
     acme, beta = await r.contact("ACME"), await r.contact("Beta")
-    await r.personal_rule(owner, definition("A", channel_api(), SetContact(acme.id), priority=200))
-    await r.personal_rule(owner, definition("B", channel_api(), SetContact(beta.id)))
+    await r.personal_rule(owner, definition("A", IS_API, SetContact(acme.id), priority=200))
+    await r.personal_rule(owner, definition("B", IS_API, SetContact(beta.id)))
 
     document = await r.arrive(owner)
 
@@ -191,7 +186,7 @@ async def test_a_rule_gives_a_field_set_by_hand_its_value(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
     asn = await r.field("ASN", FieldType.TEXT, required=True, assignment=Assignment.MANUAL)
-    await r.personal_rule(owner, definition("ASN", channel_api(), SetField(asn.id, "A-1")))
+    await r.personal_rule(owner, definition("ASN", IS_API, SetField(asn.id, "A-1")))
 
     document = await r.arrive(owner)
 
@@ -204,9 +199,7 @@ async def test_a_rule_replaces_the_machines_title(world: World) -> None:
     without the document becoming uncertain."""
     r = await rule_world(world)
     owner = await world.user()
-    await r.personal_rule(
-        owner, definition("Title", channel_api(), SetTitle("{{ filename }} (rule)"))
-    )
+    await r.personal_rule(owner, definition("Title", IS_API, SetTitle("{{ filename }} (rule)")))
 
     document = await r.arrive(owner, fields=Titles("Stromrechnung März 2026"))
     assert (document.lane, document.title) == (Lane.GREEN, "scan (rule)")
@@ -216,7 +209,7 @@ async def test_a_rule_does_not_replace_the_models_value(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
     model, rule = await r.contact("Model"), await r.contact("Rule")
-    await r.personal_rule(owner, definition("Rule", channel_api(), SetContact(rule.id)))
+    await r.personal_rule(owner, definition("Rule", IS_API, SetContact(rule.id)))
 
     document = await r.arrive(owner, classify=Classifies(contact=model.id))
 
@@ -241,8 +234,8 @@ async def test_a_rule_does_not_replace_the_models_value(world: World) -> None:
 async def test_a_forced_review_holds_the_document_once(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    await r.personal_rule(owner, definition("Mine", channel_api(), ForceReview("look at it")))
-    await r.global_rule(definition("Everyone's", channel_api(), ForceReview("audit")))
+    await r.personal_rule(owner, definition("Mine", IS_API, ForceReview("look at it")))
+    await r.global_rule(definition("Everyone's", IS_API, ForceReview("audit")))
 
     document = await r.arrive(owner)
 
@@ -326,7 +319,7 @@ async def test_a_withdrawn_edit_right_stops_the_rule_from_filing(world: World) -
     owner, colleague = await world.user(), await world.user()
     office = await world.spaces.create(Actor(colleague.id), "Office")
     await world.spaces.set_member(Actor(colleague.id), office.id, owner.id, SpaceRole.EDIT)
-    await r.personal_rule(owner, definition("Office", channel_api(), SetSpace(office.id)))
+    await r.personal_rule(owner, definition("Office", IS_API, SetSpace(office.id)))
     await world.spaces.set_member(Actor(colleague.id), office.id, owner.id, SpaceRole.READ)
 
     document = await r.arrive(owner)
@@ -375,8 +368,8 @@ async def test_the_rules_of_a_space_run_whoever_wrote_them(world: World) -> None
     r = await rule_world(world)
     owner = await world.user()
     mine, everyone = await r.tag("mine"), await r.tag("everyone")
-    personal = await r.personal_rule(owner, definition("Mine", channel_api(), add_tags(mine.id)))
-    shared = await r.global_rule(definition("All", channel_api(), add_tags(everyone.id)))
+    personal = await r.personal_rule(owner, definition("Mine", IS_API, add_tags(mine.id)))
+    shared = await r.global_rule(definition("All", IS_API, add_tags(everyone.id)))
     pipeline = r.pipeline()
     received = await pipeline.receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
     await r.deactivate(owner)
@@ -398,7 +391,7 @@ async def test_a_global_rule_acts_on_every_document_but_never_moves_it(world: Wo
     office = await world.spaces.create(Actor(colleague.id), "Office")
     await world.spaces.set_member(Actor(colleague.id), office.id, owner.id, SpaceRole.EDIT)
     seen = await r.tag("seen")
-    await r.global_rule(definition("Seen", channel_api(), add_tags(seen.id)))
+    await r.global_rule(definition("Seen", IS_API, add_tags(seen.id)))
 
     mine = await r.arrive(owner)
     theirs = await r.arrive(colleague)
@@ -442,7 +435,7 @@ async def test_rules_do_not_set_each_other_off_on_arrival(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
     first, second = await r.tag("first"), await r.tag("second")
-    await r.personal_rule(owner, definition("First", channel_api(), add_tags(first.id)))
+    await r.personal_rule(owner, definition("First", IS_API, add_tags(first.id)))
     await r.personal_rule(owner, definition("Second", has_tag(first.id), add_tags(second.id)))
 
     document = await r.arrive(owner)
@@ -550,11 +543,7 @@ async def test_a_rule_reads_the_facts_into_a_field(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
     note = await r.field("Bezug", FieldType.TEXT)
-    refers = Condition(
-        field=ConditionField.FACT,
-        op=Operator.PRESENT,
-        fact_kind=IdentifierKind.INVOICE_NUMBER,
-    )
+    refers = cond(ConditionField.FACT, Operator.PRESENT, fact_kind=IdentifierKind.INVOICE_NUMBER)
     await r.personal_rule(
         owner,
         definition(
@@ -577,11 +566,8 @@ async def test_a_persons_fact_decision_runs_the_change_rules(world: World) -> No
     r = await rule_world(world)
     owner = await world.user()
     note = await r.field("Bezug", FieldType.TEXT)
-    refers = Condition(
-        field=ConditionField.FACT,
-        op=Operator.MATCHES,
-        value="^R",
-        fact_kind=IdentifierKind.INVOICE_NUMBER,
+    refers = cond(
+        ConditionField.FACT, Operator.MATCHES, "^R", fact_kind=IdentifierKind.INVOICE_NUMBER
     )
     await r.personal_rule(
         owner,
@@ -614,12 +600,7 @@ async def test_only_admins_write_and_apply_rules_on_a_persons_facts(world: World
     editor = await world.user()
     shared = await world.spaces.create(Actor(r.admin.id), "Haushalt")
     await world.spaces.set_member(Actor(r.admin.id), shared.id, editor.id, SpaceRole.EDIT)
-    tax_id = Condition(
-        field=ConditionField.FACT,
-        op=Operator.IS,
-        value="86095742001",
-        fact_kind=IdentifierKind.TAX_ID,
-    )
+    tax_id = cond(ConditionField.FACT, Operator.IS, "86095742001", fact_kind=IdentifierKind.TAX_ID)
     paid = await r.tag("bezahlt")
     with pytest.raises(PermissionDeniedError):
         await r.space_rule(

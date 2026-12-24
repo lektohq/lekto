@@ -11,6 +11,7 @@ from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.rule_conditions import Facts, evaluate
 from lekto.core.domain.rules import (
     MAX_STEP_NAME,
+    Action,
     AddTags,
     AskWebhook,
     Condition,
@@ -24,30 +25,19 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.rules_json import definition_from_json, definition_to_json
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, MIN_TIMEOUT
-from tests import builders
+from tests import builders, conditions
+from tests.conditions import ALWAYS, all_, cond
 
 HOOK = WebhookId(new_id())
 TAG = TagId(new_id())
-ANY = Group(
-    mode="all", items=(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="api"),)
-)
 
 
 def on(path: str, op: Operator, value: JsonValue = None) -> Group[Condition]:
-    return Group(
-        mode="all", items=(Condition(field=ConditionField.STEP, op=op, value=value, path=path),)
-    )
+    return all_(cond(ConditionField.STEP, op, value, path=path))
 
 
-def definition(
-    *steps: object, triggers: frozenset[Trigger] = frozenset({Trigger.INGEST})
-) -> RuleDefinition:
-    return RuleDefinition(
-        name="Invoices",
-        conditions=ANY,
-        actions=tuple(steps),  # type: ignore[arg-type]
-        triggers=triggers,
-    )
+def definition(*steps: Action, triggers: tuple[Trigger, ...] = (Trigger.INGEST,)) -> RuleDefinition:
+    return conditions.definition("Invoices", ALWAYS, *steps, triggers=triggers)
 
 
 def test_a_rule_asks_checks_the_answer_and_acts() -> None:
@@ -97,9 +87,9 @@ def test_an_ask_step_takes_defaults() -> None:
         (lambda: on("1st.paid", Operator.IS, 1), "path"),
         (lambda: on("a.paid", Operator.GT, "soon"), "date"),
         (lambda: on("a.paid", Operator.CONTAINS, True), "true or false"),
-        (lambda: Condition(field=ConditionField.STEP, op=Operator.IS, value=1), "path"),
+        (lambda: cond(ConditionField.STEP, Operator.IS, 1), "path"),
         (
-            lambda: Condition(field=ConditionField.TEXT, op=Operator.CONTAINS, value="x", path="a"),
+            lambda: cond(ConditionField.TEXT, Operator.CONTAINS, "x", path="a"),
             "path",
         ),
     ],
@@ -112,22 +102,22 @@ def test_steps_and_step_conditions_are_checked(make: Any, message: str) -> None:
 @pytest.mark.parametrize(
     ("steps", "triggers", "message"),
     [
-        ((AskWebhook("a", HOOK),), frozenset({Trigger.INGEST, Trigger.CHANGE}), "on arrival only"),
-        ((StepCondition(ANY),), frozenset({Trigger.INGEST}), "at least one action"),
+        ((AskWebhook("a", HOOK),), (Trigger.INGEST, Trigger.CHANGE), "on arrival only"),
+        ((StepCondition(ALWAYS),), (Trigger.INGEST,), "at least one action"),
         (
             (StepCondition(on("a.paid", Operator.PRESENT)), AskWebhook("a", HOOK)),
-            frozenset({Trigger.INGEST}),
+            (Trigger.INGEST,),
             "no step before it is named 'a'",
         ),
         (
             (AskWebhook("a", HOOK), AskWebhook("a", HOOK)),
-            frozenset({Trigger.INGEST}),
+            (Trigger.INGEST,),
             "step a",
         ),
     ],
 )
 def test_a_definition_keeps_steps_in_order(
-    steps: tuple[object, ...], triggers: frozenset[Trigger], message: str
+    steps: tuple[Action, ...], triggers: tuple[Trigger, ...], message: str
 ) -> None:
     with pytest.raises(ValidationError, match=message):
         definition(*steps, triggers=triggers)

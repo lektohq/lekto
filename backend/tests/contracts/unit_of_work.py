@@ -110,6 +110,7 @@ from lekto.core.ports.repository import (
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
 from tests.builders import EARLY, FAILED, LATE, NOW, OK, UNCERTAIN, WEST, ZONE
+from tests.conditions import all_, cond
 from tests.contracts import document_queries
 from tests.contracts.document_queries import EVERY, IDS, LIBRARY, names, store_library
 
@@ -220,9 +221,7 @@ _DANGLING: dict[str, Dangling] = {
 _RULE_DEFINITION = RuleDefinition(
     name="Tag API uploads",
     priority=100,
-    conditions=Group(
-        mode="all", items=(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="api"),)
-    ),
+    conditions=all_(cond(ConditionField.CHANNEL, Operator.IS, "api")),
     actions=(AddTags(frozenset({TagId(new_id())})),),
 )
 
@@ -2121,8 +2120,8 @@ class UnitOfWorkContract:
             (resubmission, Operator.MISSING, None, none, "ahead bare due hidden kept"),
         ]
         for field, op, value, spaces, expected in cases:
-            check = Check(condition=Condition(field=field, op=op, value=value), spaces=spaces)
-            filter = DocumentFilter(checks=Group(mode="all", items=(check,)))
+            check = Check(condition=cond(field, op, value), spaces=spaces)
+            filter = DocumentFilter(checks=all_(check))
             with subtests.test(
                 f"{field} {op} {value}", spaces=None if spaces is None else len(spaces)
             ):
@@ -2778,7 +2777,7 @@ class UnitOfWorkContract:
             return Check(condition=condition, field=definition, zone=zone)
 
         def on(field: FieldDefinition, op: Operator, value: Any = None) -> Check:
-            condition = Condition(field=ConditionField.FIELD, op=op, value=value, field_id=field.id)
+            condition = cond(ConditionField.FIELD, op, value, field_id=field.id)
             return Check(condition=condition, field=field)
 
         def tree(*items: Any, mode: Any = "all", negate: bool = False) -> Group[Any]:
@@ -2851,7 +2850,7 @@ class UnitOfWorkContract:
             folders = ConditionField.FOLDER
             await finds({1}, check(folders, Operator.IS, str(folder)))
             await finds({0, 2}, check(folders, Operator.MISSING))
-            subject = Condition(field=ConditionField.MAIL_SUBJECT, op=Operator.CONTAINS, value="x")
+            subject = cond(ConditionField.MAIL_SUBJECT, Operator.CONTAINS, "x")
             await finds({1}, Check(condition=subject, holders=frozenset({second.id})))
             await finds(set(), Check(condition=subject, holders=frozenset()))
 
@@ -2906,10 +2905,10 @@ class UnitOfWorkContract:
             letter.created_at = arrived.created_at + timedelta(days=days)
         await store_documents(uow_factory, arrived, later, earlier)
 
-        relation = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
+        relation = cond(ConditionField.RELATION, Operator.PRESENT)
         check = Check(condition=relation, zone=ZoneInfo(zone))
-        asked = DocumentFilter(checks=Group(mode="all", items=(check,)))
-        lens = DocumentFilter(checks=Group(mode="all", items=(Within(filter=asked),)))
+        asked = DocumentFilter(checks=all_(check))
+        lens = DocumentFilter(checks=all_(Within(filter=asked)))
         for letter in (later, earlier):
             async with uow_factory() as uow:
                 link = builders.relation(

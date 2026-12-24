@@ -41,7 +41,8 @@ from lekto.core.services.retention import (
     queue_source,
 )
 from tests import builders
-from tests.unit.services.rules_support import RuleWorld, add_tags, channel_api, definition
+from tests.conditions import IS_API, definition
+from tests.unit.services.rules_support import RuleWorld, add_tags
 from tests.unit.services.support import World
 
 DAY = date(2026, 3, 15)
@@ -194,12 +195,8 @@ async def test_a_rule_applied_to_documents_moves_their_dates_through_the_events(
     tax = await setup.tag("Steuer", years(10))
     document = await setup.document()
     owner = Actor(setup.owner.id)
-    titling = await rules.personal_rule(
-        setup.owner, definition("Title", channel_api(), SetTitle("Beleg"))
-    )
-    tagging = await rules.personal_rule(
-        setup.owner, definition("Tax", channel_api(), add_tags(tax.id))
-    )
+    titling = await rules.personal_rule(setup.owner, definition("Title", IS_API, SetTitle("Beleg")))
+    tagging = await rules.personal_rule(setup.owner, definition("Tax", IS_API, add_tags(tax.id)))
     for rule in (titling, tagging):
         await rules.applications.start(owner, rule.id, version=1, documents=[document.id])
         await builders.drain(rules.applications)

@@ -64,9 +64,9 @@ from lekto.core.domain.rules import (
 from lekto.core.domain.templates import json_value
 from tests import builders
 from tests.builders import NOW
+from tests.conditions import ALWAYS, all_, cond
 from tests.unit.domain.rules_support import (
     ACME,
-    ALWAYS,
     AMOUNT,
     BETA,
     COUNT,
@@ -92,10 +92,8 @@ from tests.unit.domain.rules_support import (
     STRANGER,
     THEIRS,
     URGENT,
-    all_,
     check,
     check_or_none,
-    cond,
     doc,
     field,
     notes,

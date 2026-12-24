@@ -19,7 +19,8 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import DocumentFilter
 from tests.builders import UNCERTAIN, Returns, incoming
-from tests.unit.services.rules_support import add_tags, channel_api, definition, rule_world
+from tests.conditions import IS_API, definition
+from tests.unit.services.rules_support import add_tags, rule_world
 from tests.unit.services.support import World
 
 
@@ -199,12 +200,12 @@ async def test_admins_change_the_rules_of_every_space(world: World) -> None:
     r = await rule_world(world)
     owner, stranger = await world.user(), await world.user()
     tag = await r.tag("t")
-    rule = await r.personal_rule(owner, definition("Title", channel_api(), add_tags(tag.id)))
+    rule = await r.personal_rule(owner, definition("Title", IS_API, add_tags(tag.id)))
     foreign = await world.spaces.create(Actor(stranger.id), "Stranger's")
 
     # References are checked for whoever saves the rule: an admin may file anywhere.
     changed = await r.rules.change(
-        Actor(r.admin.id), rule.id, definition("File", channel_api(), SetSpace(foreign.id))
+        Actor(r.admin.id), rule.id, definition("File", IS_API, SetSpace(foreign.id))
     )
     personal = await world.personal_space(owner)
     assert (changed.scope, changed.space_id, changed.current.created_by) == (
@@ -215,16 +216,16 @@ async def test_admins_change_the_rules_of_every_space(world: World) -> None:
     # The owner cannot file there: their change is refused.
     with pytest.raises(NotFoundError):
         await r.rules.change(
-            Actor(owner.id), rule.id, definition("File", channel_api(), SetSpace(foreign.id))
+            Actor(owner.id), rule.id, definition("File", IS_API, SetSpace(foreign.id))
         )
     await r.rules.delete(Actor(r.admin.id), rule.id)
     with pytest.raises(NotFoundError):
         await r.rules.get(Actor(owner.id), rule.id)
     # Nobody else changes the rules of a space they do not edit.
-    other = await r.personal_rule(owner, definition("Other", channel_api(), add_tags(tag.id)))
+    other = await r.personal_rule(owner, definition("Other", IS_API, add_tags(tag.id)))
     with pytest.raises(NotFoundError):
         await r.rules.change(
-            Actor(stranger.id), other.id, definition("X", channel_api(), add_tags(tag.id))
+            Actor(stranger.id), other.id, definition("X", IS_API, add_tags(tag.id))
         )
 
 
@@ -233,7 +234,7 @@ async def test_admins_apply_a_global_rule_to_every_document(world: World) -> Non
     alice, bob = await world.user(), await world.user()
     tax = await r.tag("tax")
     theirs = [await r.arrive(alice), await r.arrive(bob)]
-    rule = await r.global_rule(definition("Tax", channel_api(), add_tags(tax.id)))
+    rule = await r.global_rule(definition("Tax", IS_API, add_tags(tax.id)))
 
     preview = await r.applications.preview(Actor(r.admin.id), rule.id)
     assert {item.document.id for item in preview.items} == {d.id for d in theirs}

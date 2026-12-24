@@ -32,9 +32,10 @@ from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.profiles import ContactNumber, ProfileChanges, ProfileService
 from tests import builders
 from tests.builders import NOW, checked, incoming
+from tests.conditions import IS_API, definition
 from tests.unit.domain.facts_support import fact
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
-from tests.unit.services.rules_support import INGEST, add_tags, channel_api, definition, rule_world
+from tests.unit.services.rules_support import INGEST, add_tags, rule_world
 from tests.unit.services.support import World
 
 
@@ -236,7 +237,7 @@ async def test_judging_again_keeps_the_answers_of_a_rule_s_webhook(world: World)
         owner,
         definition(
             "Paid",
-            channel_api(),
+            IS_API,
             AskWebhook("flow", hook.webhook.id),
             add_tags(tag.id),
             triggers=INGEST,

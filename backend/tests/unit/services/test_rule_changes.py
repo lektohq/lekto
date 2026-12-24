@@ -23,16 +23,12 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.documents import MetadataChange
+from tests.conditions import IS_API, all_, cond, contact_is, definition, has_tag
 from tests.unit.services.rules_support import (
     CHANGE,
     INGEST,
     Classifies,
     add_tags,
-    all_of,
-    channel_api,
-    contact_is,
-    definition,
-    has_tag,
     reported,
     rule_world,
 )
@@ -132,7 +128,7 @@ async def test_nothing_turns_yellow_on_a_change(world: World) -> None:
     await r.personal_rule(
         owner,
         definition(
-            "Shared", all_of(contact_is(acme.id), paid_now), SetSpace(shared.id), triggers=CHANGE
+            "Shared", all_(contact_is(acme.id), paid_now), SetSpace(shared.id), triggers=CHANGE
         ),
     )
     await r.personal_rule(owner, definition("A", paid_now, SetTitle("A"), triggers=CHANGE))
@@ -171,7 +167,7 @@ async def test_tags_the_person_sets_in_the_change_are_trusted(world: World) -> N
         owner,
         definition(
             "Shared",
-            all_of(has_tag(tax.id), contact_is(acme.id)),
+            all_(has_tag(tax.id), contact_is(acme.id)),
             SetSpace(shared.id),
             triggers=CHANGE,
         ),
@@ -189,7 +185,7 @@ async def test_change_rules_wait_until_processing_is_complete(world: World) -> N
     owner = await world.user()
     acme = await r.contact("ACME")
     tag = await r.tag("acme")
-    await r.personal_rule(owner, definition("Check", channel_api(), ForceReview("check")))
+    await r.personal_rule(owner, definition("Check", IS_API, ForceReview("check")))
     await r.personal_rule(
         owner, definition("ACME", contact_is(acme.id), add_tags(tag.id), triggers=CHANGE)
     )
@@ -290,9 +286,7 @@ async def test_a_dry_run_stores_nothing_and_shows_the_caller_only_their_own(
         editor, definition("Editor", contact_is(acme.id), add_tags(editors.id), triggers=CHANGE)
     )
     # A rule files it into the shared space (a space the owner chose would stay).
-    await r.personal_rule(
-        owner, definition("Shared", channel_api(), SetSpace(shared.id), triggers=INGEST)
-    )
+    await r.personal_rule(owner, definition("Shared", IS_API, SetSpace(shared.id), triggers=INGEST))
     document = await r.arrive(owner)
     assert document.space_id == shared.id
     log, events = await r.log(document), world.event_types()
@@ -338,9 +332,7 @@ async def test_a_rule_on_a_contact_group_acts_for_a_contact_in_a_group_below(
     nord = await master.create_contact(Actor(r.admin.id), "Nord", group_ids=[health.id])
     other = await r.contact("Beta")
     tag = await r.tag("Insurance")
-    in_group = Condition(
-        field=ConditionField.CONTACT_GROUP, op=Operator.CONTAINS, value=str(insurer.id)
-    )
+    in_group = cond(ConditionField.CONTACT_GROUP, Operator.CONTAINS, str(insurer.id))
     title = SetTitle("{{ contact }} ({{ contact_groups | join }})")
     await r.personal_rule(
         owner, definition("Insurers", in_group, add_tags(tag.id), title, triggers=CHANGE)
@@ -363,13 +355,13 @@ async def test_rules_take_tags_of_the_scope_their_place_asks_for(world: World) -
     kinds = await master.create_tag(Actor(r.admin.id), "Bills", scope=TagScope.DOCUMENT_TYPE)
 
     def on(field: ConditionField, id: object) -> Condition:
-        return Condition(field=field, op=Operator.IN, value=[str(id)])
+        return cond(field, Operator.IN, [str(id)])
 
     for wrong in (
         definition("A", on(ConditionField.TAGS, group.id), add_tags(tag.id)),
         definition("B", on(ConditionField.CONTACT_GROUP, tag.id), add_tags(tag.id)),
         definition("C", on(ConditionField.DOCUMENT_TYPE_GROUP, group.id), add_tags(tag.id)),
-        definition("D", channel_api(), add_tags(kinds.id)),
+        definition("D", IS_API, add_tags(kinds.id)),
     ):
         with pytest.raises(ValidationError, match=r"is a .*, not a "):
             await r.personal_rule(owner, wrong)

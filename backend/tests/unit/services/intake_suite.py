@@ -39,7 +39,8 @@ from lekto.core.services._channel import LEASE, MAX_PER_RUN
 from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.pipeline import PipelineService
 from tests.builders import drain, incoming
-from tests.unit.services.rules_support import add_tags, all_of, definition
+from tests.conditions import all_, definition
+from tests.unit.services.rules_support import add_tags
 from tests.unit.services.support import World
 
 
@@ -509,7 +510,7 @@ class IntakeSuite:
         await world.rules.create(
             Actor(admin.id),
             RuleScope.GLOBAL,
-            definition("Eingang", all_of(*self.document_rule(channel)), add_tags(tag.id)),
+            definition("Eingang", all_(*self.document_rule(channel)), add_tags(tag.id)),
         )
         pipeline = world.pipeline(keep={Node.APPLY_RULES})
         uploaded = await pipeline.receive(

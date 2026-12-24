@@ -9,7 +9,6 @@ from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.pipeline import RULES, RULES_CHANGE, Lane, Node, Outcome
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
-    Condition,
     ConditionField,
     Operator,
     SetDocumentType,
@@ -18,15 +17,13 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import Settle, Settlement, User
+from tests.conditions import IS_API, cond, contact_is, definition
 from tests.unit.services.rules_support import (
     CHANGE,
     INGEST,
     Classifies,
     RuleWorld,
     add_tags,
-    channel_api,
-    contact_is,
-    definition,
     files_into,
     reports,
     rule_world,
@@ -52,7 +49,7 @@ async def test_the_rules_of_the_space_a_rule_files_into_run_next(world: World) -
     await rules.space_rule(
         erika,
         shared.id,
-        definition("Tag", channel_api(), add_tags(tag.id), triggers=INGEST),
+        definition("Tag", IS_API, add_tags(tag.id), triggers=INGEST),
     )
     document = await rules.arrive(john)
     assert document.space_id == shared.id
@@ -90,7 +87,7 @@ async def test_a_person_s_move_runs_the_target_s_rules_which_leave_the_space(
         shared.id,
         definition(
             "Tag and hand over",
-            channel_api(),
+            IS_API,
             add_tags(tag.id),
             SetSpace(erikas.id),
             triggers=INGEST,
@@ -151,7 +148,7 @@ async def test_a_chain_keeps_values_set_on_unconfirmed_values_unconfirmed(world:
             triggers=INGEST,
         ),
     )
-    is_bill = Condition(field=ConditionField.DOCUMENT_TYPE, op=Operator.IS, value=str(bill.id))
+    is_bill = cond(ConditionField.DOCUMENT_TYPE, Operator.IS, str(bill.id))
     await rules.space_rule(
         john,
         archive.id,
@@ -175,7 +172,7 @@ async def test_applying_a_rule_keeps_values_set_on_unconfirmed_values_unconfirme
     archive = await world.spaces.create(Actor(john.id), "Archiv")
     utility = await rules.contact("Stadtwerke")
     bill = await world.master_data.create_document_type(Actor(rules.admin.id), "Rechnung")
-    is_bill = Condition(field=ConditionField.DOCUMENT_TYPE, op=Operator.IS, value=str(bill.id))
+    is_bill = cond(ConditionField.DOCUMENT_TYPE, Operator.IS, str(bill.id))
     await rules.space_rule(
         john,
         archive.id,
@@ -274,7 +271,7 @@ async def test_change_rules_that_file_it_run_the_target_s_rules(world: World) ->
     await rules.space_rule(
         erika,
         shared.id,
-        definition("Tag", channel_api(), add_tags(tag.id), triggers=INGEST),
+        definition("Tag", IS_API, add_tags(tag.id), triggers=INGEST),
     )
     document = await rules.arrive(john)
     assert document.lane is Lane.GREEN
@@ -298,7 +295,7 @@ async def test_deleting_a_user_runs_the_rules_of_the_space_their_documents_move_
     await rules.space_rule(
         john,
         shared.id,
-        definition("Tag", channel_api(), add_tags(tag.id), triggers=INGEST),
+        definition("Tag", IS_API, add_tags(tag.id), triggers=INGEST),
     )
     document = await rules.arrive(erika)
     erikas = await world.personal_space(erika)
@@ -325,7 +322,7 @@ async def test_the_preview_of_applying_a_rule_shows_the_chain_and_stores_nothing
     tagging = await rules.space_rule(
         erika,
         shared.id,
-        definition("Rechnungen", channel_api(), add_tags(tag.id), triggers=INGEST),
+        definition("Rechnungen", IS_API, add_tags(tag.id), triggers=INGEST),
     )
 
     (item,) = (await rules.applications.preview(Actor(john.id), rule.id)).items
@@ -407,7 +404,7 @@ async def test_the_preview_shows_the_chain_of_an_accepted_conflict(world: World)
     await rules.space_rule(
         erika,
         shared.id,
-        definition("Rechnungen", channel_api(), add_tags(tag.id), triggers=INGEST),
+        definition("Rechnungen", IS_API, add_tags(tag.id), triggers=INGEST),
     )
 
     (item,) = (await rules.applications.preview(Actor(john.id), rule.id)).items

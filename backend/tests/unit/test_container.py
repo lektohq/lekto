@@ -74,9 +74,7 @@ from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
-    Condition,
     ConditionField,
-    Group,
     Operator,
     Rule,
     RuleDefinition,
@@ -98,6 +96,7 @@ from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests import builders, mails
 from tests.builders import NOW, SAMPLES, ZONE, incoming, service_settings
+from tests.conditions import all_, cond
 from tests.contracts.language_model import REQUEST
 
 
@@ -597,10 +596,7 @@ async def test_the_rules_name_the_base_of_a_date_in_the_language_of_the_template
         RuleScope.GLOBAL,
         RuleDefinition(
             name="Due",
-            conditions=Group(
-                mode="all",
-                items=(Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="api"),),
-            ),
+            conditions=all_(cond(ConditionField.CHANNEL, Operator.IS, "api")),
             actions=(SetTitle("{{ trigger.date }}"),),
             triggers=frozenset({Trigger.DATE}),
             date=DateTrigger(base=DateBase.DOCUMENT_DATE),

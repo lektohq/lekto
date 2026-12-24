@@ -44,10 +44,11 @@ from lekto.core.services.profiles import ProfileChanges, ProfileService
 from lekto.core.services.users import UserService
 from tests import builders
 from tests.builders import NOW, PASSWORD, incoming
+from tests.conditions import IS_API, definition
 from tests.contracts.push import a_device
 from tests.contracts.rules import application, space_rule
 from tests.mails import LOGIN
-from tests.unit.services.rules_support import RuleWorld, channel_api, definition
+from tests.unit.services.rules_support import RuleWorld
 from tests.unit.services.support import MeanwhileHasher, World
 
 NEW_PASSWORD = "another long passphrase"
@@ -562,7 +563,7 @@ async def test_a_deleted_user_is_no_choice(world: World, choice: str) -> None:
         case "notify_recipient":
             notify = Notify("Due", recipients=Recipients.USERS, user_ids=frozenset({gone.id}))
             rules = RuleWorld(world, admin)
-            call = rules.global_rule(definition("Tell", channel_api(), notify))
+            call = rules.global_rule(definition("Tell", IS_API, notify))
         case _:
             raise AssertionError(choice)
 

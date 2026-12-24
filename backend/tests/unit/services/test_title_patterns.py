@@ -12,15 +12,8 @@ from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import Rule, SetTitle
 from lekto.core.domain.users import User
-from tests.unit.services.rules_support import (
-    Classifies,
-    RuleWorld,
-    Titles,
-    channel_api,
-    definition,
-    notes,
-    rule_world,
-)
+from tests.conditions import IS_API, definition
+from tests.unit.services.rules_support import Classifies, RuleWorld, Titles, notes, rule_world
 from tests.unit.services.support import World
 
 
@@ -164,9 +157,7 @@ async def test_a_rule_of_the_owner_s_wins_over_the_pattern(world: World) -> None
     kind = await world.master_data.create_document_type(
         Actor(r.admin.id), "Rechnung", title_pattern="{{ document_type }}"
     )
-    await r.personal_rule(
-        owner, definition("Mine", channel_api(), SetTitle("Meine {{ filename }}"))
-    )
+    await r.personal_rule(owner, definition("Mine", IS_API, SetTitle("Meine {{ filename }}")))
 
     document = await r.arrive(
         owner, classify=Classifies(document_type=kind.id), fields=Titles("Strom")

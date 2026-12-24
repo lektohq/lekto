@@ -7,7 +7,6 @@ from collections.abc import Callable
 
 import pytest
 
-from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.folder_rules import (
     FolderCondition,
@@ -19,7 +18,6 @@ from lekto.core.domain.folder_rules import (
 from lekto.core.domain.ids import IntakeFolderId, UserId, new_id
 from lekto.core.domain.rules import (
     MAX_PRIORITY,
-    Condition,
     ConditionField,
     ForceReview,
     Operator,
@@ -27,6 +25,7 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.text_match import MAX_PATH_TEXT
 from tests.builders import NOW
+from tests.conditions import all_, cond
 
 PATHS = {
     FolderField.SUBFOLDER: ConditionField.FOLDER_SUBFOLDER,
@@ -46,7 +45,7 @@ def _takes(build: Callable[[], object]) -> bool:
 @pytest.mark.parametrize("op", [op.value for op in Operator])
 def test_both_kinds_of_rule_take_the_same_conditions_on_a_path(field: FolderField, op: str) -> None:
     value = None if op in ("present", "missing") else "post"
-    document = _takes(lambda: Condition(field=PATHS[field], op=Operator(op), value=value))
+    document = _takes(lambda: cond(PATHS[field], Operator(op), value))
     known = op in {item.value for item in FolderOperator}
     folder = known and _takes(lambda: FolderCondition(field, FolderOperator(op), value or "post"))
     assert folder == document
@@ -60,16 +59,16 @@ def test_both_kinds_of_rule_hold_a_path_text_to_one_limit(
 ) -> None:
     value = "x" * length
     assert _takes(lambda: FolderCondition(field, FolderOperator(op), value)) is taken
-    assert _takes(lambda: Condition(field=PATHS[field], op=Operator(op), value=value)) is taken
+    assert _takes(lambda: cond(PATHS[field], Operator(op), value)) is taken
 
 
 @pytest.mark.parametrize("priority", [True, 1.5, -1, MAX_PRIORITY + 1])
 def test_both_kinds_of_rule_refuse_the_same_priorities(priority: object) -> None:
-    always = Condition(field=ConditionField.CHANNEL, op=Operator.IN, value=["web"])
+    always = cond(ConditionField.CHANNEL, Operator.IN, ["web"])
     with pytest.raises(ValidationError, match="priority must be a whole number"):
         RuleDefinition(
             name="R",
-            conditions=Group(mode="all", items=(always,)),
+            conditions=all_(always),
             actions=(ForceReview("x"),),
             priority=priority,  # type: ignore[arg-type]
         )
