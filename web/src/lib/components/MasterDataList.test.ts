@@ -161,8 +161,7 @@ describe('MasterDataList', () => {
 		const invoice = (await screen.findByText('Rechnung')).closest('li')!;
 		expect(within(invoice).getByText('Eine Forderung')).toBeTruthy();
 		const notice = screen.getByText('Kündigung').closest('li')!;
-		expect(notice.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^Kündigung\b/);
-		expect(within(notice).queryByText(/Beschreibung|description/i)).toBeNull();
+		expect(notice.textContent?.replace(/\s+/g, ' ').trim()).toBe('Kündigung');
 	});
 
 	it('shows the page the link names, and the first again on a search', async () => {

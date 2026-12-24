@@ -2,17 +2,25 @@
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import Pagination from './Pagination.svelte';
 import { openMenu } from '#lib/testing/layers.ts';
 
 afterEach(() => localStorage.clear());
 
+const range = (from: number, to: number, total: number) =>
+	m.pagination_range({
+		from: formatNumber(from),
+		to: formatNumber(to),
+		total: formatNumber(total)
+	});
+
 describe('the pagination', () => {
 	it('says which items show and turns the pages', async () => {
 		const onchange = vi.fn();
 		render(Pagination, { page: 10, total: 1284, size: 50, onchange });
-		expect(screen.getByText(/451 – 500 (von|of) 1[.,]284/)).toBeTruthy();
+		expect(screen.getByText(range(451, 500, 1284))).toBeTruthy();
 		const buttons = screen.getAllByRole('button').map((button) => button.textContent?.trim());
 		expect(buttons).toEqual(['', '1', '9', '10', '11', '26', '']);
 		expect(screen.getByRole('button', { name: m.pagination_page({ page: '10' }) })).toHaveProperty(
@@ -27,10 +35,10 @@ describe('the pagination', () => {
 
 	it('shows only the count on a single page', () => {
 		render(Pagination, { page: 1, total: 6, size: 50, onchange: vi.fn() });
-		expect(screen.getByText(/1 – 6 (von|of) 6/)).toBeTruthy();
+		expect(screen.getByText(range(1, 6, 6))).toBeTruthy();
 		expect(screen.queryByRole('button')).toBeNull();
 		render(Pagination, { page: 1, total: 0, size: 50, onchange: vi.fn() });
-		expect(screen.getByText(/0 – 0 (von|of) 0/)).toBeTruthy();
+		expect(screen.getByText(range(0, 0, 0))).toBeTruthy();
 	});
 
 	it('offers the page sizes of a table and remembers the choice for it', async () => {

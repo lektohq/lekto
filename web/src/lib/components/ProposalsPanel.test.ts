@@ -1,10 +1,12 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatList } from '#lib/i18n.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import type { Proposal } from '#lib/proposals.ts';
+import { MAX_PROPOSAL_NOTE } from '#lib/proposals.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, type Routes, sentTo } from '#lib/testing/api.ts';
 import { proposalOf, userOf } from '#lib/testing/master-data.ts';
@@ -89,7 +91,7 @@ describe('ProposalsPanel', () => {
 		);
 		expect(testPage.state.beam).toMatchObject({ ids: ['d1'], index: 0 });
 		// None readable: only how many there are.
-		expect(rows[1].textContent).toContain('Kim Beispiel and Jo Muster');
+		expect(rows[1].textContent).toContain(formatList(['Kim Beispiel', 'Jo Muster']));
 		expect(rows[1].textContent).toContain(m.proposals_hidden({ count: '3' }));
 		expect(calls(fetchMock)).toContain('GET /api/v1/proposals?status=open');
 	});
@@ -150,10 +152,10 @@ describe('ProposalsPanel', () => {
 			name: m.proposal_reject_title({ name: 'Beispiel Stadtwerke' })
 		});
 		expect(dialog.textContent).toContain(
-			m.proposal_reject_description({ people: 'Kim Beispiel and Jo Muster' })
+			m.proposal_reject_description({ people: formatList(['Kim Beispiel', 'Jo Muster']) })
 		);
 		await userEvent.type(within(dialog).getByLabelText(m.proposal_note()), 'Gibt es schon.');
-		expect(dialog.textContent).toContain('14 / 500');
+		expect(dialog.textContent).toContain(`14 / ${MAX_PROPOSAL_NOTE}`);
 		await userEvent.click(within(dialog).getByRole('button', { name: m.proposals_reject() }));
 		expect(await sentTo(fetchMock, 'POST /api/v1/proposals/p2/reject')).toEqual({
 			note: 'Gibt es schon.'
