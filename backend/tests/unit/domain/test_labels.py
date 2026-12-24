@@ -41,7 +41,7 @@ def test_the_value_on_the_label_s_line_to_its_right_stands_by_it() -> None:
 
 
 @pytest.mark.parametrize(
-    ("lines", "beside"), [(1, True), (2, True), (LABEL_LINES, True), (4, False)]
+    ("lines", "beside"), [(1, True), (2, True), (LABEL_LINES, True), (LABEL_LINES + 1, False)]
 )
 def test_a_value_below_its_label_in_its_column_stands_by_it_within_three_lines(
     lines: int, beside: bool

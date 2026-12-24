@@ -12,12 +12,16 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DOCUMENT_EVENT_TYPES
 from lekto.core.domain.ids import DocumentId, EventId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.validation import MAX_URL_LENGTH
 from lekto.core.domain.webhooks import (
     ALL_EVENTS,
     ID_HEADER,
     MAX_BODY_TEMPLATE,
+    MAX_ERROR_LENGTH,
+    MAX_HEADER_NAME,
     MAX_HEADER_VALUE,
     MAX_HEADERS,
+    MAX_NAME_LENGTH,
     SIGNATURE_HEADER,
     TIMESTAMP_HEADER,
     BodyFormat,
@@ -80,7 +84,7 @@ def test_urls_with_http_or_https_and_a_host_are_valid_also_in_the_own_network(ur
         "https://example.org/hook#frag",
         "https://example.org/a b",
         "https://example.org:99999/hook",
-        "https://example.org/" + "a" * 2000,
+        "https://example.org/" + "a" * MAX_URL_LENGTH,
         "javascript:alert(1)",
     ],
 )
@@ -126,8 +130,8 @@ def test_a_request_carries_one_signature_per_secret_in_use() -> None:
     first, second = new_secret(), new_secret()
     body = b'{"id":"e"}'
     headers = signed_headers([first, second], "e", 1700000000, body)
-    assert headers["webhook-id"] == "e"
-    assert headers["webhook-timestamp"] == "1700000000"
+    assert headers[ID_HEADER] == "e"
+    assert headers[TIMESTAMP_HEADER] == "1700000000"
     assert headers[SIGNATURE_HEADER].split(" ") == [
         sign(first, "e", 1700000000, body),
         sign(second, "e", 1700000000, body),
@@ -164,7 +168,7 @@ def test_a_webhook_validates_its_fields() -> None:
     with pytest.raises(ValidationError):
         hook(name="  ")
     with pytest.raises(ValidationError):
-        hook(name="x" * 101)
+        hook(name="x" * (MAX_NAME_LENGTH + 1))
     with pytest.raises(ValidationError):
         hook(url="ftp://x")
     assert not hook(event_types=[]).wants("document.filed")
@@ -217,9 +221,9 @@ def test_a_delivery_keeps_only_a_short_error() -> None:
         started_at=NOW,
         duration_ms=5,
         outcome=DeliveryOutcome.RETRYING,
-        error="x" * 1000,
+        error="x" * (MAX_ERROR_LENGTH + 1),
     )
-    assert delivery.error is not None and len(delivery.error) == 300
+    assert delivery.error is not None and len(delivery.error) == MAX_ERROR_LENGTH
 
 
 # --- headers of its own and the secret ----------------------------------------------------------
@@ -249,7 +253,9 @@ def test_headers_lekto_or_http_set_cannot_be_set(name: str) -> None:
         validate_header_names([name])
 
 
-@pytest.mark.parametrize("name", ["", "X Tenant", "X:Tenant", "Ü", "x" * 101, "a\nb"])
+@pytest.mark.parametrize(
+    "name", ["", "X Tenant", "X:Tenant", "Ü", "x" * (MAX_HEADER_NAME + 1), "a\nb"]
+)
 def test_a_header_name_is_a_token(name: str) -> None:
     with pytest.raises(ValidationError, match="no valid header name"):
         validate_header_names([name])

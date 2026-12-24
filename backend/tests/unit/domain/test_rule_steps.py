@@ -10,6 +10,7 @@ from lekto.core.domain.ids import TagId, WebhookId, new_id
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.rule_conditions import Facts, evaluate
 from lekto.core.domain.rules import (
+    MAX_STEP_NAME,
     AddTags,
     AskWebhook,
     Condition,
@@ -22,6 +23,7 @@ from lekto.core.domain.rules import (
     Trigger,
 )
 from lekto.core.domain.rules_json import definition_from_json, definition_to_json
+from lekto.core.domain.tasks import DEFAULT_TIMEOUT, MIN_TIMEOUT
 from tests import builders
 
 HOOK = WebhookId(new_id())
@@ -80,15 +82,18 @@ def test_an_ask_step_takes_defaults() -> None:
     data: dict[str, Any] = definition_to_json(definition(AskWebhook("a", HOOK)))
     data["actions"] = [{"type": "ask_webhook", "name": "a", "webhook_id": str(HOOK)}]
     (step,) = definition_from_json(data).asks
-    assert (step.timeout_seconds, step.missing) == (300, Missing.RED)
+    assert (step.timeout_seconds, step.missing) == (
+        DEFAULT_TIMEOUT.total_seconds(),
+        Missing.RED,
+    )
 
 
 @pytest.mark.parametrize(
     ("make", "message"),
     [
         (lambda: AskWebhook("Accounting", HOOK), "small letters"),
-        (lambda: AskWebhook("a" * 51, HOOK), "small letters"),
-        (lambda: AskWebhook("a", HOOK, timeout_seconds=10), "30 seconds"),
+        (lambda: AskWebhook("a" * (MAX_STEP_NAME + 1), HOOK), "small letters"),
+        (lambda: AskWebhook("a", HOOK, timeout_seconds=10), f"{MIN_TIMEOUT.seconds} seconds"),
         (lambda: on("1st.paid", Operator.IS, 1), "path"),
         (lambda: on("a.paid", Operator.GT, "soon"), "date"),
         (lambda: on("a.paid", Operator.CONTAINS, True), "true or false"),

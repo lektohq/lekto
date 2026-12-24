@@ -623,7 +623,7 @@ class AskWebhook(_Step):
         if not isinstance(self.name, str) or not STEP_NAME.fullmatch(self.name):
             raise ValidationError(
                 f"name {self.name!r}: small letters, digits and _, beginning with a letter, "
-                "at most 50"
+                f"at most {MAX_STEP_NAME}"
             )
         if isinstance(self.timeout_seconds, bool) or not isinstance(self.timeout_seconds, int):
             raise ValidationError("timeout_seconds: a whole number")

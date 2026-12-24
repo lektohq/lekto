@@ -29,12 +29,15 @@ from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.progress import ProgressStatus
 from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.rules import (
+    DEFAULT_PRIORITY,
     MAX_ACTIONS,
     MAX_CONDITIONS,
     MAX_DEPTH,
     MAX_LIST,
     MAX_PATTERN,
+    MAX_PRIORITY,
     MAX_TEXT,
+    MIN_PRIORITY,
     Action,
     AddTags,
     Condition,
@@ -286,7 +289,7 @@ def test_rule_name() -> None:
         definition(name="   ")
 
 
-@pytest.mark.parametrize("priority", [0, 1, 100, 1000])
+@pytest.mark.parametrize("priority", [MIN_PRIORITY, 1, DEFAULT_PRIORITY, MAX_PRIORITY])
 def test_priority_in_range(priority: int) -> None:
     rule = RuleDefinition(
         name="R", conditions=group(ALWAYS), actions=(ForceReview("x"),), priority=priority
@@ -294,9 +297,9 @@ def test_priority_in_range(priority: int) -> None:
     assert rule.priority == priority
 
 
-@pytest.mark.parametrize("priority", [-1, 1001, True])
+@pytest.mark.parametrize("priority", [MIN_PRIORITY - 1, MAX_PRIORITY + 1, True])
 def test_priority_out_of_range(priority: int) -> None:
-    with pytest.raises(ValidationError, match="from 0 to 1000"):
+    with pytest.raises(ValidationError, match=f"from {MIN_PRIORITY} to {MAX_PRIORITY}"):
         RuleDefinition(
             name="R", conditions=group(ALWAYS), actions=(ForceReview("x"),), priority=priority
         )

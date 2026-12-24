@@ -8,8 +8,16 @@ import pytest
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import UserId, new_id
-from lekto.core.domain.intake import Fallback
-from lekto.core.domain.mail import FetchStart, Mailbox, MailboxChanges, MailboxStatus, MailSecurity
+from lekto.core.domain.intake import MAX_INTERVAL, MAX_NAME, MIN_INTERVAL, Fallback
+from lekto.core.domain.mail import (
+    MAX_FOLDER,
+    MAX_FOLDERS,
+    FetchStart,
+    Mailbox,
+    MailboxChanges,
+    MailboxStatus,
+    MailSecurity,
+)
 from tests.builders import HOUR, NOW
 
 
@@ -47,17 +55,19 @@ def test_create_trims_and_keeps_the_defaults() -> None:
     "changes",
     [
         MailboxChanges(name=" "),
-        MailboxChanges(name="x" * 101),
+        MailboxChanges(name="x" * (MAX_NAME + 1)),
         MailboxChanges(host="imap example"),
         MailboxChanges(port=0),
         MailboxChanges(port=70000),
         MailboxChanges(username=""),
         MailboxChanges(folders=()),
         MailboxChanges(folders=("INBOX", " ")),
-        MailboxChanges(folders=tuple(f"f{index}" for index in range(21))),
-        MailboxChanges(folders=("INBOX", "x" * 1001)),  # also in the core, not only REST
-        MailboxChanges(interval=timedelta(seconds=30)),
-        MailboxChanges(interval=timedelta(days=2)),
+        MailboxChanges(folders=tuple(f"f{index}" for index in range(MAX_FOLDERS + 1))),
+        MailboxChanges(
+            folders=("INBOX", "x" * (MAX_FOLDER + 1))
+        ),  # also in the core, not only REST
+        MailboxChanges(interval=MIN_INTERVAL - timedelta(seconds=1)),
+        MailboxChanges(interval=MAX_INTERVAL + timedelta(seconds=1)),
         MailboxChanges(start=FetchStart.SINCE_DATE),
         MailboxChanges(fallback=Fallback.EVERYTHING),
     ],

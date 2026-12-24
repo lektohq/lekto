@@ -12,6 +12,8 @@ from lekto.core.domain.ids import RuleId, SpaceId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.tasks import (
     MAX_REASON,
+    MAX_TIMEOUT,
+    MIN_TIMEOUT,
     Task,
     TaskStatus,
     TaskStep,
@@ -84,10 +86,12 @@ def test_its_states_are_consistent() -> None:
         Task(**{**vars(task), "step": None})
 
 
-@pytest.mark.parametrize("seconds", [29, 24 * 3600 + 1])
-def test_the_time_to_answer_is_bounded(seconds: int) -> None:
+@pytest.mark.parametrize(
+    "timeout", [MIN_TIMEOUT - timedelta(seconds=1), MAX_TIMEOUT + timedelta(seconds=1)]
+)
+def test_the_time_to_answer_is_bounded(timeout: timedelta) -> None:
     with pytest.raises(ValidationError):
-        validate_timeout(timedelta(seconds=seconds))
+        validate_timeout(timeout)
 
 
 def test_an_answer_is_an_envelope() -> None:

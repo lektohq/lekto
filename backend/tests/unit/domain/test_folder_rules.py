@@ -19,6 +19,7 @@ from lekto.core.domain.folder_rules import (
 )
 from lekto.core.domain.ids import IntakeFolderId, new_id
 from lekto.core.domain.intake import first_match
+from lekto.core.domain.text_match import MAX_PATH_TEXT
 from tests.builders import NOW, path_results, user
 
 FOLDER = IntakeFolderId(new_id())
@@ -89,7 +90,7 @@ def test_a_file_directly_in_the_folder_has_no_subfolder_to_compare() -> None:
     [
         (FolderField.FILE_TYPE, FolderOperator.CONTAINS, "pdf", "does not apply"),
         (FolderField.FILE_TYPE, FolderOperator.IS, "word", "pdf, image or mail"),
-        (FolderField.FILENAME, FolderOperator.IS, "  ", "1 to 500"),
+        (FolderField.FILENAME, FolderOperator.IS, "  ", f"1 to {MAX_PATH_TEXT}"),
         (FolderField.SUBFOLDER, FolderOperator.MATCHES, "../post", "no . or .."),
     ],
 )

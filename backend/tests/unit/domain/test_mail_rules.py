@@ -10,7 +10,7 @@ from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import MailboxId, SpaceId, UserId, new_id
 from lekto.core.domain.json_value import JsonValue
-from lekto.core.domain.mail import MailAction, MailStep, step_flags
+from lekto.core.domain.mail import MAX_STEPS, MailAction, MailStep, step_flags
 from lekto.core.domain.mail_intake import MailParts
 from lekto.core.domain.mail_message import read_mail
 from lekto.core.domain.mail_rules import (
@@ -29,6 +29,7 @@ from lekto.core.domain.mail_rules import (
 )
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.rules import MAX_PRIORITY
 from tests import builders
 from tests.builders import HOUR, NOW
 from tests.mails import plain_mail, rich_mail
@@ -131,7 +132,7 @@ def test_what_a_rule_must_name() -> None:
     with pytest.raises(ValidationError):
         MailStep(MailAction.MOVE)  # no folder
     with pytest.raises(ValidationError):
-        rule(priority=1001)
+        rule(priority=MAX_PRIORITY + 1)
     trash = (MailStep(MailAction.TRASH),)
     nothing = rule(parts=MailParts.NOTHING, space_id=SpaceId(new_id()), after=trash)
     assert (nothing.user_id, nothing.space_id) == (None, None)
@@ -149,7 +150,7 @@ def test_what_a_rule_must_name() -> None:
         (MailStep(MailAction.TRASH), MailStep(MailAction.READ)),  # trashing comes last
         (MailStep(MailAction.MOVE, "A"), MailStep(MailAction.TRASH)),  # one that ends it
         (MailStep(MailAction.READ), MailStep(MailAction.READ)),  # twice
-        tuple(MailStep(MailAction.ADD_KEYWORD, f"k{index}") for index in range(11)),
+        tuple(MailStep(MailAction.ADD_KEYWORD, f"k{index}") for index in range(MAX_STEPS + 1)),
     ],
 )
 def test_steps_in_their_order(steps: tuple[MailStep, ...]) -> None:

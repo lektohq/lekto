@@ -8,13 +8,24 @@ from uuid import NAMESPACE_OID, UUID, uuid5
 
 import pytest
 
+from lekto.core.domain import lenses, webhooks
+from lekto.core.domain.appearance import MAX_ICON
 from lekto.core.domain.document_facts import FactCriterion
-from lekto.core.domain.fields import FieldType
+from lekto.core.domain.fields import MAX_CHOICES, MAX_FIELD_POSITION, MAX_FIELD_TEMPLATE, FieldType
 from lekto.core.domain.filters import Without, conditions_from_json
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, FieldId, TagId
 from lekto.core.domain.json_value import JsonObject, JsonValue
-from lekto.core.domain.lenses import ID_LISTS, JSON_NAMES, LensFilter, RelativePeriod
+from lekto.core.domain.lenses import (
+    ID_LISTS,
+    JSON_NAMES,
+    MAX_CARD_FIELDS,
+    MAX_FILTER_VALUES,
+    MAX_QUERY_LENGTH,
+    LensFilter,
+    RelativePeriod,
+)
+from lekto.core.domain.master_data import MAX_DESCRIPTION, MAX_GROUPS, MAX_TITLE_PATTERN
 from lekto.core.domain.preset_settings import (
     canonical,
     keys,
@@ -30,6 +41,8 @@ from lekto.core.domain.preset_settings import (
 from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.reasons import ReasonCode, Thing
 from lekto.core.domain.rules import DEFAULT_PRIORITY, RuleScope
+from lekto.core.domain.validation import MAX_NAME
+from lekto.core.domain.webhooks import MAX_BODY_TEMPLATE, MAX_OPEN_TASKS
 
 INVOICE = DocumentTypeId(UUID(int=1))
 RECEIPT = DocumentTypeId(UUID(int=2))
@@ -127,34 +140,39 @@ def _any_id(kind: PresetKind, name: str) -> str:
     return str(uuid5(NAMESPACE_OID, f"{kind}:{name}"))
 
 
-_LONG = "x" * 10_001
-_NAMES: list[JsonValue] = [f"Name {number}" for number in range(201)]
+def _text(limit: int) -> str:
+    """One character more than `limit`."""
+    return "x" * (limit + 1)
+
+
+def _names(count: int) -> list[JsonValue]:
+    return [f"Name {number}" for number in range(count)]
 
 
 @pytest.mark.parametrize(
     ("kind", "setting", "value"),
     [
-        (PresetKind.DOCUMENT_TYPE, "description", _LONG[:301]),
-        (PresetKind.DOCUMENT_TYPE, "title_pattern", _LONG[:501]),
-        (PresetKind.DOCUMENT_TYPE, "groups", _NAMES[:101]),
+        (PresetKind.DOCUMENT_TYPE, "description", _text(MAX_DESCRIPTION)),
+        (PresetKind.DOCUMENT_TYPE, "title_pattern", _text(MAX_TITLE_PATTERN)),
+        (PresetKind.DOCUMENT_TYPE, "groups", _names(MAX_GROUPS + 1)),
         (PresetKind.DOCUMENT_TYPE, "icon", "Receipt"),
-        (PresetKind.TAG, "icon", "a" * 65),
+        (PresetKind.TAG, "icon", "a" * (MAX_ICON + 1)),
         (PresetKind.TAG, "color", "rose"),
         (PresetKind.TAG, "assignment", "template"),
         (PresetKind.CONTACT_GROUP, "assignment", "auto"),
         (PresetKind.TOPIC, "retention", {"never": True}),
-        (PresetKind.FIELD, "description", _LONG[:301]),
+        (PresetKind.FIELD, "description", _text(MAX_DESCRIPTION)),
         (PresetKind.FIELD, "choices", ["A", "A"]),
-        (PresetKind.FIELD, "choices", _NAMES),
+        (PresetKind.FIELD, "choices", _names(MAX_CHOICES + 1)),
         (PresetKind.FIELD, "choices", ["A", " "]),
-        (PresetKind.FIELD, "template", _LONG[:4001]),
-        (PresetKind.FIELD, "position", 10_000),
+        (PresetKind.FIELD, "template", _text(MAX_FIELD_TEMPLATE)),
+        (PresetKind.FIELD, "position", MAX_FIELD_POSITION + 1),
         (PresetKind.WEBHOOK, "event_types", ["document.no_such_event"]),
         (PresetKind.WEBHOOK, "headers", ["Content-Type"]),
-        (PresetKind.WEBHOOK, "body_template", _LONG),
+        (PresetKind.WEBHOOK, "body_template", _text(MAX_BODY_TEMPLATE)),
         (PresetKind.WEBHOOK, "max_open_tasks", 0),
-        (PresetKind.LENS, "query", _LONG[:501]),
-        (PresetKind.LENS, "card_fields", _NAMES[:4]),
+        (PresetKind.LENS, "query", _text(MAX_QUERY_LENGTH)),
+        (PresetKind.LENS, "card_fields", _names(MAX_CARD_FIELDS + 1)),
     ],
 )
 def test_a_value_saving_would_refuse_is_left_out_and_the_rest_taken(
@@ -182,13 +200,19 @@ def test_the_values_saving_takes_are_taken() -> None:
     given: list[tuple[PresetKind, JsonObject]] = [
         (
             PresetKind.DOCUMENT_TYPE,
-            {"description": "x" * 300, "icon": "receipt", "groups": ["Money"]},
+            {"description": "x" * MAX_DESCRIPTION, "icon": "receipt", "groups": ["Money"]},
         ),
         (PresetKind.DOCUMENT_TYPE_GROUP, {"assignment": "manual", "retention": {"never": True}}),
         (PresetKind.TAG, {"color": "#ff0000", "icon": "tag"}),
-        (PresetKind.FIELD, {"data_type": "choice", "choices": ["A", "B"], "position": -9999}),
-        (PresetKind.WEBHOOK, {"event_types": ["*"], "headers": ["X-Key"], "max_open_tasks": 64}),
-        (PresetKind.LENS, {"query": "unpaid", "card_fields": _NAMES[:3]}),
+        (
+            PresetKind.FIELD,
+            {"data_type": "choice", "choices": ["A", "B"], "position": -MAX_FIELD_POSITION},
+        ),
+        (
+            PresetKind.WEBHOOK,
+            {"event_types": ["*"], "headers": ["X-Key"], "max_open_tasks": MAX_OPEN_TASKS},
+        ),
+        (PresetKind.LENS, {"query": "unpaid", "card_fields": _names(MAX_CARD_FIELDS)}),
     ]
     for kind, settings in given:
         found = read(kind, "Thing", settings, _any_id, line=2)
@@ -198,10 +222,10 @@ def test_the_values_saving_takes_are_taken() -> None:
 @pytest.mark.parametrize(
     ("kind", "longest"),
     [
-        (PresetKind.DOCUMENT_TYPE, 200),
-        (PresetKind.TOPIC, 200),
-        (PresetKind.WEBHOOK, 100),
-        (PresetKind.LENS, 100),
+        (PresetKind.DOCUMENT_TYPE, MAX_NAME),
+        (PresetKind.TOPIC, MAX_NAME),
+        (PresetKind.WEBHOOK, webhooks.MAX_NAME_LENGTH),
+        (PresetKind.LENS, lenses.MAX_NAME_LENGTH),
     ],
 )
 def test_a_thing_whose_name_is_too_long_is_refused(kind: PresetKind, longest: int) -> None:
@@ -212,7 +236,7 @@ def test_a_thing_whose_name_is_too_long_is_refused(kind: PresetKind, longest: in
 
 
 def test_a_lens_whose_filter_names_too_many_is_refused() -> None:
-    filter_: JsonObject = {"tags": _NAMES[:51]}
+    filter_: JsonObject = {"tags": _names(MAX_FILTER_VALUES + 1)}
     found = read(PresetKind.LENS, "Open", {"filter": filter_}, _any_id, line=2)
     assert found.refused is not None
 

@@ -6,7 +6,7 @@ import pytest
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import UserId, new_id
-from lekto.core.domain.intake import Fallback
+from lekto.core.domain.intake import MAX_INTERVAL, MIN_INTERVAL, Fallback
 from lekto.core.domain.intake_folders import (
     AfterTaking,
     IntakeFolder,
@@ -69,9 +69,9 @@ def test_a_target_is_not_the_folder_or_above_it(label: str, to: str) -> None:
 
 def test_the_interval_is_from_a_minute_to_a_day() -> None:
     with pytest.raises(ValidationError, match="interval"):
-        _folder(interval=timedelta(seconds=30))
+        _folder(interval=MIN_INTERVAL - timedelta(seconds=1))
     with pytest.raises(ValidationError, match="interval"):
-        _folder(interval=timedelta(hours=25))
+        _folder(interval=MAX_INTERVAL + timedelta(seconds=1))
 
 
 def test_everything_needs_a_person_and_nothing_clears_one() -> None:

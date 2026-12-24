@@ -88,11 +88,11 @@ def test_at_most_five_levels_with_the_subtree(insurance: dict[str, Tag]) -> None
         levels.append(tag(str(number), parent=levels[-1]))
     tree = TagTree.of([*insurance.values(), *levels])
     tree.check_parent(tag("new"), levels[-2].id)  # a new tag as the fifth level
-    with pytest.raises(ValidationError, match="5 levels"):
+    with pytest.raises(ValidationError, match=f"{MAX_LEVELS} levels"):
         tree.check_parent(tag("new"), levels[-1].id)
     # Insurance carries two levels below it: under the third level it would reach six.
     tree.check_parent(insurance["insurance"], levels[1].id)
-    with pytest.raises(ValidationError, match="5 levels"):
+    with pytest.raises(ValidationError, match=f"{MAX_LEVELS} levels"):
         tree.check_parent(insurance["insurance"], levels[2].id)
 
 

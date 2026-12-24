@@ -10,6 +10,8 @@ from lekto.core.domain.changes import UNSET
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import FieldId, TagId, UserId, new_id
 from lekto.core.domain.lenses import (
+    MAX_CARD_FIELDS,
+    MAX_QUERY_LENGTH,
     Grouping,
     Lens,
     LensChanges,
@@ -43,13 +45,13 @@ def test_a_new_lens_shows_everything_by_default() -> None:
     "changes",
     [
         LensChanges(name=" "),
-        LensChanges(card_field_ids=tuple(FieldId(new_id()) for _ in range(4))),
+        LensChanges(card_field_ids=tuple(FieldId(new_id()) for _ in range(MAX_CARD_FIELDS + 1))),
         LensChanges(sort=LensSort.FIELD),  # without the field
         LensChanges(sort_field_id=FIELD),  # without sorting by it
         LensChanges(sort=LensSort.FIELD, sort_field_id=FIELD, query="power"),  # words
         LensChanges(sort=LensSort.RELEVANCE),  # without words
         LensChanges(grouping=Grouping.DUE),  # without a deadline
-        LensChanges(query="x" * 501),
+        LensChanges(query="x" * (MAX_QUERY_LENGTH + 1)),
     ],
 )
 def test_parts_that_do_not_fit_are_refused_and_nothing_changes(changes: LensChanges) -> None:

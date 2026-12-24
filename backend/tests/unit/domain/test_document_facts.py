@@ -7,6 +7,7 @@ from dataclasses import replace
 import pytest
 
 from lekto.core.domain.document_facts import (
+    MAX_WRITTEN,
     DocumentFact,
     FactCriterion,
     FactOrigin,
@@ -113,9 +114,9 @@ def test_what_is_written_is_kept_short() -> None:
         kind=IdentifierKind.EMAIL_DOMAIN,
         value="example.org",
         origins=frozenset({FactOrigin.PATTERN}),
-        written="x" * 500,
+        written="x" * (MAX_WRITTEN + 1),
     )
-    assert fact.written == "x" * 200
+    assert fact.written == "x" * MAX_WRITTEN
 
 
 # --- facts the language model reads ------------------------------------------------------------

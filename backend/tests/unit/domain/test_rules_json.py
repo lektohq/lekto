@@ -20,7 +20,9 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.rules import (
+    DEFAULT_PRIORITY,
     DEFAULT_TRIGGERS,
+    MAX_RECIPIENTS,
     AddTags,
     Condition,
     ConditionField,
@@ -211,7 +213,7 @@ def test_definition_json_defaults() -> None:
         }
     )
 
-    assert parsed.priority == 100
+    assert parsed.priority == DEFAULT_PRIORITY
     assert parsed.triggers == DEFAULT_TRIGGERS == {Trigger.INGEST, Trigger.CHANGE}
     assert parsed.date is None
     assert "date" not in definition_to_json(parsed)
@@ -329,11 +331,11 @@ def test_a_notification_names_its_recipients() -> None:
         Notify(title="Paid", recipients=Recipients.USERS)
     with pytest.raises(ValidationError, match="exactly with the recipients"):
         Notify(title="Paid", user_ids=frozenset({PERSON}))
-    with pytest.raises(ValidationError, match="at most 20 persons"):
+    with pytest.raises(ValidationError, match=f"at most {MAX_RECIPIENTS} persons"):
         Notify(
             title="Paid",
             recipients=Recipients.USERS,
-            user_ids=frozenset(UserId(new_id()) for _ in range(21)),
+            user_ids=frozenset(UserId(new_id()) for _ in range(MAX_RECIPIENTS + 1)),
         )
     with pytest.raises(ValidationError, match="needs a title"):
         Notify(title=" ")

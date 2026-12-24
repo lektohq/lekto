@@ -23,6 +23,7 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.resubmission import (
+    MAX_NOTE,
     RESUBMISSION,
     RESUBMISSION_NOTE,
     Resubmission,
@@ -261,8 +262,8 @@ def test_a_person_resubmits_for_today_or_later() -> None:
     assert error.value.reason is not None
     assert error.value.reason.code is ReasonCode.RESUBMISSION_IN_PAST
     assert on_or_after(date(2026, 1, 1), TODAY) == TODAY
-    with pytest.raises(ValidationError, match="at most 500"):
-        resubmission(TODAY, "x" * 501)
+    with pytest.raises(ValidationError, match=f"at most {MAX_NOTE}"):
+        resubmission(TODAY, "x" * (MAX_NOTE + 1))
     with pytest.raises(ValidationError, match="a person or by a rule"):
         Resubmission(day=TODAY, at=builders.NOW, by=builders.user().id, rule_id=RuleId(new_id()))
 
