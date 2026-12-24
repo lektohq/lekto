@@ -10,6 +10,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import { onDestroy, tick, untrack } from 'svelte';
+	import { VERSION_ACCEPT } from '#lib/intake.ts';
 	import { PageDrag } from '#lib/page-drag.svelte.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { toast } from 'svelte-sonner';
@@ -564,7 +565,7 @@
 		<input
 			bind:this={picker}
 			type="file"
-			accept="application/pdf,image/jpeg,image/png,image/tiff"
+			accept={VERSION_ACCEPT}
 			class="hidden"
 			aria-hidden="true"
 			tabindex="-1"

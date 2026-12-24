@@ -5,6 +5,7 @@
  */
 import { formatNumber } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
+import { MAIL_TYPE } from '#lib/intake.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { canChange, canEditPages } from '#lib/permissions.ts';
 
@@ -34,7 +35,7 @@ export function mergeBlock(
 ): string | null {
 	if (there.includes(document.id)) return m.pick_blocked_in();
 	if (canEditPages(document, user)) return null;
-	if (document.media_type === 'message/rfc822') return m.pick_blocked_mail();
+	if (document.media_type === MAIL_TYPE) return m.pick_blocked_mail();
 	if (document.processing.status === 'processing') return m.pick_blocked_processing();
 	if (!canChange(document, user)) return m.pick_blocked_rights();
 	return m.pick_blocked_pages();
