@@ -207,17 +207,14 @@ async def test_gzip_is_decoded_within_the_limit(web: Web) -> None:
 # --- the guard ----------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "address",
-    ["10.0.0.7", "192.168.1.1", "127.0.0.1", "169.254.169.254", "100.64.12.1", "fd00::1",
-     "::1", "fe80::1", "::ffff:192.168.1.1", "::ffff:127.0.0.1", "64:ff9b::a00:7", "0.0.0.0"],
-)  # fmt: skip
-async def test_refuses_a_site_with_an_address_that_is_not_public(web: Web, address: str) -> None:
-    web.site("nord.example", address)
-    web.site("www.nord.example", address)
+async def test_refuses_a_site_with_an_address_that_is_not_public(web: Web) -> None:
+    web.site("nord.example", "10.0.0.7")
+    web.site("www.nord.example", "10.0.0.7")
     web.serve("nord.example", "/", html(APPLE))
     with pytest.raises(LogoFetchError):
         await fetcher(web).fetch("nord.example")
+    with pytest.raises(LogoFetchError, match="not public"):
+        await fetcher(web).get("https://10.0.0.7/", {"text/html"})
     assert web.requests == []
 
 

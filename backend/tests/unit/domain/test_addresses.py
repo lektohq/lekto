@@ -1,4 +1,5 @@
-"""Only public addresses: what the guard against SSRF lets through."""
+"""Only public addresses: what the guard against SSRF lets through. The classes of addresses are
+tested here alone; the clients that check addresses are tested to ask."""
 
 import pytest
 
