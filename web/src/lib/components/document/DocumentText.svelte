@@ -10,7 +10,8 @@
 	import PaneHead from '#lib/components/document/PaneHead.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { describeError } from '#lib/errors.ts';
-	import { events } from '#lib/events.svelte.ts';
+	import { events, onNodesOf } from '#lib/events.svelte.ts';
+	import { latest } from '#lib/latest.ts';
 	import { inUnits, pageRanges, quoteStretches, segmentsOf, type Stretch } from '#lib/facts.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -78,49 +79,46 @@
 
 	// An answer overtaken by a later request (several events at once) must not replace the
 	// current text.
-	let latest = 0;
-	async function loadText() {
-		const wanted = documentId;
-		const request = ++latest;
+	const begin = latest();
+	async function loadText(id: string) {
+		const current = begin();
 		loading = true;
 		try {
-			const read = await readText(wanted, MOST_TEXT);
-			if (wanted !== documentId || request !== latest) return;
+			const read = await readText(id, MOST_TEXT);
+			if (!current()) return;
 			text = read.text;
 			total = read.total;
 			problem = null;
 		} catch (error) {
-			if (wanted !== documentId || request !== latest) return;
+			if (!current()) return;
 			// 409: not parsed yet; the next event brings the text.
 			if (error instanceof ApiError && error.status === 409) text = null;
 			else problem = describeError(error);
 		} finally {
-			if (request === latest) loading = false;
+			if (current()) loading = false;
 		}
 	}
 
+	// Another document empties the view; a new stream only reads it anew.
+	let loadedFor = '';
 	$effect(() => {
-		void documentId;
+		const id = documentId;
 		untrack(() => {
-			text = null;
-			problem = null;
+			if (loadedFor !== id || !hasText) {
+				text = null;
+				problem = null;
+				loadedFor = id;
+			}
 		});
 		if (!hasText) {
+			begin(); // an answer still on its way is dropped
 			loading = false;
 			return;
 		}
 		void events.generation;
-		void loadText();
+		void loadText(id);
 		// The text is read by its node alone.
-		return events.subscribe((event) => {
-			if (
-				event.document_id === documentId &&
-				event.type === 'document.node_completed' &&
-				event.node === 'parse'
-			) {
-				void loadText();
-			}
-		});
+		return onNodesOf(id, () => void loadText(id), 'parse');
 	});
 
 	// The pages of the text: a form feed on a line of its own separates them.
@@ -210,7 +208,7 @@
 	<!-- As set: no wrapping, the card scrolls sideways. -->
 	<div bind:this={textBox} class="relative min-h-0 flex-1 overflow-auto" onscroll={followSoon}>
 		{#if problem}
-			<div class="p-6"><LoadProblem {problem} onretry={loadText} /></div>
+			<div class="p-6"><LoadProblem {problem} onretry={() => loadText(documentId)} /></div>
 		{:else if text === null}
 			<p class="p-6 text-sm text-muted-foreground">{loading ? m.loading() : m.text_none()}</p>
 		{:else}

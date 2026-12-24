@@ -5,7 +5,7 @@ import { events } from '#lib/events.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import DocumentText from './DocumentText.svelte';
 import { streamEvents } from '#lib/testing/events.ts';
-import { settled } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 
 let answer: object = {};
 let fetchMock = fakeApi();
@@ -41,9 +41,12 @@ describe('DocumentText', () => {
 			send('document.node_completed', { document_id: 'doc-1', node, run: 1, outcome: 'ok' });
 		render(DocumentText, { documentId: 'doc-1' });
 		await pageOf(1);
+		fakeTime();
 		for (const node of ['ocr', 'pages', 'signal_llm', 'judge']) completed(node);
+		await elapse(300);
 		expect(fetchMock).toHaveBeenCalledTimes(1);
 		completed('parse');
+		await elapse(300);
 		expect(fetchMock).toHaveBeenCalledTimes(2);
 	});
 

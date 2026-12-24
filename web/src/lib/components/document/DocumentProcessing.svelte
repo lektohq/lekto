@@ -21,8 +21,8 @@
 	import { pageHref, stepHref, stepOf, viewHref, viewOf } from '#lib/document-view.ts';
 	import { formatDuration } from '#lib/duration.ts';
 	import { describeError } from '#lib/errors.ts';
-	import { coalesced } from '#lib/coalesce.ts';
-	import { events } from '#lib/events.svelte.ts';
+	import { events, onNodesOf } from '#lib/events.svelte.ts';
+	import { latest } from '#lib/latest.ts';
 	import { formatTime } from '#lib/i18n.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
@@ -93,11 +93,11 @@
 
 	// An answer for a document the view has left behind, or one overtaken by a later request,
 	// must not replace the current entries.
-	let latest = 0;
+	const begin = latest();
 	async function load() {
-		if (!manageable) return;
 		const wanted = document.id;
-		const request = ++latest;
+		const current = begin();
+		if (!manageable) return;
 		try {
 			const [log, ...kept] = await Promise.all([
 				unwrap(api.GET('/api/v1/documents/{id}/log', { params: { path: { id: wanted } } })),
@@ -109,23 +109,23 @@
 					)
 				)
 			]);
-			if (wanted !== document.id || request !== latest) return;
+			if (!current()) return;
 			entries = log;
 			exchanges = Object.fromEntries(MODEL_NODES.map((node, index) => [node, kept[index]]));
 			problem = null;
-			void loadExtras(wanted, request);
+			void loadExtras(wanted, current);
 		} catch (error) {
-			if (wanted === document.id && request === latest) problem = describeError(error);
+			if (current()) problem = describeError(error);
 		}
 	}
 
 	/** The files, beside the log; a failure leaves them out, not the log. The reading comes with
 	 * the page, which loads it with the document anew at every event. */
-	async function loadExtras(wanted: string, request: number) {
+	async function loadExtras(wanted: string, current: () => boolean) {
 		const found = await unwrap(
 			api.GET('/api/v1/documents/{id}/files', { params: { path: { id: wanted } } })
 		).catch(() => null);
-		if (wanted !== document.id || request !== latest) return;
+		if (!current()) return;
 		files = found && typeof found === 'object' && 'original' in found ? found : null;
 	}
 
@@ -145,15 +145,7 @@
 			}
 			void load();
 		});
-		// Nodes side by side complete together: loaded once after them.
-		const reload = coalesced(() => void load());
-		const stop = events.subscribe((event) => {
-			if (event.document_id === id && event.type === 'document.node_completed') reload();
-		});
-		return () => {
-			stop();
-			reload.cancel();
-		};
+		return onNodesOf(id, () => void load());
 	});
 
 	// The clock for the duration of a running node: it ticks only while one is at work.

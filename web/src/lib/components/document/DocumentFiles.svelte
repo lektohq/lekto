@@ -20,9 +20,9 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import ReceiptEdit from '#lib/components/document/ReceiptEdit.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { coalesced } from '#lib/coalesce.ts';
 	import { describeError } from '#lib/errors.ts';
-	import { events } from '#lib/events.svelte.ts';
+	import { events, onNodesOf } from '#lib/events.svelte.ts';
+	import { latest } from '#lib/latest.ts';
 	import {
 		fileKind,
 		fileSize,
@@ -93,42 +93,37 @@
 	let source = $state('all');
 	let query = $state('');
 
-	let latest = 0;
-	async function load() {
-		const wanted = documentId;
-		const request = ++latest;
+	const begin = latest();
+	async function load(id: string) {
+		const current = begin();
 		try {
 			const read = await unwrap(
-				api.GET('/api/v1/documents/{id}/files', { params: { path: { id: wanted } } })
+				api.GET('/api/v1/documents/{id}/files', { params: { path: { id } } })
 			);
-			if (wanted !== documentId || request !== latest) return;
+			if (!current()) return;
 			files = read;
 			problem = null;
 		} catch (error) {
-			if (wanted === documentId && request === latest) problem = describeError(error);
+			if (current()) problem = describeError(error);
 		}
 	}
 
+	// Another document empties the view; a new stream only reads it anew.
+	let loadedFor = '';
 	$effect(() => {
-		void documentId;
-		untrack(() => {
-			files = null;
-			problem = null;
-		});
+		const id = documentId;
 		void events.generation;
-		void load();
-		// The archive comes with the text recognition, the pages and the last change with other
-		// nodes: loaded once after nodes that complete together.
-		const reload = coalesced(() => void load());
-		const stop = events.subscribe((event) => {
-			if (event.document_id === documentId && event.type === 'document.node_completed') {
-				reload();
+		untrack(() => {
+			if (loadedFor !== id) {
+				files = null;
+				problem = null;
+				loadedFor = id;
 			}
+			void load(id);
 		});
-		return () => {
-			stop();
-			reload.cancel();
-		};
+		// The archive comes with the text recognition, the pages and the last change with other
+		// nodes.
+		return onNodesOf(id, () => void load(id));
 	});
 
 	const SOURCES: Record<Source, () => string> = {
@@ -366,7 +361,7 @@
 	<!-- Positioned: what is only for screen readers stays inside the scrolling area. -->
 	<div class="@container relative min-h-0 flex-1 overflow-y-auto bg-surface p-3.5">
 		{#if problem}
-			<div class="p-2"><LoadProblem {problem} onretry={load} /></div>
+			<div class="p-2"><LoadProblem {problem} onretry={() => load(documentId)} /></div>
 		{:else if !files}
 			<Loading class="p-2 text-sm" />
 		{:else}
@@ -456,7 +451,7 @@
 													{documentId}
 													value={files.added}
 													onchanged={() => {
-														void load();
+														void load(documentId);
 														onchanged?.();
 													}}
 												/>
@@ -508,7 +503,7 @@
 					{lookup}
 					editable={replaceable}
 					onchanged={() => {
-						void load();
+						void load(documentId);
 						onchanged?.();
 					}}
 				/>

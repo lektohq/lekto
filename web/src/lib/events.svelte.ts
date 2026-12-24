@@ -6,6 +6,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 import { BASE_API } from '#lib/api/base.ts';
+import { coalesced } from '#lib/coalesce.ts';
 
 /** The events about a document; webhooks choose from these. */
 export const DOCUMENT_EVENT_TYPES = [
@@ -179,3 +180,17 @@ function parsed<T>(message: Event): T | null {
 }
 
 export const events = new EventStream();
+
+/** Run `run` after a node of the document `id` completed (`node`: that one alone), once for nodes
+ * that complete side by side; returns the function that stops it. */
+export function onNodesOf(id: string, run: () => void, node?: string): () => void {
+	const later = coalesced(run);
+	const stop = events.subscribe((event) => {
+		if (event.document_id !== id || event.type !== 'document.node_completed') return;
+		if (node === undefined || event.node === node) later();
+	});
+	return () => {
+		stop();
+		later.cancel();
+	};
+}
