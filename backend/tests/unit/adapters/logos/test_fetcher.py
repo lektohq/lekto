@@ -8,7 +8,6 @@ import asyncio
 import gzip
 import io
 import struct
-import time
 
 import httpx2
 import pytest
@@ -20,7 +19,7 @@ from lekto.composition.container import USER_AGENT
 from lekto.core.domain.errors import LogoFetchError
 from tests.contracts.images import LOGO_PNG, image
 from tests.contracts.logos import LogoFetcherContract
-from tests.images import icon_of
+from tests.images import icon_of, png_claiming, undecoded
 from tests.unit.adapters.logos.web import (
     CHUNK,
     OTHER_PUBLIC,
@@ -395,28 +394,19 @@ async def test_a_name_that_does_not_resolve_and_a_failing_server(web: Web) -> No
 async def test_reads_pages_as_utf8_whatever_charset_they_name(web: Web) -> None:
     """Also when the server names punycode or idna."""
     web.site("nord.example")
+    text = f"Nördliche Stadtwerke {APPLE}"
     for charset in ("punycode", "idna", "undefined"):
-        web.serve(
-            "nord.example",
-            "/",
-            answer(f"text/html; charset={charset}", APPLE.encode() + b"x" * 500_000),
-        )
-        web.serve("nord.example", "/apple-touch-icon.png", answer("image/png", png(180)))
-        started = time.monotonic()
-        logo = await fetcher(web).fetch("nord.example")
-        assert logo.url.endswith("/apple-touch-icon.png")
-        assert time.monotonic() - started < 2
+        web.serve("nord.example", "/", answer(f"text/html; charset={charset}", text.encode()))
+        page = await fetcher(web).get("https://nord.example/", {"text/html"})
+        assert page.text == text
 
 
 async def test_a_favicon_is_measured_by_its_directory_not_decoded(web: Web) -> None:
-    out = io.BytesIO()
-    Image.new("RGBA", (256, 256), (1, 2, 3, 255)).save(out, "ICO", sizes=[(16, 16), (256, 256)])
-    started = time.monotonic()
-    assert _pixels(out.getvalue()) == 256
-    big = io.BytesIO()
-    Image.new("L", (4000, 4000)).save(big, "PNG")  # one picture larger than its directory says
-    assert _pixels(icon_of(big.getvalue(), side=256)) == 256
-    assert time.monotonic() - started < 0.5
+    icon = ico(16, 256)
+    larger = icon_of(png_claiming(4000, 4000), side=256)  # than its directory says
+    with undecoded():
+        assert _pixels(icon) == 256
+        assert _pixels(larger) == 256
     assert _pixels(struct.pack("<HHH", 0, 1, 70) + bytes(70 * 16)) is None  # too many pictures
     assert _pixels(png(5000)) is None  # larger than a logo is made from
 

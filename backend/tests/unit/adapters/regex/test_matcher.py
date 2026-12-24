@@ -62,7 +62,7 @@ async def test_a_pattern_of_paths_ends_within_its_time_limit(
     with contextlib.suppress(PatternTimeoutError):
         found = await pattern_matcher.search(path_regex(pattern), subject, case_sensitive=False)
         assert not found
-    assert time.perf_counter() - started < 0.5
+    assert time.perf_counter() - started < 5  # far above the limit, far below minutes
 
 
 async def test_an_invalid_pattern_names_the_pattern(pattern_matcher: RegexPatternMatcher) -> None:

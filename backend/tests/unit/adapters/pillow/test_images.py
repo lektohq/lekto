@@ -3,7 +3,6 @@ picture of an ICO), keeps proportions, transparency and orientation."""
 
 import io
 import struct
-import time
 
 import pytest
 from PIL import Image, ImageOps
@@ -14,7 +13,7 @@ from lekto.adapters.outbound.pillow.images import MAX_JPEG_SCANS
 from lekto.core.domain.errors import ImageError, UnsupportedMediaTypeError
 from lekto.core.ports.images import MAX_ICON_ENTRIES
 from tests.contracts.images import ImageNormaliserContract, image
-from tests.images import icon_of, png_claiming
+from tests.images import icon_of, png_claiming, undecoded
 
 
 @pytest.fixture
@@ -68,7 +67,7 @@ async def test_takes_the_largest_picture_of_an_icon(
 async def test_refuses_a_bomb_before_decoding_it(image_normaliser: PillowImageNormaliser) -> None:
     bomb = png_claiming(5000, 5000)  # 25 million pixels in a few kilobytes
     assert len(bomb) < 10_000
-    with pytest.raises(ImageError, match="larger than"):
+    with undecoded(), pytest.raises(ImageError, match="larger than"):
         await image_normaliser.normalise(bomb)
     with pytest.raises(ImageError):
         await PillowImageNormaliser(max_pixels=100).normalise(image((20, 20)))
@@ -100,12 +99,10 @@ async def test_refuses_an_icon_whose_picture_claims_more_than_its_directory(
 async def test_refuses_an_icon_whose_picture_hides_its_size_behind_a_decoy(
     image_normaliser: PillowImageNormaliser,
 ) -> None:
-    started = time.monotonic()
-    with pytest.raises(ImageError, match="larger than"):
+    with undecoded(), pytest.raises(ImageError, match="larger than"):
         await image_normaliser.normalise(
             icon_of(image((16, 16)), png_claiming(9000, 9000, decoy=True))
         )
-    assert time.monotonic() - started < 0.5  # refused before anything was decoded
     with pytest.raises(ImageError, match="pictures"):
         await image_normaliser.normalise(icon_of(*[image((16, 16))] * (MAX_ICON_ENTRIES + 1)))
     with pytest.raises(ImageError, match="pictures"):
@@ -161,10 +158,8 @@ async def test_refuses_a_jpeg_of_many_scans_before_decoding_it(
 ) -> None:
     bomb = progressive(29_000)
     assert len(bomb) < MAX_SIZE  # of a logo that is fetched
-    started = time.monotonic()
-    with pytest.raises(ImageError, match="scans"):
+    with undecoded(), pytest.raises(ImageError, match="scans"):
         await image_normaliser.normalise(bomb)
-    assert time.monotonic() - started < 0.5
     # As many as an encoder writes, and some more, are a logo.
     assert opened(await image_normaliser.normalise(progressive(MAX_JPEG_SCANS))).size == (
         128,

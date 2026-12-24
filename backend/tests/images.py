@@ -2,6 +2,8 @@
 
 import struct
 import zlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -9,6 +11,22 @@ from PIL import Image
 
 import lekto.adapters.outbound.imaging
 from lekto.core.ports.images import MAX_DOCUMENT_PIXELS
+
+
+@contextmanager
+def undecoded() -> Iterator[None]:
+    """Nothing in the block decodes an image: Pillow asks for no decoder, which it does at one
+    place for every format."""
+    asked: list[object] = []
+
+    def decoder(mode: str, name: str, *_: object) -> None:
+        asked.append(name)
+        raise OSError(f"decoder {name} asked for")
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(Image, "_getdecoder", decoder)
+        yield
+    assert asked == []
 
 
 def _chunk(kind: bytes, data: bytes) -> bytes:
