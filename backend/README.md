@@ -970,32 +970,18 @@ alone. It sees about the first 8,000 and the last
 `GET /classifier` tells its state to every user (the page "System"), `GET /classifier/models`
 what every model learned and how well, oldest first; training on request is for admins.
 
-Revision 0035 adds display names (`users.display_name`, unique through `display_name_key`) and
-the profiles (`user_profiles`, `user_aliases` (unique per user only), `user_identifiers`), and
-lets a contact's identifier name a user (`contact_identifiers.user_id`; until revision 0040 set
-to null with the user). Nothing is filled in: users are shown by their username until they or an admin enter a
-display name (settings, user management), or a migration fills them. Once a user has
-one, `{{ uploaded_by }}` in titles and paths renders it instead of the username: titles and
-paths rendered anew change.
+Users have a display name (`users.display_name`, unique through `display_name_key`) and a profile
+(`user_profiles`, `user_aliases`, unique per user only, `user_identifiers`); a contact's identifier
+may name a user (`contact_identifiers.user_id`) and goes with that user. A user is shown by the
+username until they or an admin enter a display name (settings, user management) or a migration
+fills it; `{{ uploaded_by }}` in titles and paths renders the display name then, so those rendered
+anew change.
 
-Revision 0036 adds the lane of a document's first run (`documents.first_lane`). It reads it back
-for the documents already there: a document whose first run stopped has its lane, one that ran
-again what the log of its first run tells (filing green, whatever else the run logged;
-otherwise a failed node red, an uncertain result yellow; entries of a person or a change and a text read again aside); where the
-log tells nothing, and for a document still in its first run, it stays null.
-
-Revision 0040 adds the spaces a learned identifier was learned in
-(`contact_identifiers.learned_in`) and lets a user's numbers at contacts go with the user
-(`contact_identifiers.user_id` is `ON DELETE CASCADE`). Identifiers learned before have no spaces:
-until the next training (`lekto train`, `POST /classifier/train`) only admins see them.
-
-Revision 0042 adds the first runs (`first_runs`) and the verdicts per field (`field_verdicts`)
-and reads them back from the log as far as it tells: the first run of each document whose first
-lane is known (the first entry of each node in run 1 up to the stop: filing for green, the
-failed node for red, the last node for yellow); the verdicts of people on documents of the web
-and the API (confirmations, changes, moves; an entered value is judged by the value the document
-holds now if nothing touched the field since, else by whether it differs from before, where that
-tells). Migrated documents get no verdicts.
+`documents.first_lane` is the lane of a document's first run; null while that run lasts, and for a
+document from before the column whose log does not tell. `first_runs` and `field_verdicts` hold the
+first runs and what people decided on their values; migrated documents get no verdicts. A learned
+identifier without `learned_in` (from before the column) is seen by admins only until the next
+training.
 
 **Evaluation.** `lekto evaluate [--fake]` runs the synthetic documents in
 `evaluation/` cold and trained and writes a report; see [evaluation/README.md](evaluation/README.md).
