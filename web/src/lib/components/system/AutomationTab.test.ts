@@ -17,7 +17,7 @@ const verdicts = (taken: number, accepted: number, corrected: number, added: num
 });
 
 const report = {
-	channels: ['api', 'web'],
+	channels: ['web', 'api', 'mail', 'folder'],
 	period: '12m',
 	since: '2025-11-01T00:00:00Z',
 	lanes: lanes(70, 24, 6),
@@ -84,14 +84,17 @@ describe('the automation tab', () => {
 		expect(screen.getByText(m.automation_steps_signals())).toBeTruthy();
 	});
 
-	it("asks for the web, the API, mail and folders, 12 months, in the viewer's time zone", async () => {
+	it("leaves the first choice to the API, shows it, and asks in the viewer's time zone", async () => {
 		const api = serve();
 		render(AutomationTab);
 		await screen.findByText(m.automation_first_green({ count: '70' }));
 		const zone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
-		expect(calls(api)).toEqual([
-			`GET /api/v1/automation?channel=web&channel=api&channel=mail&channel=folder&period=12m&tz=${zone}`
-		]);
+		expect(calls(api)).toEqual([`GET /api/v1/automation?tz=${zone}`]);
+		const pressed = (name: string) =>
+			screen.getByRole('button', { name }).getAttribute('aria-pressed');
+		expect(pressed(m.automation_channel_web())).toBe('true');
+		expect(pressed(m.automation_channel_migration())).toBe('false');
+		expect(pressed(m.automation_period_12m())).toBe('true');
 	});
 
 	it('asks for the decisions made in Lekto or over a token, all by default', async () => {

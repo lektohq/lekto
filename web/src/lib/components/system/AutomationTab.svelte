@@ -3,7 +3,7 @@
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { BarChart } from 'layerchart';
-	import { untrack } from 'svelte';
+	import { onMount } from 'svelte';
 	import VerdictBar, {
 		decidedIn,
 		VERDICT_KINDS,
@@ -77,8 +77,9 @@
 	} satisfies Chart.ChartConfig;
 	const zone = browserZone();
 
-	let channels = $state<Channel[]>(['web', 'api', 'mail', 'folder']);
-	let period = $state<Period>('12m');
+	// Nothing is chosen until the first report came: it names the API's own choice.
+	let channels = $state<Channel[]>([]);
+	let period = $state<Period | null>(null);
 	let via = $state<DecidedVia>('all');
 	let report = $state<Report | null>(null);
 	let problem = $state<string | null>(null);
@@ -93,32 +94,46 @@
 		try {
 			const found = await unwrap(
 				api.GET('/api/v1/automation', {
-					params: { query: { channel: [...channels], period, via: viaQuery(via), tz: zone } }
+					params: {
+						query: {
+							...(period !== null && { channel: [...channels], period }),
+							via: viaQuery(via),
+							tz: zone
+						}
+					}
 				})
 			);
 			if (!current()) return;
 			report = found;
 			problem = null;
+			if (period === null) [channels, period] = [found.channels, found.period];
 		} catch (failure) {
 			if (!current()) return;
 			problem = describeError(failure);
 		}
 	}
-	$effect(() => {
-		void channels.join();
-		void period;
-		void via;
-		untrack(() => void load());
-	});
+	onMount(() => void load());
 
 	function toggle(channel: Channel) {
 		if (channels.includes(channel)) {
-			if (channels.length > 1) channels = channels.filter((item) => item !== channel);
+			if (channels.length === 1) return;
+			channels = channels.filter((item) => item !== channel);
 		} else {
 			channels = CHANNELS.map((item) => item.value).filter(
 				(item) => item === channel || channels.includes(item)
 			);
 		}
+		void load();
+	}
+
+	function choosePeriod(next: string) {
+		period = next as Period;
+		void load();
+	}
+
+	function chooseVia(next: DecidedVia) {
+		via = next;
+		void load();
 	}
 
 	const percent = (part: number, whole: number) => formatPercent(whole ? part / whole : 0);
@@ -224,28 +239,33 @@
 {/snippet}
 
 <div class="flex flex-col gap-6">
-	<div class="flex flex-wrap items-center gap-x-7 gap-y-3">
-		<div role="group" aria-label={m.automation_channel()} class="flex flex-wrap items-center gap-2">
-			<span class="text-meta text-muted-foreground">{m.automation_channel()}</span>
-			{#each CHANNELS as item (item.value)}
-				{@const on = channels.includes(item.value)}
-				<Chip pressed={on} onclick={() => toggle(item.value)}>{item.label()}</Chip>
-			{/each}
+	{#if period !== null}
+		<div class="flex flex-wrap items-center gap-x-7 gap-y-3">
+			<div
+				role="group"
+				aria-label={m.automation_channel()}
+				class="flex flex-wrap items-center gap-2"
+			>
+				<span class="text-meta text-muted-foreground">{m.automation_channel()}</span>
+				{#each CHANNELS as item (item.value)}
+					{@const on = channels.includes(item.value)}
+					<Chip pressed={on} onclick={() => toggle(item.value)}>{item.label()}</Chip>
+				{/each}
+			</div>
+			<div class="flex items-center gap-2">
+				<span id="automation-period" class="text-meta text-muted-foreground">
+					{m.automation_period()}
+				</span>
+				<Segmented
+					size="sm"
+					labelledby="automation-period"
+					bind:value={() => period ?? '', choosePeriod}
+					options={PERIODS.map((item) => ({ value: item.value, label: item.label() }))}
+				/>
+			</div>
+			<DecidedViaChoice bind:value={() => via, chooseVia} />
 		</div>
-		<div class="flex items-center gap-2">
-			<span id="automation-period" class="text-meta text-muted-foreground">
-				{m.automation_period()}
-			</span>
-			<Segmented
-				size="sm"
-				labelledby="automation-period"
-				bind:value={() => period, (next) => (period = next as typeof period)}
-				options={PERIODS.map((item) => ({ value: item.value, label: item.label() }))}
-			/>
-		</div>
-		<DecidedViaChoice bind:value={via} />
-	</div>
-
+	{/if}
 	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
 	<PanelState {problem} loading={!report} onretry={load} />
 	{#if report}

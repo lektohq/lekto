@@ -19,7 +19,20 @@
 	import { formatDuration, formatMs } from '#lib/duration.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
-	import { jobDue, jobRun, jobWait, kindLabel, OPEN_STATES, STATE_LABELS, totals, workersStill, type Job, type JobState, type JobsSummary, secondsBetween } from '#lib/jobs.ts';
+	import {
+		jobDue,
+		jobRun,
+		jobWait,
+		kindLabel,
+		OPEN_STATES,
+		STATE_LABELS,
+		totals,
+		workersStill,
+		type Job,
+		type JobState,
+		type JobsSummary,
+		secondsBetween
+	} from '#lib/jobs.ts';
 	import { latest } from '#lib/latest.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
