@@ -4,7 +4,9 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import base64
 import hashlib
+from email import message_from_bytes
 from email.message import EmailMessage
+from email.policy import default
 from urllib.parse import quote
 
 from lekto.core.domain.mail import MailLogin, MailSecurity
@@ -153,6 +155,30 @@ def named_attachments_mail(*names: str, subject: str = "Ihre Unterlagen") -> byt
             f'filename="placeholder-{index}.pdf"'.encode(), f"filename*={encoded}".encode(), 1
         )
     return data
+
+
+def with_attachments(subject: str, *files: tuple[str, bytes]) -> bytes:
+    """A mail with a PDF for each of `files` (its name, its content)."""
+    message = _mail("Stadtwerke <rechnung@stadtwerke.example>", subject, "Anbei.")
+    for name, data in files:
+        message.add_attachment(data, maintype="application", subtype="pdf", filename=name)
+    return bytes(message)
+
+
+def forwarding(subject: str, mail: bytes) -> bytes:
+    """`mail` as an attachment of one that says nothing itself."""
+    outer = _mail("Ben <ben@example.test>", subject, "")
+    outer.add_attachment(message_from_bytes(mail, _class=EmailMessage, policy=default))
+    return bytes(outer)
+
+
+def _mail(sender: str, subject: str, text: str) -> EmailMessage:
+    message = EmailMessage()
+    message["From"] = sender
+    message["Date"] = "Wed, 04 Nov 2026 10:00:00 +0100"
+    message["Subject"] = subject
+    message.set_content(text)
+    return message
 
 
 def nested_mail(depth: int) -> bytes:

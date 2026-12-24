@@ -1,5 +1,7 @@
 """The signals without a language model: facts in the text, the classifier, the neighbours."""
 
+from dataclasses import replace
+
 import pytest
 
 from lekto.adapters.outbound.memory import (
@@ -8,6 +10,9 @@ from lekto.adapters.outbound.memory import (
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import EmbeddingsError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
+from lekto.core.domain.ids import DocumentId, new_id
+from lekto.core.domain.mail_intake import OriginRole
+from lekto.core.domain.mail_message import Address
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import NodeUnavailableError
 from lekto.core.ports.embeddings import EmbeddingResult
@@ -16,6 +21,7 @@ from lekto.core.services.classification.signals import (
     ClassifierSignal,
     FactsSignal,
     NeighboursSignal,
+    sender_line,
 )
 from lekto.core.services.classifier import ClassifierService
 from tests import builders
@@ -80,6 +86,17 @@ async def test_a_payee_s_number_is_no_evidence_of_its_contact(world: World) -> N
     assert output(result)["foreign_identifiers"] == [
         {"contact_id": str(utility.id), "kind": "customer_number", "value": number.value}
     ]
+
+
+def test_only_an_attachment_counts_the_sender_of_its_mail() -> None:
+    """The mail's own document says itself who sent it; an upload has no sender."""
+    sender = (Address("Stadtwerke", "rechnung@stadtwerke.example"),)
+    document = DocumentId(new_id())
+    attachment = builders.mail_origin(document, role=OriginRole.ATTACHMENT, sender=sender)
+    assert "rechnung@stadtwerke.example" in sender_line(attachment)
+    assert sender_line(replace(attachment, role=OriginRole.COVER)) == ""
+    assert sender_line(replace(attachment, sender=())) == ""
+    assert sender_line(None) == ""
 
 
 async def test_without_text_facts_abstain(world: World) -> None:
