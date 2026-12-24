@@ -35,10 +35,15 @@ from lekto.composition.container import (
 )
 from lekto.composition.settings import Settings
 from lekto.core.domain.documents import Document, Sha256
+from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.identity import Credential, ViaToken, check_new_password
 from lekto.core.domain.ids import (
     ApiTokenId,
     DocumentId,
+    FolderRecordId,
+    IntakeFolderId,
+    MailboxId,
+    MailRecordId,
     RuleId,
     SpaceId,
     UserId,
@@ -46,6 +51,7 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.jobs import Job, JobState
+from lekto.core.domain.mail_intake import MailOrigin, OriginRole
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
@@ -369,6 +375,41 @@ def relation(newer: Document | DocumentId, older: Document | DocumentId, **field
         "created_at": NOW,
     }
     return Relation(newer=_id_of(newer), older=_id_of(older), **{**values, **fields})
+
+
+def mail_origin(document: Document | DocumentId, **fields: Any) -> MailOrigin:
+    """A document that came as the letter of a mail, in a mailbox and record of its own unless
+    `fields` give them; they override any of its fields."""
+    values: dict[str, Any] = {
+        "record_id": MailRecordId(new_id()),
+        "mailbox_id": MailboxId(new_id()),
+        "mailbox": "Household",
+        "rule": None,
+        "role": OriginRole.COVER,
+        "letter": 0,
+        "message_id": None,
+        "sender": (),
+        "to": (),
+        "cc": (),
+        "subject": "Rechnung",
+        "sent_at": None,
+        "arrived_at": NOW,
+    }
+    return MailOrigin(document_id=_id_of(document), **{**values, **fields})
+
+
+def folder_origin(document: Document | DocumentId, **fields: Any) -> FolderOrigin:
+    """A document that came as a file of an intake folder, a folder and record of its own
+    unless `fields` give them; they override any of its fields."""
+    values: dict[str, Any] = {
+        "record_id": FolderRecordId(new_id()),
+        "folder_id": IntakeFolderId(new_id()),
+        "folder": "Scanner",
+        "rule": None,
+        "path": "post/brief.pdf",
+        "read_at": NOW,
+    }
+    return FolderOrigin(document_id=_id_of(document), **{**values, **fields})
 
 
 def task(**fields: Any) -> Task:

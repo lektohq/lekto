@@ -3,13 +3,14 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
 from lekto.core.domain.condition_tree import Group
+from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConflictError, NotFoundError
 from lekto.core.domain.ids import (
-    DocumentId,
     DocumentTypeId,
     MailRecordId,
     MailRuleId,
@@ -40,7 +41,7 @@ from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import HOUR, NOW
 from tests.contracts.mailboxes import a_mailbox as mailbox_entity
-from tests.contracts.unit_of_work import owner_with_space
+from tests.contracts.unit_of_work import owner_with_space, store_documents
 
 
 async def a_mailbox(uow_factory: UnitOfWorkFactory, name: str = "Household") -> Mailbox:
@@ -74,6 +75,17 @@ def a_record(mailbox: Mailbox, uid: int, **parts: object) -> MailRecord:
     }
     values.update(parts)
     return MailRecord(**values)  # type: ignore[arg-type]
+
+
+def an_origin(document: Document, mailbox: Mailbox, **parts: Any) -> MailOrigin:
+    """`document` came as a letter of the mailbox, from the utility to Erika."""
+    values: dict[str, Any] = {
+        "mailbox_id": mailbox.id,
+        "mailbox": mailbox.name,
+        "sender": (Address("Stadtwerke", "rechnung@stadtwerke.example"),),
+        "to": (Address("", "erika@example.test"),),
+    }
+    return builders.mail_origin(document, **{**values, **parts})
 
 
 class MailRecordRepositoryContract:
@@ -273,43 +285,25 @@ class MailOriginRepositoryContract:
         record = MailRecordId(new_id())
         mailbox = await a_mailbox(uow_factory)
 
-        def origin(document: DocumentId, role: OriginRole, **parts: object) -> MailOrigin:
-            values: dict[str, object] = {
-                "document_id": document,
-                "record_id": record,
-                "mailbox_id": mailbox.id,
-                "mailbox": "Household",
-                "rule": None,
-                "role": role,
-                "letter": 0,
-                "message_id": "m1@example.test",
-                "sender": (Address("Stadtwerke", "rechnung@stadtwerke.example"),),
-                "to": (Address("", "erika@example.test"),),
-                "cc": (),
-                "subject": "Rechnung",
-                "sent_at": NOW - HOUR,
-                "arrived_at": NOW,
-            }
-            values.update(parts)
-            return MailOrigin(**values)  # type: ignore[arg-type]
+        def origin(document: Document, role: OriginRole, **parts: Any) -> MailOrigin:
+            return an_origin(document, mailbox, record_id=record, role=role, **parts)
 
         full = origin(
-            cover.id,
+            cover,
             OriginRole.COVER,
             rule="Strom",
             outer=True,
+            message_id="m1@example.test",
+            sent_at=NOW - HOUR,
             forwarded_by=(Address("Ben", "ben@example.test"), Address("", "c@example.test")),
             related=(other.id,),
             body_type_id=DocumentTypeId(new_id()),
             importance=Importance.LOW,
             marks=MailMarks(keywords=(), flag=FlagColor.RED),
         )
-        attached = origin(
-            attachment.id, OriginRole.ATTACHMENT, filename="Rechnung.pdf", sent_at=None
-        )
+        attached = origin(attachment, OriginRole.ATTACHMENT, filename="Rechnung.pdf")
+        await store_documents(uow_factory, cover, attachment, other)
         async with uow_factory() as uow:
-            for document in (cover, attachment, other):
-                await uow.documents.add(document)
             await uow.mail_origins.add(attached)
             await uow.mail_origins.add(full)
             await uow.commit()
@@ -334,40 +328,20 @@ class MailOriginRepositoryContract:
         first, second, gone = (builders.document(owner, space) for _ in range(3))
         mailbox = await a_mailbox(uow_factory)
 
-        def origin(document: DocumentId, **parts: object) -> MailOrigin:
-            values: dict[str, object] = {
-                "document_id": document,
-                "record_id": MailRecordId(new_id()),
-                "mailbox_id": mailbox.id,
-                "mailbox": "Household",
-                "rule": None,
-                "role": OriginRole.COVER,
-                "letter": 0,
-                "message_id": None,
-                "sender": (Address("Stadtwerke", "rechnung@stadtwerke.example"),),
-                "to": (Address("", "erika@example.test"),),
-                "cc": (),
-                "subject": "Rechnung",
-                "sent_at": None,
-                "arrived_at": NOW,
-            }
-            values.update(parts)
-            return MailOrigin(**values)  # type: ignore[arg-type]
-
         origins = {
-            first.id: origin(
-                first.id,
+            first.id: an_origin(
+                first,
+                mailbox,
                 to=(Address("Erika", "erika@example.test"), Address("", "ben@example.test")),
                 cc=(Address("Ben", "ben@example.test"),),
                 subject="Abschlag März",
                 marks=MailMarks(keywords=("Strom",), flag=FlagColor.RED),
             ),
-            second.id: origin(second.id, sender=(), subject=""),
+            second.id: an_origin(second, mailbox, sender=(), subject=""),
         }
+        await store_documents(uow_factory, first, second, gone)
         async with uow_factory() as uow:
-            for document in (first, second, gone):
-                await uow.documents.add(document)
-            for item in (*origins.values(), origin(gone.id)):
+            for item in (*origins.values(), an_origin(gone, mailbox)):
                 await uow.mail_origins.add(item)
             await uow.commit()
         async with uow_factory() as uow:

@@ -12,19 +12,13 @@ from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import NotFoundError, PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.filters import FILTER_FIELDS, FilterCondition, FilterOp, LensCondition
-from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
     DocumentId,
-    FolderRecordId,
-    IntakeFolderId,
-    MailboxId,
-    MailRecordId,
     UserId,
     new_id,
 )
 from lekto.core.domain.lenses import Lens, LensChanges, LensFilter
-from lekto.core.domain.mail_intake import MailOrigin, OriginRole
 from lekto.core.domain.mail_message import Address
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
@@ -99,34 +93,14 @@ async def scene(world: World) -> Scene:
     mailed, filed, plain = documents
     async with world.uow() as uow:
         await uow.mail_origins.add(
-            MailOrigin(
-                document_id=mailed.id,
-                record_id=MailRecordId(new_id()),
-                mailbox_id=MailboxId(new_id()),
-                mailbox="Post",
-                rule=None,
-                role=OriginRole.COVER,
-                letter=0,
-                message_id=None,
+            builders.mail_origin(
+                mailed,
                 sender=(Address("Stadtwerke Nord", "rechnung@Stadtwerke.example"),),
                 to=(Address("", "erika@example.test"),),
-                cc=(),
                 subject="Ihre Rechnung",
-                sent_at=None,
-                arrived_at=builders.NOW,
             )
         )
-        await uow.folder_origins.add(
-            FolderOrigin(
-                document_id=filed.id,
-                record_id=FolderRecordId(new_id()),
-                folder_id=IntakeFolderId(new_id()),
-                folder="Scanner",
-                rule=None,
-                path="post/Brief-2026.pdf",
-                read_at=builders.NOW,
-            )
-        )
+        await uow.folder_origins.add(builders.folder_origin(filed, path="post/Brief-2026.pdf"))
         await uow.commit()
     await setup.settle()
     return Scene(setup, owner, note, mailed, filed, plain)

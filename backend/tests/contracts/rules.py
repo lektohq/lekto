@@ -49,7 +49,7 @@ from lekto.core.domain.users import User
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import NOW, VIA
-from tests.contracts.unit_of_work import owner_with_space, users
+from tests.contracts.unit_of_work import owner_with_space, store_documents, users
 
 LATER = NOW + timedelta(hours=1)
 
@@ -254,10 +254,7 @@ class RuleRepositoriesContract:
         first, second = space_rule(owner, owned.id), space_rule(owner, owned.id)
         one, two = (builders.document(owner, owned, content=str(n)) for n in range(2))
         march, april = date(2027, 3, 17), date(2027, 4, 1)
-        async with uow_factory() as uow:
-            await uow.documents.add(one)
-            await uow.documents.add(two)
-            await uow.commit()
+        await store_documents(uow_factory, one, two)
         await store(uow_factory, first, second)
         marks = [
             DateMark(rule_id=first.id, document_id=one.id, day=march),
@@ -305,10 +302,7 @@ class RuleRepositoriesContract:
         )
         one, two = (builders.document(owner, owned, content=str(n)) for n in range(2))
         day = date(2027, 3, 17)
-        async with uow_factory() as uow:
-            await uow.documents.add(one)
-            await uow.documents.add(two)
-            await uow.commit()
+        await store_documents(uow_factory, one, two)
         await store(uow_factory, deleted, kept, gone)
         async with uow_factory() as uow:
             await uow.rules.mark_dates(

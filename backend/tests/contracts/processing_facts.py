@@ -24,7 +24,7 @@ from lekto.core.ports.repository import DecidedVia, FactsScope, LaneCount, Signa
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import FAILED, NOW, UNCERTAIN, VIA
-from tests.contracts.unit_of_work import owner_with_space
+from tests.contracts.unit_of_work import owner_with_space, store_documents
 
 SECOND = timedelta(seconds=1)
 MICROSECOND = timedelta(microseconds=1)
@@ -64,13 +64,6 @@ def verdict(
     )
 
 
-async def store(uow_factory: UnitOfWorkFactory, *documents: Document) -> None:
-    async with uow_factory() as uow:
-        for document in documents:
-            await uow.documents.add(document)
-        await uow.commit()
-
-
 def green(owner: User, space: Space, channel: Channel = Channel.WEB) -> Document:
     document = builders.processed(owner, space)
     document.channel = channel
@@ -95,7 +88,7 @@ class ProcessingFactsContract:
     async def test_a_first_run_is_kept_once(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
         document = green(owner, space)
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         run = first_run(document, steps={Node.RECEIVE: SECOND, Node.SIGNAL_LLM: 1500 * SECOND})
 
         async with uow_factory() as uow:
@@ -113,7 +106,7 @@ class ProcessingFactsContract:
     async def test_a_field_keeps_its_first_verdict(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
         document = yellow(owner, space)
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         first = [
             verdict(document, CONTACT, Verdict.ACCEPTED, signals={Node.SIGNAL_LLM: True}),
             replace(verdict(document, DOCUMENT_DATE, Verdict.EARLY), via=VIA),
@@ -143,7 +136,7 @@ class ProcessingFactsContract:
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
         documents = [green(owner, space) for _ in range(4)]
-        await store(uow_factory, *documents)
+        await store_documents(uow_factory, *documents)
         total, other = field_key(FieldId(new_id())), field_key(FieldId(new_id()))
         amount: JsonValue = {"amount": "38.50", "currency": "EUR"}
         kept = [
@@ -172,7 +165,7 @@ class ProcessingFactsContract:
     async def test_facts_are_stored_on_commit_only(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
         document = green(owner, space)
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             await uow.processing_facts.add_first_run(first_run(document))
             await uow.processing_facts.add_verdicts([verdict(document)])
@@ -196,7 +189,7 @@ class ProcessingFactsContract:
     async def test_facts_go_with_their_document(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
         document = green(owner, space)
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             await uow.processing_facts.add_first_run(first_run(document))
             await uow.processing_facts.add_verdicts([verdict(document)])
@@ -217,7 +210,7 @@ class ProcessingFactsContract:
         document."""
         owner, space = await owner_with_space(uow_factory)
         document = green(owner, space)
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         written = asyncio.Event()
 
         async def write() -> None:
@@ -248,7 +241,7 @@ class ProcessingFactsContract:
         first commits; the second commits last: what the first wrote stays."""
         owner, space = await owner_with_space(uow_factory)
         document = yellow(owner, space)
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         runs = first_run(document), first_run(document, stopped=99 * SECOND)
         verdicts = verdict(document), verdict(document, kind=Verdict.CORRECTED, at=DAY)
         written, started, committed = asyncio.Event(), asyncio.Event(), asyncio.Event()
@@ -285,7 +278,7 @@ class ProcessingFactsContract:
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
         kept, gone = green(owner, space), green(owner, space)
-        await store(uow_factory, kept, gone)
+        await store_documents(uow_factory, kept, gone)
         async with uow_factory() as uow:
             for document in (kept, gone):
                 await uow.processing_facts.add_first_run(first_run(document))
@@ -326,7 +319,7 @@ class ProcessingFactsContract:
         untold = green(owner, space)  # its first run is not known
         untold.first_lane = None
         without = green(owner, space)  # no first run kept
-        await store(uow_factory, *documents, untold, without)
+        await store_documents(uow_factory, *documents, untold, without)
         async with uow_factory() as uow:
             for document in [*documents, untold]:
                 await uow.processing_facts.add_first_run(first_run(document))
@@ -356,7 +349,7 @@ class ProcessingFactsContract:
         document = yellow(owner, space)
         document.confirm(Node.APPLY_RULES, NOW)
         document.pull_events()
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             await uow.processing_facts.add_first_run(first_run(document))
             await uow.commit()
@@ -375,7 +368,7 @@ class ProcessingFactsContract:
             green(owner, space, Channel.MIGRATION),
             green(owner, space, Channel.WEB),
         )
-        await store(uow_factory, web, api, migrated, old)
+        await store_documents(uow_factory, web, api, migrated, old)
         async with uow_factory() as uow:
             for document in (web, api, migrated):
                 await uow.processing_facts.add_first_run(first_run(document, stopped=DAY))
@@ -408,7 +401,7 @@ class ProcessingFactsContract:
         }
         documents = {name: green(owner, space) for name in stops}
         documents["second"] = yellow(owner, space)
-        await store(uow_factory, *documents.values())
+        await store_documents(uow_factory, *documents.values())
         async with uow_factory() as uow:
             for name, at in stops.items():
                 run = FirstRun(
@@ -435,7 +428,7 @@ class ProcessingFactsContract:
         quick, slow = green(owner, space), green(owner, space)
         unknown = builders.document(owner, space)
         assert unknown.first_lane is None
-        await store(uow_factory, quick, slow, unknown)
+        await store_documents(uow_factory, quick, slow, unknown)
         async with uow_factory() as uow:
             await uow.processing_facts.add_first_run(
                 first_run(quick, stopped=10 * SECOND, steps={Node.RECEIVE: SECOND})
@@ -468,7 +461,7 @@ class ProcessingFactsContract:
         owner, space = await owner_with_space(uow_factory)
         one, two = green(owner, space), yellow(owner, space)
         migrated = green(owner, space, Channel.MIGRATION)
-        await store(uow_factory, one, two, migrated)
+        await store_documents(uow_factory, one, two, migrated)
         async with uow_factory() as uow:
             await uow.processing_facts.add_verdicts(
                 [
@@ -500,7 +493,7 @@ class ProcessingFactsContract:
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
         one, two, three = (green(owner, space) for _ in range(3))
-        await store(uow_factory, one, two, three)
+        await store_documents(uow_factory, one, two, three)
         llm, classifier, facts = Node.SIGNAL_LLM, Node.SIGNAL_CLASSIFIER, Node.SIGNAL_FACTS
         async with uow_factory() as uow:
             await uow.processing_facts.add_verdicts(
@@ -530,7 +523,7 @@ class ProcessingFactsContract:
         # In Lekto itself, with a session, or over an API token (an agent through MCP).
         owner, space = await owner_with_space(uow_factory)
         person, agent, both, none = (green(owner, space) for _ in range(4))
-        await store(uow_factory, person, agent, both, none)
+        await store_documents(uow_factory, person, agent, both, none)
         llm = Node.SIGNAL_LLM
         async with uow_factory() as uow:
             for document in (person, agent, both, none):

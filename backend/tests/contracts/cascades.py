@@ -17,13 +17,12 @@ from lekto.adapters.outbound.memory.references import REFERENCES, OnDelete, Refe
 from lekto.core.domain.date_trigger import DateMark
 from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
-from lekto.core.domain.folder_intake import FolderOrigin, FolderSighting
+from lekto.core.domain.folder_intake import FolderSighting
 from lekto.core.domain.folder_rules import FolderRuleChanges
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import ApiToken
-from lekto.core.domain.ids import FolderRecordId, MailRecordId, new_id
 from lekto.core.domain.inbox import Confirmation
-from lekto.core.domain.mail_intake import MailOrigin, MailOutcome, OriginRole
+from lekto.core.domain.mail_intake import MailOutcome
 from lekto.core.domain.mail_rules import MailRule, MailRuleChanges
 from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.proposals import Proposal, ProposalKind
@@ -45,7 +44,7 @@ from tests.contracts.mail_records import a_record as a_mail_record
 from tests.contracts.processing_facts import first_run, verdict
 from tests.contracts.push import a_device
 from tests.contracts.rules import application, global_rule, simple, space_rule
-from tests.contracts.unit_of_work import a_user, found, owner_with_space
+from tests.contracts.unit_of_work import a_user, found, owner_with_space, store_documents
 from tests.contracts.webhooks import a_delivery, a_webhook
 
 DAY = date(2027, 3, 17)
@@ -84,11 +83,7 @@ async def _documents(uow_factory: UnitOfWorkFactory) -> tuple[User, Document, Do
     owner, space = await owner_with_space(uow_factory)
     one, two = (builders.processed(owner, space) for _ in range(2))
 
-    async def add(uow: UnitOfWork) -> None:
-        await uow.documents.add(one)
-        await uow.documents.add(two)
-
-    await _run(uow_factory, add)
+    await store_documents(uow_factory, one, two)
     return owner, one, two
 
 
@@ -138,21 +133,8 @@ async def _versions(uow_factory: UnitOfWorkFactory) -> Scene:
 async def _mail_origin(uow_factory: UnitOfWorkFactory) -> Scene:
     _, document, _ = await _documents(uow_factory)
     mailbox = await a_mailbox(uow_factory)
-    origin = MailOrigin(
-        document_id=document.id,
-        record_id=MailRecordId(new_id()),
-        mailbox_id=mailbox.id,
-        mailbox=mailbox.name,
-        rule="Strom",
-        role=OriginRole.COVER,
-        letter=0,
-        message_id=None,
-        sender=(),
-        to=(),
-        cc=(),
-        subject="Rechnung",
-        sent_at=None,
-        arrived_at=NOW,
+    origin = builders.mail_origin(
+        document, mailbox_id=mailbox.id, mailbox=mailbox.name, rule="Strom"
     )
 
     async def left(uow: UnitOfWork) -> object:
@@ -172,14 +154,8 @@ async def _mail_origin(uow_factory: UnitOfWorkFactory) -> Scene:
 async def _folder_origin(uow_factory: UnitOfWorkFactory) -> Scene:
     _, document, _ = await _documents(uow_factory)
     folder = await stored_folder(uow_factory)
-    origin = FolderOrigin(
-        document_id=document.id,
-        record_id=FolderRecordId(new_id()),
-        folder_id=folder.id,
-        folder=folder.name,
-        rule="Post",
-        path="brief.pdf",
-        read_at=NOW,
+    origin = builders.folder_origin(
+        document, folder_id=folder.id, folder=folder.name, rule="Post", path="brief.pdf"
     )
 
     async def left(uow: UnitOfWork) -> object:

@@ -39,19 +39,12 @@ from lekto.core.ports.repository import (
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
 from tests.builders import FAILED, NOW, UNCERTAIN, VIA
-from tests.contracts.unit_of_work import owner_with_space
+from tests.contracts.unit_of_work import owner_with_space, store_documents
 
 LATER = NOW + timedelta(hours=1)
 LAST = NOW + timedelta(hours=2)
 SINCE = LAST - DONE_PERIOD
 LONG_AGO = SINCE - timedelta(days=1)
-
-
-async def store(uow_factory: UnitOfWorkFactory, *documents: Document) -> None:
-    async with uow_factory() as uow:
-        for document in documents:
-            await uow.documents.add(document)
-        await uow.commit()
 
 
 def green(owner: User, space: Space, *, new: bool = True) -> Document:
@@ -115,7 +108,7 @@ async def inbox(uow_factory: UnitOfWorkFactory) -> Inbox:
     }
     documents["seen_long_ago"].new_at = LONG_AGO - timedelta(days=1)
     documents["new_again"].new_at = LATER
-    await store(uow_factory, *documents.values())
+    await store_documents(uow_factory, *documents.values())
     async with uow_factory() as uow:
         await uow.inbox.mark_seen(owner.id, documents["seen"].id, LATER)
         await uow.inbox.mark_seen(owner.id, documents["seen_long_ago"].id, LONG_AGO)
@@ -143,7 +136,7 @@ class InboxRepositoryContract:
             await uow.commit()
         yellow = builders.processed(editor, shared, {Node.JUDGE: UNCERTAIN})
         new = green(reader, shared)
-        await store(uow_factory, yellow, new)
+        await store_documents(uow_factory, yellow, new)
         async with uow_factory() as uow:
             for user in (editor, other):
                 found = await uow.inbox.query(
@@ -161,7 +154,7 @@ class InboxRepositoryContract:
         owner, space = await owner_with_space(uow_factory)
         admin = await builders.seed_user(uow_factory)
         document = green(owner, space)
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             await uow.inbox.mark_seen(owner.id, document.id, NOW)
             assert await uow.inbox.seen(owner.id, [document.id]) == {document.id: NOW}
@@ -190,7 +183,7 @@ class InboxRepositoryContract:
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
         document = green(owner, space)
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             assert await uow.inbox.entry(owner.id, document.id) is not None
             stored = await uow.documents.get(document.id)
@@ -208,7 +201,7 @@ class InboxRepositoryContract:
         confirmation in the web UI replaces it."""
         owner, space = await owner_with_space(uow_factory)
         seen, confirmed = green(owner, space), green(owner, space)
-        await store(uow_factory, seen, confirmed)
+        await store_documents(uow_factory, seen, confirmed)
         async with uow_factory() as uow:
             await uow.inbox.mark_seen(owner.id, seen.id, NOW, via=VIA)
             await uow.inbox.record_confirmation(confirmed.id, Confirmation(owner.id, NOW, VIA))
@@ -234,7 +227,7 @@ class InboxRepositoryContract:
     async def test_marks_are_stored_on_commit_only(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
         document = green(owner, space)
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             await uow.inbox.mark_seen(owner.id, document.id, NOW)
             await uow.inbox.record_confirmation(document.id, Confirmation(owner.id, NOW))
@@ -297,7 +290,7 @@ class InboxRepositoryContract:
         they see it."""
         owner, space = await owner_with_space(uow_factory)
         moved = green(owner, space)
-        await store(uow_factory, moved)
+        await store_documents(uow_factory, moved)
         async with uow_factory() as uow:
             await uow.inbox.mark_seen(owner.id, moved.id, LATER, silent=True)
             await uow.commit()
@@ -430,7 +423,7 @@ class InboxRepositoryContract:
         read_only = green(editor, shared)
         for document in (new, at_new, admin_seen):
             document.tag_ids = {paid.id}
-        await store(uow_factory, new, at_new, admin_seen, read_only)
+        await store_documents(uow_factory, new, at_new, admin_seen, read_only)
         async with uow_factory() as uow:
             await uow.inbox.mark_seen(owner.id, at_new.id, NOW)  # exactly when it became new
             await uow.inbox.mark_seen(admin, admin_seen.id, LATER)
@@ -504,7 +497,7 @@ class InboxRepositoryContract:
         asking = builders.processed(
             scene.owner, space, {Node.JUDGE: asking_result(DOCUMENT_TYPE, CONTACT)}
         )
-        await store(uow_factory, asking)
+        await store_documents(uow_factory, asking)
         async with uow_factory() as uow:  # the open fields are kept with the document
             loaded = await uow.documents.get(asking.id)
         assert loaded.processing.nodes[Node.JUDGE].open_fields == (DOCUMENT_TYPE, CONTACT)
@@ -559,7 +552,7 @@ class InboxRepositoryContract:
         stands under processing alone."""
         owner, space = await owner_with_space(uow_factory)
         asking = builders.processed(owner, space, {Node.JUDGE: asking_result(CONTACT)})
-        await store(uow_factory, asking)
+        await store_documents(uow_factory, asking)
         async with uow_factory() as uow:
             document = await uow.documents.get(asking.id)
             document.confirm(Node.APPLY_RULES, LATER)
@@ -586,7 +579,7 @@ class InboxRepositoryContract:
         red = builders.processed(owner, space, {Node.OCR: FAILED})
         for document in (fresh, seen, confirmed, yellow, red):
             document.ask_review([review("check")], NOW)
-        await store(uow_factory, fresh, seen, confirmed, yellow, red)
+        await store_documents(uow_factory, fresh, seen, confirmed, yellow, red)
         async with uow_factory() as uow:
             await uow.inbox.mark_seen(owner.id, seen.id, LATER)
             await uow.inbox.record_confirmation(confirmed.id, Confirmation(owner.id, NOW))
@@ -640,7 +633,7 @@ class InboxRepositoryContract:
         owner, space = await owner_with_space(uow_factory)
         first, confirmed, third, fourth = (green(owner, space) for _ in range(4))
         confirmed.new_at = None
-        await store(uow_factory, first, confirmed, third, fourth)
+        await store_documents(uow_factory, first, confirmed, third, fourth)
         async with uow_factory() as uow:
             await uow.inbox.mark_seen(owner.id, first.id, LAST)
             await uow.inbox.record_confirmation(confirmed.id, Confirmation(owner.id, NOW))
@@ -763,7 +756,7 @@ class InboxRepositoryContract:
     ) -> None:
         owner, space = await owner_with_space(uow_factory)
         document = green(owner, space)
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         missing = DocumentId(new_id())
         marks: list[Callable[[UnitOfWork], Awaitable[None]]] = [
             lambda uow: uow.inbox.mark_seen(owner.id, missing, NOW),
@@ -785,7 +778,7 @@ class InboxRepositoryContract:
         document. Each kind of mark alone."""
         owner, space = await owner_with_space(uow_factory)
         document = green(owner, space)
-        await store(uow_factory, document)
+        await store_documents(uow_factory, document)
         marked = asyncio.Event()
 
         async def mark() -> None:

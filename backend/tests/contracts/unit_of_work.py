@@ -36,7 +36,6 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url
-from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.hiding import Hidden
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.identity import LoginMethod, Session
@@ -45,10 +44,8 @@ from lekto.core.domain.ids import (
     ContactId,
     DocumentId,
     FieldId,
-    FolderRecordId,
     IntakeFolderId,
     MailboxId,
-    MailRecordId,
     RuleId,
     SpaceId,
     TagId,
@@ -56,7 +53,7 @@ from lekto.core.domain.ids import (
     new_id,
     short_id,
 )
-from lekto.core.domain.mail_intake import MailOrigin, OriginRole
+from lekto.core.domain.mail_intake import MailOrigin
 from lekto.core.domain.mail_message import Address
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
@@ -125,6 +122,14 @@ async def seed(
             await uow.users.add(user)
         for space in spaces:
             await uow.spaces.add(space)
+        await uow.commit()
+
+
+async def store_documents(uow_factory: UnitOfWorkFactory, *documents: Document) -> None:
+    """Stored directly, in the order given."""
+    async with uow_factory() as uow:
+        for document in documents:
+            await uow.documents.add(document)
         await uow.commit()
 
 
@@ -1410,10 +1415,7 @@ class UnitOfWorkContract:
             Lane.YELLOW,
             None,
         ]
-        async with uow_factory() as uow:
-            for document in documents:
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, *documents)
         async with uow_factory() as uow:
             for document in documents:
                 assert await uow.documents.get(document.id) == document
@@ -1422,9 +1424,7 @@ class UnitOfWorkContract:
         owner, space = await owner_with_space(uow_factory)
         document = builders.document(owner, space)
         builders.run_pipeline(document)  # events recorded but not pulled
-        async with uow_factory() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             assert (await uow.documents.get(document.id)).pull_events() == []
 
@@ -1432,10 +1432,7 @@ class UnitOfWorkContract:
         """The other ends of a document's relations, without a query each."""
         alice, space = await owner_with_space(uow_factory)
         documents = [builders.document(alice, space, content=f"many {n}") for n in range(3)]
-        async with uow_factory() as uow:
-            for document in documents:
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, *documents)
         first, _, third = documents
         missing = DocumentId(new_id())
         async with uow_factory() as uow:
@@ -1448,16 +1445,12 @@ class UnitOfWorkContract:
         alice, alice_space = await owner_with_space(uow_factory)
         bob, bob_space = await owner_with_space(uow_factory)
         first = builders.document(alice, alice_space, content="same")
-        async with uow_factory() as uow:
-            await uow.documents.add(first)
-            await uow.commit()
+        await store_documents(uow_factory, first)
         async with uow_factory() as uow:
             assert await uow.documents.find_by_sha256(first.sha256) == first
             assert await uow.documents.find_by_sha256(builders.sha256()) is None
         with pytest.raises(ConflictError):
-            async with uow_factory() as uow:
-                await uow.documents.add(builders.document(bob, bob_space, content="same"))
-                await uow.commit()
+            await store_documents(uow_factory, builders.document(bob, bob_space, content="same"))
 
     async def test_a_document_in_the_trash_is_out_of_sight(
         self, uow_factory: UnitOfWorkFactory
@@ -1468,10 +1461,7 @@ class UnitOfWorkContract:
         kept = builders.document(alice, space, content="kept")
         first = builders.document(alice, space, content="first gone")
         second = builders.document(alice, space, content="second gone")
-        async with uow_factory() as uow:
-            for document in (kept, first, second):
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, kept, first, second)
         reasons = {
             first.id: Trash(at=NOW, by=alice.id, reason=TrashReason.DELETED),
             second.id: Trash(
@@ -1962,9 +1952,7 @@ class UnitOfWorkContract:
     async def test_remove_document(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
         document = builders.document(owner, space)
-        async with uow_factory() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             await uow.documents.remove(document.id)
             assert await uow.documents.find(document.id) is None
@@ -1992,10 +1980,7 @@ class UnitOfWorkContract:
             builders.processed(reader, shared, {Node.JUDGE: UNCERTAIN}),
             builders.processed(reader, reader_default),
         ]
-        async with uow_factory() as uow:
-            for document in documents:
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, *documents)
         spaces = {space.id: space for space in (private, shared, reader_default)}
         async with uow_factory() as uow:
             for user in (owner, reader, stranger):
@@ -2029,10 +2014,7 @@ class UnitOfWorkContract:
         early, late, never = (builders.processed(owner, space) for _ in range(3))
         early.mark_confirmed(NOW)
         late.mark_confirmed(NOW + timedelta(hours=1))
-        async with uow_factory() as uow:
-            for document in (early, late, never):
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, early, late, never)
         async with uow_factory() as uow:
             assert (await uow.documents.get(late.id)).confirmed_at == NOW + timedelta(hours=1)
             assert (await uow.documents.get(never.id)).confirmed_at is None
@@ -2159,10 +2141,7 @@ class UnitOfWorkContract:
         rule = RuleId(UUID(int=11))
         ruled.resubmit(Resubmission(day=date(2026, 3, 1), at=NOW, rule_id=rule), NOW)
         by_hand.resubmit(Resubmission(day=date(2026, 3, 2), at=NOW, by=owner.id), NOW)
-        async with uow_factory() as uow:
-            await uow.documents.add(ruled)
-            await uow.documents.add(by_hand)
-            await uow.commit()
+        await store_documents(uow_factory, ruled, by_hand)
         async with uow_factory() as uow:
             assert (await uow.documents.get(ruled.id)).resubmission == ruled.resubmission
             assert (await uow.documents.get(ruled.id)).resubmission.rule_id == rule  # type: ignore[union-attr]
@@ -2403,9 +2382,7 @@ class UnitOfWorkContract:
         latest, as the SQL schema's foreign keys refuse it."""
         owner, space = await owner_with_space(uow_factory)
         document = builders.processed(owner, space)
-        async with uow_factory() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, document)
         with pytest.raises(ConflictError):
             async with uow_factory() as uow:
                 await write(uow, owner, space, document)
@@ -2596,10 +2573,7 @@ class UnitOfWorkContract:
         other = builders.space(owner, "Other")
         await seed(uow_factory, spaces=(other,))
         documents = [builders.processed(owner, other if n == 5 else space) for n in range(7)]
-        async with uow_factory() as uow:
-            for document in documents:
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, *documents)
 
         async with uow_factory() as uow:
             query = uow.documents.query_visible
@@ -2762,21 +2736,10 @@ class UnitOfWorkContract:
         mailbox, folder = new_id(), new_id()
 
         def mail(document: Document, marks: MailMarks | None) -> MailOrigin:
-            return MailOrigin(
-                document_id=document.id,
-                record_id=MailRecordId(new_id()),
+            return builders.mail_origin(
+                document,
                 mailbox_id=MailboxId(mailbox if marks is not None else new_id()),
-                mailbox="Household",
-                rule=None,
-                role=OriginRole.COVER,
-                letter=0,
-                message_id=None,
                 sender=(Address("Stadtwerke", "rechnung@stadtwerke.example"),),
-                to=(),
-                cc=(),
-                subject="Rechnung",
-                sent_at=None,
-                arrived_at=NOW,
                 importance=Importance.HIGH if marks is not None else None,
                 marks=marks,
             )
@@ -2806,15 +2769,7 @@ class UnitOfWorkContract:
             )
             await uow.mail_origins.add(mail(third, None))
             await uow.folder_origins.add(
-                FolderOrigin(
-                    document_id=second.id,
-                    record_id=FolderRecordId(new_id()),
-                    folder_id=IntakeFolderId(folder),
-                    folder="Scanner",
-                    rule=None,
-                    path="post/brief.pdf",
-                    read_at=NOW,
-                )
+                builders.folder_origin(second, folder_id=IntakeFolderId(folder))
             )
             # Stored the other way round; by the dates now the second refers to the first.
             await uow.document_relations.put(related(first, second))
@@ -2957,10 +2912,7 @@ class UnitOfWorkContract:
         for letter, days in ((later, 1), (earlier, -1)):
             letter.document_date = date.fromisoformat(dated)
             letter.created_at = arrived.created_at + timedelta(days=days)
-        async with uow_factory() as uow:
-            for document in (arrived, later, earlier):
-                await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, arrived, later, earlier)
 
         relation = Condition(field=ConditionField.RELATION, op=Operator.PRESENT)
         check = Check(condition=relation, zone=ZoneInfo(zone))
@@ -3247,9 +3199,7 @@ class UnitOfWorkContract:
         builds the state anew reads it, the document and the list keep working."""
         owner, space = await owner_with_space(uow_factory)
         document = builders.processed(owner, space, {Node.FILE: builders.FAILED})
-        async with uow_factory() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
+        await store_documents(uow_factory, document)
         async with uow_factory() as uow:
             stored = await uow.documents.get(document.id)
             listed = await uow.documents.query(DocumentFilter(), limit=10)
