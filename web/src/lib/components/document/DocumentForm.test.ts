@@ -27,6 +27,7 @@ import {
 	candidateOf,
 	sourceOf
 } from '#lib/testing/documents.ts';
+import { leave } from '#lib/testing/leaving.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { payableBy, PAYABLE_PREVIEW, PAYABLE_BY } from '#lib/testing/templates.ts';
@@ -44,7 +45,7 @@ import { serverDay } from '#lib/server-day.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import { toast } from 'svelte-sonner';
-import { beforeNavigate, goto } from '$app/navigation';
+import { goto } from '$app/navigation';
 import DocumentForm from './DocumentForm.svelte';
 import {
 	fieldOf,
@@ -63,7 +64,7 @@ import { logEntry } from '#lib/testing/pipeline.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 
-vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 
 const CONTACT = '0199a6c4-0000-7000-8000-0000000000c1';
 const BANK = '0199a6c4-0000-7000-8000-0000000000c2';
@@ -1580,29 +1581,22 @@ describe('the topic', () => {
 });
 
 describe('leaving the form', () => {
-	/** A move from `from` to `to`, as the guard of unsaved changes sees it; its `cancel`. */
-	function leave(to: string, from = '/ui/documents/doc-1') {
-		const cancel = vi.fn();
-		const guard = vi.mocked(beforeNavigate).mock.lastCall![0];
-		guard({
-			type: 'link',
-			from: { url: new URL(from, 'http://lekto') },
-			to: { url: new URL(to, 'http://lekto') },
-			cancel
-		} as unknown as Parameters<typeof guard>[0]);
-		return cancel;
-	}
+	/** Whether going from the document to `to` is held back. */
+	const heldBack = (to: string) =>
+		leave(new URL(to, 'http://lekto'), {
+			from: { url: new URL('http://lekto/ui/documents/doc-1') }
+		});
 
 	it('asks nothing for the suggestions it starts with, only for what the person changed', async () => {
 		render(DocumentForm, props());
 		// The open contact starts with the model's suggestion: no change of the person's.
 		expect(selectedValue(screen.getByRole('combobox', { name: m.field_contact() }))).toBe(CONTACT);
-		expect(leave('/ui/inbox')).not.toHaveBeenCalled();
+		expect(heldBack('/ui/inbox')).toBe(false);
 		await userEvent.type(globalThis.document.getElementById('doc-title')!, ' neu');
-		expect(leave('/ui/inbox')).toHaveBeenCalledOnce();
+		expect(heldBack('/ui/inbox')).toBe(true);
 		// Another pane of the same document hides the form and keeps it; another tab does not.
-		expect(leave('/ui/documents/doc-1?left=text&right=form')).not.toHaveBeenCalled();
-		expect(leave('/ui/documents/doc-1?tab=properties')).toHaveBeenCalledOnce();
+		expect(heldBack('/ui/documents/doc-1?left=text&right=form')).toBe(false);
+		expect(heldBack('/ui/documents/doc-1?tab=properties')).toBe(true);
 	});
 });
 
