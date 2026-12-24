@@ -109,6 +109,7 @@ const LISTS = [
 		name: 'a contact',
 		list: MasterDataList,
 		props: { kind: 'contacts' },
+		kind: 'contacts',
 		row: 'Nord Muster',
 		about: m.master_alias_short({ alias: 'NM' }),
 		chips: ['Bank', 'Haus', 'Verein'],
@@ -120,6 +121,7 @@ const LISTS = [
 		name: 'a type',
 		list: MasterDataList,
 		props: { kind: 'document-types' },
+		kind: 'document-types',
 		row: 'Rechnung',
 		about: 'Eine Forderung',
 		chips: ['Geld'],
@@ -131,6 +133,7 @@ const LISTS = [
 		name: 'a field',
 		list: FieldsPanel,
 		props: {},
+		kind: 'fields',
 		row: 'Nummer',
 		about: 'Unter der sie läuft',
 		chips: [optional('Mahnung'), optional('Rechnung'), `Vertrag (${m.field_def_required_short()})`],
@@ -154,6 +157,16 @@ describe('the row of', () => {
 		expect(texts).toEqual([each.row, ...cut(each.chips, 1), each.about]);
 		// What else it holds is in its editor.
 		expect(said(item)).not.toContain(each.facts);
+	});
+
+	it.each(LISTS)('$name on a phone: a tap opens it, no button of its own', async (each) => {
+		phone.override(true);
+		render(each.list as never, each.props as never);
+		const { item } = await row(each.row);
+		expect(within(item).getAllByRole('button')).toHaveLength(1);
+		expect(within(item).queryByRole('link')).toBeNull();
+		await userEvent.click(within(item).getByRole('button'));
+		expect(masterDataDialogs.request).toMatchObject({ kind: each.kind, item: { name: each.row } });
 	});
 
 	it.each(LISTS)('$name wider: two chips, then what it is and holds, in one line', async (each) => {
@@ -194,6 +207,35 @@ describe('the row of', () => {
 		phone.override(true);
 		render(FieldsPanel);
 		expect((await row('Frei')).texts).toEqual(['Frei']);
+	});
+});
+
+describe('the pages of', () => {
+	const many = Array.from({ length: 30 }, (_, index) => ({
+		id: `x${index}`,
+		name: `Muster ${String(index + 1).padStart(2, '0')}`
+	}));
+
+	it.each([
+		{
+			name: 'the contacts',
+			list: MasterDataList,
+			props: { kind: 'contacts' },
+			given: { contacts: many.map(contactOf) }
+		},
+		{
+			name: 'the types',
+			list: MasterDataList,
+			props: { kind: 'document-types' },
+			given: { 'document-types': many.map(documentTypeOf) }
+		},
+		{ name: 'the fields', list: FieldsPanel, props: {}, given: { fields: many.map(fieldOf) } }
+	])('$name hold 25 each', async ({ list, props, given }) => {
+		serve(masterData(given));
+		render(list as never, props as never);
+		expect(await screen.findByText('Muster 25')).toBeTruthy();
+		expect(screen.queryByText('Muster 26')).toBeNull();
+		expect(screen.getByText(m.pagination_range({ from: '1', to: '25', total: '30' }))).toBeTruthy();
 	});
 });
 

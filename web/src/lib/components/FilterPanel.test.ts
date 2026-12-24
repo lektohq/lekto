@@ -146,14 +146,9 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, types: [], typeGroups: [] });
 	});
 
-	it('folds the types without documents, and forgets the search of the contacts', async () => {
+	it('folds the types without documents', async () => {
 		const user = userEvent.setup();
 		panel();
-		const contacts = await dialog(user, m.facet_contact());
-		await user.type(within(contacts).getByLabelText(m.facet_search_contacts()), 'po');
-		await user.click(within(contacts).getByRole('button', { name: m.facet_done() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
 		const types = await dialog(user, m.facet_type());
 		const list = within(types).getByRole('group', { name: m.facet_types() });
 		const folded = within(list).getByRole('button', {
@@ -161,13 +156,6 @@ describe('FilterPanel', () => {
 		});
 		await user.click(folded);
 		expect(rows(list)).toEqual(['Rechnung Finanzen 9', 'Brief 0']);
-		await user.click(within(types).getByRole('button', { name: m.facet_done() }));
-		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
-		const again = await dialog(user, m.facet_contact());
-		const search = within(again).getByLabelText(m.facet_search_contacts()) as HTMLInputElement;
-		expect(search.value).toBe('');
-		expect(rows(within(again).getByRole('group', { name: m.facet_contacts() }))).toHaveLength(7);
 	});
 
 	it('shows the tags as their chips in their colours, the path as tooltip', async () => {

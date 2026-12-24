@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
-import { dialog, panel } from '#lib/testing/filter-bar.ts';
+import { dialog, panel, rows } from '#lib/testing/filter-bar.ts';
 import FilterDialog from './FilterDialog.svelte';
 
 // The dialog of a row of the filter bar, and on a phone its sheet; the cases of the picker
@@ -86,5 +86,6 @@ describe('FilterDialog', () => {
 		const again = await dialog(user, m.facet_contact());
 		const search = within(again).getByLabelText(m.facet_search_contacts()) as HTMLInputElement;
 		expect(search.value).toBe('');
+		expect(rows(within(again).getByRole('group', { name: m.facet_contacts() }))).toHaveLength(7);
 	});
 });

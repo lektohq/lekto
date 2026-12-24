@@ -165,20 +165,7 @@ describe('MasterDataList', () => {
 		expect(within(notice).queryByText(/Beschreibung|description/i)).toBeNull();
 	});
 
-	it('on a phone opens a contact with a tap on its row', async () => {
-		phone.override(true);
-		render(MasterDataList, { kind: 'contacts' });
-		const name = await screen.findByText('Nord Muster Versicherungsgruppe');
-		expect(
-			screen.queryByRole('button', {
-				name: m.master_edit({ name: 'Nord Muster Versicherungsgruppe' })
-			})
-		).toBeNull();
-		expect(screen.queryByRole('link')).toBeNull();
-		await fireEvent.click(name.closest('button')!);
-		expect(masterDataDialogs.request).toMatchObject({ kind: 'contacts', item: { id: 'c1' } });
-	});
-	it('shows 25 contacts a page, the page the link names, and the first again on a search', async () => {
+	it('shows the page the link names, and the first again on a search', async () => {
 		const many = Array.from({ length: 30 }, (_, index) =>
 			contact(`m${index}`, `Kontakt ${String(index + 1).padStart(2, '0')}`)
 		);

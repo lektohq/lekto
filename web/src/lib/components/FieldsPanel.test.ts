@@ -374,24 +374,6 @@ describe('FieldsPanel', () => {
 		expect(screen.getByText('Rechnungsnummer')).toBeTruthy();
 	});
 
-	it('on a phone opens the editor with a tap on the row, which has no buttons of its own', async () => {
-		phone.override(true);
-		render(WithDialogs, { component: FieldsPanel });
-		const name = await screen.findByText('Rechnungsnummer');
-		// No pencil, no bin: the row is the button.
-		expect(
-			screen.queryByRole('button', { name: m.master_edit({ name: 'Rechnungsnummer' }) })
-		).toBeNull();
-		expect(
-			screen.queryByRole('button', { name: m.master_delete({ name: 'Rechnungsnummer' }) })
-		).toBeNull();
-		// The key stays in the editor; the row leaves it out.
-		expect(screen.queryByText('field.rechnungsnummer')).toBeNull();
-		await userEvent.click(name.closest('button')!);
-		expect(await screen.findByDisplayValue('Rechnungsnummer')).toBeTruthy();
-		expect(screen.getByRole('button', { name: m.save() })).toBeTruthy();
-	});
-
 	it('deletes a field from its editor, after asking', async () => {
 		render(WithDialogs, { component: FieldsPanel });
 		await screen.findByText('Rechnungsnummer');
@@ -408,23 +390,6 @@ describe('FieldsPanel', () => {
 		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(screen.queryByText('Rechnungsnummer')).toBeNull();
 		expect(calls(fetchMock)).toContain('DELETE /api/v1/fields/f1');
-	});
-
-	it('shows 25 fields a page, in their order', async () => {
-		serve({
-			'GET /api/v1/fields': () =>
-				Array.from({ length: 30 }, (_, index) =>
-					fieldOf({
-						id: `f${index}`,
-						name: `Feld ${String(index + 1).padStart(2, '0')}`,
-						key: `feld_${index}`
-					})
-				)
-		});
-		render(FieldsPanel);
-		expect(await screen.findByText('Feld 25')).toBeTruthy();
-		expect(screen.queryByText('Feld 26')).toBeNull();
-		expect(screen.getByText(m.pagination_range({ from: '1', to: '25', total: '30' }))).toBeTruthy();
 	});
 });
 

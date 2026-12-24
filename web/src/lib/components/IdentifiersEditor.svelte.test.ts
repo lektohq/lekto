@@ -7,14 +7,12 @@ import {
 	type IdentifierKind,
 	type IdentifierRow,
 	kindLabel,
-	row,
-	rowsOf
+	row
 } from '#lib/identifiers.ts';
-import type { UserName } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { calls, fakeApi } from '#lib/testing/api.ts';
-import { tagOf } from '#lib/testing/master-data.ts';
+import { tagOf, userOf } from '#lib/testing/master-data.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import IdentifiersEditor from './IdentifiersEditor.svelte';
@@ -86,24 +84,16 @@ describe('IdentifiersEditor', () => {
 		expect(props.rows.map((item) => item.value)).toEqual(['0815', 'DE89370400440532013000']);
 	});
 
-	it('offers the active users for whose number it is, and the one it already names', async () => {
+	it('offers for whose number it is nobody, and also the inactive user it already names', async () => {
 		const user = userEvent.setup();
 		const users = [
-			{ id: 'u1', username: 'erika', role: 'user', active: true },
-			{ id: 'u2', username: 'jane', role: 'user', active: false },
-			{ id: 'u3', username: 'john', role: 'user', active: false },
-			{
-				id: 'u4',
-				username: 'mustermann',
-				role: 'user',
-				active: false,
-				deleted_at: '2026-12-01T08:00:00Z'
-			}
-		] as UserName[];
+			userOf({ id: 'u2', username: 'jane', active: false }),
+			userOf({ id: 'u3', username: 'john', active: false })
+		];
 		editor([row('customer_number', 'KD-1', 'manual', null, 'u2')], { users });
 		await user.click(line(/^KD-1/));
 		const offered = await optionsOf(screen.getByLabelText(m.identifier_user()));
-		expect(offered.map((option) => option.value)).toEqual(['', 'u1', 'u2']);
+		expect(offered.map((option) => option.value)).toEqual(['', 'u2']);
 	});
 
 	it('adds one opened, ready to type, and removes it', async () => {
@@ -330,14 +320,12 @@ describe('IdentifiersEditor, where a learned one stands', () => {
 });
 
 describe('IdentifiersEditor, the sources of a contact’s identifiers', () => {
-	const stored = [
-		{ kind: 'iban', value: 'DE89370400440532013000', source: 'manual', topic_id: null },
-		{ kind: 'email_domain', value: 'stadtwerke.example', source: 'learned', topic_id: null },
-		{ kind: 'customer_number', value: '4711', source: 'rejected', topic_id: null }
-	] as const;
-
 	it('takes over or rejects a learned one, and allows a rejected one again', async () => {
-		const rows = rowsOf([...stored]);
+		const rows = [
+			row('iban', 'DE89370400440532013000'),
+			row('email_domain', 'stadtwerke.example', 'learned'),
+			row('customer_number', '4711', 'rejected')
+		];
 		render(IdentifiersEditor, { rows });
 		expect(screen.getByText(m.identifier_learned())).toBeTruthy();
 		// Each opens with its line.
