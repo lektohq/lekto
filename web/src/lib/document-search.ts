@@ -12,8 +12,11 @@ const RECENT_LIMIT = 50;
 const HIT_LIMIT = 20;
 
 /** The newest documents a picker offers before one types; `types`: of these document types only. */
-export async function newestDocuments(types?: readonly string[] | null): Promise<Listed[]> {
-	const query = { limit: RECENT_LIMIT, document_type_id: types ? [...types] : undefined };
+export async function newestDocuments(
+	types?: readonly string[] | null,
+	limit = RECENT_LIMIT
+): Promise<Listed[]> {
+	const query = { limit, document_type_id: types ? [...types] : undefined };
 	return (await unwrap(api.GET('/api/v1/documents', { params: { query } }))).items;
 }
 

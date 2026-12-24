@@ -399,6 +399,7 @@ the building blocks.
 | `rules/TitlePatternBadge`  | The rule of a document type's title pattern, as a badge              | [Badges](DESIGN.md#badges)                                   |
 | `templates/TemplateInput`  | A Liquid template in a small field (rules, title patterns, webhooks) | [Fields](DESIGN.md#fields)                                   |
 | `templates/TemplateEditor` | The template editor, from the right                                  | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `templates/PreviewLine`    | What a template gives with a document, or why nothing                | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `templates/CodeEditor`     | The editor of a template, loaded on first use                        | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 | `templates/TemplateText`   | A template as coloured text                                          | [Typography](DESIGN.md#typography)                           |
 
