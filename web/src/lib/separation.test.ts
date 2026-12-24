@@ -25,6 +25,7 @@ describe('separationOf', () => {
 				{ page: 1, format: 'QR Code', separator: false },
 				{ page: 5, format: 'Code 128', separator: true }
 			],
+			parts: 2,
 			version: 2,
 			splitOff: ['b']
 		});

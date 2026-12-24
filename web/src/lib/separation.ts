@@ -22,6 +22,8 @@ export type Separation =
 			sheets: number[];
 			separators: string[];
 			codes: CodeRead[];
+			/** Into how many parts the stack was split; 0 where nothing was split. */
+			parts: number;
 			/** The version the first part became; null where nothing was split. */
 			version: number | null;
 			/** The documents the other parts became, in order. */
@@ -82,6 +84,7 @@ export function separationOf(value: unknown): Separation | null {
 				? [{ page: code.page, format, separator: code.separator === true }]
 				: [];
 		}),
+		parts: count(output.parts),
 		version: typeof output.version === 'number' ? output.version : null,
 		splitOff: list(output.split_off).flatMap((item) => (typeof item === 'string' ? [item] : []))
 	};
