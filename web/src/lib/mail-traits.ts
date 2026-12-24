@@ -4,14 +4,15 @@
  * document rules and a document's origin say them in the same words.
  */
 import type { components } from '#lib/api/schema.ts';
+import { everyOf } from '#lib/every-of.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { own } from '#lib/utils.ts';
 
 export type Importance = components['schemas']['Importance'];
 export type FlagColor = components['schemas']['FlagColor'];
 
-export const IMPORTANCES: readonly Importance[] = ['high', 'normal', 'low'];
-export const FLAG_COLORS: readonly FlagColor[] = [
+export const IMPORTANCES = everyOf<Importance>()(['high', 'normal', 'low']);
+export const FLAG_COLORS = everyOf<FlagColor>()([
 	'red',
 	'orange',
 	'yellow',
@@ -19,7 +20,7 @@ export const FLAG_COLORS: readonly FlagColor[] = [
 	'blue',
 	'purple',
 	'gray'
-];
+]);
 
 const IMPORTANCE_LABELS: Record<Importance, () => string> = {
 	high: m.mail_importance_high,

@@ -2,6 +2,7 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`. */
 import type { components } from '#lib/api/schema.ts';
+import { everyOf } from '#lib/every-of.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { readNumber, shownNumber } from '#lib/i18n.ts';
 
@@ -24,7 +25,7 @@ export function isPeriod(value: unknown): value is Period {
 export const DEFAULT_CURRENCY = 'EUR';
 
 /** The data types of a field definition, in the order the field dialog offers them. */
-export const FIELD_TYPES: readonly FieldType[] = [
+export const FIELD_TYPES = everyOf<FieldType>()([
 	'text',
 	'number',
 	'amount',
@@ -33,7 +34,7 @@ export const FIELD_TYPES: readonly FieldType[] = [
 	'choice',
 	'link',
 	'period'
-];
+]);
 
 const TYPE_LABELS: Record<FieldType, () => string> = {
 	text: m.field_def_type_text,

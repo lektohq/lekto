@@ -7,13 +7,14 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`.
  */
+import { everyOf } from '#lib/every-of.ts';
 import type { TagKind } from '#lib/masterdata-api.ts';
 import type { Tag } from '#lib/masterdata.svelte.ts';
-import { above, matchesQuery } from '#lib/tags.ts';
 import { STORED, store, stored } from '#lib/stored.ts';
+import { above, matchesQuery } from '#lib/tags.ts';
 
 /** The kinds in the order of their sections. */
-export const TAG_KIND_ORDER: readonly TagKind[] = [
+export const TAG_KIND_ORDER = everyOf<TagKind>()([
 	'tags',
 	'contact-groups',
 	'type-groups',

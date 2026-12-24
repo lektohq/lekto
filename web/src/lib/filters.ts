@@ -7,10 +7,11 @@
 import type { components } from '#lib/api/schema.ts';
 import { BASE } from '#lib/base.ts';
 import { isIsoDay, isoDayLocal, lastDayOfMonth, pad2 } from '#lib/dates.ts';
+import { everyOf } from '#lib/every-of.ts';
 
 /** A kind a document may also lack (`without`): a contact, a type, a topic, tags. */
 export type Without = components['schemas']['Without'];
-export const WITHOUT: readonly Without[] = ['contact', 'document_type', 'topic', 'tags'];
+export const WITHOUT = everyOf<Without>()(['contact', 'document_type', 'topic', 'tags']);
 
 /** The hidden documents: left out (`false`, as by default), only they (`true`), or either
  * (`any`). */
@@ -403,12 +404,12 @@ export function monthPeriod(month: string): Pick<Filters, 'dateFrom' | 'dateTo'>
 
 /** A period that moves with the day: the quick picks of the filters, as the address and a lens
  * keep them. */
-export type RelativePeriod = 'this_year' | 'last_12_months' | 'last_year';
-export const RELATIVE_PERIODS: readonly RelativePeriod[] = [
+export type RelativePeriod = components['schemas']['RelativePeriod'];
+export const RELATIVE_PERIODS = everyOf<RelativePeriod>()([
 	'this_year',
 	'last_12_months',
 	'last_year'
-];
+]);
 
 /** The days of `period` as of `today`: this or last year, or the twelve months up to today. */
 export function relativePeriod(

@@ -11,27 +11,22 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 
+import type { components } from '#lib/api/schema.ts';
 import { isoDayLocal } from '#lib/dates.ts';
+import { everyOf } from '#lib/every-of.ts';
 import { forgetRefs } from '#lib/fact-refs.svelte.ts';
 import { forgetConditions } from '#lib/filter-conditions.svelte.ts';
 import { isFiltered, parseFilters, writeFilters, type Filters } from '#lib/filters.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { STORED, store, stored } from '#lib/stored.ts';
 
 export type FieldSort = 'field' | '-field';
-import { STORED, store, stored } from '#lib/stored.ts';
-export type ListSort =
-	| '-document_date'
-	| 'document_date'
-	| '-created_at'
-	| 'created_at'
-	| 'title'
-	| '-title'
-	| FieldSort;
-export type Sort = ListSort | 'relevance';
-export type Layout = 'grid' | 'list' | 'stream';
+export type ListSort = Exclude<Sort, 'relevance'>;
+export type Sort = components['schemas']['LensSort'];
+export type Layout = components['schemas']['Layout'];
 
-export const LAYOUTS: readonly Layout[] = ['grid', 'list', 'stream'];
+export const LAYOUTS = everyOf<Layout>()(['grid', 'list', 'stream']);
 export const LAYOUT_LABELS: Record<Layout, () => string> = {
 	grid: m.layout_grid,
 	list: m.layout_list,
@@ -47,17 +42,17 @@ export const SORTABLE_TYPES: readonly FieldDefinition['data_type'][] = [
 	'period'
 ];
 
-export const FIELD_SORTS: readonly FieldSort[] = ['field', '-field'];
-export const LIST_SORTS: readonly ListSort[] = [
+export const FIELD_SORTS = everyOf<FieldSort>()(['field', '-field']);
+export const LIST_SORTS = everyOf<Exclude<ListSort, FieldSort>>()([
 	'-document_date',
 	'document_date',
 	'-created_at',
-const SORT_KEYS = { list: STORED.sortList, search: STORED.sortSearch };
 	'created_at',
 	'title',
 	'-title'
-];
+]);
 export const SEARCH_SORTS: readonly Sort[] = ['relevance', ...LIST_SORTS];
+const SORT_KEYS = { list: STORED.sortList, search: STORED.sortSearch };
 const DEFAULT: Record<'list' | 'search', Sort> = { list: '-document_date', search: 'relevance' };
 
 function valid(value: string | null, searching: boolean): Sort | null {

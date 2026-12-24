@@ -3,6 +3,7 @@
  * form of the editor as the API takes it, and a rule in one line for the list.
  */
 import type { components } from '#lib/api/schema.ts';
+import { everyOf } from '#lib/every-of.ts';
 import type { Space } from '#lib/masterdata.svelte.ts';
 import {
 	flagLabel,
@@ -50,10 +51,10 @@ type ApiCondition = components['schemas']['MailConditionBody'];
  * them. */
 export const FIELDS = Object.keys(MAIL_FIELD_OPERATORS) as readonly MailField[];
 
-export const PARTS: readonly MailParts[] = ['all', 'attachments', 'text', 'nothing'];
+export const PARTS = everyOf<MailParts>()(['all', 'attachments', 'text', 'nothing']);
 /** The steps on a mail on the server, in the order "Aktion hinzufügen"
  * offers them; a move or the trash ends the list, once. */
-export const STEP_ACTIONS: readonly MailAction[] = [
+export const STEP_ACTIONS = everyOf<MailAction>()([
 	'read',
 	'unread',
 	'flag',
@@ -62,7 +63,7 @@ export const STEP_ACTIONS: readonly MailAction[] = [
 	'remove_keyword',
 	'move',
 	'trash'
-];
+]);
 export const ENDING: readonly MailAction[] = ['move', 'trash'];
 export const MAX_STEPS = 10;
 /** The longest folder a condition on a mail names (`MailConditionBody.value`, which also holds

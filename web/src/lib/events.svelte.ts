@@ -6,7 +6,9 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 import { BASE_API } from '#lib/api/base.ts';
+import type { components } from '#lib/api/schema.ts';
 import { coalesced } from '#lib/coalesce.ts';
+import { everyOf } from '#lib/every-of.ts';
 
 /** The events about a document; webhooks choose from these. */
 export const DOCUMENT_EVENT_TYPES = [
@@ -29,14 +31,18 @@ export type DocumentEventType = (typeof DOCUMENT_EVENT_TYPES)[number];
 /** Events about a document for webhooks only: what the others say, in the words a receiver
  * outside wants (waits for a review, confirmed, moved or handed over), and a date of it that
  * is today. The web UI does not listen to them. */
-export const WEBHOOK_EVENT_TYPES = [
+export type WebhookEventType = Exclude<
+	components['schemas']['EventBody']['type'],
+	// Sent by hand from a webhook's page, never chosen.
+	'webhook.test'
+>;
+export const WEBHOOK_EVENT_TYPES = everyOf<WebhookEventType>()([
 	...DOCUMENT_EVENT_TYPES,
 	'document.review_required',
 	'document.confirmed',
 	'document.moved',
 	'document.date_reached'
-] as const;
-export type WebhookEventType = (typeof WEBHOOK_EVENT_TYPES)[number];
+]);
 
 /** The events without a document: a new model of the classifier (every user), the end of a
  * fetch of a mailbox and of a run of an intake folder (who manages the intake: `mailbox_id`,

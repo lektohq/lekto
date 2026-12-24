@@ -3,12 +3,13 @@
  */
 import type { components } from '#lib/api/schema.ts';
 import { BASE } from '#lib/base.ts';
+import { everyOf } from '#lib/every-of.ts';
 
 export type InboxTab = components['schemas']['InboxTab'];
 export type InboxItem = components['schemas']['InboxItemOut'];
 
 /** The tabs after "all" (everything open), in their order. */
-export const INBOX_TABS: readonly InboxTab[] = ['new', 'review', 'intervene', 'processing', 'done'];
+export const INBOX_TABS = everyOf<InboxTab>()(['new', 'review', 'intervene', 'processing', 'done']);
 
 /** The tab a URL names; null for all that is open (none, or an unknown one). */
 export function inboxTabOf(params: Pick<URLSearchParams, 'get'>): InboxTab | null {

@@ -8,6 +8,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-rules.md`.
  */
 import type { components } from '#lib/api/schema.ts';
+import { everyOf } from '#lib/every-of.ts';
 import {
 	conditionsOf,
 	depthOf,
@@ -158,19 +159,19 @@ export const LIMITS = {
 
 export const DEFAULT_PRIORITY = 100;
 /** The triggers, in the order the builder offers them. */
-export const TRIGGERS: readonly Trigger[] = ['ingest', 'change', 'date'];
+export const TRIGGERS = everyOf<Trigger>()(['ingest', 'change', 'date']);
 /** The triggers of a new rule. */
 export const DEFAULT_TRIGGERS: readonly Trigger[] = ['ingest', 'change'];
-export const UNITS: readonly Unit[] = ['days', 'weeks', 'months', 'years'];
-export const ENDS: readonly End[] = ['month', 'quarter', 'year'];
+export const UNITS = everyOf<Unit>()(['days', 'weeks', 'months', 'years']);
+export const ENDS = everyOf<End>()(['month', 'quarter', 'year']);
 /** How far the trigger `date` shifts at least and at most (`lekto.core.domain.dates`). */
 export const MIN_SHIFT = 1;
 export const MAX_SHIFT = 100_000;
 /** The shift of a new trigger `date`: 14 days before. */
 const DEFAULT_SHIFT = 14;
-export const CHANNELS: readonly Channel[] = ['web', 'api', 'migration', 'mail', 'folder'];
+export const CHANNELS = everyOf<Channel>()(['web', 'api', 'migration', 'mail', 'folder']);
 /** The fields of a rule's head; a condition step has `step` too. */
-export const CONDITION_FIELDS: readonly ConditionField[] = [
+export const CONDITION_FIELDS = everyOf<Exclude<ConditionField, 'step'>>()([
 	'contact',
 	'contact_group',
 	'document_type',
@@ -198,7 +199,7 @@ export const CONDITION_FIELDS: readonly ConditionField[] = [
 	'folder',
 	'folder_subfolder',
 	'folder_filename'
-];
+]);
 export const STEP_CONDITION_FIELDS: readonly ConditionField[] = ['step', ...CONDITION_FIELDS];
 /** Where a document came from, as a condition looks at it: the mail it came with, the intake
  * folder its file lay in. The subject choice names the source ("Mail", "Ordner"), a second
@@ -315,7 +316,7 @@ export function isPathPattern(value: string): boolean {
 	);
 }
 
-const ALL_OPERATORS: readonly Operator[] = [
+const ALL_OPERATORS = everyOf<Operator>()([
 	'is',
 	'in',
 	'contains',
@@ -325,8 +326,9 @@ const ALL_OPERATORS: readonly Operator[] = [
 	'present',
 	'missing',
 	'starts_with',
-	'ends_with'
-];
+	'ends_with',
+	'overlaps'
+]);
 const REFERENCE: readonly Operator[] = ['is', 'in', 'present', 'missing'];
 const ORDERED: readonly Operator[] = ['is', 'gt', 'lt', 'present', 'missing'];
 const TEXTUAL: readonly Operator[] = ['is', 'in', 'contains', 'matches', 'present', 'missing'];
@@ -389,7 +391,7 @@ export const FIELD_TYPE_OPERATORS: Record<FieldType, readonly Operator[]> = {
 	period: ['is', 'overlaps', 'gt', 'lt', 'present', 'missing']
 };
 
-export const ACTION_TYPES: readonly ActionType[] = [
+export const ACTION_TYPES = everyOf<ActionType>()([
 	'set_space',
 	'set_contact',
 	'set_document_type',
@@ -406,13 +408,13 @@ export const ACTION_TYPES: readonly ActionType[] = [
 	'send_webhook',
 	'ask_webhook',
 	'condition'
-];
+]);
 
 /** A step's name, as the API takes it (`STEP_NAME`). */
 export const STEP_NAME = /^[a-z][a-z0-9_]{0,49}$/;
 /** What a step condition looks at: a step's name, then keys of its answer. */
 export const STEP_PATH = /^[a-z][a-z0-9_]{0,49}(\.[A-Za-z0-9_-]{1,100})*$/;
-export const MISSING: readonly Missing[] = ['red', 'yellow', 'continue'];
+export const MISSING = everyOf<Missing>()(['red', 'yellow', 'continue']);
 
 // --- from and to the API ------------------------------------------------------------------
 
