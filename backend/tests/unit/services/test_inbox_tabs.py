@@ -243,7 +243,7 @@ async def test_seeing_it_again_keeps_when_it_left(world: World) -> None:
     world.clock.advance(2 * MINUTE)
     assert (
         await world.inbox.items(Actor(owner.id), tab=InboxTab.DONE) == []
-    )  # gone after its 14 days
+    )  # gone once its time is over
 
 
 async def test_metadata_a_person_sets_during_the_run_is_their_decision(world: World) -> None:
@@ -292,7 +292,7 @@ async def test_seen_needs_read_access_and_counts_for_new_documents_only(world: W
         assert await uow.inbox.seen(owner.id, [yellow.id]) == {}
 
 
-async def test_done_lasts_fourteen_days(world: World) -> None:
+async def test_done_lasts_as_long_as_its_period(world: World) -> None:
     owner = await world.user()
     document = await world.arrive(owner)
     await world.inbox.mark_seen(Actor(owner.id), document.id)

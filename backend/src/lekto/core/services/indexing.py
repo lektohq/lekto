@@ -262,7 +262,7 @@ class _Durations:
     since: datetime
 
 
-_RATE_WINDOW = timedelta(minutes=10)
+RATE_WINDOW = timedelta(minutes=10)
 """The done index jobs of this time say how fast the queued ones go."""
 _SAMPLE = 2000
 """The latest done index jobs the durations are read from, counted at most once a minute."""
@@ -712,7 +712,7 @@ class IndexingService:
             documents = await uow.documents.count_all()
             overview = await uow.jobs.overview(now=now)
             recent = await uow.jobs.finished(
-                since=now - _RATE_WINDOW, kinds=[INDEX_JOB], limit=_SAMPLE
+                since=now - RATE_WINDOW, kinds=[INDEX_JOB], limit=_SAMPLE
             )
         stats = await self._index.stats()
         counts = {item.state: item.count for item in overview.counts if item.kind == INDEX_JOB}
@@ -722,7 +722,7 @@ class IndexingService:
         if queued == 0:
             remaining = timedelta(0)
         elif recent:
-            remaining = _RATE_WINDOW * queued / len(recent)
+            remaining = RATE_WINDOW * queued / len(recent)
         durations = await self._kept.get("durations", self._durations)
         return IndexStatus(
             documents=documents,

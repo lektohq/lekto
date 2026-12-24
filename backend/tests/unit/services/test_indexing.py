@@ -45,6 +45,7 @@ from lekto.core.services.fact_decisions import FactAction, FactDecision
 from lekto.core.services.indexing import (
     _RETRIES,
     INDEX_JOB,
+    RATE_WINDOW,
     RECONCILE_JOB,
     REFRESH_JOB,
     IndexingService,
@@ -615,7 +616,7 @@ async def test_the_last_attempt_writes_without_vectors_and_the_reconciliation_ad
     await setup.world.put_text(received.id, "Text")
     await setup.bus.dispatch()
     indexing = setup.indexing
-    for _ in range(10):
+    for _ in range(_RETRIES[INDEX_JOB].max_attempts):
         world.clock.advance(HOUR)
         assert await builders.drain(indexing) == 1
     entry = setup.entry(received.id)
@@ -680,7 +681,7 @@ async def test_a_job_that_keeps_failing_is_given_up(world: World) -> None:
     await world.pipeline().receive(Actor(owner.id), incoming(b"%PDF-1 e"), filename="e.pdf")
     await setup.bus.dispatch()
     indexing = setup.indexing
-    for _ in range(10):
+    for _ in range(_RETRIES[INDEX_JOB].max_attempts):
         world.clock.advance(HOUR * 2)
         await builders.drain(indexing)
     jobs = index_jobs(world)
@@ -939,7 +940,7 @@ async def test_the_status_of_the_index(setup: Setup) -> None:
     assert (status.documents, status.stats.documents, status.stats.embedded) == (2, 2, 2)
     assert (status.running, status.queued) == (0, 3)
     done = [job for job in index_jobs(setup.world) if job.status is JobStatus.DONE]
-    assert status.remaining == timedelta(minutes=10) * 3 / len(done)
+    assert status.remaining == RATE_WINDOW * 3 / len(done)
     assert status.embedded is not None and status.embedded.count >= 2
     assert status.per_section == timedelta(0)  # the test clock stands still
     assert status.model == "fake-embeddings 1"

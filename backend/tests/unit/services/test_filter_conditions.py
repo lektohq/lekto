@@ -11,7 +11,13 @@ from lekto.core.domain.dates import UTC_ZONE
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import NotFoundError, PermissionDeniedError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
-from lekto.core.domain.filters import FILTER_FIELDS, FilterCondition, FilterOp, LensCondition
+from lekto.core.domain.filters import (
+    FILTER_FIELDS,
+    MAX_LENS_DEPTH,
+    FilterCondition,
+    FilterOp,
+    LensCondition,
+)
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
     DocumentId,
@@ -192,7 +198,7 @@ async def test_a_lens_saved_breaks_no_lens_that_contains_it(scene: Scene) -> Non
     assert deep.value.reason.params["name"] == "Top"
     assert deep.value.reason.params["problem"] == {
         "code": "lens_condition_depth",
-        "params": {"max": 3},
+        "params": {"max": MAX_LENS_DEPTH},
     }
     assert await lists(top) == everyone
 
