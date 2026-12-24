@@ -10,19 +10,21 @@
 		pages,
 		class: className = ''
 	}: { id: string; pages: number | null; class?: string } = $props();
-	let missing = $state(false);
+	const url = $derived(previewHref(id));
+	// The preview that failed to load; another document's is asked for.
+	let broken = $state<string | null>(null);
 </script>
 
-{#if missing || !pages}
+{#if !pages || broken === url}
 	<div class="grid place-items-center bg-secondary text-muted-foreground {className}">
 		<FileText class="size-6" aria-hidden="true" />
 	</div>
 {:else}
 	<img
-		src={previewHref(id)}
+		src={url}
 		alt=""
 		loading="lazy"
-		onerror={() => (missing = true)}
+		onerror={() => (broken = url)}
 		class="bg-white object-cover object-top {className}"
 	/>
 {/if}
