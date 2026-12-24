@@ -8,7 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import StreamView from './StreamView.svelte';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
-import { settled } from '#lib/testing/time.ts';
+import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -77,11 +77,7 @@ describe('StreamView', () => {
 	it('opens at the month of the server’s day, not of the browser’s', async () => {
 		// 11:00 UTC on 31 December: already January on Kiritimati, still December on the server
 		// (Berlin).
-		vi.stubEnv('TZ', 'Pacific/Kiritimati');
-		vi.useFakeTimers({ now: new Date('2026-12-31T11:00:00Z'), toFake: ['Date'] });
-		onTestFinished(() => {
-			vi.useRealTimers();
-		});
+		fixedDate('2026-12-31T11:00:00Z', FAR_EAST);
 		// The right edge of a month column, as a layout would give it.
 		const rights: Record<string, number> = { '2026-11': 100, '2026-12': 200, '2027-01': 300 };
 		const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect');

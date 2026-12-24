@@ -10,6 +10,7 @@ import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { localMinute } from '#lib/file-passport.ts';
 import DocumentFiles from './DocumentFiles.svelte';
+import { fixedDate } from '#lib/testing/time.ts';
 
 let files: object = {};
 let fetchMock = fakeApi();
@@ -124,7 +125,7 @@ describe('DocumentFiles', () => {
 	});
 
 	it('ends the life with a review still to come, and says how long lay between the steps', async () => {
-		vi.useFakeTimers({ now: new Date('2026-07-09T10:12:00Z'), toFake: ['Date'] });
+		fixedDate('2026-07-09T10:12:00Z');
 		files = FILES;
 		render(DocumentFiles, {
 			documentId: 'doc-1',
@@ -160,7 +161,6 @@ describe('DocumentFiles', () => {
 				m.files_step_since({ date: formatDate(FILES.added, { dateStyle: 'medium' }) })
 			)
 		).toBeTruthy();
-		vi.useRealTimers();
 	});
 
 	it('says how the first processing ended, whatever a person decided since', async () => {

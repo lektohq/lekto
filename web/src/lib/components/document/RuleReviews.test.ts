@@ -6,7 +6,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { presetDay } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
 import { fakeApi, noContent, recording, type Sent } from '#lib/testing/api.ts';
-import { fakeTime, settled } from '#lib/testing/time.ts';
+import { FAR_EAST, fixedDate, settled } from '#lib/testing/time.ts';
 import RuleReviews from './RuleReviews.svelte';
 
 const since = '2026-01-15T05:00:00Z';
@@ -118,9 +118,7 @@ describe('RuleReviews', () => {
 
 	it('offers "Später" by the server’s day, not by the browser’s', async () => {
 		// 11:00 UTC on 15 December: the 16th on Kiritimati, still the 15th on the server (Berlin).
-		vi.stubEnv('TZ', 'Pacific/Kiritimati');
-		fakeTime();
-		vi.setSystemTime(new Date('2026-12-15T11:00:00Z'));
+		fixedDate('2026-12-15T11:00:00Z', FAR_EAST);
 		const props = { documentId: 'doc-1', reviews, confirmable: true, editable: true };
 		const tomorrow = { ...due, day: '2026-12-16' };
 		render(RuleReviews, { ...props, resubmission: tomorrow, onconfirm: vi.fn() });

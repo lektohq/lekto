@@ -1,14 +1,14 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { weekdayDate } from '#lib/resubmission.ts';
 import { fakeApi, holdReads, noContent, problem, recording, type Sent } from '#lib/testing/api.ts';
-import { settled } from '#lib/testing/time.ts';
+import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 import KeepingCard from './KeepingCard.svelte';
 
 type Document = components['schemas']['DocumentDetails'];
@@ -127,11 +127,7 @@ describe('KeepingCard', () => {
 
 	it('says due and expired by the server’s day, not by the browser’s', async () => {
 		// 11:00 UTC on 15 December: the 16th on Kiritimati, still the 15th on the server (Berlin).
-		vi.stubEnv('TZ', 'Pacific/Kiritimati');
-		vi.useFakeTimers({ now: new Date('2026-12-15T11:00:00Z'), toFake: ['Date'] });
-		onTestFinished(() => {
-			vi.useRealTimers();
-		});
+		fixedDate('2026-12-15T11:00:00Z', FAR_EAST);
 		serve({
 			'GET /api/v1/documents/doc-1/resubmission': () => ({
 				...resubmission,

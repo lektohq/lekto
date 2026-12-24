@@ -1,12 +1,12 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { formatDate } from '#lib/i18n.ts';
 import { fakeApi, problem, recording, type Sent } from '#lib/testing/api.ts';
-import { settled } from '#lib/testing/time.ts';
+import { settled, fixedDate } from '#lib/testing/time.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { newDate, type DateNode } from '#lib/rules/model.ts';
 import { dateBaseLabel, describeDate } from '#lib/rules/describe.ts';
@@ -49,12 +49,7 @@ function serve(sample: Sample | null | ((date: { base: string }) => Sample | nul
 }
 
 beforeEach(() => {
-	vi.useFakeTimers({ toFake: ['Date'] });
-	vi.setSystemTime(new Date('2026-12-13T10:00:00'));
-});
-
-afterEach(() => {
-	vi.useRealTimers();
+	fixedDate('2026-12-13T10:00:00');
 });
 
 describe('the trigger date in the rule builder', () => {

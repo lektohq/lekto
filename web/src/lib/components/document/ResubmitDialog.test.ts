@@ -1,13 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isoDayUtc, utcDay, DAY_MS } from '#lib/dates.ts';
 import { quoted } from '#lib/i18n.ts';
 import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { presetDay, weekdayDate } from '#lib/resubmission.ts';
 import { serverDay } from '#lib/server-day.svelte.ts';
-import { settled } from '#lib/testing/time.ts';
+import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 import ResubmitDialog from './ResubmitDialog.svelte';
 
 beforeEach(() => {
@@ -83,11 +83,7 @@ describe('ResubmitDialog', () => {
 
 	it('counts from the server’s day, not from the browser’s', async () => {
 		// 11:00 UTC on 15 December: the 16th on Kiritimati, still the 15th on the server (Berlin).
-		vi.stubEnv('TZ', 'Pacific/Kiritimati');
-		vi.useFakeTimers({ now: new Date('2026-12-15T11:00:00Z'), toFake: ['Date'] });
-		onTestFinished(() => {
-			vi.useRealTimers();
-		});
+		fixedDate('2026-12-15T11:00:00Z', FAR_EAST);
 		const action = open();
 		await userEvent.click(screen.getByRole('button', { name: m.resubmit_date() }));
 		const input = screen.getByLabelText(m.resubmit_day());

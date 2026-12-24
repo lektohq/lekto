@@ -7,19 +7,18 @@ import { m } from '#lib/paraglide/messages.js';
 import { QUICK_PICKS } from '#lib/period-label.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import { monthName, panel, section } from '#lib/testing/filter-bar.ts';
+import { fixedDate } from '#lib/testing/time.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import PeriodFacet from './PeriodFacet.svelte';
 
 afterEach(() => {
-	vi.useRealTimers();
 	vi.restoreAllMocks();
 	phone.override(null);
 });
 
 describe('PeriodFacet', () => {
 	it('picks "last year" by the day it is clicked, not the day it opened', async () => {
-		vi.useFakeTimers({ toFake: ['Date'] });
-		vi.setSystemTime(new Date(2026, 11, 31, 23, 59));
+		fixedDate(new Date(2026, 11, 31, 23, 59));
 		const onchange = vi.fn();
 		render(PeriodFacet, {
 			years: [],
