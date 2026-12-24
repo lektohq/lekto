@@ -15,6 +15,7 @@
 	import Tip from '#lib/components/Tip.svelte';
 	import { shownChips } from '#lib/tags.ts';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
+	import { dayOf } from '#lib/dates.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { documentParts, type Lookup } from '#lib/masterdata.svelte.ts';
@@ -145,7 +146,7 @@
 						<span id="{uid}-type" class="truncate">{kind?.name}</span>
 					</span>
 					<span id="{uid}-date" class="shrink-0 tabular-nums">
-						{formatDate(document.document_date ?? document.created_at)}
+						{formatDate(dayOf(document))}
 					</span>
 				</span>
 				{#if chips.length > 0}

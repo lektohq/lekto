@@ -12,6 +12,11 @@ export function isIsoDay(text: string): boolean {
 	return ISO_DAY.test(text);
 }
 
+/** The day a document stands under: its document date, else the moment it came in. */
+export function dayOf(document: { document_date: string | null; created_at: string }): string {
+	return document.document_date ?? document.created_at;
+}
+
 const DAY = 24 * 60 * 60 * 1000;
 
 /** The day `text` writes, as `YYYY-MM-DD`, or null where the calendar has none: in each

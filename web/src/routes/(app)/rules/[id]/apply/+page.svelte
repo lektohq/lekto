@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import RuleSwitch from '#lib/components/rules/RuleSwitch.svelte';
+	import { dayOf } from '#lib/dates.ts';
 	import { switchRule } from '#lib/rules/switch.ts';
 	import { onDestroy, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
@@ -478,7 +479,7 @@
 											{ name: contact?.name, groupIds: contact?.group_ids, avatar: contact },
 											{ name: kind?.name, groupIds: kind?.group_ids, icon: kind?.icon }
 										]}
-										date={formatDate(item.document_date ?? item.created_at)}
+										date={formatDate(dayOf(item))}
 										tags={lookup?.tags ?? []}
 										class="text-muted-foreground"
 									/>

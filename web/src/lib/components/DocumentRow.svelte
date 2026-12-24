@@ -10,6 +10,7 @@
 	import NamesLine from '#lib/components/NamesLine.svelte';
 	import TagChips from '#lib/components/TagChips.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { dayOf } from '#lib/dates.ts';
 	import { formatDate } from '#lib/i18n.ts';
 	import { documentParts, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -87,7 +88,7 @@
 					{ name: contact?.name, groupIds: contact?.group_ids, avatar: contact },
 					{ name: kind?.name, groupIds: kind?.group_ids, icon: kind?.icon }
 				]}
-				date={formatDate(document.document_date ?? document.created_at)}
+				date={formatDate(dayOf(document))}
 				tags={lookup?.tags ?? []}
 				class="text-sm text-muted-foreground"
 			/>
