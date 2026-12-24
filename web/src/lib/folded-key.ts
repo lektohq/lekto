@@ -5,11 +5,18 @@
  * of `template-key-cases.json`.
  */
 
+/** Whether `char`, decomposed, is a combining mark as the core asks, by a combining class of its
+ * own: normalising orders such marks by their class. U+0345, which has the highest, is no mark
+ * there but a letter (folding makes it an iota). */
+function combines(char: string): boolean {
+	const behind = `\u0345${char}`;
+	return behind.normalize('NFD') !== behind;
+}
+
 /**
  * The words of `name`, joined by `joiner`: compatibility forms unified (NFKC), lower case
  * (independent of the browser's language), umlauts and `ß` written out, other accents dropped;
- * everything else separates words. Empty without a letter or digit. Not covered: a combining
- * mark beyond U+0300 to U+036F between two Latin letters, which the core treats by its class.
+ * everything else separates words. Empty without a letter or digit.
  */
 export function foldedKey(name: string, joiner: string): string {
 	return name
@@ -20,7 +27,7 @@ export function foldedKey(name: string, joiner: string): string {
 		.replaceAll('ü', 'ue')
 		.replaceAll('ß', 'ss')
 		.normalize('NFKD')
-		.replace(/[\u0300-\u036f]/g, '')
+		.replace(/\P{ASCII}/gu, (char) => (combines(char) ? '' : char))
 		.split(/[^a-z0-9]+/)
 		.filter(Boolean)
 		.join(joiner);
