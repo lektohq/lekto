@@ -2,7 +2,7 @@
 with OCRmyPDF and the layout text, progress arrives as server-sent events. Real API server
 (Uvicorn) and worker, in two set-ups: SQLite with the filesystem, Postgres with S3 (Garage).
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 import asyncio
 from collections.abc import AsyncIterator

@@ -2,7 +2,7 @@
 as the commands start them over a database and an object store, and fakes for OCR and parsing
 that bring the text of a test.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 import asyncio
 import json
