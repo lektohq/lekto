@@ -62,6 +62,7 @@
 	const sections = $derived(visibleSections());
 	const workSections = $derived(sections.filter((section) => section.group === 'work'));
 	const setupSections = $derived(sections.filter((section) => section.group === 'setup'));
+	const places = $derived(searchPlaces(sections.length));
 	const username = $derived(session.user ? userLabel(session.user) : '');
 	const accountName = $derived(
 		scope.allUsers ? m.account_menu_all_users({ username }) : m.account_menu({ username })
@@ -234,10 +235,10 @@
 				<!-- The field where there is room, else a magnifier to the documents page's own
 				     field (`header-search.ts`); on that page it shows the field rather than opening
 				     the page anew (`page-search.ts`). -->
-				<HeaderSearch class={searchPlaces(session.isAdmin).field} />
+				<HeaderSearch class={places.field} />
 				<IconButton
 					href="{BASE}/documents#search"
-					class={searchPlaces(session.isAdmin).icon}
+					class={places.icon}
 					label={m.header_search_label()}
 					side="bottom"
 					onclick={(event: MouseEvent) => {

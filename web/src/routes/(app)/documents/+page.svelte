@@ -136,6 +136,7 @@
 	import { returnTo } from '#lib/return-to.svelte.ts';
 	import { gotoSearching, stateWords } from '#lib/words.ts';
 	import { selectionOf } from '#lib/selection.ts';
+	import { visibleSections } from '#lib/sections.ts';
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -968,7 +969,7 @@
 <!-- The page's own search, where the header has none (`header-search.ts`): on a phone in the
 row of filters, on a desktop narrow by the title. -->
 {#snippet searchForm(compact: boolean)}
-	{@const places = searchPlaces(session.isAdmin)}
+	{@const places = searchPlaces(visibleSections().length)}
 	<form
 		role="search"
 		novalidate
