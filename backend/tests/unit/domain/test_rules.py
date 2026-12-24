@@ -134,6 +134,7 @@ INVALID_CONDITIONS: list[tuple[JsonObject, str]] = [
     ({"field": "document_type", "op": "matches", "value": "x"}, "does not apply to document_type"),
     ({"field": "tags", "op": "is", "value": ID}, "'is' does not apply to tags"),
     ({"field": "channel", "op": "present"}, "'present' does not apply to channel"),
+    ({"field": "topic", "op": "contains", "value": ID}, "'contains' does not apply to topic"),
     ({"field": "text", "op": "is", "value": "x"}, "'is' does not apply to text"),
     ({"field": "text", "op": "gt", "value": "x"}, "'gt' does not apply to text"),
     ({"field": "document_date", "op": "in", "value": ["2026-01-01"]}, "does not apply"),
@@ -1042,11 +1043,11 @@ def test_a_topic_condition_and_action() -> None:
     references = rule.references()
     assert references.tags == {topic, other}
     assert dict(references.tag_scopes) == {topic: TagScope.TOPIC, other: TagScope.TOPIC}
-    # A topic is one value: is, in, present, missing.
-    with pytest.raises(ValidationError, match="'contains' does not apply to topic"):
-        cond(ConditionField.TOPIC, Operator.CONTAINS, str(topic))
+
+
+def test_a_rule_sets_one_topic() -> None:
     with pytest.raises(ValidationError, match="the same field twice"):
-        definition(SetTopic(topic), SetTopic(other))
+        definition(SetTopic(TagId(new_id())), SetTopic(TagId(new_id())))
 
 
 def test_a_rule_moves_and_its_versions_name_the_space() -> None:
@@ -1057,17 +1058,29 @@ def test_a_rule_moves_and_its_versions_name_the_space() -> None:
     assert (rule.space_id, rule.current.space_id, rule.current.number) == (other, other, 2)
     version = rule.change(definition(), ADMIN, NOW, scope=RuleScope.GLOBAL)
     assert (rule.scope, rule.space_id, version.space_id) == (RuleScope.GLOBAL, None, None)
+
+
+def test_a_rule_of_a_space_needs_one() -> None:
+    rule = space_rule()
+    rule.change(definition(), ADMIN, NOW, scope=RuleScope.GLOBAL)
     with pytest.raises(ValidationError, match="global rules belong to no space"):
         rule.change(definition(), ADMIN, NOW, scope=RuleScope.SPACE)
+
+
+def test_a_rule_lies_in_the_space_its_version_names() -> None:
+    rule = space_rule()
     with pytest.raises(ValidationError, match="names another space"):
         Rule(
             id=rule.id,
             scope=RuleScope.SPACE,
-            space_id=other,
+            space_id=SpaceId(new_id()),
             current=rule.current,
             created_at=NOW,
             updated_at=NOW,
         )
+
+
+def test_a_title_pattern_moves_into_no_space() -> None:
     pattern = Rule.create(
         scope=RuleScope.GLOBAL,
         space_id=None,
@@ -1077,19 +1090,15 @@ def test_a_rule_moves_and_its_versions_name_the_space() -> None:
         managed_by=DocumentTypeId(new_id()),
     )
     with pytest.raises(ValidationError, match="title pattern is global"):
-        pattern.change(definition(), ADMIN, NOW, scope=RuleScope.SPACE, space_id=other)
+        pattern.change(definition(), ADMIN, NOW, scope=RuleScope.SPACE, space_id=SPACE)
 
 
-def test_no_step_follows_the_trash_and_no_trigger_counts_from_the_run() -> None:
-    anything = all_(cond(ConditionField.TAGS, Operator.PRESENT))
+def test_no_step_follows_the_trash() -> None:
     with pytest.raises(ValidationError, match=r"actions\[1\]: no step comes after 'trash'"):
-        RuleDefinition(name="Weg", conditions=anything, actions=(MoveToTrash(), Hide()))
-    RuleDefinition(name="Weg", conditions=anything, actions=(Hide(), MoveToTrash()))
+        definition(MoveToTrash(), Hide())
+    definition(Hide(), MoveToTrash())
+
+
+def test_no_trigger_counts_from_the_run() -> None:
     with pytest.raises(ValidationError, match="counts from a date of the document"):
-        RuleDefinition(
-            name="Lauf",
-            conditions=anything,
-            actions=(Hide(),),
-            triggers=frozenset({Trigger.DATE}),
-            date=DateTrigger(base=DateBase.RUN_DAY),
-        )
+        conditions.definition("Lauf", ALWAYS, Hide(), date=DateTrigger(base=DateBase.RUN_DAY))

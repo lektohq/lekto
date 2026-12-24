@@ -125,15 +125,14 @@ def test_a_fact_pattern_runs_against_each_value_as_written() -> None:
     assert evaluate(all_(matches), facts, {})
 
 
-def test_templates_see_the_facts() -> None:
+def test_templates_see_the_first_fact_of_a_kind_and_the_girocode() -> None:
     giro = Code(
         page=1,
         format="QR Code",
         text="BCD\n002\n1\nSCT\n\nStadtwerke\nDE89370400440532013000\nEUR84.20\n\n\nStrom März",
         box=Box(0.1, 0.1, 0.1, 0.1),
     )
-    values = facts_values(REMINDER, [giro])
-    assert values["facts"] == {
+    assert facts_values(REMINDER, [giro])["facts"] == {
         "invoice_number": "M-77",
         "girocode": {
             "name": "Stadtwerke",
@@ -142,9 +141,11 @@ def test_templates_see_the_facts() -> None:
             "purpose": "Strom März",
         },
     }
-    listed: Any = values["fact_list"]
+
+
+def test_templates_see_the_list_of_facts_without_a_rejected_one_and_a_person_s() -> None:
+    listed: Any = facts_values(REMINDER)["fact_list"]
     assert isinstance(listed, list)
-    # Not the rejected one, not a person's number.
     assert [item["value"] for item in listed] == ["M77", "4711", "4712"]
     assert listed[0] == {
         "kind": "invoice_number",
@@ -152,7 +153,9 @@ def test_templates_see_the_facts() -> None:
         "written": "M-77",
         "origin": "pattern",
     }
-    # On one line, a soft hyphen gone; a user's own IBAN (its holder the recipient) is left out.
+
+
+def test_templates_see_a_fact_on_one_line_and_no_iban_of_the_user() -> None:
     wrapped = fact(K.INVOICE_NUMBER, "RE20260042", written="RE-2026/\n00\u00ad42")
     private = fact(
         K.IBAN,
@@ -161,9 +164,15 @@ def test_templates_see_the_facts() -> None:
         holder=Holder(HolderKind.RECIPIENT, HolderSource.RULE),
     )
     assert facts_values([wrapped, private])["facts"] == {"invoice_number": "RE-2026/ 0042"}
+
+
+def test_templates_see_that_a_person_corrected_a_fact() -> None:
     corrected = replace(REMINDER[0], origins=frozenset({FactOrigin.PATTERN, FactOrigin.PERSON}))
     origins: Any = facts_values([corrected])["fact_list"]
     assert origins[0]["origin"] == "person"
+
+
+def test_a_document_without_facts_has_none_in_templates() -> None:
     assert facts_values([]) == {"facts": None, "fact_list": None}
 
 
