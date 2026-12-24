@@ -23,14 +23,17 @@ from lekto.adapters.inbound.rest.auth import (
     dependency_calls,
 )
 from lekto.adapters.inbound.rest.paths import MCP_PATH, PREFIX
+from lekto.adapters.inbound.rest.schemas.account import OidcFailure
 from lekto.adapters.inbound.rest.schemas.documents import ImportedMetadataIn
 from lekto.adapters.inbound.rest.schemas.events import EventMessage
 from lekto.adapters.inbound.rest.schemas.external import TaskAnswer
 from lekto.core.domain.bulk import MAX_DOCUMENTS
+from lekto.core.domain.classification import CheckField
 from lekto.core.domain.condition_tree import MAX_DEPTH
 from lekto.core.domain.fields import SORTABLE_TYPES
 from lekto.core.domain.folder_rules import OPERATORS as FOLDER_OPERATORS
 from lekto.core.domain.identifiers import catalog as identifier_kinds
+from lekto.core.domain.lenses import DUE_SOON
 from lekto.core.domain.mail_rules import OPERATORS as MAIL_OPERATORS
 from lekto.core.domain.mail_traits import MAX_KEYWORD, MAX_MAIL_TEXT
 from lekto.core.domain.names import LEGAL_FORMS
@@ -125,6 +128,10 @@ EXTENSIONS: dict[str, Callable[[], object]] = {
     "x-actions": lambda: sorted(action.value for action in Action),
     # The nouns a reason of the kind `thing` names, for clients to word.
     "x-things": lambda: sorted(thing.value for thing in Thing),
+    # The `error` a failed sign-in at the identity provider puts in the address of the web UI.
+    "x-oidc-errors": lambda: sorted(OidcFailure),
+    # The names of a document's fields in checks and rule reports; `field:<id>` besides.
+    "x-check-fields": lambda: sorted(CheckField),
     # The kinds of identifiers and whose they are (clients offer them by these).
     "x-identifier-kinds": identifier_kinds,
     # The legal forms a name is compared without (clients leave them out of initials).
@@ -142,6 +149,7 @@ EXTENSIONS: dict[str, Callable[[], object]] = {
         "mail_text_length": MAX_MAIL_TEXT,  # characters a mail's text is compared with
         "keyword_length": MAX_KEYWORD,  # characters of a mail's keyword
         "bulk_documents": MAX_DOCUMENTS,  # documents of one action on many
+        "due_soon_days": DUE_SOON.days,  # before its deadline a document is due soon
     },
 }
 """What the core knows and clients read from the document instead of keeping it themselves."""

@@ -13,6 +13,7 @@ from lekto.core.domain.codes import Code, codes_from_json
 from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.ids import ContactId, DocumentId
+from lekto.core.domain.jobs import JobKind
 from lekto.core.domain.json_value import JsonObject, as_int
 from lekto.core.domain.labels import LaidWord, layout_words
 from lekto.core.domain.pipeline import Node
@@ -32,7 +33,7 @@ def original_key(sha256: Sha256) -> str:
     return f"originals/{sha256.hex}"
 
 
-REMOVE_FILES_JOB = "documents.remove_files"
+REMOVE_FILES_JOB = JobKind.DOCUMENTS_REMOVE_FILES
 """Payload: `RemoveFiles`."""
 
 

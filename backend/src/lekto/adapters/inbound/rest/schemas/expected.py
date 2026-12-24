@@ -11,9 +11,15 @@ from lekto.core.domain.series import SOON, Cadence, SeriesState
 from lekto.core.services.expected import Expected, Place
 
 
-class LastDocumentOut(BaseModel):
+class SeriesDocumentOut(BaseModel):
     id: UUID
     title: str
+    document_date: date | None
+
+
+class LastDocumentOut(SeriesDocumentOut):
+    """The latest document of a series, which has a date."""
+
     document_date: date
 
 
@@ -61,12 +67,6 @@ class ExpectedOut(BaseModel):
             next_period=series.next_notation,
             state=item.state,
         )
-
-
-class SeriesDocumentOut(BaseModel):
-    id: UUID
-    title: str
-    document_date: date | None
 
 
 def _document(document: Document | None) -> SeriesDocumentOut | None:

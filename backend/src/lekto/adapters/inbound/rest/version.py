@@ -19,4 +19,4 @@ keeps the released one there first, and a test names each break against it
 """
 
 API_VERSION = "0.23"
-FINGERPRINT = "2df9f8466d7d1a5046ccc284ce9599a771c76a2e01e857e9d2e11567c03f7a67"
+FINGERPRINT = "45368b74e7452f736648ea717b38da98808d59bc06c48bc53f0a57bbca3079e0"

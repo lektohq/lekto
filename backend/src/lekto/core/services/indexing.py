@@ -67,7 +67,15 @@ from lekto.core.domain.events import (
 )
 from lekto.core.domain.fields import FieldValue, Money, Url
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, TagId
-from lekto.core.domain.jobs import OPEN_STATES, FinishedJob, Job, JobState, RetryPolicy, payload_id
+from lekto.core.domain.jobs import (
+    OPEN_STATES,
+    FinishedJob,
+    Job,
+    JobKind,
+    JobState,
+    RetryPolicy,
+    payload_id,
+)
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.periods import Period, PeriodKind
 from lekto.core.domain.pipeline import SIGNALS
@@ -102,14 +110,14 @@ from lekto.core.services.objects import load_text
 log = logging.getLogger(__name__)
 
 SUBSCRIBER = "search.index"
-INDEX_JOB = "search.index"
+INDEX_JOB = JobKind.SEARCH_INDEX
 """Payload: `document_id`."""
-REFRESH_JOB = "search.refresh"
+REFRESH_JOB = JobKind.SEARCH_REFRESH
 """Payload (`refresh_payload`): `kind` (`RefreshKind`) and `id` of the changed item."""
-RECONCILE_JOB = "search.reconcile"
+RECONCILE_JOB = JobKind.SEARCH_RECONCILE
 _ONCE = "once"
 """A reconcile job's payload key: true for one that queues no next one."""
-REBUILD_JOB = "search.rebuild"
+REBUILD_JOB = JobKind.SEARCH_REBUILD
 
 
 class RefreshKind(StrEnum):
@@ -140,7 +148,11 @@ INDEX_ROUNDS = 3
 """How often an index job embeds and writes at most; how long a worker holds it follows from it
 (`IndexingPolicy.job_lease`, set by the composition)."""
 _RETRY = RetryPolicy(max_attempts=10, delay=timedelta(seconds=30), max_delay=timedelta(hours=1))
-_RETRIES = {INDEX_JOB: _RETRY, REFRESH_JOB: _RETRY, REBUILD_JOB: replace(_RETRY, max_attempts=3)}
+_RETRIES: dict[str, RetryPolicy] = {
+    INDEX_JOB: _RETRY,
+    REFRESH_JOB: _RETRY,
+    REBUILD_JOB: replace(_RETRY, max_attempts=3),
+}
 """How often a job is tried; the reconciliation runs again at its next interval instead."""
 _QUEUE_BATCH = 200
 

@@ -6,6 +6,7 @@
  *
  * Why it is built so: `.knowledge/plans/roles-and-proposals.md`.
  */
+import { isCheckField } from '#lib/check-fields.ts';
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -42,10 +43,8 @@ export function decidedKinds(may: (right: Right) => boolean): ProposalKind[] {
 
 /** The kind a field of the document is proposed as: its contact, type or tags. */
 export function kindOfField(key: string): ProposalKind | null {
-	if (key === 'contact') return 'contact';
-	if (key === 'document_type') return 'document_type';
-	if (key === 'tags') return 'tag';
-	return null;
+	if (isCheckField(key, 'contact', 'document_type')) return key;
+	return isCheckField(key, 'tags') ? 'tag' : null;
 }
 
 /** The kind's name ("Kontakt"). */

@@ -234,9 +234,7 @@ def tokens_of(usages: Iterable[JsonObject], *, request: str | None = None) -> li
     for usage in usages:
         entry: JsonObject = {
             TokenKind.PROMPT.value: prompt_tokens(usage),
-            TokenKind.COMPLETION.value: as_int(
-                usage.get("completion_tokens", usage.get("output_tokens"))
-            ),
+            TokenKind.COMPLETION.value: completion_tokens(usage),
         }
         if (cached := cached_tokens(usage)) is not None:
             entry[TokenKind.CACHED.value] = cached
@@ -259,6 +257,12 @@ def prompt_tokens(usage: JsonObject) -> int | None:
     parts = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
     counts = [as_int(usage.get(name)) for name in parts]
     return None if counts[0] is None else sum(count or 0 for count in counts)
+
+
+def completion_tokens(usage: JsonObject) -> int | None:
+    """All tokens of the completion: OpenAI's `completion_tokens` or Anthropic's
+    `output_tokens`. None where the report has neither."""
+    return as_int(usage.get("completion_tokens", usage.get("output_tokens")))
 
 
 def thinking_tokens(usage: JsonObject) -> int | None:

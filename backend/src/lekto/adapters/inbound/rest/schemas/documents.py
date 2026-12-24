@@ -17,6 +17,7 @@ from lekto.adapters.inbound.rest.schemas.document_states import (
 )
 from lekto.adapters.inbound.rest.schemas.spaces import MemberOut
 from lekto.adapters.inbound.schemas import (
+    DocumentRefOut,
     FieldJson,
     FieldValueIn,
     ReasonOut,
@@ -34,7 +35,12 @@ from lekto.core.domain.documents import (
     Document,
     RuleReview,
 )
-from lekto.core.domain.exchanges import ModelCall, RunExchange
+from lekto.core.domain.exchanges import (
+    ModelCall,
+    RunExchange,
+    completion_tokens,
+    prompt_tokens,
+)
 from lekto.core.domain.fields import decimal_text
 from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.imports import MAX_REVIEW_REASON, MAX_REVIEWS
@@ -152,6 +158,7 @@ _DOCUMENT_EXAMPLE: dict[str, Any] = {
         }
     },
     "lane": "green",
+    "confirmable": False,
     "first_lane": "green",
     "page_count": 2,
     "confirmed_at": None,
@@ -182,13 +189,6 @@ _DOCUMENT_EXAMPLE: dict[str, Any] = {
 }
 
 
-class TrashedInto(BaseModel):
-    """A document a document in the trash went into, one the caller may read."""
-
-    id: UUID
-    title: str = Field(description="Its title now.")
-
-
 class TrashOut(BaseModel):
     """Since when and why a document lies in the trash."""
 
@@ -204,11 +204,11 @@ class TrashOut(BaseModel):
             "(`trashed_by` null)."
         )
     )
-    merged_into: TrashedInto | None = Field(
-        description="With `merged` only, if the caller may read that document."
+    merged_into: DocumentRefOut | None = Field(
+        description="With `merged` only, if the caller may read that document: its title now."
     )
-    split_into: list[TrashedInto] = Field(
-        description="With `split` only: those of the parts the caller may read."
+    split_into: list[DocumentRefOut] = Field(
+        description="With `split` only: those of the parts the caller may read, their titles now."
     )
     purge_at: datetime = Field(
         description=(
@@ -220,7 +220,7 @@ class TrashOut(BaseModel):
     @classmethod
     def of(cls, trash: Trash, kept: timedelta, into: Mapping[DocumentId, str]) -> TrashOut:
         """`into`: the documents it went into that the caller may read (`DocumentView.into`)."""
-        named = [TrashedInto(id=id, title=title) for id, title in into.items()]
+        named = [DocumentRefOut(id=id, title=title) for id, title in into.items()]
         return cls(
             trashed_at=trash.at,
             trashed_by=trash.by,
@@ -296,6 +296,13 @@ class DocumentDetails(BaseModel):
     document_date: date | None
     fields: dict[UUID, FieldJson] = Field(description="Values by field id.")
     lane: Lane | None = Field(description="None while processing runs.")
+    confirmable: bool = Field(
+        description=(
+            "Whether it waits for a person who may edit it to confirm it (`POST "
+            "/documents/{id}/confirm`): yellow or red and not being processed, or green under a "
+            "review rules asked for (`reviews`)."
+        )
+    )
     first_lane: Lane | None = Field(
         description=(
             "The lane the document's first processing run ended in by itself, where it first "
@@ -408,6 +415,7 @@ class DocumentDetails(BaseModel):
             document_date=document.document_date,
             fields={key: field_json(value) for key, value in sorted(document.fields.items())},
             lane=document.lane,
+            confirmable=document.confirmable,
             first_lane=document.first_lane,
             page_count=document.page_count,
             confirmed_at=document.confirmed_at,
@@ -769,6 +777,18 @@ class LogEntry(BaseModel):
         )
     )
     model_version: str | None = Field(examples=["ocrmypdf 17.13.0, tesseract 5.5.0"])
+    by: UUID | None = Field(
+        description=(
+            "The person who confirmed the step, or who set off an entry beside processing (a "
+            "change, a rule applied on request, a space they chose); null for what Lekto did by "
+            "itself. The account may be gone."
+        )
+    )
+    via_token: str | None = Field(
+        description=(
+            "The name of the API token `by` acted through, as it was then; null in the web UI."
+        )
+    )
     input: dict[str, Any]
     output: dict[str, Any]
     pipeline_version: str
@@ -778,6 +798,7 @@ class LogEntry(BaseModel):
     @classmethod
     def of(cls, run: NodeRun) -> LogEntry:
         result = run.result
+        by, via = result.decided_by
         return cls(
             node=run.node,
             run=run.run,
@@ -786,6 +807,8 @@ class LogEntry(BaseModel):
             reasons=[ReasonOut.of(reason) for reason in result.reasons],
             confidence=result.confidence,
             model_version=result.model_version,
+            by=by,
+            via_token=None if via is None else via.name,
             input=dict(result.input),
             output=dict(result.output),
             pipeline_version=run.pipeline_version,
@@ -842,6 +865,14 @@ class ModelCallOut(BaseModel):
         "discarded. Null where it read the whole answer, and for a call without a document."
     )
     model: str = Field(examples=["qwen3:8b"])
+    input_tokens: int | None = Field(
+        description="All tokens of the input, read from `usage` in either form, those read from "
+        "the cache and written to it included; null where the endpoint reported none."
+    )
+    output_tokens: int | None = Field(
+        description="All tokens of the output, read from `usage` in either form; null where the "
+        "endpoint reported none."
+    )
     usage: dict[str, Any] = Field(
         description=(
             "The endpoint's usage report as it sent it: OpenAI's (`prompt_tokens`, "
@@ -870,6 +901,8 @@ class ModelCallOut(BaseModel):
             if (part := call.read_part()) is None
             else AnswerPartOut(start=part[0], end=part[1]),
             model=call.model,
+            input_tokens=prompt_tokens(call.usage),
+            output_tokens=completion_tokens(call.usage),
             usage=dict(call.usage),
         )
 

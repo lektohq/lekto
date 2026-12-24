@@ -9,7 +9,7 @@ service's: Lekto sends nothing to an address a caller made up.
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
@@ -20,6 +20,7 @@ from lekto.core.domain.encoding import from_base64url
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import ApiTokenId, DocumentId, PushDeviceId, RuleId, UserId
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_int, as_object, as_uuid
+from lekto.core.domain.proposals import PROPOSAL_RIGHTS
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.validation import require_name, require_utc
@@ -196,6 +197,17 @@ KIND_RIGHTS: Mapping[PushKind, TokenRight] = {
     PushKind.JOB_FAILED: TokenRight.MANAGE_SYSTEM,
 }
 """What only those are told about who hold the right: an admin, or a role gives it."""
+
+
+def offered(kinds: Iterable[PushKind], may: Callable[[TokenRight], bool]) -> frozenset[PushKind]:
+    """Those of `kinds` a person who `may` is told about at all: all but those of `KIND_RIGHTS`
+    without their right, and proposals without the right to decide one."""
+    rights = {
+        **{kind: frozenset({right}) for kind, right in KIND_RIGHTS.items()},
+        PushKind.PROPOSALS: PROPOSAL_RIGHTS,
+    }
+    return frozenset(kind for kind in kinds if kind not in rights or any(map(may, rights[kind])))
+
 
 DEFAULT_KINDS = frozenset(
     {

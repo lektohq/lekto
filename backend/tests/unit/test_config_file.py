@@ -288,6 +288,7 @@ def test_a_setting_of_several_values_takes_a_list(
 ) -> None:
     values = {
         "api_forwarded_allow_ips": ["10.0.0.1", "10.0.0.2"],
+        "master_data_contact_free_mail_domains": ["mail.example", "post.example"],
         "oidc_scopes": ["openid", "email"],
         "ocr_languages": ["deu", "fra"],
         "pdf_separator_codes": ["PATCHT", "NEXT"],

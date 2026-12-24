@@ -60,7 +60,7 @@ async def test_a_confirmation_through_a_token_carries_it(api: Api) -> None:
     ]
     assert confirmations
     for entry in confirmations:
-        assert entry["output"][VIA_TOKEN]["name"] == TOKEN
+        assert (entry["by"], entry["via_token"]) == (str(owner.id), TOKEN)
     assert await verdict_tokens(api, id) == {TOKEN}
 
 
@@ -78,6 +78,7 @@ async def test_a_change_through_a_token_carries_it(api: Api) -> None:
         for entry in await log_of(api, id, auth(owner))
         if entry["model_version"] == RULES_CHANGE
     ]
+    assert (entry["by"], entry["via_token"]) == (str(owner.id), TOKEN)
     (token,) = await api.services.auth.list_api_tokens(Actor(owner.id))
     assert entry["input"][VIA_TOKEN] == {"id": str(token.id), "name": TOKEN}
     assert await verdict_tokens(api, id) == {TOKEN}
@@ -100,7 +101,9 @@ async def test_a_change_in_the_web_ui_carries_no_token(api: Api) -> None:
         for entry in await log_of(api, id, auth(owner))
         if entry["model_version"] == RULES_CHANGE
     ]
-    assert VIA_TOKEN not in entry["input"]
+    assert (entry["by"], entry["via_token"]) == (str(owner.id), None)
+    arrival = next(entry for entry in await log_of(api, id, auth(owner)))
+    assert (arrival["node"], arrival["by"], arrival["via_token"]) == ("receive", None, None)
     assert await verdict_tokens(api, id) == {None}
     done = await api.client.get(f"{PREFIX}/inbox", params={"tab": "done"}, headers=auth(owner))
     (item,) = done.json()["items"]

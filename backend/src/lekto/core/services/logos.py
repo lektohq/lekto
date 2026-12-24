@@ -36,7 +36,7 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.ids import ContactId
-from lekto.core.domain.jobs import Job, JobKey, RetryPolicy, payload_id
+from lekto.core.domain.jobs import Job, JobKey, JobKind, RetryPolicy, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.reasons import ReasonCode, because
@@ -56,7 +56,7 @@ log = logging.getLogger(__name__)
 LOGO_MAX_SIZE = 1024 * 1024
 """Bytes of an uploaded image."""
 LOGO_TYPE = media_types.WEBP
-LOGO_JOB = "contacts.logo"
+LOGO_JOB = JobKind.CONTACTS_LOGO
 FETCHING_OFF = "not fetched: fetching logos is off"
 """The note of a job that ran while fetching was off."""
 MAX_DOMAINS = 3

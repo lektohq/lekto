@@ -45,7 +45,7 @@ from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, SpaceId, TagId, UserId
 from lekto.core.domain.imports import IMPORTED, ImportedMetadata, imported_with
 from lekto.core.domain.inbox import Confirmation
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job, JobKind, RetryPolicy
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.periods import local_day
 from lekto.core.domain.permissions import (
@@ -155,7 +155,7 @@ log = logging.getLogger(__name__)
 type AlsoReceived = Callable[[UnitOfWork, Document], Awaitable[None]]
 """What a caller of `receive` adds to the transaction that creates the document."""
 
-CATCH_UP_JOB = "pipeline.catch_up"
+CATCH_UP_JOB = JobKind.PIPELINE_CATCH_UP
 """Job kind of a node skipped in the document's current run that is run afterwards, outside
 processing (`PipelineService.catch_up`); payload: `NodeJob`."""
 

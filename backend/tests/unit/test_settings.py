@@ -336,6 +336,15 @@ def test_a_template_locale_whose_language_has_no_name_is_refused(
     assert "LEKTO_LOCALE_CODE:" in message and "no English name" in message
 
 
+@pytest.mark.parametrize("value", ["example", "a.example b.example", "@mail.example"])
+def test_a_free_mail_domain_that_is_none_is_refused(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    variable = "LEKTO_MASTER_DATA_CONTACT_FREE_MAIL_DOMAINS"
+    message = error_message(monkeypatch, {variable: f"mail.example, {value}"})
+    assert f"{variable}:" in message and f"{value!r} is no domain" in message
+
+
 def test_postgres_requires_connection_parameters(monkeypatch: pytest.MonkeyPatch) -> None:
     message = error_message(monkeypatch, {"LEKTO_DB_TYPE": "postgres"})
     for name in ("HOST", "NAME", "USER", "PASSWORD"):

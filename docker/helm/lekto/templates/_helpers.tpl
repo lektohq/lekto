@@ -119,6 +119,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
     "LEKTO_SEARCH_REBUILD_TIMEOUT" (list $values.search.rebuildTimeout 21600)
     "LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD" (list $values.contacts.matchThreshold 0.9)
     "LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD" (list $values.contacts.suggestThreshold 0.75)
+    "LEKTO_MASTER_DATA_CONTACT_FREE_MAIL_DOMAINS" (list $values.contacts.freeMailDomains "")
     "LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED" (list $values.contacts.fetchLogos false)
     "LEKTO_CLASSIFIER_TYPE" (list $values.classifier.type "scikit-learn")
     "LEKTO_CLASSIFIER_MIN_EXAMPLES" (list $values.classifier.minExamples 20)

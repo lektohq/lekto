@@ -9,6 +9,42 @@ from lekto.core.domain.ids import JobId
 from lekto.core.domain.json_value import JsonObject
 
 
+class JobKind(StrEnum):
+    """What a job does. The service that runs a kind names it (`job_kinds`)."""
+
+    PIPELINE_CATCH_UP = "pipeline.catch_up"
+    PIPELINE_FACTS = "pipeline.facts"
+    PIPELINE_NODE = "pipeline.node"
+    PIPELINE_REJUDGE = "pipeline.rejudge"
+    PIPELINE_RELATE = "pipeline.relate"
+    PIPELINE_REPARSE = "pipeline.reparse"
+    PROPOSALS_SETTLE = "proposals.settle"
+    FIELDS_COMPUTE = "fields.compute"
+    FIELDS_FOLLOW = "fields.follow"
+    FIELDS_RECOMPUTE = "fields.recompute"
+    SEARCH_INDEX = "search.index"
+    SEARCH_REBUILD = "search.rebuild"
+    SEARCH_RECONCILE = "search.reconcile"
+    SEARCH_REFRESH = "search.refresh"
+    CLASSIFIER_CHECK = "classifier.check"
+    CLASSIFIER_TRAIN = "classifier.train"
+    CONTACTS_LOGO = "contacts.logo"
+    WEBHOOKS_DELIVER = "webhooks.deliver"
+    TAGS_NORMALISE = "tags.normalise"
+    RULES_APPLY = "rules.apply"
+    RULES_DATES = "rules.dates"
+    RETENTION_COMPUTE = "retention.compute"
+    RETENTION_SOURCE = "retention.source"
+    MAINTENANCE_CLEANUP = "maintenance.cleanup"
+    UPDATES_CHECK = "updates.check"
+    DOCUMENTS_BULK = "documents.bulk"
+    DOCUMENTS_REMOVE_FILES = "documents.remove_files"
+    MAIL_FETCH = "mail.fetch"
+    FOLDER_SCAN = "folder.scan"
+    PUSH_SEND = "push.send"
+    TASKS_EXPIRE = "tasks.expire"
+
+
 class JobKey(StrEnum):
     """The keys under which a payload names what a job is about: the page of the jobs shows
     it."""

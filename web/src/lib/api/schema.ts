@@ -73,7 +73,7 @@ export interface paths {
 		};
 		/**
 		 * Return from the identity provider
-		 * @description The provider sends the browser here. Signs in (new session cookie; a session the browser had ends) or completes a link, then redirects to the path given at the start. If that fails, the browser goes to the web UI instead: `/ui/login?error=<code>` (while linking: `/ui/settings?error=<code>`) with `denied` (the provider did not sign the user in), `failed` (the flow expired or does not match, no account is linked to this sign-in, or none can be made of it), `conflict` (the provider's account is linked to another user) or `provider` (the provider cannot be reached or answered wrongly).
+		 * @description The provider sends the browser here. Signs in (new session cookie; a session the browser had ends) or completes a link, then redirects to the path given at the start. If that fails, the browser goes to the web UI instead: `/ui/login?error=<code>` (while linking: `/ui/settings?error=<code>`) with `denied` (the provider did not sign the user in), `failed` (the flow expired or does not match, no account is linked to this sign-in, or none can be made of it), `conflict` (the provider's account is linked to another user) or `provider` (the provider cannot be reached or answered wrongly); the codes stand in the document's `x-oidc-errors`.
 		 */
 		get: operations['oidc_callback_api_v1_auth_oidc_callback_get'];
 		put?: never;
@@ -5428,7 +5428,7 @@ export interface components {
 			op: components['schemas']['Operator'];
 			/**
 			 * Value
-			 * @description None for `present` and `missing`, a list for `in`, otherwise one value: an id, a channel, a text or pattern, a date `YYYY-MM-DD` (also for `gt` and `lt` of a period field), a field value as in `fields` of a document, or (for `step`) a text, a number or true/false.
+			 * @description None for `present` and `missing`, a list for `in`, otherwise one value: an id, a channel, a text or pattern, a date `YYYY-MM-DD` (also for `gt` and `lt` of a period field), a field value as in `fields` of a document, or (for `step`) a text or true/false. A number is text (`"84.20"`) or a whole JSON number, also for a `step`: a number in the answer compares with it as a number, a text as text.
 			 */
 			value?:
 				| string
@@ -6069,6 +6069,7 @@ export interface components {
 		 * @example {
 		 *       "access": "edit",
 		 *       "channel": "web",
+		 *       "confirmable": false,
 		 *       "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
 		 *       "created_at": "2026-04-02T08:15:00Z",
 		 *       "document_date": "2026-03-31",
@@ -6175,6 +6176,11 @@ export interface components {
 			};
 			/** @description None while processing runs. */
 			lane: components['schemas']['Lane'] | null;
+			/**
+			 * Confirmable
+			 * @description Whether it waits for a person who may edit it to confirm it (`POST /documents/{id}/confirm`): yellow or red and not being processed, or green under a review rules asked for (`reviews`).
+			 */
+			confirmable: boolean;
 			/** @description The lane the document's first processing run ended in by itself, where it first stopped: `green` went through without a review, `yellow` needed one, `red` failed. It never changes afterwards, neither by a confirmation nor by a later run. Null while the first run is still processing, and for older documents whose processing log does not tell. */
 			first_lane: components['schemas']['Lane'] | null;
 			/**
@@ -6238,6 +6244,7 @@ export interface components {
 		 * @example {
 		 *       "access": "edit",
 		 *       "channel": "web",
+		 *       "confirmable": false,
 		 *       "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
 		 *       "created_at": "2026-04-02T08:15:00Z",
 		 *       "document_date": "2026-03-31",
@@ -6344,6 +6351,11 @@ export interface components {
 			};
 			/** @description None while processing runs. */
 			lane: components['schemas']['Lane'] | null;
+			/**
+			 * Confirmable
+			 * @description Whether it waits for a person who may edit it to confirm it (`POST /documents/{id}/confirm`): yellow or red and not being processed, or green under a review rules asked for (`reviews`).
+			 */
+			confirmable: boolean;
 			/** @description The lane the document's first processing run ended in by itself, where it first stopped: `green` went through without a review, `yellow` needed one, `red` failed. It never changes afterwards, neither by a confirmation nor by a later run. Null while the first run is still processing, and for older documents whose processing log does not tell. */
 			first_lane: components['schemas']['Lane'] | null;
 			/**
@@ -7217,6 +7229,23 @@ export interface components {
 			at_contact: boolean;
 		};
 		/**
+		 * FactEvidenceOut
+		 * @description Both carry the same number of one matter: an invoice, order or file number.
+		 */
+		FactEvidenceOut: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			kind: 'fact';
+			fact_kind: components['schemas']['IdentifierKind'];
+			/**
+			 * Value
+			 * @description The number as it is printed.
+			 */
+			value: string;
+		};
+		/**
 		 * FactFilterBody
 		 * @description A fact the documents have: of `kind`, with the value of `ref` (from
 		 *     `POST /identifiers/refs`); with no `ref` any value.
@@ -7438,7 +7467,7 @@ export interface components {
 		FieldCheckOut: {
 			/**
 			 * Field
-			 * @description `contact`, `document_type`, `topic`, `tags`, `document_date`, or `field:<id>`. The topic, as the tags, is never uncertain: one not set comes as a `suggestion`.
+			 * @description `contact`, `document_type`, `topic`, `tags`, `document_date`, `title`, `space`, `review` (the document's `x-check-fields`), or `field:<id>`. The topic, as the tags, is never uncertain: one not set comes as a `suggestion`.
 			 */
 			field: string;
 			/** @description The question the field asks where its check is open: the group a yellow document stands in for it in the inbox (`group` of `GET /inbox`; `document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`). A custom field asks `fields`, a field no group names (the tags) `other`. */
@@ -7849,7 +7878,7 @@ export interface components {
 		FieldVerdictsOut: {
 			/**
 			 * Field
-			 * @description The field as checks name it: `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.
+			 * @description The field as checks name it (`x-check-fields`): `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.
 			 * @example contact
 			 */
 			field: string;
@@ -8782,10 +8811,7 @@ export interface components {
 		};
 		/** HolderCasesOut */
 		HolderCasesOut: {
-			/**
-			 * Cases
-			 * @description At most 100.
-			 */
+			/** Cases */
 			cases: components['schemas']['HolderCaseOut'][];
 		};
 		/**
@@ -8978,6 +9004,12 @@ export interface components {
 		 * @enum {string}
 		 */
 		IdentifierSource: 'manual' | 'learned' | 'rejected';
+		/**
+		 * ImportAction
+		 * @description What an import did with a thing.
+		 * @enum {string}
+		 */
+		ImportAction: 'created' | 'changed' | 'kept' | 'mapped';
 		/**
 		 * Importance
 		 * @enum {string}
@@ -9368,6 +9400,43 @@ export interface components {
 			 */
 			since: string;
 		};
+		/**
+		 * JobKind
+		 * @description What a job does. The service that runs a kind names it (`job_kinds`).
+		 * @enum {string}
+		 */
+		JobKind:
+			| 'pipeline.catch_up'
+			| 'pipeline.facts'
+			| 'pipeline.node'
+			| 'pipeline.rejudge'
+			| 'pipeline.relate'
+			| 'pipeline.reparse'
+			| 'proposals.settle'
+			| 'fields.compute'
+			| 'fields.follow'
+			| 'fields.recompute'
+			| 'search.index'
+			| 'search.rebuild'
+			| 'search.reconcile'
+			| 'search.refresh'
+			| 'classifier.check'
+			| 'classifier.train'
+			| 'contacts.logo'
+			| 'webhooks.deliver'
+			| 'tags.normalise'
+			| 'rules.apply'
+			| 'rules.dates'
+			| 'retention.compute'
+			| 'retention.source'
+			| 'maintenance.cleanup'
+			| 'updates.check'
+			| 'documents.bulk'
+			| 'documents.remove_files'
+			| 'mail.fetch'
+			| 'folder.scan'
+			| 'push.send'
+			| 'tasks.expire';
 		/** JobOut */
 		JobOut: {
 			/**
@@ -9376,11 +9445,10 @@ export interface components {
 			 */
 			id: string;
 			/**
-			 * Kind
-			 * @description What the job does, as Lekto names it internally (`pipeline.node`, `search.index`, `webhooks.deliver`, ...); new kinds may come.
+			 * @description What the job does; new kinds may come.
 			 * @example pipeline.node
 			 */
-			kind: string;
+			kind: components['schemas']['JobKind'];
 			state: components['schemas']['JobState'];
 			/**
 			 * Attempts
@@ -9499,11 +9567,10 @@ export interface components {
 		/** KindDurationsOut */
 		KindDurationsOut: {
 			/**
-			 * Kind
-			 * @description What the job does, as Lekto names it internally (`pipeline.node`, `search.index`, `webhooks.deliver`, ...); new kinds may come.
+			 * @description What the job does; new kinds may come.
 			 * @example pipeline.node
 			 */
-			kind: string;
+			kind: components['schemas']['JobKind'];
 			/**
 			 * Count
 			 * @description Jobs done within the retention period.
@@ -9533,11 +9600,10 @@ export interface components {
 		/** KindSummaryOut */
 		KindSummaryOut: {
 			/**
-			 * Kind
-			 * @description What the job does, as Lekto names it internally (`pipeline.node`, `search.index`, `webhooks.deliver`, ...); new kinds may come.
+			 * @description What the job does; new kinds may come.
 			 * @example pipeline.node
 			 */
-			kind: string;
+			kind: components['schemas']['JobKind'];
 			/**
 			 * Running
 			 * @description Claimed by a worker now.
@@ -9617,7 +9683,10 @@ export interface components {
 			 */
 			red: number;
 		};
-		/** LastDocumentOut */
+		/**
+		 * LastDocumentOut
+		 * @description The latest document of a series, which has a date.
+		 */
 		LastDocumentOut: {
 			/**
 			 * Id
@@ -9690,7 +9759,7 @@ export interface components {
 			/** Sort Field Id */
 			sort_field_id?: string | null;
 			/**
-			 * @description What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within seven days, later, none), `document_type`, `contact`.
+			 * @description What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within 7 days, later, none), `document_type`, `contact`.
 			 * @default none
 			 */
 			grouping: components['schemas']['Grouping'];
@@ -9703,7 +9772,7 @@ export interface components {
 			card_field_ids?: string[];
 			/**
 			 * Due Field Id
-			 * @description A date field: the deadline of the documents (yellow from seven days before, red after).
+			 * @description A date field: the deadline of the documents (due soon, yellow in the web UI, from 7 days before, red after).
 			 */
 			due_field_id?: string | null;
 		};
@@ -9935,7 +10004,7 @@ export interface components {
 			sort?: components['schemas']['LensSort'] | null;
 			/** Sort Field Id */
 			sort_field_id?: string | null;
-			/** @description What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within seven days, later, none), `document_type`, `contact`. */
+			/** @description What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within 7 days, later, none), `document_type`, `contact`. */
 			grouping?: components['schemas']['Grouping'] | null;
 			layout?: components['schemas']['Layout'] | null;
 			/**
@@ -9945,7 +10014,7 @@ export interface components {
 			card_field_ids?: string[] | null;
 			/**
 			 * Due Field Id
-			 * @description A date field: the deadline of the documents (yellow from seven days before, red after).
+			 * @description A date field: the deadline of the documents (due soon, yellow in the web UI, from 7 days before, red after).
 			 */
 			due_field_id?: string | null;
 		};
@@ -9965,6 +10034,22 @@ export interface components {
 			| '-title'
 			| 'field'
 			| '-field';
+		/**
+		 * LetterDateEvidenceOut
+		 * @description One answers the other's letter of that day.
+		 */
+		LetterDateEvidenceOut: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			kind: 'letter_date';
+			/**
+			 * Date
+			 * Format: date
+			 */
+			date: string;
+		};
 		/**
 		 * LinkOut
 		 * @description A link to an account at the identity provider.
@@ -10004,6 +10089,7 @@ export interface components {
 		 * @example {
 		 *       "access": "edit",
 		 *       "channel": "web",
+		 *       "confirmable": false,
 		 *       "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
 		 *       "created_at": "2026-04-02T08:15:00Z",
 		 *       "document_date": "2026-03-31",
@@ -10111,6 +10197,11 @@ export interface components {
 			};
 			/** @description None while processing runs. */
 			lane: components['schemas']['Lane'] | null;
+			/**
+			 * Confirmable
+			 * @description Whether it waits for a person who may edit it to confirm it (`POST /documents/{id}/confirm`): yellow or red and not being processed, or green under a review rules asked for (`reviews`).
+			 */
+			confirmable: boolean;
 			/** @description The lane the document's first processing run ended in by itself, where it first stopped: `green` went through without a review, `yellow` needed one, `red` failed. It never changes afterwards, neither by a confirmation nor by a later run. Null while the first run is still processing, and for older documents whose processing log does not tell. */
 			first_lane: components['schemas']['Lane'] | null;
 			/**
@@ -10263,6 +10354,16 @@ export interface components {
 			 * @example ocrmypdf 17.13.0, tesseract 5.5.0
 			 */
 			model_version: string | null;
+			/**
+			 * By
+			 * @description The person who confirmed the step, or who set off an entry beside processing (a change, a rule applied on request, a space they chose); null for what Lekto did by itself. The account may be gone.
+			 */
+			by: string | null;
+			/**
+			 * Via Token
+			 * @description The name of the API token `by` acted through, as it was then; null in the web UI.
+			 */
+			via_token: string | null;
 			/** Input */
 			input: {
 				[key: string]: unknown;
@@ -10376,6 +10477,21 @@ export interface components {
 			op: components['schemas']['MailOperator'];
 			/** Value */
 			value?: string | null;
+		};
+		/**
+		 * MailEvidenceOut
+		 * @description One mail brought both documents.
+		 */
+		MailEvidenceOut: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			kind: 'mail';
+			/** Message Id */
+			message_id: string | null;
+			/** Subject */
+			subject: string;
 		};
 		/**
 		 * MailField
@@ -11121,6 +11237,7 @@ export interface components {
 		 * @example {
 		 *       "api_version": "0.2",
 		 *       "authenticated_with": "token",
+		 *       "currency": "EUR",
 		 *       "has_password": true,
 		 *       "instance_id": "6f1c2a9e-3b4d-4e8f-9a1b-2c3d4e5f6a7b",
 		 *       "lekto_version": "0.8.0",
@@ -11189,6 +11306,11 @@ export interface components {
 			 * @description The id of this instance: random, made once, kept in the database (a restore keeps it). Tells instances apart, e.g. for Home Assistant.
 			 */
 			instance_id: string;
+			/**
+			 * Currency
+			 * @description The currency of this instance, an ISO 4217 code (`LEKTO_LOCALE_CURRENCY`): of an amount that names none, and the one a client offers for a new amount.
+			 */
+			currency: string;
 			/**
 			 * Shortcut Url
 			 * @description The link that adds the shortcut "An Lekto senden" for iPhone, iPad and Mac (`LEKTO_UI_SHORTCUT_URL`); null: the server offers none.
@@ -11355,6 +11477,16 @@ export interface components {
 			 * @example qwen3:8b
 			 */
 			model: string;
+			/**
+			 * Input Tokens
+			 * @description All tokens of the input, read from `usage` in either form, those read from the cache and written to it included; null where the endpoint reported none.
+			 */
+			input_tokens: number | null;
+			/**
+			 * Output Tokens
+			 * @description All tokens of the output, read from `usage` in either form; null where the endpoint reported none.
+			 */
+			output_tokens: number | null;
 			/**
 			 * Usage
 			 * @description The endpoint's usage report as it sent it: OpenAI's (`prompt_tokens`, `completion_tokens`) or Anthropic's (`input_tokens` beside `cache_creation_input_tokens` and `cache_read_input_tokens`, `output_tokens`), with some endpoints (Ollama through OpenWebUI) durations and speeds; empty if none.
@@ -12005,6 +12137,29 @@ export interface components {
 		 * @enum {string}
 		 */
 		Period: '30d' | '12m' | 'all';
+		/**
+		 * PeriodEvidenceOut
+		 * @description Both cover the same period.
+		 */
+		PeriodEvidenceOut: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			kind: 'period';
+			/**
+			 * Field Id
+			 * Format: uuid
+			 * @description The field of type `period`.
+			 */
+			field_id: string;
+			/**
+			 * Period
+			 * @description The period as a field's value has it.
+			 * @example 2026-09
+			 */
+			period: string;
+		};
 		/** PeriodValue */
 		PeriodValue: {
 			/**
@@ -12261,11 +12416,8 @@ export interface components {
 			 * Format: uuid
 			 */
 			id: string;
-			/**
-			 * Action
-			 * @description `created`, `changed`, `kept` or `mapped`.
-			 */
-			action: string;
+			/** @description What the import did with it: `created` it, `changed` the one here, or `kept` the one here of its name or took the one it was `mapped` to, both as they are. */
+			action: components['schemas']['ImportAction'];
 		};
 		/**
 		 * PresetIn
@@ -12898,7 +13050,7 @@ export interface components {
 		PushPreferencesBody: {
 			/**
 			 * Kinds
-			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) and `folder_failed` (an intake folder fails to read), with `manage:system` `job_failed` (a job was given up). An admin holds both, a role may give them.
+			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) and `folder_failed` (an intake folder fails to read), with `manage:system` `job_failed` (a job was given up), and `proposals` (a name was proposed) with the right to create its kind. An admin holds these rights, a role may give them.
 			 */
 			kinds: (
 				| 'waiting'
@@ -12914,6 +13066,54 @@ export interface components {
 			 * @description Whether a notification names the documents' titles; without them, a rule's notification names neither the rule nor its words.
 			 */
 			titles: boolean;
+		};
+		/**
+		 * PushPreferencesOut
+		 * @example {
+		 *       "kinds": [
+		 *         "waiting",
+		 *         "webhook_disabled"
+		 *       ],
+		 *       "offered": [
+		 *         "rule",
+		 *         "waiting",
+		 *         "webhook_disabled"
+		 *       ],
+		 *       "titles": true
+		 *     }
+		 */
+		PushPreferencesOut: {
+			/**
+			 * Kinds
+			 * @description What the caller is told about, as chosen; of a kind that is not `offered` nothing comes.
+			 */
+			kinds: (
+				| 'waiting'
+				| 'mailbox_failed'
+				| 'folder_failed'
+				| 'webhook_disabled'
+				| 'job_failed'
+				| 'rule'
+				| 'proposals'
+			)[];
+			/**
+			 * Titles
+			 * @description Whether a notification names the documents' titles.
+			 */
+			titles: boolean;
+			/**
+			 * Offered
+			 * @description The kinds there are for the caller by the rights they hold: those a client offers to choose from.
+			 */
+			offered: (
+				| 'waiting'
+				| 'mailbox_failed'
+				| 'folder_failed'
+				| 'webhook_disabled'
+				| 'job_failed'
+				| 'rule'
+				| 'proposals'
+			)[];
 		};
 		/** PushSettingsOut */
 		PushSettingsOut: {
@@ -13694,11 +13894,17 @@ export interface components {
 			state: components['schemas']['RelationState'];
 			/**
 			 * Evidence
-			 * @description What Lekto had: `kind` of the source (`fact`, `period`, ...) and its values; empty for a person's.
+			 * @description What Lekto had, by its `kind`; null for a person's.
 			 */
-			evidence: {
-				[key: string]: unknown;
-			};
+			evidence:
+				| (
+						| components['schemas']['MailEvidenceOut']
+						| components['schemas']['FactEvidenceOut']
+						| components['schemas']['TargetEvidenceOut']
+						| components['schemas']['PeriodEvidenceOut']
+						| components['schemas']['LetterDateEvidenceOut']
+				  )
+				| null;
 			/**
 			 * Created At
 			 * Format: date-time
@@ -13878,7 +14084,7 @@ export interface components {
 			 * Rules
 			 * @description The rules switched on with the trigger `date` on `resubmission` that reach the document (global, or of its space), whatever their conditions say. Empty: the resubmission sets nothing off by itself; a rule must say what happens on the day.
 			 */
-			rules: components['schemas']['RuleRef'][];
+			rules: components['schemas']['NamedOut'][];
 		};
 		/**
 		 * ResumeNode
@@ -14582,16 +14788,6 @@ export interface components {
 		RulePatch: {
 			/** Enabled */
 			enabled: boolean;
-		};
-		/** RuleRef */
-		RuleRef: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
-			/** Name */
-			name: string;
 		};
 		/**
 		 * RuleReportOut
@@ -15304,7 +15500,7 @@ export interface components {
 		SignalHitsOut: {
 			/**
 			 * Field
-			 * @description The field as checks name it: `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.
+			 * @description The field as checks name it (`x-check-fields`): `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.
 			 * @example contact
 			 */
 			field: string;
@@ -15576,11 +15772,8 @@ export interface components {
 			 * @description Of a series.
 			 */
 			document_type_id: string | null;
-			/**
-			 * Number
-			 * @description The contract or customer number a series follows.
-			 */
-			number: string | null;
+			/** @description The contract or customer number a series follows, if its documents show one. */
+			number: components['schemas']['IdentifierKeyOut'] | null;
 			/** @description The relation target at the start of a series (the contract); one may stand at the start of several. */
 			target: components['schemas']['StreamDocumentOut'] | null;
 			/** @description Of a series that has not ended: the document it expects next. */
@@ -15828,6 +16021,29 @@ export interface components {
 			 * @description Read before its kind had a holder (`read-facts` sets it).
 			 */
 			unread: number;
+		};
+		/**
+		 * TargetEvidenceOut
+		 * @description Both are about the same contract, policy, meter, account or employment.
+		 */
+		TargetEvidenceOut: {
+			/**
+			 * @description discriminator enum property added by openapi-typescript
+			 * @enum {string}
+			 */
+			kind: 'target';
+			/** @description The kind of the number both carry; null without one. */
+			fact_kind: components['schemas']['IdentifierKind'] | null;
+			/**
+			 * Value
+			 * @description The number as it is printed; null without one.
+			 */
+			value: string | null;
+			/**
+			 * Date
+			 * @description Without a number: the document date of the target in force.
+			 */
+			date: string | null;
 		};
 		/**
 		 * TemplatePreviewIn
@@ -16207,13 +16423,13 @@ export interface components {
 			trashed_by: string | null;
 			/** @description `deleted`: a person deleted it; `merged`: it was merged into another document (`merged_into`), which took its versions; `split`: it was split into other documents (`split_into`); `rule`: a rule's step `trash` laid it there (`trashed_by` null). */
 			reason: components['schemas']['TrashReason'];
-			/** @description With `merged` only, if the caller may read that document. */
-			merged_into: components['schemas']['TrashedInto'] | null;
+			/** @description With `merged` only, if the caller may read that document: its title now. */
+			merged_into: components['schemas']['DocumentRefOut'] | null;
 			/**
 			 * Split Into
-			 * @description With `split` only: those of the parts the caller may read.
+			 * @description With `split` only: those of the parts the caller may read, their titles now.
 			 */
-			split_into: components['schemas']['TrashedInto'][];
+			split_into: components['schemas']['DocumentRefOut'][];
 			/**
 			 * Purge At
 			 * Format: date-time
@@ -16239,22 +16455,6 @@ export interface components {
 		 * @enum {string}
 		 */
 		TrashReason: 'deleted' | 'merged' | 'split' | 'rule';
-		/**
-		 * TrashedInto
-		 * @description A document a document in the trash went into, one the caller may read.
-		 */
-		TrashedInto: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
-			/**
-			 * Title
-			 * @description Its title now.
-			 */
-			title: string;
-		};
 		/**
 		 * Trigger
 		 * @enum {string}
@@ -40362,7 +40562,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					'application/json': components['schemas']['PushPreferencesBody'];
+					'application/json': components['schemas']['PushPreferencesOut'];
 				};
 			};
 			/** @description Unauthorized */
@@ -40420,7 +40620,7 @@ export interface operations {
 					[name: string]: unknown;
 				};
 				content: {
-					'application/json': components['schemas']['PushPreferencesBody'];
+					'application/json': components['schemas']['PushPreferencesOut'];
 				};
 			};
 			/** @description Unauthorized */
@@ -44604,7 +44804,7 @@ export interface operations {
 			query?: {
 				/** @description Repeat for several. */
 				state?: components['schemas']['JobState'][] | null;
-				kind?: string | null;
+				kind?: components['schemas']['JobKind'] | null;
 				offset?: number;
 				limit?: number;
 			};

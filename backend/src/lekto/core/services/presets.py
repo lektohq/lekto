@@ -234,15 +234,23 @@ class PresetPlan:
     notes: tuple[Note, ...]
 
 
+class ImportAction(StrEnum):
+    """What an import did with a thing."""
+
+    CREATED = "created"
+    CHANGED = "changed"  # the one here overwritten
+    KEPT = "kept"  # the one here of its name, as it is
+    MAPPED = "mapped"  # one here the importer assigned
+
+
 @dataclass(frozen=True)
 class Imported:
-    """A thing an import took: made (`created`), overwritten (`changed`), or the one here kept
-    (`kept`) or assigned (`mapped`)."""
+    """A thing an import took, and what it did with it."""
 
     kind: PresetKind
     name: str
     id: UUID
-    action: str
+    action: ImportAction
 
 
 @dataclass(frozen=True)
@@ -1188,7 +1196,11 @@ class _Import:
             if item.target in (PresetTarget.EXISTING, PresetTarget.MAP) and not _acts(item):
                 id = self._ids.get(item.thing.key)
                 if id is not None:
-                    action = "kept" if item.target is PresetTarget.EXISTING else "mapped"
+                    action = (
+                        ImportAction.KEPT
+                        if item.target is PresetTarget.EXISTING
+                        else ImportAction.MAPPED
+                    )
                     self._done.append(Imported(item.thing.kind, item.thing.name, id, action))
         of = {
             section: [i for i in planned if i.thing.kind.section is section] for section in Section
@@ -1221,7 +1233,7 @@ class _Import:
     def _values(self, item: _Planned, settings: JsonObject) -> dict[str, Any]:
         return settings_.values(item.thing.kind, item.thing.name, settings, self._translate)
 
-    def _record(self, item: _Planned, id: UUID, action: str) -> None:
+    def _record(self, item: _Planned, id: UUID, action: ImportAction) -> None:
         self._ids[item.thing.key] = id
         self._done.append(Imported(item.thing.kind, item.thing.name, id, action))
 
@@ -1244,7 +1256,7 @@ class _Import:
             self._actor, item.thing.name, scope=scope, **values
         )
         self._made.add(item.thing.key)
-        self._record(item, tag.id, "created")
+        self._record(item, tag.id, ImportAction.CREATED)
 
     async def _create_type(self, item: _Planned) -> None:
         values = self._values(item, self._first(item))
@@ -1252,7 +1264,7 @@ class _Import:
             self._actor, item.thing.name, **values
         )
         self._made.add(item.thing.key)
-        self._record(item, document_type.id, "created")
+        self._record(item, document_type.id, ImportAction.CREATED)
 
     async def _create_field(self, item: _Planned) -> None:
         values = self._values(item, self._first(item))
@@ -1263,7 +1275,7 @@ class _Import:
             self._actor, item.thing.name, data_type, **values
         )
         self._made.add(item.thing.key)
-        self._record(item, definition.id, "created")
+        self._record(item, definition.id, ImportAction.CREATED)
 
     async def _complete(self, item: _Planned) -> None:
         """A new tag, type or field gets what it may name of the others; one here that is
@@ -1295,7 +1307,7 @@ class _Import:
             case _:
                 await self._master_data.change_tag(self._actor, TagId(id), **values)
         if item.thing.key not in self._made:
-            self._done.append(Imported(kind, item.thing.name, id, "changed"))
+            self._done.append(Imported(kind, item.thing.name, id, ImportAction.CHANGED))
 
     def _overwritten(self, item: _Planned) -> JsonObject:
         """The settings that differ, as taken; a set of names joined with the one here's."""
@@ -1330,7 +1342,7 @@ class _Import:
             )
             if created.secret is not None:
                 self._secrets[item.thing.name] = created.secret
-            self._record(item, created.webhook.id, "created")
+            self._record(item, created.webhook.id, ImportAction.CREATED)
         elif _acts(item):
             values = self._values(item, self._overwritten(item))
             names = values.pop(HEADERS, None)
@@ -1343,7 +1355,7 @@ class _Import:
             values.pop(settings_.SIGNED, None)  # a webhook keeps its secret, or none
             id = self._ids[item.thing.key]
             await self._webhooks.update(self._actor, WebhookId(id), **values)
-            self._done.append(Imported(item.thing.kind, item.thing.name, id, "changed"))
+            self._done.append(Imported(item.thing.kind, item.thing.name, id, ImportAction.CHANGED))
 
     async def _rule(self, item: _Planned) -> None:
         enabled = item.decision.enabled if item.decision is not None else True
@@ -1357,25 +1369,25 @@ class _Import:
                 space=values.get(settings_.SPACE),
                 enabled=enabled,
             )
-            self._record(item, rule.id, "created")
+            self._record(item, rule.id, ImportAction.CREATED)
         elif _acts(item):
             values = self._values(item, item.read.settings)
             id = self._ids[item.thing.key]
             await self._rules.change(
                 self._actor, RuleId(id), values[settings_.DEFINITION], enabled=enabled
             )
-            self._done.append(Imported(item.thing.kind, item.thing.name, id, "changed"))
+            self._done.append(Imported(item.thing.kind, item.thing.name, id, ImportAction.CHANGED))
 
     async def _lens(self, item: _Planned) -> None:
         if item.target is PresetTarget.CREATE:
             values = self._values(item, item.read.settings)
             lens = await self._lenses.create(self._actor, item.thing.name, LensChanges(**values))
-            self._record(item, lens.id, "created")
+            self._record(item, lens.id, ImportAction.CREATED)
         elif _acts(item):
             values = self._values(item, self._overwritten(item))
             id = self._ids[item.thing.key]
             await self._lenses.update(self._actor, LensId(id), LensChanges(**values))
-            self._done.append(Imported(item.thing.kind, item.thing.name, id, "changed"))
+            self._done.append(Imported(item.thing.kind, item.thing.name, id, ImportAction.CHANGED))
 
 
 def _here_names(item: _Planned, setting: str) -> list[str]:

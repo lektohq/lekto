@@ -1,5 +1,21 @@
 """The relations between documents over HTTP."""
 
+from datetime import date
+
+import pytest
+
+from lekto.adapters.inbound.rest.schemas.relations import evidence_out
+from lekto.core.domain.identifiers import IdentifierKind
+from lekto.core.domain.ids import FieldId, new_id
+from lekto.core.domain.relations import (
+    Evidence,
+    FactEvidence,
+    LetterDateEvidence,
+    MailEvidence,
+    PeriodEvidence,
+    TargetEvidence,
+    evidence_to_json,
+)
 from tests.api import auth
 from tests.unit.adapters.rest.support import DOCUMENTS, Api, upload
 
@@ -71,3 +87,22 @@ async def test_a_related_document_that_is_hidden_is_marked(api: Api) -> None:
     assert (item["document"]["id"], item["document"]["hidden"]) == (first, True)
     back = (await api.client.get(f"{DOCUMENTS}/{first}/relations", headers=auth(owner))).json()
     assert [item["document"]["hidden"] for item in back["referred_by"]] == [False]
+
+
+@pytest.mark.parametrize(
+    "evidence",
+    [
+        MailEvidence("<1@example.org>", "Rechnung"),
+        FactEvidence(IdentifierKind.INVOICE_NUMBER, "4711"),
+        TargetEvidence(FactEvidence(IdentifierKind.CONTRACT_NUMBER, "V-1")),
+        TargetEvidence(since=date(2026, 1, 1)),
+        PeriodEvidence(FieldId(new_id()), "2026-09"),
+        LetterDateEvidence(date(2026, 6, 18)),
+    ],
+    ids=lambda evidence: evidence.kind.value,
+)
+def test_the_api_gives_the_evidence_as_it_is_logged(evidence: Evidence) -> None:
+    given = evidence_out(evidence)
+    assert given is not None
+    assert given.model_dump(mode="json", exclude_none=True) == evidence_to_json(evidence)
+    assert evidence_out(None) is None

@@ -40,6 +40,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.fields import field_from_input, field_from_json, field_to_json
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import BulkOperationId, DocumentId
+from lekto.core.domain.jobs import JobKind
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.resubmission import Resubmission
@@ -58,7 +59,7 @@ from lekto.core.services.trash import TrashService
 
 log = logging.getLogger(__name__)
 
-BULK_JOB = "documents.bulk"
+BULK_JOB = JobKind.DOCUMENTS_BULK
 """Job kind of a bulk operation; payload: `_OPERATION`."""
 _OPERATION = "operation_id"
 

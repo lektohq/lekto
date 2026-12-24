@@ -11,7 +11,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
 	import { formatNumber } from '#lib/i18n.ts';
-	import { countOf, OPEN_STATES, type JobsSummary } from '#lib/jobs.ts';
+	import { countOf, OPEN_STATES, type JobKind, type JobsSummary } from '#lib/jobs.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
@@ -27,7 +27,7 @@
 		info: string;
 		confirm: string;
 		/** The kind of the jobs it queues, counted from the summary. */
-		kind: string;
+		kind: JobKind;
 		queue: () => Promise<number>;
 		queued: (count: number) => string;
 	}

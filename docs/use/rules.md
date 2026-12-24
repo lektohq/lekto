@@ -156,6 +156,9 @@ the document as the steps before it left it.
   comes within the **Time to answer (minutes)**, **Without an answer** decides:
   **Red: the document waits, no rule acts**,
   **Yellow: the rule ends here, its steps before count**, or **Go on without the answer**.
+  A number in the answer is compared as a number, a text as text without regard to case
+  (`"007"` is not 7); **is greater than** and **is less than** also read a number the answer gives
+  as text.
 - A rule that asks runs on arrival only and cannot be applied to documents already there.
   Confirming the document in the inbox keeps the answers; **Process again** asks anew.
 - **Condition** ends the rule unless its conditions hold; the steps before it count.

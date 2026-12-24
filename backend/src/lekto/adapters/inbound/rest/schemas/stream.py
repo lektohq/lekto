@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from lekto.adapters.inbound.rest.schemas.common import IdentifierKeyOut
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.pipeline import Lane as DocumentLane
@@ -61,7 +62,9 @@ class StreamLaneOut(BaseModel):
     documents: list[StreamDocumentOut] = Field(description="Oldest first.")
     contact_id: UUID | None = Field(description="Of a series.")
     document_type_id: UUID | None = Field(description="Of a series.")
-    number: str | None = Field(description="The contract or customer number a series follows.")
+    number: IdentifierKeyOut | None = Field(
+        description="The contract or customer number a series follows, if its documents show one."
+    )
     target: StreamDocumentOut | None = Field(
         description="The relation target at the start of a series (the contract); one may stand "
         "at the start of several."
@@ -98,7 +101,7 @@ class StreamLaneOut(BaseModel):
             documents=[StreamDocumentOut.of(item, days) for item in lane.documents],
             contact_id=None if key is None else key.contact_id,
             document_type_id=None if key is None else key.document_type_id,
-            number=None if key is None or key.number is None else key.number[1],
+            number=IdentifierKeyOut.of(None if key is None else key.number),
             target=None if lane.target is None else StreamDocumentOut.of(lane.target, days),
             expected=expected,
             parent=lane.parent,

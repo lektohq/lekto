@@ -17,7 +17,7 @@
 		type Reference
 	} from '#lib/components/templates/ReferencePicker.svelte';
 	import { formatDate } from '#lib/i18n.ts';
-	import { isKind, kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
+	import { kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { describeError, reportError } from '#lib/errors.ts';
@@ -35,8 +35,6 @@
 	type Relations = components['schemas']['RelationsOut'];
 	type Related = components['schemas']['RelatedOut'];
 	/** The sources of Lekto's relations that rest on a number both documents show. */
-	const NUMBERED: readonly string[] = ['fact', 'target'];
-
 	// The relations of the document: the older documents it refers to, the newer ones
 	// that refer to it, and Lekto's suggestions, each with what Lekto had as evidence. Who edits
 	// the document relates it with another (the newer refers to the older), accepts or rejects a
@@ -180,16 +178,14 @@
 	async function view(item: Related, older: boolean | null) {
 		const other = item.document.id;
 		const ids = older === false ? [other, documentId] : [documentId, other];
-		const found = item.evidence as Record<string, unknown>;
-		const kind = found.fact_kind;
-		const shared = NUMBERED.includes(String(found.kind)) && typeof kind === 'string';
+		const number = numberOf(item);
 		let source: BeamSource | undefined;
-		if (shared && isKind(kind) && found.value) {
+		if (number) {
 			try {
 				source = {
 					kind: 'fact',
-					identifier: kind as IdentifierKind,
-					ref: await refOf(kind as IdentifierKind, String(found.value))
+					identifier: number.kind,
+					ref: await refOf(number.kind, number.value)
 				};
 			} catch {
 				// Without the number's reference the pages show unmarked.
@@ -201,34 +197,33 @@
 	/** What Lekto had, in words; a person's relation says so. */
 	function evidence(item: Related): string {
 		if (item.origin === 'person') return m.relations_by_person();
-		const found = item.evidence as Record<string, unknown>;
-		// A number both carry as one matter's.
-		if (found.kind === 'fact' && typeof found.fact_kind === 'string') {
-			return m.relations_evidence_fact({
-				kind: kindLabel(found.fact_kind),
-				value: String(found.value ?? '')
-			});
-		}
-		if (found.kind === 'target' && typeof found.fact_kind === 'string') {
-			return m.relations_evidence_target({
-				kind: kindLabel(found.fact_kind),
-				value: String(found.value ?? '')
-			});
-		}
-		// The target in force on the document's date, without a number both carry.
-		if (found.kind === 'target' && typeof found.date === 'string') {
-			return m.relations_evidence_target_since({ date: formatDate(found.date) });
-		}
-		if (found.kind === 'period' && typeof found.period === 'string') {
-			return m.relations_evidence_period({ period: found.period });
-		}
-		if (found.kind === 'letter_date' && typeof found.date === 'string') {
-			return m.relations_evidence_letter({ date: formatDate(found.date) });
-		}
-		if (found.kind === 'mail') {
-			return m.relations_evidence_mail({ subject: String(found.subject ?? '') });
+		const found = item.evidence;
+		const number = numberOf(item);
+		const said = number && { kind: kindLabel(number.kind), value: number.value };
+		switch (found?.kind) {
+			case 'fact': // a number both carry as one matter's
+				if (said) return m.relations_evidence_fact(said);
+				break;
+			case 'target':
+				if (said) return m.relations_evidence_target(said);
+				// The target in force on the document's date, without a number both carry.
+				if (found.date) return m.relations_evidence_target_since({ date: formatDate(found.date) });
+				break;
+			case 'period':
+				return m.relations_evidence_period({ period: found.period });
+			case 'letter_date':
+				return m.relations_evidence_letter({ date: formatDate(found.date) });
+			case 'mail':
+				return m.relations_evidence_mail({ subject: found.subject });
 		}
 		return m.relations_by_lekto();
+	}
+
+	/** The number both documents carry, if one relates them. */
+	function numberOf({ evidence }: Related): { kind: IdentifierKind; value: string } | null {
+		if (evidence?.kind !== 'fact' && evidence?.kind !== 'target') return null;
+		const { fact_kind: kind, value } = evidence;
+		return kind && value ? { kind, value } : null;
 	}
 
 	const groups = $derived(

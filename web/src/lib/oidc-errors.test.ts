@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import openapi from '../../openapi.json';
 import { oidcErrorMessage } from './oidc-errors.ts';
 
+const CODES = (openapi as unknown as { 'x-oidc-errors': string[] })['x-oidc-errors'];
+
 describe('oidcErrorMessage', () => {
-	it('has a text for every code of the API', () => {
-		// The codes the API puts in the address (`_oidc_failure` in `rest/account.py`); the
-		// OpenAPI document does not list them.
+	it('has a text of its own for every code of the API', () => {
+		expect(CODES).toContain('denied');
+		expect(new Set(CODES.map(oidcErrorMessage)).size).toBe(CODES.length);
+		expect(CODES.map(oidcErrorMessage)).not.toContain(null);
 		expect(oidcErrorMessage('denied')).toBe(m.oidc_error_denied());
-		expect(oidcErrorMessage('failed')).toBe(m.oidc_error_failed());
-		expect(oidcErrorMessage('conflict')).toBe(m.oidc_error_conflict());
-		expect(oidcErrorMessage('provider')).toBe(m.oidc_error_provider());
 	});
 
 	it('ignores anything else', () => {

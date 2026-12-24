@@ -26,7 +26,7 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
-	import { cardLines } from '#lib/card-fields.ts';
+	import { cardLines, DUE_SOON_DAYS } from '#lib/card-fields.ts';
 	import ActiveFilters from '#lib/components/ActiveFilters.svelte';
 	import DocumentCard from '#lib/components/DocumentCard.svelte';
 	import EditorShell from '#lib/components/EditorShell.svelte';
@@ -47,6 +47,7 @@
 		SORTABLE_TYPES,
 		sortLabel
 	} from '#lib/listing.ts';
+	import { formatNumber } from '#lib/i18n.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { QUICK_PICKS } from '#lib/period-label.ts';
@@ -248,7 +249,11 @@
 					<Select id="lens-sort" bind:value={sort} options={sortOptions} />
 				</Field.Field>
 				<Field.Field>
-					<HintLabel for="lens-due" label={m.lens_due()} hint={m.lens_due_hint()} />
+					<HintLabel
+						for="lens-due"
+						label={m.lens_due()}
+						hint={m.lens_due_hint({ days: formatNumber(DUE_SOON_DAYS) })}
+					/>
 					<Select id="lens-due" bind:value={() => dueId, chooseDue} options={dueOptions} />
 				</Field.Field>
 			</div>

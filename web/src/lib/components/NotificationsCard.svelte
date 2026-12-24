@@ -32,14 +32,12 @@
 		watchPermission,
 		type UnblockStep
 	} from '#lib/push-device.ts';
-	import { PROPOSAL_RIGHTS } from '#lib/proposals.ts';
-	import { session, type Right } from '#lib/session.svelte.ts';
 
 	// Settings › Benachrichtigungen (web/DESIGN.md, "App"): this device (switch on, test, switch
 	// off; on an iPhone in Safari the way into the app instead), what the person is told about,
 	// whether titles show on a locked screen, and their devices.
 	type Device = components['schemas']['PushDeviceOut'];
-	type Kind = components['schemas']['PushPreferencesBody']['kinds'][number];
+	type Kind = components['schemas']['PushPreferencesOut']['offered'][number];
 
 	const support = pushSupport();
 	let enabled = $state<boolean | null>(null);
@@ -55,29 +53,18 @@
 	let removing = $state<Device | null>(null);
 
 	const here = $derived(devices?.find((device) => device.endpoint === endpoint) ?? null);
-	// A failed mailbox or folder reaches who manages the intake, a failed job who manages the
-	// system, a proposal who may create one of the kinds proposed (`rights`, one of them); the
-	// others everyone.
-	const KINDS: { kind: Kind; label: () => string; rights?: Right[] }[] = [
-		{ kind: 'waiting', label: m.notifications_kind_waiting },
-		{ kind: 'rule', label: m.notifications_kind_rule },
-		{ kind: 'webhook_disabled', label: m.notifications_kind_webhook_disabled },
-		{
-			kind: 'mailbox_failed',
-			label: m.notifications_kind_mailbox_failed,
-			rights: ['manage:intake']
-		},
-		{ kind: 'folder_failed', label: m.notifications_kind_folder_failed, rights: ['manage:intake'] },
-		{ kind: 'job_failed', label: m.notifications_kind_job_failed, rights: ['manage:system'] },
-		{
-			kind: 'proposals',
-			label: m.notifications_kind_proposals,
-			rights: Object.values(PROPOSAL_RIGHTS)
-		}
-	];
-	const shown = $derived(
-		KINDS.filter((item) => !item.rights || item.rights.some((right) => session.may(right)))
-	);
+	const LABELS: Record<Kind, () => string> = {
+		waiting: m.notifications_kind_waiting,
+		rule: m.notifications_kind_rule,
+		webhook_disabled: m.notifications_kind_webhook_disabled,
+		mailbox_failed: m.notifications_kind_mailbox_failed,
+		folder_failed: m.notifications_kind_folder_failed,
+		job_failed: m.notifications_kind_job_failed,
+		proposals: m.notifications_kind_proposals
+	};
+	/** The kinds in the order of `LABELS`, those the API offers the person by their rights. */
+	let offered = $state<Kind[]>([]);
+	const shown = $derived((Object.keys(LABELS) as Kind[]).filter((kind) => offered.includes(kind)));
 	// Where to allow them again, for this browser (a Dock app has settings of its own).
 	const UNBLOCK: Record<UnblockStep, () => string> = {
 		'ios-app': m.notifications_unblock_ios_app,
@@ -108,6 +95,7 @@
 			devices = list;
 			kinds = preferences.kinds;
 			titles = preferences.titles;
+			offered = preferences.offered;
 			endpoint =
 				support === 'ready' ? ((await currentSubscription(publicKey))?.endpoint ?? null) : null;
 		} catch (failure) {
@@ -274,12 +262,12 @@
 		<Card.Header><Card.Title>{m.notifications_when()}</Card.Title></Card.Header>
 		<Card.Content>
 			<ul class="divide-y">
-				{#each shown as item (item.kind)}
+				{#each shown as kind (kind)}
 					<li class="py-2">
 						<SwitchRow
 							class="min-h-7"
-							label={item.label()}
-							bind:checked={() => kinds.includes(item.kind), (on) => toggle(item.kind, on)}
+							label={LABELS[kind]()}
+							bind:checked={() => kinds.includes(kind), (on) => toggle(kind, on)}
 						/>
 					</li>
 				{/each}

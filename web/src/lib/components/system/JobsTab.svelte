@@ -29,6 +29,7 @@
 		totals,
 		workersStill,
 		type Job,
+		type JobKind,
 		type JobState,
 		type JobsSummary,
 		secondsBetween
@@ -67,7 +68,7 @@
 	};
 
 	let view = $state<View>('open');
-	let kind = $state('');
+	let kind = $state<JobKind | ''>('');
 	let summary = $state<JobsSummary | null>(null);
 	let durations = $state<Durations | null>(null);
 	let problem = $state<string | null>(null);
@@ -126,7 +127,7 @@
 	}
 
 	function choose(next: string) {
-		kind = next;
+		kind = next as JobKind | '';
 		void jobs.reload();
 	}
 

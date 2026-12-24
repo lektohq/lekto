@@ -37,7 +37,7 @@ from lekto.core.domain.events import (
     LaneChanged,
 )
 from lekto.core.domain.ids import DocumentId, DocumentTypeId, FieldId, TagId
-from lekto.core.domain.jobs import Job, payload_id
+from lekto.core.domain.jobs import Job, JobKind, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import DocumentType, TagScope
 from lekto.core.domain.periods import local_day
@@ -63,9 +63,9 @@ from lekto.core.services._jobs import LEASE, RETRY, JobRunner, document_payload
 
 log = logging.getLogger(__name__)
 
-COMPUTE_JOB = "retention.compute"
+COMPUTE_JOB = JobKind.RETENTION_COMPUTE
 """Compute one document's retention date (`document_payload`)."""
-SOURCE_JOB = "retention.source"
+SOURCE_JOB = JobKind.RETENTION_SOURCE
 """Compute the retention dates of a type's, a type group's or a tag's documents anew."""
 SUBSCRIBER = "retention"
 """The event bus subscriber that follows a changed document to its retention date."""

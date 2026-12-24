@@ -5,6 +5,7 @@ import type { components } from '#lib/api/schema.ts';
 import { everyOf } from '#lib/every-of.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { readNumber, shownNumber } from '#lib/i18n.ts';
+import { session } from '#lib/session.svelte.ts';
 
 export type ApiValue = components['schemas']['DocumentDetails']['fields'][string];
 export type FieldType = components['schemas']['FieldType'];
@@ -18,11 +19,14 @@ export function isMoney(value: unknown): value is Money {
 	return typeof value === 'object' && value !== null && 'amount' in value && 'currency' in value;
 }
 
+/** An amount to fill in, in the currency of the instance. */
+export function emptyMoney(): Money {
+	return { amount: '', currency: session.currency };
+}
+
 export function isPeriod(value: unknown): value is Period {
 	return typeof value === 'object' && value !== null && 'start' in value && 'end' in value;
 }
-
-export const DEFAULT_CURRENCY = 'EUR';
 
 /** The data types of a field definition, in the order the field dialog offers them. */
 export const FIELD_TYPES = everyOf<FieldType>()([
@@ -55,8 +59,9 @@ export function fieldTypeLabel(type: FieldType): string {
 	return TYPE_LABELS[type]();
 }
 
+/** The value an empty field starts from; an amount in the currency of the instance. */
 export function emptyValue(type: FieldType): InputValue {
-	if (type === 'amount') return { amount: '', currency: DEFAULT_CURRENCY };
+	if (type === 'amount') return emptyMoney();
 	if (type === 'period') return { start: '', end: '' };
 	return '';
 }
@@ -73,9 +78,9 @@ export function toInput(type: FieldType, value: ApiValue | undefined): InputValu
 /** The value for the API, or null when the field is empty (which removes the value). */
 export function toApi(type: FieldType, value: InputValue): ApiValue | null {
 	if (type === 'amount') {
-		const money = isMoney(value) ? value : { amount: '', currency: DEFAULT_CURRENCY };
-		const amount = readNumber(money.amount);
-		return amount === '' ? null : { amount, currency: money.currency.trim().toUpperCase() };
+		if (!isMoney(value)) return null;
+		const amount = readNumber(value.amount);
+		return amount === '' ? null : { amount, currency: value.currency.trim().toUpperCase() };
 	}
 	if (type === 'period') {
 		// One date given is that day.

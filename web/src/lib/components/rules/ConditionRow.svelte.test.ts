@@ -1,10 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
+import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { FILTER_CONDITION_FIELDS } from '#lib/filter-tree.ts';
 import type { Tag } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { newCondition } from '#lib/rules/model.ts';
+import { changeOperator, newCondition, type Operator } from '#lib/rules/model.ts';
 import ConditionRow from './ConditionRow.svelte';
 import { lookupOf, tagOf } from '#lib/testing/master-data.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
@@ -80,19 +81,51 @@ describe('a condition on a date', () => {
 			...newCondition('step'),
 			path: 'answer.total',
 			op: 'is' as const,
-			value: 12 as number | string | boolean
+			value: '12.50' as string | boolean
 		});
 		render(ConditionRow, { condition, lookup, onremove: vi.fn() });
 		const field = screen.getByLabelText(m.rule_condition_value()) as HTMLInputElement;
-		expect(field.value).toBe('12');
+		expect([field.type, field.value]).toEqual(['number', '12.50']);
 		// Emptied: it stays empty and is no 0, which nobody typed.
 		await fireEvent.input(field, { target: { value: '' } });
-		expect(field.value).toBe('');
-		expect(Number.isNaN(condition.value)).toBe(true);
+		expect([field.type, field.value]).toEqual(['number', '']);
+		expect(condition.value).toBe('');
 		await fireEvent.input(field, { target: { value: '-5' } });
-		expect(condition.value).toBe(-5);
-		await fireEvent.input(field, { target: { value: '0.5' } });
-		expect(condition.value).toBe(0.5);
+		expect(condition.value).toBe('-5');
+		await fireEvent.input(field, { target: { value: '.5' } });
+		expect([field.value, condition.value]).toEqual(['.5', '0.5']);
+	});
+
+	it('shows no number typed before once the value is gone', async () => {
+		const condition = $state({
+			...newCondition('step'),
+			path: 'answer.total',
+			op: 'is' as Operator,
+			value: '1' as string | null
+		});
+		render(ConditionRow, { condition, lookup, onremove: vi.fn() });
+		await fireEvent.input(screen.getByLabelText(m.rule_condition_value()), {
+			target: { value: '12' }
+		});
+		changeOperator(condition, 'present', []);
+		await tick();
+		changeOperator(condition, 'is', []);
+		await tick();
+		const field = screen.getByLabelText(m.rule_condition_value()) as HTMLInputElement;
+		expect([field.value, condition.value]).toEqual(['', '']);
+	});
+
+	it('keeps a text of digits a text while it is typed', async () => {
+		const condition = $state({
+			...newCondition('step'),
+			path: 'answer.code',
+			op: 'is' as const,
+			value: '' as string | boolean
+		});
+		render(ConditionRow, { condition, lookup, onremove: vi.fn() });
+		const field = screen.getByLabelText(m.rule_condition_value()) as HTMLInputElement;
+		await fireEvent.input(field, { target: { value: '007' } });
+		expect([field.type, field.value, condition.value]).toEqual(['text', '007', '007']);
 	});
 });
 

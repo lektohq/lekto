@@ -10,7 +10,13 @@ from lekto.adapters.outbound.sql.repositories import chunks, via_columns
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, UserId
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import (
+    Relation,
+    RelationOrigin,
+    RelationState,
+    evidence_from_json,
+    evidence_to_json,
+)
 from lekto.core.ports.repository import DocumentRelationRepository
 
 
@@ -60,7 +66,7 @@ def _row(relation: Relation) -> dict[str, Any]:
         "older_id": relation.older,
         "origin": relation.origin.value,
         "state": relation.state.value,
-        "evidence": dict(relation.evidence),
+        "evidence": evidence_to_json(relation.evidence),
         "created_at": relation.created_at,
         "decided_by": relation.decided_by,
         "decided_at": relation.decided_at,
@@ -74,7 +80,7 @@ def _relation(row: Row[Any]) -> Relation:
         older=DocumentId(row.older_id),
         origin=RelationOrigin(row.origin),
         state=RelationState(row.state),
-        evidence=dict(row.evidence or {}),
+        evidence=evidence_from_json(row.evidence or {}),
         created_at=row.created_at,
         decided_by=None if row.decided_by is None else UserId(row.decided_by),
         decided_at=row.decided_at,

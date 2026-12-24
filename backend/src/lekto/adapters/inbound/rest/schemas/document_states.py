@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from lekto.adapters.inbound.rest.schemas.common import NamedOut
 from lekto.adapters.inbound.rest.schemas.date_trigger import DateTriggerSchema
 from lekto.adapters.inbound.rest.schemas.retention import KeptForGood, period_out
 from lekto.adapters.inbound.schemas import RequestBody, maybe
@@ -129,16 +130,11 @@ class RetentionIn(RequestBody):
         return self
 
 
-class RuleRef(BaseModel):
-    id: UUID
-    name: str
-
-
 class ResubmissionState(BaseModel):
     """A document's resubmission, and the rules it sets off."""
 
     resubmission: ResubmissionOut | None
-    rules: list[RuleRef] = Field(
+    rules: list[NamedOut] = Field(
         description=(
             "The rules switched on with the trigger `date` on `resubmission` that reach the "
             "document (global, or of its space), whatever their conditions say. Empty: the "
@@ -150,7 +146,7 @@ class ResubmissionState(BaseModel):
     def of(cls, resubmission: Resubmission | None, rules: list[Rule]) -> Self:
         return cls(
             resubmission=maybe(ResubmissionOut.of, resubmission),
-            rules=[RuleRef(id=rule.id, name=rule.definition.name) for rule in rules],
+            rules=[NamedOut(id=rule.id, name=rule.definition.name) for rule in rules],
         )
 
 

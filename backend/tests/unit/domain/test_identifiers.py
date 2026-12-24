@@ -69,6 +69,8 @@ Ihre Adresse: max.nord@gmail.com
         (PERSONNEL, "A-4711", "A4711"),
         (DOMAIN, "Service@Stadtwerke.example", "stadtwerke.example"),
         (DOMAIN, "https://www.stadtwerke.example/kontakt", "stadtwerke.example"),
+        (DOMAIN, "yahoo.stadtwerke.example", "yahoo.stadtwerke.example"),  # no free mail
+        (DOMAIN, "gmx-shop.example", "gmx-shop.example"),
     ],
 )
 def test_identifiers_are_normalised(kind: IdentifierKind, raw: str, value: str) -> None:
@@ -89,7 +91,12 @@ def test_identifiers_are_normalised(kind: IdentifierKind, raw: str, value: str) 
         (PERSONNEL, "000"),
         (PERSONNEL, "Muster"),
         (DOMAIN, "keine domain"),
+        # free mail: anyone can have an address there
         (DOMAIN, "gmail.com"),
+        (DOMAIN, "https://www.gmx.com/mail"),
+        (DOMAIN, "yahoo.co.uk"),
+        (DOMAIN, "outlook.com.br"),
+        (DOMAIN, "orange.fr"),
     ],
 )
 def test_what_is_no_identifier(kind: IdentifierKind, raw: str) -> None:

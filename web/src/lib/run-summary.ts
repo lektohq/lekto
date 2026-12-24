@@ -3,6 +3,7 @@
  * (it runs, stops before filing, failed, went through), what would help next, and what changed
  * since the run before.
  */
+import { type CheckField, fieldId, isCheckField } from '#lib/check-fields.ts';
 import { formatList, formatNumber } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
 import { describeValue, fieldLabel } from '#lib/describe.ts';
@@ -131,13 +132,13 @@ function review(
 		...checksOf(lastOf(steps, 'fields')),
 		...checksOf(lastOf(steps, 'apply_rules'))
 	].filter((check) => UNSURE.has(String(check.outcome)));
-	const spaceCheck = checks.find((check) => check.field === 'space');
+	const spaceCheck = checks.find((check) => isCheckField(check.field, 'space'));
 	// A review a rule forces is no field of the document: a sentence of its own.
-	const ruleReview = checks.some((check) => check.field === 'review');
+	const ruleReview = checks.some((check) => isCheckField(check.field, 'review'));
 	const others = [
 		...new Set(
 			checks
-				.filter((check) => check.field !== 'space' && check.field !== 'review')
+				.filter((check) => !isCheckField(check.field, 'space', 'review'))
 				.map((check) => fieldLabel(String(check.field), lookup))
 		)
 	];
@@ -188,7 +189,13 @@ function spaceWhy(
 }
 
 /** The fields whose decided value a later run may change, in the order they are told. */
-const COMPARED = ['contact', 'document_type', 'topic', 'document_date', 'space'] as const;
+const COMPARED = [
+	'contact',
+	'document_type',
+	'topic',
+	'document_date',
+	'space'
+] as const satisfies readonly CheckField[];
 
 export interface Changes {
 	/** The run before the one shown. */
@@ -233,7 +240,7 @@ export function changesOf(
 			const a = old.get(field) ?? null;
 			const b = fresh.get(field) ?? null;
 			if (JSON.stringify(a) === JSON.stringify(b)) continue;
-			if (field === 'space' && (a === null || b === null)) continue;
+			if (isCheckField(field, 'space') && (a === null || b === null)) continue;
 			const label = fieldLabel(field, lookup);
 			if (a === null)
 				items.push(m.run_change_set({ field: label, after: describeValue(b, lookup) }));
@@ -254,7 +261,7 @@ export function changesOf(
 		const fresh = decided(now.fields);
 		const changed = [...fresh.keys()].filter(
 			(field) =>
-				field.startsWith('field:') &&
+				fieldId(field) !== null &&
 				old.has(field) &&
 				JSON.stringify(old.get(field)) !== JSON.stringify(fresh.get(field))
 		).length;

@@ -5,6 +5,7 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { isCheckField } from '#lib/check-fields.ts';
 import { formatList } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
 import { describeValue } from '#lib/describe.ts';
@@ -17,7 +18,7 @@ type Check = components['schemas']['FieldCheckOut'];
 
 /** The open `space` checks, in the order of the nodes. */
 function spaceChecks(open: readonly OpenNode[]): Check[] {
-	return open.flatMap((node) => node.fields.filter((check) => check.field === 'space'));
+	return open.flatMap((node) => node.fields.filter((check) => isCheckField(check.field, 'space')));
 }
 
 /** The open `space` check that decides where the document goes: the first with a suggestion,
@@ -37,7 +38,7 @@ export function suggestedSpace(open: readonly OpenNode[]): string | null {
 export function onlySpace(open: readonly OpenNode[]): boolean {
 	if (open.some((node) => node.outcome === 'failed')) return false;
 	const fields = open.flatMap((node) => node.fields);
-	return fields.length > 0 && fields.every((check) => check.field === 'space');
+	return fields.length > 0 && fields.every((check) => isCheckField(check.field, 'space'));
 }
 
 /** Whether the caller can tell which space `target` is: one of theirs, or a user's personal one. */
@@ -105,7 +106,7 @@ export function unseenHere(
 ): string[] {
 	const check = nodes
 		.find((node) => node.node === 'judge')
-		?.fields.find((field) => field.field === 'space');
+		?.fields.find((field) => isCheckField(field.field, 'space'));
 	if (!check || check.outcome !== 'ok' || !check.unseen_by?.length) return [];
 	const here = lookup?.spaces.find((space) => space.id === current);
 	return check.unseen_by.filter((id) => !here?.members.some((member) => member.user_id === id));

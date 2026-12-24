@@ -25,6 +25,7 @@ from lekto.core.domain.ids import (
     UserId,
 )
 from lekto.core.domain.lenses import (
+    DUE_SOON,
     ID_LISTS,
     MAX_CARD_FIELDS,
     MAX_FILTER_FACTS,
@@ -239,11 +240,14 @@ SORT_HELP = (
 )
 GROUPING_HELP = (
     "What the documents stand under: `month` of their document date, `due`: how soon "
-    "`due_field_id` is due (overdue, within seven days, later, none), `document_type`, "
+    f"`due_field_id` is due (overdue, within {DUE_SOON.days} days, later, none), `document_type`, "
     "`contact`."
 )
 CARD_FIELDS_HELP = f"The fields a card shows, in this order; at most {MAX_CARD_FIELDS}."
-DUE_HELP = "A date field: the deadline of the documents (yellow from seven days before, red after)."
+DUE_HELP = (
+    "A date field: the deadline of the documents (due soon, yellow in the web UI, from "
+    f"{DUE_SOON.days} days before, red after)."
+)
 
 
 class LensCreate(RequestBody):

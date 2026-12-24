@@ -151,7 +151,8 @@ class ConditionSchema(BaseModel):
             "None for `present` and `missing`, a list for `in`, otherwise one value: an id, a "
             "channel, a text or pattern, a date `YYYY-MM-DD` (also for `gt` and `lt` of a "
             "period field), a field value as in `fields` of a document, or (for `step`) a "
-            "text, a number or true/false."
+            'text or true/false. A number is text (`"84.20"`) or a whole JSON number, also for '
+            "a `step`: a number in the answer compares with it as a number, a text as text."
         ),
     )
     field_id: UUID | None = Field(default=None, description="Only when `field` is `field`.")

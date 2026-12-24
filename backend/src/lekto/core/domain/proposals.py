@@ -50,6 +50,10 @@ _RIGHTS = {
 }
 
 
+PROPOSAL_RIGHTS = frozenset(_RIGHTS.values())
+"""Who holds one of these decides proposals of some kind."""
+
+
 def proposal_right(params: Mapping[str, object]) -> TokenRight:
     """Who may hear of a proposal whose notification carries `params`: who may create its kind
     (`proposal_kind`); for a kind it does not name, admins alone."""

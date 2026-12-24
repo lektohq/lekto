@@ -39,6 +39,8 @@ from lekto.core.domain.validation import require_name, require_utc
 
 MAX_NAME_LENGTH = 100
 MAX_CARD_FIELDS = 3
+DUE_SOON = timedelta(days=7)
+"""From this long before its deadline (`due_field_id`) on, a document is due soon."""
 MAX_QUERY_LENGTH = 500  # as the search takes it
 MAX_FILTER_FACTS = 5
 """Facts a lens's filter names at most."""

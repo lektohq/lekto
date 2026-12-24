@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from lekto.core.domain.errors import ConcurrencyError
-from lekto.core.domain.jobs import Job
+from lekto.core.domain.jobs import Job, JobKind
 from lekto.core.domain.releases import Release, UpdateCheck, is_development, newest_for
 from lekto.core.domain.releases import update_available as newer
 from lekto.core.domain.rights import Actor
@@ -25,7 +25,7 @@ from lekto.core.services._jobs import LEASE, JobRunner
 
 log = logging.getLogger(__name__)
 
-UPDATE_CHECK_JOB = "updates.check"
+UPDATE_CHECK_JOB = JobKind.UPDATES_CHECK
 FIRST_LOOK = timedelta(minutes=1)
 """How long after the worker's start the first look comes."""
 
@@ -60,7 +60,7 @@ class UpdateService:
         self._jobs = JobRunner(uow, clock)
 
     @property
-    def job_kinds(self) -> tuple[str, ...]:
+    def job_kinds(self) -> tuple[JobKind, ...]:
         """The kinds of jobs `run_next_job` runs: none while it does not look."""
         return (UPDATE_CHECK_JOB,) if self.checking else ()
 

@@ -18,6 +18,7 @@ SECRET_NAMED = re.compile(r"token|secret|password|otpauth")
 # document came in, the path of a file, a time.
 NO_SECRETS = {
     ("InboxDoneOut", "via_token"),
+    ("LogEntry", "via_token"),
     ("Me", "csrf_token"),
     ("SessionOut", "csrf_token"),
     ("SettingValueOut", "secret_file"),

@@ -22,7 +22,14 @@ from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import ReasonCode
-from lekto.core.domain.relations import EvidenceKind, Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import (
+    Evidence,
+    FactEvidence,
+    Relation,
+    RelationOrigin,
+    RelationState,
+    TargetEvidence,
+)
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     AskWebhook,
@@ -514,7 +521,9 @@ async def test_the_first_of_a_matter_is_told_by_the_day_when_one_comes_in_later(
     arrived, letter, newer, older = await _with_a_letter(scene, arrival, contact=shop, **matter)
     reminder = await scene.document(contact=shop, day=date(2026, 10, 20), **matter)
     async with world.uow() as uow:
-        await uow.document_relations.put(_by_lekto(reminder, letter, EvidenceKind.FACT, arrival))
+        await uow.document_relations.put(
+            _by_lekto(reminder, letter, FactEvidence(*CONTRACT), arrival)
+        )
         await queue_relate(uow, arrived.id, arrival.at)
         await uow.commit()
     await world.drain()
@@ -541,7 +550,7 @@ async def test_a_relation_no_day_supports_any_more_goes(
             stored = await uow.documents.get(id)
             stored.document_type_id = policy
             await uow.documents.update(stored)
-        await uow.document_relations.put(_by_lekto(letter, arrived, EvidenceKind.TARGET, arrival))
+        await uow.document_relations.put(_by_lekto(letter, arrived, TargetEvidence(), arrival))
         await uow.commit()
     async with world.uow() as uow:
         related = await relate(
@@ -554,9 +563,9 @@ async def test_a_relation_no_day_supports_any_more_goes(
     )
 
 
-def _by_lekto(newer: Document, older: Document, kind: EvidenceKind, arrival: Arrival) -> Relation:
+def _by_lekto(newer: Document, older: Document, evidence: Evidence, arrival: Arrival) -> Relation:
     return builders.relation(
-        newer, older, state=RelationState.SET, evidence={"kind": kind.value}, created_at=arrival.at
+        newer, older, state=RelationState.SET, evidence=evidence, created_at=arrival.at
     )
 
 

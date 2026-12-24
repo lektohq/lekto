@@ -4,6 +4,7 @@
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
+import { fieldId, isCheckField } from '#lib/check-fields.ts';
 import type { components } from '#lib/api/schema.ts';
 import { describeValue, fieldLabel } from '#lib/describe.ts';
 import { formatList, formatMoment, formatNumber } from '#lib/i18n.ts';
@@ -15,7 +16,7 @@ import { count, list, object, text } from '#lib/json.ts';
 import { byPerson, isConfirmation, WRITTEN_BY } from '#lib/runs.ts';
 import { separationOf } from '#lib/separation.ts';
 import { kind, named, namedContacts, percent, person, SIGNAL_NODES } from '#lib/signals.ts';
-import { tokenOf, viaToken } from '#lib/via-token.ts';
+import { viaToken } from '#lib/via-token.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
 type ProcessingStatus = components['schemas']['ProcessingStatus'];
@@ -28,20 +29,19 @@ const SEPARATOR = ' · ';
  * null for any other entry. */
 export function confirmationOf(
 	entry: LogEntry
-): { by: unknown; via: string | null; before: 'uncertain' | 'failed' } | null {
+): { by: string | null; via: string | null; before: 'uncertain' | 'failed' } | null {
 	if (!isConfirmation(entry)) return null;
-	const output = object(entry.output);
-	const before = output.outcome_before;
+	const before = object(entry.output).outcome_before;
 	return before === 'uncertain' || before === 'failed'
-		? { by: output.confirmed_by, via: tokenOf(output), before }
+		? { by: entry.by, via: entry.via_token, before }
 		: null;
 }
 
 /** Who set off an entry outside processing (a change, a rule applied on request, a space they
  * chose), and through which API token; null for any other entry. */
-export function actorOf(entry: LogEntry): { by: unknown; via: string | null } | null {
-	const input = object(entry.input);
-	return input.actor === undefined ? null : { by: input.actor, via: tokenOf(input) };
+export function actorOf(entry: LogEntry): { by: string; via: string | null } | null {
+	if (entry.by === null || isConfirmation(entry)) return null;
+	return { by: entry.by, via: entry.via_token };
 }
 
 /** Whether a step counts as OK although its last entry is uncertain: a later step of its run
@@ -249,8 +249,8 @@ function judged(output: Json, open: boolean, lookup: Lookup | null): string {
 	);
 	if (unsure.length > 0) {
 		const fields = formatList(unsure.map((check) => fieldLabel(String(check.field), lookup)));
-		const unseen = list(checks.find((check) => check.field === 'space')?.unseen_by).map((id) =>
-			person(id, lookup)
+		const unseen = list(checks.find((check) => isCheckField(check.field, 'space'))?.unseen_by).map(
+			(id) => person(id, lookup)
 		);
 		return [
 			open ? m.summary_open({ fields }) : m.summary_unsure({ fields }),
@@ -275,7 +275,7 @@ function judged(output: Json, open: boolean, lookup: Lookup | null): string {
 function read(output: Json): string {
 	const checks = list(output.fields)
 		.map(object)
-		.filter((check) => String(check.field).startsWith('field:'));
+		.filter((check) => fieldId(String(check.field)) !== null);
 	if (checks.length === 0) return m.summary_fields_none();
 	const found = checks.filter((check) => check.value !== null && check.value !== undefined).length;
 	if (found === checks.length) {

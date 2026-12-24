@@ -21,7 +21,7 @@ from typing import Protocol
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identity import hash_token, new_token
 from lekto.core.domain.ids import EventId, TaskId
-from lekto.core.domain.jobs import payload_id
+from lekto.core.domain.jobs import JobKind, payload_id
 from lekto.core.domain.json_value import JsonObject, compact_json
 from lekto.core.domain.links import TASK_RESULT, Links
 from lekto.core.domain.pipeline import Node
@@ -45,7 +45,7 @@ from lekto.core.services.webhooks.delivery import TaskRequestText, queue_task_de
 TASKS_LOCK = "tasks"
 """The name a unit of work locks while it counts a webhook's open tasks and sends one: two
 nodes never take the same room."""
-EXPIRE_JOB = "tasks.expire"
+EXPIRE_JOB = JobKind.TASKS_EXPIRE
 """Job kind that ends a task at its deadline if no answer came; payload: `task_payload`."""
 
 

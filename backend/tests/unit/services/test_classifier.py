@@ -112,13 +112,13 @@ async def test_from_enough_examples_the_share_held_out_measures_the_model(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Every fifth by id is held out; a model of the others names its contact (the same split
-    `lekto calibrate` holds out). A model that cannot be measured is stored all the same."""
+    `lekto calibrate` holds out). A document without a contact counts neither way. A model that
+    cannot be measured is stored all the same."""
     owner, utility, bank = await corpus(world)
     for number in range(HOLDOUT_FROM - 4):  # with the four of the corpus just enough
-        contact = utility if number % 2 else bank
-        await world.stored(
-            owner, f"{contact.name} Schreiben {number}", contact=contact, confirmed=True
-        )
+        contact = (utility, bank, None)[number % 3]
+        text = f"{contact.name if contact else 'Zettel'} Schreiben {number}"
+        await world.stored(owner, text, contact=contact, confirmed=True)
     model = await service(world).train()
     assert model.examples == HOLDOUT_FROM
     tested = HOLDOUT_FROM // HOLDOUT_EVERY

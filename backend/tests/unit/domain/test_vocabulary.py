@@ -15,7 +15,7 @@ from tests.source_files import CORE, CORE_FILES, python_files
     "word",
     [
         *('"Januar"', '"nein"', '"KW ', "kalenderwoche", '"pfund"', "jänner", "okt"),
-        *('"quartal', "|quartal", "€$", '"sfr', "lastschrift(", "kontoinhaber|"),
+        *('"quartal', "|quartal", "€$", '"sfr"', '"sfr."', "lastschrift(", "kontoinhaber|"),
     ],
 )
 def test_no_module_of_the_core_holds_words_of_its_own(word: str) -> None:

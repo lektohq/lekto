@@ -32,8 +32,8 @@ from lekto.core.services.automation import (
 )
 
 FIELD = Field(
-    description="The field as checks name it: `contact`, `document_type`, `topic`, "
-    "`document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
+    description="The field as checks name it (`x-check-fields`): `contact`, `document_type`, "
+    "`topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
     examples=["contact"],
 )
 
@@ -265,7 +265,7 @@ class HolderCaseOut(BaseModel):
 
 
 class HolderCasesOut(BaseModel):
-    cases: list[HolderCaseOut] = Field(description=f"At most {MAX_CASES}.")
+    cases: list[HolderCaseOut] = Field(max_length=MAX_CASES)
 
     @classmethod
     def of(

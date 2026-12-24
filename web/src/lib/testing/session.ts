@@ -60,6 +60,7 @@ export function meOf(overrides: Partial<Me> = {}): Me {
 		lekto_version: '0.8.0',
 		api_version: '0.5',
 		instance_id: 'instance-1',
+		currency: 'EUR',
 		shortcut_url: null,
 		preferences: { character_keys: true },
 		...overrides

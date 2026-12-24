@@ -16,8 +16,7 @@ from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identifiers import TARGET_KINDS, type_of
 from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.json_value import JsonObject
-from lekto.core.domain.relations import EvidenceKind, RelationState
+from lekto.core.domain.relations import EvidenceKind, FactEvidence, RelationState, TargetEvidence
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.relation_sources import base
@@ -31,11 +30,9 @@ from lekto.core.services.relation_sources.base import (
     sure,
 )
 
-EVIDENCE = EvidenceKind.TARGET
-
 
 class Targets:
-    evidence: ClassVar[EvidenceKind] = EVIDENCE
+    evidence: ClassVar[EvidenceKind] = EvidenceKind.TARGET
     takes_over: ClassVar[bool] = True
 
     async def find(self, uow: UnitOfWork, seen: Seen) -> list[Found]:
@@ -85,11 +82,11 @@ def current(
         return None
     theirs = {fact.key for fact in dict((item.id, facts) for item, facts in chosen)[target.id]}
     common = next((fact for fact in kept if _naming(fact) and fact.key in theirs), None)
-    evidence: JsonObject = {"kind": EVIDENCE.value}
-    if common is not None:
-        evidence |= {"fact_kind": common.kind.value, "value": common.shown}
-    elif target.document_date is not None:
-        evidence["date"] = target.document_date.isoformat()
+    evidence = (
+        TargetEvidence(since=target.document_date)
+        if common is None
+        else TargetEvidence(FactEvidence(common.kind, common.shown))
+    )
     return Found(target, sure(fits(document, target), bool(shared) or len(pool) == 1), evidence)
 
 
@@ -134,9 +131,8 @@ async def _governed(uow: UnitOfWork, seen: Seen) -> list[Found]:
                     if item.document_type_id not in seen.targets:
                         others[item.id] = item
         theirs = await kept_of(uow, others.values())
-        evidence: JsonObject = {"kind": EVIDENCE.value}
         return [
-            Found(item, RelationState.SUGGESTED, evidence)
+            Found(item, RelationState.SUGGESTED, TargetEvidence())
             for item in others.values()
             if mine & {fact.key for fact in theirs[item.id] if _naming(fact)}
         ]
@@ -165,11 +161,7 @@ async def _between(uow: UnitOfWork, seen: Seen) -> list[Found]:
     for fact in seen.kept:
         if not _narrowing(fact):
             continue
-        evidence: JsonObject = {
-            "kind": EVIDENCE.value,
-            "fact_kind": fact.kind.value,
-            "value": fact.shown,
-        }
+        evidence = TargetEvidence(FactEvidence(fact.kind, fact.shown))
         found += [
             Found(item, RelationState.SUGGESTED, evidence)
             for item in await base.with_fact(

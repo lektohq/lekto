@@ -231,7 +231,7 @@
 							{#if joined(lane)}
 								<p class="text-xs text-muted-foreground">{joined(lane)}</p>
 							{:else if lane.number}
-								<p class="font-mono text-xs text-muted-foreground">{lane.number}</p>
+								<p class="font-mono text-xs text-muted-foreground">{lane.number.value}</p>
 							{/if}
 							<ol class="mt-2 flex flex-col gap-1.5 border-l-2 border-border pl-3">
 								{#if lane.expected}<li>{@render expected(lane)}</li>{/if}
@@ -324,7 +324,7 @@
 										</span>
 									{:else if lane.number}
 										<span class="truncate font-mono text-xs text-muted-foreground">
-											{lane.number}
+											{lane.number.value}
 										</span>
 									{/if}
 								</div>

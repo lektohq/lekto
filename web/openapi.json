@@ -303,7 +303,7 @@
           "auth"
         ],
         "summary": "Return from the identity provider",
-        "description": "The provider sends the browser here. Signs in (new session cookie; a session the browser had ends) or completes a link, then redirects to the path given at the start. If that fails, the browser goes to the web UI instead: `/ui/login?error=<code>` (while linking: `/ui/settings?error=<code>`) with `denied` (the provider did not sign the user in), `failed` (the flow expired or does not match, no account is linked to this sign-in, or none can be made of it), `conflict` (the provider's account is linked to another user) or `provider` (the provider cannot be reached or answered wrongly).",
+        "description": "The provider sends the browser here. Signs in (new session cookie; a session the browser had ends) or completes a link, then redirects to the path given at the start. If that fails, the browser goes to the web UI instead: `/ui/login?error=<code>` (while linking: `/ui/settings?error=<code>`) with `denied` (the provider did not sign the user in), `failed` (the flow expired or does not match, no account is linked to this sign-in, or none can be made of it), `conflict` (the provider's account is linked to another user) or `provider` (the provider cannot be reached or answered wrongly); the codes stand in the document's `x-oidc-errors`.",
         "operationId": "oidc_callback_api_v1_auth_oidc_callback_get",
         "parameters": [
           {
@@ -30676,7 +30676,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PushPreferencesBody"
+                  "$ref": "#/components/schemas/PushPreferencesOut"
                 }
               }
             }
@@ -30747,7 +30747,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PushPreferencesBody"
+                  "$ref": "#/components/schemas/PushPreferencesOut"
                 }
               }
             }
@@ -35681,8 +35681,7 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "maxLength": 100
+                  "$ref": "#/components/schemas/JobKind"
                 },
                 {
                   "type": "null"
@@ -39620,7 +39619,7 @@
               }
             ],
             "title": "Value",
-            "description": "None for `present` and `missing`, a list for `in`, otherwise one value: an id, a channel, a text or pattern, a date `YYYY-MM-DD` (also for `gt` and `lt` of a period field), a field value as in `fields` of a document, or (for `step`) a text, a number or true/false."
+            "description": "None for `present` and `missing`, a list for `in`, otherwise one value: an id, a channel, a text or pattern, a date `YYYY-MM-DD` (also for `gt` and `lt` of a period field), a field value as in `fields` of a document, or (for `step`) a text or true/false. A number is text (`\"84.20\"`) or a whole JSON number, also for a `step`: a number in the answer compares with it as a number, a text as text."
           },
           "field_id": {
             "anyOf": [
@@ -41104,6 +41103,11 @@
             ],
             "description": "None while processing runs."
           },
+          "confirmable": {
+            "type": "boolean",
+            "title": "Confirmable",
+            "description": "Whether it waits for a person who may edit it to confirm it (`POST /documents/{id}/confirm`): yellow or red and not being processed, or green under a review rules asked for (`reviews`)."
+          },
           "first_lane": {
             "anyOf": [
               {
@@ -41254,6 +41258,7 @@
           "document_date",
           "fields",
           "lane",
+          "confirmable",
           "first_lane",
           "page_count",
           "confirmed_at",
@@ -41266,6 +41271,7 @@
           {
             "access": "edit",
             "channel": "web",
+            "confirmable": false,
             "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
             "created_at": "2026-04-02T08:15:00Z",
             "document_date": "2026-03-31",
@@ -41475,6 +41481,11 @@
             ],
             "description": "None while processing runs."
           },
+          "confirmable": {
+            "type": "boolean",
+            "title": "Confirmable",
+            "description": "Whether it waits for a person who may edit it to confirm it (`POST /documents/{id}/confirm`): yellow or red and not being processed, or green under a review rules asked for (`reviews`)."
+          },
           "first_lane": {
             "anyOf": [
               {
@@ -41610,6 +41621,7 @@
           "document_date",
           "fields",
           "lane",
+          "confirmable",
           "first_lane",
           "page_count",
           "confirmed_at",
@@ -41623,6 +41635,7 @@
           {
             "access": "edit",
             "channel": "web",
+            "confirmable": false,
             "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
             "created_at": "2026-04-02T08:15:00Z",
             "document_date": "2026-03-31",
@@ -43383,6 +43396,31 @@
           }
         ]
       },
+      "FactEvidenceOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "fact",
+            "title": "Kind"
+          },
+          "fact_kind": {
+            "$ref": "#/components/schemas/IdentifierKind"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "The number as it is printed."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "fact_kind",
+          "value"
+        ],
+        "title": "FactEvidenceOut",
+        "description": "Both carry the same number of one matter: an invoice, order or file number."
+      },
       "FactFilterBody": {
         "properties": {
           "kind": {
@@ -43727,7 +43765,7 @@
           "field": {
             "type": "string",
             "title": "Field",
-            "description": "`contact`, `document_type`, `topic`, `tags`, `document_date`, or `field:<id>`. The topic, as the tags, is never uncertain: one not set comes as a `suggestion`."
+            "description": "`contact`, `document_type`, `topic`, `tags`, `document_date`, `title`, `space`, `review` (the document's `x-check-fields`), or `field:<id>`. The topic, as the tags, is never uncertain: one not set comes as a `suggestion`."
           },
           "question": {
             "$ref": "#/components/schemas/Question",
@@ -44607,7 +44645,7 @@
           "field": {
             "type": "string",
             "title": "Field",
-            "description": "The field as checks name it: `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
+            "description": "The field as checks name it (`x-check-fields`): `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
             "examples": [
               "contact"
             ]
@@ -46547,8 +46585,8 @@
               "$ref": "#/components/schemas/HolderCaseOut"
             },
             "type": "array",
-            "title": "Cases",
-            "description": "At most 100."
+            "maxItems": 100,
+            "title": "Cases"
           }
         },
         "type": "object",
@@ -46912,6 +46950,17 @@
           "rejected"
         ],
         "title": "IdentifierSource"
+      },
+      "ImportAction": {
+        "type": "string",
+        "enum": [
+          "created",
+          "changed",
+          "kept",
+          "mapped"
+        ],
+        "title": "ImportAction",
+        "description": "What an import did with a thing."
       },
       "Importance": {
         "type": "string",
@@ -47759,6 +47808,44 @@
         ],
         "title": "JobDurationsOut"
       },
+      "JobKind": {
+        "type": "string",
+        "enum": [
+          "pipeline.catch_up",
+          "pipeline.facts",
+          "pipeline.node",
+          "pipeline.rejudge",
+          "pipeline.relate",
+          "pipeline.reparse",
+          "proposals.settle",
+          "fields.compute",
+          "fields.follow",
+          "fields.recompute",
+          "search.index",
+          "search.rebuild",
+          "search.reconcile",
+          "search.refresh",
+          "classifier.check",
+          "classifier.train",
+          "contacts.logo",
+          "webhooks.deliver",
+          "tags.normalise",
+          "rules.apply",
+          "rules.dates",
+          "retention.compute",
+          "retention.source",
+          "maintenance.cleanup",
+          "updates.check",
+          "documents.bulk",
+          "documents.remove_files",
+          "mail.fetch",
+          "folder.scan",
+          "push.send",
+          "tasks.expire"
+        ],
+        "title": "JobKind",
+        "description": "What a job does. The service that runs a kind names it (`job_kinds`)."
+      },
       "JobOut": {
         "properties": {
           "id": {
@@ -47767,9 +47854,8 @@
             "title": "Id"
           },
           "kind": {
-            "type": "string",
-            "title": "Kind",
-            "description": "What the job does, as Lekto names it internally (`pipeline.node`, `search.index`, `webhooks.deliver`, ...); new kinds may come.",
+            "$ref": "#/components/schemas/JobKind",
+            "description": "What the job does; new kinds may come.",
             "examples": [
               "pipeline.node"
             ]
@@ -48031,9 +48117,8 @@
       "KindDurationsOut": {
         "properties": {
           "kind": {
-            "type": "string",
-            "title": "Kind",
-            "description": "What the job does, as Lekto names it internally (`pipeline.node`, `search.index`, `webhooks.deliver`, ...); new kinds may come.",
+            "$ref": "#/components/schemas/JobKind",
+            "description": "What the job does; new kinds may come.",
             "examples": [
               "pipeline.node"
             ]
@@ -48078,9 +48163,8 @@
       "KindSummaryOut": {
         "properties": {
           "kind": {
-            "type": "string",
-            "title": "Kind",
-            "description": "What the job does, as Lekto names it internally (`pipeline.node`, `search.index`, `webhooks.deliver`, ...); new kinds may come.",
+            "$ref": "#/components/schemas/JobKind",
+            "description": "What the job does; new kinds may come.",
             "examples": [
               "pipeline.node"
             ]
@@ -48240,7 +48324,8 @@
           "title",
           "document_date"
         ],
-        "title": "LastDocumentOut"
+        "title": "LastDocumentOut",
+        "description": "The latest document of a series, which has a date."
       },
       "LaterIn": {
         "properties": {
@@ -48335,7 +48420,7 @@
           },
           "grouping": {
             "$ref": "#/components/schemas/Grouping",
-            "description": "What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within seven days, later, none), `document_type`, `contact`.",
+            "description": "What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within 7 days, later, none), `document_type`, `contact`.",
             "default": "none"
           },
           "layout": {
@@ -48363,7 +48448,7 @@
               }
             ],
             "title": "Due Field Id",
-            "description": "A date field: the deadline of the documents (yellow from seven days before, red after)."
+            "description": "A date field: the deadline of the documents (due soon, yellow in the web UI, from 7 days before, red after)."
           }
         },
         "additionalProperties": false,
@@ -49169,7 +49254,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within seven days, later, none), `document_type`, `contact`."
+            "description": "What the documents stand under: `month` of their document date, `due`: how soon `due_field_id` is due (overdue, within 7 days, later, none), `document_type`, `contact`."
           },
           "layout": {
             "anyOf": [
@@ -49209,7 +49294,7 @@
               }
             ],
             "title": "Due Field Id",
-            "description": "A date field: the deadline of the documents (yellow from seven days before, red after)."
+            "description": "A date field: the deadline of the documents (due soon, yellow in the web UI, from 7 days before, red after)."
           }
         },
         "additionalProperties": false,
@@ -49237,6 +49322,27 @@
         ],
         "title": "LensSort",
         "description": "The sort of a lens: by relevance (only with words), or a key of the documents list,\ndescending with a `-`; `field` sorts by `Lens.sort_field_id` (not with words)."
+      },
+      "LetterDateEvidenceOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "letter_date",
+            "title": "Kind"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "date"
+        ],
+        "title": "LetterDateEvidenceOut",
+        "description": "One answers the other's letter of that day."
       },
       "LinkOut": {
         "properties": {
@@ -49448,6 +49554,11 @@
             ],
             "description": "None while processing runs."
           },
+          "confirmable": {
+            "type": "boolean",
+            "title": "Confirmable",
+            "description": "Whether it waits for a person who may edit it to confirm it (`POST /documents/{id}/confirm`): yellow or red and not being processed, or green under a review rules asked for (`reviews`)."
+          },
           "first_lane": {
             "anyOf": [
               {
@@ -49588,6 +49699,7 @@
           "document_date",
           "fields",
           "lane",
+          "confirmable",
           "first_lane",
           "page_count",
           "confirmed_at",
@@ -49602,6 +49714,7 @@
           {
             "access": "edit",
             "channel": "web",
+            "confirmable": false,
             "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
             "created_at": "2026-04-02T08:15:00Z",
             "document_date": "2026-03-31",
@@ -49869,6 +49982,31 @@
               "ocrmypdf 17.13.0, tesseract 5.5.0"
             ]
           },
+          "by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By",
+            "description": "The person who confirmed the step, or who set off an entry beside processing (a change, a rule applied on request, a space they chose); null for what Lekto did by itself. The account may be gone."
+          },
+          "via_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Via Token",
+            "description": "The name of the API token `by` acted through, as it was then; null in the web UI."
+          },
           "input": {
             "additionalProperties": true,
             "type": "object",
@@ -49901,6 +50039,8 @@
           "reason",
           "confidence",
           "model_version",
+          "by",
+          "via_token",
           "input",
           "output",
           "pipeline_version",
@@ -50106,6 +50246,38 @@
           "op"
         ],
         "title": "MailConditionBody"
+      },
+      "MailEvidenceOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "mail",
+            "title": "Kind"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "message_id",
+          "subject"
+        ],
+        "title": "MailEvidenceOut",
+        "description": "One mail brought both documents."
       },
       "MailField": {
         "type": "string",
@@ -51980,6 +52152,11 @@
             "title": "Instance Id",
             "description": "The id of this instance: random, made once, kept in the database (a restore keeps it). Tells instances apart, e.g. for Home Assistant."
           },
+          "currency": {
+            "type": "string",
+            "title": "Currency",
+            "description": "The currency of this instance, an ISO 4217 code (`LEKTO_LOCALE_CURRENCY`): of an amount that names none, and the one a client offers for a new amount."
+          },
           "shortcut_url": {
             "anyOf": [
               {
@@ -52011,6 +52188,7 @@
           "lekto_version",
           "api_version",
           "instance_id",
+          "currency",
           "shortcut_url",
           "preferences"
         ],
@@ -52019,6 +52197,7 @@
           {
             "api_version": "0.2",
             "authenticated_with": "token",
+            "currency": "EUR",
             "has_password": true,
             "instance_id": "6f1c2a9e-3b4d-4e8f-9a1b-2c3d4e5f6a7b",
             "lekto_version": "0.8.0",
@@ -52312,6 +52491,30 @@
               "qwen3:8b"
             ]
           },
+          "input_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Tokens",
+            "description": "All tokens of the input, read from `usage` in either form, those read from the cache and written to it included; null where the endpoint reported none."
+          },
+          "output_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Tokens",
+            "description": "All tokens of the output, read from `usage` in either form; null where the endpoint reported none."
+          },
           "usage": {
             "additionalProperties": true,
             "type": "object",
@@ -52331,6 +52534,8 @@
           "answer",
           "read",
           "model",
+          "input_tokens",
+          "output_tokens",
           "usage"
         ],
         "title": "ModelCallOut",
@@ -53530,6 +53735,37 @@
         "title": "Period",
         "description": "The period the numbers cover, up to now: 30 days, the current month and the eleven\nbefore it, or all time."
       },
+      "PeriodEvidenceOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "period",
+            "title": "Kind"
+          },
+          "field_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Field Id",
+            "description": "The field of type `period`."
+          },
+          "period": {
+            "type": "string",
+            "title": "Period",
+            "description": "The period as a field's value has it.",
+            "examples": [
+              "2026-09"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "field_id",
+          "period"
+        ],
+        "title": "PeriodEvidenceOut",
+        "description": "Both cover the same period."
+      },
       "PeriodValue": {
         "properties": {
           "start": {
@@ -53985,9 +54221,8 @@
             "title": "Id"
           },
           "action": {
-            "type": "string",
-            "title": "Action",
-            "description": "`created`, `changed`, `kept` or `mapped`."
+            "$ref": "#/components/schemas/ImportAction",
+            "description": "What the import did with it: `created` it, `changed` the one here, or `kept` the one here of its name or took the one it was `mapped` to, both as they are."
           }
         },
         "type": "object",
@@ -55151,7 +55386,7 @@
             "type": "array",
             "maxItems": 7,
             "title": "Kinds",
-            "description": "What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) and `folder_failed` (an intake folder fails to read), with `manage:system` `job_failed` (a job was given up). An admin holds both, a role may give them."
+            "description": "What the caller is told about: `waiting` (documents wait in their inbox), `rule` (a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) and `folder_failed` (an intake folder fails to read), with `manage:system` `job_failed` (a job was given up), and `proposals` (a name was proposed) with the right to create its kind. An admin holds these rights, a role may give them."
           },
           "titles": {
             "type": "boolean",
@@ -55169,6 +55404,70 @@
         "examples": [
           {
             "kinds": [
+              "waiting",
+              "webhook_disabled"
+            ],
+            "titles": true
+          }
+        ]
+      },
+      "PushPreferencesOut": {
+        "properties": {
+          "kinds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "waiting",
+                "mailbox_failed",
+                "folder_failed",
+                "webhook_disabled",
+                "job_failed",
+                "rule",
+                "proposals"
+              ]
+            },
+            "type": "array",
+            "title": "Kinds",
+            "description": "What the caller is told about, as chosen; of a kind that is not `offered` nothing comes."
+          },
+          "titles": {
+            "type": "boolean",
+            "title": "Titles",
+            "description": "Whether a notification names the documents' titles."
+          },
+          "offered": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "waiting",
+                "mailbox_failed",
+                "folder_failed",
+                "webhook_disabled",
+                "job_failed",
+                "rule",
+                "proposals"
+              ]
+            },
+            "type": "array",
+            "title": "Offered",
+            "description": "The kinds there are for the caller by the rights they hold: those a client offers to choose from."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kinds",
+          "titles",
+          "offered"
+        ],
+        "title": "PushPreferencesOut",
+        "examples": [
+          {
+            "kinds": [
+              "waiting",
+              "webhook_disabled"
+            ],
+            "offered": [
+              "rule",
               "waiting",
               "webhook_disabled"
             ],
@@ -56129,10 +56428,42 @@
             "description": "`set`, or `suggested` (a person decides)."
           },
           "evidence": {
-            "additionalProperties": true,
-            "type": "object",
+            "anyOf": [
+              {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MailEvidenceOut"
+                  },
+                  {
+                    "$ref": "#/components/schemas/FactEvidenceOut"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TargetEvidenceOut"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PeriodEvidenceOut"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LetterDateEvidenceOut"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "fact": "#/components/schemas/FactEvidenceOut",
+                    "letter_date": "#/components/schemas/LetterDateEvidenceOut",
+                    "mail": "#/components/schemas/MailEvidenceOut",
+                    "period": "#/components/schemas/PeriodEvidenceOut",
+                    "target": "#/components/schemas/TargetEvidenceOut"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Evidence",
-            "description": "What Lekto had: `kind` of the source (`fact`, `period`, ...) and its values; empty for a person's."
+            "description": "What Lekto had, by its `kind`; null for a person's."
           },
           "created_at": {
             "type": "string",
@@ -56440,7 +56771,7 @@
           },
           "rules": {
             "items": {
-              "$ref": "#/components/schemas/RuleRef"
+              "$ref": "#/components/schemas/NamedOut"
             },
             "type": "array",
             "title": "Rules",
@@ -57917,25 +58248,6 @@
           }
         ]
       },
-      "RuleRef": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "RuleRef"
-      },
       "RuleReportOut": {
         "properties": {
           "rule_id": {
@@ -59406,7 +59718,7 @@
           "field": {
             "type": "string",
             "title": "Field",
-            "description": "The field as checks name it: `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
+            "description": "The field as checks name it (`x-check-fields`): `contact`, `document_type`, `topic`, `document_date`, `space`, `tags`, or `field:<id>` for a custom field.",
             "examples": [
               "contact"
             ]
@@ -60022,14 +60334,13 @@
           "number": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/IdentifierKeyOut"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Number",
-            "description": "The contract or customer number a series follows."
+            "description": "The contract or customer number a series follows, if its documents show one."
           },
           "target": {
             "anyOf": [
@@ -60644,6 +60955,60 @@
         ],
         "title": "TallyOut",
         "description": "How a measure fared against the decisions at the contacts."
+      },
+      "TargetEvidenceOut": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "target",
+            "title": "Kind"
+          },
+          "fact_kind": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentifierKind"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The kind of the number both carry; null without one."
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "The number as it is printed; null without one."
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date",
+            "description": "Without a number: the document date of the target in force."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "fact_kind",
+          "value",
+          "date"
+        ],
+        "title": "TargetEvidenceOut",
+        "description": "Both are about the same contract, policy, meter, account or employment."
       },
       "TemplatePreviewIn": {
         "properties": {
@@ -61374,21 +61739,21 @@
           "merged_into": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TrashedInto"
+                "$ref": "#/components/schemas/DocumentRefOut"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "With `merged` only, if the caller may read that document."
+            "description": "With `merged` only, if the caller may read that document: its title now."
           },
           "split_into": {
             "items": {
-              "$ref": "#/components/schemas/TrashedInto"
+              "$ref": "#/components/schemas/DocumentRefOut"
             },
             "type": "array",
             "title": "Split Into",
-            "description": "With `split` only: those of the parts the caller may read."
+            "description": "With `split` only: those of the parts the caller may read, their titles now."
           },
           "purge_at": {
             "type": "string",
@@ -61448,27 +61813,6 @@
           "rule"
         ],
         "title": "TrashReason"
-      },
-      "TrashedInto": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title",
-            "description": "Its title now."
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "title"
-        ],
-        "title": "TrashedInto",
-        "description": "A document a document in the trash went into, one the caller may read."
       },
       "Trigger": {
         "type": "string",
@@ -64536,6 +64880,22 @@
     "webhook delivery",
     "webhook name"
   ],
+  "x-oidc-errors": [
+    "conflict",
+    "denied",
+    "failed",
+    "provider"
+  ],
+  "x-check-fields": [
+    "contact",
+    "document_date",
+    "document_type",
+    "review",
+    "space",
+    "tags",
+    "title",
+    "topic"
+  ],
   "x-identifier-kinds": {
     "iban": {
       "contact": true,
@@ -64808,6 +65168,7 @@
     "condition_depth": 5,
     "mail_text_length": 500,
     "keyword_length": 100,
-    "bulk_documents": 10000
+    "bulk_documents": 10000,
+    "due_soon_days": 7
   }
 }

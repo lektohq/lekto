@@ -392,6 +392,7 @@
 		document_date: '2026-07-31',
 		fields: {},
 		lane: 'yellow',
+		confirmable: true,
 		first_lane: 'yellow',
 		page_count: 2,
 		confirmed_at: null,

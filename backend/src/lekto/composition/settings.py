@@ -44,6 +44,7 @@ from lekto.adapters.outbound.webpush.sender import private_key_of as vapid_key_o
 from lekto.composition.config_file import read_config_file
 from lekto.composition.errors import ConfigurationError
 from lekto.core.domain.dates import UTC_ZONE
+from lekto.core.domain.identifiers import DOMAIN
 from lekto.core.domain.identity import ProviderGroups
 from lekto.core.domain.trash import DEFAULT_DAYS as DEFAULT_TRASH_DAYS
 from lekto.core.services.documents import TEXT_MAX
@@ -145,6 +146,7 @@ def key_of(name: str) -> str:
 LIST_SEPARATORS = {
     "api_forwarded_allow_ips": ",",
     "oidc_scopes": " ",
+    "master_data_contact_free_mail_domains": ",",
     "ocr_languages": "+",
     "pdf_separator_codes": ",",
     "search_locales": "+",
@@ -211,6 +213,15 @@ def _time_of_day(value: Any) -> Any:
 
 def _locale(value: str) -> str:
     language_name(value)  # a locale whose language a prompt can name
+    return value
+
+
+def _domains(value: str) -> str:
+    """Domains, comma-separated, in lower case; ValueError names what is none."""
+    value = value.lower()
+    for item in filter(None, map(str.strip, value.split(","))):
+        if DOMAIN.fullmatch(item) is None:
+            raise ValueError(f"{item!r} is no domain such as mail.example.org")
     return value
 
 
@@ -454,6 +465,11 @@ class Settings(BaseSettings):
     # confidence shown for a value taken); an existing contact is suggested from the second.
     master_data_contact_match_threshold: Annotated[float, Field(gt=0, le=1)] = 0.9
     master_data_contact_suggest_threshold: Annotated[float, Field(gt=0, le=1)] = 0.75
+    # Domains of mail providers beside those Lekto knows (`identifiers.free_mail`), where
+    # anyone can have an address: they tell no contact (comma-separated).
+    master_data_contact_free_mail_domains: (
+        Annotated[str, Field(max_length=10_000), AfterValidator(_domains)] | None
+    ) = None
     # Share of unsure content words (noise left out, `domain.reading.is_noise`) from which a
     # value's place counts as poorly read, and the value is only suggested: the 20 content
     # words nearest to it (`domain.reading.surroundings`), else its recognised page.
@@ -653,7 +669,7 @@ class Settings(BaseSettings):
         blanks around them and without empty ones."""
         separator = LIST_SEPARATORS[name]
         # Any whitespace separates where a space does.
-        parts = getattr(self, name).split(None if separator == " " else separator)
+        parts = (getattr(self, name) or "").split(None if separator == " " else separator)
         return tuple(part.strip() for part in parts if part.strip())
 
     @property

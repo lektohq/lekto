@@ -13,7 +13,7 @@ from pydantic.json_schema import SkipJsonSchema
 from lekto.adapters.inbound.limits import listed
 from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails, DocumentPatch
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody, maybe
-from lekto.core.domain.classification import Candidate, CandidateSource, FieldCheck
+from lekto.core.domain.classification import Candidate, CandidateSource, CheckField, FieldCheck
 from lekto.core.domain.documents import RESUMABLE_NODES
 from lekto.core.domain.ids import RuleId
 from lekto.core.domain.inbox import (
@@ -234,7 +234,7 @@ class FieldCheckOut(BaseModel):
 
     field: str = Field(
         description=(
-            "`contact`, `document_type`, `topic`, `tags`, `document_date`, or `field:<id>`. The "
+            f"{listed(CheckField)} (the document's `x-check-fields`), or `field:<id>`. The "
             "topic, as the tags, is never uncertain: one not set comes as a `suggestion`."
         )
     )

@@ -41,6 +41,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, RuleApplicationId, RuleId, SpaceId
+from lekto.core.domain.jobs import JobKind
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.occurrences import Occurrence
 from lekto.core.domain.periods import local_day
@@ -114,7 +115,7 @@ from lekto.core.services.rules.steps import run_rules
 
 log = logging.getLogger(__name__)
 
-APPLY_JOB = "rules.apply"
+APPLY_JOB = JobKind.RULES_APPLY
 """Job kind of a rule application; payload: `_APPLICATION`."""
 _APPLICATION = "application_id"
 """Key of the application, in its job's payload and the input of the entries it writes."""

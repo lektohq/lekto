@@ -37,7 +37,7 @@ from lekto.core.domain.ids import (
     UserId,
     new_id,
 )
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.json_value import JsonObject, JsonValue, as_uuid
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import AREA_RIGHTS, READ_RIGHTS, TokenRight, holds
 from lekto.core.domain.validation import (
@@ -339,8 +339,16 @@ class ViaToken:
 
     @classmethod
     def stored(cls, id: uuid.UUID | None, name: str | None) -> Self | None:
-        """From the two columns that keep it; None if they are empty."""
+        """From the two values that keep it; None without them."""
         return None if id is None or name is None else cls(ApiTokenId(id), name)
+
+    @classmethod
+    def from_json(cls, data: JsonValue) -> Self | None:
+        """From what `to_json` made; None for anything else."""
+        if not isinstance(data, dict):
+            return None
+        name = data.get("name")
+        return cls.stored(as_uuid(data.get("id")), name if isinstance(name, str) else None)
 
     def to_json(self) -> JsonObject:
         return {"id": str(self.id), "name": self.name}

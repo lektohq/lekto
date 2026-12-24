@@ -12,7 +12,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
 
 import asyncio
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -22,6 +22,7 @@ from lekto.core.domain.classifier import (
     Accuracy,
     ClassifierModel,
     ModelSummary,
+    Target,
 )
 from lekto.core.domain.document_facts import FactState, HolderKind
 from lekto.core.domain.documents import Document
@@ -43,7 +44,7 @@ from lekto.core.domain.identifiers import (
     type_of,
 )
 from lekto.core.domain.ids import ClassifierModelId, UserId
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job, JobKind, RetryPolicy
 from lekto.core.domain.profiles import Person
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -66,8 +67,8 @@ from lekto.core.services.profiles import matching_persons
 
 log = logging.getLogger(__name__)
 
-CHECK_JOB = "classifier.check"
-TRAIN_JOB = "classifier.train"
+CHECK_JOB = JobKind.CLASSIFIER_CHECK
+TRAIN_JOB = JobKind.CLASSIFIER_TRAIN
 _TRAIN_RETRY = RetryPolicy(max_attempts=3, delay=timedelta(minutes=5))
 _COMMIT_ATTEMPTS = 3  # a contact changed while the learned identifiers were written: again
 HOLDOUT_FROM = 50  # examples from which a share is held out to measure the model
@@ -424,22 +425,10 @@ class ClassifierService:
             return None
         if not held:
             return None
-        examples_held = [item.example for item in held]
-        predictions = [item.prediction for item in held]
         return Accuracy(
             tested=len(held),
-            contact=_hits(
-                examples_held,
-                predictions,
-                lambda e: e.contact if e.labelled else None,
-                _first_contact,
-            ),
-            document_type=_hits(
-                examples_held,
-                predictions,
-                lambda e: e.document_type if e.labelled else None,
-                _first_type,
-            ),
+            contact=_share(held, Target.CONTACT),
+            document_type=_share(held, Target.DOCUMENT_TYPE),
         )
 
     async def _forget(self, key: str) -> None:
@@ -525,14 +514,6 @@ def _identifiers_of(
     return confirmed
 
 
-def _first_contact(prediction: Prediction) -> object:
-    return prediction.contacts[0][0] if prediction.contacts else None
-
-
-def _first_type(prediction: Prediction) -> object:
-    return prediction.document_types[0][0] if prediction.document_types else None
-
-
 def space_label(document: Document, space: Space | None) -> str | None:
     """What the classifier learns of the document's space: `OWN_SPACE` if it lies in its
     uploader's personal space, otherwise the space's id; None if no person decided the space
@@ -542,18 +523,12 @@ def space_label(document: Document, space: Space | None) -> str | None:
     return OWN_SPACE if space.personal_of == document.uploaded_by else str(space.id)
 
 
-def _hits(
-    examples: Sequence[TrainingExample],
-    predictions: Sequence[Prediction],
-    label: Callable[[TrainingExample], object],
-    first: Callable[[Prediction], object],
-) -> float | None:
-    """The share of examples with a label whose first prediction is it."""
-    pairs = [
-        (label(example), first(prediction))
-        for example, prediction in zip(examples, predictions, strict=True)
-        if label(example) is not None
+def _share(held: Sequence[HeldOut], target: Target) -> float | None:
+    """The share of the examples with a label of `target` whose best class is it."""
+    right = [
+        best is not None and best[0] == label
+        for item in held
+        if (label := item.example.label(target)) is not None
+        for best in (item.prediction.best(target),)
     ]
-    if not pairs:
-        return None
-    return round(sum(wanted == got for wanted, got in pairs) / len(pairs), 3)
+    return round(sum(right) / len(right), 3) if right else None

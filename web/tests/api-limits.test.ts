@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import openapi from '../openapi.json';
+import { DUE_SOON_DAYS } from '#lib/card-fields.ts';
 import { CODE_MAX } from '#lib/components/CodeDialog.svelte';
 import { INBOX_PAGE_MAX } from '#lib/document-view.ts';
 import { HOLDER_CASES_MAX } from '#lib/holder-cases.ts';
@@ -113,6 +114,7 @@ const M = MASTER_LIMITS;
 const P = PROFILE_LIMITS;
 
 const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
+	['HOLDER_CASES_MAX', HOLDER_CASES_MAX, 'HolderCasesOut.cases', 'maxItems'],
 	['MAX_CHOSEN', MAX_CHOSEN, 'BulkRequest.document_ids', 'maxItems'],
 	['WEBHOOK_LIMITS.name', W.name, 'WebhookCreate.name', 'maxLength'],
 	['WEBHOOK_LIMITS.name', W.name, 'WebhookPatch.name', 'maxLength'],
@@ -222,7 +224,8 @@ const NAMED: [label: string, ours: number, name: string][] = [
 	['TREE_LIMITS.depth', TREE_LIMITS.depth, 'condition_depth'],
 	['MAIL_TEXT_MAX', MAIL_TEXT_MAX, 'mail_text_length'],
 	['KEYWORD_MAX', KEYWORD_MAX, 'keyword_length'],
-	['MAX_DOCUMENTS', MAX_DOCUMENTS, 'bulk_documents']
+	['MAX_DOCUMENTS', MAX_DOCUMENTS, 'bulk_documents'],
+	['DUE_SOON_DAYS', DUE_SOON_DAYS, 'due_soon_days']
 ];
 
 const named = (openapi as unknown as { 'x-limits': Record<string, number> })['x-limits'];
@@ -240,7 +243,6 @@ const FORMATS = new Set([
  * with where it is held to the API or why it is not an API limit. A new one needs its line in
  * `PAIRS`, or its entry (and the check) here. */
 const MAX_CONSTANTS: Record<string, string> = {
-	HOLDER_CASES_MAX: 'the cases of the holders, a limit the API only says in words',
 	INBOX_PAGE_MAX: 'the inbox in pages',
 	INBOX_PLACES_MAX: 'how far previous/next looks, no limit of the API',
 	LIST_PAGE_MAX: 'the list in pages',
@@ -295,10 +297,6 @@ describe('the limits of the forms', () => {
 		expect(SEARCH_PAGE_MAX).toBe(param('/api/v1/documents/search', 'post', 'limit').maximum);
 		// A search by words reaches its hits up to this offset.
 		expect(MAX_HITS).toBe(param('/api/v1/documents/search', 'post', 'offset').maximum);
-	});
-
-	it("knows how many cases of the holders' evaluation the API names", () => {
-		expect(at('HolderCasesOut.cases').description).toBe(`At most ${HOLDER_CASES_MAX}.`);
 	});
 
 	it('merges as many documents as an edit takes', () => {

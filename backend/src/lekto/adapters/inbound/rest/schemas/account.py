@@ -2,6 +2,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
 from datetime import datetime
+from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
@@ -170,6 +171,16 @@ class PreferencesBody(RequestBody):
         return cls(character_keys=user.character_keys)
 
 
+class OidcFailure(StrEnum):
+    """Why signing in or linking through the identity provider failed: the `error` in the
+    address the browser comes back to."""
+
+    DENIED = "denied"
+    FAILED = "failed"
+    CONFLICT = "conflict"
+    PROVIDER = "provider"
+
+
 class Me(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
@@ -195,6 +206,7 @@ class Me(BaseModel):
                     "lekto_version": "0.8.0",
                     "api_version": "0.2",
                     "instance_id": "6f1c2a9e-3b4d-4e8f-9a1b-2c3d4e5f6a7b",
+                    "currency": "EUR",
                     "shortcut_url": "https://www.icloud.com/shortcuts/8d752558e38f4f64bf9c61faa4694a75",
                     "preferences": {"character_keys": True},
                 }
@@ -227,6 +239,10 @@ class Me(BaseModel):
     instance_id: UUID = Field(
         description="The id of this instance: random, made once, kept in the database (a restore "
         "keeps it). Tells instances apart, e.g. for Home Assistant."
+    )
+    currency: str = Field(
+        description="The currency of this instance, an ISO 4217 code (`LEKTO_LOCALE_CURRENCY`): "
+        "of an amount that names none, and the one a client offers for a new amount."
     )
     shortcut_url: str | None = Field(
         description=(

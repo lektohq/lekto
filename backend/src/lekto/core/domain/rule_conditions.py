@@ -25,7 +25,7 @@ from lekto.core.domain.evidence import DocumentText, contains, normalise, withou
 from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue, Money, Url
 from lekto.core.domain.folder_intake import FolderOrigin, PathFacts
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, TagId, UserId
-from lekto.core.domain.json_value import JsonValue, require_date
+from lekto.core.domain.json_value import JsonValue, as_decimal, require_date
 from lekto.core.domain.mail_intake import MailOrigin
 from lekto.core.domain.mail_message import head_texts
 from lekto.core.domain.mail_traits import MailHead
@@ -371,9 +371,9 @@ def step_value(steps: Mapping[str, JsonValue], path: str) -> JsonValue | object:
 
 
 def _step(op: Operator, value: JsonValue | object, wanted: list[JsonValue]) -> bool:
-    """A condition on what a step brought: texts compare without case, numbers as numbers
-    (`1` is `1.0`, `"2"` is not), `gt` and `lt` numbers or dates; `contains` a text in a
-    text, or an item of a list."""
+    """A condition on what a step brought. A number it brought compares as a number (`1` is
+    `1.0`), a text as text without case (`"007"` is not `7`); `gt` and `lt` compare numbers (a
+    text that writes one too) or dates; `contains` a text in a text, or an item of a list."""
     match op:
         case Operator.PRESENT:
             return value is not _MISSING
@@ -387,7 +387,7 @@ def _step(op: Operator, value: JsonValue | object, wanted: list[JsonValue]) -> b
         case Operator.CONTAINS:
             target = wanted[0]
             if isinstance(value, str):
-                return isinstance(target, str) and target.casefold() in value.casefold()
+                return not isinstance(target, bool) and str(target).casefold() in value.casefold()
             return isinstance(value, list) and any(_same(item, target) for item in value)
         case Operator.GT | Operator.LT:
             order = _order(value, wanted[0])
@@ -400,21 +400,18 @@ def _step(op: Operator, value: JsonValue | object, wanted: list[JsonValue]) -> b
 def _same(value: object, wanted: JsonValue) -> bool:
     if isinstance(value, bool) or isinstance(wanted, bool):
         return value is wanted
-    if isinstance(value, int | float) and isinstance(wanted, int | float):
-        return Decimal(str(value)) == Decimal(str(wanted))
-    if isinstance(value, str) and isinstance(wanted, str):
-        return value.casefold() == wanted.casefold()
-    return False
+    if isinstance(value, int | float):
+        number = as_decimal(value)
+        return number is not None and number == as_decimal(wanted)
+    return isinstance(value, str) and value.casefold() == str(wanted).casefold()
 
 
 def _order(value: object, wanted: JsonValue) -> int | None:
     """-1, 0 or 1 as `value` comes before, with or after `wanted`, both numbers or both dates;
     None if they do not compare."""
-    if isinstance(wanted, int | float) and not isinstance(wanted, bool):
-        if isinstance(value, int | float) and not isinstance(value, bool):
-            current, given = Decimal(str(value)), Decimal(str(wanted))
-            return (current > given) - (current < given)
-        return None
+    current, given = as_decimal(value), as_decimal(wanted)
+    if current is not None and given is not None:
+        return (current > given) - (current < given)
     if isinstance(wanted, str) and isinstance(value, str):
         try:
             day, other = date.fromisoformat(value[:10]), date.fromisoformat(wanted)

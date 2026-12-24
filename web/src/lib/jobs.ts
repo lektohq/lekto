@@ -6,8 +6,10 @@ import type { components } from '#lib/api/schema.ts';
 import { formatDuration } from '#lib/duration.ts';
 import { formatMoment } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { own } from '#lib/utils.ts';
 
 export type Job = components['schemas']['JobOut'];
+export type JobKind = components['schemas']['JobKind'];
 export type JobState = components['schemas']['JobState'];
 export type KindSummary = components['schemas']['KindSummaryOut'];
 export type JobsSummary = components['schemas']['JobsSummaryOut'];
@@ -16,7 +18,7 @@ export const OPEN_STATES = ['running', 'due', 'planned'] as const satisfies read
 export const STATES = [...OPEN_STATES, 'failed', 'done'] as const satisfies readonly JobState[];
 
 /** The kinds Lekto has; one it does not know here (a newer API) shows as it is named. */
-const KINDS: Record<string, () => string> = {
+const KINDS: Record<JobKind, () => string> = {
 	'pipeline.node': m.job_kind_pipeline_node,
 	'pipeline.catch_up': m.job_kind_pipeline_catch_up,
 	'pipeline.reparse': m.job_kind_pipeline_reparse,
@@ -51,7 +53,7 @@ const KINDS: Record<string, () => string> = {
 };
 
 export function kindLabel(kind: string): string {
-	return Object.hasOwn(KINDS, kind) ? KINDS[kind]() : kind;
+	return own(KINDS, kind)?.() ?? kind;
 }
 
 export const STATE_LABELS: Record<JobState, () => string> = {

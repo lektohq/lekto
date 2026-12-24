@@ -125,28 +125,6 @@ export function usageOf(output: Record<string, unknown>): Usage | null {
 	return empty && extra.length === 0 ? null : usage;
 }
 
-/**
- * The input and output tokens of one call from its usage report: OpenAI's `prompt_tokens` and
- * `completion_tokens`, or Anthropic's, whose input is the sum of the tokens neither read from
- * the cache nor written to it and of those read and written (as the log counts them).
- */
-export function callTokens(report: Record<string, unknown>): {
-	input: number | null;
-	output: number | null;
-} {
-	const rest = finite(report.input_tokens);
-	const anthropic = finite(report.prompt_tokens) === null && rest !== null;
-	const input = anthropic
-		? rest +
-			(finite(report.cache_creation_input_tokens) ?? 0) +
-			(finite(report.cache_read_input_tokens) ?? 0)
-		: finite(report.prompt_tokens);
-	return {
-		input,
-		output: finite(report.completion_tokens) ?? finite(report.output_tokens)
-	};
-}
-
 /** Tokens per second, or null if either is unknown or the time is zero. */
 export function speed(tokens: number | null, seconds: number | null): number | null {
 	return tokens === null || seconds === null || seconds <= 0 ? null : tokens / seconds;

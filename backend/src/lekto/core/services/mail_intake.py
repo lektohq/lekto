@@ -38,6 +38,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.events import MailboxFetched
 from lekto.core.domain.ids import DocumentId, MailboxId, new_id
 from lekto.core.domain.intake import first_match, megabytes
+from lekto.core.domain.jobs import JobKind
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.mail import (
     FetchStart,
@@ -88,7 +89,7 @@ from lekto.core.services.pipeline import IncomingFile, PipelineService
 
 log = logging.getLogger(__name__)
 
-FETCH_JOB = "mail.fetch"
+FETCH_JOB = JobKind.MAIL_FETCH
 """Job kind of a mailbox's fetch; payload: the mailbox's id under `mailbox_id`."""
 FETCH = ChannelJob(FETCH_JOB, "mailbox_id", "mail", MailboxId)
 

@@ -47,7 +47,7 @@ from lekto.core.domain.identifiers.base import (
     IdentifierType,
     Key,
 )
-from lekto.core.domain.identifiers.email_domain import FREE_MAIL
+from lekto.core.domain.identifiers.free_mail import DOMAIN, FREE_MAIL
 from lekto.core.domain.identifiers.iban import ibans_written
 from lekto.core.domain.identifiers.identifier import (
     MAX_IDENTIFIERS,
@@ -89,6 +89,7 @@ __all__ = [
     "BOOKED_HOLDER_KINDS",
     "CONTACT_KINDS",
     "DATING_KINDS",
+    "DOMAIN",
     "FREE_MAIL",
     "HOLDER_KINDS",
     "MAX_IDENTIFIERS",

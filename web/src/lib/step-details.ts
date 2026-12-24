@@ -5,6 +5,7 @@
  * documents with their similarity, the names and identifiers in the text. The rest of a step's
  * details are the rows of `signalSummary`.
  */
+import { type CheckField } from '#lib/check-fields.ts';
 import type { components } from '#lib/api/schema.ts';
 import { PAGE_BREAK } from '#lib/facts.ts';
 import { formatNumber } from '#lib/i18n.ts';
@@ -71,7 +72,7 @@ export function pageCharacters(value: string): number[] {
 /** The kinds of classes the classifier ranks, as the verdict names its fields. */
 export type RankKind = 'contacts' | 'document_types' | 'topics' | 'spaces';
 
-const FIELD_KIND: Record<string, RankKind> = {
+const FIELD_KIND: Partial<Record<CheckField, RankKind>> = {
 	contact: 'contacts',
 	document_type: 'document_types',
 	topic: 'topics',

@@ -12,7 +12,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 
 import logging
 from collections.abc import Mapping
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
@@ -38,8 +38,8 @@ from lekto.core.domain.links import (
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.proposals import PROPOSAL_ID, PROPOSAL_KIND, ProposalStatus, proposal_right
 from lekto.core.domain.push import (
+    DEFAULT_KINDS,
     GIVE_UP_AFTER,
-    KIND_RIGHTS,
     MAX_DEVICES,
     SUBJECT_KEYS,
     WAITING_TAG,
@@ -48,6 +48,7 @@ from lekto.core.domain.push import (
     PushMessage,
     PushParam,
     PushPreferences,
+    offered,
 )
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
@@ -55,7 +56,7 @@ from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.push import PushOutcome, PushResult, PushSender
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import may_reach
+from lekto.core.services._access import load_actor, may_reach
 from lekto.core.services._jobs import STORE_ATTEMPTS, JobRunner, retrying
 from lekto.core.services._push_queue import PUSH_JOB, RULE_PARAM, payload_push, queue_push
 from lekto.core.services.inbox import InboxService, in_inbox
@@ -74,6 +75,15 @@ LINKED = 40
 TITLE_SHOWN = 100
 """A rule's notification links its newest `LINKED` documents and shows `TITLE_SHOWN` characters
 of a title: a push message carries 4 KB at most."""
+
+
+@dataclass(frozen=True)
+class PushChoice:
+    """What a person is told about by their own choice, and the kinds there are for them to
+    choose from by what they may do (`offered`)."""
+
+    preferences: PushPreferences
+    offered: frozenset[PushKind]
 
 
 class PushService:
@@ -99,19 +109,22 @@ class PushService:
 
     # --- what a person wants ----------------------------------------------------------------
 
-    async def preferences(self, actor: Actor) -> PushPreferences:
+    async def preferences(self, actor: Actor) -> PushChoice:
         async with self._uow() as uow:
-            return await uow.push_preferences.find(actor.id) or PushPreferences(id=actor.id)
+            user = await load_actor(uow, Actor(actor.id))
+            preferences = await uow.push_preferences.find(user.id) or PushPreferences(id=user.id)
+        return PushChoice(preferences, offered(DEFAULT_KINDS, user.may))
 
     async def set_preferences(
         self, actor: Actor, *, kinds: frozenset[PushKind], titles: bool
-    ) -> PushPreferences:
+    ) -> PushChoice:
         async with self._uow() as uow:
-            preferences = await uow.push_preferences.find(actor.id) or PushPreferences(id=actor.id)
+            user = await load_actor(uow, Actor(actor.id))
+            preferences = await uow.push_preferences.find(user.id) or PushPreferences(id=user.id)
             preferences = replace(preferences, kinds=kinds, titles=titles)
             await uow.push_preferences.save(preferences)
             await uow.commit()
-        return preferences
+        return PushChoice(preferences, offered(DEFAULT_KINDS, user.may))
 
     # --- what causes a notification ---------------------------------------------------------
 
@@ -178,8 +191,7 @@ class PushService:
                 if person is not None and kind is PushKind.RULE:
                     await self._forget_notices(uow, preferences, params)
                 return None
-            right = KIND_RIGHTS.get(kind)
-            if right is not None and not person.may(right):
+            if kind not in offered((kind,), person.may):
                 return None
             if kind is PushKind.PROPOSALS:
                 return await _proposal_message(uow, self._links, person, preferences, params)

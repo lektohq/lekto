@@ -7,7 +7,6 @@ from collections.abc import Callable, Iterable
 from datetime import date, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal, get_args
-from uuid import UUID
 
 from mcp.server.mcpserver import Context, Image
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
@@ -44,7 +43,7 @@ from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH, HiddenFilter
 from lekto.core.domain.mail_intake import OriginRole
 from lekto.core.domain.mail_message import address_line
-from lekto.core.domain.pipeline import ACTOR, CONFIRMED_BY, VIA_TOKEN, NodeRun
+from lekto.core.domain.pipeline import NodeRun
 from lekto.core.domain.relations import RelationState
 from lekto.core.domain.resubmission import MAX_NOTE, Resubmission
 from lekto.core.domain.retention import Retention, RetentionOrigin
@@ -778,8 +777,7 @@ def rule_run_out(report: RuleReport, names: Names) -> RuleRunOut:
 
 def log_out(entry: NodeRun, users: dict[UserId, str]) -> LogEntryOut:
     result = entry.result
-    by = result.input.get(ACTOR) or result.output.get(CONFIRMED_BY)
-    via = result.input.get(VIA_TOKEN) or result.output.get(VIA_TOKEN)
+    by, via = result.decided_by
     return LogEntryOut(
         node=entry.node.value,
         run=entry.run,
@@ -787,8 +785,8 @@ def log_out(entry: NodeRun, users: dict[UserId, str]) -> LogEntryOut:
         at=entry.started_at,
         reason=result.reason,
         model=result.model_version,
-        by=None if not isinstance(by, str) else users.get(UserId(UUID(by)), FORMER_ACCOUNT),
-        via_token=via.get("name") if isinstance(via, dict) else None,  # type: ignore[arg-type]
+        by=None if by is None else users.get(by, FORMER_ACCOUNT),
+        via_token=None if via is None else via.name,
     )
 
 

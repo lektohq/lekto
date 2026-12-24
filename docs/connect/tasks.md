@@ -62,6 +62,9 @@ and templates (`{{ steps.accounting.receipt }}`); a full body carries what the s
 brought as `steps`. If no answer comes in time, the step's **Without an answer** decides: the
 document turns red, waits for a person, or the rule goes on without the answer.
 
+A JSON number with decimals is exact up to 15 digits: send a longer one as text (`"84.20"`), which
+a condition compares digit for digit.
+
 A rule that asks runs on arrival only and needs `LEKTO_PUBLIC_URL`.
 
 ## Model calls

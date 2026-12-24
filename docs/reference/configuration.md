@@ -99,7 +99,8 @@ the same setting.
   or JSON counts as written. An empty value or `null` counts as not set, a section with all its entries
   commented out too.
 - The settings of several values take a list as well: `ocr_languages` and `search_locales`
-  (joined with `+`), `pdf_separator_codes` and `api_forwarded_allow_ips` (with `,`),
+  (joined with `+`), `pdf_separator_codes`, `master_data_contact_free_mail_domains` and
+  `api_forwarded_allow_ips` (with `,`),
   `oidc_scopes` (with a space).
 - A secret stands in the file, or `<name>_file: /run/secrets/…` names a file of its own, read as
   `LEKTO_<NAME>_FILE` is; both is an error. A file that holds a secret and that every user of
@@ -357,6 +358,7 @@ without them.
 | --- | --- | --- | --- | --- |
 | `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` | Worker | `0.9` | more than 0, at most 1 | How well a name must match: the sender the model reads names an existing contact (a recipient's name a user) from this similarity on. A lower value matches names more loosely, not more values green. Also the lowest confidence shown for a value taken |
 | `LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD` | both | `0.75` | more than 0, at most 1 | An existing contact is suggested from this similarity on; not above `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` |
+| `LEKTO_MASTER_DATA_CONTACT_FREE_MAIL_DOMAINS` | both | – | text | Domains of mail providers, comma-separated (`mail.example.org, post.example.net`), beside the common ones Lekto knows: anyone can have an address there, so such a domain is no identifier of a contact and never tells whose a document is |
 | `LEKTO_OCR_POOR_READING_THRESHOLD` | both | `0.08` | more than 0, at most 1 | Share of unsure words around a value from which its place counts as poorly read, and the value is only suggested. The default lies between good scans (up to 7 %) and broken ones (from 9 %) |
 | `LEKTO_CLASSIFIER_TYPE` | both | `scikit-learn` | `scikit-learn`, `none` | The classifier trained from confirmed documents; `none` turns it off |
 | `LEKTO_CLASSIFIER_MIN_EXAMPLES` | both | `20` | 2–1,000,000 | Confirmed documents before the first model is trained |
@@ -408,7 +410,7 @@ logos. Set both variables or neither; without them Lekto sends no notification.
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
 | `LEKTO_LOCALE_CODE` | both | `de` | text | Locale in which templates write dates and amounts (Babel's names: `de`, `en_US`); the head of a mail set as a PDF speaks its language too (German, else English), and the language model names a new document type in its language while no type exists (else in that of the types), whatever language the document is in. See [templates.md](templates.md) |
-| `LEKTO_LOCALE_CURRENCY` | both | `EUR` | text | ISO 4217 code: the currency of an amount in a document that shows none, and of the `currency` filter in templates |
+| `LEKTO_LOCALE_CURRENCY` | both | `EUR` | text | ISO 4217 code: the currency of an amount in a document that shows none, of the `currency` filter in templates, and the one a new amount starts with in the web UI |
 
 ## The image
 

@@ -6,7 +6,7 @@ import importlib
 import inspect
 import json
 import pkgutil
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import MISSING, fields, is_dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -64,6 +64,7 @@ from lekto.core.domain import media_types
 from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DocumentReceived, DomainEvent, LaneChanged, ReviewRequired
+from lekto.core.domain.identifiers import FREE_MAIL, IdentifierKind, normalise_identifier
 from lekto.core.domain.ids import DocumentId, new_id
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.intake_folders import IntakeFolderChanges
@@ -780,6 +781,25 @@ def test_the_policies_take_each_setting_as_set() -> None:
     assert values.items_of("pdf_separator_codes") == ("PATCHT", "SEP")
 
 
+@pytest.fixture
+def free_mail() -> Iterator[None]:
+    """Leaves the free mail domains as they are without a setting."""
+    yield
+    FREE_MAIL.add_of_instance(())
+
+
+@pytest.mark.usefixtures("free_mail")
+def test_an_instance_adds_free_mail_domains() -> None:
+    values = settings(master_data_contact_free_mail_domains="Mail.example, post.example,")
+    build_services(build_memory_container(settings=values), values)
+    assert all(domain in FREE_MAIL for domain in ("mail.example", "post.example", "gmail.com"))
+    with pytest.raises(ValidationError, match=r"'mail\.example' is a free mail provider"):
+        normalise_identifier(IdentifierKind.EMAIL_DOMAIN, "info@mail.example")
+    # Those of the setting alone: another start without it knows none of them.
+    build_services(build_memory_container())
+    assert "mail.example" not in FREE_MAIL
+
+
 def counting_days() -> set[type]:
     """The core's services and nodes that are given a zone, by their code."""
     found = set()
@@ -876,10 +896,12 @@ async def test_the_services_take_each_setting_as_set() -> None:
 
 
 async def test_the_api_the_worker_and_the_updates_take_each_setting_as_set() -> None:
-    """The cookies, the shortcut, the sizes and the polling of the API, the dispatch of the
-    worker, the check for updates and the neighbours, each given a value that is no default."""
+    """The cookies, the currency, the shortcut, the sizes and the polling of the API, the dispatch
+    of the worker, the check for updates and the neighbours, each given a value that is no
+    default."""
     values = settings(
         session_cookie_secure=False,
+        locale_currency="CHF",
         ui_shortcut_url="https://shortcuts.example.org/lekto",
         api_max_upload_size="2MiB",
         api_max_request_size="3MiB",
@@ -892,6 +914,7 @@ async def test_the_api_the_worker_and_the_updates_take_each_setting_as_set() -> 
     services = build_services(memory, values)
     context = api_context(memory, values, services)
     assert not context.cookie_secure
+    assert context.currency == "CHF"
     assert context.shortcut_url == "https://shortcuts.example.org/lekto"
     assert (context.max_upload_size, context.max_request_size) == (2 * 1024**2, 3 * 1024**2)
     assert context.events_poll_interval == timedelta(milliseconds=250)

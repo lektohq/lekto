@@ -2,11 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { PROPOSAL_RIGHTS } from '#lib/proposals.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, holdReads, noContent, held } from '#lib/testing/api.ts';
-import { signIn } from '#lib/testing/session.ts';
-import type { Right } from '#lib/token-rights.ts';
 import NotificationsCard from './NotificationsCard.svelte';
 import { settled } from '#lib/testing/time.ts';
 
@@ -26,12 +23,16 @@ describe('NotificationsCard', () => {
 			fakeApi({
 				'GET /api/v1/push': () => ({ enabled: true, public_key: 'key' }),
 				'GET /api/v1/push/devices': () => [],
-				'GET /api/v1/push/preferences': () => ({ kinds: [], titles: true }),
+				'GET /api/v1/push/preferences': () => ({
+					kinds: [],
+					titles: true,
+					offered: ['waiting', 'rule', 'webhook_disabled']
+				}),
 				'PUT /api/v1/push/preferences': async (request) => {
 					const body = (await request.json()) as { kinds: string[]; titles: boolean };
 					sent.push(body);
 					if (sent.length === 1) await first.route();
-					return body;
+					return { ...(body as object), offered: ['waiting', 'rule', 'webhook_disabled'] };
 				}
 			})
 		);
@@ -63,7 +64,11 @@ describe('NotificationsCard', () => {
 			const served = fakeApi({
 				'GET /api/v1/push': () => ({ enabled: true, public_key: 'key' }),
 				'GET /api/v1/push/devices': devices,
-				'GET /api/v1/push/preferences': () => ({ kinds: [], titles: true }),
+				'GET /api/v1/push/preferences': () => ({
+					kinds: [],
+					titles: true,
+					offered: ['waiting', 'rule', 'webhook_disabled']
+				}),
 				'DELETE /api/v1/push/devices/d1': () => noContent(),
 				'DELETE /api/v1/push/devices/d2': () => noContent()
 			});
@@ -107,73 +112,27 @@ describe('NotificationsCard', () => {
 		});
 	});
 
-	describe('offers the kinds by the rights of the user', () => {
-		const EVERYONE = [
-			m.notifications_kind_waiting(),
-			m.notifications_kind_rule(),
-			m.notifications_kind_webhook_disabled()
-		];
-		const serve = () =>
-			vi.stubGlobal(
-				'fetch',
-				fakeApi({
-					'GET /api/v1/push': () => ({ enabled: true, public_key: 'key' }),
-					'GET /api/v1/push/devices': () => [],
-					'GET /api/v1/push/preferences': () => ({ kinds: [], titles: true })
+	it('has a switch for the kinds the API offers the person', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/push': () => ({ enabled: true, public_key: 'key' }),
+				'GET /api/v1/push/devices': () => [],
+				'GET /api/v1/push/preferences': () => ({
+					kinds: ['job_failed', 'waiting'],
+					titles: true,
+					offered: ['proposals', 'waiting', 'webhook_disabled']
 				})
-			);
-		/** The kinds the card has a switch for, with `roles` held. */
-		async function kindsWith(roles: Right[]): Promise<string[]> {
-			signIn('user', { roles });
-			serve();
-			const view = render(NotificationsCard);
-			await screen.findByRole('switch', { name: m.notifications_kind_waiting() });
-			const names = screen.getAllByRole('switch').map((item) => labelOf(item));
-			view.unmount();
-			return names;
-		}
-		const kindNames = (...labels: (() => string)[]) => [...EVERYONE, ...labels.map((l) => l())];
-
-		it.each([
-			['no role', [], kindNames()],
-			['the neighbour: fields', ['manage:fields_create'], kindNames()],
-			[
-				'the intake',
-				['manage:intake'],
-				kindNames(m.notifications_kind_mailbox_failed, m.notifications_kind_folder_failed)
-			],
-			['the system', ['manage:system'], kindNames(m.notifications_kind_job_failed)]
-		] as [string, Right[], string[]][])('with %s', async (_, roles, expected) => {
-			const names = await kindsWith(roles);
-			expect(names.filter((name) => name !== m.notifications_titles())).toEqual(expected);
-		});
-
-		it.each(Object.entries(PROPOSAL_RIGHTS))(
-			'offers the proposals to who may create the %s',
-			async (_, right) => {
-				const names = await kindsWith([right]);
-				expect(names).toContain(m.notifications_kind_proposals());
-				// Nothing else of the roles: the intake and the jobs stay out.
-				expect(names).not.toContain(m.notifications_kind_mailbox_failed());
-				expect(names).not.toContain(m.notifications_kind_job_failed());
-			}
+			})
 		);
-
-		it('offers no proposals to who may create fields only, and all kinds to an admin', async () => {
-			expect(await kindsWith(['manage:fields_create'])).not.toContain(
-				m.notifications_kind_proposals()
-			);
-			signIn('admin');
-			serve();
-			render(NotificationsCard);
-			await screen.findByRole('switch', { name: m.notifications_kind_proposals() });
-			for (const label of [
-				m.notifications_kind_mailbox_failed,
-				m.notifications_kind_folder_failed,
-				m.notifications_kind_job_failed
-			]) {
-				expect(screen.getByRole('switch', { name: label() })).toBeTruthy();
-			}
-		});
+		render(NotificationsCard);
+		await screen.findByRole('switch', { name: m.notifications_kind_waiting() });
+		const switches = screen.getAllByRole('switch');
+		expect(switches.map((item) => [labelOf(item), item.getAttribute('aria-checked')])).toEqual([
+			[m.notifications_kind_waiting(), 'true'],
+			[m.notifications_kind_webhook_disabled(), 'false'],
+			[m.notifications_kind_proposals(), 'false'],
+			[m.notifications_titles(), 'true']
+		]);
 	});
 });

@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	import { fieldId, fieldKey, isCheckField } from '#lib/check-fields.ts';
 	import { PAGES } from '#lib/addresses.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
@@ -71,7 +72,6 @@
 		type Lookup
 	} from '#lib/masterdata.svelte.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
-	import { isAtWork } from '#lib/pipeline.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { labelled, reasonsText } from '#lib/reasons.ts';
@@ -79,7 +79,6 @@
 	import { withMade } from '#lib/picking.ts';
 	import { quoted, formatNumber } from '#lib/i18n.ts';
 	import {
-		fieldId,
 		initialValue,
 		isRuleField,
 		readAnew,
@@ -192,25 +191,22 @@
 	const failedNode = $derived(review?.open.find((node) => node.outcome === 'failed') ?? null);
 	// Held red because its file lies in the trash: the old one there (null: unseen).
 	const twin = $derived(failedNode ? trashTwin(failedNode.reasons) : undefined);
-	// Waiting in the inbox as the API sees it: yellow or red, not being processed, no node
-	// still at work after a failure.
-	const confirmable = $derived(
-		(document.lane === 'yellow' || document.lane === 'red') &&
-			['review', 'failed', 'completed'].includes(document.processing.status) &&
-			!document.processing.nodes.some(isAtWork)
+	const reviewing = $derived(
+		review !== null && review.open.length > 0 && document.lane !== 'green' && document.confirmable
 	);
-	const reviewing = $derived(review !== null && review.open.length > 0 && confirmable);
 	// The fields still to decide, counted in the head.
 	const undecided = $derived([...evidence.values()].filter((entry) => entry.open).length);
 	const decisions = $derived(openChecks.filter((check) => !isRuleField(check.field)));
 	const ruleNotes = $derived(
-		openChecks.filter((check) => check.field === 'review' || check.field === 'title')
+		openChecks.filter((check) => isCheckField(check.field, 'review', 'title'))
 	);
 	// Uncertain nodes without a field of their own (no language model, nothing recognised).
 	const nodeNotes = $derived(
 		review?.open.filter((node) => node.outcome === 'uncertain' && node.fields.length === 0) ?? []
 	);
-	const hasSpace = $derived(reviewing && openChecks.some((check) => check.field === 'space'));
+	const hasSpace = $derived(
+		reviewing && openChecks.some((check) => isCheckField(check.field, 'space'))
+	);
 	// Something to confirm. A failed node alone is repeated, not confirmed; its document can
 	// still be changed (dry run and save). A judge that recognised nothing leaves its fields to
 	// decide: those are confirmed, as an uncertain one's.
@@ -760,7 +756,7 @@
 			<RuleReviews
 				documentId={document.id}
 				reviews={document.reviews}
-				confirmable={editable && document.lane === 'green'}
+				confirmable={editable && document.lane === 'green' && document.confirmable}
 				resubmission={document.resubmission}
 				{editable}
 				held={dirty}
@@ -1058,7 +1054,7 @@
 		</FieldGroup>
 
 		{#snippet fieldShell(field: FieldDefinition)}
-			{@const key = `field:${field.id}`}
+			{@const key = fieldKey(field.id)}
 			{@const computed = field.assignment === 'template'}
 			<FieldShell
 				{key}
@@ -1092,7 +1088,7 @@
 						bind:value={values[field.id]}
 						id="field-{field.id}"
 						disabled={!editable}
-						error={fieldErrors[`field:${field.id}`]}
+						error={fieldErrors[fieldKey(field.id)]}
 						onunreadable={(cannotRead) => (unreadable[field.id] = cannotRead)}
 					/>
 				{/if}

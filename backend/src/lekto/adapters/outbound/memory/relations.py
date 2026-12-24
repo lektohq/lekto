@@ -1,6 +1,5 @@
 """In-memory repository of the relations between documents."""
 
-import copy
 from collections.abc import Collection
 from typing import TYPE_CHECKING
 
@@ -28,7 +27,7 @@ class MemoryDocumentRelationRepository(DocumentRelationRepository):
 
     def _relations(self) -> list[Relation]:
         """The relations, copied."""
-        return [copy.deepcopy(row.relation) for row in self._uow._rows(DOCUMENT_RELATIONS)]
+        return [row.relation for row in self._uow._rows(DOCUMENT_RELATIONS)]
 
     async def of_document(self, document: DocumentId) -> list[Relation]:
         return await self.of_documents([document])
@@ -48,7 +47,7 @@ class MemoryDocumentRelationRepository(DocumentRelationRepository):
         id = relation_row_id(relation.newer, relation.older)
         current = self._uow._row(DOCUMENT_RELATIONS, id)
         version = 1 if current is _REMOVED else current.version + 1
-        self._uow._write(DOCUMENT_RELATIONS, id, RelationRow(id, copy.deepcopy(relation), version))
+        self._uow._write(DOCUMENT_RELATIONS, id, RelationRow(id, relation, version))
 
     async def remove(self, newer: DocumentId, older: DocumentId) -> None:
         self._uow._check_open()

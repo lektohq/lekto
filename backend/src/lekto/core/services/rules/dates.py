@@ -56,7 +56,7 @@ from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.events import DateReached
 from lekto.core.domain.fields import FieldDefinition, FieldType, holds_dates
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId
-from lekto.core.domain.jobs import Job
+from lekto.core.domain.jobs import Job, JobKind
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.periods import local_day
 from lekto.core.domain.pipeline import (
@@ -91,7 +91,7 @@ from lekto.core.services.rules.steps import run_rules
 
 log = logging.getLogger(__name__)
 
-DATES_JOB = "rules.dates"
+DATES_JOB = JobKind.RULES_DATES
 """Job kind of the daily run of the dates; no payload, one at a time (its dedup key)."""
 BUDGET = timedelta(minutes=4)
 """Time one job works on documents; a new job goes on from there (well within `LEASE`)."""

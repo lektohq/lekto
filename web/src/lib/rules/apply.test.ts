@@ -1,6 +1,7 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
+import type { JobKind } from '#lib/jobs.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
 	ahead,
@@ -133,7 +134,7 @@ describe('applying a rule', () => {
 	});
 
 	it('counts what a queued application waits for: the pipeline and the other applications', () => {
-		const kind = (name: string, running: number, due: number) => ({
+		const kind = (name: JobKind, running: number, due: number) => ({
 			kind: name,
 			running,
 			due,

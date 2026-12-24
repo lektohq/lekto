@@ -5,9 +5,8 @@ One of a mail holds once made."""
 from typing import ClassVar
 
 from lekto.core.domain.ids import DocumentId
-from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.mail_intake import OriginRole
-from lekto.core.domain.relations import EvidenceKind, RelationState
+from lekto.core.domain.relations import EvidenceKind, MailEvidence, RelationState
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.relation_sources.base import Found, Seen
 
@@ -21,11 +20,7 @@ class Mail:
         origin = await uow.mail_origins.find(document.id)
         if origin is None:
             return []
-        evidence: JsonObject = {
-            "kind": self.evidence.value,
-            "message_id": origin.message_id,
-            "subject": origin.subject,
-        }
+        evidence = MailEvidence(origin.message_id, origin.subject)
         others: list[DocumentId] = []
         cover = origin.role is OriginRole.COVER
         for item in await uow.mail_origins.of_record(origin.record_id):

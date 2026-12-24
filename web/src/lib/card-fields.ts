@@ -2,7 +2,7 @@
  * The fields a lens shows on its cards (up to three, in its order) and its deadline. An amount
  * and the deadline share a line, the amount on the left, how soon it is due on the right; the
  * other fields stand as name and value below. A field the document has no value for is left
- * out. The deadline is yellow from seven days before and red once passed, with an icon and
+ * out. The deadline is yellow from `DUE_SOON_DAYS` before and red once passed, with an icon and
  * words, never by colour alone.
  */
 
@@ -23,13 +23,14 @@ export interface Due {
 	day: string;
 }
 
-const SOON = 7;
+/** From this many days before its deadline on, a document is due soon (yellow). */
+export const DUE_SOON_DAYS = 7;
 
 /** How soon `day` (`YYYY-MM-DD`) is due as of `today`, by calendar days in the browser's time. */
 export function dueOf(day: string, today: Date): Due {
 	const start = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
 	const days = daysBetween(start, utcDay(day));
-	return { state: days < 0 ? 'overdue' : days <= SOON ? 'soon' : 'later', days, day };
+	return { state: days < 0 ? 'overdue' : days <= DUE_SOON_DAYS ? 'soon' : 'later', days, day };
 }
 
 const shortDay = (due: Due) => formatDate(due.day, { day: '2-digit', month: '2-digit' });
@@ -40,13 +41,13 @@ export function dueText(due: Due): string {
 	if (due.days === -1) return m.due_overdue_one();
 	if (due.days === 0) return m.due_today();
 	if (due.days === 1) return m.due_tomorrow();
-	if (due.days <= SOON) return m.due_in({ count: formatNumber(due.days) });
+	if (due.days <= DUE_SOON_DAYS) return m.due_in({ count: formatNumber(due.days) });
 	return m.due_on({ date: shortDay(due) });
 }
 
 /** The day of a deadline beside its words ("15.11."); null where the words name it. */
 export function dueDay(due: Due): string | null {
-	return due.days <= SOON ? shortDay(due) : null;
+	return due.days <= DUE_SOON_DAYS ? shortDay(due) : null;
 }
 
 /** A value of a field as the card shows it. */

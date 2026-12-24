@@ -37,7 +37,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DomainEvent
 from lekto.core.domain.ids import DocumentId, SpaceId, UserId
 from lekto.core.domain.intake import ChannelRule, ChannelStatus, Fallback, first_match
-from lekto.core.domain.jobs import Job, payload_id
+from lekto.core.domain.jobs import Job, JobKind, payload_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.push import PushKind, subject_params
 from lekto.core.domain.reasons import Reason, ReasonCode, because
@@ -63,7 +63,7 @@ class ChannelJob[I: UUID]:
     """The one job of each channel of a kind: its payload names the channel under `field`, its
     dedup key is `prefix:id`."""
 
-    kind: str
+    kind: JobKind
     field: str
     prefix: str
     id: Callable[[UUID], I]
@@ -278,7 +278,7 @@ class ChannelIntake[I: UUID, C: Channel, R: Rule, F, D, N: RunCount, O: Origin]:
         self._log = logging.getLogger(type(self).__module__)
 
     @property
-    def job_kinds(self) -> tuple[str, ...]:
+    def job_kinds(self) -> tuple[JobKind, ...]:
         """The kinds of jobs `run_next_job` runs."""
         return (self.job.kind,)
 

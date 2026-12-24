@@ -25,7 +25,15 @@ from lekto.core.domain.ids import ContactId, DocumentTypeId
 from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
-from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.relations import (
+    EvidenceKind,
+    FactEvidence,
+    PeriodEvidence,
+    Relation,
+    RelationOrigin,
+    RelationState,
+    TargetEvidence,
+)
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import AddTags, ConditionField, Operator
 from lekto.core.services import _aside, relating
@@ -144,11 +152,7 @@ async def test_a_reminder_refers_to_the_invoice_whose_number_it_names(world: Wor
     made = await s.relate(reminder)
     assert pairs(made) == {(reminder.id, invoice.id, RelationState.SET)}
     assert made[0].origin is RelationOrigin.LEKTO
-    assert made[0].evidence == {
-        "kind": "fact",
-        "fact_kind": "invoice_number",
-        "value": "VB889911",
-    }
+    assert made[0].evidence == FactEvidence(K.INVOICE_NUMBER, "VB889911")
     # Once more: nothing new.
     assert await s.relate(reminder) == []
 
@@ -198,7 +202,7 @@ async def test_a_debt_collector_s_reminder_suggests_the_invoice_of_another_conta
     reminder = await s.document(contact=collector, dated=date(2026, 8, 3), facts=number)
     made = await s.relate(reminder)
     assert pairs(made) == {(reminder.id, invoice.id, RelationState.SUGGESTED)}
-    assert made[0].evidence == {"kind": "fact", "fact_kind": "invoice_number", "value": "VB889911"}
+    assert made[0].evidence == FactEvidence(K.INVOICE_NUMBER, "VB889911")
     later = await s.document(contact=collector, dated=date(2026, 9, 1), facts=number)
     assert pairs(await s.relate(later)) == {(later.id, reminder.id, RelationState.SET)}
     other = await s.document(
@@ -249,11 +253,7 @@ async def test_the_letters_of_one_matter_relate_to_its_first(world: World) -> No
     second = await s.document(contact=insurer, dated=date(2026, 4, 1), facts=claim)
     made = await s.relate(second)
     assert pairs(made) == {(second.id, first.id, RelationState.SET)}
-    assert made[0].evidence == {
-        "kind": "fact",
-        "fact_kind": "file_reference",
-        "value": "SCH-2026-12345",
-    }
+    assert made[0].evidence == FactEvidence(K.FILE_REFERENCE, "SCH-2026-12345")
     third = await s.document(contact=insurer, dated=date(2026, 5, 4), facts=claim)
     assert pairs(await s.relate(third)) == {(third.id, first.id, RelationState.SET)}
     stranger = await s.document(
@@ -383,7 +383,7 @@ async def test_a_contract_number_connects_only_with_a_relation_target(world: Wor
         (first.id, contract.id, RelationState.SET),
         (second.id, contract.id, RelationState.SET),
     }
-    assert made[0].evidence["kind"] == "target"
+    assert made[0].evidence_kind is EvidenceKind.TARGET
 
 
 async def test_a_pay_slip_refers_to_the_employment_contract_by_its_personnel_number(
@@ -404,7 +404,7 @@ async def test_a_pay_slip_refers_to_the_employment_contract_by_its_personnel_num
     slip = await s.document(contact=employer, kind=payslip, dated=date(2026, 1, 31), facts=mine)
     made = await s.relate(slip)
     assert pairs(made) == {(slip.id, contract.id, RelationState.SET)}
-    assert made[0].evidence == {"kind": "target", "fact_kind": "personnel_number", "value": "1234"}
+    assert made[0].evidence == TargetEvidence(FactEvidence(K.PERSONNEL_NUMBER, "1234"))
 
 
 async def test_a_pay_slip_refers_to_the_contract_in_force_on_its_date(world: World) -> None:
@@ -455,7 +455,7 @@ async def test_without_a_shared_number_the_only_target_is_set_and_one_of_several
     bill = await s.document(contact=utility, dated=date(2026, 3, 1))
     made = await s.relate(bill)
     assert pairs(made) == {(bill.id, first.id, RelationState.SET)}
-    assert made[0].evidence == {"kind": "target", "date": "2026-01-01"}
+    assert made[0].evidence == TargetEvidence(since=date(2026, 1, 1))
     second = await s.document(contact=utility, kind=contract_type, dated=date(2026, 2, 1))
     later = await s.document(contact=utility, dated=date(2026, 4, 1))
     assert pairs(await s.relate(later)) == {(later.id, second.id, RelationState.SUGGESTED)}
@@ -524,7 +524,7 @@ async def test_a_document_of_another_type_and_the_same_period_is_a_companion(
     )
     made = await s.relate(slip)
     assert pairs(made) == {(times.id, slip.id, RelationState.SET)}
-    assert made[0].evidence == {"kind": "period", "field_id": str(period.id), "period": "2027-03"}
+    assert made[0].evidence == PeriodEvidence(period.id, "2027-03")
     again = await s.document(
         contact=employer, kind=sheet, dated=date(2027, 4, 3), fields=((period, march),)
     )
@@ -560,7 +560,7 @@ async def test_a_correction_refers_to_the_original_of_the_same_period(world: Wor
     )
     made = await s.relate(correction)
     assert pairs(made) == {(correction.id, original.id, RelationState.SET)}
-    assert made[0].evidence == {"kind": "period", "field_id": str(period.id), "period": "2026-09"}
+    assert made[0].evidence == PeriodEvidence(period.id, "2026-09")
     # Another person's payslip of the month (another personnel number) is none.
     mine = ((K.PERSONNEL_NUMBER, "4711"),)
     theirs = ((K.PERSONNEL_NUMBER, "4712"),)

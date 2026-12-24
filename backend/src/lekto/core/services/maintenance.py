@@ -24,7 +24,7 @@ from lekto.core.domain import folder_intake
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identity import ACCOUNT_THROTTLE, SOURCE_THROTTLE
 from lekto.core.domain.inbox import DONE_PERIOD
-from lekto.core.domain.jobs import Job
+from lekto.core.domain.jobs import Job, JobKind
 from lekto.core.domain.mail_intake import KEPT_RECORDS
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.event_bus import EventBus
@@ -41,7 +41,7 @@ from lekto.core.services.trash import TrashService
 
 log = logging.getLogger(__name__)
 
-CLEANUP_JOB = "maintenance.cleanup"
+CLEANUP_JOB = JobKind.MAINTENANCE_CLEANUP
 # Removing the files of a deleted document: five attempts, waiting a minute, doubling.
 
 # Failed sign-ins older than this count no more (see the throttle windows).

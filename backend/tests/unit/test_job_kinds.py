@@ -11,6 +11,7 @@ import pytest
 
 from lekto.adapters.inbound.services import Services
 from lekto.composition.container import build_services
+from lekto.core.domain.jobs import JobKind
 from lekto.core.services._jobs import JobRunner
 from tests.builders import released_container
 
@@ -54,3 +55,8 @@ def test_under_the_full_configuration_every_service_that_runs_jobs_names_some(
     full = running(build_services(released_container(monkeypatch)))
     assert len(full) >= 10
     assert [name for name, kinds in full.items() if not kinds] == []
+
+
+def test_every_kind_of_job_is_run_by_one_service(monkeypatch: pytest.MonkeyPatch) -> None:
+    named = running(build_services(released_container(monkeypatch))).values()
+    assert sorted(kind for kinds in named for kind in kinds) == sorted(JobKind)

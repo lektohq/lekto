@@ -9,7 +9,9 @@ import {
 	kindLabel,
 	totals,
 	workersStill,
-	type Job
+	type Job,
+	type JobKind,
+	type KindSummary
 } from './jobs.ts';
 
 const before = getLocale();
@@ -36,8 +38,12 @@ function job(overrides: Partial<Job>): Job {
 	};
 }
 
-const index = { kind: 'search.index', running: 1, due: 74, planned: 0, failed: 0, done: 2300 };
-const logo = { kind: 'contacts.logo', running: 0, due: 2, planned: 1, failed: 1, done: 41 };
+const counted = (kind: JobKind, counts: Omit<KindSummary, 'kind'>): KindSummary => ({
+	kind,
+	...counts
+});
+const index = counted('search.index', { running: 1, due: 74, planned: 0, failed: 0, done: 2300 });
+const logo = counted('contacts.logo', { running: 0, due: 2, planned: 1, failed: 1, done: 41 });
 
 describe('the jobs', () => {
 	it('name their kinds in the language, a kind unknown here as it is', () => {

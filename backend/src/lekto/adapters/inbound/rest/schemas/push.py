@@ -15,9 +15,9 @@ from lekto.core.domain.push import (
     MAX_ENDPOINT,
     PushDevice,
     PushKind,
-    PushPreferences,
 )
 from lekto.core.ports.push import PushOutcome, PushResult
+from lekto.core.services.push import PushChoice
 
 MAX_PUBLIC_KEY = 200
 """Characters of a browser's public key (base64url of 65 bytes: 87)."""
@@ -132,7 +132,8 @@ class PushPreferencesBody(RequestBody):
             "(a rule notifies them, in its own words), `webhook_disabled` (one of their webhooks "
             "was switched off), with `manage:intake` `mailbox_failed` (a mailbox fails to fetch) "
             "and `folder_failed` (an intake folder fails to read), with `manage:system` "
-            "`job_failed` (a job was given up). An admin holds both, a role may give them."
+            "`job_failed` (a job was given up), and `proposals` (a name was proposed) with the "
+            "right to create its kind. An admin holds these rights, a role may give them."
         ),
     )
     titles: bool = Field(
@@ -142,12 +143,37 @@ class PushPreferencesBody(RequestBody):
         )
     )
 
-    @classmethod
-    def of(cls, preferences: PushPreferences) -> PushPreferencesBody:
-        return cls(
-            kinds=sorted(kind.value for kind in preferences.kinds),
-            titles=preferences.titles,
-        )
-
     def kinds_domain(self) -> frozenset[PushKind]:
         return frozenset(PushKind(kind) for kind in self.kinds)
+
+
+class PushPreferencesOut(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "kinds": ["waiting", "webhook_disabled"],
+                    "titles": True,
+                    "offered": ["rule", "waiting", "webhook_disabled"],
+                }
+            ]
+        },
+    )
+
+    kinds: list[NoticeKind] = Field(  # type: ignore[valid-type]
+        description="What the caller is told about, as chosen; of a kind that is not `offered` "
+        "nothing comes."
+    )
+    titles: bool = Field(description="Whether a notification names the documents' titles.")
+    offered: list[NoticeKind] = Field(  # type: ignore[valid-type]
+        description="The kinds there are for the caller by the rights they hold: those a client "
+        "offers to choose from."
+    )
+
+    @classmethod
+    def of(cls, choice: PushChoice) -> PushPreferencesOut:
+        return cls(
+            kinds=sorted(choice.preferences.kinds),
+            titles=choice.preferences.titles,
+            offered=sorted(choice.offered),
+        )
