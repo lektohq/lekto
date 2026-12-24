@@ -44,7 +44,7 @@ from liquid.filters import Currency, DateTime, Number
 
 from lekto.core.domain.dates import End, Shift, end_of, parse_end
 from lekto.core.domain.errors import MissingValueError, ValidationError
-from lekto.core.domain.fields import Money, Writing
+from lekto.core.domain.fields import Money, Writing, decimal_text, field_to_json
 from lekto.core.domain.periods import Period
 from lekto.core.domain.templates import TemplateValue
 from lekto.core.ports.templates import TemplateRenderer
@@ -289,16 +289,10 @@ def _plain(value: object) -> object:
         case Undefined():
             str(value)  # raises UndefinedVariableError, naming the value
             return None
-        case _Number():
-            return str(value)
-        case _Amount():
-            return {"amount": str(value["amount"]), "currency": value["currency"]}
-        case _Period():
-            start, end = value["start"], value["end"]
-            assert isinstance(start, date) and isinstance(end, date)
-            return {"start": start.isoformat(), "end": end.isoformat()}
+        case _Number() | _Amount() | _Period():
+            return field_to_json(value.held)
         case date():
-            return value.isoformat()
+            return field_to_json(value)
         case None | bool() | int() | float() | str():
             return value
         case Mapping():
@@ -379,17 +373,18 @@ def _invalid(error: LiquidError) -> ValidationError:
 
 
 class _Number(float):
-    """A number for Liquid's filters that writes itself as its exact decimal text."""
+    """A number for Liquid's filters that writes itself as its exact decimal text; `held` is the
+    value of the domain, as for `_Amount` and `_Period`."""
 
-    _text: str
+    held: Decimal
 
     def __new__(cls, value: Decimal) -> _Number:
         number = super().__new__(cls, value)
-        number._text = format(value, "f")
+        number.held = value
         return number
 
     def __str__(self) -> str:
-        return self._text
+        return decimal_text(self.held)
 
     __repr__ = __str__
 
@@ -420,6 +415,7 @@ class _Amount(_Written):
     """An amount: `amount` and `currency`, written as `3.650,00 EUR` in the locale."""
 
     def __init__(self, money: Money, locale: str) -> None:
+        self.held = money
         self._values: dict[str, object] = {
             "amount": _Number(money.amount),
             "currency": money.currency,
@@ -435,6 +431,7 @@ class _Period(_Written):
     `2026-09-01/2026-09-14` (`Period.notation`)."""
 
     def __init__(self, period: Period) -> None:
+        self.held = period
         self._values: dict[str, object] = {"start": period.start, "end": period.end}
         self._text = period.notation
 
