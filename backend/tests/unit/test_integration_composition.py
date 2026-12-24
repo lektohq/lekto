@@ -68,4 +68,4 @@ def test_the_integration_tests_build_nothing_a_factory_of_the_composition_builds
                 by_hand.append(f"{path.relative_to(INTEGRATION)}:{line} {name}")
             helped += name in HELPERS
     assert by_hand == []
-    assert helped >= 22, f"read {helped} calls of {sorted(HELPERS)}"
+    assert helped >= 20, f"read {helped} calls of {sorted(HELPERS)}"

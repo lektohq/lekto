@@ -60,9 +60,13 @@ def test_the_core_contract_names_each_runtime_dependency() -> None:
 
 SHARED_PARTS: dict[str, str] = {
     "_first_runs": "keeps the facts of processing with the field checks of the inbox",
+    "_aside": "runs the jobs beside processing with the use case each belongs to",
+    "_executors": "says what a node runs and gives back, the tasks it hands to someone among it",
     "_intake": "brings a document in with the space choice of the rules and the tasks it settles",
     "_moves": "moves a document with what the inbox, relating and the rules do on a move",
+    "_listing": "says who asks for which documents, the filter of the inbox among it",
     "_template_fields": "computes template fields with the series numbers of expected documents",
+    "_parts": "puts the files of parts together as the pipeline takes them in",
     "_trash": "puts a document in the trash and settles its tasks",
 }
 """Helpers of `lekto.core.services` that import use cases, so no source of the helper contract,
