@@ -13,17 +13,17 @@ from typing import Any
 TEXTS = frozenset({"description", "summary", "example", "examples", "title"})
 
 
-def shape(value: Any, *, names: bool = False) -> Any:
-    """`value` without the keys that only explain (texts, examples). The keys of `properties` are
-    names of fields, kept all."""
+def shape(value: Any, aside: frozenset[str] = TEXTS, *, names: bool = False) -> Any:
+    """`value` without the keys `aside`, unless told otherwise those that only explain (texts,
+    examples). The keys of `properties` are names of fields, kept all."""
     if isinstance(value, dict):
         return {
-            key: shape(item, names=key == "properties" and not names)
+            key: shape(item, aside, names=key == "properties" and not names)
             for key, item in value.items()
-            if names or key not in TEXTS
+            if names or key not in aside
         }
     if isinstance(value, list):
-        return [shape(item) for item in value]
+        return [shape(item, aside) for item in value]
     return value
 
 
