@@ -36,7 +36,8 @@ import {
 	isTagField,
 	isTemplated,
 	LIMITS,
-	type Source
+	type Source,
+	isDateBase
 } from '#lib/rules/model.ts';
 import { session } from '#lib/session.svelte.ts';
 import { pathLabel } from '#lib/tags.ts';
@@ -160,17 +161,70 @@ const ENDS_OF: Record<End, (when: string) => string> = {
 	year: (when) => m.rule_date_at_end_year({ when })
 };
 
+/** What a date is counted for: the trigger of a rule, a retention period, or the day of a step
+ * that sets the resubmission. */
+export type DatePurpose = 'rule' | 'retention' | 'resubmission';
+
+type FixedBase = Exclude<DateNode['base'], 'field'>;
+
+/** The bases besides the date fields: their names, and what may count from each. A period counts
+ * from no date a person or a period sets, and the day a rule runs is known to its steps alone. */
+const DATE_BASES: Record<FixedBase, { label: () => string; purposes: readonly DatePurpose[] }> = {
+	document_date: {
+		label: m.rule_date_base_document_date,
+		purposes: ['rule', 'retention', 'resubmission']
+	},
+	added: { label: m.rule_date_base_added, purposes: ['rule', 'retention', 'resubmission'] },
+	resubmission: { label: m.rule_date_base_resubmission, purposes: ['rule', 'resubmission'] },
+	retention: { label: m.rule_date_base_retention, purposes: ['rule', 'resubmission'] },
+	run_day: { label: m.rule_date_base_run_day, purposes: ['resubmission'] }
+};
+
+type ChosenBase = Pick<DateNode, 'base' | 'fieldId' | 'bound'>;
+
+/** A base as the value of an option: its name, a date field's `field:<id>`, a period's
+ * `field:<id>:start` or `:end`. */
+export function baseOption({ base, fieldId, bound }: ChosenBase): string {
+	if (base !== 'field') return base;
+	return `field:${fieldId ?? ''}${bound ? `:${bound}` : ''}`;
+}
+
+/** The base an option stands for (`baseOption`). */
+export function readBaseOption(value: string): ChosenBase {
+	if (value in DATE_BASES) return { base: value as FixedBase, fieldId: null, bound: null };
+	const [, fieldId, bound] = value.split(':');
+	return { base: 'field', fieldId, bound: bound === 'start' || bound === 'end' ? bound : null };
+}
+
+/** The bases to choose from for `purpose`: the fixed ones, each date field, each period's start
+ * and end. */
+export function baseOptions(
+	purpose: DatePurpose,
+	lookup: { fields: readonly FieldDefinition[] }
+): { value: string; label: string }[] {
+	const fixed = (Object.keys(DATE_BASES) as FixedBase[])
+		.filter((base) => DATE_BASES[base].purposes.includes(purpose))
+		.map((base): ChosenBase => ({ base, fieldId: null, bound: null }));
+	const ofFields = lookup.fields
+		.filter(isDateBase)
+		.flatMap((field) =>
+			(field.data_type === 'period' ? (['start', 'end'] as const) : [null]).map(
+				(bound): ChosenBase => ({ base: 'field', fieldId: field.id, bound })
+			)
+		);
+	return [...fixed, ...ofFields].map((base) => ({
+		value: baseOption(base),
+		label: dateBaseLabel(base, lookup)
+	}));
+}
+
 /** The base of the trigger `date` by name: "Document date", a field's name, of a period
  * "Term · end". */
 export function dateBaseLabel(
 	date: Pick<DateNode, 'base' | 'fieldId' | 'bound'>,
 	lookup: { fields: readonly FieldDefinition[] } | null
 ): string {
-	if (date.base === 'document_date') return m.rule_date_base_document_date();
-	if (date.base === 'added') return m.rule_date_base_added();
-	if (date.base === 'resubmission') return m.rule_date_base_resubmission();
-	if (date.base === 'retention') return m.rule_date_base_retention();
-	if (date.base === 'run_day') return m.rule_date_base_run_day();
+	if (date.base !== 'field') return DATE_BASES[date.base].label();
 	const field = fieldOf(date.fieldId, lookup)?.name ?? m.rule_unknown();
 	if (date.bound === 'start') return m.rule_date_base_start({ field });
 	if (date.bound === 'end') return m.rule_date_base_end({ field });
