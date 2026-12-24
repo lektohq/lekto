@@ -39,13 +39,12 @@ from lekto.adapters.outbound.memory import (
 )
 from lekto.adapters.outbound.memory.presets import FakePresetSource
 from lekto.adapters.outbound.memory.releases import FakeReleaseFeed
-from lekto.core.domain.errors import EmbeddingsError, LanguageModelError
+from lekto.core.domain.errors import LanguageModelError
 from lekto.core.domain.ids import DocumentId, UserId, new_id
 from lekto.core.domain.jobs import RetryPolicy
 from lekto.core.domain.presets import PresetFile
 from lekto.core.domain.releases import Release
 from lekto.core.ports.clock import Clock
-from lekto.core.ports.embeddings import EmbeddingResult
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.ports.object_store import ObjectStore
@@ -84,7 +83,6 @@ from tests.contracts.job_queue import JobQueueContract
 from tests.contracts.language_model import (
     EmbeddingsContract,
     LanguageModelContract,
-    RemoteEmbeddingsContract,
 )
 from tests.contracts.lenses import LensRepositoryContract
 from tests.contracts.logos import LOGO_PNG, LogoFetcherContract
@@ -434,24 +432,12 @@ class TestFakeLanguageModel(LanguageModelContract):
     pass
 
 
-class FailingEmbeddings(FakeEmbeddings):
-    async def embed(self, texts: Sequence[str]) -> EmbeddingResult:
-        if texts:
-            raise EmbeddingsError("unreachable")
-        return await super().embed(texts)
-
-
 @pytest.fixture
 def embeddings() -> FakeEmbeddings:
     return FakeEmbeddings()
 
 
-@pytest.fixture
-def failing_embeddings() -> FakeEmbeddings:
-    return FailingEmbeddings()
-
-
-class TestFakeEmbeddings(RemoteEmbeddingsContract):
+class TestFakeEmbeddings(EmbeddingsContract):
     pass
 
 
