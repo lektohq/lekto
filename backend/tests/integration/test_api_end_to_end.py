@@ -98,11 +98,15 @@ async def test_documents_go_through_the_api(
     for name, key in ids.items():
         status = await system.settled(owner, key)
         assert status["lane"] == "green", (name, status)
-        assert await object_store.get(archive_key(key))
+        assert (await object_store.get(archive_key(key))).startswith(b"%PDF-")
         assert (await object_store.get(preview_key(key)))[8:12] == b"WEBP"
         text = " ".join((await object_store.get(text_key(key))).decode().split())
         assert "Rechnung Nummer 4711" in text, name
         assert await object_store.exists(structure_key(key))
+        entries = (await system.client.get(f"{DOCUMENTS}/{key}/log", headers=auth(owner))).json()
+        models = {entry["node"]: entry["model_version"] or "" for entry in entries}
+        assert models["ocr"].startswith("ocrmypdf"), name
+        assert models["parse"].startswith("layout"), name
 
     # A duplicate of the same owner is rejected.
     again = await system.upload_sample(owner, "scan.pdf")
