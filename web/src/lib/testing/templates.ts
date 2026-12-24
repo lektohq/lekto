@@ -1,6 +1,7 @@
 /** Builders for tests of templates: the preview the API answers, a field Lekto computes. */
 import type { components } from '#lib/api/schema.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
+import type { Route, Routes } from '#lib/testing/api.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 
 type Preview = components['schemas']['TemplatePreviewOut'];
@@ -18,6 +19,19 @@ export function previewOf(changes: Partial<Preview> = {}): Preview {
 		unreadable: false,
 		undated: false,
 		...changes
+	};
+}
+
+/** What a field for a template asks the API: the preview (`answer`: what it says, or a route of
+ * its own), and the newest document to try it on, `newest` (null: there is none). */
+export function previewRoutes(
+	answer: Partial<Preview> | Route = {},
+	newest: { id: string; title: string } | null = null
+): Routes {
+	return {
+		'POST /api/v1/templates/preview':
+			typeof answer === 'function' ? answer : () => previewOf(answer),
+		'GET /api/v1/documents': () => ({ items: newest ? [newest] : [], next_cursor: null })
 	};
 }
 

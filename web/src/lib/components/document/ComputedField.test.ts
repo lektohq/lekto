@@ -7,7 +7,7 @@ import { fakeApi, inTurn, noAnswer } from '#lib/testing/api.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { logEntry } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { payableBy, PAYABLE_PREVIEW, PAYABLE_BY } from '#lib/testing/templates.ts';
+import { payableBy, PAYABLE_PREVIEW, PAYABLE_BY, previewOf } from '#lib/testing/templates.ts';
 import type { Right } from '#lib/token-rights.ts';
 import ComputedField from './ComputedField.svelte';
 
@@ -73,14 +73,8 @@ describe('ComputedField', () => {
 			vi.stubGlobal(
 				'fetch',
 				fakeApi({
-					'POST /api/v1/templates/preview': () => ({
-						used: [],
-						rendered: '2026-03-26',
-						read: '2026-03-26',
-						missing: null,
-						error: null,
-						values: {}
-					}),
+					'POST /api/v1/templates/preview': () =>
+						previewOf({ rendered: '2026-03-26', read: '2026-03-26', values: {} }),
 					'GET /api/v1/documents/doc-1/log': () => []
 				})
 			);

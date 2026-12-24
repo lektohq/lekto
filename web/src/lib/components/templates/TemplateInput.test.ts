@@ -6,9 +6,10 @@ import { m } from '#lib/paraglide/messages.js';
 import { TEMPLATES_GUIDE } from '#lib/templates/guide.ts';
 import { newDate } from '#lib/rules/model.ts';
 import TemplateInput from './TemplateInput.svelte';
-import { type Routes, fakeApi, json, calls } from '#lib/testing/api.ts';
+import { type Routes, fakeApi, calls } from '#lib/testing/api.ts';
 import { leave } from '#lib/testing/leaving.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
+import { previewOf } from '#lib/testing/templates.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
@@ -30,21 +31,14 @@ function field(
 }
 
 /** The preview of a template as the API gives it, kept in `previews`. */
-async function preview(request: Request): Promise<Response> {
+async function preview(request: Request) {
 	const body = await request.json();
 	previews.push(body);
 	if (body.template.includes('netto')) {
-		return json({
-			used: [],
-			rendered: null,
-			missing: null,
-			error: 'unknown value field.netto',
-			values: null
-		});
+		return previewOf({ error: 'unknown value field.netto' });
 	}
 	if (body.field_id && body.template === 'zwölf') {
-		const unreadable = { rendered: 'zwölf', read: null, unreadable: true };
-		return json({ used: [], missing: null, error: null, values: null, ...unreadable });
+		return previewOf({ rendered: 'zwölf', unreadable: true });
 	}
 	const values = body.document_id
 		? {
@@ -57,7 +51,7 @@ async function preview(request: Request): Promise<Response> {
 		? body.template.replace('{{ field.la_brutto }}', '3.650,00 EUR')
 		: null;
 	const read = body.field_id && rendered ? { amount: '3650.00', currency: 'EUR' } : null;
-	return json({ used: [], rendered, missing: null, error: null, values, read });
+	return previewOf({ rendered, values, read });
 }
 
 /** The API of the field: the fields, the documents to try a template on, the preview; `more`
@@ -126,7 +120,7 @@ describe('TemplateInput', () => {
 				if (body.template !== 'slow') return preview(request);
 				previews.push(body);
 				await slow;
-				return { used: [], rendered: null, missing: null, error: 'late error', values: null };
+				return previewOf({ error: 'late error' });
 			}
 		});
 		const props = { id: 'title', maxlength: 500, label: 'Title' };

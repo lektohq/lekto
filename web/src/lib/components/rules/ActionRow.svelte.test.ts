@@ -26,6 +26,7 @@ import { quoted } from '#lib/i18n.ts';
 import { optionsOf } from '#lib/testing/select.ts';
 import { fieldOf, lookupOf, memberOf } from '#lib/testing/master-data.ts';
 import { namesOffered } from '#lib/testing/fake-template-editor.ts';
+import { previewRoutes, previewOf } from '#lib/testing/templates.ts';
 
 const lookup = lookupOf({
 	fields: [
@@ -38,13 +39,7 @@ const targets = [{ value: 'house', label: 'Haushalt' }];
 /** The preview of a template, which finds nothing wrong. */
 function previews() {
 	const api = fakeApi({
-		'POST /api/v1/templates/preview': () => ({
-			used: [],
-			rendered: null,
-			missing: null,
-			error: null,
-			values: null
-		})
+		...previewRoutes()
 	});
 	vi.stubGlobal('fetch', api);
 	return api;
@@ -228,14 +223,7 @@ describe('notifying', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'POST /api/v1/templates/preview': () => ({
-					used: [],
-					rendered: null,
-					missing: null,
-					error: null,
-					values: null
-				}),
-				'GET /api/v1/documents': () => ({ items: [], next_cursor: null })
+				...previewRoutes()
 			})
 		);
 	}
@@ -502,52 +490,42 @@ describe('a template of a rule by date', () => {
 			fakeApi(
 				recording(
 					{
-						'POST /api/v1/templates/preview': async (request) => {
-							const asked = await request.clone().json();
-							if (!asked.date) {
-								return {
-									used: ['trigger.day'],
-									rendered: null,
-									missing: null,
-									undated: false,
-									error: 'unknown value trigger.day',
-									error_reason: {
-										code: 'template_unknown_value',
-										params: { value: 'trigger.day' },
-										subject: null,
-										field: null,
-										rule: null
-									},
-									values: { title: 'Mietvertrag' }
-								};
-							}
-							return undated
-								? {
-										used: [],
-										rendered: null,
+						...previewRoutes(
+							async (request) => {
+								const asked = await request.json();
+								if (!asked.date) {
+									return previewOf({
+										used: ['trigger.day'],
+										error: 'unknown value trigger.day',
+										error_reason: {
+											code: 'template_unknown_value',
+											params: { value: 'trigger.day' },
+											subject: null,
+											field: null,
+											rule: null
+										},
+										values: { title: 'Mietvertrag' }
+									});
+								}
+								if (undated) {
+									return previewOf({
 										missing: 'trigger',
 										undated: true,
-										error: null,
 										values: { title: 'Mietvertrag' }
+									});
+								}
+								return previewOf({
+									rendered: '20.01.2027',
+									values: {
+										title: 'Mietvertrag',
+										'trigger.date': 'Document date',
+										'trigger.day': '2027-01-20',
+										'trigger.reached': '2027-01-06'
 									}
-								: {
-										used: [],
-										rendered: '20.01.2027',
-										missing: null,
-										undated: false,
-										error: null,
-										values: {
-											title: 'Mietvertrag',
-											'trigger.date': 'Document date',
-											'trigger.day': '2027-01-20',
-											'trigger.reached': '2027-01-06'
-										}
-									};
-						},
-						'GET /api/v1/documents': () => ({
-							items: [{ id: 'd1', title: 'Mietvertrag' }],
-							next_cursor: null
-						})
+								});
+							},
+							{ id: 'd1', title: 'Mietvertrag' }
+						)
 					},
 					sent
 				)
@@ -828,13 +806,7 @@ describe('the resubmission, hiding and the trash', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'POST /api/v1/templates/preview': () => ({
-					used: [],
-					rendered: null,
-					missing: null,
-					error: null,
-					values: null
-				})
+				...previewRoutes()
 			})
 		);
 		const held = row(newAction('set_resubmission'));

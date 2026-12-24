@@ -7,6 +7,7 @@ import { newAction, newCondition, newModel } from '#lib/rules/model.ts';
 import RuleBuilder from './RuleBuilder.svelte';
 import { fakeApi, recording, type Sent, ruleDates } from '#lib/testing/api.ts';
 import { fieldOf, lookupOf, memberOf } from '#lib/testing/master-data.ts';
+import { previewRoutes } from '#lib/testing/templates.ts';
 
 const lookup = lookupOf({
 	contacts: [],
@@ -274,14 +275,7 @@ describe('a rule of a space in the builder', () => {
 				{
 					...ruleDates(),
 					'POST /api/v1/rules/dates/sample': () => null,
-					'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
-					'POST /api/v1/templates/preview': () => ({
-						used: [],
-						rendered: null,
-						missing: null,
-						error: null,
-						values: null
-					})
+					...previewRoutes()
 				},
 				sent
 			)
@@ -344,17 +338,7 @@ describe('the documents a rule by date previews its templates with', () => {
 					{
 						...ruleDates(),
 						'POST /api/v1/rules/dates/sample': () => sample,
-						'GET /api/v1/documents': () => ({
-							items: [{ id: 'd1', title: 'Mietvertrag' }],
-							next_cursor: null
-						}),
-						'POST /api/v1/templates/preview': () => ({
-							used: [],
-							rendered: 'x',
-							missing: null,
-							error: null,
-							values: null
-						})
+						...previewRoutes({ rendered: 'x' }, { id: 'd1', title: 'Mietvertrag' })
 					},
 					sent
 				)

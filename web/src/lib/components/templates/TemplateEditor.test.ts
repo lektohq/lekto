@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi } from '#lib/testing/api.ts';
 import TemplateEditor from './TemplateEditor.svelte';
+import { previewRoutes } from '#lib/testing/templates.ts';
 
 const props = { open: true, value: '', fields: [], maxlength: 500, onapply: vi.fn() };
 
@@ -11,14 +12,7 @@ describe('TemplateEditor', () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
-				'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
-				'POST /api/v1/templates/preview': () => ({
-					used: [],
-					rendered: null,
-					missing: null,
-					error: null,
-					values: null
-				})
+				...previewRoutes()
 			})
 		);
 		const values = [

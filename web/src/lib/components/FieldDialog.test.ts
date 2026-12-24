@@ -14,6 +14,7 @@ import { AMOUNT, FIELDS, fieldRoutes, INVOICE, NUMBER, REMINDER } from '#lib/tes
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { previewRoutes } from '#lib/testing/templates.ts';
 import { settled } from '#lib/testing/time.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 
@@ -218,18 +219,10 @@ describe('a field computed from a template', () => {
 			'GET /api/v1/documents/count': (_, url) => ({
 				total: url.searchParams.get('field_id') ? 312 : 340
 			}),
-			'GET /api/v1/documents': () => ({
-				items: [{ id: 'd1', title: 'Rechnung Stadtwerke', original_filename: 'r.pdf' }],
-				next_cursor: null
-			}),
-			'POST /api/v1/templates/preview': () => ({
-				used: [],
-				rendered: '2026-11-25',
-				read: '2026-11-25',
-				missing: null,
-				error: null,
-				values: null
-			}),
+			...previewRoutes(
+				{ rendered: '2026-11-25', read: '2026-11-25' },
+				{ id: 'd1', title: 'Rechnung Stadtwerke' }
+			),
 			'PATCH /api/v1/fields/f4': () => due,
 			...more
 		});

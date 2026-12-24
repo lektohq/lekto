@@ -24,6 +24,7 @@ import {
 import { left } from '#lib/testing/layers.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { optionsOf } from '#lib/testing/select.ts';
+import { previewRoutes } from '#lib/testing/templates.ts';
 import { elapse, fakeTime, settled } from '#lib/testing/time.ts';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { newPeriod } from '#lib/resubmission.ts';
@@ -111,13 +112,7 @@ function serve(more: Routes = {}) {
 		'PUT /api/v1/contacts/c1/logo': () => ({ ...CONTACT, logo: UPLOADED, logo_failure: null }),
 		'DELETE /api/v1/contacts/c1/logo': () => noContent(),
 		'POST /api/v1/contacts/c1/logo/fetch': () => new Response(null, { status: 202 }),
-		'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
-		'POST /api/v1/templates/preview': () => ({
-			used: [],
-			rendered: null,
-			missing: null,
-			error: null
-		}),
+		...previewRoutes(),
 		...more
 	});
 	vi.stubGlobal('fetch', fetchMock);

@@ -8,6 +8,7 @@ import { leave } from '#lib/testing/leaving.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import Page from './+page.svelte';
+import { previewRoutes } from '#lib/testing/templates.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/leaving.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
@@ -38,13 +39,7 @@ beforeEach(() => {
 			}),
 			...ruleDates(),
 			'POST /api/v1/rules/dates/sample': () => null,
-			'POST /api/v1/templates/preview': () => ({
-				used: [],
-				rendered: null,
-				missing: null,
-				error: null,
-				values: null
-			})
+			...previewRoutes()
 		})
 	);
 });
