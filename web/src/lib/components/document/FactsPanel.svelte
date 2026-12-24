@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
+	import DetailList, { type DetailRow } from '#lib/components/DetailList.svelte';
 	import Check from '@lucide/svelte/icons/check';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
@@ -753,38 +754,36 @@
 							</span>
 						</div>
 						{#if code.giro}
-							<dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-meta">
-								<dt class="text-muted-foreground">{m.code_giro_name()}</dt>
-								<dd>{code.giro.name}</dd>
-								{#if ibanContact(code.giro.iban)}
-									<dt class="text-muted-foreground">{m.field_contact()}</dt>
-									<dd class="flex min-w-0">{@render contactLink(ibanContact(code.giro.iban)!)}</dd>
-								{/if}
-								<dt class="text-muted-foreground">{m.identifier_kind_iban()}</dt>
-								<dd class="font-mono text-xs break-words">
-									{shown({ kind: 'iban', value: code.giro.iban })}
-								</dd>
-								{#if code.giro.bic}
-									<dt class="text-muted-foreground">{m.code_giro_bic()}</dt>
-									<dd class="font-mono text-xs">{code.giro.bic}</dd>
-								{/if}
-								{#if code.giro.amount}
-									<dt class="text-muted-foreground">{m.code_giro_amount()}</dt>
-									<dd class="flex flex-wrap items-center gap-1.5">
-										{formatMoney(code.giro.amount.amount, code.giro.amount.currency)}
-										{#each code.fields as field (field)}
-											<Badge variant="green">
-												<Check class="size-3" aria-hidden="true" />
-												{m.code_same_as({ field: fieldName(field) })}
-											</Badge>
-										{/each}
-									</dd>
-								{/if}
-								{#if code.giro.purpose}
-									<dt class="text-muted-foreground">{m.code_giro_purpose()}</dt>
-									<dd class="break-words">{code.giro.purpose}</dd>
-								{/if}
-							</dl>
+							{@const giro = code.giro}
+							{@const contact = ibanContact(giro.iban)}
+							{#snippet from()}{#if contact}{@render contactLink(contact)}{/if}{/snippet}
+							{#snippet mono(value: string)}<span class="font-mono text-xs">{value}</span>{/snippet}
+							{#snippet amount(value: string)}
+								<span class="flex flex-wrap items-center gap-1.5">
+									{value}
+									{#each code.fields as field (field)}
+										<Badge variant="green">
+											<Check class="size-3" aria-hidden="true" />
+											{m.code_same_as({ field: fieldName(field) })}
+										</Badge>
+									{/each}
+								</span>
+							{/snippet}
+							{@const rows: (DetailRow | null)[] = [
+								[m.code_giro_name(), giro.name],
+								contact ? [m.field_contact(), from] : null,
+								[m.identifier_kind_iban(), mono, shown({ kind: 'iban', value: giro.iban })],
+								giro.bic ? [m.code_giro_bic(), mono, giro.bic] : null,
+								giro.amount
+									? [
+											m.code_giro_amount(),
+											amount,
+											formatMoney(giro.amount.amount, giro.amount.currency)
+										]
+									: null,
+								giro.purpose ? [m.code_giro_purpose(), giro.purpose] : null
+							]}
+							<DetailList size="sm" rows={rows.filter((row) => row !== null)} />
 						{:else}
 							<div class="flex items-start gap-1 rounded-lg bg-surface py-1.5 pr-1 pl-2.5">
 								<code
