@@ -226,14 +226,29 @@ export function stateOf(filters: Filters, list: ChosenList, id: string): ValueSt
 	return filters[LEFT_OUT[list]].includes(id) ? 'not' : null;
 }
 
-/** A value of `list` one step on, as a tap moves it: neither → chosen → left out → neither. */
-export function stepped(filters: Filters, list: ChosenList, id: string): Partial<Filters> {
-	const state = stateOf(filters, list, id);
+/** A state one step on, as a tap moves it: neither → chosen → left out → neither. */
+export function nextState(state: ValueState): ValueState {
+	if (state === null) return 'on';
+	return state === 'on' ? 'not' : null;
+}
+
+/** `list` with the value `id` in `state`. */
+export function withState(
+	filters: Filters,
+	list: ChosenList,
+	id: string,
+	state: ValueState
+): Partial<Filters> {
 	const chosen = filters[list].filter((entry) => entry !== id);
 	const left = filters[LEFT_OUT[list]].filter((entry) => entry !== id);
-	if (state === null) chosen.push(id);
-	else if (state === 'on') left.push(id);
+	if (state === 'on') chosen.push(id);
+	else if (state === 'not') left.push(id);
 	return { [list]: chosen, [LEFT_OUT[list]]: left };
+}
+
+/** A value of `list` one step on. */
+export function stepped(filters: Filters, list: ChosenList, id: string): Partial<Filters> {
+	return withState(filters, list, id, nextState(stateOf(filters, list, id)));
 }
 
 /** The filters with documents that lack `kind` taken too, or no longer. */

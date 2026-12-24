@@ -19,11 +19,10 @@
 	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
-	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
 	import { mostFirst } from '#lib/filter-values.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { matchesWords, searchWords, toggled } from '#lib/picking.ts';
+	import { matchesWords, searchWords } from '#lib/picking.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The values of a kind of the filters in its dialog (web/DESIGN.md, "Filter bar"): a row each
@@ -32,13 +31,12 @@
 	// rest, each most first; those without documents in the choice fold away at the end
 	// (`FoldedGroup`), unless chosen when it is shown. A choice moves no row while the list
 	// stands. A search finds every value, folded or not. Without counts (while searching by
-	// words) each part stands by name. Choices apply at once. With `excluded` a row has three
+	// words) each part stands by name. Choices apply at once. A row has three
 	// states, a tap moves it on (`onstep`: chosen → left out → neither): its box ticked, a dash in
 	// the warning colour ("nicht" for a screen reader, `aria-checked="mixed"`), or empty.
 	let {
 		items,
 		selected,
-		onchange,
 		excluded,
 		onstep,
 		label,
@@ -47,11 +45,10 @@
 	}: {
 		items: readonly FilterValue[];
 		selected: readonly string[];
-		/** Two states: the chosen after a tap. */
-		onchange?: (next: string[]) => void;
-		/** Three states: the values left out, and a tap on `id`. */
-		excluded?: readonly string[];
-		onstep?: (id: string) => void;
+		/** The values left out. */
+		excluded: readonly string[];
+		/** A tap on `id`. */
+		onstep: (id: string) => void;
 		/** The name of the list: "Kontakte in Versicherung". */
 		label: string;
 		searchLabel: string;
@@ -64,7 +61,7 @@
 	let openRest = $state(false);
 
 	// The values chosen or left out when the list is shown, kept while it stands.
-	const first = new Set(untrack(() => [...selected, ...(excluded ?? [])]));
+	const first = new Set(untrack(() => [...selected, ...excluded]));
 	const sorted = $derived(
 		items.toSorted((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || mostFirst(a, b))
 	);
@@ -86,33 +83,25 @@
 			style:width={`${Math.round((item.count / most) * 100)}%`}
 		></span>
 	{/if}
-	{#if onstep}
-		{@const on = selected.includes(item.id)}
-		{@const left = excluded?.includes(item.id) ?? false}
-		<!-- Drawn as `ChoiceBox` is (web/DESIGN.md, "Checkboxes"), with a third state. -->
-		<span
-			aria-hidden="true"
-			class={cn(
-				'relative grid size-4 shrink-0 place-content-center rounded-xs border transition-colors',
-				on
-					? 'border-primary bg-primary text-primary-foreground'
-					: left
-						? 'border-destructive bg-destructive/10 text-destructive'
-						: 'border-input bg-card dark:bg-input/30'
-			)}
-		>
-			{#if on}<Check class="size-3" strokeWidth={3} />{:else if left}<Minus
-					class="size-3"
-					strokeWidth={3}
-				/>{/if}
-		</span>
-	{:else}
-		<ChoiceBox
-			class="relative"
-			checked={selected.includes(item.id)}
-			onchange={(event) => onchange?.(toggled(selected, item.id, event.currentTarget.checked))}
-		/>
-	{/if}
+	{@const on = selected.includes(item.id)}
+	{@const left = excluded.includes(item.id)}
+	<!-- Drawn as `ChoiceBox` is (web/DESIGN.md, "Checkboxes"), with a third state. -->
+	<span
+		aria-hidden="true"
+		class={cn(
+			'relative grid size-4 shrink-0 place-content-center rounded-xs border transition-colors',
+			on
+				? 'border-primary bg-primary text-primary-foreground'
+				: left
+					? 'border-destructive bg-destructive/10 text-destructive'
+					: 'border-input bg-card dark:bg-input/30'
+		)}
+	>
+		{#if on}<Check class="size-3" strokeWidth={3} />{:else if left}<Minus
+				class="size-3"
+				strokeWidth={3}
+			/>{/if}
+	</span>
 	{#if 'contact' in item.avatar}
 		<ContactAvatar contact={item.avatar.contact} class="relative" />
 	{:else}
@@ -120,7 +109,7 @@
 	{/if}
 	<span class="relative flex min-w-0 flex-1 flex-col text-left">
 		<span class="truncate">
-			{#if excluded?.includes(item.id)}<span class="sr-only">{m.filter_not()}</span>{/if}
+			{#if excluded.includes(item.id)}<span class="sr-only">{m.filter_not()}</span>{/if}
 			{item.label}
 		</span>
 		{#if item.hint}
@@ -136,27 +125,19 @@
 
 {#snippet row(item: FilterValue)}
 	<li>
-		{#if onstep}
-			<button
-				type="button"
-				role="checkbox"
-				aria-checked={selected.includes(item.id)
-					? 'true'
-					: excluded?.includes(item.id)
-						? 'mixed'
-						: 'false'}
-				class="relative flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden max-sm:min-h-12"
-				onclick={() => onstep(item.id)}
-			>
-				{@render inner(item)}
-			</button>
-		{:else}
-			<label
-				class="relative flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm hover:bg-secondary max-sm:min-h-12"
-			>
-				{@render inner(item)}
-			</label>
-		{/if}
+		<button
+			type="button"
+			role="checkbox"
+			aria-checked={selected.includes(item.id)
+				? 'true'
+				: excluded.includes(item.id)
+					? 'mixed'
+					: 'false'}
+			class="relative flex min-h-10 w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden max-sm:min-h-12"
+			onclick={() => onstep(item.id)}
+		>
+			{@render inner(item)}
+		</button>
 	</li>
 {/snippet}
 

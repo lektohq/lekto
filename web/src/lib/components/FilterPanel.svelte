@@ -40,7 +40,9 @@
 		type ChosenList,
 		type FilterKind,
 		type Filters,
-		type Without
+		type Without,
+		nextState,
+		type ValueState
 	} from '#lib/filters.ts';
 	import { formatList, formatNumber } from '#lib/i18n.ts';
 	import type { Lookup, Tag } from '#lib/masterdata.svelte.ts';
@@ -191,18 +193,20 @@
 	// expired, hidden. Each step goes chosen → left out → neither; the hidden ones stand left out
 	// by default (`hidden` false), neither is either (`any`).
 	type Status = YesNoStatus | 'hidden';
+	const HIDDEN_HELD = { any: null, true: true, false: false } as const;
 	const STATUSES: readonly Status[] = [...YES_NO_STATUSES, 'hidden'];
 	const statuses = $derived(STATUSES.map((id) => ({ id, label: STATUS_NAMES[id](), count: null })));
-	function statusOf(id: Status): boolean | null {
-		if (id !== 'hidden') return filters[id];
-		return filters.hidden === 'any' ? null : filters.hidden === 'true';
+	function statusOf(id: Status): ValueState {
+		const held = id === 'hidden' ? HIDDEN_HELD[filters.hidden] : filters[id];
+		if (held === null) return null;
+		return held ? 'on' : 'not';
 	}
 	function stepStatus(id: string) {
 		const status = id as Status;
-		const now = statusOf(status);
-		const next = now === null ? true : now ? false : null;
-		if (status !== 'hidden') set({ [status]: next });
-		else set({ hidden: next === null ? 'any' : next ? 'true' : 'false' });
+		const next = nextState(statusOf(status));
+		const held = next === null ? null : next === 'on';
+		if (status !== 'hidden') set({ [status]: held });
+		else set({ hidden: held === null ? 'any' : held ? 'true' : 'false' });
 	}
 	/** How many documents lack a contact or a type, from the facets; null where unknown. */
 	function lacking(kind: Without): number | null {
@@ -571,8 +575,8 @@
 			look="plain"
 			label={m.facet_status()}
 			items={statuses}
-			selected={STATUSES.filter((id) => statusOf(id) === true)}
-			excluded={STATUSES.filter((id) => statusOf(id) === false)}
+			selected={STATUSES.filter((id) => statusOf(id) === 'on')}
+			excluded={STATUSES.filter((id) => statusOf(id) === 'not')}
 			onstep={stepStatus}
 		/>
 		<p class="text-sm text-muted-foreground">{m.filter_status_hint()}</p>

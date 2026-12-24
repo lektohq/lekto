@@ -2095,7 +2095,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		for (const list of ['MultiPicker', 'FilterValues'])
 			expect(sources[`/src/lib/components/${list}.svelte`]).toMatch(
 				// 44 px, or the 48 px of a row in a sheet from the bottom.
-				/<label\b[^>]*\bmax-sm:min-h-1[12]\b/
+				/<(?:label|button)\b[^>]*\bmax-sm:min-h-1[12]\b/
 			);
 	});
 

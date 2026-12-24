@@ -23,14 +23,13 @@
 	} from '#lib/filter-tree.ts';
 	import {
 		cleared,
-		LEFT_OUT,
 		periodOf,
 		stateOf,
-		stepped,
 		withField,
 		yearPeriod,
 		type ChosenList,
-		type Filters
+		type Filters,
+		withState
 	} from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { isShortcut, isShown } from '#lib/key-shortcut.ts';
@@ -227,13 +226,7 @@
 			return { ...filters, conditions: await sealConditions(next) };
 		}
 		const list: ChosenList = match.kind;
-		if (!found.chosen) return { ...filters, ...stepped(filters, list, match.id) };
-		const left = LEFT_OUT[list];
-		return {
-			...filters,
-			[list]: filters[list].filter((entry) => entry !== match.id),
-			[left]: filters[left].filter((entry) => entry !== match.id)
-		};
+		return { ...filters, ...withState(filters, list, match.id, found.chosen ? null : 'on') };
 	}
 
 	async function take(found: Found) {

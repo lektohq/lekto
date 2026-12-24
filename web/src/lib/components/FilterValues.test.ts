@@ -17,11 +17,12 @@ const contact = (id: string, name: string, count: number | null): FilterValue =>
 });
 
 function values(items: FilterValue[], selected: string[] = []) {
-	const onchange = vi.fn<(next: string[]) => void>();
+	const onstep = vi.fn<(id: string) => void>();
 	const { unmount } = render(FilterValues, {
 		items,
 		selected,
-		onchange,
+		excluded: [],
+		onstep,
 		label: m.facet_contacts(),
 		searchLabel: m.facet_search_contacts(),
 		folded: {
@@ -32,7 +33,7 @@ function values(items: FilterValue[], selected: string[] = []) {
 			hint: m.facet_folded_hint()
 		}
 	});
-	return { onchange, unmount, list: screen.getByRole('group', { name: m.facet_contacts() }) };
+	return { onstep, unmount, list: screen.getByRole('group', { name: m.facet_contacts() }) };
 }
 
 describe('FilterValues', () => {
@@ -53,14 +54,14 @@ describe('FilterValues', () => {
 
 	it('shows two values of one name, each to choose', async () => {
 		const user = userEvent.setup();
-		const { onchange, list } = values([
+		const { onstep, list } = values([
 			contact('c1', 'Muster Bank', 2),
 			contact('c2', 'Muster Bank', 1)
 		]);
 		const boxes = within(list).getAllByRole('checkbox', { name: /Muster Bank/ });
 		expect(boxes).toHaveLength(2);
 		await user.click(boxes[1]);
-		expect(onchange).toHaveBeenLastCalledWith(['c2']);
+		expect(onstep).toHaveBeenLastCalledWith('c2');
 	});
 
 	it('keeps a chosen value without documents in view, and folds nothing without counts', () => {
@@ -101,7 +102,8 @@ describe('FilterValues', () => {
 		const props = {
 			items,
 			selected: ['c3'],
-			onchange: () => {},
+			excluded: [],
+			onstep: () => {},
 			label: m.facet_contacts(),
 			searchLabel: m.facet_search_contacts(),
 			folded: { count: () => m.facet_more_contacts_one(), hint: m.facet_folded_hint() }

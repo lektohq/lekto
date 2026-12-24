@@ -13,11 +13,6 @@ export function toggled(selected: readonly string[], value: string, on: boolean)
 	return on ? [...selected, value] : selected.filter((entry) => entry !== value);
 }
 
-/** `selected` with `value` taken out if it is in it, else added: a chip tapped. */
-export function flipped(selected: readonly string[], value: string): string[] {
-	return toggled(selected, value, !selected.includes(value));
-}
-
 /** `options`, then what was made from a picker (`made`, a contact made from its search) that
  * they do not hold yet: what was made shows until the list it belongs to, loaded again, holds
  * it. */

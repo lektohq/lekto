@@ -2,7 +2,6 @@
 import { describe, expect, it } from 'vitest';
 import {
 	byLetter,
-	flipped,
 	markedWords,
 	matchesAllWords,
 	matchesWords,
@@ -21,13 +20,6 @@ describe('toggled', () => {
 		const selected = ['a'];
 		toggled(selected, 'b', true);
 		expect(selected).toEqual(['a']);
-	});
-});
-
-describe('flipped', () => {
-	it('takes a value out when it is in, else adds it', () => {
-		expect(flipped(['a', 'b'], 'a')).toEqual(['b']);
-		expect(flipped(['b'], 'a')).toEqual(['b', 'a']);
 	});
 });
 
