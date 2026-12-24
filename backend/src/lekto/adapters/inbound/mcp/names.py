@@ -45,7 +45,7 @@ class Names:
 
     @classmethod
     async def load(cls, context: ApiContext, user: Actor) -> Names:
-        master = context.master_data
+        master = context.services.master_data
         tags = await master.list_tags(user)
 
         def of(*scopes: TagScope) -> dict[UUID, str]:
@@ -64,13 +64,15 @@ class Names:
         """These names, and how the caller reads the spaces a document may go to: theirs
         (`space_label`), and every other person's personal space by that person's name (a
         hand-over)."""
-        people = {person.id: person.label for person in await context.users.list_users(user)}
+        people = {
+            person.id: person.label for person in await context.services.users.list_users(user)
+        }
         spaces: dict[UUID, str] = {
             space: people[holder]
-            for holder, space in (await context.users.personal_spaces(user)).items()
+            for holder, space in (await context.services.users.personal_spaces(user)).items()
             if holder in people
         }
-        theirs = await context.spaces.list_spaces(user)
+        theirs = await context.services.spaces.list_spaces(user)
         labels = await member_labels(context, user, theirs)
         spaces.update({space.id: space_label(space, labels) for space in theirs})
         return replace(self, spaces=spaces)
@@ -159,12 +161,14 @@ def person_label(person: SeenUser) -> str:
 
 async def people(context: ApiContext, user: Actor) -> dict[UserId, str]:
     """Every user by id as the tools name them in what happened (`person_label`)."""
-    return {person.id: person_label(person) for person in await context.users.list_users(user)}
+    return {
+        person.id: person_label(person) for person in await context.services.users.list_users(user)
+    }
 
 
 async def member_labels(
     context: ApiContext, user: Actor, spaces: Iterable[Space]
 ) -> dict[UserId, str]:
     """How the caller reads the members of `spaces`, by their ids."""
-    members = await context.spaces.members(user, list(spaces))
+    members = await context.services.spaces.members(user, list(spaces))
     return {id: person.label for id, person in members.items()}

@@ -142,7 +142,7 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
         document_counts: DocumentCounts = False,
         all_users: CountAll = False,
     ) -> list[O]:
-        found = [kind.of(item) for item in await kind.list(context.master_data, user)]
+        found = [kind.of(item) for item in await kind.list(context.services.master_data, user)]
         counts = await _counts(context, user, kind.counted, document_counts, all_users)
         return found if counts is None else _with_counts(found, counts)
 
@@ -160,7 +160,7 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
     @_body(kind.create_in)
     async def create(body: C, user: CurrentUser, context: Context) -> O:
         given = kind.arguments(dict(body))
-        return kind.of(await kind.create(context.master_data, user, **given))
+        return kind.of(await kind.create(context.services.master_data, user, **given))
 
     @router.get(
         "/{id}",
@@ -170,7 +170,7 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
         responses=problem_responses(401, 404, 422),
     )
     async def get(id: UUID, user: CurrentUser, context: Context) -> O:
-        return kind.of(await kind.get(context.master_data, user, kind.id(id)))
+        return kind.of(await kind.get(context.services.master_data, user, kind.id(id)))
 
     @router.patch(
         "/{id}",
@@ -187,7 +187,7 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
         given = kind.arguments(
             {name: value for name, value in body if name in body.model_fields_set}
         )
-        return kind.of(await kind.change(context.master_data, user, kind.id(id), **given))
+        return kind.of(await kind.change(context.services.master_data, user, kind.id(id), **given))
 
     @router.delete(
         "/{id}",
@@ -198,7 +198,7 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
         responses=problem_responses(401, 403, 404, 409, 422),
     )
     async def delete(id: UUID, user: CurrentUser, context: Context) -> None:
-        await kind.delete(context.master_data, user, kind.id(id))
+        await kind.delete(context.services.master_data, user, kind.id(id))
 
     return router
 
@@ -232,7 +232,7 @@ async def _counts(
     or not the counts are wanted."""
     if not document_counts and not all_users:
         return None
-    counts = await context.documents.document_counts(user, by, all_users=all_users)
+    counts = await context.services.documents.document_counts(user, by, all_users=all_users)
     return counts if document_counts else None
 
 
@@ -320,7 +320,7 @@ contacts = _simple(
     responses=problem_responses(401, 403, 503),
 )
 async def fetch_logos(user: CurrentUser, context: Context) -> QueuedOut:
-    return QueuedOut(queued=await context.logos.request_fetch_all(user))
+    return QueuedOut(queued=await context.services.logos.request_fetch_all(user))
 
 
 @contacts.post(
@@ -347,7 +347,7 @@ async def attach_identifier(
     identifier = _identifier(body)
     spared = _spared(body.model_dump(include={"from_document_id"}))
     return ContactOut.of(
-        await context.master_data.add_identifier(user, ContactId(id), identifier, **spared)
+        await context.services.master_data.add_identifier(user, ContactId(id), identifier, **spared)
     )
 
 
@@ -381,7 +381,7 @@ async def upload_logo(
         data = await asyncio.to_thread(received.file.path.read_bytes)
     finally:
         await received.remove()
-    return ContactOut.of(await context.logos.upload(user, ContactId(id), data))
+    return ContactOut.of(await context.services.logos.upload(user, ContactId(id), data))
 
 
 @contacts.delete(
@@ -392,7 +392,7 @@ async def upload_logo(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def remove_logo(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.logos.remove(user, ContactId(id))
+    await context.services.logos.remove(user, ContactId(id))
 
 
 @contacts.post(
@@ -413,7 +413,7 @@ async def remove_logo(id: UUID, user: CurrentUser, context: Context) -> None:
     responses={202: {"description": "Queued"}, **problem_responses(401, 403, 404, 409, 422, 503)},
 )
 async def fetch_logo(id: UUID, user: CurrentUser, context: Context) -> Response:
-    await context.logos.request_fetch(user, ContactId(id))
+    await context.services.logos.request_fetch(user, ContactId(id))
     return Response(status_code=202)
 
 
@@ -436,7 +436,7 @@ LOGO_CACHE = "private, max-age=86400"
     },
 )
 async def get_logo(id: UUID, user: CurrentUser, context: Context) -> Response:
-    stored = await context.logos.logo(user, ContactId(id))
+    stored = await context.services.logos.logo(user, ContactId(id))
     return Response(
         stored.data,
         media_type=LOGO_TYPE,
@@ -472,7 +472,7 @@ tags = APIRouter(
 
 
 async def _tree(context: ApiContext, user: Actor) -> TagTree:
-    return TagTree.of(await context.master_data.list_tags(user))
+    return TagTree.of(await context.services.master_data.list_tags(user))
 
 
 @tags.get(
@@ -503,7 +503,7 @@ async def list_tags(
     counts = await _counts(context, user, CountBy.TAG, document_counts, all_users)
     if counts is None:
         return found
-    members = await context.master_data.tag_members(user)
+    members = await context.services.master_data.tag_members(user)
 
     def with_members(item: TagOut) -> TagOut:
         if item.scope in (TagScope.CONTACT, TagScope.TOPIC):
@@ -530,7 +530,7 @@ async def list_tags(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def create_tag(body: TagCreate, user: CurrentUser, context: Context) -> TagOut:
-    tag = await context.master_data.create_tag(
+    tag = await context.services.master_data.create_tag(
         user,
         body.name,
         scope=body.scope,
@@ -552,7 +552,7 @@ async def create_tag(body: TagCreate, user: CurrentUser, context: Context) -> Ta
     responses=problem_responses(401, 404, 422),
 )
 async def get_tag(id: UUID, user: CurrentUser, context: Context) -> TagOut:
-    tag = await context.master_data.get_tag(user, TagId(id))
+    tag = await context.services.master_data.get_tag(user, TagId(id))
     return TagOut.of(tag, await _tree(context, user))
 
 
@@ -577,7 +577,7 @@ async def change_tag(id: UUID, body: TagPatch, user: CurrentUser, context: Conte
     if "parent_id" in body.model_fields_set:
         parent = None if body.parent_id is None else TagId(body.parent_id)
     given = body.model_fields_set
-    tag = await context.master_data.change_tag(
+    tag = await context.services.master_data.change_tag(
         user,
         TagId(id),
         name=body.name,
@@ -609,7 +609,7 @@ async def change_tag(id: UUID, body: TagPatch, user: CurrentUser, context: Conte
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def delete_tag(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.master_data.delete_tag(user, TagId(id))
+    await context.services.master_data.delete_tag(user, TagId(id))
 
 
 OUTLOOK = (
@@ -632,7 +632,9 @@ async def document_type_retention_outlook(
     id: UUID, body: RetentionOutlookIn, user: CurrentUser, context: Context
 ) -> RetentionOutlookOut:
     period = None if body.retention is None else period_domain(body.retention)
-    outlook = await context.retention.outlook(user, period, document_type=DocumentTypeId(id))
+    outlook = await context.services.retention.outlook(
+        user, period, document_type=DocumentTypeId(id)
+    )
     return RetentionOutlookOut.of(outlook)
 
 
@@ -647,7 +649,7 @@ async def tag_retention_outlook(
     id: UUID, body: RetentionOutlookIn, user: CurrentUser, context: Context
 ) -> RetentionOutlookOut:
     period = None if body.retention is None else period_domain(body.retention)
-    outlook = await context.retention.outlook(user, period, tag=TagId(id))
+    outlook = await context.services.retention.outlook(user, period, tag=TagId(id))
     return RetentionOutlookOut.of(outlook)
 
 
@@ -669,12 +671,12 @@ async def assign_fields(
     id: UUID, body: FieldAssignmentsIn, user: CurrentUser, context: Context
 ) -> list[FieldOut]:
     type_id = DocumentTypeId(id)
-    await context.master_data.assign_fields(
+    await context.services.master_data.assign_fields(
         user, type_id, {FieldId(item.field_id): item.required for item in body.fields}
     )
     return [
         FieldOut.of(item)
-        for item in await context.master_data.list_fields(user)
+        for item in await context.services.master_data.list_fields(user)
         if item.document_type_ids is not None and type_id in item.document_type_ids
     ]
 
@@ -697,7 +699,7 @@ async def list_fields(
     document_counts: DocumentCounts = False,
     all_users: CountAll = False,
 ) -> list[FieldOut]:
-    found = [FieldOut.of(item) for item in await context.master_data.list_fields(user)]
+    found = [FieldOut.of(item) for item in await context.services.master_data.list_fields(user)]
     counts = await _counts(context, user, CountBy.FIELD, document_counts, all_users)
     return found if counts is None else _with_counts(found, counts)
 
@@ -715,7 +717,7 @@ async def list_fields(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def create_field(body: FieldCreate, user: CurrentUser, context: Context) -> FieldOut:
-    item = await context.master_data.create_field(
+    item = await context.services.master_data.create_field(
         user,
         body.name,
         body.data_type,
@@ -742,7 +744,7 @@ async def create_field(body: FieldCreate, user: CurrentUser, context: Context) -
     responses=problem_responses(401, 404, 422),
 )
 async def get_field(id: UUID, user: CurrentUser, context: Context) -> FieldOut:
-    return FieldOut.of(await context.master_data.get_field(user, FieldId(id)))
+    return FieldOut.of(await context.services.master_data.get_field(user, FieldId(id)))
 
 
 @fields.get(
@@ -759,7 +761,7 @@ async def get_field(id: UUID, user: CurrentUser, context: Context) -> FieldOut:
     responses=problem_responses(401, 404, 422),
 )
 async def field_values(id: UUID, user: CurrentUser, context: Context) -> FieldValuesOut:
-    return FieldValuesOut.of(await context.automation.field_values(user, FieldId(id)))
+    return FieldValuesOut.of(await context.services.automation.field_values(user, FieldId(id)))
 
 
 @fields.get(
@@ -775,7 +777,9 @@ async def field_values(id: UUID, user: CurrentUser, context: Context) -> FieldVa
     responses=problem_responses(401, 404, 422),
 )
 async def computed_values(id: UUID, user: CurrentUser, context: Context) -> FieldComputedOut:
-    return FieldComputedOut.of(await context.template_fields.computed_values(user, FieldId(id)))
+    return FieldComputedOut.of(
+        await context.services.template_fields.computed_values(user, FieldId(id))
+    )
 
 
 @fields.patch(
@@ -800,7 +804,7 @@ async def change_field(id: UUID, body: FieldPatch, user: CurrentUser, context: C
             else [DocumentTypeId(type_id) for type_id in body.document_type_ids]
         )
     required_types = body.required_document_type_ids
-    item = await context.master_data.change_field(
+    item = await context.services.master_data.change_field(
         user,
         FieldId(id),
         name=body.name,
@@ -833,7 +837,9 @@ async def change_field(id: UUID, body: FieldPatch, user: CurrentUser, context: C
     responses=problem_responses(401, 403, 404, 422),
 )
 async def recompute_field(id: UUID, user: CurrentUser, context: Context) -> FieldRecomputeOut:
-    return FieldRecomputeOut(documents=await context.template_fields.recompute(user, FieldId(id)))
+    return FieldRecomputeOut(
+        documents=await context.services.template_fields.recompute(user, FieldId(id))
+    )
 
 
 @fields.post(
@@ -852,7 +858,9 @@ async def recompute_field(id: UUID, user: CurrentUser, context: Context) -> Fiel
 async def preview_field_switch(
     id: UUID, body: FieldSwitchIn, user: CurrentUser, context: Context
 ) -> FieldSwitchOut:
-    preview = await context.template_fields.preview_switch(user, FieldId(id), body.template)
+    preview = await context.services.template_fields.preview_switch(
+        user, FieldId(id), body.template
+    )
     return FieldSwitchOut.of(preview)
 
 
@@ -866,7 +874,7 @@ async def preview_field_switch(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def delete_field(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.master_data.delete_field(user, FieldId(id))
+    await context.services.master_data.delete_field(user, FieldId(id))
 
 
 ROUTERS = [contacts, document_types, tags, fields]

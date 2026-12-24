@@ -32,13 +32,14 @@ from pathlib import Path
 import structlog
 
 from lekto.adapters.inbound.evaluation import EvaluationSetError, Run
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.liquid import LiquidTemplateRenderer
 from lekto.adapters.outbound.pyyaml.text import PyYamlText
 from lekto.adapters.outbound.sql import SchemaState
 from lekto.adapters.outbound.webpush.sender import new_private_key, private_key_of, public_bytes
 from lekto.composition.api import run_api
 from lekto.composition.calibrate import run_calibration
-from lekto.composition.container import Services, opened
+from lekto.composition.container import opened
 from lekto.composition.database import check_schema, migrate_database
 from lekto.composition.endpoints import external_endpoints, unguarded_search
 from lekto.composition.env_file import apply_env_file

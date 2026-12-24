@@ -101,7 +101,7 @@ async def list_rules(
     include_disabled: bool = True,
     all_users: AllRules = False,
 ) -> list[RuleOut]:
-    rules = await context.rules.list_rules(
+    rules = await context.services.rules.list_rules(
         user,
         scope=scope,
         space=None if space_id is None else SpaceId(space_id),
@@ -126,7 +126,9 @@ async def create_rule(body: RuleCreate, user: CurrentUser, context: Context) -> 
     definition = definition_from_json(body.to_json())
     space = None if body.space_id is None else SpaceId(body.space_id)
     return RuleOut.of(
-        await context.rules.create(user, body.scope, definition, space=space, enabled=body.enabled)
+        await context.services.rules.create(
+            user, body.scope, definition, space=space, enabled=body.enabled
+        )
     )
 
 
@@ -142,7 +144,7 @@ async def create_rule(body: RuleCreate, user: CurrentUser, context: Context) -> 
     responses=problem_responses(401, 403),
 )
 async def rule_dates(user: CurrentUser, context: Context) -> RuleDatesOut:
-    at, zone = context.dates.time_of_day()
+    at, zone = context.services.dates.time_of_day()
     return RuleDatesOut(time=at.strftime("%H:%M"), time_zone=zone)
 
 
@@ -167,7 +169,7 @@ async def rule_dates(user: CurrentUser, context: Context) -> RuleDatesOut:
 async def rule_date_sample(
     body: RuleDateSampleIn, user: CurrentUser, context: Context
 ) -> RuleDateSampleOut | None:
-    sample = await context.rules.date_sample(
+    sample = await context.services.rules.date_sample(
         user,
         date_trigger_from_json(body.date.model_dump(mode="json")),
         space=None if body.space_id is None else SpaceId(body.space_id),
@@ -191,7 +193,7 @@ async def rule_date_sample(
     responses=problem_responses(401, 404, 422),
 )
 async def get_rule(id: UUID, user: CurrentUser, context: Context) -> RuleOut:
-    return RuleOut.of(await context.rules.get(user, RuleId(id)))
+    return RuleOut.of(await context.services.rules.get(user, RuleId(id)))
 
 
 @router.put(
@@ -212,7 +214,7 @@ async def change_rule(id: UUID, body: RuleChange, user: CurrentUser, context: Co
     definition = definition_from_json(body.to_json())
     space = None if body.space_id is None else SpaceId(body.space_id)
     return RuleOut.of(
-        await context.rules.change(
+        await context.services.rules.change(
             user, RuleId(id), definition, scope=body.scope, space=space, enabled=body.enabled
         )
     )
@@ -231,7 +233,7 @@ async def change_rule(id: UUID, body: RuleChange, user: CurrentUser, context: Co
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def patch_rule(id: UUID, body: RulePatch, user: CurrentUser, context: Context) -> RuleOut:
-    return RuleOut.of(await context.rules.set_enabled(user, RuleId(id), body.enabled))
+    return RuleOut.of(await context.services.rules.set_enabled(user, RuleId(id), body.enabled))
 
 
 @router.delete(
@@ -245,7 +247,7 @@ async def patch_rule(id: UUID, body: RulePatch, user: CurrentUser, context: Cont
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def delete_rule(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.rules.delete(user, RuleId(id))
+    await context.services.rules.delete(user, RuleId(id))
 
 
 @router.get(
@@ -256,7 +258,9 @@ async def delete_rule(id: UUID, user: CurrentUser, context: Context) -> None:
     responses=problem_responses(401, 404, 422),
 )
 async def list_rule_versions(id: UUID, user: CurrentUser, context: Context) -> list[RuleVersionOut]:
-    return [RuleVersionOut.of(item) for item in await context.rules.versions(user, RuleId(id))]
+    return [
+        RuleVersionOut.of(item) for item in await context.services.rules.versions(user, RuleId(id))
+    ]
 
 
 @router.get(
@@ -272,7 +276,7 @@ async def get_rule_version(
     user: CurrentUser,
     context: Context,
 ) -> RuleVersionOut:
-    return RuleVersionOut.of(await context.rules.version(user, RuleId(id), number))
+    return RuleVersionOut.of(await context.services.rules.version(user, RuleId(id), number))
 
 
 WHO_APPLIES = (
@@ -300,7 +304,7 @@ WHO_APPLIES = (
 async def preview_apply(
     id: UUID, body: ApplyPreviewRequest, user: CurrentUser, context: Context
 ) -> ApplyPreviewOut:
-    preview = await context.rule_applications.preview(
+    preview = await context.services.rule_applications.preview(
         user, RuleId(id), before=decode_cursor(body.cursor), limit=body.limit
     )
     return ApplyPreviewOut(
@@ -329,7 +333,7 @@ async def preview_apply(
         next_cursor=None if preview.next_cursor is None else encode_cursor(preview.next_cursor),
         looked_at=preview.looked_at,
         total=preview.total,
-        max_documents=context.rule_applications.max_documents,
+        max_documents=context.services.rule_applications.max_documents,
     )
 
 
@@ -349,7 +353,7 @@ async def preview_apply(
 async def apply_hits(
     id: UUID, document_id: UUID, user: CurrentUser, context: Context
 ) -> TextHitsOut:
-    hits = await context.rule_applications.hits(user, RuleId(id), DocumentId(document_id))
+    hits = await context.services.rule_applications.hits(user, RuleId(id), DocumentId(document_id))
     return TextHitsOut(hits=[TextHitOut.of(hit) for hit in hits])
 
 
@@ -376,7 +380,7 @@ async def apply_rule(
     via: Via,
     context: Context,
 ) -> RuleApplicationOut:
-    application = await context.rule_applications.start(
+    application = await context.services.rule_applications.start(
         user,
         RuleId(id),
         version=body.version,
@@ -401,7 +405,9 @@ applications = APIRouter(
     responses=problem_responses(401, 404, 422),
 )
 async def get_application(id: UUID, user: CurrentUser, context: Context) -> RuleApplicationOut:
-    return RuleApplicationOut.of(await context.rule_applications.get(user, RuleApplicationId(id)))
+    return RuleApplicationOut.of(
+        await context.services.rule_applications.get(user, RuleApplicationId(id))
+    )
 
 
 @templates.post(
@@ -424,7 +430,7 @@ async def get_application(id: UUID, user: CurrentUser, context: Context) -> Rule
 async def preview_template(
     body: TemplatePreviewIn, user: CurrentUser, context: Context
 ) -> TemplatePreviewOut:
-    preview = await context.rules.preview_template(
+    preview = await context.services.rules.preview_template(
         user,
         body.template,
         document=None if body.document_id is None else DocumentId(body.document_id),

@@ -17,6 +17,7 @@ import httpx2
 import pytest
 
 from lekto.adapters.inbound.rest.paths import MCP_PATH
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.anthropic import AnthropicLanguageModel
 from lekto.adapters.outbound.crypto import Argon2PasswordHasher, PyotpTotp
 from lekto.adapters.outbound.filesystem import FilesystemObjectStore
@@ -52,7 +53,6 @@ from lekto.composition.container import (
     Closer,
     Opened,
     Persistence,
-    Services,
     build_container,
     build_memory_container,
     build_services,

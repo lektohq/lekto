@@ -100,7 +100,7 @@ async def answer_task(id: UUID, request: Request, token: TaskToken, context: Con
             too_large = True
             break
     body = None if too_large else bytes(received)
-    receipt = await context.tasks.answer(TaskId(id), token, body)
+    receipt = await context.services.tasks.answer(TaskId(id), token, body)
     coded = None if receipt.reason is None else ReasonOut.of(receipt.reason)
     if receipt.too_large:
         return problem(413, receipt.problem or "too large", reason=coded)
@@ -126,5 +126,5 @@ async def answer_task(id: UUID, request: Request, token: TaskToken, context: Con
     },
 )
 async def task_file(id: UUID, name: str, link: SignedLink, context: Context) -> Response:
-    found = await context.tasks.file(TaskId(id), name, link.expires, link.signature)
+    found = await context.services.tasks.file(TaskId(id), name, link.expires, link.signature)
     return Response(found.data, media_type=found.media_type)

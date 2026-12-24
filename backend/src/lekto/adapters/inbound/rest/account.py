@@ -139,7 +139,7 @@ async def login(
     context: Context,
     previous: Annotated[Principal | None, Depends(optional_session)],
 ) -> SessionOut:
-    signed_in = await context.auth.login(
+    signed_in = await context.services.auth.login(
         body.username,
         body.password.get_secret_value(),
         code=body.code or None,
@@ -148,7 +148,7 @@ async def login(
         devices=known_devices(request, context),
     )
     if previous is not None and previous.session is not None:
-        await context.auth.logout(previous.session.id)  # the browser's former session
+        await context.services.auth.logout(previous.session.id)  # the browser's former session
     set_session_cookie(response, context, signed_in)
     set_device_cookie(response, context, signed_in)
     return _session_out(signed_in)
@@ -163,7 +163,7 @@ async def login(
 )
 async def logout(principal: SessionPrincipal, response: Response, context: Context) -> None:
     assert principal.session is not None
-    await context.auth.logout(principal.session.id)
+    await context.services.auth.logout(principal.session.id)
     clear_session_cookie(response, context)
 
 
@@ -177,7 +177,7 @@ async def logout(principal: SessionPrincipal, response: Response, context: Conte
     responses=problem_responses(401),
 )
 async def me(principal: Authenticated, request: Request, context: Context) -> Me:
-    account = await context.users.own_account(principal.actor)
+    account = await context.services.users.own_account(principal.actor)
     session, token = principal.session, principal.api_token
     cookie = request.cookies.get(session_cookie_name(context)) if session else None
     return Me(
@@ -194,7 +194,7 @@ async def me(principal: Authenticated, request: Request, context: Context) -> Me
         linked_accounts=[LinkOut.of(link) for link in account.external_identities],
         lekto_version=__version__,
         api_version=API_VERSION,
-        instance_id=await context.users.instance_id(principal.actor),
+        instance_id=await context.services.users.instance_id(principal.actor),
         shortcut_url=context.shortcut_url,
         preferences=PreferencesBody.of(principal.user),
     )
@@ -211,7 +211,9 @@ async def me(principal: Authenticated, request: Request, context: Context) -> Me
 async def change_own_preferences(
     body: PreferencesBody, principal: SessionPrincipal, context: Context
 ) -> PreferencesBody:
-    user = await context.users.set_preferences(principal.actor, character_keys=body.character_keys)
+    user = await context.services.users.set_preferences(
+        principal.actor, character_keys=body.character_keys
+    )
     return PreferencesBody.of(user)
 
 
@@ -223,7 +225,7 @@ async def change_own_preferences(
     responses=problem_responses(401, 403),
 )
 async def own_profile(principal: SessionPrincipal, context: Context) -> ProfileOut:
-    return ProfileOut.of(await context.profiles.get(principal.actor, principal.id))
+    return ProfileOut.of(await context.services.profiles.get(principal.actor, principal.id))
 
 
 @router.patch(
@@ -239,7 +241,7 @@ async def own_profile(principal: SessionPrincipal, context: Context) -> ProfileO
 async def change_own_profile(
     body: ProfilePatch, principal: SessionPrincipal, context: Context
 ) -> ProfileOut:
-    changed = await context.profiles.update(principal.actor, principal.id, body.changes())
+    changed = await context.services.profiles.update(principal.actor, principal.id, body.changes())
     return ProfileOut.of(changed)
 
 
@@ -262,7 +264,7 @@ async def change_password(
     context: Context,
 ) -> SessionOut:
     assert principal.session is not None
-    signed_in = await context.auth.change_password(
+    signed_in = await context.services.auth.change_password(
         principal.actor,
         body.current_password.get_secret_value(),
         body.new_password.get_secret_value(),
@@ -285,7 +287,9 @@ async def change_password(
 )
 async def end_other_sessions(principal: SessionPrincipal, context: Context) -> SessionsEnded:
     assert principal.session is not None
-    ended = await context.auth.end_other_sessions(principal.actor, keep=principal.session.id)
+    ended = await context.services.auth.end_other_sessions(
+        principal.actor, keep=principal.session.id
+    )
     return SessionsEnded(ended=ended)
 
 
@@ -308,7 +312,9 @@ async def end_other_sessions(principal: SessionPrincipal, context: Context) -> S
 async def begin_totp(
     body: TotpBegin, principal: SessionPrincipal, context: Context
 ) -> TotpSetupOut:
-    setup = await context.auth.begin_totp(principal.actor, body.password.get_secret_value())
+    setup = await context.services.auth.begin_totp(
+        principal.actor, body.password.get_secret_value()
+    )
     return TotpSetupOut(secret=setup.secret, otpauth_uri=setup.uri)
 
 
@@ -324,7 +330,9 @@ async def begin_totp(
 async def confirm_totp(
     body: CodeIn, principal: SessionPrincipal, context: Context
 ) -> RecoveryCodes:
-    return RecoveryCodes(recovery_codes=await context.auth.confirm_totp(principal.actor, body.code))
+    return RecoveryCodes(
+        recovery_codes=await context.services.auth.confirm_totp(principal.actor, body.code)
+    )
 
 
 @router.post(
@@ -335,7 +343,7 @@ async def confirm_totp(
     responses=problem_responses(401, 403, 409, 422, 429),
 )
 async def disable_totp(body: CodeIn, principal: SessionPrincipal, context: Context) -> None:
-    await context.auth.disable_totp(principal.actor, body.code)
+    await context.services.auth.disable_totp(principal.actor, body.code)
 
 
 @router.post(
@@ -350,7 +358,7 @@ async def disable_totp(body: CodeIn, principal: SessionPrincipal, context: Conte
 async def renew_recovery_codes(
     body: CodeIn, principal: SessionPrincipal, context: Context
 ) -> RecoveryCodes:
-    codes = await context.auth.renew_recovery_codes(principal.actor, body.code)
+    codes = await context.services.auth.renew_recovery_codes(principal.actor, body.code)
     return RecoveryCodes(recovery_codes=codes)
 
 
@@ -366,7 +374,7 @@ async def renew_recovery_codes(
 )
 async def list_tokens(principal: SessionPrincipal, context: Context) -> list[TokenOut]:
     held = principal.user.held
-    tokens = await context.auth.list_api_tokens(principal.actor)
+    tokens = await context.services.auth.list_api_tokens(principal.actor)
     return [TokenOut.of(token, held=held) for token in tokens]
 
 
@@ -391,7 +399,7 @@ async def list_tokens(principal: SessionPrincipal, context: Context) -> list[Tok
 async def create_token(
     body: TokenCreate, principal: SessionPrincipal, context: Context
 ) -> TokenCreated:
-    token, value = await context.auth.create_api_token(
+    token, value = await context.services.auth.create_api_token(
         principal.actor,
         body.name,
         body.chosen(),
@@ -408,7 +416,7 @@ async def create_token(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def revoke_token(id: UUID, principal: SessionPrincipal, context: Context) -> None:
-    await context.auth.revoke_api_token(principal.actor, ApiTokenId(id))
+    await context.services.auth.revoke_api_token(principal.actor, ApiTokenId(id))
 
 
 # --- OpenID Connect -----------------------------------------------------------------------------
@@ -428,7 +436,7 @@ Next = Annotated[
     responses=problem_responses(),
 )
 async def oidc_info(context: Context) -> OidcInfo:
-    oidc = context.oidc
+    oidc = context.services.oidc
     return OidcInfo(enabled=oidc is not None, display_name=oidc.display_name if oidc else None)
 
 

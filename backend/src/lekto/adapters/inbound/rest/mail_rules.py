@@ -44,7 +44,7 @@ CHECKS = (
     responses=problem_responses(401, 403),
 )
 async def list_mail_rules(user: CurrentUser, context: Context) -> list[MailRuleOut]:
-    return [MailRuleOut.of(rule) for rule in await context.mail_rules.list_rules(user)]
+    return [MailRuleOut.of(rule) for rule in await context.services.mail_rules.list_rules(user)]
 
 
 @router.post(
@@ -58,7 +58,7 @@ async def list_mail_rules(user: CurrentUser, context: Context) -> list[MailRuleO
 async def create_mail_rule(
     body: MailRuleCreate, user: CurrentUser, context: Context
 ) -> MailRuleOut:
-    rule = await context.mail_rules.create(
+    rule = await context.services.mail_rules.create(
         user, MailboxId(body.mailbox_id), body.changes(body.name)
     )
     return MailRuleOut.of(rule)
@@ -82,7 +82,7 @@ async def create_mail_rule(
 async def dry_run_mail_rule(
     body: MailRuleDryRun, user: CurrentUser, context: Context
 ) -> list[DryRunMailOut]:
-    found = await context.mail_rules.dry_run(
+    found = await context.services.mail_rules.dry_run(
         user,
         MailboxId(body.mailbox_id),
         body.changes(body.name),
@@ -99,7 +99,7 @@ async def dry_run_mail_rule(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def get_mail_rule(id: UUID, user: CurrentUser, context: Context) -> MailRuleOut:
-    return MailRuleOut.of(await context.mail_rules.get(user, MailRuleId(id)))
+    return MailRuleOut.of(await context.services.mail_rules.get(user, MailRuleId(id)))
 
 
 @router.patch(
@@ -115,7 +115,7 @@ async def get_mail_rule(id: UUID, user: CurrentUser, context: Context) -> MailRu
 async def update_mail_rule(
     id: UUID, body: MailRulePatch, user: CurrentUser, context: Context
 ) -> MailRuleOut:
-    rule = await context.mail_rules.change(user, MailRuleId(id), body.changes(body.name))
+    rule = await context.services.mail_rules.change(user, MailRuleId(id), body.changes(body.name))
     return MailRuleOut.of(rule)
 
 
@@ -127,4 +127,4 @@ async def update_mail_rule(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def delete_mail_rule(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.mail_rules.delete(user, MailRuleId(id))
+    await context.services.mail_rules.delete(user, MailRuleId(id))

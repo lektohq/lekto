@@ -38,9 +38,8 @@ async def test_the_definitions_stay_within_their_budget(api: Api, scene: Scene) 
 async def test_every_tool_of_the_server_has_its_spec() -> None:
     """The tools added to the server are exactly those `Visibility` knows: each passed its
     name and its rights through `ToolSpec`, and none is added past `Tools`."""
-    context = SimpleNamespace(
-        ui_url=None, text_max=1000, trash=SimpleNamespace(kept=timedelta(days=30))
-    )
+    services = SimpleNamespace(trash=SimpleNamespace(kept=timedelta(days=30)))
+    context = SimpleNamespace(ui_url=None, text_max=1000, services=services)
     server = build_server(context)  # type: ignore[arg-type]
     (visibility,) = [part for part in server.middleware if isinstance(part, Visibility)]
     added = {tool.name for tool in await server.list_tools()}

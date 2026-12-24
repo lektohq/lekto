@@ -251,7 +251,7 @@ async def upload(
             if form.metadata is None
             else await _imported_metadata(form.metadata, principal.actor, context)
         )
-        document = await context.pipeline.receive(
+        document = await context.services.pipeline.receive(
             principal.actor,
             received.file,
             filename=received.filename,
@@ -293,7 +293,7 @@ async def new_version(
 ) -> DocumentDetails:
     received = await read_upload(request, NoFields, max_size=context.max_upload_size)
     try:
-        view = await context.pipeline.new_version(
+        view = await context.services.pipeline.new_version(
             user, DocumentId(id), received.file, filename=received.filename
         )
     finally:
@@ -323,7 +323,7 @@ async def preview_pages(
 ) -> PagePreviews:
     received = await read_upload(request, NoFields, max_size=context.max_upload_size)
     try:
-        images = await context.editing.preview(user, DocumentId(id), received.file)
+        images = await context.services.editing.preview(user, DocumentId(id), received.file)
     finally:
         await received.remove()
     return PagePreviews(pages=await asyncio.to_thread(_data_urls, images))
@@ -394,7 +394,7 @@ async def edit_pages(
             documents = _form_field("documents", form.documents, DOCUMENTS.validate_json)
         if form.target is not None:
             target = _form_field("target", form.target, TARGET.validate_python)
-        result = await context.editing.edit(
+        result = await context.services.editing.edit(
             user,
             DocumentId(id),
             [part.to_domain() for part in parts],
@@ -404,7 +404,7 @@ async def edit_pages(
         )
     finally:
         await received.remove()
-    by_resubmission = await context.documents.rules_by_resubmission(
+    by_resubmission = await context.services.documents.rules_by_resubmission(
         view.document for view in result.documents
     )
     return EditedDocuments(
@@ -476,7 +476,7 @@ async def list_documents(
     all_users: AllDocuments = False,
     in_inbox: InInbox = None,
 ) -> DocumentPage:
-    views = await context.documents.query(
+    views = await context.services.documents.query(
         user,
         filter,
         order=order_of(sort, None if sort_field_id is None else FieldId(sort_field_id)),
@@ -487,7 +487,9 @@ async def list_documents(
         in_inbox=in_inbox,
     )
     next_cursor = encode_cursor(views[-1].document.id) if len(views) == limit else None
-    by_resubmission = await context.documents.rules_by_resubmission(view.document for view in views)
+    by_resubmission = await context.services.documents.rules_by_resubmission(
+        view.document for view in views
+    )
     return DocumentPage(
         items=[
             ListedDocument.listed(
@@ -518,7 +520,9 @@ async def count_documents(
     all_users: AllDocuments = False,
     in_inbox: InInbox = None,
 ) -> DocumentCountOut:
-    total = await context.documents.count(user, filter, all_users=all_users, in_inbox=in_inbox)
+    total = await context.services.documents.count(
+        user, filter, all_users=all_users, in_inbox=in_inbox
+    )
     return DocumentCountOut(total=total)
 
 
@@ -547,7 +551,7 @@ async def sum_documents(
     in_inbox: InInbox = None,
 ) -> DocumentSumsOut:
     fields = [FieldId(id) for id in dict.fromkeys(sum_field_id)]
-    sums = await context.documents.sums(
+    sums = await context.services.documents.sums(
         user, filter, fields, all_users=all_users, in_inbox=in_inbox
     )
     order = {id: index for index, id in enumerate(fields)}
@@ -577,7 +581,9 @@ async def document_facets(
     all_users: AllDocuments = False,
     in_inbox: InInbox = None,
 ) -> DocumentFacetsOut:
-    facets = await context.documents.facets(user, filter, all_users=all_users, in_inbox=in_inbox)
+    facets = await context.services.documents.facets(
+        user, filter, all_users=all_users, in_inbox=in_inbox
+    )
     return DocumentFacetsOut.of(facets)
 
 
@@ -603,7 +609,7 @@ async def make_conditions_ref(
     body: ConditionsIn, user: CurrentUser, context: Context
 ) -> ConditionsOut:
     conditions = conditions_domain(body.conditions)
-    await context.documents.check_conditions(user, conditions)
+    await context.services.documents.check_conditions(user, conditions)
     return ConditionsOut(
         conditions=conditions_out(conditions),
         ref=conditions_ref(context.refs, user.id, conditions),
@@ -648,11 +654,11 @@ async def list_trash(
     cursor: Cursor = None,
     all_users: AllDocuments = False,
 ) -> TrashPage:
-    page = await context.trash.query(
+    page = await context.services.trash.query(
         user, after=decode_trash_cursor(cursor), limit=limit, all_users=all_users
     )
-    kept = context.trash.kept
-    by_resubmission = await context.documents.rules_by_resubmission(
+    kept = context.services.trash.kept
+    by_resubmission = await context.services.documents.rules_by_resubmission(
         view.document for view in page.items
     )
     return TrashPage(
@@ -684,7 +690,7 @@ async def list_trash(
 async def count_trash(
     user: CurrentUser, context: Context, all_users: AllDocuments = False
 ) -> DocumentCountOut:
-    return DocumentCountOut(total=await context.trash.count(user, all_users=all_users))
+    return DocumentCountOut(total=await context.services.trash.count(user, all_users=all_users))
 
 
 @router.delete(
@@ -699,7 +705,7 @@ async def count_trash(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def purge_document(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.trash.purge(user, DocumentId(id))
+    await context.services.trash.purge(user, DocumentId(id))
 
 
 @router.get(
@@ -714,12 +720,12 @@ async def purge_document(id: UUID, user: CurrentUser, context: Context) -> None:
     responses=problem_responses(401, 404, 422),
 )
 async def get_document(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
-    view = await context.documents.view(user, DocumentId(id))
+    view = await context.services.documents.view(user, DocumentId(id))
     return DocumentDetails.of(
         view.document,
         view.access,
-        by_resubmission=await context.documents.rules_by_resubmission([view.document]),
-        kept=context.trash.kept,
+        by_resubmission=await context.services.documents.rules_by_resubmission([view.document]),
+        kept=context.services.trash.kept,
         into=view.into,
     )
 
@@ -760,7 +766,7 @@ async def update_document(
     confirm: Confirm = True,
 ) -> DocumentChanged | DocumentOutOfReach:
     changes = await _changes(body, user, context)
-    change = await context.documents.change_metadata(
+    change = await context.services.documents.change_metadata(
         user, DocumentId(id), changes, confirm=confirm, via=via
     )
     return await _changed(context, change)
@@ -786,7 +792,7 @@ async def preview_change(
     confirm: Confirm = True,
 ) -> DocumentPreviewOut:
     changes = await _changes(body, user, context)
-    change = await context.documents.change_metadata(
+    change = await context.services.documents.change_metadata(
         user, DocumentId(id), changes, dry_run=True, confirm=confirm
     )
     readable = change.access is not None
@@ -796,7 +802,9 @@ async def preview_change(
         else DocumentDetails.of(
             change.document,
             change.access,
-            by_resubmission=await context.documents.rules_by_resubmission([change.document]),
+            by_resubmission=await context.services.documents.rules_by_resubmission(
+                [change.document]
+            ),
         )
     )
     return DocumentPreviewOut(
@@ -822,7 +830,7 @@ async def preview_change(
 async def move_document(
     id: UUID, body: MoveRequest, user: CurrentUser, via: Via, context: Context
 ) -> None:
-    await context.documents.move(user, DocumentId(id), SpaceId(body.space_id), via=via)
+    await context.services.documents.move(user, DocumentId(id), SpaceId(body.space_id), via=via)
 
 
 @router.delete(
@@ -838,7 +846,7 @@ async def move_document(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def delete_document(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.documents.delete(user, DocumentId(id))
+    await context.services.documents.delete(user, DocumentId(id))
 
 
 Replacing = Annotated[
@@ -874,7 +882,7 @@ Replacing = Annotated[
 async def restore_document(
     id: UUID, user: CurrentUser, context: Context, replacing: Replacing = None
 ) -> DocumentDetails:
-    view = await context.trash.restore(
+    view = await context.services.trash.restore(
         user, DocumentId(id), replacing=None if replacing is None else DocumentId(replacing)
     )
     return await _details(context, view)
@@ -893,7 +901,7 @@ async def restore_document(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def accept_document(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
-    return await _details(context, await context.pipeline.take_in(user, DocumentId(id)))
+    return await _details(context, await context.services.pipeline.take_in(user, DocumentId(id)))
 
 
 @router.post(
@@ -908,7 +916,7 @@ async def accept_document(id: UUID, user: CurrentUser, context: Context) -> Docu
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def discard_document(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.trash.discard(user, DocumentId(id))
+    await context.services.trash.discard(user, DocumentId(id))
 
 
 _BINARY = {"type": "string", "format": "binary"}
@@ -954,7 +962,9 @@ async def version_original(
     context: Context,
 ) -> FileResponse:
     return await _sent(
-        lambda target: context.documents.download_version(user, DocumentId(id), number, target),
+        lambda target: context.services.documents.download_version(
+            user, DocumentId(id), number, target
+        ),
         "attachment",
     )
 
@@ -992,7 +1002,7 @@ async def _download(
     page: int = 1,
 ) -> FileResponse:
     return await _sent(
-        lambda target: context.documents.download(user, id, file, target, page=page),
+        lambda target: context.services.documents.download(user, id, file, target, page=page),
         disposition,
     )
 
@@ -1052,7 +1062,9 @@ async def document_text(
         int | None, Query(ge=1, description="Characters; without it, as many as one answer holds.")
     ] = None,
 ) -> DocumentTextOut:
-    piece = await context.documents.read_text(user, DocumentId(id), offset=offset, limit=limit)
+    piece = await context.services.documents.read_text(
+        user, DocumentId(id), offset=offset, limit=limit
+    )
     return DocumentTextOut(
         text=piece.text,
         offset=piece.offset,
@@ -1077,7 +1089,7 @@ async def document_text(
     },
 )
 async def document_structure(id: UUID, user: CurrentUser, context: Context) -> Response:
-    data = await context.documents.read_structure(user, DocumentId(id))
+    data = await context.services.documents.read_structure(user, DocumentId(id))
     return Response(data, media_type="application/json")
 
 
@@ -1097,7 +1109,7 @@ async def document_structure(id: UUID, user: CurrentUser, context: Context) -> R
 async def model_exchanges(
     id: UUID, node: ExchangeNode, user: CurrentUser, context: Context
 ) -> list[RunExchangeOut]:
-    exchanges = await context.documents.exchanges(user, DocumentId(id), Node(node.value))
+    exchanges = await context.services.documents.exchanges(user, DocumentId(id), Node(node.value))
     return [RunExchangeOut.of(exchange) for exchange in exchanges]
 
 
@@ -1110,7 +1122,8 @@ async def model_exchanges(
 )
 async def processing_log(id: UUID, user: CurrentUser, context: Context) -> list[LogEntry]:
     return [
-        LogEntry.of(run) for run in await context.documents.processing_log(user, DocumentId(id))
+        LogEntry.of(run)
+        for run in await context.services.documents.processing_log(user, DocumentId(id))
     ]
 
 
@@ -1123,7 +1136,7 @@ async def processing_log(id: UUID, user: CurrentUser, context: Context) -> list[
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def retry(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
-    return await _details(context, await context.pipeline.retry(user, DocumentId(id)))
+    return await _details(context, await context.services.pipeline.retry(user, DocumentId(id)))
 
 
 @router.post(
@@ -1143,7 +1156,9 @@ async def retry(id: UUID, user: CurrentUser, context: Context) -> DocumentDetail
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def read_with_vision(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
-    return await _details(context, await context.pipeline.read_with_vision(user, DocumentId(id)))
+    return await _details(
+        context, await context.services.pipeline.read_with_vision(user, DocumentId(id))
+    )
 
 
 @router.get(
@@ -1161,7 +1176,7 @@ async def read_with_vision(id: UUID, user: CurrentUser, context: Context) -> Doc
     responses=problem_responses(401, 404, 409, 422),
 )
 async def document_facts(id: UUID, user: CurrentUser, context: Context) -> FactsOut:
-    return FactsOut.of(await context.documents.facts(user, DocumentId(id)))
+    return FactsOut.of(await context.services.documents.facts(user, DocumentId(id)))
 
 
 @router.get(
@@ -1184,7 +1199,9 @@ async def document_place(
     context: Context,
 ) -> PlaceOut:
     value = opened(context.refs, kind, ref)
-    return PlaceOut.of(await context.documents.identifier_place(user, DocumentId(id), kind, value))
+    return PlaceOut.of(
+        await context.services.documents.identifier_place(user, DocumentId(id), kind, value)
+    )
 
 
 @router.post(
@@ -1206,8 +1223,8 @@ async def document_place(
 async def decide_document_fact(
     id: UUID, body: FactDecisionIn, user: CurrentUser, via: Via, context: Context
 ) -> FactsOut:
-    await context.documents.decide_fact(user, DocumentId(id), body.decision(), via=via)
-    return FactsOut.of(await context.documents.facts(user, DocumentId(id)))
+    await context.services.documents.decide_fact(user, DocumentId(id), body.decision(), via=via)
+    return FactsOut.of(await context.services.documents.facts(user, DocumentId(id)))
 
 
 @router.get(
@@ -1225,7 +1242,7 @@ async def decide_document_fact(
     responses=problem_responses(401, 404, 422),
 )
 async def document_files(id: UUID, user: CurrentUser, context: Context) -> DocumentFilesOut:
-    return DocumentFilesOut.of(await context.documents.files(user, DocumentId(id)))
+    return DocumentFilesOut.of(await context.services.documents.files(user, DocumentId(id)))
 
 
 @router.get(
@@ -1240,7 +1257,7 @@ async def document_files(id: UUID, user: CurrentUser, context: Context) -> Docum
     responses=problem_responses(401, 403, 404, 422),
 )
 async def reading(id: UUID, user: CurrentUser, context: Context) -> ReadingOut:
-    return ReadingOut.of(await context.pipeline.reading(user, DocumentId(id)))
+    return ReadingOut.of(await context.services.pipeline.reading(user, DocumentId(id)))
 
 
 @router.post(
@@ -1264,7 +1281,7 @@ async def reprocess(
 ) -> DocumentDetails:
     node = Node(body.from_node.value)
     return await _details(
-        context, await context.pipeline.reprocess_from(user, DocumentId(id), node)
+        context, await context.services.pipeline.reprocess_from(user, DocumentId(id), node)
     )
 
 
@@ -1284,7 +1301,7 @@ async def reprocess(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def mark_seen(id: UUID, user: CurrentUser, via: Via, context: Context) -> None:
-    await context.inbox.mark_seen(user, DocumentId(id), via=via)
+    await context.services.inbox.mark_seen(user, DocumentId(id), via=via)
 
 
 @router.delete(
@@ -1298,7 +1315,7 @@ async def mark_seen(id: UUID, user: CurrentUser, via: Via, context: Context) -> 
     responses=problem_responses(401, 403, 404, 422),
 )
 async def mark_unseen(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.inbox.mark_unseen(user, DocumentId(id))
+    await context.services.inbox.mark_unseen(user, DocumentId(id))
 
 
 @router.get(
@@ -1312,8 +1329,10 @@ async def mark_unseen(id: UUID, user: CurrentUser, context: Context) -> None:
     responses=problem_responses(401, 403, 404, 422),
 )
 async def review(id: UUID, user: CurrentUser, context: Context) -> ReviewOut:
-    found = await context.documents.review(user, DocumentId(id))
-    return ReviewOut.of(found, await context.documents.rules_by_resubmission([found.document]))
+    found = await context.services.documents.review(user, DocumentId(id))
+    return ReviewOut.of(
+        found, await context.services.documents.rules_by_resubmission([found.document])
+    )
 
 
 @router.post(
@@ -1362,7 +1381,7 @@ async def confirm(
     id: UUID, body: ConfirmRequest, user: CurrentUser, via: Via, context: Context
 ) -> DocumentDetails | DocumentOutOfReach:
     changes = await _changes(body.changes, user, context)
-    view = await context.pipeline.confirm(
+    view = await context.services.pipeline.confirm(
         user,
         DocumentId(id),
         changes,
@@ -1413,7 +1432,7 @@ async def list_inbox(
     all_users: AllInboxes = False,
 ) -> InboxPage:
     after, group = decode_inbox_cursor(cursor)
-    items = await context.inbox.items(
+    items = await context.services.inbox.items(
         user,
         tab=tab,
         after=after,
@@ -1424,7 +1443,9 @@ async def list_inbox(
     )
     last = items[-1] if len(items) == limit else None
     next_cursor = None if last is None else encode_inbox_cursor(last.document.id, last.group)
-    by_resubmission = await context.documents.rules_by_resubmission(item.document for item in items)
+    by_resubmission = await context.services.documents.rules_by_resubmission(
+        item.document for item in items
+    )
     return InboxPage(
         items=[InboxItemOut.of(item, by_resubmission) for item in items], next_cursor=next_cursor
     )
@@ -1447,7 +1468,7 @@ async def list_inbox(
 async def inbox_summary(
     user: CurrentUser, context: Context, all_users: AllInboxes = False
 ) -> InboxSummaryOut:
-    summary = await context.inbox.summary(user, all_users=all_users, grouped=True)
+    summary = await context.services.inbox.summary(user, all_users=all_users, grouped=True)
     return InboxSummaryOut.of(summary)
 
 
@@ -1465,7 +1486,7 @@ async def inbox_summary(
 async def mark_all_seen(
     user: CurrentUser, via: Via, context: Context, all_users: AllInboxes = False
 ) -> InboxSeenOut:
-    marked = await context.inbox.mark_all_seen(user, all_users=all_users, via=via)
+    marked = await context.services.inbox.mark_all_seen(user, all_users=all_users, via=via)
     return InboxSeenOut(marked=marked)
 
 
@@ -1477,7 +1498,7 @@ async def _changed(
     return DocumentChanged.of(
         change.document,
         change.access,
-        by_resubmission=await context.documents.rules_by_resubmission([change.document]),
+        by_resubmission=await context.services.documents.rules_by_resubmission([change.document]),
         rules=_rule_reports(change.rules),
     )
 
@@ -1493,7 +1514,7 @@ async def _details(context: Context, view: DocumentView) -> DocumentDetails:
     return DocumentDetails.of(
         view.document,
         view.access,
-        by_resubmission=await context.documents.rules_by_resubmission([view.document]),
+        by_resubmission=await context.services.documents.rules_by_resubmission([view.document]),
     )
 
 
@@ -1501,7 +1522,7 @@ async def _changes(body: DocumentPatch, user: Actor, context: Context) -> Docume
     given = body.model_fields_set
     fields: dict[FieldId, object] = {}
     if body.fields:
-        definitions = {a.id: a for a in await context.master_data.list_fields(user)}
+        definitions = {a.id: a for a in await context.services.master_data.list_fields(user)}
         for field_id, given_value in body.fields.items():
             definition = definitions.get(FieldId(field_id))
             value: object = given_value
@@ -1539,7 +1560,7 @@ async def _imported_metadata(
 ) -> ImportedMetadata:
     """The metadata field as domain values (field values by their definitions; a review may
     name existing fields only)."""
-    definitions = {a.id: a for a in await context.master_data.list_fields(user)}
+    definitions = {a.id: a for a in await context.services.master_data.list_fields(user)}
     fields = {}
     for field_id, raw in body.fields.items():
         definition = definitions.get(FieldId(field_id))

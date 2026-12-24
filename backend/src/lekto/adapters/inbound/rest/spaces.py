@@ -40,8 +40,8 @@ EDITORS = "Editors of the space and admins."
 async def list_spaces(
     principal: Authenticated, context: Context, all_users: AllSpaces = False
 ) -> list[SpaceOut]:
-    spaces = await context.spaces.list_spaces(principal.actor, all_users)
-    people = await context.spaces.members(principal.actor, spaces)
+    spaces = await context.services.spaces.list_spaces(principal.actor, all_users)
+    people = await context.services.spaces.members(principal.actor, spaces)
     return [SpaceOut.of(space, principal.user, people) for space in spaces]
 
 
@@ -64,7 +64,7 @@ async def create_space(body: SpaceCreate, principal: Authenticated, context: Con
         if body.members is None
         else {UserId(member.user_id): member.role for member in body.members}
     )
-    space = await context.spaces.create(
+    space = await context.services.spaces.create(
         principal.actor, body.name, members=members, description=body.description
     )
     return await _out(space, principal, context)
@@ -77,7 +77,9 @@ async def create_space(body: SpaceCreate, principal: Authenticated, context: Con
     responses=problem_responses(401, 404, 422),
 )
 async def get_space(id: UUID, principal: Authenticated, context: Context) -> SpaceOut:
-    return await _out(await context.spaces.get(principal.actor, SpaceId(id)), principal, context)
+    return await _out(
+        await context.services.spaces.get(principal.actor, SpaceId(id)), principal, context
+    )
 
 
 @router.patch(
@@ -92,7 +94,7 @@ async def get_space(id: UUID, principal: Authenticated, context: Context) -> Spa
 async def change_space(
     id: UUID, body: SpacePatch, principal: Authenticated, context: Context
 ) -> SpaceOut:
-    space = await context.spaces.change(
+    space = await context.services.spaces.change(
         principal.actor,
         SpaceId(id),
         name=body.name,
@@ -111,7 +113,7 @@ async def change_space(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def delete_space(id: UUID, principal: Authenticated, context: Context) -> None:
-    await context.spaces.delete(principal.actor, SpaceId(id))
+    await context.services.spaces.delete(principal.actor, SpaceId(id))
 
 
 @router.put(
@@ -129,7 +131,7 @@ async def delete_space(id: UUID, principal: Authenticated, context: Context) -> 
 async def set_member(
     id: UUID, user_id: UUID, body: MemberIn, principal: Authenticated, context: Context
 ) -> SpaceOut:
-    space = await context.spaces.set_member(
+    space = await context.services.spaces.set_member(
         principal.actor, SpaceId(id), UserId(user_id), body.role
     )
     return await _out(space, principal, context)
@@ -152,7 +154,9 @@ async def set_member(
 async def remove_member(
     id: UUID, user_id: UUID, principal: Authenticated, context: Context
 ) -> SpaceOut | Response:
-    space = await context.spaces.remove_member(principal.actor, SpaceId(id), UserId(user_id))
+    space = await context.services.spaces.remove_member(
+        principal.actor, SpaceId(id), UserId(user_id)
+    )
     if space_role(principal.user, space) is None:
         return Response(status_code=204)
     return await _out(space, principal, context)
@@ -160,5 +164,5 @@ async def remove_member(
 
 async def _out(space: Space, principal: Principal, context: Context) -> SpaceOut:
     return SpaceOut.of(
-        space, principal.user, await context.spaces.members(principal.actor, [space])
+        space, principal.user, await context.services.spaces.members(principal.actor, [space])
     )

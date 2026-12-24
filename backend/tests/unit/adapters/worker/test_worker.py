@@ -11,11 +11,12 @@ from typing import Any
 
 import pytest
 
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.inbound.worker import Worker
 from lekto.adapters.outbound.memory import MemoryEventBus, MemorySearchIndex
 from lekto.adapters.outbound.memory.clock import ManualClock
 from lekto.adapters.outbound.memory.unit_of_work import MemoryJobQueue
-from lekto.composition.container import Container, Services, build_memory_container
+from lekto.composition.container import Container, build_memory_container
 from lekto.composition.container import build_services as build_all_services
 from lekto.composition.worker import build_worker
 from lekto.core.domain.date_trigger import DateRun

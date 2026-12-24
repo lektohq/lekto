@@ -30,4 +30,4 @@ router = APIRouter(
     responses=problem_responses(401, 403),
 )
 async def configuration(user: CurrentUser, context: Context) -> ConfigurationOut:
-    return ConfigurationOut.of(await context.configuration.overview(user))
+    return ConfigurationOut.of(await context.services.configuration.overview(user))

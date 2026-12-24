@@ -173,7 +173,9 @@ async def test_search_is_not_a_document_id(api: Api) -> None:
 
 async def test_without_a_search_index_the_endpoints_answer_503(api: Api) -> None:
     admin = await api.admin()
-    api.app.state.context = replace(api.app.state.context, search=None, indexing=None)
+    context = api.app.state.context
+    without = replace(context.services, search=None, indexing=None)
+    api.app.state.context = replace(context, services=without)
     found = await api.client.post(SEARCH, json={"q": "x"}, headers=auth(admin))
     # Without the service, the query is not looked at.
     unchecked = await api.client.post(SEARCH, json={}, headers=auth(admin))

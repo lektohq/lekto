@@ -19,11 +19,11 @@ from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE, STREAM_RECHECK
 from lekto.adapters.inbound.mcp import McpEndpoint
 from lekto.adapters.inbound.rest import MCP_PATH, PREFIX, create_app
 from lekto.adapters.inbound.rest.auth import CSRF_HEADER
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.memory import ManualClock
 from lekto.composition.api import api_context
 from lekto.composition.container import (
     Container,
-    Services,
     build_memory_container,
     build_services,
 )

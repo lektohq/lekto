@@ -28,7 +28,7 @@ router = APIRouter(
     responses=problem_responses(401, 403),
 )
 async def version(user: CurrentUser, context: Context) -> VersionOut:
-    status = await context.updates.status(user)
+    status = await context.services.updates.status(user)
     return VersionOut(
         lekto_version=status.running,
         api_version=API_VERSION,

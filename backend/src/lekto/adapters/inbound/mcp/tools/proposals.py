@@ -75,7 +75,7 @@ def add_proposal_tools(tools: Tools, context: ApiContext) -> None:
         ] = None,
     ) -> str:
         user = principal_of(ctx).actor
-        views = await context.proposals.list_proposals(
+        views = await context.services.proposals.list_proposals(
             user, status=None if status is None else ProposalStatus(status)
         )
         names = await people(context, user)
@@ -97,6 +97,6 @@ def add_proposal_tools(tools: Tools, context: ApiContext) -> None:
         name: Annotated[str, Field(min_length=1, max_length=MAX_NAME)],
     ) -> str:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
-        view = await context.proposals.propose(user, document, ProposalKind(kind), name)
+        document = await context.services.documents.resolve(user, id)
+        view = await context.services.proposals.propose(user, document, ProposalKind(kind), name)
         return compact(_out(view, await people(context, user)))

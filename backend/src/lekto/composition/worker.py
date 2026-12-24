@@ -7,8 +7,9 @@ import asyncio
 import logging
 import signal
 
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.inbound.worker import Worker
-from lekto.composition.container import Container, Services, opened
+from lekto.composition.container import Container, opened
 from lekto.composition.settings import Settings
 from lekto.core.services.indexing import SUBSCRIBER
 from lekto.core.services.push import SUBSCRIBER as PUSH_SUBSCRIBER

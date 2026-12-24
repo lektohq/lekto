@@ -40,5 +40,7 @@ async def stream(
     all_users: AllDocuments = False,
     in_inbox: InInbox = None,
 ) -> StreamOut:
-    found = await context.stream.stream(user, filter, all_users=all_users, in_inbox=in_inbox)
+    found = await context.services.stream.stream(
+        user, filter, all_users=all_users, in_inbox=in_inbox
+    )
     return StreamOut.of(found)

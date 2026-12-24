@@ -16,9 +16,10 @@ from typing import Any, ClassVar
 import httpx2
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.sql import Database, SqlEventBus, SqlUnitOfWorkFactory, SqlWakeup
 from lekto.composition.api import build_app
-from lekto.composition.container import Container, Services, build_memory_container, build_services
+from lekto.composition.container import Container, build_memory_container, build_services
 from lekto.composition.settings import Settings
 from lekto.composition.worker import build_worker
 from lekto.core.domain.users import Role, User

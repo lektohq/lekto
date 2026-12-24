@@ -59,7 +59,7 @@ async def list_proposals(
     ] = None,
     status: Annotated[ProposalStatus | None, Query()] = None,
 ) -> list[ProposalOut]:
-    views = await context.proposals.list_proposals(
+    views = await context.services.proposals.list_proposals(
         user,
         document=None if document_id is None else DocumentId(document_id),
         status=status,
@@ -75,7 +75,7 @@ async def list_proposals(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def get_proposal(id: UUID, user: CurrentUser, context: Context) -> ProposalOut:
-    return ProposalOut.of(await context.proposals.get(user, ProposalId(id)))
+    return ProposalOut.of(await context.services.proposals.get(user, ProposalId(id)))
 
 
 @router.post(
@@ -96,7 +96,9 @@ async def get_proposal(id: UUID, user: CurrentUser, context: Context) -> Proposa
     openapi_extra=right(TokenRight.DOCUMENTS_WRITE),
 )
 async def propose(body: ProposalCreate, user: CurrentUser, context: Context) -> ProposalOut:
-    view = await context.proposals.propose(user, DocumentId(body.document_id), body.kind, body.name)
+    view = await context.services.proposals.propose(
+        user, DocumentId(body.document_id), body.kind, body.name
+    )
     return ProposalOut.of(view)
 
 
@@ -114,4 +116,4 @@ async def propose(body: ProposalCreate, user: CurrentUser, context: Context) -> 
 async def reject(
     id: UUID, body: ProposalReject, user: CurrentUser, context: Context
 ) -> ProposalOut:
-    return ProposalOut.of(await context.proposals.reject(user, ProposalId(id), body.note))
+    return ProposalOut.of(await context.services.proposals.reject(user, ProposalId(id), body.note))

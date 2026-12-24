@@ -18,6 +18,7 @@ from lekto import __version__
 from lekto.adapters.inbound.rest import OIDC_CALLBACK_PATH
 from lekto.adapters.inbound.rest.paths import PREFIX as API_PREFIX
 from lekto.adapters.inbound.rest.ui import UI_PREFIX
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.anthropic import AnthropicLanguageModel
 from lekto.adapters.outbound.crypto import (
     AesGcmCipher,
@@ -651,56 +652,6 @@ def build_memory_container(
         classifier=FakeClassifier(),
         preset_source=FakePresetSource(),
     )
-
-
-@dataclass(frozen=True)
-class Services:
-    """The use cases, wired to the container's adapters."""
-
-    auth: AuthService
-    oidc: OidcService | None  # with a configured provider
-    users: UserService
-    roles: RoleService
-    proposals: ProposalService
-    profiles: ProfileService
-    spaces: SpaceService
-    master_data: MasterDataService
-    open_identifiers: OpenIdentifierService
-    logos: LogoService
-    rules: RuleService
-    rule_applications: RuleApplicationService
-    dates: DateRules
-    bulk: BulkService
-    webhooks: WebhookService
-    webhook_delivery: WebhookDeliveryService
-    push: PushService
-    tasks: TaskService
-    lenses: LensService
-    mailboxes: MailboxService
-    mail_intake: MailIntakeService
-    mail_rules: MailRuleService
-    intake_folders: IntakeFolderService
-    folder_intake: FolderIntakeService
-    folder_rules: FolderRuleService
-    relations: RelationService
-    expected: ExpectedService
-    stream: StreamService
-    documents: DocumentService
-    inbox: InboxService
-    pipeline: PipelineService
-    template_fields: TemplateFieldsService
-    retention: RetentionService
-    editing: EditingService
-    maintenance: MaintenanceService
-    trash: TrashService
-    updates: UpdateService
-    presets: PresetService
-    configuration: ConfigurationService
-    jobs: JobsService
-    automation: AutomationService
-    indexing: IndexingService | None  # with a search index
-    search: SearchService | None  # with a search index
-    classifier: ClassifierService | None  # with a classifier
 
 
 VISION_REQUEST_TIMEOUT = timedelta(minutes=5)

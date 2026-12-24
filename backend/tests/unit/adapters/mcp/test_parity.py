@@ -363,7 +363,8 @@ TRIES = {"POST /documents/{id}/dry-run"}
 
 def specs() -> dict[str, ToolSpec]:
     found: dict[str, ToolSpec] = {}
-    context = SimpleNamespace(text_max=1000, trash=SimpleNamespace(kept=timedelta(days=30)))
+    services = SimpleNamespace(trash=SimpleNamespace(kept=timedelta(days=30)))
+    context = SimpleNamespace(text_max=1000, services=services)
     add_tools(Tools(MCPServer("parity"), found), context)  # type: ignore[arg-type]
     return found
 

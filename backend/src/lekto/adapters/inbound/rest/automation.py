@@ -97,7 +97,7 @@ async def automation(
     via: Via = None,
     tz: Zone = "UTC",
 ) -> AutomationOut:
-    report = await context.automation.report(
+    report = await context.services.automation.report(
         user, channels=channels_of(channel), period=period, via=via, zone=ZoneInfo(tz)
     )
     return AutomationOut.of(report)
@@ -122,7 +122,7 @@ async def signals(
     via: Via = None,
     tz: Zone = "UTC",
 ) -> SignalsOut:
-    report = await context.automation.signals(
+    report = await context.services.automation.signals(
         user, channels=channels_of(channel), period=period, via=via, zone=ZoneInfo(tz)
     )
     return SignalsOut.of(report)
@@ -143,7 +143,7 @@ async def signals(
     responses=problem_responses(401, 403),
 )
 async def holders(user: CurrentUser, context: Context) -> HoldersOut:
-    return HoldersOut.of(await context.automation.holders(user))
+    return HoldersOut.of(await context.services.automation.holders(user))
 
 
 @router.get(
@@ -165,5 +165,5 @@ async def holder_cases(
     outcome: HolderOutcome,
 ) -> HolderCasesOut:
     kind = None if measure == "recommendation" else IdentifierKind(measure)
-    cases, names = await context.automation.holder_cases(user, kind, outcome)
+    cases, names = await context.services.automation.holder_cases(user, kind, outcome)
     return HolderCasesOut.of(cases, names, context.refs)

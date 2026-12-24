@@ -136,13 +136,13 @@ async def authenticate(request: Request, context: Context) -> Principal:
         return cached
     header = request.headers.get("authorization")
     if header is not None:
-        principal = await context.auth.authenticate_token(bearer_token(header))
+        principal = await context.services.auth.authenticate_token(bearer_token(header))
         _check_right(request, principal)
     else:
         session_token = request.cookies.get(session_cookie_name(context))
         if not session_token:
             raise AuthenticationError(because(ReasonCode.AUTHENTICATION_REQUIRED))
-        principal = await context.auth.authenticate_session(session_token)
+        principal = await context.services.auth.authenticate_session(session_token)
         if request.method not in SAFE_METHODS and not csrf_matches(
             session_token, request.headers.get(CSRF_HEADER, "")
         ):
@@ -245,7 +245,7 @@ async def optional_session(request: Request, context: Context) -> Principal | No
     if not token:
         return None
     try:
-        return await context.auth.authenticate_session(token)
+        return await context.services.auth.authenticate_session(token)
     except AuthenticationError:
         return None
 
@@ -268,7 +268,7 @@ def set_session_cookie(response: Response, context: ApiContext, signed_in: Signe
     response.set_cookie(
         session_cookie_name(context),
         signed_in.token,
-        max_age=int(context.auth.session_policy.max_age.total_seconds()),
+        max_age=int(context.services.auth.session_policy.max_age.total_seconds()),
         **_cookie_attributes(context),
     )
 

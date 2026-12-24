@@ -18,6 +18,7 @@ from typing import Any, Literal, get_args, get_origin
 import pytest
 from pydantic import SecretStr
 
+from lekto.adapters.inbound import mcp, rest
 from lekto.composition.api import api_context
 from lekto.composition.container import (
     CODE_READERS,
@@ -32,6 +33,7 @@ from lekto.composition.container import (
 from lekto.composition.settings import API_ONLY, WORKER_ONLY, Settings, role_of
 from lekto.composition.worker import build_worker
 from tests import builders
+from tests.source_files import python_files
 
 # Worker-only settings that reach a service the API holds (a policy, a retry, a lease, a
 # prefix) and that only the paths of the worker use: the node and job runs of the pipeline, the
@@ -178,14 +180,24 @@ def _built(settings: Settings) -> Container:
 
 def _held_by_the_api(settings: Settings, container: Container | None = None) -> dict[str, Any]:
     """What each service of the API context holds when built from `settings` (on `container`).
-    Not the configuration service: it holds every setting to show them."""
+    Not the configuration service: it holds every setting to show them; nor the cleanup, which
+    only the worker runs."""
     container = container or _built(settings)
     context = api_context(container, settings, build_services(container, settings))
     return {
-        field.name: _state(getattr(context, field.name))
-        for field in dataclasses.fields(context)
-        if field.name != "configuration"
+        field.name: _state(getattr(held, field.name))
+        for held in (context, context.services)
+        for field in dataclasses.fields(held)
+        if field.name not in ("configuration", "maintenance", "services")
     }
+
+
+def test_the_api_asks_nothing_of_the_cleanup() -> None:
+    files = [
+        *python_files(Path(rest.__file__).parent, at_least=40),
+        *python_files(Path(mcp.__file__).parent, at_least=15),
+    ]
+    assert [file.name for file in files if "services.maintenance" in file.read_text()] == []
 
 
 def _held_by_the_worker(settings: Settings, container: Container | None = None) -> dict[str, Any]:

@@ -32,7 +32,7 @@ WHO = (
     responses=problem_responses(401, 404, 422),
 )
 async def relations(id: UUID, user: CurrentUser, context: Context) -> RelationsOut:
-    return RelationsOut.of(await context.relations.relations(user, DocumentId(id)))
+    return RelationsOut.of(await context.services.relations.relations(user, DocumentId(id)))
 
 
 @router.post(
@@ -49,8 +49,10 @@ async def relations(id: UUID, user: CurrentUser, context: Context) -> RelationsO
 async def relate(
     id: UUID, body: RelateIn, user: CurrentUser, via: Via, context: Context
 ) -> RelationsOut:
-    await context.relations.relate(user, DocumentId(id), DocumentId(body.document_id), via=via)
-    return RelationsOut.of(await context.relations.relations(user, DocumentId(id)))
+    await context.services.relations.relate(
+        user, DocumentId(id), DocumentId(body.document_id), via=via
+    )
+    return RelationsOut.of(await context.services.relations.relations(user, DocumentId(id)))
 
 
 @router.delete(
@@ -68,5 +70,5 @@ async def relate(
 async def unrelate(
     id: UUID, other_id: UUID, user: CurrentUser, via: Via, context: Context
 ) -> RelationsOut:
-    await context.relations.unrelate(user, DocumentId(id), DocumentId(other_id), via=via)
-    return RelationsOut.of(await context.relations.relations(user, DocumentId(id)))
+    await context.services.relations.unrelate(user, DocumentId(id), DocumentId(other_id), via=via)
+    return RelationsOut.of(await context.services.relations.relations(user, DocumentId(id)))

@@ -135,9 +135,10 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
         chosen = identifier_kind(kind, "identifier")
         normal = normalise_identifier(chosen, value)
         holders = [
-            contact.name for contact in await context.master_data.holders_of(user, chosen, normal)
+            contact.name
+            for contact in await context.services.master_data.holders_of(user, chosen, normal)
         ]
-        places = await context.documents.identifier_places(user, chosen, normal)
+        places = await context.services.documents.identifier_places(user, chosen, normal)
         return compact(
             IdentifierFoundOut(
                 kind=chosen.value,
@@ -174,7 +175,7 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
         offset: Annotated[int, Field(ge=0, le=MAX_POSITION)] = 0,
     ) -> str:
         user = principal_of(ctx).actor
-        page = await context.open_identifiers.page(
+        page = await context.services.open_identifiers.page(
             user,
             source=None if source is None else OpenSource(source),
             words=query,
@@ -214,7 +215,7 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def rules_list(ctx: Context) -> str:
         user = principal_of(ctx).actor
-        rules = await context.rules.list_rules(user)
+        rules = await context.services.rules.list_rules(user)
         spaces = await _spaces(context, user)
         return compact(RulesOut(rules=[_rule(rule, spaces) for rule in rules]))
 
@@ -228,8 +229,8 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
     async def rules_get(ctx: Context, name: str, space: str | None = None) -> str:
         user = principal_of(ctx).actor
         spaces = await _spaces(context, user)
-        found = _named_rule(await context.rules.list_rules(user), name, space, spaces)
-        rule = await context.rules.get(user, found.id)
+        found = _named_rule(await context.services.rules.list_rules(user), name, space, spaces)
+        rule = await context.services.rules.get(user, found.id)
         names = await Names.load(context, user)
         lookup: dict[str, str] = {
             str(id): label
@@ -263,10 +264,10 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def system_status(ctx: Context) -> str:
         user = principal_of(ctx).actor
-        jobs = await context.jobs.summary(user)
+        jobs = await context.services.jobs.summary(user)
         search = None
-        if context.indexing is not None:
-            index = await context.indexing.status(user)
+        if context.services.indexing is not None:
+            index = await context.services.indexing.status(user)
             search = SearchStatusOut(
                 documents=index.documents,
                 with_meaning=index.stats.embedded,
@@ -274,8 +275,8 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
                 model=index.model,
             )
         classifier = None
-        if context.classifier is not None:
-            status = await context.classifier.status(user)
+        if context.services.classifier is not None:
+            status = await context.services.classifier.status(user)
             model = status.model
             classifier = ClassifierStatusOut(
                 model=None if model is None else model.number,
@@ -304,7 +305,7 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
 
 async def _spaces(context: ApiContext, user: Actor) -> dict[UUID, tuple[Space, str]]:
     """The caller's spaces with how they read them (a personal one by its person's name)."""
-    spaces = await context.spaces.list_spaces(user)
+    spaces = await context.services.spaces.list_spaces(user)
     people = await member_labels(context, user, spaces)
     return {space.id: (space, space_label(space, people)) for space in spaces}
 

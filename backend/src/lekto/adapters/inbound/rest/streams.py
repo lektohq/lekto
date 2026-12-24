@@ -68,7 +68,7 @@ async def _visible_document(
     """Checked before the stream starts: 404 if the caller may not see the document."""
     if document_id is None:
         return None
-    await context.documents.get(user, DocumentId(document_id))
+    await context.services.documents.get(user, DocumentId(document_id))
     return DocumentId(document_id)
 
 

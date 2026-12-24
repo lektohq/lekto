@@ -181,10 +181,10 @@ class Mount(Protocol):
 def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
     """The API on the given services, with the mounts after its routes. While the app runs
     (lifespan), it delivers outbox events to its event streams and runs the mounts."""
-    hub = EventHub(context.documents)
+    hub = EventHub(context.services.documents)
     hub.attach(context.event_bus)
-    if context.search is not None:
-        context.search.listen(hub.deliver)
+    if context.services.search is not None:
+        context.services.search.listen(hub.deliver)
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

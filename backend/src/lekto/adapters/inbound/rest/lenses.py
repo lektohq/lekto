@@ -38,7 +38,9 @@ GONE = (
     responses=problem_responses(401),
 )
 async def list_lenses(user: CurrentUser, context: Context) -> list[LensOut]:
-    return [LensOut.of(lens, context.refs) for lens in await context.lenses.list_lenses(user)]
+    return [
+        LensOut.of(lens, context.refs) for lens in await context.services.lenses.list_lenses(user)
+    ]
 
 
 @router.post(
@@ -66,7 +68,7 @@ async def create_lens(body: LensCreate, user: CurrentUser, context: Context) -> 
         card_field_ids=tuple(FieldId(id) for id in body.card_field_ids),
         due_field_id=None if body.due_field_id is None else FieldId(body.due_field_id),
     )
-    return LensOut.of(await context.lenses.create(user, body.name, changes), context.refs)
+    return LensOut.of(await context.services.lenses.create(user, body.name, changes), context.refs)
 
 
 @router.put(
@@ -77,7 +79,7 @@ async def create_lens(body: LensCreate, user: CurrentUser, context: Context) -> 
     responses=problem_responses(401, 409, 422),
 )
 async def order_lenses(body: LensOrder, user: CurrentUser, context: Context) -> list[LensOut]:
-    lenses = await context.lenses.reorder(user, [LensId(id) for id in body.ids])
+    lenses = await context.services.lenses.reorder(user, [LensId(id) for id in body.ids])
     return [LensOut.of(lens, context.refs) for lens in lenses]
 
 
@@ -89,7 +91,7 @@ async def order_lenses(body: LensOrder, user: CurrentUser, context: Context) -> 
     responses=problem_responses(401, 404, 422),
 )
 async def get_lens(id: UUID, user: CurrentUser, context: Context) -> LensOut:
-    return LensOut.of(await context.lenses.get(user, LensId(id)), context.refs)
+    return LensOut.of(await context.services.lenses.get(user, LensId(id)), context.refs)
 
 
 @router.patch(
@@ -124,7 +126,7 @@ async def update_lens(id: UUID, body: LensPatch, user: CurrentUser, context: Con
         ),
         due_field_id=field(body.due_field_id) if "due_field_id" in given else UNSET,
     )
-    return LensOut.of(await context.lenses.update(user, LensId(id), changes), context.refs)
+    return LensOut.of(await context.services.lenses.update(user, LensId(id), changes), context.refs)
 
 
 @router.delete(
@@ -135,7 +137,7 @@ async def update_lens(id: UUID, body: LensPatch, user: CurrentUser, context: Con
     responses=problem_responses(401, 404, 422),
 )
 async def delete_lens(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.lenses.delete(user, LensId(id))
+    await context.services.lenses.delete(user, LensId(id))
 
 
 @router.get(

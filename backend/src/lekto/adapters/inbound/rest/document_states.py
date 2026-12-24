@@ -31,7 +31,7 @@ IN_TRASH = " A document in the trash: 409 `in_trash`."
 
 
 async def _resubmission(context: Context, user: Actor, id: DocumentId) -> ResubmissionState:
-    resubmission, rules = await context.documents.resubmission_view(user, id)
+    resubmission, rules = await context.services.documents.resubmission_view(user, id)
     return ResubmissionState.of(resubmission, rules)
 
 
@@ -64,7 +64,7 @@ async def get_resubmission(id: UUID, user: CurrentUser, context: Context) -> Res
 async def set_resubmission(
     id: UUID, body: ResubmissionIn, user: CurrentUser, context: Context
 ) -> ResubmissionState:
-    await context.documents.resubmit(user, DocumentId(id), body.day, body.note)
+    await context.services.documents.resubmit(user, DocumentId(id), body.day, body.note)
     return await _resubmission(context, user, DocumentId(id))
 
 
@@ -76,7 +76,7 @@ async def set_resubmission(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def remove_resubmission(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.documents.clear_resubmission(user, DocumentId(id))
+    await context.services.documents.clear_resubmission(user, DocumentId(id))
 
 
 @router.post(
@@ -93,7 +93,7 @@ async def remove_resubmission(id: UUID, user: CurrentUser, context: Context) -> 
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def later(id: UUID, body: LaterIn, user: CurrentUser, context: Context) -> ResubmissionState:
-    await context.documents.later(user, DocumentId(id), body.day, body.note)
+    await context.services.documents.later(user, DocumentId(id), body.day, body.note)
     return await _resubmission(context, user, DocumentId(id))
 
 
@@ -110,7 +110,7 @@ async def later(id: UUID, body: LaterIn, user: CurrentUser, context: Context) ->
     responses=problem_responses(401, 404, 422),
 )
 async def get_retention(id: UUID, user: CurrentUser, context: Context) -> RetentionState:
-    return RetentionState.of(await context.documents.retention_view(user, DocumentId(id)))
+    return RetentionState.of(await context.services.documents.retention_view(user, DocumentId(id)))
 
 
 @router.put(
@@ -127,8 +127,8 @@ async def get_retention(id: UUID, user: CurrentUser, context: Context) -> Retent
 async def set_retention(
     id: UUID, body: RetentionIn, user: CurrentUser, context: Context
 ) -> RetentionState:
-    await context.documents.set_retention(user, DocumentId(id), body.until)
-    return RetentionState.of(await context.documents.retention_view(user, DocumentId(id)))
+    await context.services.documents.set_retention(user, DocumentId(id), body.until)
+    return RetentionState.of(await context.services.documents.retention_view(user, DocumentId(id)))
 
 
 @router.delete(
@@ -142,8 +142,8 @@ async def set_retention(
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def reset_retention(id: UUID, user: CurrentUser, context: Context) -> RetentionState:
-    await context.documents.reset_retention(user, DocumentId(id))
-    return RetentionState.of(await context.documents.retention_view(user, DocumentId(id)))
+    await context.services.documents.reset_retention(user, DocumentId(id))
+    return RetentionState.of(await context.services.documents.retention_view(user, DocumentId(id)))
 
 
 @router.put(
@@ -158,7 +158,7 @@ async def reset_retention(id: UUID, user: CurrentUser, context: Context) -> Rete
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def hide(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.documents.hide(user, DocumentId(id))
+    await context.services.documents.hide(user, DocumentId(id))
 
 
 @router.delete(
@@ -169,4 +169,4 @@ async def hide(id: UUID, user: CurrentUser, context: Context) -> None:
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def unhide(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.documents.unhide(user, DocumentId(id))
+    await context.services.documents.unhide(user, DocumentId(id))

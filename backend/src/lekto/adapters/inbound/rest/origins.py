@@ -29,8 +29,8 @@ router = APIRouter(
     responses=problem_responses(401, 404, 422),
 )
 async def origin(id: UUID, user: CurrentUser, context: Context) -> OriginOut:
-    mail = await context.mail_intake.origin(user, DocumentId(id))
-    folder = await context.folder_intake.origin(user, DocumentId(id))
+    mail = await context.services.mail_intake.origin(user, DocumentId(id))
+    folder = await context.services.folder_intake.origin(user, DocumentId(id))
     return OriginOut(
         mail=None if mail is None else MailOriginOut.of(mail),
         folder=None if folder is None else FolderOriginOut.of(folder),

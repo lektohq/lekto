@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from typing import Any, Self
 from zoneinfo import ZoneInfo
 
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.memory import (
     FakeCipher,
     FakeOidcProvider,
@@ -24,7 +25,6 @@ from lekto.adapters.outbound.memory import (
     fake_pdf,
 )
 from lekto.composition.container import (
-    Services,
     build_memory_container,
     build_services,
     links_of,

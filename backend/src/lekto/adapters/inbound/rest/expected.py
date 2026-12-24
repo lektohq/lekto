@@ -40,7 +40,7 @@ series_router = APIRouter(
 async def expected(
     user: CurrentUser, context: Context, all_users: AllDocuments = False, tz: Zone = "UTC"
 ) -> list[ExpectedOut]:
-    found = await context.expected.expected(user, all_users=all_users, zone=ZoneInfo(tz))
+    found = await context.services.expected.expected(user, all_users=all_users, zone=ZoneInfo(tz))
     return [ExpectedOut.of(item) for item in found]
 
 
@@ -59,5 +59,5 @@ async def expected(
 async def series(
     id: UUID, user: CurrentUser, context: Context, tz: Zone = "UTC"
 ) -> SeriesPlaceOut | None:
-    place = await context.expected.place(user, DocumentId(id), zone=ZoneInfo(tz))
+    place = await context.services.expected.place(user, DocumentId(id), zone=ZoneInfo(tz))
     return None if place is None else SeriesPlaceOut.of(place)

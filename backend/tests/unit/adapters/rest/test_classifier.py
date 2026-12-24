@@ -42,7 +42,8 @@ async def test_status_and_training(api: Api) -> None:
 
 async def test_without_a_classifier_the_endpoints_answer_503(api: Api) -> None:
     admin = await api.admin()
-    api.app.state.context = replace(api.app.state.context, classifier=None)
+    context = api.app.state.context
+    api.app.state.context = replace(context, services=replace(context.services, classifier=None))
     for response in (
         await api.client.get(f"{PREFIX}/classifier", headers=auth(admin)),
         await api.client.post(f"{PREFIX}/classifier/train", headers=auth(admin)),

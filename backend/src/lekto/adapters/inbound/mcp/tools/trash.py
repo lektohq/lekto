@@ -67,7 +67,7 @@ def span(kept: timedelta) -> str:
 
 
 def add_trash_tools(tools: Tools, context: ApiContext) -> None:
-    kept = context.trash.kept
+    kept = context.services.trash.kept
 
     @tools.delete(
         "documents_delete",
@@ -77,9 +77,9 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_delete(ctx: Context, id: str) -> str:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
-        await context.documents.delete(user, document)
-        trash = (await context.documents.view(user, document)).document.trash
+        document = await context.services.documents.resolve(user, id)
+        await context.services.documents.delete(user, document)
+        trash = (await context.services.documents.view(user, document)).document.trash
         assert trash is not None  # just laid there
         return compact(
             DeletedOut(id=short_id(document), trashed_at=trash.at, purge_at=trash.at + kept)
@@ -100,7 +100,7 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
     ) -> str:
         user = principal_of(ctx).actor
         names = await Names.load(context, user)
-        page = await context.trash.query(user, offset=offset, limit=limit)
+        page = await context.services.trash.query(user, offset=offset, limit=limit)
         items = [_item(view, kept, names) for view in page.items]
         following = offset + limit if page.next is not None else None
         return compact(TrashOut(items=items, next_offset=following))
@@ -115,7 +115,9 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_restore(ctx: Context, id: str) -> str:
         user = principal_of(ctx).actor
-        view = await context.trash.restore(user, await context.documents.resolve(user, id))
+        view = await context.services.trash.restore(
+            user, await context.services.documents.resolve(user, id)
+        )
         document = view.document
         return compact(
             RestoredOut(

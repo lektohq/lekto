@@ -59,7 +59,7 @@ async def start_bulk(
     in_inbox: InInbox = None,
 ) -> BulkOperationOut:
     q = body.q
-    operation = await context.bulk.start(
+    operation = await context.services.bulk.start(
         user,
         Selection(
             ids=(
@@ -87,4 +87,4 @@ async def start_bulk(
     responses=problem_responses(401, 404, 422),
 )
 async def get_bulk(id: UUID, user: CurrentUser, context: Context) -> BulkOperationOut:
-    return BulkOperationOut.of(await context.bulk.get(user, BulkOperationId(id)))
+    return BulkOperationOut.of(await context.services.bulk.get(user, BulkOperationId(id)))

@@ -44,7 +44,7 @@ class BearerAuth:
             return
         try:
             token = bearer_token(Headers(scope=scope).get("authorization", ""))
-            principal = await self._context.auth.authenticate_token(token)
+            principal = await self._context.services.auth.authenticate_token(token)
         except AuthenticationError as error:
             response = problem(401, str(error), headers={"WWW-Authenticate": "Bearer"})
             await response(scope, receive, send)

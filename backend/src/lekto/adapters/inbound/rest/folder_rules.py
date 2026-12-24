@@ -41,7 +41,7 @@ CHECKS = "The person must be active, the space one they file into (422)."
     responses=problem_responses(401, 403),
 )
 async def list_folder_rules(user: CurrentUser, context: Context) -> list[FolderRuleOut]:
-    return [FolderRuleOut.of(rule) for rule in await context.folder_rules.list_rules(user)]
+    return [FolderRuleOut.of(rule) for rule in await context.services.folder_rules.list_rules(user)]
 
 
 @router.post(
@@ -58,7 +58,7 @@ async def list_folder_rules(user: CurrentUser, context: Context) -> list[FolderR
 async def create_folder_rule(
     body: FolderRuleCreate, user: CurrentUser, context: Context
 ) -> FolderRuleOut:
-    rule = await context.folder_rules.create(
+    rule = await context.services.folder_rules.create(
         user, IntakeFolderId(body.folder_id), UserId(body.user_id), body.changes(body.name)
     )
     return FolderRuleOut.of(rule)
@@ -81,7 +81,7 @@ async def create_folder_rule(
 async def dry_run_folder_rule(
     body: FolderRuleDryRun, user: CurrentUser, context: Context
 ) -> list[DryRunFileOut]:
-    found = await context.folder_rules.dry_run(
+    found = await context.services.folder_rules.dry_run(
         user,
         IntakeFolderId(body.folder_id),
         UserId(body.user_id),
@@ -99,7 +99,7 @@ async def dry_run_folder_rule(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def get_folder_rule(id: UUID, user: CurrentUser, context: Context) -> FolderRuleOut:
-    return FolderRuleOut.of(await context.folder_rules.get(user, FolderRuleId(id)))
+    return FolderRuleOut.of(await context.services.folder_rules.get(user, FolderRuleId(id)))
 
 
 @router.patch(
@@ -115,7 +115,9 @@ async def get_folder_rule(id: UUID, user: CurrentUser, context: Context) -> Fold
 async def update_folder_rule(
     id: UUID, body: FolderRulePatch, user: CurrentUser, context: Context
 ) -> FolderRuleOut:
-    rule = await context.folder_rules.change(user, FolderRuleId(id), body.changes(body.name))
+    rule = await context.services.folder_rules.change(
+        user, FolderRuleId(id), body.changes(body.name)
+    )
     return FolderRuleOut.of(rule)
 
 
@@ -127,4 +129,4 @@ async def update_folder_rule(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def delete_folder_rule(id: UUID, user: CurrentUser, context: Context) -> None:
-    await context.folder_rules.delete(user, FolderRuleId(id))
+    await context.services.folder_rules.delete(user, FolderRuleId(id))

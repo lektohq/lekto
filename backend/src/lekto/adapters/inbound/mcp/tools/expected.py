@@ -52,7 +52,7 @@ def add_expected_tools(tools: Tools, context: ApiContext) -> None:
     ) -> str:
         user = principal_of(ctx).actor
         series = []
-        for item in await context.expected.expected(user):
+        for item in await context.services.expected.expected(user):
             if item.state is SeriesState.ENDED and not include_ended:
                 continue
             key, last = item.series.key, item.last

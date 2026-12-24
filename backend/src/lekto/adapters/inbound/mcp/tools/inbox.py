@@ -85,15 +85,15 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
     ) -> str:
         user = principal_of(ctx).actor
         names = await Names.load(context, user)
-        position = None if after is None else await context.documents.resolve(user, after)
-        items = await context.inbox.items(
+        position = None if after is None else await context.services.documents.resolve(user, after)
+        items = await context.services.inbox.items(
             user,
             tab=None if tab is None else InboxTab(tab),
             after=position,
             limit=limit,
         )
-        summary = await context.inbox.summary(user)
-        by_resubmission = await context.documents.rules_by_resubmission(
+        summary = await context.services.inbox.summary(user)
+        by_resubmission = await context.services.documents.rules_by_resubmission(
             item.document for item in items
         )
         if any(suggests_space(item.open) for item in items):
@@ -160,18 +160,18 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
         principal = principal_of(ctx)
         user = principal.actor
         names = await Names.load(context, user)
-        document = await context.documents.resolve(user, id)
+        document = await context.services.documents.resolve(user, id)
         try:
             given = ChangesIn.model_validate(changes or {})
         except PydanticValidationError as error:
             raise ValidationError(f"changes: {_first(error)}") from None
-        review = await context.documents.review(user, document)
+        review = await context.services.documents.review(user, document)
         if any(check.field == SPACE for node in review.open for check in node.fields):
             raise ValidationError(
                 "where the document belongs is open: the person decides it in the web UI"
             )
         before = review.document
-        view = await context.pipeline.confirm(
+        view = await context.services.pipeline.confirm(
             user,
             document,
             changes_of(given, names),
@@ -192,11 +192,11 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def inbox_mark_seen(ctx: Context, id: str, seen: bool = True) -> str:
         principal = principal_of(ctx)
-        document = await context.documents.resolve(principal.actor, id)
+        document = await context.services.documents.resolve(principal.actor, id)
         if seen:
-            await context.inbox.mark_seen(principal.actor, document, via=principal.via)
+            await context.services.inbox.mark_seen(principal.actor, document, via=principal.via)
         else:
-            await context.inbox.mark_unseen(principal.actor, document)
+            await context.services.inbox.mark_unseen(principal.actor, document)
         return compact(UpdateOut(id=short_id(document)))
 
 

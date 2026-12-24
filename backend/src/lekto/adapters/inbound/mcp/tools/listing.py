@@ -136,7 +136,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
             among = (
                 None if words is None else await context.require_search().hits(user, words, filter)
             )
-            counted = await context.documents.aggregate(
+            counted = await context.services.documents.aggregate(
                 user,
                 filter,
                 by=None if group_by is None else GroupBy(group_by),
@@ -153,7 +153,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
             following = page.next_offset
         else:
             # In REST's order without `sort`: newest first by when they came in.
-            listed = await context.documents.query(
+            listed = await context.services.documents.query(
                 user, filter, order=_CREATED, offset=offset, limit=limit + 1
             )
             documents = [item.document for item in listed[:limit]]
@@ -191,9 +191,9 @@ async def _lens(
     the hidden documents left out."""
     if name is None:
         return DocumentFilter(hidden=False), None
-    lenses = {lens.id: lens for lens in await context.lenses.list_lenses(user)}
+    lenses = {lens.id: lens for lens in await context.services.lenses.list_lenses(user)}
     lens = lenses[LensId(find("lens", name, {id: lens.name for id, lens in lenses.items()}))]
-    return context.lenses.documents_of(lens), lens.query
+    return context.services.lenses.documents_of(lens), lens.query
 
 
 def _summed(names: Names, name: str) -> FieldId:

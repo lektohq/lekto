@@ -82,7 +82,7 @@ async def search_documents(
         all_users=all_users,
         in_inbox=in_inbox,
     )
-    by_resubmission = await context.documents.rules_by_resubmission(
+    by_resubmission = await context.services.documents.rules_by_resubmission(
         item.document for item in page.items
     )
     return SearchResultPage(

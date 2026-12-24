@@ -34,7 +34,7 @@ PROVIDER_NOTE = (
     responses=problem_responses(401, 403),
 )
 async def list_roles(principal: Authenticated, context: Context) -> list[RoleOut]:
-    return [RoleOut.of(view) for view in await context.roles.list_roles(principal.actor)]
+    return [RoleOut.of(view) for view in await context.services.roles.list_roles(principal.actor)]
 
 
 @router.get(
@@ -45,7 +45,7 @@ async def list_roles(principal: Authenticated, context: Context) -> list[RoleOut
     responses=problem_responses(401, 403, 404, 422),
 )
 async def get_role(id: UUID, principal: Authenticated, context: Context) -> RoleOut:
-    return RoleOut.of(await context.roles.get(principal.actor, RoleId(id)))
+    return RoleOut.of(await context.services.roles.get(principal.actor, RoleId(id)))
 
 
 @router.post(
@@ -60,7 +60,7 @@ async def get_role(id: UUID, principal: Authenticated, context: Context) -> Role
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def create_role(body: RoleCreate, admin: SessionPrincipal, context: Context) -> RoleOut:
-    created = await context.roles.create(
+    created = await context.services.roles.create(
         admin.actor, body.name, body.rights, members=body.member_ids()
     )
     return RoleOut.of(created)
@@ -78,7 +78,7 @@ async def create_role(body: RoleCreate, admin: SessionPrincipal, context: Contex
 async def change_role(
     id: UUID, body: RolePatch, admin: SessionPrincipal, context: Context
 ) -> RoleOut:
-    changed = await context.roles.change(
+    changed = await context.services.roles.change(
         admin.actor, RoleId(id), name=body.name, rights=body.rights, members=body.member_ids()
     )
     return RoleOut.of(changed)
@@ -94,4 +94,4 @@ async def change_role(
     responses=problem_responses(401, 403, 404, 422),
 )
 async def delete_role(id: UUID, admin: SessionPrincipal, context: Context) -> None:
-    await context.roles.delete(admin.actor, RoleId(id))
+    await context.services.roles.delete(admin.actor, RoleId(id))

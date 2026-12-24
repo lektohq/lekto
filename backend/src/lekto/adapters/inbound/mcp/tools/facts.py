@@ -40,14 +40,14 @@ def add_fact_tools(tools: Tools, context: ApiContext) -> None:
     ) -> str:
         principal = principal_of(ctx)
         user = principal.actor
-        document = await context.documents.resolve(user, id)
+        document = await context.services.documents.resolve(user, id)
         decision = FactDecision(
             action=FactAction(action),
             kind=identifier_kind(kind, "fact"),
             value=value,
             new_value=new_value,
         )
-        await context.documents.decide_fact(user, document, decision, via=principal.via)
+        await context.services.documents.decide_fact(user, document, decision, via=principal.via)
         names = await Names.load(context, user)
-        report = await context.documents.facts(user, document)
+        report = await context.services.documents.facts(user, document)
         return compact(FactsOut(id=short_id(document), facts=facts_out(report, names)))

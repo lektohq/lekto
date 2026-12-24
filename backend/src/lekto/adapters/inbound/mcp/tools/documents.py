@@ -376,13 +376,15 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         include: Annotated[list[Include] | None, Field(max_length=MAX_INCLUDE)] = None,
     ) -> str:
         user = principal_of(ctx).actor
-        view = await context.documents.view(user, await context.documents.resolve(user, id))
+        view = await context.services.documents.view(
+            user, await context.services.documents.resolve(user, id)
+        )
         document, wanted = view.document, set(include or ())
         names = await Names.load(context, user)
         out = document_out(document, view.access, names)
         out.space = await space_name(context, user, document.space_id)
         if document.channel is Channel.MAIL:
-            origin = await context.mail_intake.origin(user, document.id)
+            origin = await context.services.mail_intake.origin(user, document.id)
             if origin is not None:
                 out.mail = MailOut(
                     mailbox=origin.mailbox,
@@ -392,7 +394,7 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
                     attachment=origin.filename if origin.role is OriginRole.ATTACHMENT else None,
                 )
         elif document.channel is Channel.FOLDER:
-            found = await context.folder_intake.origin(user, document.id)
+            found = await context.services.folder_intake.origin(user, document.id)
             if found is not None:
                 out.folder = FolderOut(folder=found.folder, path=found.path)
         if "relations" in wanted:
@@ -400,14 +402,14 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         if "series" in wanted:
             out.series = await series(context, user, document.id)
         if "facts" in wanted:
-            out.facts = facts_out(await context.documents.facts(user, document.id), names)
+            out.facts = facts_out(await context.services.documents.facts(user, document.id), names)
         if "review" in wanted and document.lane is not None:
-            review = await context.documents.review(user, document.id)
+            review = await context.services.documents.review(user, document.id)
             if suggests_space(review.open):
                 names = await names.with_spaces(context, user)
             out.open = [open_out(item, names) for item in review.open]
         if "reading" in wanted:
-            reading = await context.pipeline.reading(user, document.id)
+            reading = await context.services.pipeline.reading(user, document.id)
             out.poorly_read, out.read_by_vision = list(reading.poor), reading.vision or None
         return compact(out)
 
@@ -419,10 +421,10 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_page(ctx: Context, id: str, page: Annotated[int, Field(ge=1)]) -> Image:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
+        document = await context.services.documents.resolve(user, id)
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "page"
-            info = await context.documents.download(
+            info = await context.services.documents.download(
                 user, document, DocumentFile.PAGE, target, page=page
             )
             data = await asyncio.to_thread(target.read_bytes)
@@ -437,8 +439,8 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_log(ctx: Context, id: str, every_run: bool = False) -> str:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
-        log = await context.documents.processing_log(user, document)
+        document = await context.services.documents.resolve(user, id)
+        log = await context.services.documents.processing_log(user, document)
         latest = max((entry.run for entry in log), default=0)
         users = await names_of_people(context, user)
         return compact(
@@ -460,9 +462,9 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         limit: Annotated[int, Field(ge=1)] = text_max,
     ) -> str:
         user = principal_of(ctx).actor
-        piece = await context.documents.read_text(
+        piece = await context.services.documents.read_text(
             user,
-            await context.documents.resolve(user, id),
+            await context.services.documents.resolve(user, id),
             offset=offset,
             limit=limit,
         )
@@ -484,7 +486,9 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_retry(ctx: Context, id: str) -> str:
         user = principal_of(ctx).actor
-        view = await context.pipeline.retry(user, await context.documents.resolve(user, id))
+        view = await context.services.pipeline.retry(
+            user, await context.services.documents.resolve(user, id)
+        )
         status = view.document.processing.status.value
         return compact(RetryOut(id=short_id(view.document.id), status=status))
 
@@ -506,16 +510,16 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         later: bool = False,
     ) -> str:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
+        document = await context.services.documents.resolve(user, id)
         if later:
             if day is None:
                 raise ValidationError("later: give the day")
-            await context.documents.later(user, document, day, note)
+            await context.services.documents.later(user, document, day, note)
         elif day is None:
-            await context.documents.clear_resubmission(user, document)
+            await context.services.documents.clear_resubmission(user, document)
         else:
-            await context.documents.resubmit(user, document, day, note or "")
-        resubmission, rules = await context.documents.resubmission_view(user, document)
+            await context.services.documents.resubmit(user, document, day, note or "")
+        resubmission, rules = await context.services.documents.resubmission_view(user, document)
         out = resubmission_out(resubmission)
         if out is not None:
             out.rules = [rule.definition.name for rule in rules]
@@ -531,11 +535,11 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_hide(ctx: Context, id: str, hidden: bool = True) -> str:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
+        document = await context.services.documents.resolve(user, id)
         if hidden:
-            changed = await context.documents.hide(user, document)
+            changed = await context.services.documents.hide(user, document)
         else:
-            changed = await context.documents.unhide(user, document)
+            changed = await context.services.documents.unhide(user, document)
         return compact(StateOut(id=short_id(document), hidden=changed.hidden is not None or None))
 
     @tools.write(
@@ -548,13 +552,13 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     )
     async def documents_keep(ctx: Context, id: str, until: date | Literal["never"] | None) -> str:
         user = principal_of(ctx).actor
-        document = await context.documents.resolve(user, id)
+        document = await context.services.documents.resolve(user, id)
         if until is None:
-            await context.documents.reset_retention(user, document)
+            await context.services.documents.reset_retention(user, document)
         else:
             day = None if until == "never" else until
-            await context.documents.set_retention(user, document, day)
-        view = await context.documents.retention_view(user, document)
+            await context.services.documents.set_retention(user, document, day)
+        view = await context.services.documents.retention_view(user, document)
         names = await Names.load(context, user)
         out = StateOut(id=short_id(document), retention=retention_out(view.retention, names))
         return compact(out)
@@ -600,9 +604,9 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
             fields=fields,
             created_at=created_at,
         )
-        change = await context.documents.change_metadata(
+        change = await context.services.documents.change_metadata(
             user,
-            await context.documents.resolve(user, id),
+            await context.services.documents.resolve(user, id),
             changes_of(given, names),
             dry_run=dry_run,
             via=principal.via,
@@ -679,7 +683,7 @@ async def relations(
     context: ApiContext, user: Actor, id: DocumentId, names: Names
 ) -> list[RelationOut]:
     """The document's relations with documents `user` reads too."""
-    related = await context.relations.relations(user, id)
+    related = await context.services.relations.relations(user, id)
     return [
         RelationOut(
             id=short_id(item.other.id),
@@ -695,7 +699,7 @@ async def relations(
 
 async def series(context: ApiContext, user: Actor, id: DocumentId) -> SeriesOut | None:
     """Where the document stands in its series among the documents `user` reads."""
-    place = await context.expected.place(user, id)
+    place = await context.services.expected.place(user, id)
     if place is None:
         return None
 

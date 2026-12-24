@@ -12,10 +12,10 @@ from pathlib import Path
 
 import pytest
 
+from lekto.adapters.inbound.services import Services
 from lekto.adapters.outbound.memory import FakeLanguageModel
 from lekto.composition.container import (
     Container,
-    Services,
     build_memory_container,
     build_services,
 )
