@@ -19,7 +19,6 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-model-apis.m
 """
 
 import asyncio
-import json
 import re
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -34,6 +33,7 @@ from lekto.adapters.outbound.http_client import (
     response_object,
 )
 from lekto.core.domain.errors import ImagesRefusedError, LanguageModelError
+from lekto.core.domain.json_value import compact_json
 from lekto.core.ports.llm import SCHEMA_MESSAGE, StructuredAnswer, StructuredRequest
 
 REFUSES_IMAGES = re.compile(
@@ -64,7 +64,7 @@ def refuses_images(error: str) -> bool:
 
 def json_body(body: dict[str, Any]) -> bytes:
     """`body` as the JSON of a request, in the bytes the HTTP client makes of it."""
-    return json.dumps(body, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    return compact_json(body).encode()
 
 
 def model_of(data: dict[str, Any], configured: str) -> str:
@@ -80,7 +80,7 @@ def usage_of(data: dict[str, Any]) -> dict[str, Any]:
 
 def schema_message(request: StructuredRequest) -> str:
     """The schema of the answer as a message of its own (`SCHEMA_MESSAGE`)."""
-    return SCHEMA_MESSAGE + json.dumps(request.schema, ensure_ascii=False, separators=(",", ":"))
+    return SCHEMA_MESSAGE + compact_json(request.schema)
 
 
 class JsonClient:

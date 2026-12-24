@@ -43,6 +43,12 @@ def loads(text: str | bytes, *, inexact_as_text: bool = False) -> Any:
         raise ValueError("the JSON is nested too deeply") from None
 
 
+def compact_json(value: object) -> str:
+    """`value` as JSON without spaces, every character as it is; ValueError for a number that is
+    not finite."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+
+
 MAX_OBJECTS = 100
 """Beginnings of JSON objects `objects_in` tries at most."""
 

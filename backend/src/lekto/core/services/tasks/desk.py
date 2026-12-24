@@ -13,7 +13,6 @@ A request that cannot be made (the template does not make JSON, `LEKTO_PUBLIC_UR
 fails the task at once, as an answer that does not come.
 """
 
-import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -24,7 +23,7 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import MissingValueError, ValidationError
 from lekto.core.domain.identity import hash_token, new_token
 from lekto.core.domain.ids import EventId, TaskId
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.json_value import JsonObject, compact_json
 from lekto.core.domain.links import TASK_RESULT, Links
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
@@ -230,7 +229,7 @@ class TaskDesk:
             made = request.contract.body(
                 named, lambda name: file_link(links, self._cipher, task, name, ends)
             )
-            return json.dumps(made, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+            return compact_json(made).encode("utf-8")
         if webhook.body is not BodyFormat.TEMPLATE:
             return event_body(
                 event_id=task.id,

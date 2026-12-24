@@ -49,7 +49,7 @@ from lekto.core.domain.ids import (
     WebhookId,
     new_id,
 )
-from lekto.core.domain.json_value import JsonObject, loads
+from lekto.core.domain.json_value import JsonObject, compact_json, loads
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, TaskKind, validate_timeout
@@ -251,7 +251,7 @@ def header_values(pairs: Sequence[tuple[str, str]]) -> dict[str, str]:
 
 def headers_to_bytes(headers: Mapping[str, str]) -> bytes:
     """The header values as they are encrypted: a JSON object, name to value."""
-    return json.dumps(dict(headers), separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return compact_json(dict(headers)).encode("utf-8")
 
 
 def headers_from_bytes(data: bytes) -> dict[str, str]:
@@ -348,7 +348,7 @@ def event_body(
         payload["document"] = document
         if steps is not None:
             payload["steps"] = steps
-    return json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    return compact_json(payload).encode("utf-8")
 
 
 def validate_open_tasks(value: int) -> int:
