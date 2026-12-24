@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { LANE_LABELS } from '#lib/components/LaneBadge.svelte';
 	import DetailList, { type DetailRow } from '#lib/components/DetailList.svelte';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import type { components } from '#lib/api/schema.ts';
@@ -36,10 +37,10 @@
 	} = $props();
 
 	const statusLabel: Record<Status, () => string> = {
-		processing: m.lane_running,
-		review: m.lane_yellow,
+		processing: LANE_LABELS.running,
+		review: LANE_LABELS.yellow,
 		failed: m.outcome_failed,
-		completed: m.lane_green
+		completed: LANE_LABELS.green
 	};
 	const statusText: Record<Status, string> = {
 		processing: 'text-lane-running-foreground',

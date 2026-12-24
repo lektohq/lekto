@@ -14,7 +14,7 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { fieldLabel } from '#lib/describe.ts';
-	import LaneBadge from '#lib/components/LaneBadge.svelte';
+	import LaneBadge, { LANE_LABELS } from '#lib/components/LaneBadge.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import * as Chart from '#lib/components/ui/chart/index.ts';
@@ -63,11 +63,10 @@
 		{ value: '12m', label: m.automation_period_12m },
 		{ value: 'all', label: m.automation_period_all }
 	];
-	const LANES: { lane: Lane; label: () => string }[] = [
-		{ lane: 'green', label: m.lane_green },
-		{ lane: 'yellow', label: m.lane_yellow },
-		{ lane: 'red', label: m.lane_red }
-	];
+	const LANES = (['green', 'yellow', 'red'] as const).map((lane) => ({
+		lane,
+		label: LANE_LABELS[lane]
+	}));
 	const flowFill = (part: Lane | 'running') =>
 		part === 'running' ? 'bg-muted-foreground/40' : LANE_CHART[part].fill;
 	const SIGNAL_NODES = new Set([
@@ -78,9 +77,9 @@
 	]);
 	const SHOWN_CUSTOM = 3;
 	const chartConfig = {
-		green: { label: m.lane_green(), color: LANE_CHART.green.color },
-		yellow: { label: m.lane_yellow(), color: LANE_CHART.yellow.color },
-		red: { label: m.lane_red(), color: LANE_CHART.red.color }
+		green: { label: LANE_LABELS.green(), color: LANE_CHART.green.color },
+		yellow: { label: LANE_LABELS.yellow(), color: LANE_CHART.yellow.color },
+		red: { label: LANE_LABELS.red(), color: LANE_CHART.red.color }
 	} satisfies Chart.ChartConfig;
 	const zone = browserZone();
 
