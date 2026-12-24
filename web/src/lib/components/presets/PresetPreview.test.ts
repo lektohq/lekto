@@ -2,32 +2,11 @@ import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { Decisions, settingLabel, type PresetPreview, type PresetThing } from '#lib/presets.ts';
+import { Decisions, settingLabel, type PresetPreview } from '#lib/presets.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { presetPreviewOf, presetThingOf, presetReferenceOf } from '#lib/testing/presets.ts';
 import { signIn } from '#lib/testing/session.ts';
 import PresetPreviewView from './PresetPreview.svelte';
-
-/** A thing of a preview: a document type to make, unless the test says otherwise. */
-function thingOf(given: Partial<PresetThing>): PresetThing {
-	return {
-		kind: 'document_type',
-		name: 'Rechnung',
-		line: 1,
-		file: null,
-		target: 'create',
-		status: 'new',
-		existing_id: null,
-		differences: [],
-		settings: {},
-		here: null,
-		skipped: [],
-		needs: [],
-		refused: null,
-		overwrite: false,
-		in_preset: true,
-		...given
-	};
-}
 
 function shown(preview: PresetPreview) {
 	const ondecide = vi.fn();
@@ -44,10 +23,15 @@ describe('the preview of an import', () => {
 	beforeEach(() => signIn('admin'));
 
 	it('shows each thing as a closed row that says what the import does with it', async () => {
-		shown({
-			things: [
-				thingOf({ name: 'Rechnung', target: 'existing', status: 'same', existing_id: 'type-1' }),
-				thingOf({
+		shown(
+			presetPreviewOf([
+				presetThingOf({
+					name: 'Rechnung',
+					target: 'existing',
+					status: 'same',
+					existing_id: 'type-1'
+				}),
+				presetThingOf({
 					name: 'Kontoauszug',
 					target: 'existing',
 					status: 'different',
@@ -55,11 +39,9 @@ describe('the preview of an import', () => {
 					differences: ['description'],
 					skipped: [{ setting: 'unknown', reason: { code: 'error', params: {} } }]
 				}),
-				thingOf({ kind: 'field', name: 'Betrag' })
-			],
-			references: [],
-			notes: []
-		});
+				presetThingOf({ kind: 'field', name: 'Betrag' })
+			])
+		);
 
 		const same = screen.getByRole('button', { name: /Rechnung/ });
 		expect(same.getAttribute('aria-expanded')).toBe('false');
@@ -83,32 +65,24 @@ describe('the preview of an import', () => {
 	});
 
 	it('holds a rule that waits for its contact, and opens a webhook without its URL', () => {
-		shown({
-			things: [
-				thingOf({
-					kind: 'webhook',
-					name: 'ntfy',
-					refused: { code: 'preset_webhook_url_missing', params: {} }
-				}),
-				thingOf({
-					kind: 'rule',
-					name: 'Steuerbescheid',
-					refused: { code: 'preset_unassigned', params: { kind: 'contact', name: 'Finanzamt' } },
-					needs: [{ kind: 'contact', name: 'Finanzamt' }]
-				})
-			],
-			references: [
-				{
-					kind: 'contact',
-					name: 'Finanzamt',
-					placeholder: true,
-					existing_id: null,
-					target: null,
-					id: null
-				}
-			],
-			notes: []
-		});
+		shown(
+			presetPreviewOf(
+				[
+					presetThingOf({
+						kind: 'webhook',
+						name: 'ntfy',
+						refused: { code: 'preset_webhook_url_missing', params: {} }
+					}),
+					presetThingOf({
+						kind: 'rule',
+						name: 'Steuerbescheid',
+						refused: { code: 'preset_unassigned', params: { kind: 'contact', name: 'Finanzamt' } },
+						needs: [{ kind: 'contact', name: 'Finanzamt' }]
+					})
+				],
+				[presetReferenceOf({ name: 'Finanzamt' })]
+			)
+		);
 
 		expect(screen.getByRole('heading', { name: m.preset_references() })).toBeTruthy();
 		expect(screen.getByText(m.preset_state_open())).toBeTruthy();
