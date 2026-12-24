@@ -371,11 +371,11 @@ jobs:
   # variables of Lekto in any file (test_docs, test_settings), no who and when in any file
   # (test_who_and_when), the reference of the settings (test_configuration_view), the pages the
   # core links to with the modules of the web UI they take their tabs from (test_core_links), the
-  # languages of the web UI and the types its texts name (test_web_texts), the outbound adapters'
-  # README (test_outbound_adapters), the MCP page (test_guards). The tags of the images its
-  # commands run (test_service_images). The web UI's, when a Markdown file below web/ or the page of
-  # the keyboard shortcuts changed: Prettier over its Markdown files, the rules of DESIGN.md and
-  # COMPONENTS.md (design-system.test.ts) and the page's keys (shortcuts-docs.test.ts).
+  # languages of the web UI, the types its texts name and its palette (test_web_texts), the
+  # outbound adapters' README (test_outbound_adapters), the MCP page (test_guards). The tags of the
+  # images its commands run (test_service_images). The web UI's, when a Markdown file below web/ or
+  # the page of the keyboard shortcuts changed: Prettier over its Markdown files, the rules of
+  # DESIGN.md and COMPONENTS.md (design-system.test.ts) and the page's keys (shortcuts-docs.test.ts).
   guards:
     needs: changes
     if: needs.changes.outputs.guards == 'true'

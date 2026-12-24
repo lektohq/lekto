@@ -1,5 +1,5 @@
 """What the texts of the web UI repeat from the core: its languages, and the types some reasons
-name, and the names of what a notification says."""
+name, the names of what a notification says, and the colours of its palette."""
 
 import json
 import re
@@ -8,6 +8,7 @@ from collections.abc import Collection
 import pytest
 
 from lekto.core.domain import media_types
+from lekto.core.domain.appearance import PaletteColor
 from lekto.core.domain.fields import DATED_TYPES, SORTABLE_TYPES, SUMMED_TYPES, FieldType
 from lekto.core.domain.proposals import PROPOSAL_KIND, PROPOSED_BY, PROPOSED_NAME
 from lekto.core.domain.push import DEFAULT_LOCALE, LOCALES, WAITING_TAG, PushParam
@@ -51,6 +52,12 @@ def test_the_service_worker_reads_what_a_notification_says() -> None:
     read = set(re.findall(r"\bparams\.(\w+)", (WEB / "src/lib/push-text.ts").read_text("utf-8")))
     assert read == {*PushParam, PROPOSAL_KIND, PROPOSED_NAME, PROPOSED_BY}
     assert f"= '{WAITING_TAG}'" in (WEB / "src/lib/push-device.ts").read_text("utf-8")
+
+
+def test_the_web_ui_draws_every_colour_of_the_palette() -> None:
+    source = (WEB / "src/lib/colors.ts").read_text("utf-8")
+    palette = source.partition("export const PALETTE = [")[2].partition("]")[0]
+    assert re.findall(r"'(\w+)'", palette) == list(PaletteColor)
 
 
 @pytest.mark.parametrize(
