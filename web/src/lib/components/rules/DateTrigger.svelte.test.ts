@@ -14,6 +14,7 @@ import {
 	held,
 	inTurn
 } from '#lib/testing/api.ts';
+import { optionsOf, choose } from '#lib/testing/select.ts';
 import { settled, fixedDate } from '#lib/testing/time.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 import { newDate, type DateNode } from '#lib/rules/model.ts';
@@ -61,19 +62,9 @@ beforeEach(() => {
 });
 
 describe('the trigger date in the rule builder', () => {
-	/** The bases the open choice of the date offers. */
-	async function bases(): Promise<(string | null)[]> {
-		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-		await user.click(screen.getByRole('combobox', { name: m.rule_date_base() }));
-		const list = await waitFor(() => {
-			const found = document.querySelector<HTMLElement>('[role="listbox"]');
-			expect(found).not.toBeNull();
-			return found!;
-		});
-		return [...list.querySelectorAll('[data-select-item]')].map((item) =>
-			item.getAttribute('data-label')
-		);
-	}
+	const base = () => screen.getByRole('combobox', { name: m.rule_date_base() });
+	/** The bases the choice of the date offers. */
+	const bases = async () => (await optionsOf(base())).map((option) => option.label);
 
 	it('offers the dates of a document, each date field and the start and end of a period', async () => {
 		serve();
@@ -95,15 +86,7 @@ describe('the trigger date in the rule builder', () => {
 		render(DateTrigger, { date, lookup, purpose: 'resubmission' });
 		expect(await bases()).toContain(m.rule_date_base_run_day());
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-		await user.click(
-			await waitFor(() => {
-				const found = [...document.querySelectorAll<HTMLElement>('[data-select-item]')].find(
-					(item) => item.getAttribute('data-label') === m.rule_date_base_run_day()
-				);
-				expect(found).toBeDefined();
-				return found!;
-			})
-		);
+		await choose(user, base(), m.rule_date_base_run_day());
 		expect(date).toMatchObject({ base: 'run_day', fieldId: null, bound: null });
 	});
 
@@ -307,23 +290,11 @@ describe('the trigger date in the rule builder', () => {
 		const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
 		const date = $state(newDate());
 		render(DateTrigger, { date, lookup });
-		const choose = async (label: string) => {
-			await user.click(screen.getByRole('combobox', { name: m.rule_date_base() }));
-			await user.click(
-				await waitFor(() => {
-					const found = [...document.querySelectorAll<HTMLElement>('[data-select-item]')].find(
-						(item) => item.getAttribute('data-label') === label
-					);
-					expect(found).toBeDefined();
-					return found!;
-				})
-			);
-		};
-		await choose(m.rule_date_base_end({ field: 'Laufzeit' }));
+		await choose(user, base(), m.rule_date_base_end({ field: 'Laufzeit' }));
 		expect(date).toMatchObject({ base: 'field', fieldId: 'term', bound: 'end' });
-		await choose(m.rule_date_base_start({ field: 'Laufzeit' }));
+		await choose(user, base(), m.rule_date_base_start({ field: 'Laufzeit' }));
 		expect(date).toMatchObject({ fieldId: 'term', bound: 'start' });
-		await choose('Kündbar bis');
+		await choose(user, base(), 'Kündbar bis');
 		expect(date).toMatchObject({ fieldId: 'due', bound: null });
 		const count = screen.getByLabelText(m.rule_date_count());
 		await user.clear(count);
