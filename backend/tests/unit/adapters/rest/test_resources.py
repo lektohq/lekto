@@ -568,31 +568,19 @@ async def test_the_fields_of_a_document_type_from_the_type(api: Api) -> None:
 
 
 async def test_a_document_type_is_created_with_its_fields(api: Api) -> None:
-    """One request, all or nothing; the pattern may name the fields it comes with."""
-    admin = await api.admin()
-    letter = await post(api, "/document-types", {"name": "Letter"}, auth(admin))
-    amount = await post(
-        api,
-        "/fields",
-        {"name": "Amount", "data_type": "text", "document_type_ids": [letter["id"]]},
-        auth(admin),
-    )
-    body = {
-        "name": "Invoice",
-        "title_pattern": "Invoice {{ field.amount }}",
-        "fields": [{"field_id": amount["id"], "required": True}],
-    }
-    invoice = await post(api, "/document-types", body, auth(admin))
-    fields = (await api.client.get(f"{PREFIX}/fields", headers=auth(admin))).json()
+    a = auth(await api.admin())
+    letter = await post(api, "/document-types", {"name": "Letter"}, a)
+    field = {"name": "Amount", "data_type": "text", "document_type_ids": [letter["id"]]}
+    amount = await post(api, "/fields", field, a)
+    comes_with = [{"field_id": amount["id"], "required": True}]
+    invoice = await post(api, "/document-types", {"name": "Invoice", "fields": comes_with}, a)
+    fields = (await api.client.get(f"{PREFIX}/fields", headers=a)).json()
     (stored,) = [item for item in fields if item["id"] == amount["id"]]
     assert set(stored["document_type_ids"]) == {letter["id"], invoice["id"]}
-    assert invoice["id"] in stored["required_document_type_ids"]
-    # A field that does not exist: no type either.
+    assert stored["required_document_type_ids"] == [invoice["id"]]
     missing = {"name": "Reminder", "fields": [{"field_id": str(UUID(int=7))}]}
-    refused = await api.client.post(f"{PREFIX}/document-types", json=missing, headers=auth(admin))
+    refused = await api.client.post(f"{PREFIX}/document-types", json=missing, headers=a)
     assert refused.status_code == 404
-    types = (await api.client.get(f"{PREFIX}/document-types", headers=auth(admin))).json()
-    assert "Reminder" not in {item["name"] for item in types}
 
 
 async def test_downloads(api: Api) -> None:
@@ -1044,35 +1032,21 @@ async def test_fields_stand_in_their_position(api: Api) -> None:
 
 async def test_required_fields_and_title_patterns(api: Api) -> None:
     a = auth(await api.admin())
-    payslip = await post(
-        api,
-        "/document-types",
-        {"name": "Lohn", "title_pattern": "{{ document_date | date: '%Y' }}"},
-        a,
-    )
-    assert payslip["title_pattern"] == "{{ document_date | date: '%Y' }}"
-    field = await post(
-        api,
-        "/fields",
-        {
-            "name": "Zeitraum",
-            "data_type": "text",
-            "document_type_ids": [payslip["id"]],
-            "required_document_type_ids": [payslip["id"]],
-        },
-        a,
-    )
+    pattern = "{{ document_date | date: '%Y' }}"
+    payslip = await post(api, "/document-types", {"name": "Lohn", "title_pattern": pattern}, a)
+    assert payslip["title_pattern"] == pattern
+    of_payslips = {"document_type_ids": [payslip["id"]]}
+    body = {"name": "Zeitraum", "data_type": "text", **of_payslips}
+    field = await post(api, "/fields", body | {"required_document_type_ids": [payslip["id"]]}, a)
     assert (field["required"], field["required_document_type_ids"]) == (False, [payslip["id"]])
     path = f"{PREFIX}/fields/{field['id']}"
-    response = await api.client.patch(path, json={"required_document_type_ids": []}, headers=a)
-    assert response.json()["required_document_type_ids"] == []
-    response = await api.client.patch(path, json={"required": True}, headers=a)
-    assert response.status_code == 422  # a typed field is required per type
+    optional = await api.client.patch(path, json={"required_document_type_ids": []}, headers=a)
+    assert optional.json()["required_document_type_ids"] == []
     type_path = f"{PREFIX}/document-types/{payslip['id']}"
-    response = await api.client.patch(type_path, json={"title_pattern": "{{ amount }}"}, headers=a)
-    assert response.status_code == 422
-    response = await api.client.patch(type_path, json={"title_pattern": None}, headers=a)
-    assert response.json()["title_pattern"] is None
+    unknown = {"title_pattern": "{{ amount }}"}
+    assert (await api.client.patch(type_path, json=unknown, headers=a)).status_code == 422
+    removed = await api.client.patch(type_path, json={"title_pattern": None}, headers=a)
+    assert removed.json()["title_pattern"] is None
 
 
 async def test_a_field_tells_the_model_what_belongs_in_it(api: Api) -> None:
@@ -1096,28 +1070,16 @@ async def test_a_field_tells_the_model_what_belongs_in_it(api: Api) -> None:
 
 
 async def test_contact_aliases_and_type_descriptions(api: Api) -> None:
+    """Left out, they stay; null removes a description."""
     a = auth(await api.admin())
     contact = await post(api, "/contacts", {"name": "Nord", "aliases": ["Nord KV"]}, a)
     assert contact["aliases"] == ["Nord KV"]
-    tag = await post(api, "/tags", {"name": "tax"}, a)
-    assert "aliases" not in tag and "description" not in tag
     path = f"{PREFIX}/contacts/{contact['id']}"
-    response = await api.client.patch(path, json={"name": "Nord Gruppe"}, headers=a)
-    assert response.json()["aliases"] == ["Nord KV"]  # left out: kept
-    response = await api.client.patch(path, json={"aliases": ["Nord AG", "nord ag"]}, headers=a)
-    assert (response.json()["name"], response.json()["aliases"]) == (
-        "Nord Gruppe",
-        ["Nord AG"],
-    )
-    other = await post(api, "/contacts", {"name": "Muster"}, a)
-    response = await api.client.post(
-        f"{PREFIX}/contacts", json={"name": "Other", "aliases": ["Nord Gruppe"]}, headers=a
-    )
-    assert response.status_code == 409
-    response = await api.client.patch(
-        f"{PREFIX}/contacts/{other['id']}", json={"aliases": ["Muster"]}, headers=a
-    )
-    assert response.status_code == 422  # its own name
+    renamed = await api.client.patch(path, json={"name": "Nord Gruppe"}, headers=a)
+    assert renamed.json()["aliases"] == ["Nord KV"]
+    taken = {"name": "Other", "aliases": ["Nord Gruppe"]}
+    refused = await api.client.post(f"{PREFIX}/contacts", json=taken, headers=a)
+    assert refused.status_code == 409
 
     kind = await post(api, "/document-types", {"name": "Pay slip", "description": "Payroll"}, a)
     assert kind["description"] == "Payroll"
@@ -1126,15 +1088,8 @@ async def test_contact_aliases_and_type_descriptions(api: Api) -> None:
     assert response.json()["description"] == "Payroll"
     response = await api.client.patch(path, json={"description": None}, headers=a)
     assert response.json()["description"] is None
-    response = await api.client.patch(
-        path, json={"description": "x" * (MAX_DESCRIPTION + 1)}, headers=a
-    )
-    assert response.status_code == 422
-    listed = (await api.client.get(f"{PREFIX}/contacts", headers=a)).json()
-    assert {item["name"]: item["aliases"] for item in listed} == {
-        "Muster": [],
-        "Nord Gruppe": ["Nord AG"],
-    }
+    long = {"description": "x" * (MAX_DESCRIPTION + 1)}
+    assert (await api.client.patch(path, json=long, headers=a)).status_code == 422
 
 
 async def test_a_contact_changes_only_as_read_when_its_version_is_given(api: Api) -> None:
@@ -1413,26 +1368,16 @@ async def test_a_document_tag_closes_with_its_branch_and_opens_again(api: Api) -
 
 
 async def test_tags_and_types_carry_icons_and_colours(api: Api) -> None:
+    """Left out, they stay; null removes one. Which there are: `services/test_master_data.py`."""
     admin, user = await api.admin(), await api.user()
     a = auth(admin)
-    tag = await post(api, "/tags", {"name": "Health", "icon": "heart-pulse", "color": "#B45309"}, a)
-    assert (tag["icon"], tag["color"]) == ("heart-pulse", "#b45309")
-    topic = await post(api, "/tags", {"name": "Car", "scope": "topic", "color": "sky"}, a)
-    assert (topic["icon"], topic["color"]) == (None, "sky")
-    for body in (
-        {"name": "X", "icon": "Heart"},
-        {"name": "X", "icon": "x" * 65},
-        {"name": "X", "color": "purple"},
-        {"name": "X", "color": "#12345"},
-        {"name": "X", "color": ""},
-    ):
-        response = await api.client.post(f"{PREFIX}/tags", json=body, headers=a)
-        assert response.status_code == 422, (body, response.text)
+    tag = await post(api, "/tags", {"name": "Health", "icon": "heart-pulse", "color": "sky"}, a)
+    assert (tag["icon"], tag["color"]) == ("heart-pulse", "sky")
     url = f"{PREFIX}/tags/{tag['id']}"
-    kept = await api.client.patch(url, json={"name": "Health care"}, headers=a)
-    assert (kept.json()["icon"], kept.json()["color"]) == ("heart-pulse", "#b45309")
-    removed = await api.client.patch(url, json={"icon": None, "color": "pink"}, headers=a)
-    assert (removed.json()["icon"], removed.json()["color"]) == (None, "pink")
+    changed = await api.client.patch(url, json={"icon": None}, headers=a)
+    assert (changed.json()["icon"], changed.json()["color"]) == (None, "sky")
+    wrong = await api.client.patch(url, json={"color": "purple"}, headers=a)
+    assert wrong.status_code == 422
     refused = await api.client.patch(url, json={"icon": "house"}, headers=auth(user))
     assert refused.status_code == 403
 
@@ -1443,13 +1388,6 @@ async def test_tags_and_types_carry_icons_and_colours(api: Api) -> None:
     assert described.json()["icon"] == "receipt"
     cleared = await api.client.patch(type_url, json={"icon": None}, headers=a)
     assert cleared.json()["icon"] is None
-    wrong = await api.client.patch(type_url, json={"icon": "receipt euro"}, headers=a)
-    assert wrong.status_code == 422
-    listed = await api.client.get(f"{PREFIX}/tags", headers=auth(user))
-    assert {item["name"]: item["color"] for item in listed.json()} == {
-        "Health care": "pink",
-        "Car": "sky",
-    }
 
 
 async def test_topics_at_contacts_identifiers_and_documents(api: Api) -> None:

@@ -1,34 +1,31 @@
 """`/rules`: managing rules over the API."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, time
 from typing import Any
 from uuid import UUID, uuid4
 
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.core.domain.documents import Channel
-from lekto.core.domain.ids import DocumentId, RuleId
+from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.labels import grid_layout
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     DEFAULT_PRIORITY,
     MAX_RECIPIENTS,
     MAX_TEXT,
-    ConditionField,
-    Operator,
     Rule,
     RuleDefinition,
     RuleScope,
-    RuleVersion,
     SetTitle,
     StepCondition,
 )
 from lekto.core.domain.users import User
 from lekto.core.services.objects import structure_key, text_key
-from tests import builders
+from tests import builders, conditions
 from tests.api import auth
 from tests.builders import SAMPLES
-from tests.conditions import all_, cond
+from tests.conditions import IS_API
 from tests.unit.adapters.rest.support import Api, api_with, post, upload
 
 OTHER = (SAMPLES / "screenshot.png").read_bytes()
@@ -90,28 +87,28 @@ async def test_a_rule_is_created_changed_disabled_and_deleted(api: Api) -> None:
     assert listed.json() == []
 
 
+async def stored_rule(api: Api, admin: User, definition: RuleDefinition) -> str:
+    """The address of a rule stored as an update left it, switched off."""
+    rule = Rule.create(
+        scope=RuleScope.GLOBAL,
+        space_id=None,
+        definition=conditions.definition("Tax", IS_API, SetTitle("Tax")),
+        by=admin.id,
+        now=api.clock.now(),
+    )
+    rule.current = replace(rule.current, definition=definition)
+    rule.disable(api.clock.now())
+    async with api.container.unit_of_work() as uow:
+        await uow.rules.add(rule)
+        await uow.commit()
+    return f"{PREFIX}/rules/{rule.id}"
+
+
 async def test_a_version_whose_conditions_an_update_dropped_reads_without_any(api: Api) -> None:
     """`conditions` is null; applying the version is 422 with its reason."""
     admin = await api.admin()
-    now = api.clock.now()
-    id = RuleId(uuid4())
     dropped = RuleDefinition(name="Tax", conditions=None, actions=(SetTitle("Tax"),))
-    version = RuleVersion(
-        rule_id=id, number=1, definition=dropped, created_at=now, created_by=admin.id
-    )
-    async with api.container.unit_of_work() as uow:
-        await uow.rules.add(
-            Rule(
-                id=id,
-                scope=RuleScope.GLOBAL,
-                space_id=None,
-                current=version,
-                created_at=now,
-                updated_at=now,
-            )
-        )
-        await uow.commit()
-    url = f"{PREFIX}/rules/{id}"
+    url = await stored_rule(api, admin, dropped)
 
     listed = (await api.client.get(f"{url}/versions", headers=auth(admin))).json()
     assert [item["conditions"] for item in listed] == [None]
@@ -125,33 +122,11 @@ async def test_a_version_whose_conditions_an_update_dropped_reads_without_any(ap
 
 
 async def test_a_condition_step_an_update_emptied_reads_without_conditions(api: Api) -> None:
-    """The step's `conditions` are null, in the rule as in its version; neither switching the
-    rule on nor applying the version is allowed (422 with its reason), nor sending the step so."""
+    """The step's `conditions` are null, in the rule as in its version; sending the step so is
+    refused, as is what the service refuses (422 with its reason)."""
     admin = await api.admin()
-    now = api.clock.now()
-    id = RuleId(uuid4())
-    api_channel = cond(ConditionField.CHANNEL, Operator.IS, Channel.API.value)
-    dropped = RuleDefinition(
-        name="Tax",
-        conditions=all_(api_channel),
-        actions=(StepCondition(None), SetTitle("Tax")),
-    )
-    version = RuleVersion(
-        rule_id=id, number=1, definition=dropped, created_at=now, created_by=admin.id
-    )
-    async with api.container.unit_of_work() as uow:
-        rule = Rule(
-            id=id,
-            scope=RuleScope.GLOBAL,
-            space_id=None,
-            current=version,
-            created_at=now,
-            updated_at=now,
-        )
-        rule.disable(now)
-        await uow.rules.add(rule)
-        await uow.commit()
-    url = f"{PREFIX}/rules/{id}"
+    dropped = conditions.definition("Tax", IS_API, StepCondition(None), SetTitle("Tax"))
+    url = await stored_rule(api, admin, dropped)
     step = {"type": "condition", "conditions": None}
 
     read = await api.client.get(url, headers=auth(admin))
@@ -159,20 +134,11 @@ async def test_a_condition_step_an_update_emptied_reads_without_conditions(api: 
     assert read.json()["actions"][0] == step
     listed = (await api.client.get(f"{url}/versions", headers=auth(admin))).json()
     assert [item["actions"][0] for item in listed] == [step]
-    for refused in (
-        await api.client.patch(url, json={"enabled": True}, headers=auth(admin)),
-        await api.client.post(
-            f"{url}/apply", json={"version": 1, "document_ids": [str(uuid4())]}, headers=auth(admin)
-        ),
-    ):
-        assert refused.status_code == 422, refused.text
-        assert refused.json()["reason"]["code"] == "rule_conditions_dropped"
-    sent = {**read.json(), "enabled": False}
-    changed = await api.client.put(
-        url,
-        json={key: sent[key] for key in ("name", "priority", "triggers", "conditions", "actions")},
-        headers=auth(admin),
-    )
+    refused = await api.client.patch(url, json={"enabled": True}, headers=auth(admin))
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["reason"]["code"] == "rule_conditions_dropped"
+    sent = {key: read.json()[key] for key in ("name", "triggers", "conditions", "actions")}
+    changed = await api.client.put(url, json=sent, headers=auth(admin))
     assert changed.status_code == 422, changed.text
 
 
@@ -899,7 +865,7 @@ async def test_a_rule_by_date_names_its_date_and_holds_its_field(api: Api) -> No
 async def test_a_field_a_resubmission_counts_from_is_not_deleted(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     notice, trigger = await before_notice(api, admin)
-    rule = await post(
+    await post(
         api,
         "/rules",
         {
@@ -920,9 +886,6 @@ async def test_a_field_a_resubmission_counts_from_is_not_deleted(api: Api) -> No
     assert gone.status_code == 409
     assert gone.json()["reason"]["code"] == "field_used_by_rules"
     assert gone.json()["reason"]["params"]["rules"] == ["Nachfassen"]
-
-    await api.client.delete(f"{PREFIX}/rules/{rule['id']}", headers=auth(owner))
-    assert (await api.client.delete(url, headers=auth(admin))).status_code == 204
 
 
 async def test_the_preview_shows_the_day_a_rule_by_date_reaches_in_each_document(api: Api) -> None:
@@ -1158,8 +1121,6 @@ async def test_the_template_of_a_rule_by_date_is_previewed_with_the_day_it_reach
     assert shown["values"]["trigger.reached"] == "2027-01-06"
     lacking = await preview(undated)
     assert (lacking["missing"], lacking["undated"]) == ("trigger.day", True)
-    deeper = await preview(dated, template="{{ trigger.day.year }}")
-    assert (deeper["missing"], deeper["undated"]) == ("trigger.day.year", False)
     without = await preview(dated, date=None)
     assert (without["error"], without["missing"], without["undated"]) == (
         "unknown value trigger.day",

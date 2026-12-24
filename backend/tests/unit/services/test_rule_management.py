@@ -752,6 +752,10 @@ async def test_the_preview_of_a_rule_by_date_sees_the_day_the_document_reaches(
     # `trigger`, as saving it says.
     lacking = await preview(undated.id, trigger)
     assert (lacking.rendered, lacking.missing, lacking.undated) == (None, "trigger.date", True)
+    of_a_day = await r.world.template_previews.preview(
+        Actor(owner.id), "{{ trigger.day.year }}", document=dated.id, date=trigger
+    )
+    assert (of_a_day.missing, of_a_day.undated) == ("trigger.day.year", False)
     plain = await preview(dated.id, None)
     assert (plain.error, plain.missing, plain.undated) == (
         "unknown value trigger.date",
