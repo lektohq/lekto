@@ -12,12 +12,8 @@ from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.filters import Without, conditions_from_json, conditions_to_json
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
-    ContactId,
-    DocumentTypeId,
     FieldId,
     LensId,
-    SpaceId,
-    TagId,
     UserId,
 )
 from lekto.core.domain.lenses import (
@@ -111,31 +107,16 @@ def _filter_json(filter: LensFilter) -> dict[str, Any]:
 
 
 def _filter(data: dict[str, Any]) -> LensFilter:
-    def ids(name: str) -> tuple[UUID, ...]:
-        return tuple(UUID(id) for id in data.get(name, ()))
-
     def day(name: str) -> date | None:
         value = data.get(name)
         return None if value is None else date.fromisoformat(value)
 
+    ids: dict[str, Any] = {name: tuple(UUID(id) for id in data.get(name, ())) for name in ID_LISTS}
     relative = data.get("relative_period")
     field = data.get("field_id")
     conditions = data.get("conditions")
     return LensFilter(
-        contact_ids=tuple(ContactId(id) for id in ids("contact_ids")),
-        document_type_ids=tuple(DocumentTypeId(id) for id in ids("document_type_ids")),
-        contact_group_ids=tuple(TagId(id) for id in ids("contact_group_ids")),
-        document_type_group_ids=tuple(TagId(id) for id in ids("document_type_group_ids")),
-        topic_ids=tuple(TagId(id) for id in ids("topic_ids")),
-        tag_ids=tuple(TagId(id) for id in ids("tag_ids")),
-        space_ids=tuple(SpaceId(id) for id in ids("space_ids")),
-        not_contact_ids=tuple(ContactId(id) for id in ids("not_contact_ids")),
-        not_document_type_ids=tuple(DocumentTypeId(id) for id in ids("not_document_type_ids")),
-        not_contact_group_ids=tuple(TagId(id) for id in ids("not_contact_group_ids")),
-        not_document_type_group_ids=tuple(TagId(id) for id in ids("not_document_type_group_ids")),
-        not_topic_ids=tuple(TagId(id) for id in ids("not_topic_ids")),
-        not_tag_ids=tuple(TagId(id) for id in ids("not_tag_ids")),
-        not_space_ids=tuple(SpaceId(id) for id in ids("not_space_ids")),
+        **ids,
         without=tuple(Without(item) for item in data.get("without", ())),
         in_inbox=data.get("in_inbox"),
         hidden=data.get("hidden", False),  # a lens from before the state leaves them out

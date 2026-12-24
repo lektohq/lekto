@@ -10,11 +10,12 @@ template is text and stays as it is. A name or id they meet is handed to the cal
 """
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.json_value import JsonObject, JsonValue
+from lekto.core.domain.lenses import LISTED_IDS
 from lekto.core.domain.presets import PresetKind
 from lekto.core.domain.rules import ConditionField
 
@@ -61,18 +62,12 @@ _ACTION = _refs(
 )
 _DATE = _refs(_Ref("field_id", "field", PresetKind.FIELD))
 _CONDITION = _refs(_Ref("field_id", "field_name", PresetKind.FIELD))
-_LISTS = {
-    "contact": PresetKind.CONTACT,
-    "document_type": PresetKind.DOCUMENT_TYPE,
-    "contact_group": PresetKind.CONTACT_GROUP,
-    "document_type_group": PresetKind.DOCUMENT_TYPE_GROUP,
-    "topic": PresetKind.TOPIC,
-    "tag": PresetKind.TAG,
-    "space": PresetKind.SPACE,
-}
 _LENS_FILTER = _refs(
-    *(_Ref(f"{name}_ids", f"{name}s", kind, many=True) for name, kind in _LISTS.items()),
-    *(_Ref(f"not_{name}_ids", f"not_{name}s", kind, many=True) for name, kind in _LISTS.items()),
+    *(
+        _Ref(f"{no}{kind}_ids", f"{no}{kind}s", kind, many=True)
+        for no in ("", "not_")
+        for kind in (PresetKind(name.removesuffix("_ids")) for name in LISTED_IDS)
+    ),
     _Ref("field_id", "field", PresetKind.FIELD),
 )
 _LENS = _refs(
@@ -88,6 +83,14 @@ _FIELD = _refs(
     ),
 )
 _RULE = _refs(_Ref("space_id", "space", PresetKind.SPACE))
+_PARENT = _Ref("parent_id", "parent", PresetKind.TAG)
+
+NAME_KEYS: Mapping[str, str] = {
+    ref.id_key: ref.name_key
+    for refs in (_LENS, _DOCUMENT_TYPE, _FIELD, _RULE, _refs(_PARENT))
+    for ref in refs.values()
+}
+"""The settings of a thing that name others by id, with what a preset calls them."""
 
 VALUE_KINDS: Mapping[str, PresetKind] = {
     ConditionField.CONTACT.value: PresetKind.CONTACT,
@@ -164,7 +167,7 @@ class _Walk:
             case "document_type":
                 return self._retention(self._object(data, _DOCUMENT_TYPE, where), where)
             case "tag":
-                parent = _refs(_Ref("parent_id", "parent", self._tag_kind))
+                parent = _refs(replace(_PARENT, kind=self._tag_kind))
                 return self._retention(self._object(data, parent, where), where)
             case "field":
                 return self._object(data, _FIELD, where)

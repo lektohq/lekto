@@ -14,12 +14,11 @@ from lekto.adapters.inbound.mcp.names import Names, find
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.schemas import MAX_POSITION, FieldJson, field_json
-from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.aggregates import Aggregate, FieldSum, GroupBy, GroupKey
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import SUMMED_TYPES, decimal_text
 from lekto.core.domain.ids import FieldId, LensId, short_id
-from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH
+from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH, HiddenFilter
 from lekto.core.domain.periods import Period
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.ports.repository import DocumentFilter, DocumentOrder, SortKey, each_tag

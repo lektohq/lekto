@@ -12,10 +12,12 @@ lens out, so a lens never fails for it.
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-search.md`.
 """
 
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Self
+from uuid import UUID
 
 from lekto.core.domain.changes import UNSET, Unset, apply_changes
 from lekto.core.domain.condition_tree import Group
@@ -108,23 +110,48 @@ class LensSort(StrEnum):
         return self in {LensSort.FIELD, LensSort.FIELD_DESC}
 
 
-ID_LISTS = (
-    "contact_ids",
-    "document_type_ids",
-    "contact_group_ids",
-    "document_type_group_ids",
-    "topic_ids",
-    "tag_ids",
-    "space_ids",
-    "not_contact_ids",
-    "not_document_type_ids",
-    "not_contact_group_ids",
-    "not_document_type_group_ids",
-    "not_topic_ids",
-    "not_tag_ids",
-    "not_space_ids",
-)
+LISTED_IDS: Mapping[str, Callable[[UUID], UUID]] = {
+    "contact_ids": ContactId,
+    "document_type_ids": DocumentTypeId,
+    "contact_group_ids": TagId,
+    "document_type_group_ids": TagId,
+    "topic_ids": TagId,
+    "tag_ids": TagId,
+    "space_ids": SpaceId,
+}
+"""The things a lens filters by, as lists of ids: for each the documents that have one
+(`contact_ids`) and those that have none of them (`not_contact_ids`)."""
+ID_LISTS: tuple[str, ...] = (*LISTED_IDS, *(f"not_{name}" for name in LISTED_IDS))
 """The filters of a lens that are lists of ids (`LensFilter`), as the adapters store them."""
+JSON_NAMES: Mapping[str, str] = {
+    "date_from": "document_date_from",
+    "date_to": "document_date_to",
+    "relative_period": "document_period",
+    "resubmitted": "resubmission",
+}
+"""What the API and the presets call a filter of a lens where they name it otherwise than
+`LensFilter`."""
+
+
+class HiddenFilter(StrEnum):
+    """The hidden documents in a filter: left out (`false`), only they (`true`), or both
+    (`any`)."""
+
+    FALSE = "false"
+    TRUE = "true"
+    ANY = "any"
+
+    @property
+    def hidden(self) -> bool | None:
+        """As `DocumentFilter.hidden` takes it."""
+        return {HiddenFilter.FALSE: False, HiddenFilter.TRUE: True}.get(self)
+
+    @classmethod
+    def of(cls, hidden: bool | None) -> HiddenFilter:
+        """The value for `DocumentFilter.hidden`."""
+        if hidden is None:
+            return cls.ANY
+        return cls.TRUE if hidden else cls.FALSE
 
 
 @dataclass(frozen=True, kw_only=True)

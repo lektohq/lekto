@@ -18,13 +18,12 @@ from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.schemas.conditions import MAX_CONDITIONS_REF, open_conditions
 from lekto.adapters.inbound.rest.schemas.refs import fact_criterion
 from lekto.adapters.inbound.schemas import MAX_POSITION
-from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, id_reference
-from lekto.core.domain.lenses import MAX_FILTER_FACTS, MAX_FILTER_VALUES
+from lekto.core.domain.lenses import MAX_FILTER_FACTS, MAX_FILTER_VALUES, HiddenFilter
 from lekto.core.domain.periods import Period
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight

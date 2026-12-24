@@ -1,18 +1,20 @@
 """The settings of a thing in a preset: read leniently, a rule's definition and a lens's filter
 as a whole, written without defaults, compared as an export writes them."""
 
+from dataclasses import fields
 from datetime import date
+from typing import Any
 from uuid import NAMESPACE_OID, UUID, uuid5
 
 import pytest
 
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.fields import FieldType
-from lekto.core.domain.filters import Without
+from lekto.core.domain.filters import Without, conditions_from_json
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, FieldId, TagId
 from lekto.core.domain.json_value import JsonObject, JsonValue
-from lekto.core.domain.lenses import LensFilter, RelativePeriod
+from lekto.core.domain.lenses import ID_LISTS, JSON_NAMES, LensFilter, RelativePeriod
 from lekto.core.domain.preset_settings import (
     canonical,
     keys,
@@ -41,6 +43,7 @@ IDS = {
     (PresetKind.DOCUMENT_TYPE_GROUP, "Money"): MONEY,
     (PresetKind.FIELD, "Due"): DUE,
 }
+CONDITIONS = conditions_from_json({"all": [{"field": "channel", "op": "is", "value": "mail"}]})
 NAMES = {str(id): name for (_, name), id in IDS.items()}
 
 
@@ -315,6 +318,32 @@ def test_a_lens_filter_reads_back_as_it_was_written() -> None:
         "hidden": "true",
     }
     assert lens_filter_from_json(lens_filter_to_json(period)) == period
+
+
+def test_no_filter_of_a_lens_is_lost_in_a_preset() -> None:
+    """Every filter a lens can have, each on its own: written under a key, read back as it was."""
+    day = date(2026, 5, 1)
+    values: dict[str, dict[str, Any]] = {
+        **{name: {name: (UUID(int=7),)} for name in ID_LISTS},
+        "field_id": {"field_id": DUE},
+        "field_from": {"field_id": DUE, "field_from": day},
+        "field_to": {"field_id": DUE, "field_to": day},
+        "date_from": {"date_from": day},
+        "date_to": {"date_to": day},
+        "relative_period": {"relative_period": RelativePeriod.LAST_YEAR},
+        "facts": {"facts": (FactCriterion(IdentifierKind.IBAN, None),)},
+        "without": {"without": (Without.CONTACT,)},
+        "in_inbox": {"in_inbox": False},
+        "hidden": {"hidden": True},
+        "expired": {"expired": False},
+        "resubmitted": {"resubmitted": False},
+        "conditions": {"conditions": CONDITIONS},
+    }
+    assert set(values) == {item.name for item in fields(LensFilter)}
+    for name, given in values.items():
+        data = lens_filter_to_json(LensFilter(**given))
+        assert JSON_NAMES.get(name, name) in data
+        assert lens_filter_from_json(data) == LensFilter(**given), name
 
 
 def test_a_field_type_is_one_the_api_knows() -> None:

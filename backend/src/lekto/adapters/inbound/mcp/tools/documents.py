@@ -19,7 +19,6 @@ from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.mcp.tools.spaces import space_name
 from lekto.adapters.inbound.schemas import FieldJson, FieldValueIn, field_json
-from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.classification import CheckField, field_id_of
 from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.documents import (
@@ -42,7 +41,7 @@ from lekto.core.domain.ids import (
     short_id,
 )
 from lekto.core.domain.json_value import JsonValue
-from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH
+from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH, HiddenFilter
 from lekto.core.domain.mail_intake import OriginRole
 from lekto.core.domain.mail_message import address_line
 from lekto.core.domain.pipeline import ACTOR, CONFIRMED_BY, VIA_TOKEN, NodeRun

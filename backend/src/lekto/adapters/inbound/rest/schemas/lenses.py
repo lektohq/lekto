@@ -17,25 +17,22 @@ from lekto.adapters.inbound.rest.schemas.conditions import (
 )
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, fact_criterion, seal
 from lekto.adapters.inbound.schemas import RequestBody
-from lekto.adapters.inbound.states import HiddenFilter
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
-    ContactId,
-    DocumentTypeId,
     FieldId,
-    SpaceId,
-    TagId,
     UserId,
 )
 from lekto.core.domain.lenses import (
+    ID_LISTS,
     MAX_CARD_FIELDS,
     MAX_FILTER_FACTS,
     MAX_FILTER_VALUES,
     MAX_NAME_LENGTH,
     MAX_QUERY_LENGTH,
     Grouping,
+    HiddenFilter,
     Layout,
     Lens,
     LensFilter,
@@ -161,13 +158,7 @@ class LensFilterBody(BaseModel):
         if conditions is not None:
             conditions_ref(refs, owner, conditions)
         return LensFilter(
-            contact_ids=tuple(ContactId(id) for id in self.contact_ids),
-            document_type_ids=tuple(DocumentTypeId(id) for id in self.document_type_ids),
-            contact_group_ids=tuple(TagId(id) for id in self.contact_group_ids),
-            document_type_group_ids=tuple(TagId(id) for id in self.document_type_group_ids),
-            topic_ids=tuple(TagId(id) for id in self.topic_ids),
-            tag_ids=tuple(TagId(id) for id in self.tag_ids),
-            space_ids=tuple(SpaceId(id) for id in self.space_ids),
+            **{name: tuple(getattr(self, name)) for name in ID_LISTS},
             field_id=None if self.field_id is None else FieldId(self.field_id),
             field_from=self.field_from,
             field_to=self.field_to,
@@ -175,13 +166,6 @@ class LensFilterBody(BaseModel):
             date_to=self.document_date_to,
             relative_period=self.document_period,
             facts=tuple(item.domain(refs) for item in self.facts),
-            not_contact_ids=tuple(ContactId(id) for id in self.not_contact_ids),
-            not_document_type_ids=tuple(DocumentTypeId(id) for id in self.not_document_type_ids),
-            not_contact_group_ids=tuple(TagId(id) for id in self.not_contact_group_ids),
-            not_document_type_group_ids=tuple(TagId(id) for id in self.not_document_type_group_ids),
-            not_topic_ids=tuple(TagId(id) for id in self.not_topic_ids),
-            not_tag_ids=tuple(TagId(id) for id in self.not_tag_ids),
-            not_space_ids=tuple(SpaceId(id) for id in self.not_space_ids),
             without=tuple(self.without),
             in_inbox=self.in_inbox,
             hidden=self.hidden.hidden,
@@ -229,13 +213,7 @@ class LensFilterOut(BaseModel):
     @classmethod
     def of(cls, filter: LensFilter, refs: RefCipher, owner: UserId) -> LensFilterOut:
         return cls(
-            contact_ids=list(filter.contact_ids),
-            document_type_ids=list(filter.document_type_ids),
-            contact_group_ids=list(filter.contact_group_ids),
-            document_type_group_ids=list(filter.document_type_group_ids),
-            topic_ids=list(filter.topic_ids),
-            tag_ids=list(filter.tag_ids),
-            space_ids=list(filter.space_ids),
+            **{name: list(getattr(filter, name)) for name in ID_LISTS},
             field_id=filter.field_id,
             field_from=filter.field_from,
             field_to=filter.field_to,
@@ -243,13 +221,6 @@ class LensFilterOut(BaseModel):
             document_date_to=filter.date_to,
             document_period=filter.relative_period,
             facts=[FactFilterOut.of(item, refs) for item in filter.facts],
-            not_contact_ids=list(filter.not_contact_ids),
-            not_document_type_ids=list(filter.not_document_type_ids),
-            not_contact_group_ids=list(filter.not_contact_group_ids),
-            not_document_type_group_ids=list(filter.not_document_type_group_ids),
-            not_topic_ids=list(filter.not_topic_ids),
-            not_tag_ids=list(filter.not_tag_ids),
-            not_space_ids=list(filter.not_space_ids),
             without=list(filter.without),
             in_inbox=filter.in_inbox,
             hidden=HiddenFilter.of(filter.hidden),

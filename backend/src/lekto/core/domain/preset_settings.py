@@ -14,7 +14,7 @@ webhooks) it only tells what the thing is for, in the catalog, and is not taken.
 """
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from datetime import date
 from enum import StrEnum
 from functools import partial
@@ -34,7 +34,6 @@ from lekto.core.domain.fields import (
 from lekto.core.domain.filters import Without, conditions_from_json, conditions_to_json
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
-    ContactId,
     DocumentTypeId,
     FieldId,
     SpaceId,
@@ -55,8 +54,12 @@ from lekto.core.domain.json_value import (
     require_uuid,
 )
 from lekto.core.domain.lenses import (
+    ID_LISTS,
+    JSON_NAMES,
+    LISTED_IDS,
     MAX_CARD_FIELDS,
     Grouping,
+    HiddenFilter,
     Layout,
     Lens,
     LensFilter,
@@ -76,7 +79,7 @@ from lekto.core.domain.master_data import (
     checked_groups,
     checked_title_pattern,
 )
-from lekto.core.domain.preset_names import Shape, Translate, from_preset, to_preset
+from lekto.core.domain.preset_names import NAME_KEYS, Shape, Translate, from_preset, to_preset
 from lekto.core.domain.presets import MEMBERS, TAG_KINDS, PresetKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.retention_periods import RetentionPeriod, period_from_json, period_to_json
@@ -133,7 +136,7 @@ class Read:
 
 def keys(kind: PresetKind) -> tuple[str, ...]:
     """The settings of `kind` in a preset, in the order an export writes them."""
-    return tuple(_RENAMES.get(key, key) for key in _spec(kind).keys)
+    return tuple(NAME_KEYS.get(key, key) for key in _spec(kind).keys)
 
 
 def members(kind: PresetKind) -> frozenset[str]:
@@ -298,7 +301,8 @@ def template_field_keys(paths: Iterable[str]) -> list[str]:
     return sorted({path.split(".")[1] for path in paths if path.startswith(f"{FIELD}.")})
 
 
-_NAME_SETS = frozenset({"groups", "document_types", "required_document_types"})
+_NAME_SETS = frozenset[str]().union(*MEMBERS.values()) & frozenset(NAME_KEYS.values())
+"""The settings that are sets of names of other things."""
 
 
 def _sorted(data: JsonObject) -> JsonObject:
@@ -592,44 +596,13 @@ _NAME_LENGTHS: Mapping[PresetKind, int] = {
 
 # --- the lens's filter ------------------------------------------------------------------------
 
-_FILTER_LISTS = {
-    "contact_ids": ContactId,
-    "document_type_ids": DocumentTypeId,
-    "contact_group_ids": TagId,
-    "document_type_group_ids": TagId,
-    "topic_ids": TagId,
-    "tag_ids": TagId,
-    "space_ids": SpaceId,
-}
-_FILTER_KEYS = frozenset(
-    {
-        *_FILTER_LISTS,
-        *(f"not_{key}" for key in _FILTER_LISTS),
-        "field_id",
-        "field_from",
-        "field_to",
-        "document_date_from",
-        "document_date_to",
-        "document_period",
-        "facts",
-        "without",
-        "in_inbox",
-        "hidden",
-        "expired",
-        "resubmission",
-        "conditions",
-    }
-)
-_HIDDEN: Mapping[bool | None, str] = {False: "false", True: "true", None: "any"}
+_FILTER_KEYS = frozenset(JSON_NAMES.get(item.name, item.name) for item in fields(LensFilter))
 
 
 def lens_filter_to_json(filter: LensFilter) -> JsonObject:
     """The filter with the keys of the API's lens (`LensFilterBody`), a fact with its value;
     only what it sets (no empty list, no null, `hidden` only other than `false`)."""
-    data: JsonObject = {}
-    for key in _FILTER_LISTS:
-        data[key] = [str(id) for id in getattr(filter, key)]
-        data[f"not_{key}"] = [str(id) for id in getattr(filter, f"not_{key}")]
+    data: JsonObject = {name: [str(id) for id in getattr(filter, name)] for name in ID_LISTS}
     data.update(
         {
             "field_id": _write_id(filter.field_id),
@@ -641,7 +614,7 @@ def lens_filter_to_json(filter: LensFilter) -> JsonObject:
             "facts": [{"kind": item.kind.value, "value": item.value} for item in filter.facts],
             "without": [item.value for item in filter.without],
             "in_inbox": filter.in_inbox,
-            "hidden": _HIDDEN[filter.hidden],
+            "hidden": HiddenFilter.of(filter.hidden).value,
             "expired": filter.expired,
             "resubmission": filter.resubmitted,
             "conditions": None
@@ -652,7 +625,7 @@ def lens_filter_to_json(filter: LensFilter) -> JsonObject:
     return {
         key: value
         for key, value in data.items()
-        if value not in (None, []) and (key, value) != ("hidden", "false")
+        if value not in (None, []) and (key, value) != ("hidden", HiddenFilter.FALSE)
     }
 
 
@@ -662,20 +635,16 @@ def lens_filter_from_json(value: JsonValue) -> LensFilter:
     value = require_object(value, "filter")
     require_known(value, _FILTER_KEYS, "filter")
     found: dict[str, Any] = {}
-    for key, kind in _FILTER_LISTS.items():
-        for name in (key, f"not_{key}"):
-            if name in value:
-                found[name] = _ids(kind)(value[name], f"filter.{name}")
+    for name in ID_LISTS:
+        if name in value:
+            kind = LISTED_IDS[name.removeprefix("not_")]
+            found[name] = _ids(kind)(value[name], f"filter.{name}")
     if "field_id" in value:
         found["field_id"] = _or_none(_id(FieldId))(value["field_id"], "filter.field_id")
-    for key, target in (
-        ("field_from", "field_from"),
-        ("field_to", "field_to"),
-        ("document_date_from", "date_from"),
-        ("document_date_to", "date_to"),
-    ):
+    for name in ("field_from", "field_to", "date_from", "date_to"):
+        key = JSON_NAMES.get(name, name)
         if key in value:
-            found[target] = _or_none(require_date)(value[key], f"filter.{key}")
+            found[name] = _or_none(require_date)(value[key], f"filter.{key}")
     if value.get("document_period") is not None:
         found["relative_period"] = _enum(RelativePeriod)(
             value["document_period"], "filter.document_period"
@@ -687,16 +656,12 @@ def lens_filter_from_json(value: JsonValue) -> LensFilter:
             _enum(Without)(item, "filter.without")
             for item in require_texts(value["without"], "without")
         )
-    for key, target in (("in_inbox", "in_inbox"), ("expired", "expired")):
+    for name in ("in_inbox", "expired", "resubmitted"):
+        key = JSON_NAMES.get(name, name)
         if key in value:
-            found[target] = _or_none(require_bool)(value[key], f"filter.{key}")
-    if "resubmission" in value:
-        found["resubmitted"] = _or_none(require_bool)(value["resubmission"], "filter.resubmission")
+            found[name] = _or_none(require_bool)(value[key], f"filter.{key}")
     if "hidden" in value:
-        hidden = {text: state for state, text in _HIDDEN.items()}
-        if value["hidden"] not in hidden:
-            raise ValidationError("filter.hidden: one of false, true, any")
-        found["hidden"] = hidden[str(value["hidden"])]
+        found["hidden"] = _enum(HiddenFilter)(value["hidden"], "filter.hidden").hidden
     if value.get("conditions") is not None:
         found["conditions"] = conditions_from_json(value["conditions"], "filter.conditions")
     return LensFilter(**found)
@@ -871,15 +836,3 @@ def _spec(kind: PresetKind) -> _Spec:
     if spec is None:
         raise ValueError(f"a preset holds no {kind}")
     return spec
-
-
-_RENAMES = {
-    "group_ids": "groups",
-    "parent_id": "parent",
-    "document_type_ids": "document_types",
-    "required_document_type_ids": "required_document_types",
-    "space_id": "space",
-    "sort_field_id": "sort_field",
-    "card_field_ids": "card_fields",
-    "due_field_id": "due_field",
-}
