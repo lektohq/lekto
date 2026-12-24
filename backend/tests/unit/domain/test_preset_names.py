@@ -7,8 +7,9 @@ import pytest
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.json_value import JsonObject
-from lekto.core.domain.preset_names import Shape, from_preset, to_preset
+from lekto.core.domain.preset_names import VALUE_KINDS, Shape, from_preset, to_preset
 from lekto.core.domain.presets import PresetKind
+from lekto.core.domain.rules import ID_FIELDS
 
 NAMES = {
     (PresetKind.SPACE, "s1"): "Home",
@@ -153,3 +154,9 @@ def test_a_value_where_a_name_stands_is_refused_naming_its_place(
 ) -> None:
     with pytest.raises(ValidationError, match=re.escape(place)):
         from_preset(data, shape, _id)
+
+
+def test_every_condition_that_holds_ids_has_the_kind_they_name() -> None:
+    """A preset holds a condition's ids as names: one missing here would carry the ids of the
+    instance that exported it. The condition of a lens on another lens is none of a rule."""
+    assert VALUE_KINDS.keys() == {field.value for field in ID_FIELDS} | {"lens"}
