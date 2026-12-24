@@ -5,6 +5,7 @@ import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import StepDetails, { type DetailContext } from './StepDetails.svelte';
 import { calls, fakeApi } from '#lib/testing/api.ts';
+import { metadataOf, filesOf } from '#lib/testing/documents.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 
@@ -22,34 +23,21 @@ const lookup = lookupOf({
 	users: [{ id: ERIKA, username: 'erika', display_name: 'Jane Doe' }]
 });
 
-const stored = (format: string, pdfa: string | null, size: number) => ({
+const stored = (pdfa: string | null, size: number) => ({
 	size,
 	sha256: 'a'.repeat(64),
-	metadata: {
-		format,
-		pdf_version: '1.7',
-		pdfa,
-		pages: 2,
-		width: null,
-		height: null,
-		dpi: null,
-		entries: []
-	}
+	metadata: metadataOf({ pdfa, pages: 2 })
 });
 
 const context: DetailContext = {
 	documentId: 'doc-1',
 	latest: { ocr: 2, pages: 1, parse: 2 },
-	files: {
-		added: '2026-10-23T08:00:00Z',
-		modified: '2026-10-23T08:00:00Z',
+	files: filesOf({
 		original_filename: 'payslip.pdf',
-		media_type: 'application/pdf',
 		page_count: 2,
-		original: stored('PDF', null, 373_000),
-		archive: stored('PDF', '2B', 412_000),
-		versions: []
-	},
+		original: stored(null, 373_000),
+		archive: stored('2B', 412_000)
+	}),
 	poor: [2],
 	thresholds: { contacts: 0.8 },
 	textHref: '/ui/documents/doc-1?left=text&right=form',

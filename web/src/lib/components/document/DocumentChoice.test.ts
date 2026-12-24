@@ -4,20 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
+import { listedOf } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import DocumentChoice from './DocumentChoice.svelte';
 
-const listed = (id: string, title: string, changes: Record<string, unknown> = {}) => ({
-	id,
-	title,
-	original_filename: `${title}.pdf`,
-	media_type: 'application/pdf',
-	access: 'edit',
-	processing: { status: 'completed' },
-	page_count: 2,
-	created_at: '2026-11-10T22:41:00Z',
-	...changes
-});
+const listed = (id: string, title: string, changes: Parameters<typeof listedOf>[0] = {}) =>
+	listedOf({ id, title, original_filename: `${title}.pdf`, ...changes });
 
 beforeEach(() => signIn('user', { id: 'user-1' }));
 afterEach(() => session.clear());

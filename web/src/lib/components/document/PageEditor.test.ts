@@ -1,12 +1,12 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { components } from '#lib/api/schema.ts';
 import { forgetParts, showPages } from '#lib/beam.svelte.ts';
 import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, problem } from '#lib/testing/api.ts';
 import PageEditor from './PageEditor.svelte';
+import { documentOf, filesOf, versionOf } from '#lib/testing/documents.ts';
 import { left } from '#lib/testing/layers.ts';
 
 // The Beam is the app's: here only what the editor hands it.
@@ -16,9 +16,7 @@ vi.mock('#lib/beam.svelte.ts', async (original) => ({
 	forgetParts: vi.fn()
 }));
 
-type Document = components['schemas']['DocumentDetails'];
-
-const DOCUMENT = { id: 'doc-1', title: '2022/11', page_count: 3 } as unknown as Document;
+const DOCUMENT = documentOf({ title: '2022/11', page_count: 3 });
 
 let sent: FormData | null = null;
 let fetchMock: ReturnType<typeof fakeApi>;
@@ -33,9 +31,10 @@ beforeEach(() => {
 			sent = await request.formData();
 			return { documents: [], deleted: false, merged: [] };
 		},
-		'GET /api/v1/documents/doc-1/files': () => ({ versions: [{}, {}] }),
-		'GET /api/v1/documents/doc-2/files': () => ({ versions: [{}] }),
-		'GET /api/v1/documents/doc-3/files': () => ({ versions: [{}] })
+		'GET /api/v1/documents/doc-1/files': () =>
+			filesOf({ versions: [versionOf(1, { current: false }), versionOf(2)] }),
+		'GET /api/v1/documents/doc-2/files': () => filesOf(),
+		'GET /api/v1/documents/doc-3/files': () => filesOf()
 	});
 	vi.stubGlobal('fetch', fetchMock);
 });

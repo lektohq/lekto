@@ -2,13 +2,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, fakeApi, json, noContent, ruleDates } from '#lib/testing/api.ts';
-import { documentOf, processingOf } from '#lib/testing/documents.ts';
-import { nodeState } from '#lib/testing/pipeline.ts';
+import { documentOf, filesOf, OWNER, processingOf } from '#lib/testing/documents.ts';
+import { graphOf, nodeState } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
 import type { components } from '#lib/api/schema.ts';
 import { formatDate, quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { GraphNode } from '#lib/pipeline.ts';
 import { session } from '#lib/session.svelte.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
@@ -21,17 +20,16 @@ vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 type Document = components['schemas']['DocumentDetails'];
 
-const OWNER = 'user-1';
 const VISION = { model: 'claude-sonnet', endpoint: 'chat.example', read: 'request' as const };
 let fetchMock: ReturnType<typeof fakeApi>;
 
-const graph: GraphNode[] = [
-	{ node: 'receive', requires: [], waits_for: [] },
-	{ node: 'ocr', requires: ['receive'], waits_for: [] },
-	{ node: 'pages', requires: ['receive'], waits_for: [] },
-	{ node: 'parse', requires: ['ocr'], waits_for: [] },
-	{ node: 'file', requires: ['parse', 'pages'], waits_for: [] }
-];
+const graph = graphOf({
+	receive: [],
+	ocr: ['receive'],
+	pages: ['receive'],
+	parse: ['ocr'],
+	file: ['parse', 'pages']
+});
 
 function document(outcome: 'ok' | 'failed' = 'ok'): Document {
 	return documentOf({
@@ -355,7 +353,7 @@ describe('the keys of the document (`lib/shortcuts.ts`)', () => {
 		// The pages' editor shows the pages as it opens.
 		fetchMock = fakeApi({
 			'POST /api/v1/documents/doc-1/edit/pages': () => ({ pages: ['data:image/webp;base64,AA=='] }),
-			'GET /api/v1/documents/doc-1/files': () => ({ versions: [{}] })
+			'GET /api/v1/documents/doc-1/files': () => filesOf()
 		});
 		vi.stubGlobal('fetch', fetchMock);
 	});

@@ -2,7 +2,13 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi } from '#lib/testing/api.ts';
-import { documentOf, processingOf } from '#lib/testing/documents.ts';
+import {
+	documentOf,
+	filesOf,
+	metadataOf,
+	processingOf,
+	versionOf
+} from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
 import DocumentHeader from './DocumentHeader.svelte';
@@ -12,44 +18,28 @@ import { localMinute } from '#lib/file-passport.ts';
 import DocumentFiles from './DocumentFiles.svelte';
 import { fixedDate } from '#lib/testing/time.ts';
 
-let files: object = {};
 let fetchMock = fakeApi();
 
 const SHA = 'a'.repeat(64);
-const FILES = {
+const PASSPORT = metadataOf({
+	pdf_version: '1.4',
+	pages: 2,
+	entries: [{ source: 'info', key: 'Producer', value: 'Scanner 2.1' }]
+});
+const FILES = filesOf({
 	added: '2026-07-03T08:40:36Z',
 	modified: '2026-07-07T10:12:00Z',
 	original_filename: 'scan-2026-07-03.pdf',
-	media_type: 'application/pdf',
 	page_count: 2,
-	original: {
-		size: 10_812_334,
-		sha256: SHA,
-		metadata: {
-			format: 'PDF',
-			pdf_version: '1.4',
-			pdfa: null,
-			pages: 2,
-			width: null,
-			height: null,
-			dpi: null,
-			entries: [{ source: 'info', key: 'Producer', value: 'Scanner 2.1' }]
-		}
-	},
-	archive: null,
+	original: { size: 10_812_334, sha256: SHA, metadata: PASSPORT },
 	versions: [
-		{
-			number: 1,
-			current: true,
+		versionOf(1, {
 			original_filename: 'scan-2026-07-03.pdf',
-			media_type: 'application/pdf',
-			kind: 'received',
-			created_at: '2026-07-03T08:40:36Z',
-			created_by: null,
-			detail: {}
-		}
+			created_at: '2026-07-03T08:40:36Z'
+		})
 	]
-};
+});
+let files = FILES;
 
 beforeEach(() => {
 	files = FILES;
@@ -66,13 +56,13 @@ describe('DocumentFiles', () => {
 	it('tells the life of the file and shows the original’s passport, without an archive yet', async () => {
 		const original = {
 			...FILES.original,
-			metadata: {
-				...FILES.original.metadata,
+			metadata: metadataOf({
+				...PASSPORT,
 				entries: [
 					{ source: 'info', key: 'Producer', value: 'Scanner 2.1' },
 					{ source: 'info', key: 'CreationDate', value: "D:20260702173000+02'00'" }
 				]
-			}
+			})
 		};
 		files = { ...FILES, original };
 		render(DocumentFiles, { documentId: 'doc-1' });
@@ -102,11 +92,11 @@ describe('DocumentFiles', () => {
 		const archive = {
 			size: 12_000_000,
 			sha256: 'b'.repeat(64),
-			metadata: {
-				...FILES.original.metadata,
+			metadata: metadataOf({
+				...PASSPORT,
 				pdfa: '2B',
 				entries: [{ source: 'xmp', key: 'pdfaid:part', value: '2' }]
-			}
+			})
 		};
 		files = { ...FILES, archive };
 		render(DocumentFiles, { documentId: 'doc-1' });
@@ -221,16 +211,13 @@ describe('DocumentFiles', () => {
 			...FILES,
 			versions: [
 				{ ...FILES.versions[0], current: false },
-				{
-					number: 2,
-					current: true,
+				versionOf(2, {
 					original_filename: 'november.pdf',
-					media_type: 'application/pdf',
 					kind: 'edited',
 					created_at: '2026-11-10T14:42:00Z',
 					created_by: 'u-1',
 					detail: { from: 1, pages: [5, 6] }
-				}
+				})
 			]
 		};
 		render(DocumentFiles, { documentId: 'doc-1', lookup: lookup as never });

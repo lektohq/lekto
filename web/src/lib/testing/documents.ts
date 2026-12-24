@@ -160,6 +160,39 @@ export function ruleReviewOf({
 }
 
 type Files = components['schemas']['DocumentFilesOut'];
+type Version = Files['versions'][number];
+type Metadata = components['schemas']['FileMetadataOut'];
+
+/** The version `number` of a document's file: a PDF, as received, the current one. */
+export function versionOf(number = 1, changes: Partial<Version> = {}): Version {
+	return {
+		number,
+		current: true,
+		original_filename: 'scan.pdf',
+		media_type: 'application/pdf',
+		kind: 'received',
+		created_at: '2026-10-15T08:00:00Z',
+		created_by: null,
+		detail: {},
+		origin: null,
+		...changes
+	};
+}
+
+/** What a PDF of one page says about itself: no entries, no conformance to PDF/A. */
+export function metadataOf(changes: Partial<Metadata> = {}): Metadata {
+	return {
+		format: 'PDF',
+		pdf_version: '1.7',
+		pdfa: null,
+		pages: 1,
+		width: null,
+		height: null,
+		dpi: null,
+		entries: [],
+		...changes
+	};
+}
 
 /** The files of a document as received: one PDF, its first version, no archive copy. */
 export function filesOf(overrides: Partial<Files> = {}): Files {
@@ -171,19 +204,7 @@ export function filesOf(overrides: Partial<Files> = {}): Files {
 		page_count: 1,
 		original: { size: 12345, sha256: '0'.repeat(64), metadata: null },
 		archive: null,
-		versions: [
-			{
-				number: 1,
-				current: true,
-				original_filename: 'scan.pdf',
-				media_type: 'application/pdf',
-				kind: 'received',
-				created_at: '2026-10-15T08:00:00Z',
-				created_by: null,
-				detail: {},
-				origin: null
-			}
-		],
+		versions: [versionOf()],
 		...overrides
 	};
 }

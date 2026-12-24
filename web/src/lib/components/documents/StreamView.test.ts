@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { goto } from '$app/navigation';
+import type { components } from '#lib/api/schema.ts';
 import { apiQuery, NO_FILTERS } from '#lib/filters.ts';
 import { formatDate, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -13,9 +14,11 @@ import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
+type StreamDocument = components['schemas']['StreamDocumentOut'];
+
 /** A document that stands on `date`: without a date of its own and received on another day, so
  * only the day the API names (`day`) puts it there. */
-const doc = (id: string, date: string, lane: string | null = 'green') => ({
+const doc = (id: string, date: string, lane: StreamDocument['lane'] = 'green'): StreamDocument => ({
 	id,
 	title: `Abschlag ${id}`,
 	document_date: null,
@@ -26,7 +29,7 @@ const doc = (id: string, date: string, lane: string | null = 'green') => ({
 	lane
 });
 
-const series = (documents: object[], changes: object = {}) => ({
+const series = (documents: StreamDocument[], changes: object = {}) => ({
 	kind: 'series',
 	documents,
 	contact_id: 'c1',

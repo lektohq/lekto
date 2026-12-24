@@ -12,6 +12,7 @@ import type {
 import type { Proposal } from '#lib/proposals.ts';
 
 /** What a test gives of a thing: its id, and what it is about. */
+type Member = Space['members'][number];
 type Given<T extends { id: string }> = Pick<T, 'id'> & Partial<T>;
 
 const CREATED = '2026-10-01T08:00:00Z';
@@ -85,6 +86,11 @@ export function fieldOf(given: Given<FieldDefinition>): FieldDefinition {
 		created_at: CREATED,
 		...given
 	};
+}
+
+/** A member of a space who edits, by their name; who is no longer active: `active: false`. */
+export function memberOf(user_id: string, changes: Partial<Member> = {}): Member {
+	return { user_id, username: user_id, role: 'edit', active: true, ...changes };
 }
 
 /** A shared space the caller edits, without members. */

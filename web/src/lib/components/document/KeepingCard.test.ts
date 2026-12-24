@@ -2,10 +2,9 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import type { ComponentProps } from 'svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { components } from '#lib/api/schema.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { resubmissionOf, retentionOf } from '#lib/testing/documents.ts';
+import { resubmissionOf, retentionOf, documentOf } from '#lib/testing/documents.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { weekdayDate } from '#lib/resubmission.ts';
 import {
@@ -22,9 +21,7 @@ import {
 import { settled, fixedDate, FAR_EAST } from '#lib/testing/time.ts';
 import KeepingCard from './KeepingCard.svelte';
 
-type Document = components['schemas']['DocumentDetails'];
-
-const document = { id: 'doc-1', title: 'Strom', space_id: 'home' } as Document;
+const document = documentOf({ title: 'Strom', space_id: 'home' });
 const lookup = lookupOf({
 	documentTypes: [{ id: 'invoice', name: 'Rechnung' }],
 	tags: [{ id: 'tax', name: 'Steuer' }],
