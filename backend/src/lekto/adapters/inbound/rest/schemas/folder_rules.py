@@ -14,7 +14,6 @@ from lekto.adapters.inbound.rest.schemas.intake import (
 )
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET
-from lekto.core.domain.condition_tree import MAX_CONDITIONS, MAX_DEPTH
 from lekto.core.domain.folder_intake import FileType, FolderOutcome
 from lekto.core.domain.folder_rules import (
     FolderConditions,
@@ -27,16 +26,13 @@ from lekto.core.domain.folder_rules import (
 )
 from lekto.core.domain.ids import SpaceId, UserId
 from lekto.core.domain.intake import Decider
-from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.rules import DEFAULT_PRIORITY, MAX_PRIORITY, MIN_PRIORITY
 from lekto.core.domain.text_match import MAX_PATH_TEXT, MAX_STARS
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.services.folder_rules import DryRunFile
 
 CONDITIONS_HELP = (
-    "A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items "
-    f"are conditions or groups again, nested at most {MAX_DEPTH} deep, at most {MAX_CONDITIONS} "
-    "conditions. "
+    f"{groups.TREE_HELP} "
     "Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly "
     "in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` "
     "(regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, "
@@ -63,20 +59,9 @@ groups.resolve(FolderAllGroup, FolderAnyGroup, condition=FolderConditionBody)
 type FolderGroup = FolderAllGroup | FolderAnyGroup
 
 
-def _tree(group: FolderGroup) -> FolderConditions:
-    data: JsonValue = group.model_dump(mode="json", by_alias=True, exclude_defaults=True)
-    tree = conditions_from_json(data)
-    assert tree is not None
-    return tree
-
-
 def _group_out(conditions: FolderConditions | None) -> FolderGroup | None:
     data = conditions_to_json(conditions)
-    if data is None:
-        return None
-    if "any" in data:
-        return FolderAnyGroup.model_validate(data)
-    return FolderAllGroup.model_validate(data)
+    return None if data is None else groups.group_of(data, FolderAllGroup, FolderAnyGroup)
 
 
 class _Rule(RequestBody):
@@ -101,7 +86,7 @@ class _Rule(RequestBody):
                 if "conditions" not in given
                 else None
                 if self.conditions is None
-                else _tree(self.conditions)
+                else conditions_from_json(groups.tree_json(self.conditions))
             ),
             space_id=(
                 (None if self.space_id is None else SpaceId(self.space_id))

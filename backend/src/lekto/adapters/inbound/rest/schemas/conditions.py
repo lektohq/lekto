@@ -27,7 +27,6 @@ from lekto.core.domain.filters import (
 )
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import UserId
-from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rules import MAX_LIST
 from lekto.core.ports.identity import DecryptionError, RefCipher
@@ -98,15 +97,11 @@ groups.resolve(FilterAllGroup, FilterAnyGroup, condition=FilterConditionSchema)
 def conditions_domain(body: FilterAllGroup | FilterAnyGroup) -> Group[FilterCondition]:
     """The tree of the body; ValidationError (422), naming the place, for one a filter does
     not take."""
-    data: JsonValue = body.model_dump(mode="json", by_alias=True, exclude_defaults=True)
-    return conditions_from_json(data)
+    return conditions_from_json(groups.tree_json(body))
 
 
 def conditions_out(group: Group[FilterCondition]) -> FilterAllGroup | FilterAnyGroup:
-    data = conditions_to_json(group)
-    if "all" in data:
-        return FilterAllGroup.model_validate(data)
-    return FilterAnyGroup.model_validate(data)
+    return groups.group_of(conditions_to_json(group), FilterAllGroup, FilterAnyGroup)
 
 
 CONDITIONS_HELP = (
