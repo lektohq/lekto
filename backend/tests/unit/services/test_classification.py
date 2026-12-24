@@ -1596,22 +1596,20 @@ async def test_a_new_version_leaves_a_field_set_by_hand_as_it_is(
     assert number.id not in outcome.changes.fields
 
 
-def test_a_value_a_person_confirmed_stays_sure_when_read_again() -> None:
-    """A new version reads the confirmed value only as a suggestion: it is OK again, and as sure
-    as a person's, not OK with the uncertain check's confidence."""
-    document = builders.received()
-    document.confirmed_at = NOW
+async def test_a_value_a_person_confirmed_stays_sure_when_read_again(
+    world: World, seeded: Seeded
+) -> None:
+    """A new version reads the confirmed contact only as a suggestion: it is OK again, and as
+    sure as a person's; the reason stays as a remark."""
+    document, insurer = await document_with(world), seeded.contacts["AOK Bayern"]
+    document.contact_id, document.confirmed_at = insurer.id, NOW
     document.processing.new_version = True
-    contact = "0199a6c4-0000-7000-8000-000000000001"
-    unsure = FieldCheck(
-        field="contact",
-        outcome=Outcome.UNCERTAIN,
-        confidence=0.0,
-        reasons=(because(ReasonCode.NEW_VERSION_DIFFERS),),
-        suggestion=contact,
-    )
-    kept = nodes._kept(unsure, document, contact)
-    assert (kept.ok, kept.value, kept.confidence) == (True, contact, 1.0)
+    answer = proposal(sender={"value": insurer.name, "evidence": None})
+    outcome = await judge(world, document, model(answer))
+    assert isinstance(outcome, MetadataResult)
+    contact = checks(outcome.result)["contact"]
+    assert (contact.ok, contact.value, contact.confidence) == (True, str(insurer.id), 1)
+    assert contact.reasons == (because(ReasonCode.CONTACT_NOT_IN_TEXT, contact=insurer.name),)
 
 
 async def signalled(
@@ -1834,6 +1832,7 @@ async def test_a_new_version_keeps_the_machine_s_title_a_person_confirmed(
     outcome = await read_fields(world, document, extraction())
     title = checks(outcome.result)[TITLE]
     assert (title.ok, title.value, title.suggestion) == (False, None, "Stromrechnung März 2026")
+    assert title.confidence == 0
     assert outcome.changes.title is UNSET
     assert outcome.result.outcome is Outcome.UNCERTAIN
     assert [reason.code for reason in outcome.result.reasons] == [ReasonCode.NEW_VERSION_DIFFERS]
