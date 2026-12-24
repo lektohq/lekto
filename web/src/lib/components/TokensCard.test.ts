@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { operationText } from '#lib/roles.ts';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, holdReads, json, noContent } from '#lib/testing/api.ts';
 import { choose } from '#lib/testing/select.ts';
@@ -83,7 +84,7 @@ describe('TokensCard', () => {
 			expect(await offered()).toEqual([
 				m.token_right_manage_contacts_create(),
 				m.token_right_manage_tags(),
-				m.token_right_manage_intake()
+				operationText('manage:intake')
 			]);
 		});
 
@@ -97,7 +98,7 @@ describe('TokensCard', () => {
 			const rights = await offered();
 			expect(rights).toHaveLength(11);
 			expect(rights).toContain(m.token_right_manage_tags_create());
-			expect(rights).toContain(m.token_right_manage_system());
+			expect(rights).toContain(operationText('manage:system'));
 		});
 
 		it('lists the same in a token that is shown, held or not', async () => {
@@ -127,7 +128,7 @@ describe('TokensCard', () => {
 				.map((item) => item.textContent?.replace(/\s+/g, ' ').trim());
 			expect(marks).toEqual([
 				`${m.token_right_manage_contacts_create()} ${m.token_right_held()}`,
-				`${m.token_right_manage_system()} ${m.token_right_not_held()}`
+				`${operationText('manage:system')} ${m.token_right_not_held()}`
 			]);
 		});
 	});

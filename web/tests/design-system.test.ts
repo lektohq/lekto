@@ -19,6 +19,7 @@ import index from '../COMPONENTS.md?raw';
 import design from '../DESIGN.md?raw';
 import thisFile from './design-system.test.ts?raw';
 import { buttonVariants } from '../src/lib/components/ui/button/button.svelte';
+import { OPERATIONS } from '../src/lib/token-rights.ts';
 
 const sources = import.meta.glob<string>('/src/**/*.svelte', {
 	query: '?raw',
@@ -863,6 +864,9 @@ describe('the design system (web/DESIGN.md)', () => {
 			for (const tag of tags(source, 'SwitchRow')) {
 				const line = /\bline=\{([\s\S]*?)\}\s*(?:\w[\w:-]*=|\/?>)/.exec(tag)?.[1] ?? '';
 				const keys = [...line.matchAll(/\bm\.(\w+)\(/g)].map((match) => match[1]);
+				// The operations of a role have their lines in a table.
+				if (line.startsWith('OPERATION_LINE['))
+					keys.push(...OPERATIONS.map((each) => `role_op_${each.replace('manage:', '')}_line`));
 				if (keys.length === 0) return `${tag.split('\n')[0]} (no message as its line)`;
 				for (const key of keys) {
 					const texts = [de, en].map((messages) => (messages as Record<string, string>)[key]);

@@ -54,6 +54,18 @@ export const OPERATION_LABEL: Record<Operation, () => string> = {
 	'manage:private_webhooks': m.role_op_private_webhooks
 };
 
+/** What each operation lets do, in the line under its name. */
+export const OPERATION_LINE: Record<Operation, () => string> = {
+	'manage:intake': m.role_op_intake_line,
+	'manage:system': m.role_op_system_line,
+	'manage:private_webhooks': m.role_op_private_webhooks_line
+};
+
+/** An operation with its line, where there is one text for both. */
+export function operationText(operation: Operation): string {
+	return `${OPERATION_LABEL[operation]()}: ${OPERATION_LINE[operation]()}`;
+}
+
 /** How far `rights` reach into `kind`: maintaining wins over creating. */
 export function levelOf(rights: readonly Right[], kind: ManagedKind): Level {
 	const { create, maintain } = MANAGED_KINDS.find((item) => item.kind === kind)!;
