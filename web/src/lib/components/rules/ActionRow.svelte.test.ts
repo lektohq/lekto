@@ -255,7 +255,9 @@ describe('notifying', () => {
 		expect(picker.textContent).not.toContain('Gone');
 		expect(picker.textContent).not.toContain('Erased');
 		expect(picker.textContent).not.toContain('Fremd');
-		expect(screen.getByText(m.rule_notify_members_hint({ max: '20' }))).toBeTruthy();
+		expect(
+			screen.getByText(m.rule_notify_members_hint({ max: String(LIMITS.notifyUsers) }))
+		).toBeTruthy();
 		await userEvent.setup().click(screen.getByRole('checkbox', { name: 'Max' }));
 		expect(action).toMatchObject({ recipients: 'users', user_ids: ['max'] });
 	});

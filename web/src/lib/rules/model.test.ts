@@ -4,6 +4,7 @@ import {
 	FIELD_TYPE_OPERATORS,
 	CONDITION_FIELD_OPERATORS,
 	LIMITS,
+	MAX_SHIFT,
 	asFixed,
 	asTemplate,
 	isTemplated,
@@ -258,7 +259,7 @@ describe('checking a rule', () => {
 
 	it('names every missing part by its key', () => {
 		const model = newModel();
-		model.priority = 1001;
+		model.priority = LIMITS.priorityMax + 1;
 		model.triggers = [];
 		const empty = newGroup('any');
 		model.conditions.items.push(empty);
@@ -275,7 +276,7 @@ describe('checking a rule', () => {
 
 	const VALUES: [Partial<ConditionNode>, string | undefined][] = [
 		[{ field: 'text', op: 'contains', value: '  ' }, 'value'],
-		[{ field: 'text', op: 'matches', value: 'x'.repeat(201) }, 'text_long'],
+		[{ field: 'text', op: 'matches', value: 'x'.repeat(LIMITS.pattern + 1) }, 'text_long'],
 		[{ field: 'document_date', op: 'gt', value: '31.12.2026' }, 'date'],
 		[{ field: 'channel', op: 'in', value: [] }, 'list'],
 		[{ field: 'field', op: 'is', value: 'x', fieldId: null }, 'field'],
@@ -293,7 +294,7 @@ describe('checking a rule', () => {
 		[{ field: 'field', op: 'in', value: ['monthly'], fieldId: ID(107) }, undefined],
 		[{ field: 'field', op: 'missing', value: null, fieldId: ID(999) }, undefined],
 		// Long text values are fine (other spellings of a number or a day: `check-cases.json`).
-		[{ field: 'field', op: 'is', value: 'x'.repeat(600), fieldId: ID(101) }, undefined],
+		[{ field: 'field', op: 'is', value: 'x'.repeat(LIMITS.text + 1), fieldId: ID(101) }, undefined],
 		[
 			{
 				field: 'field',
@@ -316,7 +317,7 @@ describe('checking a rule', () => {
 		[{ field: 'field', op: 'lt', value: '2026-10-01', fieldId: ID(108) }, undefined],
 		// A path's pattern is as long as a text, no regular expression (its form:
 		// `check-cases.json`).
-		[{ field: 'folder_filename', op: 'matches', value: 'x'.repeat(300) }, undefined],
+		[{ field: 'folder_filename', op: 'matches', value: 'x'.repeat(LIMITS.pattern + 1) }, undefined],
 		[{ field: 'folder_filename', op: 'ends_with', value: '' }, 'value'],
 		[{ field: 'folder', op: 'is', value: '' }, 'choose']
 	];
@@ -372,7 +373,7 @@ describe('checking a rule', () => {
 		[ID(105), '15.03.2026', undefined, undefined],
 		[ID(105), '15.03.2026', false, 'date'],
 		[ID(107), '{{ steps.erp.state }}', undefined, undefined],
-		[ID(107), 'x'.repeat(501), true, 'text_long'],
+		[ID(107), 'x'.repeat(LIMITS.text + 1), true, 'text_long'],
 		[ID(106), 'ja', true, undefined]
 	];
 	it.each(FIELD_VALUES)(
@@ -610,7 +611,7 @@ describe('a notification', () => {
 				{
 					type: 'notify',
 					recipients: 'users',
-					user_ids: Array.from({ length: 25 }, (_, i) => ID(i + 1)),
+					user_ids: Array.from({ length: LIMITS.notifyUsers + 1 }, (_, i) => ID(i + 1)),
 					title: 'Term',
 					text: ''
 				}
@@ -656,7 +657,7 @@ describe('a notification', () => {
 		expect(referencedIds(action)).toEqual([ID(20)]);
 	});
 
-	it('checks a notification: persons when chosen, at most 20 of them, and a title', () => {
+	it('checks a notification: persons when chosen, not too many of them, and a title', () => {
 		const model = newModel();
 		const action = newAction('notify');
 		model.actions = [action];
@@ -668,14 +669,17 @@ describe('a notification', () => {
 		expect(check({})).toBeUndefined();
 		expect(check({ recipients: 'users', user_ids: [] })).toEqual({ code: 'list' });
 		expect(check({ recipients: 'users', user_ids: persons(1) })).toBeUndefined();
-		expect(check({ recipients: 'users', user_ids: persons(20) })).toBeUndefined();
-		expect(check({ recipients: 'users', user_ids: persons(21) })).toEqual({
+		expect(check({ recipients: 'users', user_ids: persons(LIMITS.notifyUsers) })).toBeUndefined();
+		expect(check({ recipients: 'users', user_ids: persons(LIMITS.notifyUsers + 1) })).toEqual({
 			code: 'list_long',
-			params: { max: 20 }
+			params: { max: LIMITS.notifyUsers }
 		});
 		expect(check({ recipients: 'editors', user_ids: [], title: '' })).toEqual({ code: 'value' });
-		expect(check({ title: 'x'.repeat(500) })).toBeUndefined();
-		expect(check({ title: 'x'.repeat(501) })).toEqual({ code: 'text_long', params: { max: 500 } });
+		expect(check({ title: 'x'.repeat(LIMITS.text) })).toBeUndefined();
+		expect(check({ title: 'x'.repeat(LIMITS.text + 1) })).toEqual({
+			code: 'text_long',
+			params: { max: LIMITS.text }
+		});
 	});
 });
 
@@ -772,8 +776,8 @@ describe('the trigger date', () => {
 		expect(check({ base: 'field', fieldId: ID(108) })).toEqual({ code: 'field' });
 		expect(check({ base: 'field', fieldId: ID(105), bound: 'end' })).toEqual({ code: 'field' });
 		expect(check({ base: 'field', fieldId: ID(108), bound: 'start' })).toBeUndefined();
-		expect(check({ count: 0 })).toEqual({ code: 'shift', params: { max: 100_000 } });
-		expect(check({ count: 100_001 })).toEqual({ code: 'shift', params: { max: 100_000 } });
+		expect(check({ count: 0 })).toEqual({ code: 'shift', params: { max: MAX_SHIFT } });
+		expect(check({ count: MAX_SHIFT + 1 })).toEqual({ code: 'shift', params: { max: MAX_SHIFT } });
 		expect(check({ count: 0, direction: 'on' })).toBeUndefined();
 		model.triggers = ['change'];
 		expect(check({ base: 'field' })).toBeUndefined();
