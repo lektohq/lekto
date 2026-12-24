@@ -51,15 +51,12 @@ from lekto.core.domain.json_value import (
 )
 from lekto.core.domain.mail import MAX_FOLDER, MailAction, MailStep, check_steps, step_to_json
 from lekto.core.domain.mail_intake import MailDecision, MailParts, MailRecord, letters
-from lekto.core.domain.mail_message import MailMessage, address_texts
+from lekto.core.domain.mail_message import MailMessage, head_texts
 from lekto.core.domain.mail_traits import (
     MAIL_OPERATORS,
     MailHead,
     MailMarks,
     check_mail_value,
-    flag_holds,
-    importance_holds,
-    keyword_holds,
 )
 from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.reasons import ReasonCode
@@ -140,13 +137,7 @@ class MailCondition:
                 return facts.attachments == (self.op is MailOperator.PRESENT)
             case MailField.FOLDER:
                 return facts.folder == self.value
-            case MailField.IMPORTANCE:
-                return importance_holds(facts.importance, self.value or "")
-            case MailField.KEYWORD:
-                return keyword_holds(facts.marks, self.op.value, self.value)
-            case MailField.FLAG:
-                return flag_holds(facts.marks, self.op.value, self.value)
-        return facts.text_holds(self.field.value, self.op.value, self.value or "")
+        return facts.holds(self.field.value, self.op.value, self.value)
 
 
 type MailConditions = Group[MailCondition]
@@ -257,10 +248,7 @@ def mail_facts(message: MailMessage, folder: str, flags: frozenset[str] | None =
     """What the conditions of a rule look at in a mail lying in `folder` with IMAP `flags`
     (none: not known)."""
     return MailFacts(
-        senders=address_texts(message.sender),
-        recipients=address_texts((*message.to, *message.cc)),
-        to=address_texts(message.to),
-        cc=address_texts(message.cc),
+        **head_texts(message.sender, message.to, message.cc),
         subject=message.subject,
         folder=folder,
         attachments=any(letter.taken for letter in letters(message)),

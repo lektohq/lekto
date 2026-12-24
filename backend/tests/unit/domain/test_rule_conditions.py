@@ -604,7 +604,7 @@ def test_a_pattern_on_the_folder_holds_as_computed_beforehand() -> None:
     """A run computes a pattern's result through the pattern matcher, with its time limit; one
     out of time is missing and does not match."""
     condition = cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "**/post")
-    key = ("folder_subfolder", "**/post")
+    key = ("subfolder", "**/post")
     for folder, holds in (
         (FOLDER, False),
         (replace(FOLDER, matches={key: True}), True),
@@ -646,4 +646,4 @@ def test_conditions_on_the_folder_take_a_pattern_of_paths_not_a_regular_expressi
         name="Post", conditions=all_(path, text), actions=(SetSpace(SHARED),)
     )
     assert {value for _, value, _ in definition.patterns()} == {"Rechnung [0-9]+"}
-    assert definition.path_patterns() == {("folder_subfolder", "**/post")}
+    assert definition.path_patterns() == {("subfolder", "**/post")}

@@ -29,7 +29,7 @@ from lekto.core.domain.intake import rule_order as rule_order
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.spaces import Space
-from lekto.core.domain.text_match import MAX_PATH_TEXT, PATH_OPERATORS, check_pattern, text_holds
+from lekto.core.domain.text_match import MAX_PATH_TEXT, PATH_OPERATORS, check_pattern
 from lekto.core.domain.users import User
 
 
@@ -74,18 +74,9 @@ class FolderCondition:
         object.__setattr__(self, "value", value)
 
     def holds(self, facts: FolderFacts) -> bool:
-        match self.field:
-            case FolderField.FILE_TYPE:
-                return facts.file_type is not None and facts.file_type.value == self.value
-            case FolderField.SUBFOLDER:
-                text = facts.subfolder
-            case FolderField.FILENAME:
-                text = facts.filename
-        if not text:
-            return False  # directly in the folder: no subfolder to compare
-        if self.op is FolderOperator.MATCHES:
-            return facts.matches.get((self.field.value, self.value), False)
-        return text_holds(self.op.value, text, self.value)
+        if self.field is FolderField.FILE_TYPE:
+            return facts.file_type is not None and facts.file_type.value == self.value
+        return facts.holds(self.field.value, self.op.value, self.value)
 
 
 type FolderConditions = Group[FolderCondition]
@@ -150,14 +141,6 @@ def path_patterns(rules: Iterable[FolderRule]) -> set[tuple[str, str]]:
         if rule.conditions is not None
         for condition in rule.conditions.conditions()
         if condition.op is FolderOperator.MATCHES
-    }
-
-
-def paths_of(facts: FolderFacts) -> dict[str, str]:
-    """What a pattern runs against in a file, by field."""
-    return {
-        FolderField.SUBFOLDER.value: facts.subfolder,
-        FolderField.FILENAME.value: facts.filename,
     }
 
 

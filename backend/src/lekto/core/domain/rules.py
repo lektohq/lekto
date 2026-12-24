@@ -106,9 +106,19 @@ MAIL_PREFIX = "mail_"
 the mail's trait (`mail_traits.MAIL_OPERATORS`), `mail_subject`."""
 
 
+FOLDER_PREFIX = "folder_"
+"""The same of a condition on the intake folder it came from: `folder_subfolder`."""
+
+
 def mail_trait(field: ConditionField) -> str:
     """The mail's trait a condition field looks at: `subject` of `mail_subject`."""
     return field.value.removeprefix(MAIL_PREFIX)
+
+
+def folder_trait(field: ConditionField) -> str:
+    """What of the file in the intake folder a condition field looks at (`PathFacts.paths`):
+    `subfolder` of `folder_subfolder`."""
+    return field.value.removeprefix(FOLDER_PREFIX)
 
 
 TEXT_TARGET = "text"
@@ -950,10 +960,10 @@ class RuleDefinition:
         }
 
     def path_patterns(self) -> set[tuple[str, str]]:
-        """The patterns of paths of the conditions (`text_match.PathMatches`): field id and
-        pattern."""
+        """The patterns of paths of the conditions (`text_match.PathMatches`): what they look at
+        (`folder_trait`) and the pattern."""
         return {
-            (condition.field.value, str(condition.value))
+            (folder_trait(condition.field), str(condition.value))
             for condition in self.all_conditions()
             if condition.op is Operator.MATCHES and condition.field in PATH_FIELDS
         }

@@ -16,7 +16,6 @@ from lekto.core.domain.folder_rules import (
     conditions_from_json,
     conditions_to_json,
     path_patterns,
-    paths_of,
 )
 from lekto.core.domain.ids import IntakeFolderId, new_id
 from lekto.core.domain.intake import first_match
@@ -43,7 +42,7 @@ def _when(*conditions: FolderCondition) -> Group[FolderCondition]:
 
 def _with(facts: FolderFacts, *rules: FolderRule) -> FolderFacts:
     """`facts` with the results of the rules' patterns, as a run computes them beforehand."""
-    return replace(facts, matches=path_results(path_patterns(rules), paths_of(facts)))
+    return replace(facts, matches=path_results(path_patterns(rules), facts.paths))
 
 
 @pytest.mark.parametrize(

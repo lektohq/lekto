@@ -21,6 +21,7 @@ from datetime import UTC, datetime
 from email.message import EmailMessage, Message
 from email.utils import getaddresses, parsedate_to_datetime
 from functools import cached_property, partial
+from typing import TypedDict
 
 from lekto.core.domain import media_types
 from lekto.core.domain.errors import UnprocessableDocumentError
@@ -70,6 +71,28 @@ def address_line(addresses: Iterable[Address]) -> str:
 def address_texts(addresses: Iterable[Address]) -> tuple[str, ...]:
     """The addresses and names, each for itself, as conditions on addresses look at them."""
     return tuple(text for item in addresses for text in (item.address, item.name) if text)
+
+
+class AddressTexts(TypedDict):
+    """The address fields of `mail_traits.MailHead`."""
+
+    senders: tuple[str, ...]
+    recipients: tuple[str, ...]
+    to: tuple[str, ...]
+    cc: tuple[str, ...]
+
+
+def head_texts(
+    sender: Iterable[Address], to: Iterable[Address], cc: Iterable[Address]
+) -> AddressTexts:
+    """The address fields of a mail's head; `recipients` is To and Cc together."""
+    to_texts, cc_texts = address_texts(to), address_texts(cc)
+    return AddressTexts(
+        senders=address_texts(sender),
+        recipients=(*to_texts, *cc_texts),
+        to=to_texts,
+        cc=cc_texts,
+    )
 
 
 @dataclass(frozen=True)
