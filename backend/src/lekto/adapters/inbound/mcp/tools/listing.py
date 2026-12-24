@@ -10,18 +10,18 @@ from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.context import ApiContext
 from lekto.adapters.inbound.lanes import LANES, LaneFilter
-from lekto.adapters.inbound.mcp.names import Names, find
+from lekto.adapters.inbound.mcp.names import FiledDocument, Names, find
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.schemas import MAX_POSITION, FieldJson, field_json
 from lekto.core.domain.aggregates import Aggregate, FieldSum, GroupBy, GroupKey
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import SUMMED_TYPES, decimal_text
-from lekto.core.domain.ids import FieldId, LensId, short_id
+from lekto.core.domain.ids import FieldId, LensId
 from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH, HiddenFilter
 from lekto.core.domain.periods import Period
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.ports.repository import DocumentFilter, DocumentOrder, SortKey, each_tag
+from lekto.core.ports.repository import DocumentFilter, DocumentOrder, SortKey
 
 MAX_SHOWN_FIELDS = 10
 """Fields a listing shows at most (`fields`)."""
@@ -33,15 +33,7 @@ LIST_MAX = 50
 _CREATED = DocumentOrder(SortKey.CREATED)
 
 
-class ListItem(BaseModel):
-    id: str
-    title: str
-    lane: str | None
-    contact: str | None
-    document_type: str | None
-    topic: str | None
-    tags: list[str]
-    document_date: date | None
+class ListItem(FiledDocument):
     hidden: bool | None  # only true
     fields: dict[str, FieldJson]
 
@@ -103,15 +95,9 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         user = principal_of(ctx).actor
         names = await Names.load(context, user)
         filter, words = await _lens(context, user, lens)
-        if contact is not None:
-            filter = replace(filter, contacts=frozenset({names.find_contact(contact)}))
-        if document_type is not None:
-            chosen = frozenset({names.find_document_type(document_type)})
-            filter = replace(filter, document_types=chosen)
-        if tags:
-            filter = replace(filter, tags=each_tag(names.find_tag(t) for t in tags))
-        if topics:
-            filter = replace(filter, topics=frozenset(names.find_topic(t) for t in topics))
+        filter = names.narrowed(
+            filter, contact=contact, document_type=document_type, tags=tags, topics=topics
+        )
         if lane is not None:
             filter = replace(filter, lanes=frozenset({LANES[lane]}))
         if document_date_from is not None or document_date_to is not None:
@@ -154,15 +140,9 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         return compact(
             ListOut(
                 items=[
-                    ListItem(
-                        id=short_id(document.id),
-                        title=document.title,
-                        lane=None if document.lane is None else document.lane.value,
-                        contact=names.contact(document.contact_id),
-                        document_type=names.document_type(document.document_type_id),
-                        topic=names.topic(document.topic_id),
-                        tags=names.tag_names(document.tag_ids),
-                        document_date=document.document_date,
+                    ListItem.of(
+                        document,
+                        names,
                         hidden=document.hidden is not None or None,
                         fields={
                             names.field_name(id): field_json(document.fields[id])

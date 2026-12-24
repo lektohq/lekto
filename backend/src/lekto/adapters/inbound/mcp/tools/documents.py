@@ -14,7 +14,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.check_names import check_label, named_value
 from lekto.adapters.inbound.context import ApiContext
-from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, Names
+from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, FiledDocument, Names
 from lekto.adapters.inbound.mcp.names import people as names_of_people
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
@@ -152,21 +152,13 @@ class StateOut(BaseModel):
     hidden: bool | None = None
 
 
-class DocumentOut(BaseModel):
-    id: str
-    title: str
+class DocumentOut(FiledDocument):
     original_filename: str
     media_type: str
     channel: str
-    lane: str | None
     status: str
     space: str | None = None  # by name; a personal space by its person's
     access: SpaceRole
-    contact: str | None
-    document_type: str | None
-    topic: str | None
-    tags: list[str]
-    document_date: date | None
     fields: dict[str, FieldJson]
     created_at: datetime
     updated_at: datetime
@@ -174,28 +166,20 @@ class DocumentOut(BaseModel):
     resubmission: ResubmissionMcp | None = None  # for editors only
     retention: RetentionMcp | None = None
     hidden_since: datetime | None = None  # out of lists and searches unless asked for
-    relations: list[RelationOut] = []
+    relations: list[RelationOut] = Field(default_factory=list)
     series: SeriesOut | None = None
-    facts: list[FactOut] = []
-    open: list[OpenOut] = []  # why it is yellow or red
-    poorly_read: list[int] = []  # pages; their text may be wrong
+    facts: list[FactOut] = Field(default_factory=list)
+    open: list[OpenOut] = Field(default_factory=list)  # why it is yellow or red
+    poorly_read: list[int] = Field(default_factory=list)  # pages; their text may be wrong
     read_by_vision: bool | None = None
     mail: MailOut | None = None
     folder: FolderOut | None = None
 
 
-class SearchItem(BaseModel):
-    id: str
-    title: str
+class SearchItem(FiledDocument):
     score: float | None
     snippet: str
-    lane: str | None
     access: SpaceRole
-    contact: str | None
-    document_type: str | None
-    topic: str | None
-    tags: list[str]
-    document_date: date | None
     hidden: bool | None  # only true
 
 
@@ -322,16 +306,12 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         page = await searching.search(
             user,
             query,
-            DocumentFilter(
-                contacts=None if contact is None else frozenset({names.find_contact(contact)}),
-                document_types=(
-                    None
-                    if document_type is None
-                    else frozenset({names.find_document_type(document_type)})
-                ),
-                tags=tuple(frozenset({names.find_tag(tag)}) for tag in tags or ()),
-                topics=frozenset(names.find_topic(topic) for topic in topics) if topics else None,
-                hidden=hidden.hidden,
+            names.narrowed(
+                DocumentFilter(hidden=hidden.hidden),
+                contact=contact,
+                document_type=document_type,
+                tags=tags,
+                topics=topics,
             ),
             offset=offset,
             limit=limit,
@@ -339,18 +319,12 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
         return compact(
             SearchOut(
                 items=[
-                    SearchItem(
-                        id=short_id(item.document.id),
-                        title=item.document.title,
+                    SearchItem.of(
+                        item.document,
+                        names,
                         score=None if item.score is None else round(item.score, 2),
                         snippet="".join(segment.text for segment in item.snippet),
-                        lane=None if item.document.lane is None else item.document.lane.value,
                         access=item.access,
-                        contact=names.contact(item.document.contact_id),
-                        document_type=names.document_type(item.document.document_type_id),
-                        topic=names.topic(item.document.topic_id),
-                        tags=names.tag_names(item.document.tag_ids),
-                        document_date=item.document.document_date,
                         hidden=item.document.hidden is not None or None,
                     )
                     for item in page.items
@@ -649,20 +623,14 @@ def retention_out(retention: Retention | None, names: Names) -> RetentionMcp | N
 
 
 def document_out(document: Document, access: SpaceRole, names: Names) -> DocumentOut:
-    return DocumentOut(
-        id=short_id(document.id),
-        title=document.title,
+    return DocumentOut.of(
+        document,
+        names,
         original_filename=document.original_filename,
         media_type=document.media_type,
         channel=document.channel.value,
-        lane=None if document.lane is None else document.lane.value,
         status=document.processing.status.value,
         access=access,
-        contact=names.contact(document.contact_id),
-        document_type=names.document_type(document.document_type_id),
-        topic=names.topic(document.topic_id),
-        tags=names.tag_names(document.tag_ids),
-        document_date=document.document_date,
         fields={
             names.field_name(key): field_json(value)
             for key, value in sorted(

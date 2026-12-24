@@ -2,7 +2,7 @@
 (`.knowledge/decisions/2026-11-01-mcp.md`). The tools do not move documents: where one belongs is
 decided in the web UI (decision 3)."""
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated, Any
 
 from mcp.server.mcpserver import Context
@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
 
 from lekto.adapters.inbound.context import ApiContext
-from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, Names
+from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, NamedDocument, Names
 from lekto.adapters.inbound.mcp.names import people as names_of_people
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
@@ -46,13 +46,8 @@ class ReviewOut(BaseModel):
     by_resubmission: bool | None = None  # its rule counts from the resubmission: later ends it
 
 
-class InboxItemOut(BaseModel):
-    id: str
-    title: str
+class InboxItemOut(NamedDocument):
     tab: str
-    contact: str | None
-    document_type: str | None
-    document_date: date | None
     open: list[OpenOut]
     reviews: list[ReviewOut]
     done: DoneOut | None
@@ -101,13 +96,10 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
             InboxOut(
                 counts={tab.value: count for tab, count in summary.counts.items()},
                 items=[
-                    InboxItemOut(
-                        id=short_id(item.document.id),
-                        title=item.document.title,
+                    InboxItemOut.of(
+                        item.document,
+                        names,
                         tab=item.state.tab.value,
-                        contact=names.contact(item.document.contact_id),
-                        document_type=names.document_type(item.document.document_type_id),
-                        document_date=item.document.document_date,
                         open=[open_out(node, names) for node in item.open],
                         reviews=[
                             ReviewOut(
