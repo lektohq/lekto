@@ -8,7 +8,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	/** Each kind's section: icon, name, what it is for. */
-	export const SECTIONS: Record<TagKind, { icon: typeof TagIcon; about: () => string }> = {
+	const SECTIONS: Record<TagKind, { icon: typeof TagIcon; about: () => string }> = {
 		tags: { icon: TagIcon, about: m.tag_kind_document_about },
 		'contact-groups': { icon: Users, about: m.tag_kind_contact_about },
 		'type-groups': { icon: Layers, about: m.tag_kind_type_about },

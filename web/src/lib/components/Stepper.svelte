@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	/** A step of the stepper: a link, an action, or none (at the first or the last). */
-	export type Step = string | (() => void) | null;
+	type Step = string | (() => void) | null;
 </script>
 
 <script lang="ts">

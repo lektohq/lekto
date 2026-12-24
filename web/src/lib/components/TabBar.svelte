@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	import type { Shortcut } from '#lib/shortcuts.ts';
 
-	export interface Tab {
+	interface Tab {
 		/** Compared with `current`. */
 		key: string;
 		href: string;
