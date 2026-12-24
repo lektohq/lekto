@@ -14,11 +14,11 @@ import asyncio
 import contextlib
 import os
 import shutil
-import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import BinaryIO
 
+from lekto.adapters.outbound.system.files import atomic_target
 from lekto.core.domain.errors import NotFoundError
 from lekto.core.ports.object_store import ObjectStore, check_key, check_readable
 
@@ -94,26 +94,5 @@ class FilesystemObjectStore(ObjectStore):
 
 def _write_atomically(path: Path, write: Callable[[BinaryIO], object]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        with temporary.open("xb") as out:
-            write(out)
-            out.flush()
-            os.fsync(out.fileno())
-        temporary.replace(path)
-    except BaseException:
-        temporary.unlink(missing_ok=True)
-        raise
-    _fsync_directory(path.parent)
-
-
-def _fsync_directory(directory: Path) -> None:
-    """Make the rename durable. Not every platform can open directories; skip it there."""
-    try:
-        descriptor = os.open(directory, os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
+    with atomic_target(path, durable=True) as temporary, temporary.open("xb") as out:
+        write(out)

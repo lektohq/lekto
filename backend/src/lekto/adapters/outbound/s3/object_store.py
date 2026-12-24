@@ -14,7 +14,6 @@ Why it is built so: `.knowledge/architecture/storage.md`.
 
 import asyncio
 import os
-import uuid
 from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any, Literal
@@ -24,6 +23,7 @@ from aiobotocore.config import AioConfig
 from botocore.exceptions import ClientError
 
 from lekto.adapters.outbound.http_client import CONNECT_TIMEOUT
+from lekto.adapters.outbound.system.files import beside
 from lekto.core.domain.errors import NotFoundError
 from lekto.core.ports.object_store import ObjectStore, check_key, check_readable
 
@@ -105,7 +105,7 @@ class S3ObjectStore(ObjectStore):
     async def download(self, key: str, target: Path) -> None:
         name = self._key(key)
         s3 = await self._s3()
-        temporary = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+        temporary = beside(target)
         try:
             await s3.download_file(self._bucket, name, str(temporary))
             await asyncio.to_thread(temporary.replace, target)

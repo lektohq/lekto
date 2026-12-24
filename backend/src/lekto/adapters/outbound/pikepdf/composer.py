@@ -33,6 +33,7 @@ from lekto.adapters.outbound.imaging import (
     in_plain_mode,
 )
 from lekto.adapters.outbound.pikepdf.opened import opened_pdf
+from lekto.adapters.outbound.system.files import atomic_target
 from lekto.core.domain import media_types
 from lekto.core.domain.editing import PagePick
 from lekto.core.domain.errors import UnprocessableDocumentError
@@ -87,7 +88,6 @@ def _write(
     source_of: Callable[[int], pikepdf.Pdf], pages: Sequence[PagePick], target: Path
 ) -> None:
     """A PDF of `pages` at `target`; `source_of`: the open source of a number."""
-    partial = target.with_name(f".{target.name}.part")
     with pikepdf.new() as result:
         for pick in pages:
             source = source_of(pick.source)
@@ -101,11 +101,8 @@ def _write(
         result.trailer.ID = pikepdf.Array(
             [pikepdf.String(os.urandom(16)), pikepdf.String(os.urandom(16))]
         )
-        try:
-            result.save(partial)
-            partial.replace(target)
-        finally:
-            partial.unlink(missing_ok=True)
+        with atomic_target(target) as file:
+            result.save(file)
 
 
 @contextmanager

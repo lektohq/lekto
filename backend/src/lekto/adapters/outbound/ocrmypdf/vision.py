@@ -49,6 +49,7 @@ from lekto.adapters.outbound.http_client import (
 from lekto.adapters.outbound.http_client.model_api import model_of, usage_of
 from lekto.adapters.outbound.http_client.openai import answer_content, auth_headers, chat_url
 from lekto.adapters.outbound.imaging import at_model_size
+from lekto.adapters.outbound.system.files import atomic_target
 from lekto.core.domain.exchanges import ModelCall, answer_json, retry_note
 from lekto.core.domain.json_value import loads
 from lekto.core.domain.locations import Box
@@ -250,10 +251,8 @@ def _record_path(records: Path, page: int) -> Path:
 def write_record(records: Path, record: PageRecord) -> None:
     """Leave `record` in `records`, whole or not at all; a further run reads it
     (`read_record`)."""
-    path = _record_path(records, record.page)
-    partial = path.with_suffix(".part")
-    partial.write_text(json.dumps(record.to_json()), encoding="utf-8")
-    partial.replace(path)
+    with atomic_target(_record_path(records, record.page)) as file:
+        file.write_text(json.dumps(record.to_json()), encoding="utf-8")
 
 
 def read_record(records: Path, page: int, size: tuple[int, int]) -> PageRecord | None:
