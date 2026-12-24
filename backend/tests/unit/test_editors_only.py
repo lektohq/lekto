@@ -62,7 +62,7 @@ WAYS = {
 """Each way to a reader, with the test (module, function) that asks it."""
 
 PLACES: dict[tuple[str, str], tuple[str, ...]] = {
-    ("lekto.adapters.inbound.rest.events", "handle"): (
+    ("lekto.adapters.inbound.rest.events", "_to_readers"): (
         "the event stream, document.updated",
         "the event stream, document.date_reached",
     ),
@@ -74,7 +74,7 @@ PLACES: dict[tuple[str, str], tuple[str, ...]] = {
     ),
     ("lekto.core.services.webhooks.delivery", "_body"): ("a webhook's template body",),
     ("lekto.core.services.rules.management", "preview_template"): ("the template preview",),
-    ("lekto.core.services._template_fields", "values"): ("template fields",),
+    ("lekto.core.services._template_fields", "shown"): ("template fields",),
     ("lekto.core.services._template_fields", "computed_for"): ("template fields",),
 }
 """Each place (module, function) that decides what a reader hears or sees, with its ways."""

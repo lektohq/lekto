@@ -275,12 +275,9 @@ async def ended_at(uow: UnitOfWork, user: User, document: Document, *, everyone:
     return space is not None and document_access(user, document, space) is not None
 
 
-def space_label(space: Space, users: Mapping[UserId, User]) -> str:
-    """How a person reads a space's name: a personal space by its user's name (`User.label`:
-    the display name, else the username)."""
-    if space.personal_of is not None and (user := users.get(space.personal_of)) is not None:
-        return user.label
-    return space.name
+async def user_labels(uow: UnitOfWork) -> dict[UserId, str]:
+    """How a person reads every user (`User.label`), by id."""
+    return {user.id: user.label for user in await uow.users.list_all()}
 
 
 async def visible_space(uow: UnitOfWork, user: User, id: SpaceId) -> Space:

@@ -17,7 +17,7 @@ from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import load_actor, load_lister, visible_space
+from lekto.core.services._access import load_actor, load_lister, user_labels, visible_space
 from lekto.core.services._template_fields import queue_recompute_space
 from lekto.core.services.rules.references import (
     disable_rules,
@@ -43,7 +43,7 @@ class SpaceService:
                 spaces = await uow.spaces.list_all()
             else:
                 spaces = await uow.spaces.list_accessible(actor.id)
-            people = {user.id: user.label for user in await uow.users.list_all()}
+            people = await user_labels(uow)
         return sorted(
             spaces, key=lambda space: (sort_key(space_label(space, people)), str(space.id))
         )

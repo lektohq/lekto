@@ -9,8 +9,7 @@ derived over every document (not one person's reach), then the same bound holds 
 before (`.knowledge/plans/template-fields.md`, decision 10)."""
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -19,16 +18,12 @@ from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldValue
 from lekto.core.domain.ids import (
-    ContactId,
     DocumentId,
     DocumentTypeId,
     FieldId,
     SpaceId,
-    TagId,
-    UserId,
 )
 from lekto.core.domain.json_value import JsonObject
-from lekto.core.domain.master_data import Contact, DocumentType
 from lekto.core.domain.periods import local_day
 from lekto.core.domain.pipeline import (
     TEMPLATE_FIELDS,
@@ -38,7 +33,6 @@ from lekto.core.domain.pipeline import (
 )
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.relations import Aged, RelationState, age
-from lekto.core.domain.spaces import Space, space_label
 from lekto.core.domain.template_fields import (
     CAUSE,
     CHANGED,
@@ -57,14 +51,13 @@ from lekto.core.domain.template_fields import (
     type_keys,
     unknown_reads,
 )
-from lekto.core.domain.templates import TemplateValue, template_values
-from lekto.core.domain.users import User
+from lekto.core.domain.templates import TemplateValue
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import field_definitions
 from lekto.core.services._jobs import document_payload
-from lekto.core.services._templates import document_values
+from lekto.core.services._templates import Names, document_values
 from lekto.core.services.expected import in_series, series_numbers
 
 COMPUTE_JOB = "fields.compute"
@@ -207,68 +200,12 @@ def rename_type(template: str, old: str, new: str) -> str:
     return re.sub(rf"(?<!\w)({RELATED}|{RELATED_LIST}){_named(old)}", rf"\1.{new}", template)
 
 
-@dataclass
-class _Seen:
-    """What a template sees of other documents, the names looked up once."""
-
-    uow: UnitOfWork
-    definitions: Sequence[FieldDefinition]
-    zone: ZoneInfo
-    types: dict[DocumentTypeId, DocumentType] = field(default_factory=dict)
-    spaces: dict[SpaceId, Space] = field(default_factory=dict)
-    users: dict[UserId, User] = field(default_factory=dict)
-    tags: dict[TagId, str] = field(default_factory=dict)
-    contacts: dict[ContactId, Contact | None] = field(default_factory=dict)
-
-    async def load(self) -> None:
-        self.types = {item.id: item for item in await self.uow.document_types.list_all()}
-        self.spaces = {item.id: item for item in await self.uow.spaces.list_all()}
-        self.users = {item.id: item for item in await self.uow.users.list_all()}
-        self.tags = {item.id: item.name for item in await self.uow.tags.list_all()}
-
-    def counts(self, other: Document, document: Document) -> bool:
-        """Whether every reader of `document` may read `other`."""
-        if other.space_id == document.space_id:
-            return True
-        there, here = self.spaces.get(other.space_id), self.spaces.get(document.space_id)
-        return there is not None and here is not None and not there.widens(here)
-
-    async def values(self, document: Document) -> dict[str, TemplateValue]:
-        """`document` as a template field's template sees another document: its values as its
-        readers see them, its facts left out."""
-        contact = await self._contact(document.contact_id)
-        kind = (
-            None if document.document_type_id is None else self.types.get(document.document_type_id)
-        )
-        space = self.spaces.get(document.space_id)
-        uploader = None if document.uploaded_by is None else self.users.get(document.uploaded_by)
-        people = {id: user.label for id, user in self.users.items()}
-        return template_values(
-            document,
-            zone=self.zone,
-            editor=False,
-            contact=None if contact is None else contact.name,
-            document_type=None if kind is None else kind.name,
-            space=None if space is None else space_label(space, people),
-            uploaded_by=None if uploader is None else uploader.label,
-            tags=[self.tags[id] for id in document.tag_ids if id in self.tags],
-            document_date=document.document_date,
-            fields=[(item, document.fields.get(item.id)) for item in self.definitions],
-            contact_groups=[
-                self.tags[id] for id in (contact.group_ids if contact else ()) if id in self.tags
-            ],
-            document_type_groups=[
-                self.tags[id] for id in (kind.group_ids if kind else ()) if id in self.tags
-            ],
-            topic=self.tags.get(document.topic_id) if document.topic_id is not None else None,
-        )
-
-    async def _contact(self, id: ContactId | None) -> Contact | None:
-        if id is None:
-            return None
-        if id not in self.contacts:
-            self.contacts[id] = await self.uow.contacts.find(id)
-        return self.contacts[id]
+def _read_alike(names: Names, other: Document, document: Document) -> bool:
+    """Whether every reader of `document` may read `other`."""
+    if other.space_id == document.space_id:
+        return True
+    there, here = names.spaces.get(other.space_id), names.spaces.get(document.space_id)
+    return there is not None and here is not None and not there.widens(here)
 
 
 async def _series(uow: UnitOfWork, document: Document) -> list[Aged]:
@@ -308,31 +245,31 @@ async def next_in_series(uow: UnitOfWork, document: Document) -> DocumentId | No
 
 
 async def related_by_type(
-    uow: UnitOfWork, document: Document, seen: _Seen, keys: Mapping[DocumentTypeId, str]
+    names: Names, document: Document, keys: Mapping[DocumentTypeId, str], zone: ZoneInfo
 ) -> dict[str, list[Document]]:
     """The documents set as related to `document`, either way, that every reader of it may read,
     by the key of their type, the newest first."""
     relations = [
         item
-        for item in await uow.document_relations.of_document(document.id)
+        for item in await names.uow.document_relations.of_document(document.id)
         if item.state is RelationState.SET
     ]
-    others = await uow.documents.find_many([item.other(document.id) for item in relations])
+    others = await names.uow.documents.find_many([item.other(document.id) for item in relations])
     grouped: dict[str, list[Document]] = {}
     for other in others.values():
         key = None if other.document_type_id is None else keys.get(other.document_type_id)
-        if key is not None and seen.counts(other, document):
+        if key is not None and _read_alike(names, other, document):
             grouped.setdefault(key, []).append(other)
     for items in grouped.values():
         items.sort(
-            key=lambda item: age((item.id, item.document_date, item.created_at), seen.zone),
+            key=lambda item: age((item.id, item.document_date, item.created_at), zone),
             reverse=True,
         )
     return grouped
 
 
 async def other_documents(
-    uow: UnitOfWork,
+    names: Names,
     document: Document,
     wanted: Iterable[Reads],
     definitions: Mapping[FieldId, FieldDefinition],
@@ -346,20 +283,31 @@ async def other_documents(
     wanted = list(wanted)
     if not any(item.others for item in wanted):
         return {}
-    seen = _Seen(uow, list(definitions.values()), zone)
-    await seen.load()
+
+    async def shown(other: Document) -> dict[str, TemplateValue]:
+        # As its readers see it, its facts left out.
+        return await document_values(
+            names,
+            other,
+            other.document_type_id,
+            definitions.values(),
+            zone=zone,
+            editor=False,
+            facts=False,
+        )
+
     values: dict[str, TemplateValue] = {}
     if any(item.series for item in wanted):
-        previous = await previous_in_series(uow, document)
-        if previous is not None and seen.counts(previous, document):
-            values[SERIES] = {PREVIOUS: await seen.values(previous)}
+        previous = await previous_in_series(names.uow, document)
+        if previous is not None and _read_alike(names, previous, document):
+            values[SERIES] = {PREVIOUS: await shown(previous)}
     if any(item.types for item in wanted):
-        keys = type_keys({id: kind.name for id, kind in seen.types.items()})
-        grouped = await related_by_type(uow, document, seen, keys)
+        keys = type_keys({id: kind.name for id, kind in names.types.items()})
+        grouped = await related_by_type(names, document, keys, zone)
         if grouped:
-            values[RELATED] = {key: await seen.values(items[0]) for key, items in grouped.items()}
+            values[RELATED] = {key: await shown(items[0]) for key, items in grouped.items()}
             values[RELATED_LIST] = {
-                key: [await seen.values(item) for item in items] for key, items in grouped.items()
+                key: [await shown(item) for item in items] for key, items in grouped.items()
             }
     return values
 
@@ -371,9 +319,11 @@ async def computed_for(
     definitions: Mapping[FieldId, FieldDefinition],
     *,
     zone: ZoneInfo,
+    names: Names | None = None,
 ) -> Computed | None:
     """What the template fields of `document` compute to (among `definitions`), the day it came
-    in counted in `zone` (`TZ`), nothing written; None if none applies to it."""
+    in counted in `zone` (`TZ`), nothing written; None if none applies to it. `names`: those read
+    already, over several documents."""
     applying = [
         item
         for item in definitions.values()
@@ -383,10 +333,11 @@ async def computed_for(
         return None
     read = reading(templates, applying)
     # Every reader reads what they compute: they see the document as its readers do.
+    names = await Names.load(uow) if names is None else names
     values = await document_values(
-        uow, document, document.document_type_id, definitions.values(), zone=zone, editor=False
+        names, document, document.document_type_id, definitions.values(), zone=zone, editor=False
     )
-    values |= await other_documents(uow, document, read.values(), definitions, zone=zone)
+    values |= await other_documents(names, document, read.values(), definitions, zone=zone)
     return compute(
         list(definitions.values()),
         read,

@@ -103,7 +103,7 @@ from lekto.core.services._access import (
 )
 from lekto.core.services._tags import tag_tree
 from lekto.core.services._template_fields import other_documents
-from lekto.core.services._templates import document_values, event_values, webhook_values
+from lekto.core.services._templates import Names, document_values, event_values, webhook_values
 from lekto.core.services.objects import load_codes
 from lekto.core.services.rules.date_sample import DateSample, date_sample
 
@@ -335,28 +335,29 @@ class RuleService:
                 target = FieldDefinition.create(
                     name="preview", data_type=data_type, now=self._clock.now()
                 )
+            master = await Names.load(uow)
             if found is None:
                 values = None
             elif webhook:
                 values = await webhook_values(
-                    uow, found, self._links, codes, zone=self._zone, editor=editor
+                    master, found, self._links, codes, zone=self._zone, editor=editor
                 )
             else:
                 values = await document_values(
-                    uow, found, kind, applying, codes, zone=self._zone, editor=editor
+                    master, found, kind, applying, codes, zone=self._zone, editor=editor
                 )
                 # Who only reads the document sees no resubmission, not as `trigger` either.
                 seen = editor or (date is not None and date.base is not DateBase.RESUBMISSION)
                 if date is not None and not template_field and seen:
                     values |= self._trigger(date, found, fields)
             written = None if values is None else self._written(values)
-            type_names = {item.id: item.name for item in await uow.document_types.list_all()}
+            type_names = {id: kind.name for id, kind in master.types.items()}
             if values is not None and found is not None and template_field:
                 definitions = {item.id: item for item in fields}
                 # Every other document it may read, for the values shown with it.
                 every = every_other(type_keys(type_names).values())
                 others = await other_documents(
-                    uow,
+                    master,
                     found,
                     [reads(template, self._paths(template)), every],
                     definitions,

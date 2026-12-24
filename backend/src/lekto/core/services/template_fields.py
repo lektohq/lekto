@@ -60,6 +60,7 @@ from lekto.core.services._template_fields import (
     queue_recompute,
     reading,
 )
+from lekto.core.services._templates import Names
 from lekto.core.services.rules.running import values_of_person
 
 log = logging.getLogger(__name__)
@@ -172,10 +173,11 @@ class TemplateFieldsService:
             if not user.may(TokenRight.ADMIN_COUNT_ALL):
                 values = await _within_reach(uow, user.id, values)
             documents = await uow.documents.find_many(list(values)[:MAX_PREVIEW])
+            names = await Names.load(uow)
             changed = emptied = by_person = 0
             for document in documents.values():
                 computed = await computed_for(
-                    uow, self._templates, document, definitions, zone=self._zone
+                    uow, self._templates, document, definitions, zone=self._zone, names=names
                 )
                 value = None if computed is None else computed.values.get(id)
                 if value is None:

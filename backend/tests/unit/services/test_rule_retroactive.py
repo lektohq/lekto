@@ -35,7 +35,7 @@ from lekto.core.domain.rules import (
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.services._push_queue import PUSH_JOB
-from lekto.core.services._templates import webhook_values
+from lekto.core.services._templates import Names, webhook_values
 from lekto.core.services.rules import retroactive, running
 from lekto.core.services.rules.retroactive import BATCH
 from lekto.core.services.rules.running import Prepared, prepare
@@ -656,6 +656,6 @@ async def test_templates_name_a_deleted_uploader_without_more(world: World) -> N
     stored = await r.stored(document)
     assert stored.title == "Scan of alice"
     async with world.uow() as uow:
-        assert (await webhook_values(uow, stored, None, zone=world.zone, editor=True))[
-            "uploaded_by"
-        ] == "alice"
+        assert (
+            await webhook_values(await Names.load(uow), stored, None, zone=world.zone, editor=True)
+        )["uploaded_by"] == "alice"

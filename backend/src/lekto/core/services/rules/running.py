@@ -99,14 +99,14 @@ from lekto.core.domain.rule_planner import (
     reviewing_rules,
 )
 from lekto.core.domain.rules import TEXT_TARGET, Recipients, Rule, SetSpace, Trigger
-from lekto.core.domain.spaces import Space
+from lekto.core.domain.spaces import Space, space_label
 from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
-from lekto.core.services._access import may_reach, space_label
+from lekto.core.services._access import may_reach, user_labels
 from lekto.core.services._push_queue import RULE_PARAM, queue_push
 from lekto.core.services._tags import tag_tree
 from lekto.core.services._templates import rule_named
@@ -187,11 +187,11 @@ def back_and_forth(names: Sequence[str]) -> Reason:
 async def looped(uow: UnitOfWork, visited: Sequence[SpaceId], target: SpaceId) -> Reason:
     """`back_and_forth` for a chain through `visited` that would come to `target` again, the
     spaces by how a person reads them."""
-    users = {user.id: user for user in await uow.users.list_all()}
+    people = await user_labels(uow)
     names = []
     for id in [*visited, target]:
         space = await uow.spaces.find(id)
-        names.append(str(id) if space is None else space_label(space, users))
+        names.append(str(id) if space is None else space_label(space, people))
     return back_and_forth(names)
 
 
@@ -673,9 +673,10 @@ async def situation(
             existing.add(tag_id)
             names[tag_id] = tree.tags[tag_id].name
     users = {user.id: user for user in await uow.users.list_all()}
+    people = {id: user.label for id, user in users.items()}
     admins = frozenset(id for id, user in users.items() if user.is_active_admin)
     current = await uow.spaces.get(document.space_id)
-    names[current.id] = space_label(current, users)
+    names[current.id] = space_label(current, people)
     spaces: dict[SpaceId, SpaceTarget] = {}
     for rule in rules:
         for action in rule.definition.actions:
@@ -685,7 +686,7 @@ async def situation(
                     editors = {id for id in space.editors if id in users and users[id].active}
                     receiver = None if space.personal_of is None else users.get(space.personal_of)
                     spaces[space.id] = SpaceTarget(
-                        name=space_label(space, users),
+                        name=space_label(space, people),
                         filers=admins | editors,
                         personal=receiver is not None and receiver.active,
                         widens=current.widens(space),

@@ -58,7 +58,7 @@ from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._path_patterns import path_matches
 from lekto.core.services._rejudge import rejudged
-from lekto.core.services._templates import document_json, rule_named, webhook_values
+from lekto.core.services._templates import Names, document_json, rule_named, webhook_values
 from lekto.core.services.relations import referred_types
 from lekto.core.services.rules.running import (
     PatternKey,
@@ -283,10 +283,11 @@ class Walker:
         space = await self.uow.spaces.get(state.space_id)
         editor = owner is not None and edits_in_reach(owner, state, space)
         zone = self.context.zone
+        names = await Names.load(self.uow)
         request = TaskRequest(
-            document=await document_json(self.uow, state, self.links, zone=zone),
+            document=await document_json(names, state, self.links, zone=zone),
             values=await webhook_values(
-                self.uow, state, self.links, self.prepared.codes, zone=zone, editor=editor
+                names, state, self.links, self.prepared.codes, zone=zone, editor=editor
             ),
             rule=rule_named(rule.id, rule.definition.name),
             steps=dict(steps),

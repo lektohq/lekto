@@ -135,6 +135,7 @@ from lekto.core.services._access import (
     load_lister,
     readable_document,
     readable_log,
+    user_labels,
 )
 from lekto.core.services._filters import check_conditions
 from lekto.core.services._first_runs import keep_verdicts
@@ -580,7 +581,7 @@ class DocumentService:
             definitions = await field_definitions(uow)
             editor = document_access(user, document, space) is SpaceRole.EDIT
             persons = await matching_persons(uow, user)
-            labels = {item.id: item.label for item in await uow.users.list_all()}
+            labels = await user_labels(uow)
             stored = {fact.key: fact for fact in await uow.document_facts.of_document(id)}
         try:
             text = await load_text(store, id)

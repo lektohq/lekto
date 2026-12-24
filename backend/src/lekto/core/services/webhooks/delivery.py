@@ -109,7 +109,7 @@ from lekto.core.ports.webhook_sender import WebhookRequest, WebhookResponse, Web
 from lekto.core.services._access import load_actor, may_reach
 from lekto.core.services._jobs import JobRunner
 from lekto.core.services._push_queue import queue_push
-from lekto.core.services._templates import document_json, event_values, webhook_values
+from lekto.core.services._templates import Names, document_json, event_values, webhook_values
 from lekto.core.services.objects import load_codes
 from lekto.core.services.tasks.settling import end_task
 from lekto.core.services.webhooks.management import (
@@ -612,7 +612,9 @@ class WebhookDeliveryService:
                 data = (
                     None
                     if document is None
-                    else await document_json(uow, document, self._links, zone=self._zone)
+                    else await document_json(
+                        await Names.load(uow), document, self._links, zone=self._zone
+                    )
                 )
                 return event_body(
                     event_id=event_id,
@@ -631,7 +633,7 @@ class WebhookDeliveryService:
             space = await uow.spaces.get(document.space_id)
             editor = owner is not None and edits_in_reach(owner, document, space)
             values |= await webhook_values(
-                uow, document, self._links, codes, zone=self._zone, editor=editor
+                await Names.load(uow), document, self._links, codes, zone=self._zone, editor=editor
             )
         elif document_id is not None:
             values["document_id"] = str(document_id)
