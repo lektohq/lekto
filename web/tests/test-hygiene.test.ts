@@ -62,6 +62,16 @@ describe('the tests', () => {
 		expect(offenders((source) => fixedWaits(source)[0] ?? null, { files: tests })).toEqual([]);
 	});
 
+	it('waits a turn of the event loop through settled, or turn while answers are held', () => {
+		const TURN = /new Promise(?:<\w+>)?\(\(?\w+\)?\s*=>\s*(?:setTimeout|setImmediate)\(/;
+		expect(TURN.test('await new Promise((resolve) => setTimeout(resolve, 0));')).toBe(true);
+		expect(TURN.test('const turn = () => new Promise<void>((done) => setTimeout(done));')).toBe(
+			true
+		);
+		expect(TURN.test('setTimeout(() => leave(), 0);')).toBe(false);
+		expect(offenders((source) => line(source, TURN), { files: tests })).toEqual([]);
+	});
+
 	it('writes a number a test looks for through formatNumber, never with its separator typed', () => {
 		// A negative expectation on `'1.724'` (a German number in an English run) can never fail.
 		const TYPED = /\b\w+: ['"]\d+(?:\.\d{3})+['"]/;

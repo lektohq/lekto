@@ -57,5 +57,11 @@ export async function settled(mock?: Mock): Promise<void> {
 			expect(fake.mock.settledResults.some((result) => result.type === 'incomplete')).toBe(false)
 		);
 	}
+	await turn();
+}
+
+/** One turn of the event loop: what is already due ran. Where answers are still held on
+ * purpose; else `settled`. Real timers only. */
+export async function turn(): Promise<void> {
 	await new Promise((resolve) => setTimeout(resolve, 0));
 }

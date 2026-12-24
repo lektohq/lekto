@@ -52,9 +52,9 @@ describe('the values behind references', () => {
 		expect(refValue('iban', 'r2')).toBeUndefined(); // asks
 		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
 		forgetRefs();
-		expect(refValue('iban', 'r1')).toBeUndefined();
 		late.answer({ kind: 'iban', ref: 'r2', value: 'DE02 1203 0000 0000 2020 51' });
-		await new Promise((resolve) => setTimeout(resolve, 0));
+		await settled();
+		expect(refValue('iban', 'r1')).toBeUndefined();
 		// The answer was for the person before: it is not kept (and r2 is asked again).
 		expect(refValue('iban', 'r2')).toBeUndefined();
 	});

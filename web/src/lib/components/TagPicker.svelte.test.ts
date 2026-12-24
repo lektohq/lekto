@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi } from '#lib/testing/api.ts';
 import { tagAt } from '#lib/testing/master-data.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import type { Tag } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -350,7 +351,7 @@ describe('TagPicker with one choice', () => {
 		await waitFor(() => expect(document.activeElement).toBe(search));
 		const wrapper = document.querySelector<HTMLElement>('[data-bits-floating-content-wrapper]')!;
 		await waitFor(() => expect(wrapper.style.zIndex).not.toBe(''));
-		await new Promise((resolve) => setTimeout(resolve));
+		await settled();
 		expect(document.activeElement).toBe(search);
 		await user.keyboard('He');
 		expect(radios().map((radio) => radio.getAttribute('aria-label'))).toEqual(['Health']);
