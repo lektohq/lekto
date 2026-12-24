@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.common import Secret
 from lekto.core.domain.fields import FieldType
+from lekto.core.domain.pipeline import Lane
+from lekto.core.domain.tasks import TaskKind
 from lekto.core.domain.webhooks import RULE_ASK, RULE_SEND, TEST_EVENT, event_type_names
 from lekto.core.services.classification.external import EXTRACT_CONTRACT, PROPOSE_CONTRACT
 
@@ -43,7 +45,7 @@ class SentDocument(Sent):
     document_date: date | None
     added: date = Field(description="The day it came in, in the time zone of `TZ`.")
     space: Named | None
-    lane: Literal["green", "yellow", "red"] | None
+    lane: Literal[Lane.GREEN, Lane.YELLOW, Lane.RED] | None
     channel: str
     pages: int | None
     fields: dict[str, Any] = Field(
@@ -132,7 +134,7 @@ class RuleAskBody(Sent):
 
 
 class ModelCallTask(SentTask):
-    kind: Literal["external.propose", "external.extract"]
+    kind: Literal[TaskKind.PROPOSE, TaskKind.EXTRACT]
     document_id: UUID
     run: int = Field(description="The document's processing run; a later run refuses the answer.")
 

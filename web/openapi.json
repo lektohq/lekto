@@ -62029,7 +62029,7 @@
             "type": "array",
             "maxItems": 20,
             "title": "Headers",
-            "description": "Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `content-type`, `content-length`, `host`, `connection`, `transfer-encoding` and the headers beginning with `webhook-` or `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are.",
+            "description": "Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `connection`, `content-length`, `content-type`, `host`, `transfer-encoding` and every header beginning with one of `webhook-`, `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are.",
             "default": []
           },
           "body": {
@@ -62488,7 +62488,7 @@
               }
             ],
             "title": "Headers",
-            "description": "All of the webhook's own headers from now on (empty: none). Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `content-type`, `content-length`, `host`, `connection`, `transfer-encoding` and the headers beginning with `webhook-` or `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are."
+            "description": "All of the webhook's own headers from now on (empty: none). Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `connection`, `content-length`, `content-type`, `host`, `transfer-encoding` and every header beginning with one of `webhook-`, `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are."
           },
           "body": {
             "anyOf": [

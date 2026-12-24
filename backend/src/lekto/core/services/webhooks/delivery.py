@@ -78,7 +78,14 @@ from lekto.core.domain.permissions import edits_in_reach, in_reach
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.domain.tasks import Task, TaskStatus
+from lekto.core.domain.tasks import (
+    CALLBACK_HEADER,
+    DEADLINE_HEADER,
+    TASK_ID_HEADER,
+    TASK_TOKEN_HEADER,
+    Task,
+    TaskStatus,
+)
 from lekto.core.domain.templates import RULE
 from lekto.core.domain.webhooks import (
     MODEL_CALLS,
@@ -821,10 +828,10 @@ class TaskRequestText:
 
     def headers(self, task: Task) -> dict[str, str]:
         return {
-            "lekto-task-id": str(task.id),
-            "lekto-callback": self.callback,
-            "lekto-task-token": self.token,
-            "lekto-deadline": self.deadline,
+            TASK_ID_HEADER: str(task.id),
+            CALLBACK_HEADER: self.callback,
+            TASK_TOKEN_HEADER: self.token,
+            DEADLINE_HEADER: self.deadline,
         }
 
     def encrypt(self, cipher: SecretCipher, task: Task) -> bytes:

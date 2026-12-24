@@ -16564,7 +16564,7 @@ export interface components {
 			signed: boolean;
 			/**
 			 * Headers
-			 * @description Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `content-type`, `content-length`, `host`, `connection`, `transfer-encoding` and the headers beginning with `webhook-` or `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are.
+			 * @description Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `connection`, `content-length`, `content-type`, `host`, `transfer-encoding` and every header beginning with one of `webhook-`, `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are.
 			 * @default []
 			 */
 			headers: components['schemas']['HeaderIn'][];
@@ -16767,7 +16767,7 @@ export interface components {
 			active?: boolean | null;
 			/**
 			 * Headers
-			 * @description All of the webhook's own headers from now on (empty: none). Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `content-type`, `content-length`, `host`, `connection`, `transfer-encoding` and the headers beginning with `webhook-` or `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are.
+			 * @description All of the webhook's own headers from now on (empty: none). Headers of the webhook's own, sent with every request (at most 20), e.g. `Authorization` for a token the receiver checks. Lekto sets `connection`, `content-length`, `content-type`, `host`, `transfer-encoding` and every header beginning with one of `webhook-`, `lekto-` itself; those are refused. The values are stored encrypted and never shown again; the names are.
 			 */
 			headers?: components['schemas']['HeaderPatch'][] | null;
 			/** @description What a request carries: `thin`, the event (`id`, `type`, `occurred_at`, `document_id`); `full`, the event and `document` as it is when the request goes (title, contact, type, topic, tags, date, space, lane, the fields with a value by key, `link` into the web UI); `template`, the JSON `body_template` makes of them. Left out: body and template stay. */

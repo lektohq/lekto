@@ -11,6 +11,21 @@ from lekto.adapters.inbound.rest.schemas.outgoing import (
     RuleSendBody,
 )
 from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.tasks import (
+    CALLBACK_HEADER,
+    DEADLINE_HEADER,
+    TASK_ID_HEADER,
+    TASK_TOKEN_HEADER,
+    TaskKind,
+)
+from lekto.core.domain.webhooks import (
+    ID_HEADER,
+    RULE_ASK,
+    RULE_SEND,
+    SIGNATURE_HEADER,
+    SIGNATURE_VERSION,
+    TIMESTAMP_HEADER,
+)
 
 
 def _header(name: str, description: str, *, required: bool = True) -> JsonObject:
@@ -24,20 +39,21 @@ def _header(name: str, description: str, *, required: bool = True) -> JsonObject
 
 
 SIGNED = [
-    _header("webhook-id", "The event's (or task's) id; the same in a repeated request."),
-    _header("webhook-timestamp", "Unix seconds of the attempt."),
+    _header(ID_HEADER, "The event's (or task's) id; the same in a repeated request."),
+    _header(TIMESTAMP_HEADER, "Unix seconds of the attempt."),
     _header(
-        "webhook-signature",
-        "With a secret only: `v1,<base64 HMAC-SHA256>` of `<id>.<timestamp>.<body>` "
-        "(Standard Webhooks), several apart by spaces while a renewed secret signs too.",
+        SIGNATURE_HEADER,
+        f"With a secret only: `{SIGNATURE_VERSION},<base64 HMAC-SHA256>` of "
+        "`<id>.<timestamp>.<body>` (Standard Webhooks), several apart by spaces while a renewed "
+        "secret signs too.",
         required=False,
     ),
 ]
 TASK = [
-    _header("lekto-task-id", "The task's id."),
-    _header("lekto-callback", "Where to answer (`POST`)."),
-    _header("lekto-task-token", "The one-time token, as `Authorization: Bearer` of the answer."),
-    _header("lekto-deadline", "Until when the answer is taken (UTC)."),
+    _header(TASK_ID_HEADER, "The task's id."),
+    _header(CALLBACK_HEADER, "Where to answer (`POST`)."),
+    _header(TASK_TOKEN_HEADER, "The one-time token, as `Authorization: Bearer` of the answer."),
+    _header(DEADLINE_HEADER, "Until when the answer is taken (UTC)."),
 ]
 DELIVERED = {
     "2XX": {
@@ -71,7 +87,7 @@ def describe(app: FastAPI) -> None:
         """Described only."""
 
     @app.webhooks.post(
-        "rule.send",
+        RULE_SEND,
         operation_id="webhook_rule_send",
         summary="A rule sends",
         description="A rule's step `send_webhook`, through its author's webhook." + BODY_NOTE,
@@ -81,7 +97,7 @@ def describe(app: FastAPI) -> None:
         """Described only."""
 
     @app.webhooks.post(
-        "rule.ask",
+        RULE_ASK,
         operation_id="webhook_rule_ask",
         summary="A rule asks",
         description=(
@@ -94,7 +110,7 @@ def describe(app: FastAPI) -> None:
         """Described only."""
 
     @app.webhooks.post(
-        "external.propose",
+        TaskKind.PROPOSE.value,
         operation_id="webhook_external_propose",
         summary="The model call `propose`",
         description=(
@@ -109,7 +125,7 @@ def describe(app: FastAPI) -> None:
         """Described only."""
 
     @app.webhooks.post(
-        "external.extract",
+        TaskKind.EXTRACT.value,
         operation_id="webhook_external_extract",
         summary="The model call `extract`",
         description=(

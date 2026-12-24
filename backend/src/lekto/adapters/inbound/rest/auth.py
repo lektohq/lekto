@@ -35,6 +35,7 @@ from lekto.core.domain.identity import (
 from lekto.core.domain.ids import UserId
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import READ_RIGHTS, Actor, TokenRight
+from lekto.core.domain.tasks import TASK_TOKEN_HEADER, TOKEN_PREFIX
 from lekto.core.services.auth import Principal, SignedIn
 from lekto.core.services.oidc import FLOW_LIFETIME
 
@@ -95,8 +96,8 @@ SECURITY_SCHEMES = {
         "type": "http",
         "scheme": "bearer",
         "description": (
-            "The one-time token of a task (`lkt_…`), from its request (`lekto-task-token`); "
-            "only for answering that task."
+            f"The one-time token of a task (`{TOKEN_PREFIX}…`), from its request "
+            f"(`{TASK_TOKEN_HEADER}`); only for answering that task."
         ),
     },
     "fileSignature": {
