@@ -27,7 +27,6 @@ from lekto.core.domain.rules import (
     SetField,
     SetSpace,
     StepCondition,
-    Trigger,
 )
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
@@ -38,6 +37,7 @@ from lekto.core.services.rules.running import STEPS_LOG
 from tests.builders import incoming_pdf
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
 from tests.unit.services.rules_support import (
+    INGEST,
     RuleWorld,
     add_tags,
     channel_api,
@@ -48,7 +48,6 @@ from tests.unit.services.support import World
 
 URL = "http://node-red.lan:1880/lekto"
 MINUTE = timedelta(minutes=1)
-INGEST = (Trigger.INGEST,)
 
 
 def paid(name: str = "flow") -> StepCondition:

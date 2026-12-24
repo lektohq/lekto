@@ -23,13 +23,11 @@ from lekto.core.domain.rules import (
     MoveToTrash,
     Notify,
     Operator,
-    Rule,
     RuleDefinition,
     SendWebhook,
     SetDocumentType,
     SetSpace,
     SetTitle,
-    Trigger,
 )
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
@@ -44,6 +42,8 @@ from lekto.core.services.rules.running import (
 from tests import builders
 from tests.builders import incoming_pdf
 from tests.unit.services.rules_support import (
+    CHANGE,
+    INGEST,
     Classifies,
     RuleWorld,
     add_tags,
@@ -55,12 +55,10 @@ from tests.unit.services.rules_support import (
     rule_world,
 )
 from tests.unit.services.support import World
-from tests.unit.services.test_rule_dates import run_on
 from tests.unit.services.test_rule_webhooks import hook, sent
 from tests.unit.services.test_space_rules import household
 
 TOMORROW = builders.NOW.date() + timedelta(days=1)
-INGEST = (Trigger.INGEST,)
 TOO_LONG = SetTitle("{% for i in (1..501) %}x{% endfor %}")
 
 
@@ -105,9 +103,7 @@ async def _on_a_change(
     text: str | None = None,
 ) -> Document:
     dated = Condition(field=ConditionField.DOCUMENT_DATE, op=Operator.PRESENT)
-    await r.personal_rule(
-        owner, definition("Rule", all_of(when, dated), *actions, triggers=(Trigger.CHANGE,))
-    )
+    await r.personal_rule(owner, definition("Rule", all_of(when, dated), *actions, triggers=CHANGE))
     document = await r.arrive(owner, classify=model, text=text)
     await _date(r, owner, document)
     return document
@@ -124,7 +120,7 @@ async def _in_the_next_space(
     entrance = await r.world.spaces.create(Actor(owner.id), "Entrance")
     await r.space_rule(owner, entrance.id, definition("Rule", when, *actions, triggers=INGEST))
     document = await r.arrive(owner, classify=model, text=text)
-    await _apply(r, owner, await r.personal_rule(owner, files_into(entrance)), document)
+    await r.apply(owner, await r.personal_rule(owner, files_into(entrance)), document)
     return document
 
 
@@ -138,17 +134,11 @@ async def _on_a_date(
 ) -> Document:
     await r.personal_rule(
         owner,
-        RuleDefinition(
-            name="Rule",
-            conditions=all_of(when),
-            actions=actions,
-            triggers=frozenset({Trigger.DATE}),
-            date=DateTrigger(base=DateBase.DOCUMENT_DATE),
-        ),
+        definition("Rule", when, *actions, date=DateTrigger(base=DateBase.DOCUMENT_DATE)),
     )
     document = await r.arrive(owner, classify=model, text=text)
     await _date(r, owner, document)
-    await run_on(r, TOMORROW)
+    await r.run_on(TOMORROW)
     return document
 
 
@@ -162,18 +152,13 @@ async def _applied(
 ) -> Document:
     document = await r.arrive(owner, classify=model, text=text)
     rule = await r.personal_rule(owner, definition("Rule", when, *actions, triggers=INGEST))
-    await _apply(r, owner, rule, document)
+    await r.apply(owner, rule, document)
     return document
 
 
 async def _date(r: RuleWorld, owner: User, document: Document) -> None:
     changes = DocumentChanges(document_date=TOMORROW)
     await r.documents.change_metadata(Actor(owner.id), document.id, changes)
-
-
-async def _apply(r: RuleWorld, owner: User, rule: Rule, document: Document) -> None:
-    await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[document.id])
-    await builders.drain(r.applications)
 
 
 WAYS: dict[str, Way] = {

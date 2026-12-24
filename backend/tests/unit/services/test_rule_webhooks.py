@@ -23,24 +23,21 @@ from lekto.core.domain.rules import (
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.domain.webhooks import RULE_SEND, Webhook
-from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.running import (
     CHANGES_UNFIT,
     SENDS,
     SENDS_REFUSED,
-    Prepared,
     refusal,
 )
 from lekto.core.services.webhooks import DELIVER_JOB
-from tests import builders
-from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import (
-    MAX_TEXT,
-    ZONE,
+    CHANGE,
+    INGEST,
     RuleWorld,
     add_tags,
     channel_api,
     definition,
+    files_into,
     has_tag,
     rule_world,
 )
@@ -167,7 +164,7 @@ async def test_a_change_rule_sends_once_the_change_is_stored(world: World) -> No
     tag = await r.tag("pay")
     await r.personal_rule(
         owner,
-        definition("Pay", has_tag(tag.id), SendWebhook(webhook.id), triggers=(Trigger.CHANGE,)),
+        definition("Pay", has_tag(tag.id), SendWebhook(webhook.id), triggers=CHANGE),
     )
     document = await r.arrive(owner)
     assert sent(world) == []
@@ -202,10 +199,7 @@ async def test_applying_to_existing_documents_sends_per_document(world: World) -
         second.id: [webhook.id],
     }
     assert sent(world) == []
-    await r.applications.start(
-        Actor(owner.id), rule.id, version=1, documents=[first.id, second.id], accept_conflicts=[]
-    )
-    await builders.drain(r.applications)
+    await r.apply(owner, rule, first, second)
     assert sorted(str(payload["document_id"]) for payload in sent(world)) == sorted(
         [str(first.id), str(second.id)]
     )
@@ -231,9 +225,7 @@ async def test_a_move_whose_rules_change_does_not_fit_sends_nothing(world: World
     await r.space_rule(
         other,
         shared.id,
-        definition(
-            "Long", channel_api(), too_long, SendWebhook(webhook.id), triggers=(Trigger.INGEST,)
-        ),
+        definition("Long", channel_api(), too_long, SendWebhook(webhook.id), triggers=INGEST),
     )
     document = await r.arrive(owner)
     await r.documents.move(Actor(owner.id), document.id, shared.id)
@@ -261,29 +253,7 @@ async def test_rules_that_move_it_back_send_nothing(world: World) -> None:
         ),
     )
     document = await r.arrive(owner)
-    change = ChangeRules(
-        world.object_store,
-        r.matcher,
-        TEMPLATES,
-        max_text=MAX_TEXT,
-        pipeline_version="test",
-        zone=ZONE,
-    )
-    async with world.uow() as uow:
-        stored = await uow.documents.get(document.id)
-        assert stored is not None
-        stored.move_to(shared.id, builders.NOW)  # as a rule applied to it would
-        await change.after_arrival(
-            uow,
-            document=stored,
-            source=await world.personal_space(owner),
-            prepared=Prepared(),
-            definitions={},
-            now=builders.NOW,
-            by_person=False,
-        )
-        await uow.documents.update(stored)
-        await uow.commit()
+    await r.apply(owner, await r.personal_rule(owner, files_into(shared)), document)
     assert (await r.world.reload(document)).space_id == theirs.id
     assert sent(world) == []
 

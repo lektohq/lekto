@@ -36,7 +36,7 @@ from lekto.core.domain.progress import ProgressStatus
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.domain.rules import ForceReview, Trigger
+from lekto.core.domain.rules import ForceReview
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from lekto.core.ports.repository import DocumentFilter
@@ -48,6 +48,7 @@ from lekto.core.services.search import SearchItem, SearchMode, SearchPage, Searc
 from tests import builders
 from tests.builders import incoming_pdf
 from tests.unit.services.rules_support import (
+    CHANGE,
     RuleWorld,
     channel_api,
     definition,
@@ -494,7 +495,7 @@ async def test_confirming_ends_the_reviews_rules_asked_of_green_documents(world:
     paid = await r.tag("paid")
     await r.personal_rule(
         owner,
-        definition("Check", has_tag(paid.id), ForceReview("check"), triggers=(Trigger.CHANGE,)),
+        definition("Check", has_tag(paid.id), ForceReview("check"), triggers=CHANGE),
     )
     asked, plain = await r.arrive(owner), await r.arrive(owner)
     await r.documents.change_metadata(

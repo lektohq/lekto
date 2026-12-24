@@ -32,7 +32,6 @@ from lekto.core.domain.rules import (
     Operator,
     SetField,
     SetTitle,
-    Trigger,
 )
 from lekto.core.domain.templates import TemplatePurpose
 from lekto.core.domain.users import Role
@@ -54,7 +53,13 @@ from tests.unit.services.classification_support import (
     proposal,
 )
 from tests.unit.services.classification_support import seed as seed_master_data
-from tests.unit.services.rules_support import Classifies, channel_api, definition, rule_world
+from tests.unit.services.rules_support import (
+    INGEST,
+    Classifies,
+    channel_api,
+    definition,
+    rule_world,
+)
 from tests.unit.services.support import StoredScene, World
 from tests.unit.services.test_model_calls import body, calls, ok
 
@@ -153,7 +158,7 @@ async def test_a_rule_writes_the_day_and_reads_a_year_by_it(world: World, arriva
             channel_api(),
             SetTitle("Eingang {{ added }}"),
             SetField(born.id, f"{{{{ '{arrival.written}' }}}}"),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     document = await r.arrive(owner)
@@ -179,7 +184,7 @@ async def test_processing_computes_a_template_field_with_the_day(
             "Titel",
             channel_api(),
             SetTitle("Eingang {{ field.eingang }}"),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     document = await r.arrive(owner)
@@ -328,7 +333,7 @@ async def test_a_rule_that_asks_a_webhook_tells_it_the_day(
             "Fragt",
             channel_api(),
             AskWebhook("flow", created.webhook.id),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     await r.arrive(owner)

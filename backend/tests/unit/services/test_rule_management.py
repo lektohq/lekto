@@ -28,8 +28,8 @@ from lekto.core.domain.rules import (
     AddTags,
     ForceReview,
     Rule,
+    RuleDefinition,
     RuleScope,
-    RuleVersion,
     SetContact,
     SetDocumentType,
     SetField,
@@ -39,6 +39,7 @@ from lekto.core.domain.rules import (
     StepCondition,
 )
 from lekto.core.domain.spaces import SpaceRole
+from lekto.core.domain.users import User
 from lekto.core.services.rules import management
 from lekto.core.services.template_previews import TemplatePreview, TemplatePreviewService
 from tests import builders
@@ -173,6 +174,25 @@ async def test_rules_refer_only_to_what_exists_and_file_where_the_owner_may(worl
         )
 
 
+async def left_by_an_update(
+    world: World, owner: User, kept: RuleDefinition, dropped: RuleDefinition
+) -> RuleId:
+    """A rule of `owner`'s space that said `kept`, of which an update left `dropped`."""
+    space = await world.personal_space(owner)
+    rule = Rule.create(
+        scope=RuleScope.SPACE,
+        space_id=space.id,
+        definition=kept,
+        by=owner.id,
+        now=world.clock.now(),
+    )
+    rule.current = replace(rule.current, definition=dropped)
+    async with world.uow() as uow:
+        await uow.rules.add(rule)
+        await uow.commit()
+    return rule.id
+
+
 async def test_a_version_whose_conditions_an_update_dropped_is_read_and_neither_saved_nor_applied(
     world: World,
 ) -> None:
@@ -180,31 +200,10 @@ async def test_a_version_whose_conditions_an_update_dropped_is_read_and_neither_
     owner = await world.user()
     tag = await r.tag("tax")
     kept = definition("Tax", channel_api(), AddTags(frozenset({tag.id})))
-    space = (
-        await r.personal_rule(owner, definition("Other", channel_api(), SetTitle("T")))
-    ).space_id
+    await r.personal_rule(owner, definition("Other", channel_api(), SetTitle("T")))
     dropped = replace(kept, conditions=None)
     # A rule as an update leaves one whose conditions named only kinds Lekto no longer knows.
-    id, now = RuleId(new_id()), world.clock.now()
-    version = RuleVersion(
-        rule_id=id,
-        number=1,
-        definition=dropped,
-        created_at=now,
-        created_by=owner.id,
-        space_id=space,
-    )
-    stored = Rule(
-        id=id,
-        scope=RuleScope.SPACE,
-        space_id=space,
-        current=version,
-        created_at=now,
-        updated_at=now,
-    )
-    async with world.uow() as uow:
-        await uow.rules.add(stored)
-        await uow.commit()
+    id = await left_by_an_update(world, owner, kept, dropped)
 
     # It holds for no document.
     assert (await r.arrive(owner)).tag_ids == set()
@@ -247,31 +246,10 @@ async def test_a_version_whose_condition_step_an_update_emptied_is_never_applied
     )
     dropped = replace(kept, actions=(kept.actions[0], StepCondition(None), kept.actions[2]))
     assert dropped.conditions_dropped and not kept.conditions_dropped
-    space = (
-        await r.personal_rule(owner, definition("Other", channel_api(), SetTitle("T")))
-    ).space_id
+    await r.personal_rule(owner, definition("Other", channel_api(), SetTitle("T")))
     # A rule as an update leaves one whose step named only kinds Lekto no longer knows; even
     # switched on it holds for no document, the actions before the step included.
-    id, now = RuleId(new_id()), world.clock.now()
-    version = RuleVersion(
-        rule_id=id,
-        number=1,
-        definition=dropped,
-        created_at=now,
-        created_by=owner.id,
-        space_id=space,
-    )
-    stored = Rule(
-        id=id,
-        scope=RuleScope.SPACE,
-        space_id=space,
-        current=version,
-        created_at=now,
-        updated_at=now,
-    )
-    async with world.uow() as uow:
-        await uow.rules.add(stored)
-        await uow.commit()
+    id = await left_by_an_update(world, owner, kept, dropped)
     arrived = await r.arrive(owner)
     assert (arrived.title, arrived.tag_ids) == ("T", set())
     await r.rules.set_enabled(Actor(owner.id), id, False)

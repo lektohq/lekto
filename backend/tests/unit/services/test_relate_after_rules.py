@@ -12,10 +12,12 @@ from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, TagId, new_id
 from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import SetDocumentType, SetTitle, Trigger
+from lekto.core.domain.rules import SetDocumentType, SetTitle
 from lekto.core.services.relating import RELATE_JOB, relates_between
 from tests import builders
 from tests.unit.services.rules_support import (
+    CHANGE,
+    INGEST,
     RuleWorld,
     add_tags,
     channel_api,
@@ -46,8 +48,7 @@ async def test_a_rule_applied_to_existing_documents(world: World) -> None:
     sets_title = await r.personal_rule(owner, definition("Title", channel_api(), SetTitle("New")))
 
     await r.applications.start(Actor(owner.id), sets_type.id, version=1, documents=[typed.id])
-    await r.applications.start(Actor(owner.id), sets_title.id, version=1, documents=[titled.id])
-    await builders.drain(r.applications)
+    await r.apply(owner, sets_title, titled)
 
     assert (await r.world.reload(typed)).document_type_id == invoice
     assert waiting_relates(r, typed) == 1
@@ -62,7 +63,7 @@ async def test_a_change_rule_after_a_person_s_change(world: World) -> None:
     tag = await r.tag("bill")
     await r.personal_rule(
         owner,
-        definition("Bill", has_tag(tag.id), SetDocumentType(invoice), triggers=(Trigger.CHANGE,)),
+        definition("Bill", has_tag(tag.id), SetDocumentType(invoice), triggers=CHANGE),
     )
     document = await r.arrive(owner)
     before = waiting_relates(r, document)
@@ -84,14 +85,14 @@ async def test_the_rules_of_a_space_a_document_is_moved_into(world: World) -> No
     await r.space_rule(
         owner,
         office.id,
-        definition("Office", channel_api(), SetDocumentType(invoice), triggers=(Trigger.INGEST,)),
+        definition("Office", channel_api(), SetDocumentType(invoice), triggers=INGEST),
     )
     tag = await r.tag("plain")
     plain = await world.spaces.create(Actor(owner.id), "Plain")
     await r.space_rule(
         owner,
         plain.id,
-        definition("Plain", channel_api(), add_tags(tag.id), triggers=(Trigger.INGEST,)),
+        definition("Plain", channel_api(), add_tags(tag.id), triggers=INGEST),
     )
     typed, tagged = await r.arrive(owner, filename="A.pdf"), await r.arrive(owner, filename="B.pdf")
 

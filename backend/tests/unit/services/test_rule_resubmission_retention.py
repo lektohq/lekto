@@ -30,13 +30,11 @@ from lekto.core.domain.rules import (
     MoveToTrash,
     Operator,
     Rule,
-    RuleDefinition,
     SendWebhook,
     SetContact,
     SetResubmission,
     SetSpace,
     SetTitle,
-    Trigger,
 )
 from lekto.core.domain.rules_json import action_from_json, action_to_json
 from lekto.core.domain.spaces import Space
@@ -46,18 +44,18 @@ from lekto.core.services.rules.running import HIDES, TRASHES, act
 from tests import builders
 from tests.builders import incoming_pdf
 from tests.unit.services.rules_support import (
+    CHANGE,
+    INGEST,
     RuleWorld,
-    all_of,
+    by_date,
     channel_api,
     contact_is,
     definition,
     rule_world,
 )
 from tests.unit.services.support import World
-from tests.unit.services.test_rule_dates import by_date, run_on
 from tests.unit.services.test_rule_webhooks import hook, sent
 
-CHANGE = (Trigger.CHANGE,)
 TODAY = builders.NOW.date()
 
 
@@ -104,13 +102,7 @@ def test_no_step_follows_the_trash_and_no_trigger_counts_from_the_run() -> None:
         definition("Weg", channel_api(), MoveToTrash(), Hide())
     definition("Weg", channel_api(), Hide(), MoveToTrash())
     with pytest.raises(ValidationError, match="counts from a date of the document"):
-        RuleDefinition(
-            name="Lauf",
-            conditions=all_of(channel_api()),
-            actions=(Hide(),),
-            triggers=frozenset({Trigger.DATE}),
-            date=in_days(0),
-        )
+        by_date("Lauf", in_days(0), Hide())
 
 
 def test_the_conditions_compare_the_dates_and_the_state() -> None:
@@ -282,7 +274,7 @@ async def test_later_ends_only_the_reviews_of_the_rules_by_the_resubmission(worl
         definition("Andere", contact_is(acme.id), ForceReview("sonst"), triggers=CHANGE),
     )
     await r.documents.resubmit(Actor(owner.id), document.id, TODAY + timedelta(days=1), "n")
-    await run_on(r, TODAY + timedelta(days=1))
+    await r.run_on(TODAY + timedelta(days=1))
     await changed(r, owner, document, contact_id=acme.id)
     assert len((await r.world.reload(document)).reviews) == 3
 
@@ -334,7 +326,7 @@ async def test_confirming_a_review_clears_the_due_resubmission_and_keeps_a_later
     document = await r.arrive(owner)
     await review_rule(r, "Wiedervorlage", DateBase.RESUBMISSION)
     await r.documents.resubmit(Actor(owner.id), document.id, TODAY + timedelta(days=1), "n")
-    await run_on(r, TODAY + timedelta(days=1))
+    await r.run_on(TODAY + timedelta(days=1))
     assert (await r.world.reload(document)).under_review
     await r.pipeline().confirm(
         Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True
@@ -447,7 +439,7 @@ async def test_a_rule_by_the_resubmission_writes_its_note_into_the_review(world:
     await r.documents.resubmit(
         Actor(owner.id), document.id, TODAY + timedelta(days=1), "Angebot nachfassen"
     )
-    await run_on(r, TODAY + timedelta(days=1))
+    await r.run_on(TODAY + timedelta(days=1))
     (review,) = (await r.world.reload(document)).reviews
     assert review.reason.text == "rule 'Wiedervorlage': Angebot nachfassen"
 
@@ -522,7 +514,7 @@ async def _office_with_a_rule(r: RuleWorld, owner: User) -> Space:
             channel_api(),
             SetTitle("touched in the trash"),
             SetResubmission(in_days(7)),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     return office
@@ -568,7 +560,7 @@ async def test_rules_of_the_spaces_in_a_chain_stop_at_the_one_that_trashes(world
             channel_api(),
             SetSpace(office.id),
             MoveToTrash(),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     await r.personal_rule(
@@ -598,7 +590,7 @@ async def test_a_rule_by_date_that_trashes_the_document_in_another_space_runs_no
     )
     document = await r.arrive(owner)
     await changed(r, owner, document, document_date=TODAY + timedelta(days=1))
-    await run_on(r, TODAY + timedelta(days=1))
+    await r.run_on(TODAY + timedelta(days=1))
     await _assert_trashed_untouched(world, document)
 
 
@@ -613,8 +605,7 @@ async def test_applying_a_rule_that_trashes_the_document_in_another_space_runs_n
         owner,
         definition("Weg", channel_api(), SetSpace(office.id), MoveToTrash(), triggers=CHANGE),
     )
-    await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[document.id])
-    await builders.drain(r.applications)
+    await r.apply(owner, rule, document)
     await _assert_trashed_untouched(world, document)
 
 
@@ -644,9 +635,7 @@ async def test_on_arrival_a_rule_that_trashes_the_document_in_another_space_runs
     await r.space_rule(
         owner,
         office.id,
-        definition(
-            "Office tells", channel_api(), SendWebhook(webhook.id), triggers=(Trigger.INGEST,)
-        ),
+        definition("Office tells", channel_api(), SendWebhook(webhook.id), triggers=INGEST),
     )
     await r.personal_rule(
         owner,
@@ -656,7 +645,7 @@ async def test_on_arrival_a_rule_that_trashes_the_document_in_another_space_runs
             SetSpace(office.id),
             SendWebhook(webhook.id),
             MoveToTrash(),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     pipeline = r.pipeline()
@@ -692,9 +681,7 @@ def _applied(output: dict[str, Any]) -> list[dict[str, Any]]:
 async def test_on_arrival_hiding_waits_until_the_document_is_filed(world: World) -> None:
     r = await rule_world(world)
     owner = await world.user()
-    await r.personal_rule(
-        owner, definition("Weg", channel_api(), Hide(), triggers=(Trigger.INGEST,))
-    )
+    await r.personal_rule(owner, definition("Weg", channel_api(), Hide(), triggers=INGEST))
     green = await r.arrive(owner)
     assert green.lane is Lane.GREEN and green.hidden is not None
     (filed,) = [entry for entry in await r.log(green) if entry.node is Node.FILE]
@@ -702,9 +689,7 @@ async def test_on_arrival_hiding_waits_until_the_document_is_filed(world: World)
 
     await r.personal_rule(
         owner,
-        definition(
-            "Prüfen", channel_api(), ForceReview("erst ansehen"), triggers=(Trigger.INGEST,)
-        ),
+        definition("Prüfen", channel_api(), ForceReview("erst ansehen"), triggers=INGEST),
     )
     yellow = await r.arrive(owner)
     assert yellow.lane is Lane.YELLOW and yellow.hidden is None
@@ -721,9 +706,9 @@ async def test_a_rule_by_the_retention_date_hides_on_the_day(world: World) -> No
     document = await r.arrive(owner)
     until = TODAY + timedelta(days=3)
     await r.documents.set_retention(Actor(owner.id), document.id, until)
-    await run_on(r, until - timedelta(days=1))
+    await r.run_on(until - timedelta(days=1))
     assert (await r.world.reload(document)).hidden is None
-    await run_on(r, until)
+    await r.run_on(until)
     stored = await r.world.reload(document)
     assert stored.hidden is not None and stored.retention is not None
     assert stored.retention.manual

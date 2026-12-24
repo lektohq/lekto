@@ -26,12 +26,14 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rule_planner import Note, NoteKind
-from lekto.core.domain.rules import ForceReview, RemoveTags, SetSpace, Trigger
+from lekto.core.domain.rules import ForceReview, RemoveTags, SetSpace
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.rules.running import values_of_person
 from tests import builders
 from tests.builders import FAILED, Returns, checked, document, sure, unsure
 from tests.unit.services.rules_support import (
+    CHANGE,
+    INGEST,
     channel_api,
     contact_is,
     definition,
@@ -39,9 +41,6 @@ from tests.unit.services.rules_support import (
     rule_world,
 )
 from tests.unit.services.support import World
-
-CHANGE = (Trigger.CHANGE,)
-INGEST = (Trigger.INGEST,)
 
 
 async def test_a_space_chosen_on_upload_stays(world: World) -> None:

@@ -20,11 +20,12 @@ from lekto.core.domain.rules import (
     SetContact,
     SetSpace,
     SetTitle,
-    Trigger,
 )
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.documents import MetadataChange
 from tests.unit.services.rules_support import (
+    CHANGE,
+    INGEST,
     Classifies,
     add_tags,
     all_of,
@@ -35,8 +36,6 @@ from tests.unit.services.rules_support import (
     rule_world,
 )
 from tests.unit.services.support import World
-
-CHANGE = (Trigger.CHANGE,)
 
 
 def applied(change: MetadataChange) -> list[str]:
@@ -324,7 +323,7 @@ async def test_a_dry_run_stores_nothing_and_shows_the_caller_only_their_own(
     )
     # A rule files it into the shared space (a space the owner chose would stay).
     await r.personal_rule(
-        owner, definition("Shared", channel_api(), SetSpace(shared.id), triggers=(Trigger.INGEST,))
+        owner, definition("Shared", channel_api(), SetSpace(shared.id), triggers=INGEST)
     )
     document = await r.arrive(owner)
     assert document.space_id == shared.id

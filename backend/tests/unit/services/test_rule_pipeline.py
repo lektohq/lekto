@@ -56,6 +56,7 @@ from lekto.core.services.rules.situation import RunInput
 from lekto.core.services.rules.steps import run_rules
 from tests.builders import TEMPLATES, incoming_pdf
 from tests.unit.services.rules_support import (
+    CHANGE,
     Classifies,
     Titles,
     add_tags,
@@ -69,8 +70,6 @@ from tests.unit.services.rules_support import (
     text_matches,
 )
 from tests.unit.services.support import World
-
-CHANGE = (Trigger.CHANGE,)
 
 
 async def test_rules_act_on_arrival_and_the_log_names_rule_and_version(world: World) -> None:
@@ -590,7 +589,7 @@ async def test_a_persons_fact_decision_runs_the_change_rules(world: World) -> No
             "Mahnung",
             refers,
             SetField(note.id, "Rechnung {{ facts.invoice_number }}"),
-            triggers=(Trigger.CHANGE,),
+            triggers=CHANGE,
         ),
     )
     facts = FactsSignal(world.uow, world.object_store)

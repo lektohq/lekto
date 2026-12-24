@@ -18,13 +18,9 @@ from lekto.core.domain.rules import (
 )
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import Settle, Settlement, User
-from lekto.core.services.rules.changes import ChangeRules
-from lekto.core.services.rules.running import Prepared
-from tests import builders
-from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import (
-    MAX_TEXT,
-    ZONE,
+    CHANGE,
+    INGEST,
     Classifies,
     RuleWorld,
     add_tags,
@@ -56,7 +52,7 @@ async def test_the_rules_of_the_space_a_rule_files_into_run_next(world: World) -
     await rules.space_rule(
         erika,
         shared.id,
-        definition("Tag", channel_api(), add_tags(tag.id), triggers=(Trigger.INGEST,)),
+        definition("Tag", channel_api(), add_tags(tag.id), triggers=INGEST),
     )
     document = await rules.arrive(john)
     assert document.space_id == shared.id
@@ -97,7 +93,7 @@ async def test_a_person_s_move_runs_the_target_s_rules_which_leave_the_space(
             channel_api(),
             add_tags(tag.id),
             SetSpace(erikas.id),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     document = await rules.arrive(john)
@@ -121,32 +117,10 @@ async def test_a_move_by_rules_outside_processing_chains_and_stops_going_back(
     rules = await rule_world(world)
     john, erika, shared = await household(rules)
     erikas = await world.personal_space(erika)
-    home = await world.personal_space(john)
     await rules.space_rule(erika, shared.id, files_into(erikas, "To Erika"))
     await rules.space_rule(erika, erikas.id, files_into(shared, "Back"))
     document = await rules.arrive(john)
-    change = ChangeRules(
-        world.object_store,
-        rules.matcher,
-        TEMPLATES,
-        max_text=MAX_TEXT,
-        pipeline_version="test",
-        zone=ZONE,
-    )
-    async with world.uow() as uow:
-        stored = await uow.documents.get(document.id)
-        stored.move_to(shared.id, builders.NOW)  # as a rule applied to it would
-        await change.after_arrival(
-            uow,
-            document=stored,
-            source=home,
-            prepared=Prepared(),
-            definitions={},
-            now=builders.NOW,
-            by_person=False,
-        )
-        await uow.documents.update(stored)
-        await uow.commit()
+    await rules.apply(john, await rules.personal_rule(john, files_into(shared)), document)
     moved = await rules.world.reload(document)
     assert moved.space_id == erikas.id
     first, second = await rules.rule_entries(document, RULES_CHANGE)
@@ -174,14 +148,14 @@ async def test_a_chain_keeps_values_set_on_unconfirmed_values_unconfirmed(world:
             contact_is(utility.id),
             SetSpace(archive.id),
             SetDocumentType(bill.id),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     is_bill = Condition(field=ConditionField.DOCUMENT_TYPE, op=Operator.IS, value=str(bill.id))
     await rules.space_rule(
         john,
         archive.id,
-        definition("Bills to household", is_bill, SetSpace(shared.id), triggers=(Trigger.INGEST,)),
+        definition("Bills to household", is_bill, SetSpace(shared.id), triggers=INGEST),
     )
     document = await rules.arrive(john, classify=Classifies(contact=utility.id))
     assert document.space_id == archive.id
@@ -205,7 +179,7 @@ async def test_applying_a_rule_keeps_values_set_on_unconfirmed_values_unconfirme
     await rules.space_rule(
         john,
         archive.id,
-        definition("Bills to household", is_bill, SetSpace(shared.id), triggers=(Trigger.INGEST,)),
+        definition("Bills to household", is_bill, SetSpace(shared.id), triggers=INGEST),
     )
     document = await rules.arrive(john, classify=Classifies(contact=utility.id))
     assert document.lane is Lane.GREEN
@@ -216,14 +190,13 @@ async def test_applying_a_rule_keeps_values_set_on_unconfirmed_values_unconfirme
             contact_is(utility.id),
             SetSpace(archive.id),
             SetDocumentType(bill.id),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
 
     (item,) = (await rules.applications.preview(Actor(john.id), rule.id)).items
     assert item.outcome.space_id == archive.id
-    await rules.applications.start(Actor(john.id), rule.id, version=1, documents=[document.id])
-    await builders.drain(rules.applications)
+    await rules.apply(john, rule, document)
 
     stored = await rules.world.reload(document)
     assert stored.space_id == archive.id
@@ -243,9 +216,7 @@ async def test_the_loop_guard_remembers_the_chain_across_a_click(world: World) -
     await rules.space_rule(
         john,
         archive.id,
-        definition(
-            "To household", contact_is(utility.id), SetSpace(shared.id), triggers=(Trigger.INGEST,)
-        ),
+        definition("To household", contact_is(utility.id), SetSpace(shared.id), triggers=INGEST),
     )
     await rules.space_rule(john, shared.id, files_into(home, "Back home"))
     document = await rules.arrive(john, classify=Classifies(contact=utility.id))
@@ -297,13 +268,13 @@ async def test_change_rules_that_file_it_run_the_target_s_rules(world: World) ->
             "Utility to household",
             contact_is(utility.id),
             SetSpace(shared.id),
-            triggers=(Trigger.CHANGE,),
+            triggers=CHANGE,
         ),
     )
     await rules.space_rule(
         erika,
         shared.id,
-        definition("Tag", channel_api(), add_tags(tag.id), triggers=(Trigger.INGEST,)),
+        definition("Tag", channel_api(), add_tags(tag.id), triggers=INGEST),
     )
     document = await rules.arrive(john)
     assert document.lane is Lane.GREEN
@@ -329,7 +300,7 @@ async def test_deleting_a_user_runs_the_rules_of_the_space_their_documents_move_
     await rules.space_rule(
         john,
         shared.id,
-        definition("Tag", channel_api(), add_tags(tag.id), triggers=(Trigger.INGEST,)),
+        definition("Tag", channel_api(), add_tags(tag.id), triggers=INGEST),
     )
     document = await rules.arrive(erika)
     erikas = await world.personal_space(erika)
@@ -356,7 +327,7 @@ async def test_the_preview_of_applying_a_rule_shows_the_chain_and_stores_nothing
     tagging = await rules.space_rule(
         erika,
         shared.id,
-        definition("Rechnungen", channel_api(), add_tags(tag.id), triggers=(Trigger.INGEST,)),
+        definition("Rechnungen", channel_api(), add_tags(tag.id), triggers=INGEST),
     )
 
     (item,) = (await rules.applications.preview(Actor(john.id), rule.id)).items
@@ -438,7 +409,7 @@ async def test_the_preview_shows_the_chain_of_an_accepted_conflict(world: World)
     await rules.space_rule(
         erika,
         shared.id,
-        definition("Rechnungen", channel_api(), add_tags(tag.id), triggers=(Trigger.INGEST,)),
+        definition("Rechnungen", channel_api(), add_tags(tag.id), triggers=INGEST),
     )
 
     (item,) = (await rules.applications.preview(Actor(john.id), rule.id)).items

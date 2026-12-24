@@ -31,7 +31,6 @@ from lekto.core.domain.rules import (
     ConditionField,
     Operator,
     SetField,
-    Trigger,
 )
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.template_fields import Cause
@@ -41,7 +40,7 @@ from lekto.core.services.relations import RelationService
 from lekto.core.services.template_fields import SUBSCRIBER
 from tests import builders
 from tests.builders import sure, unsure
-from tests.unit.services.rules_support import Classifies, RuleWorld, all_of, definition
+from tests.unit.services.rules_support import INGEST, Classifies, RuleWorld, all_of, definition
 from tests.unit.services.support import World, node_run
 
 INVOICE = "Rechnung"
@@ -190,7 +189,7 @@ async def test_intake_computes_them_and_a_rule_sees_them(setup: Setup) -> None:
     seen = Condition(
         field=ConditionField.FIELD, op=Operator.IS, value="Rechnung", field_id=named.id
     )
-    rule = definition("Sieht", seen, AddTags(frozenset({tag.id})), triggers=(Trigger.INGEST,))
+    rule = definition("Sieht", seen, AddTags(frozenset({tag.id})), triggers=INGEST)
     await setup.rules.global_rule(rule)
     document = await setup.rules.arrive(setup.owner, classify=Classifies(document_type=invoice.id))
     assert document.fields[named.id] == "Rechnung"

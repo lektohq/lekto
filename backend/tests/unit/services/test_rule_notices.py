@@ -32,7 +32,6 @@ from lekto.core.domain.rules import (
     Recipients,
     Rule,
     RuleDefinition,
-    Trigger,
 )
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
@@ -41,6 +40,8 @@ from lekto.core.services.push import LINKED, TITLE_SHOWN, TITLES, PushService
 from lekto.core.services.rules.running import NOTICES
 from tests import builders
 from tests.unit.services.rules_support import (
+    CHANGE,
+    INGEST,
     RuleWorld,
     channel_api,
     contact_is,
@@ -51,7 +52,6 @@ from tests.unit.services.rules_support import (
 from tests.unit.services.support import World
 from tests.unit.services.test_push import push, told, with_device
 
-CHANGE = (Trigger.CHANGE,)
 BILL = Notify("Bill")
 
 
@@ -358,7 +358,7 @@ async def test_on_arrival_a_rule_notifies_once_the_document_is_filed(world: Worl
     owner = await world.user()
     await r.personal_rule(
         owner,
-        definition("New", channel_api(), Notify("New: {{ filename }}"), triggers=(Trigger.INGEST,)),
+        definition("New", channel_api(), Notify("New: {{ filename }}"), triggers=INGEST),
     )
     service, sender = await listening(r, owner)
 
@@ -370,7 +370,7 @@ async def test_on_arrival_a_rule_notifies_once_the_document_is_filed(world: Worl
     assert notice["to"] == [str(owner.id)]
 
     await r.personal_rule(
-        owner, definition("Look", channel_api(), ForceReview("look"), triggers=(Trigger.INGEST,))
+        owner, definition("Look", channel_api(), ForceReview("look"), triggers=INGEST)
     )
     yellow = await r.arrive(owner)
     assert yellow.lane is Lane.YELLOW

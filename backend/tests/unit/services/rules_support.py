@@ -5,6 +5,7 @@ import dataclasses
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
+from datetime import UTC, date, datetime, time
 from typing import Any
 
 from lekto.core.domain.classification import (
@@ -14,6 +15,7 @@ from lekto.core.domain.classification import (
     TITLE,
     TOPIC,
 )
+from lekto.core.domain.date_trigger import DateTrigger
 from lekto.core.domain.documents import Channel, Document, DocumentChanges
 from lekto.core.domain.errors import PatternTimeoutError, ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
@@ -41,6 +43,7 @@ from lekto.core.services._executors import NodeExecutor
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.rules import RuleService
+from lekto.core.services.rules.dates import DateRules
 from lekto.core.services.rules.retroactive import RuleApplicationService
 from lekto.core.services.users import UserService
 from tests import builders
@@ -51,6 +54,10 @@ MAX_TEXT = builders.DEFAULT_SETTINGS.rule_max_text
 MAX_DOCUMENTS = builders.DEFAULT_SETTINGS.rule_max_apply_documents
 ZONE = builders.ZONE
 """The zone of `TZ`: what today is for the rules by date."""
+
+INGEST = (Trigger.INGEST,)
+CHANGE = (Trigger.CHANGE,)
+ON_DATE = (Trigger.DATE,)
 
 
 class FakeMatcher:
@@ -152,23 +159,35 @@ def text_matches(pattern: str) -> Condition:
 
 def files_into(space: Space, name: str = "File") -> RuleDefinition:
     """A rule that files every arrival through the API into `space`."""
-    return definition(name, channel_api(), SetSpace(space.id), triggers=(Trigger.INGEST,))
+    return definition(name, channel_api(), SetSpace(space.id), triggers=INGEST)
 
 
 def definition(
     name: str,
     conditions: Condition | Group[Condition],
     *actions: Action,
-    triggers: Iterable[Trigger] = (Trigger.INGEST, Trigger.CHANGE),
+    triggers: Iterable[Trigger] | None = None,
     priority: int = 100,
+    date: DateTrigger | None = None,
 ) -> RuleDefinition:
+    """Without `triggers`: on the day of `date`, or on arrival and change without one."""
+    if triggers is None:
+        triggers = INGEST + CHANGE if date is None else ON_DATE
     return RuleDefinition(
         name=name,
         conditions=conditions if isinstance(conditions, Group) else all_of(conditions),
         actions=actions,
         triggers=frozenset(triggers),
         priority=priority,
+        date=date,
     )
+
+
+def by_date(
+    name: str, trigger: DateTrigger, *actions: Action, triggers: Iterable[Trigger] = ON_DATE
+) -> RuleDefinition:
+    """A rule that runs on the day of `trigger` for every document of the default channel."""
+    return definition(name, channel_api(), *actions, triggers=triggers, date=trigger)
 
 
 # --- the world ----------------------------------------------------------------------------------
@@ -193,6 +212,22 @@ class RuleWorld:
     @property
     def applications(self) -> RuleApplicationService:
         return self.world.rule_applications
+
+    @property
+    def dates(self) -> DateRules:
+        """The rules by date, run at the shipped time of day."""
+        return self.dates_at(builders.DEFAULT_SETTINGS.rule_date_time)
+
+    def dates_at(self, at: time) -> DateRules:
+        return self.world.wired(settings={"rule_date_time": at}).dates
+
+    async def run_on(self, day: date) -> int:
+        """The run of the dates in the morning of `day`, queued as the worker queues it."""
+        dates = self.dates
+        await dates.schedule()
+        at = builders.DEFAULT_SETTINGS.rule_date_time
+        self.world.clock.set(datetime.combine(day, at, ZONE).astimezone(UTC))
+        return await builders.drain(dates)
 
     @property
     def documents(self) -> DocumentService:
@@ -257,6 +292,28 @@ class RuleWorld:
         return await self.world.arrive(
             owner, pipeline=pipeline, text=text, filename=filename, space=space
         )
+
+    async def apply(self, user: User, rule: Rule, *documents: Document) -> None:
+        """`user` applies the rule's first version to documents that are there."""
+        ids = [document.id for document in documents]
+        await self.applications.start(Actor(user.id), rule.id, version=1, documents=ids)
+        await builders.drain(self.applications)
+
+    async def dated(
+        self,
+        owner: User,
+        field: FieldDefinition,
+        value: object,
+        *,
+        space: SpaceId | None = None,
+    ) -> Document:
+        """A document of `owner` (in `space`, else their personal one), processed, whose
+        `field` holds `value`."""
+        document = await self.arrive(owner, space=space)
+        await self.documents.change_metadata(
+            Actor(owner.id), document.id, DocumentChanges(fields={field.id: value})
+        )
+        return await self.world.reload(document)
 
     async def log(self, document: Document) -> list[NodeRun]:
         async with self.world.uow() as uow:

@@ -24,7 +24,7 @@ from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.pipeline import REJUDGE, Lane, Node, NodeResult, Outcome, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.rules import AskWebhook, Trigger
+from lekto.core.domain.rules import AskWebhook
 from lekto.core.domain.users import Role, User
 from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob
 from lekto.core.services.master_data import replace_learned_identifiers
@@ -34,7 +34,7 @@ from tests import builders
 from tests.builders import NOW, checked, incoming
 from tests.unit.domain.facts_support import fact
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
-from tests.unit.services.rules_support import add_tags, channel_api, definition, rule_world
+from tests.unit.services.rules_support import INGEST, add_tags, channel_api, definition, rule_world
 from tests.unit.services.support import World
 
 
@@ -239,7 +239,7 @@ async def test_judging_again_keeps_the_answers_of_a_rule_s_webhook(world: World)
             channel_api(),
             AskWebhook("flow", hook.webhook.id),
             add_tags(tag.id),
-            triggers=(Trigger.INGEST,),
+            triggers=INGEST,
         ),
     )
     judge = Proposes({"a.pdf": {CONTACT: "Muster Verkehrsbetriebe"}})
