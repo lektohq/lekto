@@ -19,7 +19,7 @@ from lekto.core.domain.classification import (
     checks_to_json,
     field_key,
 )
-from lekto.core.domain.documents import DocumentChanges, RuleReview
+from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.ids import DocumentId, FieldId, RuleId, new_id
 from lekto.core.domain.inbox import QUESTIONS
@@ -433,7 +433,7 @@ async def test_a_review_of_rules_stands_in_the_inbox_and_is_confirmed_as_it_is(a
     rule = RuleId(new_id())
     async with api.container.unit_of_work() as uow:
         document = await uow.documents.get(DocumentId(UUID(id)))
-        document.ask_review([RuleReview(written("check").by_rule("Audit"), rule, 3, NOW)], NOW)
+        document.ask_review([builders.rule_review("check", rule, version=3)], NOW)
         await uow.documents.update(document)
         await uow.commit()
 

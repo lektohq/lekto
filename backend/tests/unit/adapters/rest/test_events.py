@@ -19,7 +19,6 @@ from lekto.adapters.inbound.rest import PREFIX, close_event_streams
 from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, Listener, message
 from lekto.adapters.outbound.memory import FakeEmbeddings
 from lekto.composition.openapi import openapi_document
-from lekto.core.domain.documents import RuleReview
 from lekto.core.domain.events import (
     ClassifierTrained,
     DateReached,
@@ -35,13 +34,11 @@ from lekto.core.domain.ids import (
     IntakeFolderId,
     MailboxId,
     ProposalId,
-    RuleId,
     UserId,
     new_id,
 )
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.proposals import ProposalKind
-from lekto.core.domain.reasons import written
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
@@ -448,7 +445,7 @@ async def test_the_review_of_a_green_document_reaches_its_editors_only(api: Api)
         await uow.documents.add(green)
         await uow.documents.add(yellow)
         await uow.commit()
-    review = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, NOW)
+    review = builders.rule_review("check")
     green.ask_review([review], NOW)
     green.confirm_review(NOW)
     events = [

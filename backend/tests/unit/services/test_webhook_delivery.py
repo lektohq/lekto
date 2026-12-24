@@ -15,7 +15,7 @@ import pytest
 
 from lekto.adapters.inbound.rest.schemas.outgoing import EventBody
 from lekto.core.domain.codes import Code, codes_to_json
-from lekto.core.domain.documents import Document, RuleReview
+from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
     ConcurrencyError,
     ConflictError,
@@ -33,12 +33,12 @@ from lekto.core.domain.events import (
     ReviewRequired,
 )
 from lekto.core.domain.fields import FieldType, Money
-from lekto.core.domain.ids import DocumentId, RuleId, WebhookId, new_id
+from lekto.core.domain.ids import DocumentId, WebhookId, new_id
 from lekto.core.domain.jobs import Job, JobStatus
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.locations import Box
 from lekto.core.domain.pipeline import Lane, Node
-from lekto.core.domain.reasons import ReasonCode, because, written
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import AskWebhook, Trigger
@@ -150,7 +150,7 @@ async def test_the_review_of_a_green_document_is_told_only_to_its_editors(
     green = await seed(world, owner, shared)
     yellow = builders.processed(owner, shared, {Node.JUDGE: UNCERTAIN})
     await world.add(yellow)
-    green.ask_review([RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, NOW)], NOW)
+    green.ask_review([builders.rule_review("check")], NOW)
     green.confirm_review(NOW)
     review_required, confirmed = green.pull_events()
     hooks = {user.id: (await hook(world, user))[0] for user in (owner, friend, editor)}

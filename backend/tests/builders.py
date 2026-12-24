@@ -35,7 +35,7 @@ from lekto.composition.container import (
 )
 from lekto.composition.settings import Settings
 from lekto.core.domain.classification import CHECKS, FieldCheck, checks_to_json, node_reasons
-from lekto.core.domain.documents import Document, Sha256
+from lekto.core.domain.documents import Document, RuleReview, Sha256
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.identity import Credential, ViaToken, check_new_password
@@ -464,6 +464,18 @@ def folder_origin(document: Document | DocumentId, **fields: Any) -> FolderOrigi
         "read_at": NOW,
     }
     return FolderOrigin(document_id=_id_of(document), **{**values, **fields})
+
+
+def rule_review(
+    text: str,
+    rule: RuleId | None = None,
+    since: datetime = NOW,
+    *,
+    by: str = "Audit",
+    version: int = 1,
+) -> RuleReview:
+    """A review the rule named `by` asks with `text`."""
+    return RuleReview(written(text).by_rule(by), rule or RuleId(new_id()), version, since)
 
 
 def task(**fields: Any) -> Task:

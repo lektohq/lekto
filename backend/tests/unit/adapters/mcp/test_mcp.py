@@ -24,7 +24,7 @@ from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.classification import FieldCheck, checks_to_json
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin
-from lekto.core.domain.documents import DocumentChanges, RuleReview
+from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.fields import FieldType, Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import TokenScope
@@ -678,11 +678,8 @@ async def test_the_inbox_lists_a_review_of_rules_and_confirming_ends_it(
     )
     async with api.container.unit_of_work() as uow:
         document = await uow.documents.get(DocumentId(UUID(scene.green)))
-        audit = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, builders.NOW)
-        again = RuleReview(
-            written("pay").by_rule("Look again"), RuleId(UUID(switched_off["id"])), 1, builders.NOW
-        )
-        document.ask_review([audit, again], builders.NOW)
+        again = builders.rule_review("pay", RuleId(UUID(switched_off["id"])), by="Look again")
+        document.ask_review([builders.rule_review("check"), again], builders.NOW)
         await uow.documents.update(document)
         await uow.commit()
 

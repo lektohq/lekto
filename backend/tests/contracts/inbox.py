@@ -18,9 +18,9 @@ from lekto.core.domain.classification import (
     checks_to_json,
 )
 from lekto.core.domain.condition_tree import Group
-from lekto.core.domain.documents import Document, RuleReview
+from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConflictError
-from lekto.core.domain.ids import DocumentId, RuleId, TagId, UserId, new_id
+from lekto.core.domain.ids import DocumentId, TagId, UserId, new_id
 from lekto.core.domain.inbox import DONE_PERIOD, Confirmation, InboxGroup, InboxTab, left_at
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
@@ -53,11 +53,6 @@ def green(owner: User, space: Space, *, new: bool = True) -> Document:
     if not new:
         document.new_at = None
     return document
-
-
-def review(text: str) -> RuleReview:
-    """A review a rule asks, since `NOW`."""
-    return RuleReview(written(text).by_rule("Audit"), RuleId(new_id()), 1, NOW)
 
 
 def asking_result(*fields: str) -> NodeResult:
@@ -577,7 +572,7 @@ class InboxRepositoryContract:
         yellow = builders.processed(owner, space, {Node.JUDGE: UNCERTAIN})
         red = builders.processed(owner, space, {Node.OCR: FAILED})
         for document in (fresh, seen, confirmed, yellow, red):
-            document.ask_review([review("check")], NOW)
+            document.ask_review([builders.rule_review("check")], NOW)
         await store_documents(uow_factory, fresh, seen, confirmed, yellow, red)
         async with uow_factory() as uow:
             await uow.inbox.mark_seen(owner.id, seen.id, LATER)

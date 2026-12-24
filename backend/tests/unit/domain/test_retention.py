@@ -8,7 +8,7 @@ import pytest
 
 from lekto.core.domain.date_trigger import Bound, DateBase, DateTrigger, base_name
 from lekto.core.domain.dates import End, Shift, Unit
-from lekto.core.domain.documents import RETENTION, Document, RuleReview
+from lekto.core.domain.documents import RETENTION, Document
 from lekto.core.domain.errors import InvalidTransitionError, ValidationError
 from lekto.core.domain.events import (
     DateReached,
@@ -21,7 +21,7 @@ from lekto.core.domain.ids import FieldId, RuleId, new_id
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane, ProcessingStatus
-from lekto.core.domain.reasons import ReasonCode, written
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.resubmission import (
     RESUBMISSION,
     RESUBMISSION_NOTE,
@@ -300,10 +300,7 @@ def test_later_moves_a_due_resubmission_and_ends_only_its_reviews() -> None:
     )
     document.resubmit(resubmission(TODAY), builders.NOW)
     resubmitting, other = RuleId(new_id()), RuleId(new_id())
-    reviews = [
-        RuleReview(written("nachfassen").by_rule("Audit"), rule, 1, builders.NOW)
-        for rule in (resubmitting, other)
-    ]
+    reviews = [builders.rule_review("nachfassen", rule) for rule in (resubmitting, other)]
     document.ask_review(reviews, builders.NOW)
     document.later(resubmission(TODAY + timedelta(days=7)), {resubmitting}, TODAY, builders.NOW)
     assert document.resubmission is not None

@@ -10,15 +10,13 @@ import pytest
 
 from lekto.adapters.outbound.memory import FakePushSender
 from lekto.adapters.outbound.memory.push import FAKE_PUBLIC_KEY
-from lekto.core.domain.documents import Document, DocumentChanges, RuleReview
+from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.events import ReviewRequired
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import RuleId, new_id
 from lekto.core.domain.jobs import Job, JobStatus
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.proposals import ProposalKind, ProposalStatus
 from lekto.core.domain.push import PushDevice, PushKind, PushMessage
-from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.push import PushOutcome
@@ -95,7 +93,7 @@ async def test_a_green_document_a_rule_puts_up_for_review_is_told_as_waiting(
     received = await world.arrive(owner)
     async with world.uow() as uow:
         document = await uow.documents.get(received.id)
-        review = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, builders.NOW)
+        review = builders.rule_review("check")
         document.ask_review([review], builders.NOW)
         (event,) = [e for e in document.pull_events() if isinstance(e, ReviewRequired)]
         await uow.documents.update(document)
