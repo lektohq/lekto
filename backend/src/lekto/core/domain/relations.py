@@ -21,7 +21,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, UserId
 from lekto.core.domain.json_value import JsonObject
-from lekto.core.domain.periods import local_day
+from lekto.core.domain.periods import dated_day
 from lekto.core.domain.validation import require_utc
 
 
@@ -87,7 +87,7 @@ def age(item: Aged, zone: tzinfo) -> tuple[date, datetime, str]:
     """Where a document stands in time: by the document date, else the day in `zone` (`TZ`) it
     came in; then when it came in and its id: no two stand at the same place."""
     id, dated, came = item
-    return (dated or local_day(came, zone), came, str(id))
+    return (dated_day(dated, came, zone), came, str(id))
 
 
 def ordered(first: Aged, second: Aged, zone: tzinfo) -> tuple[DocumentId, DocumentId]:

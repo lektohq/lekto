@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 from lekto.core.domain.document_facts import DocumentFact
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import DocumentId, DocumentTypeId, SpaceId
-from lekto.core.domain.periods import local_day
+from lekto.core.domain.periods import dated_day, local_day
 from lekto.core.domain.permissions import document_access
 from lekto.core.domain.reasons import Action
 from lekto.core.domain.relations import Relation, RelationState
@@ -135,7 +135,7 @@ class StreamService:
                 item.id for item in await uow.document_types.list_all() if item.relation_target
             )
         days = {
-            item.id: item.document_date or local_day(item.created_at, self._zone)
+            item.id: dated_day(item.document_date, item.created_at, self._zone)
             for item in documents
         }
         lanes = tuple(_lanes(documents, facts, relations, targets, today, days))

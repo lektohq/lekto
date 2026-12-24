@@ -25,7 +25,7 @@ from lekto.core.domain.ids import (
     DocumentId,
 )
 from lekto.core.domain.open_identifiers import Sighting
-from lekto.core.domain.periods import local_day
+from lekto.core.domain.periods import dated_day
 from lekto.core.ports.repository import (
     DocumentFactRepository,
 )
@@ -118,7 +118,7 @@ class MemoryDocumentFactRepository(DocumentFactRepository):
             row = self._uow._row(DOCUMENT_FACTS, document.id)
             for fact in () if row is _REMOVED else row.facts:
                 if fact.kind in wanted and fact.counts:
-                    dated = document.document_date or local_day(document.created_at, zone)
+                    dated = dated_day(document.document_date, document.created_at, zone)
                     space = self._uow._row(SPACES, document.space_id)
                     owner = None if space is _REMOVED or space is None else space.personal_of
                     seen.append(Sighting(document.id, document.contact_id, dated, fact, owner))

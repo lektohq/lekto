@@ -22,6 +22,12 @@ def local_day(moment: datetime, zone: tzinfo) -> date:
     return moment.astimezone(zone).date()
 
 
+def dated_day(document_date: date | None, came: datetime, zone: tzinfo) -> date:
+    """The day a document stands for: its document date, else the day in `zone` (`TZ`) it came
+    in."""
+    return document_date or local_day(came, zone)
+
+
 def last_day(year: int, month: int) -> date:
     """The last day of the month. ValueError if the calendar has no such month."""
     return date(year, month, calendar.monthrange(year, month)[1])

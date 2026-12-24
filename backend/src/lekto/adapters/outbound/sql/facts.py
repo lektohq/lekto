@@ -26,7 +26,7 @@ from lekto.core.domain.document_facts import (
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentId, UserId
 from lekto.core.domain.open_identifiers import Sighting
-from lekto.core.domain.periods import local_day
+from lekto.core.domain.periods import dated_day
 from lekto.core.ports.repository import DocumentFactRepository
 
 type Key = tuple[IdentifierKind, str]
@@ -147,7 +147,7 @@ class SqlDocumentFactRepository(DocumentFactRepository):
             Sighting(
                 document=DocumentId(row.document_id),
                 contact=ContactId(row.contact_id),
-                dated=row.document_date or local_day(row.created_at, zone),
+                dated=dated_day(row.document_date, row.created_at, zone),
                 fact=_fact(row),
                 owner=None if row.personal_of is None else UserId(row.personal_of),
             )

@@ -84,7 +84,7 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.master_data import Assignment, TagScope
-from lekto.core.domain.periods import local_day
+from lekto.core.domain.periods import dated_day, local_day
 from lekto.core.domain.permissions import (
     can_edit_document,
     can_read_document,
@@ -788,7 +788,7 @@ class DocumentService:
             raise NotFoundError(
                 "fact", value, because(ReasonCode.FACT_NOT_FOUND, kind=kind.value, value=value)
             )
-        dated = document.document_date or local_day(document.created_at, self._zone)
+        dated = dated_day(document.document_date, document.created_at, self._zone)
         return await place_of(self._object_store, id, document.title, dated, fact)
 
     async def identifier_places(
@@ -812,7 +812,7 @@ class DocumentService:
             fact = _kept_fact(kept.get(document.id, []), kind, value)
             if fact is None:
                 continue
-            dated = document.document_date or local_day(document.created_at, self._zone)
+            dated = dated_day(document.document_date, document.created_at, self._zone)
             places.append(
                 await place_of(self._object_store, document.id, document.title, dated, fact)
             )
