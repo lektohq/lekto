@@ -1110,7 +1110,7 @@ class Document:
             DocumentTrashed(
                 document_id=self.id,
                 occurred_at=trash.at,
-                reason=trash.reason.value,
+                reason=trash.reason,
                 readers=tuple(dict.fromkeys(readers)),
             )
         )

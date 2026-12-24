@@ -21,7 +21,9 @@ from lekto.core.domain.ids import (
     new_id,
 )
 from lekto.core.domain.pipeline import Lane, Node, Outcome
+from lekto.core.domain.proposals import ProposalKind
 from lekto.core.domain.resubmission import RESUBMISSION
+from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.validation import require_utc
 
 
@@ -206,12 +208,12 @@ class DocumentDeleted(DocumentEvent):
 
 @dataclass(frozen=True, kw_only=True)
 class DocumentTrashed(DocumentEvent):
-    """The document lies in the trash (`domain.trash`, `reason` a `TrashReason`): lists,
+    """The document lies in the trash (`domain.trash`): lists,
     searches and rules leave it out from now on. `readers`: who could read the document when
     it went there. Internal: pushed events and webhook requests do not carry it."""
 
     type: ClassVar[str] = "document.trashed"
-    reason: str
+    reason: TrashReason
     readers: tuple[UserId, ...] = ()
 
 
@@ -274,13 +276,13 @@ class IntakeFolderScanned(DomainEvent):
 @dataclass(frozen=True, kw_only=True)
 class ProposalChanged(DomainEvent):
     """A name was proposed, or a proposal was rejected or created (`domain.proposals`): the
-    lists of proposals and the documents' reviews show it anew. `proposal_kind`: contact,
-    document_type or tag. For the event streams of who decides it (who may create the kind) and
-    of its `proposers` (internal, not sent on); not for webhooks."""
+    lists of proposals and the documents' reviews show it anew. For the event
+    streams of who decides it (who may create the kind) and of its `proposers` (internal, not
+    sent on); not for webhooks."""
 
     type: ClassVar[str] = "proposal.changed"
     proposal_id: ProposalId
-    proposal_kind: str
+    proposal_kind: ProposalKind
     proposers: tuple[UserId, ...] = ()
 
 

@@ -31,6 +31,7 @@ from lekto.core.domain.events import (
 )
 from lekto.core.domain.ids import DocumentId, MailboxId, ProposalId, RuleId, UserId, new_id
 from lekto.core.domain.pipeline import Lane, Node
+from lekto.core.domain.proposals import ProposalKind
 from lekto.core.domain.reasons import written
 from lekto.core.domain.resubmission import Resubmission
 from lekto.core.domain.rights import Actor, TokenRight
@@ -156,7 +157,7 @@ async def test_a_changed_proposal_reaches_who_decides_and_who_proposed_it(api: A
                     ProposalChanged(
                         occurred_at=NOW,
                         proposal_id=proposal,
-                        proposal_kind="contact",
+                        proposal_kind=ProposalKind.CONTACT,
                         proposers=(kim.id,),
                     ),
                     ClassifierTrained(occurred_at=NOW, number=5, examples=9),

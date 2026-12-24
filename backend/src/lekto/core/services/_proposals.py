@@ -61,7 +61,7 @@ def changed(proposal: Proposal, now: datetime) -> ProposalChanged:
     return ProposalChanged(
         occurred_at=now,
         proposal_id=proposal.id,
-        proposal_kind=proposal.kind.value,
+        proposal_kind=proposal.kind,
         proposers=tuple(sorted(proposal.proposers)),
     )
 

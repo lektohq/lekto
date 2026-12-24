@@ -44,7 +44,6 @@ from lekto.core.domain.events import (
     SearchMeaningReady,
 )
 from lekto.core.domain.ids import DocumentId, UserId
-from lekto.core.domain.proposals import PROPOSAL_KIND, proposal_right
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.services.documents import DocumentService
@@ -157,9 +156,7 @@ class EventHub:
             await self._to_holders(event, TokenRight.MANAGE_INTAKE)
             return
         if isinstance(event, ProposalChanged):
-            await self._to_holders(
-                event, proposal_right({PROPOSAL_KIND: event.proposal_kind}), also=event.proposers
-            )
+            await self._to_holders(event, event.proposal_kind.right, also=event.proposers)
             return
         if not isinstance(event, DocumentEvent):
             return
