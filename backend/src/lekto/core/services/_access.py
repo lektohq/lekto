@@ -11,6 +11,15 @@ from uuid import UUID
 
 from lekto.core.domain.classification import (
     CHECKS,
+    FOREIGN_IDENTIFIERS,
+    IDENTIFIER_CONTACT,
+    IDENTIFIER_KIND,
+    IDENTIFIER_VALUE,
+    IDENTIFIERS,
+    IN_CODE,
+    KNOWN,
+    NEIGHBOUR_DOCUMENT,
+    NEIGHBOURS,
     PERSON_EVIDENCE,
     PERSON_PUBLIC,
     PERSON_STRENGTH,
@@ -19,6 +28,9 @@ from lekto.core.domain.classification import (
     RELATED,
     RELATED_DOCUMENT,
     RELATED_DROPPED,
+    SOURCE_DOCUMENTS,
+    SOURCE_SIGNAL,
+    UNKNOWN_IDENTIFIERS,
     UNSEEN_BY,
 )
 from lekto.core.domain.document_facts import (
@@ -509,7 +521,9 @@ async def _identifiers_seen(
     contacts: dict[str, Contact | None] = {}
 
     async def seen(item: Mapping[str, JsonValue]) -> bool:
-        id, kind, value = item.get("contact_id"), item.get("kind"), item.get("value")
+        id, kind, value = (
+            item.get(key) for key in (IDENTIFIER_CONTACT, IDENTIFIER_KIND, IDENTIFIER_VALUE)
+        )
         if not isinstance(id, str) or not isinstance(kind, str) or not isinstance(value, str):
             return False
         if id not in contacts:
@@ -528,8 +542,8 @@ async def _identifiers_seen(
         )
 
     result = dict(output)
-    unknown: list[JsonValue] = list(_items(output.get("unknown_identifiers")))
-    for name in ("identifiers", "foreign_identifiers"):
+    unknown: list[JsonValue] = list(_items(output.get(UNKNOWN_IDENTIFIERS)))
+    for name in (IDENTIFIERS, FOREIGN_IDENTIFIERS):
         if name not in output:
             continue
         kept: list[JsonValue] = []
@@ -537,10 +551,11 @@ async def _identifiers_seen(
             if await seen(item):
                 kept.append(item)
             else:
-                unknown.append({k: v for k, v in item.items() if k in ("kind", "value", "in_code")})
+                told = (IDENTIFIER_KIND, IDENTIFIER_VALUE, IN_CODE)
+                unknown.append({key: item[key] for key in told if key in item})
         result[name] = kept
-    if unknown or "unknown_identifiers" in output:
-        result["unknown_identifiers"] = unknown
+    if unknown or UNKNOWN_IDENTIFIERS in output:
+        result[UNKNOWN_IDENTIFIERS] = unknown
     return result
 
 
@@ -601,15 +616,15 @@ async def _readable(
         return value
     result: dict[str, JsonValue] = {}
     for key, item in value.items():
-        if neighbours and key == "known":
+        if neighbours and key == KNOWN:
             continue
-        if neighbours and key == "neighbours" and isinstance(item, list):
+        if neighbours and key == NEIGHBOURS and isinstance(item, list):
             result[key] = [
                 found
                 for found in item
-                if isinstance(found, dict) and await may_read(found.get("document_id"))
+                if isinstance(found, dict) and await may_read(found.get(NEIGHBOUR_DOCUMENT))
             ]
-        elif key == "documents" and "signal" in value and isinstance(item, list):
+        elif key == SOURCE_DOCUMENTS and SOURCE_SIGNAL in value and isinstance(item, list):
             result[key] = [document for document in item if await may_read(document)]
         else:
             result[key] = await _readable(item, may_read, neighbours=False)

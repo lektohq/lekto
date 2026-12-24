@@ -28,7 +28,22 @@ from datetime import datetime
 from uuid import UUID
 
 from lekto.core.domain import media_types
-from lekto.core.domain.classification import PERSON_EVIDENCE, PERSON_STRENGTH, PERSON_USER, PERSONS
+from lekto.core.domain.classification import (
+    FOREIGN_IDENTIFIERS,
+    IDENTIFIER_CONTACT,
+    IDENTIFIER_KIND,
+    IDENTIFIER_VALUE,
+    IDENTIFIERS,
+    IN_CODE,
+    KNOWN,
+    NEIGHBOUR_DOCUMENT,
+    NEIGHBOURS,
+    PERSON_EVIDENCE,
+    PERSON_STRENGTH,
+    PERSON_USER,
+    PERSONS,
+    UNKNOWN_IDENTIFIERS,
+)
 from lekto.core.domain.codes import (
     Code,
     code_identifiers,
@@ -217,7 +232,7 @@ class FactsSignal:
         # What a person rejected is no fact of the document: no evidence of a contact either.
         refused = {fact.key for fact in kept if not fact.counts}
         if refused:
-            for name in ("identifiers", "unknown_identifiers"):
+            for name in (IDENTIFIERS, UNKNOWN_IDENTIFIERS):
                 output[name] = [
                     item
                     for item in as_list(output.get(name))
@@ -233,16 +248,16 @@ class FactsSignal:
         # customer number on a bank statement, another party's domain (`domain.holders`).
         names = {str(contact.id): contact.names() for contact in contacts}
         evidence, elsewhere = [], []
-        for item in as_list(output.get("identifiers")):
+        for item in as_list(output.get(IDENTIFIERS)):
             key = _identifier_key(item)
-            contact = (as_object(item) or {}).get("contact_id")
+            contact = (as_object(item) or {}).get(IDENTIFIER_CONTACT)
             if key is not None and foreign(held.get(key), names.get(str(contact), ())):
                 elsewhere.append(item)
             else:
                 evidence.append(item)
         if elsewhere:
-            output["identifiers"] = evidence
-            output["foreign_identifiers"] = elsewhere
+            output[IDENTIFIERS] = evidence
+            output[FOREIGN_IDENTIFIERS] = elsewhere
         result = NodeResult(outcome=Outcome.OK, model_version=FACTS, output=output)
         return FactsResult(result, facts, read, frozenset(in_codes), held)
 
@@ -372,7 +387,7 @@ def facts_of(
     facts = facts_in(text, contacts, codes, persons=persons)
 
     def marked(item: JsonObject, in_code: bool) -> JsonObject:
-        return {**item, "in_code": True} if in_code else item
+        return {**item, IN_CODE: True} if in_code else item
 
     return {
         "named": [
@@ -382,12 +397,12 @@ def facts_of(
             )
             for item in facts.named
         ],
-        "identifiers": [
+        IDENTIFIERS: [
             marked(
                 {
-                    "contact_id": str(item.contact_id),
-                    "kind": item.kind.value,
-                    "value": item.value,
+                    IDENTIFIER_CONTACT: str(item.contact_id),
+                    IDENTIFIER_KIND: item.kind.value,
+                    IDENTIFIER_VALUE: item.value,
                     **({} if item.topic_id is None else {"topic_id": str(item.topic_id)}),
                 },
                 item.in_code,
@@ -395,8 +410,8 @@ def facts_of(
             for item in facts.identifiers
             if item.contact_id is not None
         ],
-        "unknown_identifiers": [
-            marked({"kind": item.kind.value, "value": item.value}, item.in_code)
+        UNKNOWN_IDENTIFIERS: [
+            marked({IDENTIFIER_KIND: item.kind.value, IDENTIFIER_VALUE: item.value}, item.in_code)
             for item in facts.identifiers
             if item.contact_id is None
         ],
@@ -585,8 +600,8 @@ class NeighboursSignal:
             spaces=known.spaces & frozenset(candidates.spaces if candidates else ()),
         )
         output: JsonObject = {
-            "neighbours": [_neighbour_to_json(item) for item in neighbours],
-            "known": _known_to_json(known),
+            NEIGHBOURS: [_neighbour_to_json(item) for item in neighbours],
+            KNOWN: _known_to_json(known),
         }
         return NodeResult(outcome=Outcome.OK, output=output)
 
@@ -703,14 +718,14 @@ def _classifier_to_json(view: ClassifierView) -> JsonObject:
         "topics": [[str(id), round(p, 4)] for id, p in view.topics],
         "spaces": [[str(id), round(p, 4)] for id, p in view.spaces],
         "tags": {str(id): round(p, 4) for id, p in view.tags.items()},
-        "known": _known_to_json(known),
+        KNOWN: _known_to_json(known),
     }
 
 
 def _classifier_view(output: JsonObject | None) -> ClassifierView | None:
     if output is None:
         return None
-    known = _known_from_json(output.get("known")) or KnownLabels()
+    known = _known_from_json(output.get(KNOWN)) or KnownLabels()
     tags = as_object(output.get("tags")) or {}
     return ClassifierView(
         contacts=[(ContactId(id), p) for id, p in _ranking(output.get("contacts"))],
@@ -754,7 +769,7 @@ def _id_of[I](kind: Callable[[UUID], I], value: JsonValue) -> I | None:
 
 def _neighbour_to_json(neighbour: Neighbour) -> JsonObject:
     return {
-        "document_id": neighbour.document,
+        NEIGHBOUR_DOCUMENT: neighbour.document,
         "score": neighbour.similarity,
         "contact_id": _optional_id(neighbour.contact),
         "document_type_id": _optional_id(neighbour.document_type),
@@ -770,7 +785,7 @@ def neighbours_view(output: JsonObject | None) -> tuple[Neighbour, ...] | None:
         return None
     return tuple(
         Neighbour(
-            document=as_text(item.get("document_id")) or "",
+            document=as_text(item.get(NEIGHBOUR_DOCUMENT)) or "",
             contact=_id_of(ContactId, item.get("contact_id")),
             document_type=_id_of(DocumentTypeId, item.get("document_type_id")),
             tags=frozenset(TagId(id) for id in _ids(item.get("tag_ids"))),
@@ -778,7 +793,7 @@ def neighbours_view(output: JsonObject | None) -> tuple[Neighbour, ...] | None:
             topic=_id_of(TagId, item.get("topic_id")),
             space=_id_of(SpaceId, item.get("space_id")),
         )
-        for value in as_list(output.get("neighbours"))
+        for value in as_list(output.get(NEIGHBOURS))
         if (item := as_object(value)) is not None
     )
 
@@ -809,7 +824,7 @@ def _known_from_json(value: JsonValue) -> KnownLabels | None:
 def _known_view(output: JsonObject | None) -> KnownLabels | None:
     """What the similar documents could have named; None for an entry from before it was
     kept (then they count as covering every value)."""
-    return None if output is None else _known_from_json(output.get("known"))
+    return None if output is None else _known_from_json(output.get(KNOWN))
 
 
 def _optional_id(id: object | None) -> str | None:
@@ -821,9 +836,12 @@ def _facts_view(output: JsonObject | None) -> FactsView | None:
         return None
     identifiers: dict[ContactId, tuple[str, ...]] = {}
     topics: dict[ContactId, dict[TagId, tuple[str, ...]]] = {}
-    for value in as_list(output.get("identifiers")):
+    for value in as_list(output.get(IDENTIFIERS)):
         item = as_object(value) or {}
-        contact, kind = _id_of(ContactId, item.get("contact_id")), as_text(item.get("kind"))
+        contact, kind = (
+            _id_of(ContactId, item.get(IDENTIFIER_CONTACT)),
+            as_text(item.get(IDENTIFIER_KIND)),
+        )
         if contact is None or kind is None:
             continue
         identifiers[contact] = (*identifiers.get(contact, ()), kind)
