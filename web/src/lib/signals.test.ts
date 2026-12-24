@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
+import { logEntry } from '#lib/testing/pipeline.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { formatDate, formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -19,16 +20,15 @@ const lookup = lookupOf({
 	users: []
 });
 
-const entry = (node: string, output: Record<string, unknown>) =>
-	({ node, output }) as unknown as LogEntry;
+const entry = (node: LogEntry['node'], output: LogEntry['output'], input: LogEntry['input'] = {}) =>
+	logEntry(node, 1, { input, output });
 
 const texts = (rows: ReturnType<typeof signalSummary>) =>
 	rows.map((row) => [row.label, row.items.map((item) => item.text)]);
 
 describe('signalSummary', () => {
 	it('shows what Lekto computed for template fields, and why', () => {
-		const computed = {
-			node: 'fields',
+		const computed = logEntry('fields', 1, {
 			model_version: 'fields:template',
 			input: { cause: 'change', changed: ['document_date'] },
 			output: {
@@ -43,7 +43,7 @@ describe('signalSummary', () => {
 					}
 				}
 			}
-		} as unknown as LogEntry;
+		});
 		const fields = [
 			{ id: 'due', name: 'Zahlbar bis', data_type: 'date' },
 			{ id: 'open', name: 'Offen', data_type: 'amount' }
@@ -190,8 +190,9 @@ describe('the space in the signals and the rules', () => {
 			{ id: ERIKA, username: 'erika', role: 'user', personal_space_id: ERIKAS }
 		]
 	});
-	const withInput = (node: string, input: Record<string, unknown>, output = {}) =>
-		({ node, input, output }) as unknown as LogEntry;
+	/** An entry of the rules: what set them off, and what they did. */
+	const ruled = (input: LogEntry['input'], output: LogEntry['output'] = {}) =>
+		entry('apply_rules', output, input);
 
 	it('names the spaces of the model and of the similar documents', () => {
 		const llm = texts(signalSummary(entry('signal_llm', { proposal: { space: HOUSE } }), spaces));
@@ -206,14 +207,10 @@ describe('the space in the signals and the rules', () => {
 	});
 
 	it('shows the spaces a document went through, and the rules of a space it arrived in', () => {
-		const chain = signalSummary(
-			withInput('apply_rules', { trigger: 'ingest' }, { spaces: [MINE, HOUSE] }),
-			spaces
-		);
+		const chain = signalSummary(ruled({ trigger: 'ingest' }, { spaces: [MINE, HOUSE] }), spaces);
 		expect(texts(chain)).toEqual([[m.log_rules_chain(), [`${m.space_personal()} → Haushalt`]]]);
 		const arrived = signalSummary(
-			withInput(
-				'apply_rules',
+			ruled(
 				{ trigger: 'ingest', space_id: HOUSE },
 				{ problem: 'rules move it back and forth: Haushalt → Persönlich → Haushalt' }
 			),
@@ -223,13 +220,12 @@ describe('the space in the signals and the rules', () => {
 			[m.log_rules_arrived(), ['Haushalt']],
 			[m.log_rules_problem(), ['rules move it back and forth: Haushalt → Persönlich → Haushalt']]
 		]);
-		expect(signalSummary(withInput('apply_rules', { trigger: 'change' }), spaces)).toEqual([]);
+		expect(signalSummary(ruled({ trigger: 'change' }), spaces)).toEqual([]);
 	});
 
 	it('names the dates the rules by date reached, for the rules that took effect', () => {
 		const dates = signalSummary(
-			withInput(
-				'apply_rules',
+			ruled(
 				{
 					trigger: 'date',
 					dates: [
@@ -265,8 +261,7 @@ describe('the space in the signals and the rules', () => {
 	it('names whom the rules notified and skipped, or that they go once it is filed', () => {
 		const notice = { rule_id: 'r1', name: 'Invoice due', title: 'Pay', text: 'Soon' };
 		const sent = signalSummary(
-			withInput(
-				'apply_rules',
+			ruled(
 				{ trigger: 'change' },
 				{
 					notices: [

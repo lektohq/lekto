@@ -3,7 +3,7 @@ import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { decidedBy, matrixOf, verdictOf } from './signal-matrix.ts';
 import { householdOf, JOHN, ERIKAS, JOHNS } from '#lib/testing/master-data.ts';
-import { logEntry } from '#lib/testing/pipeline.ts';
+import { logEntry, confirmedEntry } from '#lib/testing/pipeline.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
 
@@ -173,12 +173,7 @@ describe('matrixOf', () => {
 
 	it('shows what a person decided after the verdict as decided by hand', () => {
 		const decided = decidedBy(
-			{
-				...verdict([]),
-				outcome: 'ok',
-				model_version: 'person',
-				output: { accepted: ['space'], entered: [], kept: [] }
-			},
+			confirmedEntry('judge', 3, 'uncertain', JOHN, { accepted: ['space'], entered: [], kept: [] }),
 			{ contact: BAKERY, space: JOHNS }
 		);
 		expect([...decided]).toEqual([['space', JOHNS]]);
@@ -192,7 +187,7 @@ describe('verdictOf', () => {
 	it("takes the latest verdict up to the run, not a person's confirmation", () => {
 		const first = { ...verdict([]), run: 1 };
 		const second = { ...verdict([]), run: 2 };
-		const person = { ...verdict([]), run: 3, model_version: 'person' };
+		const person = confirmedEntry('judge', 3, 'uncertain', JOHN);
 		expect(verdictOf([first, second, person], 3)).toBe(second);
 		expect(verdictOf([first, second, person], 1)).toBe(first);
 		expect(verdictOf([person], 3)).toBeUndefined();

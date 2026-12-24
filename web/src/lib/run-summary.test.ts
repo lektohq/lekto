@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { Node, NodeState } from '#lib/pipeline.ts';
+import type { Node } from '#lib/pipeline.ts';
 import { changesOf, headlineOf } from './run-summary.ts';
-import { stepsOf } from './steps.ts';
 import { householdOf, JOHN, ERIKAS, ERIKA, JOHNS } from '#lib/testing/master-data.ts';
-import { graphOf, logEntry, nodeState } from '#lib/testing/pipeline.ts';
+import { graphOf, logEntry, nodeState, stepsAt, confirmedEntry } from '#lib/testing/pipeline.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
-type ProcessingStatus = components['schemas']['ProcessingStatus'];
 
 const MUSTERVEREIN = 'c-musterverein';
 const BAKERY = 'c-bakery';
@@ -43,24 +41,10 @@ function entry(
 ): LogEntry {
 	return logEntry(node, run, {
 		outcome,
-		reason: outcome === 'ok' ? null : 'why',
 		model_version: 'model',
 		output,
 		started_at: '2026-10-23T09:00:00Z',
 		...extra
-	});
-}
-
-function state(node: Node, outcome: NodeState['outcome'], status: NodeState['status'] = 'done') {
-	return nodeState(node, outcome, status);
-}
-
-function steps(states: NodeState[], log: LogEntry[], run: number, status: ProcessingStatus) {
-	return stepsOf(NODES, log, new Map(states.map((entry) => [entry.node, entry])), {
-		number: run,
-		current: true,
-		again: new Set(),
-		status
 	});
 }
 
@@ -80,8 +64,9 @@ const spaceOpen = {
 
 describe('headlineOf', () => {
 	it('tells where a running run is', () => {
-		const shown = steps(
-			[state('receive', 'ok'), state('ocr', null, 'running')],
+		const shown = stepsAt(
+			NODES,
+			[nodeState('receive', 'ok'), nodeState('ocr', null, 'running')],
 			[entry('receive', 1)],
 			1,
 			'processing'
@@ -96,8 +81,9 @@ describe('headlineOf', () => {
 		expect(headline).toMatchObject({ tone: 'running', action: null });
 		expect(headline.title).toBe(m.run_running_at({ run: 1, steps: m.node_ocr() }));
 		// A step waiting for the answers to its tasks is at work as well.
-		const asking = steps(
-			[state('receive', 'ok'), state('signal_llm', null, 'delegated')],
+		const asking = stepsAt(
+			NODES,
+			[nodeState('receive', 'ok'), nodeState('signal_llm', null, 'delegated')],
 			[entry('receive', 1)],
 			1,
 			'processing'
@@ -114,8 +100,9 @@ describe('headlineOf', () => {
 
 	it('tells why a run stops before filing, with the suggestion and its evidence', () => {
 		const log = [entry('judge', 3, 'uncertain', spaceOpen)];
-		const shown = steps(
-			[state('judge', 'uncertain'), state('file', null, 'waiting')],
+		const shown = stepsAt(
+			NODES,
+			[nodeState('judge', 'uncertain'), nodeState('file', null, 'waiting')],
 			log,
 			3,
 			'review'
@@ -149,8 +136,9 @@ describe('headlineOf', () => {
 
 	it('names uncertain fields and asks for the review', () => {
 		const output = { fields: [{ field: 'document_date', outcome: 'uncertain', confidence: 0 }] };
-		const shown = steps(
-			[state('judge', 'uncertain')],
+		const shown = stepsAt(
+			NODES,
+			[nodeState('judge', 'uncertain')],
 			[entry('judge', 1, 'uncertain', output)],
 			1,
 			'review'
@@ -170,8 +158,9 @@ describe('headlineOf', () => {
 		const output = {
 			fields: [{ field: 'review', outcome: 'uncertain', confidence: 0, reason: "rule 'x': check" }]
 		};
-		const shown = steps(
-			[state('apply_rules', 'uncertain'), state('file', null, 'waiting')],
+		const shown = stepsAt(
+			NODES,
+			[nodeState('apply_rules', 'uncertain'), nodeState('file', null, 'waiting')],
 			[entry('apply_rules', 2, 'uncertain', output)],
 			2,
 			'review'
@@ -188,7 +177,7 @@ describe('headlineOf', () => {
 
 	it('tells where a run failed and why', () => {
 		const log = [entry('ocr', 1, 'failed', {}, { reason: 'Ghostscript gave up' })];
-		const shown = steps([state('ocr', 'failed')], log, 1, 'failed');
+		const shown = stepsAt(NODES, [nodeState('ocr', 'failed')], log, 1, 'failed');
 		const headline = headlineOf(
 			{ number: 1, current: true, status: 'failed' },
 			shown,
@@ -205,18 +194,19 @@ describe('headlineOf', () => {
 	});
 
 	it('tells whether a run went through by itself or after a person', () => {
-		const clean = steps(
-			NODES.map((node) => state(node, 'ok')),
+		const clean = stepsAt(
+			NODES,
+			NODES.map((node) => nodeState(node)),
 			NODES.map((node) => entry(node, 1)),
 			1,
 			'completed'
 		);
 		const run = { number: 1, current: true, status: 'completed' as const };
 		expect(headlineOf(run, clean, JOHNS, lookup, john).title).toBe(m.run_through({ run: 1 }));
-		const confirmed = entry('judge', 2, 'ok', { confirmed_by: JOHN, outcome_before: 'uncertain' });
-		const after = steps(
-			NODES.map((node) => state(node, 'ok')),
-			[entry('judge', 1, 'uncertain'), { ...confirmed, model_version: 'person' }],
+		const after = stepsAt(
+			NODES,
+			NODES.map((node) => nodeState(node)),
+			[entry('judge', 1, 'uncertain'), confirmedEntry('judge', 2, 'uncertain', JOHN)],
 			2,
 			'completed'
 		);

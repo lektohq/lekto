@@ -2,10 +2,12 @@
  * the log, as the API sends them. */
 import type { components } from '#lib/api/schema.ts';
 import type { GraphNode } from '#lib/pipeline.ts';
+import { stepsOf, type Step } from '#lib/steps.ts';
 
 type Node = components['schemas']['Node'];
 type NodeState = components['schemas']['NodeStateOut'];
 type LogEntry = components['schemas']['LogEntry'];
+type ProcessingStatus = components['schemas']['ProcessingStatus'];
 
 /** The graph of a pipeline from what each node requires, in the order given. */
 export function graphOf(requires: Partial<Record<Node, Node[]>>): GraphNode[] {
@@ -33,13 +35,14 @@ export function nodeState(
 	};
 }
 
-/** An entry of the log: the node ran `ok` in `run` for a second, without input or output. */
+/** An entry of the log: the node ran `ok` in `run` for a second, without input or output; another
+ * outcome has a reason (`why`). */
 export function logEntry(node: Node, run = 1, extra: Partial<LogEntry> = {}): LogEntry {
 	return {
 		node,
 		run,
 		outcome: 'ok',
-		reason: null,
+		reason: (extra.outcome ?? 'ok') === 'ok' ? null : 'why',
 		confidence: null,
 		model_version: null,
 		input: {},
@@ -49,4 +52,35 @@ export function logEntry(node: Node, run = 1, extra: Partial<LogEntry> = {}): Lo
 		duration_ms: 1000,
 		...extra
 	};
+}
+
+/** The entry the inbox writes for a step a person overruled: `by` settled what had ended as
+ * `before`; `output` is what else it holds. */
+export function confirmedEntry(
+	node: Node,
+	run: number,
+	before: LogEntry['outcome'],
+	by: string,
+	output: Record<string, unknown> = {}
+): LogEntry {
+	return logEntry(node, run, {
+		model_version: 'person',
+		output: { confirmed_by: by, outcome_before: before, ...output }
+	});
+}
+
+/** The steps of `nodes` in the current run `run`, with these states and entries of the log. */
+export function stepsAt(
+	nodes: Node[],
+	states: NodeState[],
+	log: LogEntry[] = [],
+	run = 1,
+	status: ProcessingStatus = 'processing'
+): Step[] {
+	return stepsOf(nodes, log, new Map(states.map((state) => [state.node, state])), {
+		number: run,
+		current: true,
+		again: new Set(),
+		status
+	});
 }

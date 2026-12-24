@@ -10,7 +10,7 @@ import { goTo } from '#lib/testing/page-state.svelte.ts';
 import DocumentProcessing from './DocumentProcessing.svelte';
 import { fakeApi } from '#lib/testing/api.ts';
 import { documentOf, filesOf, processingOf } from '#lib/testing/documents.ts';
-import { graphOf, logEntry } from '#lib/testing/pipeline.ts';
+import { graphOf, logEntry, confirmedEntry } from '#lib/testing/pipeline.ts';
 
 type Document = components['schemas']['DocumentDetails'];
 
@@ -455,20 +455,11 @@ describe('DocumentProcessing', () => {
 	});
 
 	it('tells a step a person confirmed as it was', async () => {
-		const confirmed = {
-			...judged,
-			run: 2,
-			outcome: 'ok',
-			reason: null,
-			model_version: 'person',
-			output: {
-				confirmed_by: 'u-john',
-				outcome_before: 'uncertain',
-				accepted: [],
-				entered: ['contact'],
-				kept: []
-			}
-		};
+		const confirmed = confirmedEntry('judge', 2, 'uncertain', 'u-john', {
+			accepted: [],
+			entered: ['contact'],
+			kept: []
+		});
 		serve([proposed, judged, confirmed]);
 		const current = finishedRun();
 		current.contact_id = 'c-musterverein';

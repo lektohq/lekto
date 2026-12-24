@@ -16,7 +16,7 @@ import {
 	type BandPhase
 } from './band.ts';
 import { stepsOf } from './steps.ts';
-import { graphOf, logEntry, nodeState } from '#lib/testing/pipeline.ts';
+import { graphOf, logEntry, nodeState, confirmedEntry } from '#lib/testing/pipeline.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
 
@@ -207,10 +207,7 @@ describe('bandOf', () => {
 			entry('signal_classifier', 3),
 			entry('judge', 3, { outcome: 'uncertain', reason: 'space' }),
 			entry('fields', 3),
-			entry('judge', 4, {
-				model_version: 'person',
-				output: { outcome_before: 'uncertain', confirmed_by: 'u1' }
-			}),
+			confirmedEntry('judge', 4, 'uncertain', 'u1'),
 			entry('apply_rules', 4),
 			entry('file', 4)
 		];
