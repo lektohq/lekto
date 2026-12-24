@@ -45,7 +45,6 @@ from lekto.core.services.classification.external import (
     model_call_state,
     values_of,
 )
-from lekto.core.services.classification.nodes import FieldsNode, LlmSignal
 from lekto.core.services.classification.prompts import propose_rules
 from lekto.core.services.nodes import PagesResult
 from lekto.core.services.objects import exchanges_key, page_key, structure_key
@@ -59,6 +58,7 @@ from tests.unit.services.classification_support import (
     IBAN,
     INVOICE,
     Seeded,
+    llm_signal,
     proposal,
     seed,
 )
@@ -158,19 +158,13 @@ async def calls(world: World, *kinds: ModelCallKind, text: str = INVOICE) -> Cal
         ).webhook
         for kind in kinds or tuple(ModelCallKind)
     }
-    desk, store, policy = world.desk(), world.object_store, builders.CLASSIFICATION
     pipeline = world.pipeline(
         {
             Node.PARSE: Parsed(world, text),
             Node.PAGES: Rendered(world),
-            Node.SIGNAL_LLM: LlmSignal(
-                world.uow, store, None, world.clock, policy, zone=world.zone, desk=desk
-            ),
             Node.JUDGE: Typed(seeded.types["Rechnung"].id),
-            Node.FIELDS: FieldsNode(
-                world.uow, store, None, world.clock, policy, zone=world.zone, desk=desk
-            ),
-        }
+        },
+        keep={Node.SIGNAL_LLM, Node.FIELDS},
     )
     return Calls(world, admin, seeded, webhooks, pipeline)
 
@@ -691,15 +685,7 @@ async def test_a_role_that_moved_on_meanwhile_sends_nothing(world: World) -> Non
     async with world.uow() as uow:
         document = await uow.documents.get(received.id)
     await world.put_text(document, INVOICE)
-    signal = LlmSignal(
-        world.uow,
-        world.object_store,
-        None,
-        world.clock,
-        builders.CLASSIFICATION,
-        zone=world.zone,
-        desk=world.desk(),
-    )
+    signal = llm_signal(world, None, desk=world.desk())
     call = await signal.run(document)  # the node reads the role ...
     assert isinstance(call, ExternalCall) and call.context is not None
     await world.webhooks.update(Actor(f.admin.id), webhook.id, model_call=None)  # ... it goes
@@ -731,15 +717,7 @@ async def test_a_run_that_failed_meanwhile_sends_nothing_and_frees_the_queue(
     # The node of the third reads it: nothing goes out, and its waiting task frees its place.
     async with world.uow() as uow:
         stored = await uow.documents.get(third.id)
-    signal = LlmSignal(
-        world.uow,
-        world.object_store,
-        None,
-        world.clock,
-        builders.CLASSIFICATION,
-        zone=world.zone,
-        desk=world.desk(),
-    )
+    signal = llm_signal(world, None, desk=world.desk())
     call = await signal.run(stored)
     assert isinstance(call, ExternalCall)
     async with world.uow() as uow:

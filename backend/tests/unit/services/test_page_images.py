@@ -32,12 +32,13 @@ from lekto.core.services.pipeline import MetadataResult
 from tests.unit.services.classification_support import (
     INVOICE,
     ModelSignal,
+    Seeded,
     document_with,
     extraction,
+    fields_step,
     model,
     policy_with,
     proposal,
-    seed,
 )
 from tests.unit.services.support import World
 
@@ -79,8 +80,8 @@ def refusing(answer: JsonObject) -> FakeLanguageModel:
     return FakeLanguageModel(respond, takes_images=False)
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_without_page_images_the_requests_stay_as_they_were(world: World) -> None:
-    await seed(world)
     document = await with_pages(world, await document_with(world), count=3, stored=3)
     fake = model(proposal())
     result = await signal(world, fake, images=0).run(document)
@@ -89,8 +90,8 @@ async def test_without_page_images_the_requests_stay_as_they_were(world: World) 
     assert IMAGES not in result.input
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_the_first_pages_go_after_the_text_in_every_request(world: World) -> None:
-    await seed(world)
     document = await with_pages(world, await document_with(world), count=3, stored=3)
     fake = model(proposal())
     result = await signal(world, fake, images=2).run(document)
@@ -110,8 +111,8 @@ async def test_the_first_pages_go_after_the_text_in_every_request(world: World) 
         assert call.images == tuple(SentImage(**page) for page in pages)
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_no_more_pages_than_the_document_has_nor_those_not_rendered(world: World) -> None:
-    await seed(world)
     one = await with_pages(world, await document_with(world), count=1, stored=1)
     fake = model(proposal())
     await signal(world, fake, images=2).run(one)
@@ -130,10 +131,10 @@ async def test_no_more_pages_than_the_document_has_nor_those_not_rendered(world:
     assert [(request.system, request.images) for request in fake.requests] == [(SYSTEM, ())] * 2
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_page_image_that_cannot_be_read_ends_them(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
-    await seed(world)
     document = await with_pages(world, await document_with(world), count=3, stored=3)
     await world.object_store.put(
         page_key(document.id, 2), b"no image", content_type=PAGE_MEDIA_TYPE
@@ -150,10 +151,10 @@ async def test_a_page_image_that_cannot_be_read_ends_them(
     assert warning.__dict__["document_id"] == str(document.id)
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_where_the_endpoint_refuses_the_images_the_node_asks_without(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
-    await seed(world)
     document = await with_pages(world, await document_with(world), count=2, stored=2)
     fake = refusing(proposal())
     with caplog.at_level(logging.WARNING, logger=nodes.__name__):
@@ -176,17 +177,12 @@ async def test_where_the_endpoint_refuses_the_images_the_node_asks_without(
     assert [call.images for call in run.calls] == [(), ()]
 
 
-async def test_the_fields_node_sends_them_too(world: World) -> None:
-    seeded = await seed(world)
+async def test_the_fields_node_sends_them_too(world: World, seeded: Seeded) -> None:
     document = await document_with(world, INVOICE, seeded.types["Rechnung"])
     document = await with_pages(world, document, count=1, stored=1)
 
     def node(fake: FakeLanguageModel) -> FieldsNode:
-        policy = policy_with(page_images=1)
-        pages = FakePageRenderer()
-        return FieldsNode(
-            world.uow, world.object_store, fake, world.clock, policy, zone=world.zone, pages=pages
-        )
+        return fields_step(world, fake, pages=FakePageRenderer(), page_images=1)
 
     fake = model(extraction())
     result = await node(fake).run(document)

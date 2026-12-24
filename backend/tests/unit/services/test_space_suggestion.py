@@ -20,14 +20,9 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
-from lekto.core.services._executors import NodeExecutor
 from lekto.core.services._spaces import SpaceCandidates
-from lekto.core.services.classification.nodes import JudgeNode
 from lekto.core.services.classification.prompts import SPACES_HEADING
 from lekto.core.services.classification.signals import (
-    ClassifierSignal,
-    FactsSignal,
-    NeighboursSignal,
     _candidate_spaces,
 )
 from lekto.core.services.inbox import open_nodes
@@ -37,14 +32,12 @@ from tests import builders, person_numbers
 from tests.builders import incoming
 from tests.unit.services.classification_support import (
     INVOICE,
+    classifying,
     extraction,
-    fields_step,
     judge,
     model,
     proposal,
     responder,
-    rules_step,
-    seed,
     signal_step,
 )
 from tests.unit.services.rules_support import ZONE, FakeMatcher, files_into
@@ -97,10 +90,10 @@ def named_by_kind(check: Any) -> None:
     assert not [name for name in NAMES if name.lower() in said]
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_the_model_chooses_among_the_spaces_the_uploader_may_file_into(world: World) -> None:
     """The uploader's own personal space first, shared spaces with their description, other
     users' personal spaces by their user only: what Erika wrote about hers is hers."""
-    await seed(world)
     john, erika, shared = await household(world)
     document = await johns_invoice(world, john)
     fake = model(proposal(space="s2"))
@@ -123,11 +116,11 @@ async def test_the_model_chooses_among_the_spaces_the_uploader_may_file_into(wor
     assert sent["spaces"]["s3"] == str((await world.personal_space(erika)).id)
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_the_uploader_s_own_description_of_their_personal_space_is_listed(
     world: World,
 ) -> None:
     """What John wrote about his personal space goes with his own documents only."""
-    await seed(world)
     john, _, _ = await household(world)
     async with world.uow() as uow:
         home = await uow.spaces.get_personal(john.id)
@@ -146,8 +139,8 @@ async def test_the_uploader_s_own_description_of_their_personal_space_is_listed(
     )
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_user_with_nowhere_else_to_file_is_not_asked(world: World) -> None:
-    await seed(world)
     john = await world.user("john")
     document = await johns_invoice(world, john)
     fake = model(proposal())
@@ -163,8 +156,8 @@ async def test_a_user_with_nowhere_else_to_file_is_not_asked(world: World) -> No
     assert all(c.field != SPACE for c in checks_from_json(judged.result.output["fields"]))
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_wider_space_is_suggested_and_the_document_stays(world: World) -> None:
-    await seed(world)
     john, _, shared = await household(world)
     document = await johns_invoice(world, john)
     result = await judge(world, document, model(proposal(space="s2")))
@@ -178,9 +171,9 @@ async def test_a_wider_space_is_suggested_and_the_document_stays(world: World) -
     assert result.result.outcome is Outcome.UNCERTAIN
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_space_that_shows_it_to_no_one_new_is_moved_to(world: World) -> None:
     """Erika edits John's personal space already: Haushalt shows it to no one new."""
-    await seed(world)
     john, _, shared = await household(world, erika_in_john=SpaceRole.EDIT)
     document = await johns_invoice(world, john)
     result = await judge(world, document, model(proposal(space="s2")))
@@ -194,10 +187,10 @@ async def test_a_space_that_shows_it_to_no_one_new_is_moved_to(world: World) -> 
     assert stored.space_confirmed_at is None  # the pipeline placed it
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_space_where_a_reader_would_edit_is_only_suggested(world: World) -> None:
     """Erika only reads John's personal space, the green documents; in Haushalt she would see
     this one before it is confirmed."""
-    await seed(world)
     john, _, shared = await household(world, erika_in_john=SpaceRole.READ)
     document = await johns_invoice(world, john)
     result = await judge(world, document, model(proposal(space="s2")))
@@ -208,8 +201,8 @@ async def test_a_space_where_a_reader_would_edit_is_only_suggested(world: World)
     assert result.space is None
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_space_a_person_decided_is_left(world: World) -> None:
-    await seed(world)
     john, _, _ = await household(world)
     document = await johns_invoice(world, john)
     document.confirm_space(builders.NOW)
@@ -230,26 +223,7 @@ async def test_a_space_a_person_decided_is_left(world: World) -> None:
 
 
 async def arrive(world: World, uploader: User, answer: dict[str, Any]) -> Document:
-    fake = FakeLanguageModel(responder(answer, extraction()))
-    executors: dict[Node, NodeExecutor] = {
-        Node.SIGNAL_LLM: signal_step(world, fake),
-        Node.SIGNAL_FACTS: FactsSignal(world.uow, world.object_store),
-        Node.SIGNAL_CLASSIFIER: ClassifierSignal(world.object_store, None, world.uow),
-        Node.SIGNAL_NEIGHBOURS: NeighboursSignal(
-            world.uow, world.object_store, None, None, builders.NEIGHBOURS
-        ),
-        Node.JUDGE: JudgeNode(
-            world.uow,
-            world.object_store,
-            world.clock,
-            builders.CLASSIFICATION,
-            thresholds=builders.THRESHOLDS,
-            zone=world.zone,
-        ),
-        Node.FIELDS: fields_step(world, fake),
-        Node.APPLY_RULES: rules_step(world),
-    }
-    pipeline = world.pipeline(executors)
+    pipeline = classifying(world, FakeLanguageModel(responder(answer, extraction())))
     received = await pipeline.receive(
         Actor(uploader.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
     )
@@ -259,10 +233,10 @@ async def arrive(world: World, uploader: User, answer: dict[str, Any]) -> Docume
         return await uow.documents.get(received.id)
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_accepting_the_suggestion_moves_it_and_it_is_new_for_the_others(
     world: World,
 ) -> None:
-    await seed(world)
     john, erika, shared = await household(world)
     document = await arrive(world, john, proposal(space="s2"))
     assert document.lane is Lane.YELLOW
@@ -271,10 +245,10 @@ async def test_accepting_the_suggestion_moves_it_and_it_is_new_for_the_others(
     with pytest.raises(NotFoundError):  # not shown to her yet
         await world.documents.get(Actor(erika.id), document.id)
 
-    await world.pipeline({Node.APPLY_RULES: rules_step(world)}).confirm(
+    await world.pipeline(keep={Node.APPLY_RULES}).confirm(
         Actor(john.id), document.id, DocumentChanges(), accept_suggestions=True
     )
-    await world.drain(world.pipeline({Node.APPLY_RULES: rules_step(world)}))
+    await world.drain(world.pipeline(keep={Node.APPLY_RULES}))
     async with world.uow() as uow:
         moved = await uow.documents.get(document.id)
     assert moved.space_id == shared.id
@@ -284,12 +258,12 @@ async def test_accepting_the_suggestion_moves_it_and_it_is_new_for_the_others(
     assert tabs.counts.get(InboxTab.NEW, 0) == 1
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_keeping_the_space_is_a_decision(world: World) -> None:
-    await seed(world)
     john, _, _ = await household(world)
     home = await world.personal_space(john)
     document = await arrive(world, john, proposal(space="s2"))
-    await world.pipeline({Node.APPLY_RULES: rules_step(world)}).confirm(
+    await world.pipeline(keep={Node.APPLY_RULES}).confirm(
         Actor(john.id), document.id, DocumentChanges()
     )
     async with world.uow() as uow:
@@ -298,10 +272,10 @@ async def test_keeping_the_space_is_a_decision(world: World) -> None:
     assert kept.space_confirmed_at is not None  # the judge leaves it from now on
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_sure_it_stays_does_not_hold_back_a_rule_that_files_it(world: World) -> None:
     """The model names the uploader's own space (alone, nothing else knows it): no model
     value, so a trusted rule files it into Haushalt as it would without an answer."""
-    await seed(world)
     john, _, shared = await household(world)
     rules = RuleService(world.uow, world.clock, builders.TEMPLATES, FakeMatcher(), zone=ZONE)
     await rules.create(Actor(john.id), RuleScope.SPACE, files_into(shared))
@@ -310,10 +284,10 @@ async def test_sure_it_stays_does_not_hold_back_a_rule_that_files_it(world: Worl
     assert document.lane is Lane.GREEN
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_rules_that_file_it_into_the_suggested_space_settle_the_suggestion(
     world: World,
 ) -> None:
-    await seed(world)
     john, _, shared = await household(world)
     rules = RuleService(world.uow, world.clock, builders.TEMPLATES, FakeMatcher(), zone=ZONE)
     await rules.create(Actor(john.id), RuleScope.SPACE, files_into(shared))
@@ -325,12 +299,12 @@ async def test_rules_that_file_it_into_the_suggested_space_settle_the_suggestion
     assert open_nodes(document, log) == ()
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_a_suggestion_the_confirming_editor_cannot_take_keeps_the_space(
     world: World,
 ) -> None:
     """Bob edits John's personal space, not Haushalt: confirming with the suggestions decides
     the rest and keeps the space, instead of refusing the whole confirmation."""
-    await seed(world)
     john, _, _ = await household(world)
     bob = await world.user("bob")
     home = await world.personal_space(john)
@@ -341,7 +315,7 @@ async def test_a_suggestion_the_confirming_editor_cannot_take_keeps_the_space(
         await uow.commit()
     document = await arrive(world, john, proposal(space="s2"))
     assert document.lane is Lane.YELLOW
-    await world.pipeline({Node.APPLY_RULES: rules_step(world)}).confirm(
+    await world.pipeline(keep={Node.APPLY_RULES}).confirm(
         Actor(bob.id), document.id, DocumentChanges(), accept_suggestions=True
     )
     async with world.uow() as uow:
@@ -394,10 +368,10 @@ async def johns_upload_of(world: World, john: User, text: str) -> Document:
     return document
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_erika_s_tax_id_in_john_s_upload_suggests_handing_it_over(world: World) -> None:
     """No signal names a space; Erika's tax ID stands in the text (hard evidence): Lekto
     suggests handing it over to her, it never hands over by itself."""
-    await seed(world)
     john, erika, _ = await household(world)
     tax = person_numbers.tax_id()
     await erikas_profile(world, erika, tax=tax)
@@ -416,10 +390,10 @@ async def test_erika_s_tax_id_in_john_s_upload_suggests_handing_it_over(world: W
     assert tax not in str(out)  # ids and strengths only
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_the_model_s_recipient_only_warns(world: World) -> None:
     """The letter is addressed to Erika (the model's recipient, medium evidence): it stays with
     John, never yellow for that, and the check says Erika would not see it."""
-    await seed(world)
     john, erika, _ = await household(world)
     await erikas_profile(world, erika)
     document = await johns_invoice(world, john)
@@ -434,13 +408,13 @@ async def test_the_model_s_recipient_only_warns(world: World) -> None:
     assert result.space is None
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_the_model_proposing_the_recipient_s_space_marks_the_hand_over(
     world: World,
 ) -> None:
     """The model proposes Erika's personal space and reads Erika as the recipient (by her
     display name): the candidate says so (`recipient`), and the judge suggests the hand-over;
     against similar documents that stay with John too (`test_space_persons`)."""
-    await seed(world)
     john, erika, _ = await household(world)
     await erikas_profile(world, erika)
     document = await johns_invoice(world, john)
@@ -457,8 +431,8 @@ async def test_the_model_proposing_the_recipient_s_space_marks_the_hand_over(
     assert any(source.recipient for source in proposed.sources)
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_the_recipient_is_matched_by_display_names_not_usernames(world: World) -> None:
-    await seed(world)
     john, _, _ = await household(world)
     document = await johns_invoice(world, john)
     result = await judge(world, document, model(proposal(recipient="erika")))
@@ -466,8 +440,8 @@ async def test_the_recipient_is_matched_by_display_names_not_usernames(world: Wo
     assert space_check(result).unseen_by == ()  # "erika" is her username, she gave no name
 
 
+@pytest.mark.usefixtures("seeded")
 async def test_others_personal_spaces_are_listed_by_display_name(world: World) -> None:
-    await seed(world)
     john, erika, _ = await household(world)
     await erikas_profile(world, erika)
     document = await johns_invoice(world, john)

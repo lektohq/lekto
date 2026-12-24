@@ -18,7 +18,6 @@ from uuid import uuid4
 
 import pytest
 
-from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import (
     ConcurrencyError,
@@ -39,10 +38,8 @@ from lekto.core.ports.repository import PAGE_LIMIT
 from lekto.core.services._channel import LEASE, MAX_PER_RUN
 from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.pipeline import PipelineService
-from lekto.core.services.rules.management import RuleService
-from lekto.core.services.rules.nodes import ApplyRulesNode
-from tests.builders import TEMPLATES, drain, incoming
-from tests.unit.services.rules_support import ZONE, add_tags, all_of, definition
+from tests.builders import drain, incoming
+from tests.unit.services.rules_support import add_tags, all_of, definition
 from tests.unit.services.support import World
 
 
@@ -509,23 +506,12 @@ class IntakeSuite:
     async def test_a_document_rule_looks_at_where_a_document_came_from(self, world: World) -> None:
         admin, person, channel = await self.setup(world)
         tag = await world.master_data.create_tag(Actor(admin.id), "Eingang")
-        matcher = RegexPatternMatcher(0.2)
-        rules = RuleService(world.uow, world.clock, TEMPLATES, matcher, zone=ZONE)
-        await rules.create(
+        await world.rules.create(
             Actor(admin.id),
             RuleScope.GLOBAL,
             definition("Eingang", all_of(*self.document_rule(channel)), add_tags(tag.id)),
         )
-        step = ApplyRulesNode(
-            world.uow,
-            world.object_store,
-            matcher,
-            TEMPLATES,
-            max_text=200_000,
-            pipeline_version="test",
-            zone=world.zone,
-        )
-        pipeline = world.pipeline({Node.APPLY_RULES: step})
+        pipeline = world.pipeline(keep={Node.APPLY_RULES})
         uploaded = await pipeline.receive(
             Actor(person.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
         )

@@ -6,8 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
-from lekto.adapters.outbound.memory import FakeLanguageModel, FakeTextLocator
-from lekto.adapters.outbound.regex import RegexPatternMatcher
+from lekto.adapters.outbound.memory import FakeLanguageModel, FakePageRenderer, FakeTextLocator
 from lekto.core.domain.classification import FieldCheck, checks_from_json
 from lekto.core.domain.documents import Document
 from lekto.core.domain.fields import FieldDefinition, FieldType
@@ -26,13 +25,13 @@ from lekto.core.services.classification.nodes import (
     LlmSignal,
     ModelFactsResult,
 )
-from lekto.core.services.classification.prompts import FACTS_SCHEMA
+from lekto.core.services.classification.prompts import FACTS_SCHEMA, PROPOSE_SCHEMA
 from lekto.core.services.classification.signals import (
     FactsResult,
     FactsSignal,
 )
-from lekto.core.services.pipeline import MetadataResult
-from lekto.core.services.rules.nodes import ApplyRulesNode
+from lekto.core.services.pipeline import MetadataResult, PipelineService
+from lekto.core.services.tasks.desk import TaskDesk
 from tests import builders
 from tests.unit.services.support import World
 
@@ -165,18 +164,6 @@ async def document_with(
     return document
 
 
-def rules_step(world: World) -> ApplyRulesNode:
-    return ApplyRulesNode(
-        world.uow,
-        world.object_store,
-        RegexPatternMatcher(0.2),
-        builders.TEMPLATES,
-        max_text=200_000,
-        pipeline_version="test",
-        zone=world.zone,
-    )
-
-
 def policy_with(**overrides: Any) -> ClassificationPolicy:
     return replace(builders.CLASSIFICATION, **overrides)
 
@@ -199,9 +186,70 @@ def signal_step(world: World, fake: FakeLanguageModel | None, **policy: Any) -> 
     )
 
 
-def fields_step(world: World, fake: FakeLanguageModel | None) -> FieldsNode:
+def llm_signal(
+    world: World, fake: FakeLanguageModel | None, *, desk: TaskDesk | None = None, **policy: Any
+) -> LlmSignal:
+    """The language model's signal as it is: what it hands on is stored by the pipeline."""
+    return LlmSignal(
+        world.uow,
+        world.object_store,
+        fake,
+        world.clock,
+        policy_with(**policy),
+        zone=world.zone,
+        desk=desk,
+    )
+
+
+def fields_step(
+    world: World,
+    fake: FakeLanguageModel | None,
+    *,
+    locator: FakeTextLocator | None = None,
+    desk: TaskDesk | None = None,
+    pages: FakePageRenderer | None = None,
+    **policy: Any,
+) -> FieldsNode:
     return FieldsNode(
-        world.uow, world.object_store, fake, world.clock, builders.CLASSIFICATION, zone=world.zone
+        world.uow,
+        world.object_store,
+        fake,
+        world.clock,
+        policy_with(**policy),
+        zone=world.zone,
+        locator=locator,
+        desk=desk,
+        pages=pages,
+    )
+
+
+async def read_fields(
+    world: World, document: Document, *answers: JsonObject | str, **options: Any
+) -> MetadataResult:
+    """What the fields node reads when the model answers so; `options` as `fields_step` takes
+    them."""
+    result = await fields_step(world, model(*answers), **options).run(document)
+    assert isinstance(result, MetadataResult)
+    return result
+
+
+def judge_step(world: World, *, locator: FakeTextLocator | None = None, **policy: Any) -> JudgeNode:
+    return JudgeNode(
+        world.uow,
+        world.object_store,
+        world.clock,
+        policy_with(**policy),
+        thresholds=builders.THRESHOLDS,
+        zone=world.zone,
+        locator=locator,
+    )
+
+
+def classifying(world: World, fake: FakeLanguageModel) -> PipelineService:
+    """The pipeline with the container's signals, judge, fields node and rules."""
+    return world.pipeline(
+        keep={*Node.JUDGE.waits_for, Node.JUDGE, Node.FIELDS, Node.APPLY_RULES},
+        language_model=fake,
     )
 
 
@@ -233,17 +281,29 @@ async def judge(
         if result.outcome is Outcome.FAILED:
             return result
         await record(world, document, node, result)
-    chosen = policy_with(**policy)
-    step = JudgeNode(
-        world.uow,
-        world.object_store,
-        world.clock,
-        chosen,
-        thresholds=builders.THRESHOLDS,
-        zone=world.zone,
-        locator=locator,
-    )
-    return await step.run(document)
+    return await judge_step(world, locator=locator, **policy).run(document)
+
+
+async def store_signals(
+    world: World, document: Document, fake: FakeLanguageModel, *, model_first: bool
+) -> dict[Node, NodeResult]:
+    """Run the model's signal and the facts one after the other, each stored and logged as the
+    pipeline does; what they gave."""
+    steps: list[tuple[Node, LlmSignal | FactsSignal]] = [
+        (Node.SIGNAL_LLM, llm_signal(world, fake)),
+        (Node.SIGNAL_FACTS, FactsSignal(world.uow, world.object_store)),
+    ]
+    results = {}
+    for node, step in steps if model_first else reversed(steps):
+        result = await step.run(document)
+        if not isinstance(result, NodeResult):
+            assert isinstance(result, ModelFactsResult | FactsResult)
+            async with world.uow() as uow:
+                result = await result.apply(uow, document, builders.NOW)
+                await uow.commit()
+        await record(world, document, node, result)
+        results[node] = result
+    return results
 
 
 def checks(result: NodeResult) -> dict[str, FieldCheck]:
@@ -251,12 +311,14 @@ def checks(result: NodeResult) -> dict[str, FieldCheck]:
 
 
 def responder(
-    propose: JsonObject, extract: JsonObject
+    propose: JsonObject, extract: JsonObject, *, facts: JsonObject | None = None
 ) -> Callable[[StructuredRequest], JsonObject]:
+    """Answers each request by what it asks; without `facts`, it read none."""
+
     def respond(request: StructuredRequest) -> JsonObject:
         if request.schema_name == FACTS_SCHEMA:
-            return {"facts": []}
-        return propose if request.schema_name == "proposal" else extract
+            return {"facts": []} if facts is None else facts
+        return propose if request.schema_name == PROPOSE_SCHEMA else extract
 
     return respond
 

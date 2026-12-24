@@ -20,7 +20,6 @@ from lekto.adapters.outbound.memory.mail_records import (
 )
 from lekto.adapters.outbound.memory.mail_rules import MemoryMailRuleRepository
 from lekto.adapters.outbound.memory.mail_server import MemoryMailSession
-from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.composition.container import build_services
 from lekto.core.domain import mail_intake as intake_domain
 from lekto.core.domain import mail_message
@@ -65,9 +64,8 @@ from lekto.core.services.classification.signals import FactsResult, FactsSignal,
 from lekto.core.services.mail_intake import FETCH_JOB, MailIntakeService, fetch_key
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.relating import relate
-from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests import builders, mails
-from tests.builders import TEMPLATES, drain, incoming
+from tests.builders import drain, incoming
 from tests.mails import LOGIN
 from tests.unit.services.intake_suite import IntakeSuite
 from tests.unit.services.support import World
@@ -993,16 +991,7 @@ async def test_the_mail_text_gets_the_type_of_its_rule(world: World) -> None:
         await uow.document_types.add(letter)
         await uow.commit()
     await _rule(world, admin, mailbox, user_id=person.id, text_type_id=letter.id)
-    rules = ApplyRulesNode(
-        world.uow,
-        world.object_store,
-        RegexPatternMatcher(0.2),
-        TEMPLATES,
-        max_text=200_000,
-        pipeline_version="test",
-        zone=world.zone,
-    )
-    pipeline = world.pipeline({Node.APPLY_RULES: rules})
+    pipeline = world.pipeline(keep={Node.APPLY_RULES})
     _deliver(world, mails.rich_mail())
     await _fetch(world, world.mail_intake())
     await world.drain(pipeline)

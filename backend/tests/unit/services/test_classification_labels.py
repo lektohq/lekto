@@ -26,6 +26,7 @@ from tests.unit.services.classification_support import (
     judge,
     model,
     proposal,
+    read_fields,
     record,
     seed,
 )
@@ -63,8 +64,7 @@ async def read(
     world: World, answer: JsonObject, structure: object = None, seeded: Seeded | None = None
 ) -> tuple[Seeded, MetadataResult]:
     seeded, document = await invoice(world, structure, seeded)
-    result = await fields_step(world, model(answer)).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, answer)
     return seeded, result
 
 
@@ -145,8 +145,7 @@ async def test_without_the_words_of_the_parsed_text_nothing_is_found(world: Worl
     )
     _, document = await invoice(world, seeded=seeded)
     await world.object_store.delete(structure_key(document.id))
-    again = await fields_step(world, model(labelled())).run(document)
-    assert isinstance(again, MetadataResult)
+    again = await read_fields(world, document, labelled())
     assert label(seeded, again, "Fällig am") == LabelCheck("Zahlbar bis", LabelOutcome.UNKNOWN)
     assert again.result.outcome is Outcome.OK
 
@@ -154,8 +153,7 @@ async def test_without_the_words_of_the_parsed_text_nothing_is_found(world: Worl
 async def test_an_unreadable_structure_is_skipped(world: World) -> None:
     seeded, document = await invoice(world)
     await world.object_store.put(structure_key(document.id), b"{", content_type="application/json")
-    result = await fields_step(world, model(labelled())).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, labelled())
     assert label(seeded, result, "Rechnungsbetrag") == LabelCheck(
         "Gesamtbetrag", LabelOutcome.UNKNOWN
     )
@@ -175,8 +173,7 @@ async def test_a_failing_label_check_does_not_fail_the_node(
         return await get(key)
 
     monkeypatch.setattr(world.object_store, "get", failing)
-    result = await fields_step(world, model(labelled())).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, labelled())
     assert result.result.outcome is Outcome.OK
     assert label(seeded, result, "Rechnungsbetrag") == LabelCheck(
         "Gesamtbetrag", LabelOutcome.UNKNOWN
@@ -188,8 +185,7 @@ async def test_a_failing_label_check_does_not_fail_the_node(
 
     monkeypatch.setattr(nodes, "check_label", broken)
     _, document = await invoice(world, seeded=seeded)
-    result = await fields_step(world, model(labelled())).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, labelled())
     assert result.result.outcome is Outcome.OK
     assert label(seeded, result, "Rechnungsbetrag") is None
 
@@ -220,10 +216,10 @@ async def test_the_labels_of_the_model_s_proposal_are_taken_over(world: World) -
 
 async def test_a_value_only_suggested_keeps_its_suggestion_and_reasons_apart_from_its_label(
     world: World,
+    seeded: Seeded,
 ) -> None:
     """Only a value that passed every other check is turned into a suggestion by its label: one
     already only suggested keeps what it suggests and why, its label apart or beside."""
-    seeded = await seed(world)
     found: dict[str, FieldCheck] = {}
     for given in ("Gesamtbetrag", "Arbeitspreis"):  # beside, the line above
         answer: Any = labelled()

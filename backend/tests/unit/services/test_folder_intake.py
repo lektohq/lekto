@@ -45,11 +45,9 @@ from lekto.core.domain.users import Role, User
 from lekto.core.services import _channel as channel_module
 from lekto.core.services._push_queue import PUSH_JOB, queue_push
 from lekto.core.services.folder_intake import SCAN_JOB, FolderIntakeService, scan_key
-from lekto.core.services.rules.management import RuleService
-from lekto.core.services.rules.nodes import ApplyRulesNode
-from tests.builders import TEMPLATES, drain
+from tests.builders import drain
 from tests.unit.services.intake_suite import IntakeSuite
-from tests.unit.services.rules_support import ZONE, FakeMatcher, add_tags, all_of, definition
+from tests.unit.services.rules_support import FakeMatcher, add_tags, all_of, definition
 from tests.unit.services.support import World
 
 INBOX = PurePosixPath("/inbox")
@@ -486,9 +484,9 @@ async def test_a_document_rule_on_the_subfolder_takes_no_other_file_and_none_out
     late = await world.master_data.create_tag(Actor(admin.id), "Archiv")
     matcher = FakeMatcher()
     matcher.slow.add(path_regex("archiv/**"))
-    rules = RuleService(world.uow, world.clock, TEMPLATES, matcher, zone=ZONE)
+    world.swap(patterns=matcher)
     for name, pattern, tagged in (("Post", "**/post", tag), ("Archiv", "archiv/**", late)):
-        await rules.create(
+        await world.rules.create(
             Actor(admin.id),
             RuleScope.GLOBAL,
             definition(
@@ -502,16 +500,7 @@ async def test_a_document_rule_on_the_subfolder_takes_no_other_file_and_none_out
                 add_tags(tagged.id),
             ),
         )
-    step = ApplyRulesNode(
-        world.uow,
-        world.object_store,
-        matcher,
-        TEMPLATES,
-        max_text=200_000,
-        pipeline_version="test",
-        zone=world.zone,
-    )
-    pipeline = world.pipeline({Node.APPLY_RULES: step})
+    pipeline = world.pipeline(keep={Node.APPLY_RULES})
     _drop(world, "kunden/a/post/brief.pdf")
     _drop(world, "archiv/2026/akte.pdf")
     _drop(world, "scan.pdf")

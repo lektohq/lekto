@@ -19,7 +19,11 @@ from lekto.core.services.classification.prompts import (
 )
 from lekto.core.services.pipeline import MetadataResult
 from tests import builders
-from tests.unit.services.classification_support import checks, document_with, fields_step, model
+from tests.unit.services.classification_support import (
+    checks,
+    document_with,
+    read_fields,
+)
 from tests.unit.services.support import World
 
 TIMESHEET = """\
@@ -54,8 +58,7 @@ async def read(
     document = await document_with(world, text, kind)
     document.document_date = date(2026, 10, 5)
     answer: JsonObject = {"fields": {"a1": {"value": value, "evidence": evidence}}}
-    result = await fields_step(world, model(answer)).run(document)
-    assert isinstance(result, MetadataResult)
+    result = await read_fields(world, document, answer)
     return checks(result.result)[field_key(period.id)], result, period
 
 
