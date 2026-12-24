@@ -100,15 +100,15 @@ jobs:
           e2e="$web|^backend/src/"
           # The Compose examples, the commands of the documentation (test_service_images), the
           # scripts and their tests, the workflows, every Dockerfile (test_pinned_images;
-          # test_ocr_packages compares the main one's packages with ocr-packages.sh), the Python of
-          # the checks (test_python_version), the ages of a release
+          # test_ocr_packages compares the main one's packages with ocr-packages.sh), the Python and
+          # the Node of the checks (test_python_version, test_node_version), the ages of a release
           # Renovate and pnpm wait for (test_release_age), the devcontainer's scripts the tests run
           # (test_siblings, test_uv_wrapper, test_docker_group), the files that name the
           # repositories beside Lekto as siblings.sh does (test_siblings) and the files of the
           # repository pylekto_api.py reads: the fingerprint of an API it takes from the backend,
           # API_VERSION with the recorded fingerprint, the migration client's lock file and the API
           # description (test_pylekto_api).
-          release="^docker/|^docs/run/|^\.github/(scripts|workflows)/|(^|/)Dockerfile$|^(backend|migration)/\.python-version$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml|docker-group\.sh)$|^lekto\.code-workspace$|^\.claude/settings\.json$|^backend/tests/api_shape\.py$|^backend/src/lekto/adapters/inbound/rest/version\.py$|^migration/uv\.lock$|^web/openapi\.json$"
+          release="^docker/|^docs/run/|^\.github/(scripts|workflows)/|(^|/)Dockerfile$|^(backend|migration)/\.python-version$|^web/\.node-version$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml|docker-group\.sh)$|^lekto\.code-workspace$|^\.claude/settings\.json$|^backend/tests/api_shape\.py$|^backend/src/lekto/adapters/inbound/rest/version\.py$|^migration/uv\.lock$|^web/openapi\.json$"
           # The examples with their tests.
           examples="^examples/|^\.github/workflows/ci\.yml$"
           # The YAML files, yamllint's config and what tells it which files are ours.
@@ -403,7 +403,7 @@ jobs:
       - if: needs.changes.outputs.guards_web == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.15.0
+          node-version-file: web/.node-version
       - id: store
         if: needs.changes.outputs.guards_web == 'true'
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
@@ -459,7 +459,7 @@ jobs:
           package_json_file: web/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.15.0
+          node-version-file: web/.node-version
       - id: store
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
       - id: pnpm-cache
@@ -517,7 +517,7 @@ jobs:
           package_json_file: web/package.json
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.15.0
+          node-version-file: web/.node-version
       - id: store
         working-directory: web
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"

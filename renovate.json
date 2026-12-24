@@ -294,13 +294,13 @@
       "datasourceTemplate": "docker"
     },
     {
-      "description": "Claude Code in the dev stage of the Dockerfile: the version after the `# renovate:` comment",
+      "description": "Claude Code and s6-overlay in the Dockerfile: the version after the `# renovate:` comment",
       "customType": "regex",
       "managerFilePatterns": [
         "/(^|/)Dockerfile$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nARG [A-Z_]+_VERSION=(?<currentValue>\\S+)"
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+?)(?: versioning=(?<versioning>\\S+))?\\nARG [A-Z_]+_VERSION=(?<currentValue>\\S+)"
       ]
     },
     {

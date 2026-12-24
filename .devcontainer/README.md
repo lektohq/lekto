@@ -176,7 +176,7 @@ docker run --rm --network lekto-dev_default -v "$BACKUP:/backup" \
   -e RCLONE_CONFIG_GARAGE_ENDPOINT=http://garage:3900 -e RCLONE_CONFIG_GARAGE_REGION=garage \
   -e RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID=GKdeadbeefdeadbeefdeadbeef \
   -e RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
-  rclone/rclone:1.75.1 sync garage:lekto-dev /backup/objects
+  rclone/rclone sync garage:lekto-dev /backup/objects
 ```
 
 Restore (into the same devcontainer; stop Lekto first with **Lekto: Stop**):
@@ -190,7 +190,7 @@ docker run --rm --network lekto-dev_default -v "$BACKUP:/backup:ro" \
   -e RCLONE_CONFIG_GARAGE_ENDPOINT=http://garage:3900 -e RCLONE_CONFIG_GARAGE_REGION=garage \
   -e RCLONE_CONFIG_GARAGE_ACCESS_KEY_ID=GKdeadbeefdeadbeefdeadbeef \
   -e RCLONE_CONFIG_GARAGE_SECRET_ACCESS_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
-  rclone/rclone:1.75.1 sync /backup/objects garage:lekto-dev
+  rclone/rclone sync /backup/objects garage:lekto-dev
 ```
 
 Then **Lekto: Start** and **Lekto: Rebuild search index**. `rclone sync` makes the target equal
@@ -206,7 +206,7 @@ volume name) therefore starts with an empty database; take the data along by a d
 stopped (**Lekto: Stop**), before the new version starts, from the devcontainer or the host:
 
 ```sh
-OLD=17.11-trixie NEW=18.6-trixie   # the versions before and after
+NEW=<tag>   # the image's tag of the new version, as in compose.yml
 mkdir -p data/postgres-upgrade && cd data/postgres-upgrade
 docker run --rm --network lekto-dev_default -e PGPASSWORD=lekto postgres:$NEW \
   pg_dumpall -h postgres -U lekto --globals-only > globals.sql

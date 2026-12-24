@@ -18,7 +18,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
 
 ## Commands
 
-Run in `web/` (Node 24, pnpm as pinned in `package.json`):
+Run in `web/` (Node and pnpm as `package.json` names them):
 
 ```sh
 pnpm install
