@@ -69,6 +69,8 @@ documents whose template fields read it."""
 RECOMPUTE_JOB = "fields.recompute"
 """Queue `COMPUTE_JOB` for every document of a field's types (`field`, with the `cause`), or
 for the documents of a space and those related to them (`space`), whose members changed."""
+_FIELD = "field"
+_SPACE = "space"
 
 
 async def queue_compute(
@@ -115,10 +117,18 @@ async def queue_recompute(
     """A `RECOMPUTE_JOB` for a field's documents (for `cause`) or a space's, once while one
     waits."""
     payload: JsonObject = (
-        {"field": str(field), CAUSE: cause.value} if field is not None else {"space": str(space)}
+        {_FIELD: str(field), CAUSE: cause.value} if field is not None else {_SPACE: str(space)}
     )
     key = f"field:{field}" if field is not None else f"space:{space}"
     await uow.jobs.enqueue(RECOMPUTE_JOB, payload, run_at=now, coalesce_key=f"{key}:recompute")
+
+
+def payload_recompute(payload: JsonObject) -> tuple[FieldId | None, SpaceId | None, Cause]:
+    """The field or the space of a `RECOMPUTE_JOB`, and why."""
+    if _FIELD in payload:
+        cause = Cause(str(payload.get(CAUSE, Cause.TEMPLATE.value)))
+        return FieldId(UUID(str(payload[_FIELD]))), None, cause
+    return None, SpaceId(UUID(str(payload[_SPACE]))), Cause.SPACE
 
 
 MAX_SERIES = 10_000

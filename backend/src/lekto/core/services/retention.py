@@ -37,7 +37,7 @@ from lekto.core.domain.events import (
     LaneChanged,
 )
 from lekto.core.domain.ids import DocumentId, DocumentTypeId, FieldId, TagId
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import DocumentType, TagScope
 from lekto.core.domain.periods import local_day
@@ -59,7 +59,7 @@ from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import DocumentFilter, DocumentPosition
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import require_admin
-from lekto.core.services._jobs import LEASE, JobRunner, document_payload, payload_document
+from lekto.core.services._jobs import LEASE, RETRY, JobRunner, document_payload
 
 log = logging.getLogger(__name__)
 
@@ -71,7 +71,9 @@ SUBSCRIBER = "retention"
 """The event bus subscriber that follows a changed document to its retention date."""
 PAGE = 500
 """Documents computed in one transaction by `SOURCE_JOB`, and read at once by `outlook`."""
-_RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
+_TYPE = "document_type"
+_TAG = "tag"
+"""Keys of the payload of `SOURCE_JOB`: the document type or the tag whose period changed."""
 
 _MOVING = frozenset(
     {
@@ -254,7 +256,7 @@ async def queue_source(
     if (document_type is None) == (tag is None):
         raise ValueError("a type or a tag")
     payload: JsonObject = (
-        {"document_type": str(document_type)} if document_type is not None else {"tag": str(tag)}
+        {_TYPE: str(document_type)} if document_type is not None else {_TAG: str(tag)}
     )
     key = f"type:{document_type}" if document_type is not None else f"tag:{tag}"
     await uow.jobs.enqueue(SOURCE_JOB, payload, run_at=now, coalesce_key=f"{key}:retention")
@@ -338,40 +340,12 @@ class RetentionService:
         if job.kind == SOURCE_JOB:
             await self._source(job)
             return
-        try:
-            document_id = payload_document(job.payload)
-        except (KeyError, ValueError) as error:
-            await self._jobs.invalid(job, error)
-            return
+        await self._jobs.document_job(job, self._compute, "computing a retention date failed")
 
-        async def store() -> None:
-            async with self._uow() as uow:
-                now = self._clock.now()
-                changed = await self._compute(uow, document_id, now)
-                await uow.jobs.complete(job, now=now, result={"changed": changed})
-                await uow.commit()
-
-        try:
-            await self._jobs.storing(job, store)
-        except Exception as error:
-            await self._jobs.failed(
-                job,
-                error,
-                _RETRY,
-                "computing a retention date failed",
-                document_id=str(document_id),
-            )
-
-    async def _compute(self, uow: UnitOfWork, id: DocumentId, now: datetime) -> bool:
+    async def _compute(self, uow: UnitOfWork, id: DocumentId) -> JsonObject:
         document = await uow.documents.find(id)
-        if document is None:
-            return False
-        retainer = await Retainer.load(uow, self._zone)
-        if not retainer.keep(document, now):
-            return False
-        await uow.documents.update(document)
-        await uow.outbox.add(document.pull_events())
-        return True
+        changed = 0 if document is None else await self._store(uow, [document], set())
+        return {"changed": changed > 0}
 
     async def _source(self, job: Job) -> None:
         """Compute anew the documents of the type or tag the job names, and those whose date
@@ -392,7 +366,7 @@ class RetentionService:
                 await uow.jobs.complete(job, now=self._clock.now(), result={"changed": changed})
                 await uow.commit()
         except Exception as error:
-            await self._jobs.failed(job, error, _RETRY, "computing retention dates anew failed")
+            await self._jobs.failed(job, error, RETRY, "computing retention dates anew failed")
 
     async def _pages(
         self, filter: DocumentFilter, held: set[DocumentId], *, only: bool = False
@@ -456,6 +430,6 @@ def _given[T](value: T | None) -> T:
 
 
 def _source_payload(payload: JsonObject) -> tuple[DocumentTypeId | None, TagId | None]:
-    if "document_type" in payload:
-        return DocumentTypeId(UUID(str(payload["document_type"]))), None
-    return None, TagId(UUID(str(payload["tag"])))
+    if _TYPE in payload:
+        return DocumentTypeId(UUID(str(payload[_TYPE]))), None
+    return None, TagId(UUID(str(payload[_TAG])))

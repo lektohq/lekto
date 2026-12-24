@@ -8,7 +8,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from uuid import UUID
 
 from lekto.core.domain.changes import UNSET, Unset
@@ -45,7 +45,7 @@ from lekto.core.domain.ids import (
     TagId,
     UserId,
 )
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.master_data import (
     MAX_ALIASES,
@@ -85,7 +85,7 @@ from lekto.core.services._access import (
     require_right,
 )
 from lekto.core.services._identifiers import as_seen, claim_identifiers, member_spaces, seen
-from lekto.core.services._jobs import LEASE, JobRunner
+from lekto.core.services._jobs import LEASE, RETRY, JobRunner
 from lekto.core.services._proposals import settle_proposals
 from lekto.core.services._rejudge import new_identifiers, queue_rejudge
 from lekto.core.services._tags import tag_tree
@@ -128,8 +128,6 @@ starts after (`normalise_tagged`)."""
 NORMALISE_BATCH = 200
 """Documents a step of `NORMALISE_JOB` changes at most, one job and one unit of work each
 (`MasterDataService`, `normalise_batch`)."""
-
-_NORMALISE_RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
 
 
 @dataclass(frozen=True)
@@ -735,7 +733,7 @@ class MasterDataService:
                     )
                 await uow.commit()
         except Exception as error:  # a row changed meanwhile, or the database failed: again
-            await self._jobs.failed(job, error, _NORMALISE_RETRY, "normalising tags failed")
+            await self._jobs.failed(job, error, RETRY, "normalising tags failed")
             return
         log.info("tags normalised", extra={"tag_id": str(tag), "changed": changed})
 

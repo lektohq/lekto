@@ -127,37 +127,22 @@ class AsideJobs:
     async def _relate(self, job: Job) -> None:
         """Find a document's relations outside processing (`relating.RELATE_JOB`); nothing is
         recorded in its log. An attempt that raises runs again later, like a node."""
-        try:
-            document_id = payload_document(job.payload)
-        except (KeyError, ValueError) as error:
-            await self._jobs.invalid(job, error)
-            return
 
-        async def store() -> None:
-            async with self._uow() as uow:
-                await uow.lock(RELATIONS_LOCK)
-                document = await uow.documents.find(document_id)
-                now = self._clock.now()
-                related = (
-                    None if document is None else await relate(uow, document, now, zone=self._zone)
-                )
-                # The run over the stock (`relate`, `QUIET`) raises no events.
-                if related is not None and job.payload.get(QUIET) is not True:
-                    await uow.outbox.add(relation_events(related.changed, now))
-                result: JsonObject = (
-                    {}
-                    if related is None
-                    else {"relations": len(related.made), "dropped": len(related.dropped)}
-                )
-                await uow.jobs.complete(job, now=now, result=result)
-                await uow.commit()
+        async def find(uow: UnitOfWork, id: DocumentId) -> JsonObject:
+            await uow.lock(RELATIONS_LOCK)
+            document = await uow.documents.find(id)
+            if document is None:
+                return {}
+            now = self._clock.now()
+            related = await relate(uow, document, now, zone=self._zone)
+            if related is None:
+                return {}
+            # The run over the stock (`relate`, `QUIET`) raises no events.
+            if job.payload.get(QUIET) is not True:
+                await uow.outbox.add(relation_events(related.changed, now))
+            return {"relations": len(related.made), "dropped": len(related.dropped)}
 
-        # A conflict is a lost claim only if another worker owns the job now; else (a deadlock,
-        # a row changed meanwhile) it is tried again.
-        try:
-            await self._jobs.storing(job, store)
-        except Exception as error:
-            await self._failed(job, "finding the relations failed", document_id, error)
+        await self._jobs.document_job(job, find, "finding the relations failed", policy=self._retry)
 
     async def _rejudge(self, job: Job) -> None:
         """Judge again the documents waiting for a person whose open check proposed one of the

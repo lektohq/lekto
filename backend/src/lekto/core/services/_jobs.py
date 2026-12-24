@@ -32,6 +32,8 @@ log = logging.getLogger(__name__)
 
 LEASE = timedelta(minutes=10)
 """Lease of a job that takes seconds to minutes; one that may take longer has its own."""
+RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
+"""How a job whose attempt failed runs again, unless it has its own way."""
 STOPPED = "interrupted: the worker stopped"
 """The error a job given back when the worker stops carries."""
 CONFLICT_ATTEMPTS = 5
@@ -44,6 +46,8 @@ up to `STORE_BACKOFF` seconds times the attempt, at random."""
 
 type Step = Callable[[UnitOfWork], Awaitable[None]]
 """More to do in the commit that ends a job."""
+type Compute = Callable[[UnitOfWork, DocumentId], Awaitable[JsonObject]]
+"""What a job does to a document, in the commit that ends it; what the job reports."""
 
 
 NODE_JOB = "pipeline.node"
@@ -187,6 +191,29 @@ class JobRunner:
             log.warning(
                 "could not release an interrupted job", extra={"job_id": str(job.id)}, exc_info=True
             )
+
+    async def document_job(
+        self, job: Job, compute: Compute, message: str, *, policy: RetryPolicy = RETRY
+    ) -> None:
+        """Do a job about one document (`document_payload`): `compute` and completing the job
+        with its result commit together, again while a row changed meanwhile (`storing`); an
+        attempt that raised runs again as `policy` says (`failed`, with `message`)."""
+        try:
+            id = payload_document(job.payload)
+        except (KeyError, ValueError) as error:
+            await self.invalid(job, error)
+            return
+
+        async def store() -> None:
+            async with self._uow() as uow:
+                result = await compute(uow, id)
+                await uow.jobs.complete(job, now=self._clock.now(), result=result)
+                await uow.commit()
+
+        try:
+            await self.storing(job, store)
+        except Exception as error:
+            await self.failed(job, error, policy, message, document_id=str(id))
 
     async def failed(
         self, job: Job, error: Exception, policy: RetryPolicy, message: str, **extra: str

@@ -24,13 +24,13 @@ from lekto.core.domain import folder_intake
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identity import ACCOUNT_THROTTLE, SOURCE_THROTTLE
 from lekto.core.domain.inbox import DONE_PERIOD
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job
 from lekto.core.domain.mail_intake import KEPT_RECORDS
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._jobs import LEASE, JobRunner
+from lekto.core.services._jobs import LEASE, RETRY, JobRunner
 from lekto.core.services.objects import (
     REMOVE_FILES_JOB,
     RemoveFiles,
@@ -43,7 +43,6 @@ log = logging.getLogger(__name__)
 
 CLEANUP_JOB = "maintenance.cleanup"
 # Removing the files of a deleted document: five attempts, waiting a minute, doubling.
-_REMOVE_RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
 
 # Failed sign-ins older than this count no more (see the throttle windows).
 _FAILURE_RETENTION = max(ACCOUNT_THROTTLE.window, SOURCE_THROTTLE.window)
@@ -127,7 +126,7 @@ class MaintenanceService:
             if await self._jobs.claim_lost(job, error):
                 return
             await self._jobs.failed(
-                job, error, _REMOVE_RETRY, "removing files failed", document_id=str(document)
+                job, error, RETRY, "removing files failed", document_id=str(document)
             )
             return
         log.info(

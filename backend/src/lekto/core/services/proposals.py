@@ -14,7 +14,6 @@ Why it is built so: `.knowledge/plans/roles-and-proposals.md`.
 
 import logging
 from dataclasses import dataclass
-from datetime import timedelta
 from uuid import UUID
 
 from lekto.core.domain.documents import MAX_TAGS, Document, DocumentChanges
@@ -28,7 +27,7 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, ProposalId, TagId, UserId
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.jobs import Job
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.pipeline import Node, ProcessingStatus
 from lekto.core.domain.proposals import (
@@ -57,7 +56,7 @@ from lekto.core.services._access import (
     readable_document,
 )
 from lekto.core.services._intake import start_run
-from lekto.core.services._jobs import LEASE, STORE_ATTEMPTS, JobRunner, retrying
+from lekto.core.services._jobs import LEASE, RETRY, STORE_ATTEMPTS, JobRunner, retrying
 from lekto.core.services._proposals import SETTLE_JOB, changed, payload_settle
 from lekto.core.services._push_queue import queue_push
 from lekto.core.services.documents import DocumentService
@@ -65,7 +64,6 @@ from lekto.core.services.master_data import MASTER_DATA_LOCK
 
 log = logging.getLogger(__name__)
 
-_RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
 _ATTEMPTS = 3
 """Times the job works out what to set in a document that changes meanwhile."""
 
@@ -242,7 +240,7 @@ class ProposalService:
             if proposal is not None and done and proposal.made_id == made:
                 set_in = await self._set_all(proposal, spared)
         except Exception as error:
-            await self._jobs.failed(job, error, _RETRY, "setting a proposal failed")
+            await self._jobs.failed(job, error, RETRY, "setting a proposal failed")
             return
         await self._jobs.end(job, result={"documents": set_in})
         log.info("proposal settled", extra={"proposal_id": str(id), "documents": set_in})

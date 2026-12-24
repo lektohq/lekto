@@ -29,8 +29,8 @@ from lekto.core.domain.events import (
     LaneChanged,
 )
 from lekto.core.domain.fields import FieldDefinition
-from lekto.core.domain.ids import DocumentId, FieldId, SpaceId, UserId
-from lekto.core.domain.jobs import Job, RetryPolicy
+from lekto.core.domain.ids import DocumentId, FieldId, UserId
+from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import TEMPLATE_FIELDS, NodeRun
@@ -42,7 +42,7 @@ from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import field_definitions, load_actor, require_right
-from lekto.core.services._jobs import LEASE, JobRunner, payload_document
+from lekto.core.services._jobs import LEASE, RETRY, JobRunner
 from lekto.core.services._pages import document_pages
 from lekto.core.services._template_fields import (
     COMPUTE_JOB,
@@ -55,6 +55,7 @@ from lekto.core.services._template_fields import (
     has_template_fields,
     log_computed,
     payload_cause,
+    payload_recompute,
     queue_compute,
     queue_follow,
     queue_recompute,
@@ -67,7 +68,6 @@ log = logging.getLogger(__name__)
 
 SUBSCRIBER = "fields.template"
 """The event bus subscriber that follows a changed document to what reads it."""
-_RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
 MAX_PREVIEW = 2000
 """The documents with a value whose new value switching a field to a template computes for its
 numbers; more are counted, not computed."""
@@ -276,12 +276,6 @@ class TemplateFieldsService:
         if job.kind == RECOMPUTE_JOB:
             await self._recompute(job)
             return
-        try:
-            document_id = payload_document(job.payload)
-        except (KeyError, ValueError) as error:
-            await self._jobs.invalid(job, error)
-            return
-
         follow = job.kind == FOLLOW_JOB
         try:
             cause, source = (Cause.UPDATE, None) if follow else payload_cause(job.payload)
@@ -289,27 +283,15 @@ class TemplateFieldsService:
             await self._jobs.invalid(job, error)
             return
 
-        async def store() -> None:
-            async with self._uow() as uow:
-                now = self._clock.now()
-                result = await self._compute(
-                    uow, document_id, now, cause, source=source, follow=follow
-                )
-                await uow.jobs.complete(job, now=now, result=result)
-                await uow.commit()
+        async def compute(uow: UnitOfWork, id: DocumentId) -> JsonObject:
+            return await self._compute(uow, id, cause, source=source, follow=follow)
 
-        try:
-            await self._jobs.storing(job, store)
-        except Exception as error:
-            await self._jobs.failed(
-                job, error, _RETRY, "computing template fields failed", document_id=str(document_id)
-            )
+        await self._jobs.document_job(job, compute, "computing template fields failed")
 
     async def _compute(
         self,
         uow: UnitOfWork,
         id: DocumentId,
-        now: datetime,
         cause: Cause,
         *,
         source: DocumentId | None,
@@ -326,6 +308,7 @@ class TemplateFieldsService:
         if document.lane is None and not trashed:
             return {"processing": True}
         definitions = await field_definitions(uow)
+        now = self._clock.now()
         changed = False
         if not trashed:
             before = dict(document.fields)
@@ -361,7 +344,7 @@ class TemplateFieldsService:
         documents: what they see of them may change. Oldest first, so that a series computes in
         its order."""
         try:
-            field, space, cause = _recompute_payload(job.payload)
+            field, space, cause = payload_recompute(job.payload)
         except (KeyError, ValueError) as error:
             await self._jobs.invalid(job, error)
             return
@@ -386,7 +369,7 @@ class TemplateFieldsService:
                 await uow.jobs.complete(job, now=now, result=result)
                 await uow.commit()
         except Exception as error:
-            await self._jobs.failed(job, error, _RETRY, "computing a template field anew failed")
+            await self._jobs.failed(job, error, RETRY, "computing a template field anew failed")
 
 
 def _of_types(definition: FieldDefinition) -> DocumentFilter:
@@ -445,14 +428,6 @@ def _source(entry: NodeRun) -> DocumentId | None:
         return None if source is None else DocumentId(UUID(str(source)))
     except ValueError:
         return None
-
-
-def _recompute_payload(payload: JsonObject) -> tuple[FieldId | None, SpaceId | None, Cause]:
-    """The field or the space of a `RECOMPUTE_JOB`, and why."""
-    if "field" in payload:
-        cause = Cause(str(payload.get(CAUSE, Cause.TEMPLATE.value)))
-        return FieldId(UUID(str(payload["field"]))), None, cause
-    return None, SpaceId(UUID(str(payload["space"]))), Cause.SPACE
 
 
 async def _by_person(uow: UnitOfWork, document: Document, field: FieldDefinition) -> bool:
