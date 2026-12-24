@@ -23,7 +23,7 @@ from lekto.core.domain.date_trigger import DateRun
 from lekto.core.domain.documents import Document
 from lekto.core.domain.events import DocumentReceived, DomainEvent, LaneChanged
 from lekto.core.domain.ids import JobId
-from lekto.core.domain.jobs import Job, JobStatus
+from lekto.core.domain.jobs import Job, JobState, JobStatus
 from lekto.core.domain.pipeline import Lane, Node, NodeResult
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
@@ -88,17 +88,37 @@ async def lane(services: Services, user: User, document: Document) -> Lane | Non
     return (await services.documents.get(Actor(user.id), document.id)).lane
 
 
-class Slow:
-    def __init__(self, seconds: float | None) -> None:
-        self.seconds = seconds
+class Held:
+    """A node at work until a test lets it `finish`."""
+
+    def __init__(self) -> None:
         self.started = asyncio.Event()
+        self.finish = asyncio.Event()
 
     async def run(self, document: Document) -> NodeResult:
         self.started.set()
-        if self.seconds is None:
-            await asyncio.Event().wait()
-        await asyncio.sleep(self.seconds or 0)
+        await self.finish.wait()
         return builders.OK
+
+
+async def turns() -> None:
+    """Let everything go on that does not wait for time to pass, however slow the machine is."""
+    for _ in range(500):
+        await asyncio.sleep(0)
+
+
+async def at_rest(container: Container) -> None:
+    """Wait until the cleanup the worker queues at its start is done and its loops wait."""
+
+    async def cleaned() -> bool:
+        async with container.unit_of_work() as uow:
+            now = container.clock.now()
+            return bool(
+                await uow.jobs.find(now=now, states=(JobState.DONE,), kind=CLEANUP_JOB, limit=1)
+            )
+
+    await until(cleaned, every=0.001, what="the cleanup of the start")
+    await turns()
 
 
 def build_services(container: Container) -> Services:
@@ -117,7 +137,7 @@ def scheduling(name: str, schedule: Callable[[], Awaitable[None]], seen: list[st
     return schedule_noted
 
 
-def with_ocr(services: Services, executor: Slow) -> Services:
+def with_ocr(services: Services, executor: Held) -> Services:
     pipeline = services.pipeline
     pipeline.replace_executor(Node.OCR, executor)
     return replace(services, pipeline=pipeline)
@@ -346,14 +366,19 @@ def test_the_worker_the_composition_builds_hands_the_events_to_each_follower(
 
 async def test_stop_lets_running_jobs_finish() -> None:
     container = build_memory_container()
-    node = Slow(0.2)
+    node = Held()
     services = with_ocr(build_services(container), node)
     user = await owner(container)
     document = await services.pipeline.receive(
         Actor(user.id), incoming((SAMPLES / "scan.pdf").read_bytes()), filename="a.pdf"
     )
-    async with running(worker(container, services)):
+    service = worker(container, services)
+    async with running(service) as task:
         await node.started.wait()
+        service.stop()
+        await turns()
+        assert not task.done()
+        node.finish.set()
     log = await services.documents.processing_log(Actor(user.id), document.id)
     nodes = [entry.node for entry in log]
     assert Node.OCR in nodes and Node.PARSE not in nodes  # nothing new after stop
@@ -362,7 +387,7 @@ async def test_stop_lets_running_jobs_finish() -> None:
 
 async def test_jobs_still_running_after_the_timeout_are_released() -> None:
     container = build_memory_container()
-    node = Slow(None)
+    node = Held()
     services = with_ocr(build_services(container), node)
     user = await owner(container)
     await services.pipeline.receive(
@@ -382,7 +407,7 @@ async def test_a_long_job_holds_up_no_other_loop(loops: int) -> None:
     """One loop sits at an OCR that does not end; a document that comes in meanwhile starts in
     another loop at once, not after it. With one loop, it waits."""
     container = build_memory_container()
-    node = Slow(None)
+    node = Held()
     services = with_ocr(build_services(container), node)
     user = await owner(container)
     first = await services.pipeline.receive(
@@ -399,12 +424,13 @@ async def test_a_long_job_holds_up_no_other_loop(loops: int) -> None:
             return any(entry.node is Node.SEPARATE for entry in log)
 
         if loops == 1:
-            await asyncio.sleep(0.3)
+            await turns()
             assert not await separated()
-            return
-        await until(separated, timeout=2)
+            node.finish.set()
+        await until(separated)
         log = await services.documents.processing_log(Actor(user.id), first.id)
-        assert Node.OCR not in {entry.node for entry in log}  # still at it
+        at_it = Node.OCR not in {entry.node for entry in log}
+        assert at_it == (loops == 2)
 
 
 async def test_a_failing_loop_keeps_running(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -468,20 +494,23 @@ def counting_claims(monkeypatch: pytest.MonkeyPatch) -> list[int]:
 async def test_a_job_due_later_runs_on_time_without_polling(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    container = build_memory_container()
+    clock = ManualClock()
+    container = build_memory_container(clock=clock)
     claims = counting_claims(monkeypatch)
+    later = 10 * FAST
     async with running(worker(container, build_services(container))):
-        await asyncio.sleep(0.1)  # the cleanup of the start is done
-        job = await enqueue_removal(container, timedelta(milliseconds=300))
-        await asyncio.sleep(0.2)
-        assert await status(container, job) is JobStatus.QUEUED, "not before it is due"
-        await until(lambda: finished(container, job), timeout=2)
+        await at_rest(container)
         before = claims[0]
-        await asyncio.sleep(0.3)
+        job = await enqueue_removal(container, later)
+        await asyncio.sleep(later.total_seconds())
+        assert await status(container, job) is JobStatus.QUEUED, "not before it is due"
+        assert claims[0] == before, "a worker without a due job claims nothing"
+        clock.advance(later)
+        await until(lambda: finished(container, job))
+        await turns()
+        before = claims[0]
+        await asyncio.sleep(later.total_seconds())
         assert claims[0] == before, "an idle worker claims nothing"
-    # Two rounds of two loops, each up to two claims per service in the chain: far fewer than
-    # polling every 10 ms for 600 ms would make.
-    assert claims[0] < 20
 
 
 async def test_an_expired_lease_is_taken_up_again() -> None:
@@ -494,10 +523,10 @@ async def test_an_expired_lease_is_taken_up_again() -> None:
         await uow.commit()
     assert claimed is not None and claimed.id == job
     async with running(worker(container, build_services(container))):
-        await asyncio.sleep(0.2)
+        await at_rest(container)
         assert await status(container, job) is JobStatus.RUNNING, "held by its lease"
         clock.advance(timedelta(seconds=1))
-        await until(lambda: finished(container, job), timeout=3)
+        await until(lambda: finished(container, job))
     async with container.unit_of_work() as uow:
         assert (await uow.jobs.get(job)).attempts == 2
 
@@ -535,13 +564,13 @@ async def test_a_due_job_taken_meanwhile_is_neither_warned_of_nor_waited_for(
     monkeypatch.setattr(MemoryJobQueue, "next_due", next_due)
     service = worker(container, build_services(container), poll_interval=timedelta(seconds=30))
     async with running(service):
-        await asyncio.sleep(0.2)  # the cleanup of the start is done
+        await at_rest(container)
         armed = True
         await enqueue_removal(container, timedelta(0))
-        await until(lambda: bool(taken), timeout=2)
-        await asyncio.sleep(0.1)  # the round that found nothing is over
+        await until(lambda: bool(taken))
+        await turns()  # the round that found nothing is over
         job = await enqueue_removal(container, timedelta(0))
-        await until(lambda: finished(container, job), timeout=2)
+        await until(lambda: finished(container, job))
     assert "due jobs were not claimed" not in caplog.text
 
 
@@ -550,7 +579,8 @@ async def test_a_due_job_nobody_claims_is_not_polled_at_once(
 ) -> None:
     """A job that stays due while no loop takes it (a fault): the coordinator warns and does not
     spin."""
-    container = build_memory_container()
+    clock = ManualClock()
+    container = build_memory_container(clock=clock)
     await enqueue_removal(container, timedelta(0))
     claims = counting_claims(monkeypatch)
     looks = 0
@@ -567,19 +597,28 @@ async def test_a_due_job_nobody_claims_is_not_polled_at_once(
 
     monkeypatch.setattr(MemoryJobQueue, "next_due", next_due)
     monkeypatch.setattr(MemoryJobQueue, "claim", nothing)
-    async with running(worker(container, build_services(container))):
-        await asyncio.sleep(0.3)
-    assert looks <= 40, "looked again after the poll interval, not at once"
-    assert "due jobs were not claimed" in caplog.text
+    minute = timedelta(minutes=1)
+    async with running(worker(container, build_services(container), poll_interval=minute)):
+        await until(lambda: claims[0])
+        await turns()
+        seen = looks
+        await turns()
+        assert looks == seen, "it waits before it looks again"
+        assert "due jobs were not claimed" not in caplog.text
+        clock.advance(minute)
+        await enqueue_removal(container, minute)  # its signal lets it look
+        await until(lambda: "due jobs were not claimed" in caplog.text)
 
 
 async def test_stop_while_waiting_returns_at_once() -> None:
     container = build_memory_container()
     service = worker(container, build_services(container))
     task = asyncio.create_task(service.run())
-    await asyncio.sleep(0.2)  # the cleanup of the start is done; the loops wait
+    await at_rest(container)
     service.stop()
-    await asyncio.wait_for(task, timeout=0.5)
+    await turns()
+    assert task.done()
+    await task
 
 
 async def test_stop_before_start_returns_at_once() -> None:
