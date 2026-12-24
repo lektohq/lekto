@@ -11,6 +11,7 @@
 		VERDICT_TONES,
 		type Verdicts
 	} from '#lib/components/VerdictBar.svelte';
+	import { daysBetween } from '#lib/dates.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -31,7 +32,7 @@
 		corrected: values.counts.corrected ?? 0,
 		added: values.counts.added ?? 0
 	});
-	const days = $derived(Math.round((Date.now() - new Date(values.since).getTime()) / 86_400_000));
+	const days = $derived(daysBetween(new Date(values.since), Date.now()));
 
 	/** A value as the field shows it; a dash for none. */
 	const shown = (value: unknown) =>

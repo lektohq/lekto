@@ -5,6 +5,7 @@ import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
+import { DAY_MS } from '#lib/dates.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { events } from '#lib/events.svelte.ts';
 import { refValue } from '#lib/fact-refs.svelte.ts';
@@ -840,7 +841,7 @@ describe('the archive page', () => {
 
 	it('groups a lens by its deadline and shows its fields on the cards', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
-		const yesterday = new Date(Date.now() - 86_400_000);
+		const yesterday = new Date(Date.now() - DAY_MS);
 		const due = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
 		vi.stubGlobal(
 			'fetch',

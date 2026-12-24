@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { isoDayUtc, utcDay } from '#lib/dates.ts';
+import { isoDayUtc, utcDay, DAY_MS } from '#lib/dates.ts';
 import { quoted } from '#lib/i18n.ts';
 import { fakeApi, recording, type Sent } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -54,7 +54,7 @@ describe('ResubmitDialog', () => {
 		const action = open();
 		await userEvent.click(screen.getByRole('button', { name: m.resubmit_date() }));
 		const input = screen.getByLabelText(m.resubmit_day());
-		const yesterday = isoDayUtc(utcDay(serverDay.today()).getTime() - 86_400_000);
+		const yesterday = isoDayUtc(utcDay(serverDay.today()).getTime() - DAY_MS);
 		await fireEvent.input(input, { target: { value: yesterday } });
 		const submit = screen.getByRole('button', { name: m.document_resubmit() });
 		expect(input.getAttribute('aria-invalid')).toBe('true');

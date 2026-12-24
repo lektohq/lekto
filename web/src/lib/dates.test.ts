@@ -4,7 +4,10 @@ import {
 	isoDayIn,
 	isoDayLocal,
 	isoDayUtc,
+	DAY_MS,
+	daysBetween,
 	lastDayOfMonth,
+	nextMonth,
 	localDay,
 	pad2,
 	readIsoDay,
@@ -62,5 +65,16 @@ describe('days', () => {
 		expect(lastDayOfMonth(2026, 2)).toBe(28);
 		expect(lastDayOfMonth(2028, 2)).toBe(29);
 		expect(lastDayOfMonth(2026, 12)).toBe(31);
+	});
+
+	it('steps to the next month, over the end of a year', () => {
+		expect(nextMonth('2026-02')).toBe('2026-03');
+		expect(nextMonth('2026-12')).toBe('2027-01');
+	});
+
+	it('counts the days between two moments, to the nearest', () => {
+		expect(daysBetween(utcDay('2026-10-01'), utcDay('2026-11-01'))).toBe(31);
+		expect(daysBetween(utcDay('2026-10-02'), utcDay('2026-10-01'))).toBe(-1);
+		expect(daysBetween(0, 1.6 * DAY_MS)).toBe(2);
 	});
 });

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DAY_MS } from '#lib/dates.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -284,7 +285,7 @@ describe('FieldsPanel', () => {
 		const amount = { amount: '227.90', currency: 'EUR' };
 		serve({
 			'GET /api/v1/fields/f1/values': () => ({
-				since: new Date(Date.now() - 90 * 86_400_000).toISOString(),
+				since: new Date(Date.now() - 90 * DAY_MS).toISOString(),
 				counts: { taken: 7, corrected: 2 },
 				latest: [
 					{

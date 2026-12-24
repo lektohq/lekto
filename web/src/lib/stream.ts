@@ -5,6 +5,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 import type { components } from '#lib/api/schema.ts';
+import { nextMonth } from '#lib/dates.ts';
 import { formatDate } from '#lib/i18n.ts';
 import type { Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -23,14 +24,6 @@ export const GAP_FROM = 3;
 /** `YYYY-MM` of an ISO day. */
 export function monthOf(day: string): string {
 	return day.slice(0, 7);
-}
-
-/** The month after `month` (`YYYY-MM`). */
-function nextMonth(month: string): string {
-	let [year, number] = month.split('-').map(Number);
-	number += 1;
-	if (number > 12) [year, number] = [year + 1, 1];
-	return `${year}-${String(number).padStart(2, '0')}`;
 }
 
 /** The months a stream stands on: of its documents, targets and expected dates. */

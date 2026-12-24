@@ -36,6 +36,7 @@
 	import DryRunGroup from '#lib/components/rules/DryRunGroup.svelte';
 	import RuleSwitch from '#lib/components/rules/RuleSwitch.svelte';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
+	import { DAY_MS } from '#lib/dates.ts';
 	import type { Lens } from '#lib/lenses.ts';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import AlertDot from '#lib/components/AlertDot.svelte';
@@ -599,7 +600,7 @@
 	].map((field) => ({ ...field, choices: [] })) as unknown as FieldDefinition[];
 	const amount = (value: string) => ({ amount: value, currency: 'EUR' });
 	const SAMPLE_VALUES = {
-		since: new Date(Date.now() - 90 * 86_400_000).toISOString(),
+		since: new Date(Date.now() - 90 * DAY_MS).toISOString(),
 		counts: { taken: 7, accepted: 1, corrected: 2, added: 1 },
 		latest: [
 			['d1', 'Kassenbon Baumarkt', 'taken', amount('38.50'), amount('38.50'), 'SUMME EUR 38,50'],

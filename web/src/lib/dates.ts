@@ -17,7 +17,13 @@ export function dayOf(document: { document_date: string | null; created_at: stri
 	return document.document_date ?? document.created_at;
 }
 
-const DAY = 24 * 60 * 60 * 1000;
+/** A day in milliseconds. */
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** How many days lie from `from` to `to`, to the nearest; negative where `to` is earlier. */
+export function daysBetween(from: Date | number, to: Date | number): number {
+	return Math.round((Number(to) - Number(from)) / DAY_MS);
+}
 
 /** The day `text` writes, as `YYYY-MM-DD`, or null where the calendar has none: in each
  * spelling the API reads (Python's `date.fromisoformat`, also `20240115`, `2024-W03-1` and
@@ -33,10 +39,10 @@ export function readIsoDay(text: string): string | null {
 	}
 	// The first week holds the 4th of January, and each week lies in the year of its Thursday.
 	const fourth = Date.parse(`${year}-01-04T00:00:00Z`);
-	const first = fourth - ((new Date(fourth).getUTCDay() + 6) % 7) * DAY;
-	const monday = first + (Number(week) - 1) * 7 * DAY;
-	if (!isoDayUtc(monday + 3 * DAY).startsWith(`${year}-`)) return null;
-	const written = isoDayUtc(monday + (Number(weekday) - 1) * DAY);
+	const first = fourth - ((new Date(fourth).getUTCDay() + 6) % 7) * DAY_MS;
+	const monday = first + (Number(week) - 1) * 7 * DAY_MS;
+	if (!isoDayUtc(monday + 3 * DAY_MS).startsWith(`${year}-`)) return null;
+	const written = isoDayUtc(monday + (Number(weekday) - 1) * DAY_MS);
 	return isIsoDay(written) ? written : null; // past the year 9999 there is none
 }
 
@@ -83,4 +89,10 @@ export function isoDayUtc(at: Date | number): string {
 /** The number of the last day of a month (`month` 1 to 12). */
 export function lastDayOfMonth(year: number, month: number): number {
 	return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** The month after `month` (`YYYY-MM`). */
+export function nextMonth(month: string): string {
+	const [year, number] = month.split('-').map(Number);
+	return isoDayUtc(Date.UTC(year, number, 1)).slice(0, 7);
 }

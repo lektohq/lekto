@@ -11,6 +11,7 @@ import { PAGES } from '#lib/addresses.ts';
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
+import { DAY_MS, daysBetween } from '#lib/dates.ts';
 import { reportError } from '#lib/errors.ts';
 import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
 import { userName, type UserName } from '#lib/masterdata.svelte.ts';
@@ -20,7 +21,6 @@ export type Trash = components['schemas']['TrashOut'];
 type Document = components['schemas']['DocumentDetails'];
 
 const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
 
 /** Restore a document from the trash; `replacing`: the upload of its file held red, which it
  * takes the place of. */
@@ -57,8 +57,8 @@ export function trashReason(trash: Trash, users: readonly UserName[]): string {
  * `LEKTO_TRASH_DAYS=0`). */
 export function keptFor(trash: Trash): string {
 	const span = Date.parse(trash.purge_at) - Date.parse(trash.trashed_at);
-	if (span >= DAY) {
-		const days = Math.round(span / DAY);
+	if (span >= DAY_MS) {
+		const days = daysBetween(0, span);
 		return days === 1 ? m.trash_kept_days_one() : m.trash_kept_days({ count: formatNumber(days) });
 	}
 	const hours = Math.max(1, Math.round(span / HOUR));
@@ -71,8 +71,8 @@ export function keptFor(trash: Trash): string {
  * Kürze" (within the hour, or due: the next cleanup takes it). */
 export function leftUntil(purgeAt: string, now: number = Date.now()): string {
 	const left = Date.parse(purgeAt) - now;
-	if (left >= DAY) {
-		const days = Math.floor(left / DAY);
+	if (left >= DAY_MS) {
+		const days = Math.floor(left / DAY_MS);
 		return days === 1 ? m.trash_left_days_one() : m.trash_left_days({ count: formatNumber(days) });
 	}
 	if (left >= HOUR) {
