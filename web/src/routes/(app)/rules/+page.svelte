@@ -75,7 +75,7 @@
 	let folderRules = $state<FolderRule[] | null>(null);
 	let folderLookup = $state<FolderRuleLookup | null>(null);
 
-	// Its own count, as `load`: an answer overtaken by a later load is dropped.
+	// On its own, beside `load`: an answer overtaken by a later load is dropped.
 	const nextChannels = latest();
 
 	async function loadChannels() {
@@ -117,10 +117,10 @@
 	const placeName = (rule: Rule) =>
 		placeLabel(placeOf(rule), spaces, users, session.user?.id, m.rule_global);
 
-	let loads = 0;
+	const nextRules = latest();
 
 	async function load() {
-		const current = ++loads;
+		const current = nextRules();
 		try {
 			const [found, names, known, defined] = await Promise.all([
 				unwrap(
@@ -133,10 +133,10 @@
 				unwrap(api.GET('/api/v1/fields'))
 			]);
 			// An earlier answer arriving late (the toggle switched twice) is dropped.
-			if (current !== loads) return;
+			if (!current()) return;
 			[rules, users, spaces, fields, problem] = [found, names, known, defined, null];
 		} catch (error) {
-			if (current === loads) problem = describeError(error);
+			if (current()) problem = describeError(error);
 		}
 	}
 

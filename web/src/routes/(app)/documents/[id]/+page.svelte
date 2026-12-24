@@ -2,6 +2,7 @@
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { toast } from 'svelte-sonner';
 	import { PAGES, documentHref, originOf } from '#lib/addresses.ts';
+	import { latest } from '#lib/latest.ts';
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
 	import { leaveDocument } from '#lib/way-back.ts';
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
@@ -184,10 +185,11 @@
 
 	// An answer for a document the page has left behind, or one overtaken by a later request
 	// (several events arrive at once), must not replace the current state.
-	let latest = 0;
+	const nextLoad = latest();
 	async function load() {
 		const wanted = id;
-		const request = ++latest;
+		const newest = nextLoad();
+		const current = () => wanted === id && newest();
 		try {
 			const short = shortIdOf(wanted);
 			if (short !== null) {
@@ -197,7 +199,7 @@
 					api.GET('/api/v1/documents', { params: { query: { ids: [short], limit: 2 } } })
 				);
 				if (found.items.length !== 1) throw new ApiError(404, null, null);
-				if (wanted === id && request === latest) {
+				if (current()) {
 					const whole = `${documentHref(found.items[0].id)}${page.url.search}`;
 					void goto(whole, { replace: true, reset: false });
 				}
@@ -217,7 +219,7 @@
 				// Not asked for before there is a text (in processing, or failed before it was read).
 				hasText(loaded.processing) ? loadFacts(wanted) : null
 			]);
-			if (wanted === id && request === latest) {
+			if (current()) {
 				document = loaded;
 				review = reviewed;
 				reading = read;
@@ -226,7 +228,7 @@
 				reportSeen(loaded);
 			}
 		} catch (error) {
-			if (wanted === id && request === latest) {
+			if (current()) {
 				// A document on the screen that was only read anew (an event, a reconnect of the
 				// stream) stays after a failed attempt, with what is typed into its form; the
 				// failure is said, and the next event reads it again. Gone or out of reach, the
