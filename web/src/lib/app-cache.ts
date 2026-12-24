@@ -95,9 +95,20 @@ export function appFiles(urls: readonly string[], origin: string, base: string):
 	return [...found];
 }
 
+/** How every cache of the app begins, one per version and the one of the shared files. */
+export const CACHE_PREFIX = 'lekto-';
+
 /** Shared files wait in their own cache, not in the one of a version: an update in between
  * keeps them. */
-export const SHARED_CACHE = 'lekto-shared';
+export const SHARED_CACHE = `${CACHE_PREFIX}shared`;
+
+/** What the worker notes with a shared file it keeps: its name (encoded for a URL), when its
+ * share came and its size. */
+export const SHARE_HEADERS = {
+	name: 'x-lekto-name',
+	kept: 'x-lekto-kept',
+	size: 'x-lekto-size'
+} as const;
 
 /** How long shared files wait for the page that uploads them. */
 export const SHARED_FOR_MS = 60 * 60 * 1000;
@@ -142,7 +153,7 @@ export interface KeptShare {
 }
 
 /** A kept address of the shared files, with the headers the cache answered for it (when its
- * share came, `x-lekto-kept`, and its size, `x-lekto-size`), or null where it had no answer. */
+ * share came and its size, `SHARE_HEADERS`), or null where it had no answer. */
 export interface KeptEntry<R> {
 	request: R;
 	path: string;
@@ -167,9 +178,9 @@ export function groupShares<R>(
 			share: { id, kept: Infinity, files: 0, bytes: 0 },
 			requests: []
 		};
-		found.share.kept = Math.min(found.share.kept, Number(headers.get('x-lekto-kept') ?? 0));
+		found.share.kept = Math.min(found.share.kept, Number(headers.get(SHARE_HEADERS.kept) ?? 0));
 		found.share.files += 1;
-		found.share.bytes += Number(headers.get('x-lekto-size') ?? 0);
+		found.share.bytes += Number(headers.get(SHARE_HEADERS.size) ?? 0);
 		found.requests.push(request);
 		shares.set(id, found);
 	}

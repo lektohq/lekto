@@ -28,7 +28,8 @@ import {
 	sharesToForget,
 	shellPaths,
 	strategy,
-	unreachable
+	unreachable,
+	SHARE_HEADERS
 } from '#lib/app-cache.ts';
 import { BASE } from '#lib/base.ts';
 import { ACCEPT, skipReason } from '#lib/intake.ts';
@@ -467,7 +468,7 @@ describe('sharing with the installed app', () => {
 			headers:
 				kept === null
 					? null
-					: new Headers({ 'x-lekto-kept': String(kept), 'x-lekto-size': String(size) })
+					: new Headers({ [SHARE_HEADERS.kept]: String(kept), [SHARE_HEADERS.size]: String(size) })
 		});
 		const entries = [
 			entry(sharedKey(BASE, older, 0), now - 5),
