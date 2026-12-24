@@ -16,27 +16,32 @@
 	// J and K step as its arrows do (`lib/shortcuts.ts`).
 	let { inbox, list }: { inbox: Neighbours | null; list: Neighbours | null } = $props();
 
-	const steps = $derived.by(() => {
-		if (inbox && inbox.position !== null) {
-			return {
-				previous: inbox.previous ? inboxDocument(inbox.previous) : null,
-				next: inbox.next ? inboxDocument(inbox.next) : null
-			};
-		}
-		if (list && list.position !== null) {
-			return {
-				previous: list.previous ? listDocument(list.previous) : null,
-				next: list.next ? listDocument(list.next) : null
-			};
-		}
-		return null;
+	const place = $derived.by(() => {
+		const inInbox = inbox !== null && inbox.position !== null;
+		const among = inInbox ? inbox : list;
+		if (!among || among.position === null) return null;
+		const href = inInbox ? inboxDocument : listDocument;
+		const where = {
+			position: formatNumber(among.position),
+			total: formatNumber(among.total)
+		};
+		return {
+			label: inInbox ? m.doc_inbox_nav() : m.doc_list_nav(),
+			text: phone.current
+				? m.doc_position_short(where)
+				: inInbox
+					? m.doc_inbox_position(where)
+					: m.doc_list_position(where),
+			previous: among.previous ? href(among.previous) : null,
+			next: among.next ? href(among.next) : null
+		};
 	});
 
 	function keydown(event: KeyboardEvent) {
-		if (!steps) return;
+		if (!place) return;
 		for (const [name, target] of [
-			['documentNext', steps.next],
-			['documentPrevious', steps.previous]
+			['documentNext', place.next],
+			['documentPrevious', place.previous]
 		] as const) {
 			if (isShortcut(event, SHORTCUTS[name])) {
 				event.preventDefault();
@@ -49,43 +54,11 @@
 
 <svelte:window onkeydown={keydown} />
 
-{#if inbox && inbox.position !== null}
+{#if place}
 	<Stepper
 		class="ml-auto"
 		side="end"
-		label={m.doc_inbox_nav()}
-		text={phone.current
-			? m.doc_position_short({
-					position: formatNumber(inbox.position),
-					total: formatNumber(inbox.total)
-				})
-			: m.doc_inbox_position({
-					position: formatNumber(inbox.position),
-					total: formatNumber(inbox.total)
-				})}
-		previous={inbox.previous ? inboxDocument(inbox.previous) : null}
-		next={inbox.next ? inboxDocument(inbox.next) : null}
-		previousLabel={m.doc_previous()}
-		nextLabel={m.doc_next()}
-		previousShortcut={SHORTCUTS.documentPrevious}
-		nextShortcut={SHORTCUTS.documentNext}
-	/>
-{:else if list && list.position !== null}
-	<Stepper
-		class="ml-auto"
-		side="end"
-		label={m.doc_list_nav()}
-		text={phone.current
-			? m.doc_position_short({
-					position: formatNumber(list.position),
-					total: formatNumber(list.total)
-				})
-			: m.doc_list_position({
-					position: formatNumber(list.position),
-					total: formatNumber(list.total)
-				})}
-		previous={list.previous ? listDocument(list.previous) : null}
-		next={list.next ? listDocument(list.next) : null}
+		{...place}
 		previousLabel={m.doc_previous()}
 		nextLabel={m.doc_next()}
 		previousShortcut={SHORTCUTS.documentPrevious}
