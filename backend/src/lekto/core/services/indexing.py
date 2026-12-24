@@ -75,7 +75,7 @@ from lekto.core.domain.pipeline import SIGNALS
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.search import LAYOUT, EmbeddingStamp, IndexDocument, IndexState
 from lekto.core.domain.statistics import median, percentile
-from lekto.core.domain.vocabulary import MONTH_NAMES, WEEK_ABBREVIATION
+from lekto.core.domain.vocabulary import MONTH_NAMES, QUARTER_ABBREVIATION, WEEK_ABBREVIATION
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.embeddings import Embeddings
 from lekto.core.ports.object_store import ObjectStore
@@ -894,7 +894,7 @@ def _period_text(period: Period) -> str:
             words += [f"{name} {start.year}" for name in sorted(names)]
             words.append(f"{start:%m/%Y} {start:%m.%Y}")
         case PeriodKind.QUARTER:
-            words.append(f"Q{period.quarter_number} {start.year}")
+            words.append(f"{QUARTER_ABBREVIATION}{period.quarter_number} {start.year}")
     if period.kind not in (PeriodKind.DAY, PeriodKind.SPAN):
         words.append(period.notation)
     return " ".join(words)

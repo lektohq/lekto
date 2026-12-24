@@ -62,47 +62,31 @@ from lekto.core.domain.identifiers import (
 )
 from lekto.core.domain.names import match_key
 from lekto.core.domain.reasons import Reason, ReasonCode, because
+from lekto.core.domain.vocabulary import (
+    BANK_WORDS,
+    BOOKING_WORDS,
+    RECIPIENT_WORDS,
+    SENDER_WORDS,
+    STREET_WORDS,
+    STREET_WORDS_AFTER,
+    TARGET_WORDS,
+)
 
 _DATE = r"\d{1,2}\.\d{1,2}\.\d{2,4}|\d{1,2}/\d{1,2}/\d{2,4}|\d{4}-\d{2}-\d{2}"
 _AMOUNT = r"[-+]?\d[\d.]*,\d{2}|[-+]?\d{1,3}(?:,\d{3})*\.\d{2}"
 _DATE_IN_DIGITS = re.compile(_DATE)
 # What ends a name in a column: a date or an amount after two spaces, or three spaces.
 _NAME_END = re.compile(rf"\s{{2,}}(?:{_DATE})\b|\s{{2,}}(?:{_AMOUNT})|\s{{3,}}")
-_BANK = re.compile(
-    r"bank|\bbk\b|landesbk|sparkasse|raiffeisen|\bbic\b|swift|kreditinstitut|\beg\b|\bblz\b"
-    r"|sort\s+code|routing",
-    re.IGNORECASE,
-)
+_BANK = re.compile("|".join(BANK_WORDS), re.IGNORECASE)
 _ADDRESS = re.compile(
-    r"\b\d{5}\s+\w|str(\.|aße|asse)\s*\d|\bweg\s+\d|\bplatz\s+\d"
-    r"|\b\d+\s+\w+\s+(street|road|avenue|lane|drive)\b|\b[a-z]{1,2}\d{1,2}\s+\d[a-z]{2}\b",
+    rf"\b\d{{5}}\s+\w|({'|'.join(STREET_WORDS)})\d"
+    rf"|\b\d+\s+\w+\s+({'|'.join(STREET_WORDS_AFTER)})\b|\b[a-z]{{1,2}}\d{{1,2}}\s+\d[a-z]{{2}}\b",
     re.IGNORECASE,
 )
-_KINDS_OF_BOOKING = re.compile(
-    r"^\s*(lastschrift(en)?|gutschrift(en)?|belastung(en)?|überweisung(en)?|uberweisung(en)?"
-    r"|dauerauftr\w*|zahlungseingang|zahlungsausgang|umsätze|buchung(en)?|miete|gehalt|lohn"
-    r"|direct\s+debits?"
-    r"|credits?|debits?|transfers?|standing\s+orders?|payments?|transactions?|rent|salary)\b",
-    re.IGNORECASE,
-)
-_VAT = r"(ust|umsatzsteuer)[-.\s]*id\w*|vat\b"
-_SENDER = re.compile(
-    r"\b(unser(e|em)?\s+(konto|bankverbindung)|bankverbindung|zahlbar\s+an\s+uns|auf\s+unser"
-    r"|our\s+(account|bank\s+details)|bank\s+details|pay(able)?\s+to\s+us|remit\s+to"
-    rf"|unser(e|er)?\s+({_VAT})|our\s+({_VAT}))",
-    re.IGNORECASE,
-)
-_RECIPIENT = re.compile(
-    r"\b(ihre?[ms]?\s+(kontos?|iban|bankverbindung)|kontoinhaber|von\s+ihrem\s+konto"
-    r"|your\s+(account|iban|bank\s+details)|account\s+holder|from\s+your\s+account"
-    rf"|ihre?r?\s+({_VAT})|your\s+({_VAT}))",
-    re.IGNORECASE,
-)
-_TARGET = re.compile(
-    r"\b(überweisung|uberweisung|auszahlung|gutschrift\s+auf|empfänger|begünstigter"
-    r"|zahlungsempfänger|auftraggeber|payee|beneficiary|pay\s+to|paid\s+to|transfer\s+to)\b",
-    re.IGNORECASE,
-)
+_KINDS_OF_BOOKING = re.compile(rf"^\s*({'|'.join(BOOKING_WORDS)})\b", re.IGNORECASE)
+_SENDER = re.compile(rf"\b({'|'.join(SENDER_WORDS)})", re.IGNORECASE)
+_RECIPIENT = re.compile(rf"\b({'|'.join(RECIPIENT_WORDS)})", re.IGNORECASE)
+_TARGET = re.compile(rf"\b({'|'.join(TARGET_WORDS)})\b", re.IGNORECASE)
 # The label of the number just before it, left out of the name before it.
 _LABEL = re.compile(r"(?i)iban\s*[:=.]?\s*$")
 """The label before a number `holder_at` places: it places IBANs alone."""
