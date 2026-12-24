@@ -14,7 +14,7 @@
 	import { BulkRun } from '#lib/bulk.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
-	import { coalesced } from '#lib/coalesce.ts';
+	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -138,7 +138,7 @@
 	onMount(() => {
 		void lookup.load();
 		// A document put there, back or gone for good, here or elsewhere.
-		const reload = coalesced(() => void refresh(), 400);
+		const reload = coalesced(() => void refresh(), LIST_PAUSE_MS);
 		const stop = events.subscribe((event) => {
 			if (
 				event.type === 'document.trashed' ||

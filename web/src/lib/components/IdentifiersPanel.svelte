@@ -7,6 +7,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
+	import { coalesced, TYPING_PAUSE_MS } from '#lib/coalesce.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
@@ -135,14 +136,15 @@
 	);
 
 	// Again for other words, a moment after the last key.
-	let typed: ReturnType<typeof setTimeout> | undefined;
+	const again = coalesced(() => void list.reload(), TYPING_PAUSE_MS);
 	$effect(() => {
 		void query;
-		clearTimeout(typed);
-		// Not a dependency of the effect.
-		const wait = untrack(() => list.loaded) ? 250 : 0;
-		typed = setTimeout(() => void list.reload(), wait);
-		return () => clearTimeout(typed);
+		again();
+		// The first time at once; the list is no dependency of the effect.
+		untrack(() => {
+			if (!list.loaded) again.flush();
+		});
+		return again.cancel;
 	});
 
 	const selection = $derived(Object.values(chosen));

@@ -21,7 +21,7 @@
 	import UploadDialog from '#lib/components/UploadDialog.svelte';
 	import UploadSummary from '#lib/components/UploadSummary.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { coalesced } from '#lib/coalesce.ts';
+	import { coalesced, LIST_PAUSE_MS } from '#lib/coalesce.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
 	import { listRefresh } from '#lib/list-events.ts';
@@ -147,7 +147,7 @@
 		void lookup.load();
 		// An event fetches the list again, at most once in a while; a step of a document being
 		// processed only if the inbox shows that document (`lib/list-events.ts`).
-		const refresh = coalesced(() => void list.refresh(), 400);
+		const refresh = coalesced(() => void list.refresh(), LIST_PAUSE_MS);
 		const stop = events.subscribe((event) => {
 			const wanted = listRefresh(event, (id) => list.items.some((item) => item.document.id === id));
 			if (wanted !== 'none') refresh();

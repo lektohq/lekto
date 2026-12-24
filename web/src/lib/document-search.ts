@@ -2,6 +2,7 @@
 import { unwrap } from '#lib/api/call.ts';
 import { api } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.ts';
+import { TYPING_PAUSE_MS } from '#lib/coalesce.ts';
 
 type Hit = components['schemas']['SearchResultItem']['document'];
 type Listed = components['schemas']['DocumentPage']['items'][number];
@@ -9,9 +10,6 @@ type Listed = components['schemas']['DocumentPage']['items'][number];
 /** How many of the newest documents a picker offers before one types, and how many hits after. */
 const RECENT_LIMIT = 50;
 const HIT_LIMIT = 20;
-
-/** How long a picker waits after a key before it asks. */
-export const TYPING_PAUSE_MS = 250;
 
 /** The newest documents a picker offers before one types; `types`: of these document types only. */
 export async function newestDocuments(types?: readonly string[] | null): Promise<Listed[]> {

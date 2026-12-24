@@ -9,6 +9,7 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
+	import { coalesced, TYPING_PAUSE_MS } from '#lib/coalesce.ts';
 	import EditorShell, { TALL } from '#lib/components/EditorShell.svelte';
 	import FieldDialog from '#lib/components/FieldDialog.svelte';
 	import MasterDataDialog from '#lib/components/MasterDataDialog.svelte';
@@ -170,12 +171,11 @@
 	// A choice in the preview: asked again a moment after the last one (a URL typed letter by
 	// letter), the newest answer kept.
 	const begin = latest();
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	const again = coalesced(() => void refresh(), TYPING_PAUSE_MS);
 	function decide(decision: PresetDecision) {
 		decisions = decisions.with(decision);
 		refreshing = true;
-		clearTimeout(timer);
-		timer = setTimeout(() => void refresh(), 250);
+		again();
 	}
 
 	async function refresh() {

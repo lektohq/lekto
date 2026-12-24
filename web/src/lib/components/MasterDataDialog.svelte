@@ -1,5 +1,6 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
+	import { coalesced } from '#lib/coalesce.ts';
 	import { managed } from '#lib/token-rights.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
@@ -207,7 +208,7 @@
 		const current = beginOutlook();
 		outlook = null;
 		if (!open || !id || !retentionChanged || periodProblem) return;
-		const timer = setTimeout(() => {
+		const ask = coalesced(() => {
 			const asked =
 				kind === 'document-types'
 					? api.POST('/api/v1/document-types/{id}/retention-outlook', {
@@ -221,8 +222,9 @@
 				},
 				() => {}
 			);
-		}, 300);
-		return () => clearTimeout(timer);
+		});
+		ask();
+		return ask.cancel;
 	});
 	// The topics a contact enables; its identifiers point to one of them.
 	const enabledTopics = $derived(

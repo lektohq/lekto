@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeApi, problem } from '#lib/testing/api.ts';
-import { searchTyped, TYPING_PAUSE_MS } from './document-search.ts';
+import { TYPING_PAUSE_MS } from './coalesce.ts';
+import { searchTyped } from './document-search.ts';
 
 const doc = (id: string, title: string) => ({ id, title });
 const RECENT = [doc('a', 'Stromrechnung März'), doc('b', 'Mietvertrag')];
