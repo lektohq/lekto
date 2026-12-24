@@ -289,13 +289,31 @@ def known_fact_path(path: str) -> bool:
     return kind is not None and not person_only(kind) and not rest
 
 
+_LIQUID = re.compile(
+    r"\{%-?\s*(?P<block>raw|comment)\s*-?%\}.*?\{%-?\s*end(?P=block)\s*-?%\}"
+    r"|\{\{.*?\}\}|\{%.*?%\}",
+    re.DOTALL,
+)
+"""The parts of a template that are no text: raw blocks and comments (`block`), outputs, tags."""
+
+
 def rename_field_key(template: str, old: str, new: str) -> str:
-    """`template` with `field.<old>` written `field.<new>` (also `field["<old>"]`); a key that
-    only begins the same (`field.<old>_x`) stays."""
-    pattern = re.compile(
-        rf"(?<![\w.]){FIELD}(?:\.{re.escape(old)}(?!\w)|\[(['\"]){re.escape(old)}\1\])"
+    """`template` with `field.<old>` written `field.<new>` (also `field["<old>"]`) where it names
+    the value: in an output or a tag. A key that only begins the same (`field.<old>_x`), text, a
+    string, a raw block and a comment stay."""
+    key = re.escape(old)
+    path = re.compile(
+        rf"(?<![\w.]){FIELD}\s*(?:\.\s*{key}(?![\w-])|\[\s*(['\"]){key}\1\s*\])"
+        r"|'[^']*'|\"[^\"]*\""
     )
-    return pattern.sub(f"{FIELD}.{new}", template)
+
+    def renamed(found: re.Match[str]) -> str:
+        return found[0] if found[0][0] in "'\"" else f"{FIELD}.{new}"
+
+    def code(found: re.Match[str]) -> str:
+        return found[0] if found["block"] else path.sub(renamed, found[0])
+
+    return _LIQUID.sub(code, template)
 
 
 def uses_field(paths: Iterable[str], key: str) -> bool:
