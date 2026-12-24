@@ -99,19 +99,22 @@ class ChangeRules:
             return []
         return await active_rules(uow, document.space_id, Trigger.CHANGE)
 
-    async def followers(self, uow: UnitOfWork, rules: Sequence[Rule]) -> list[Rule]:
-        """The rules of the spaces `rules` may file a document into, and of the spaces those
-        file it into (trigger `ingest`, `after_arrival`): prepared together with them."""
-        return await following_rules(uow, rules)
+    async def candidates(self, uow: UnitOfWork, document: Document) -> list[Rule]:
+        """`rules`, and those of the spaces they may file `document` into, and of the spaces those
+        file it into (trigger `ingest`, `after_arrival`): what is prepared for a change."""
+        rules = await self.rules(uow, document)
+        return [*rules, *await following_rules(uow, rules)]
 
     async def prepare(self, rules: Sequence[Rule], document: Document) -> Prepared:
         """Outside a transaction: the text and its patterns, if a rule needs them."""
         return await prepare(self._store, self._matcher, rules, document, max_text=self._max_text)
 
-    async def arrival_rules(self, uow: UnitOfWork, document: Document, space: Space) -> list[Rule]:
+    async def arrival_rules(
+        self, uow: UnitOfWork, document: Document, space: Space | None
+    ) -> list[Rule]:
         """The rules `document` may meet when it enters `space` (see `after_arrival`): none
-        while its processing is not complete."""
-        if document.processing.status is not ProcessingStatus.COMPLETED:
+        while its processing is not complete, and none of a space that is gone."""
+        if space is None or document.processing.status is not ProcessingStatus.COMPLETED:
             return []
         return await reachable_rules(uow, space.id, Trigger.INGEST, include_global=False)
 

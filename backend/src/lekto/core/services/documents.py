@@ -679,9 +679,8 @@ class DocumentService:
             document, _ = await controllable_document(
                 uow, await load_actor(uow, actor), id, Action.DECIDE_FACTS
             )
-            candidates = await rules.rules(uow, document)
-            candidates += await rules.followers(uow, candidates)
-        prepared = await rules.prepare(candidates, document) if candidates else Prepared()
+            candidates = await rules.candidates(uow, document)
+        prepared = await rules.prepare(candidates, document)
 
         async def run_rules(
             uow: UnitOfWork, user: User, document: Document, kept_before: Sequence[DocumentFact]
@@ -1326,8 +1325,7 @@ class DocumentService:
                 document, _ = await controllable_document(
                     uow, await load_actor(uow, actor), id, Action.CHANGE_DOCUMENT
                 )
-                candidates = await rules.rules(uow, document)
-                candidates += await rules.followers(uow, candidates)
+                candidates = await rules.candidates(uow, document)
             prepared = await rules.prepare(candidates, document)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
@@ -1444,11 +1442,7 @@ class DocumentService:
                 user = await load_actor(uow, actor)
                 document, _ = await controllable_document(uow, user, id, Action.MOVE_DOCUMENT)
                 entering = await uow.spaces.find(space)
-                arriving = (
-                    []
-                    if entering is None
-                    else await self._rules.arrival_rules(uow, document, entering)
-                )
+                arriving = await self._rules.arrival_rules(uow, document, entering)
             prepared = await self._rules.prepare(arriving, document)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
