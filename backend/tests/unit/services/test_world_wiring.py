@@ -3,7 +3,7 @@ the one of the memory container, but for what `REPLACED` names."""
 
 import ast
 import inspect
-from collections.abc import Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping
 from dataclasses import fields, replace
 from enum import Enum
 from pathlib import Path
@@ -15,6 +15,7 @@ from lekto.adapters.outbound.memory import FakeOidcProvider, ManualClock
 from lekto.composition.container import build_memory_container, build_services
 from lekto.core.domain.pipeline import NODES, Node
 from tests import builders, service_suite
+from tests.source_files import python_files
 from tests.unit.services import rules_support, support
 from tests.unit.services.support import World
 
@@ -28,6 +29,25 @@ SERVICES = 44
 """How many services there are to compare, at least."""
 WIRED = (builders, rules_support, service_suite, support)
 """The modules that take their services from the container."""
+BY_HAND = {
+    "search_support.py": "the index and the embeddings, read anew each time",
+    "test_accounts.py": "the rules of `UserService`, which count what they are asked",
+    "test_bulk.py": "the search",
+    "test_classifier.py": "the policy, and a classifier that cannot be measured",
+    "test_documents.py": "the length of a piece of text",
+    "test_editing.py": "a commit cancelled while it is answered",
+    "test_intake_folders.py": "the paths of Lekto's own data",
+    "test_jobs.py": "the size of the sample",
+    "test_pipeline.py": "the executors, one of which is missing",
+    "test_proposals.py": "the documents, changed by another between two steps",
+    "test_push.py": "the sender",
+    "test_rule_management.py": "the language",
+    "test_trash.py": "a trash that keeps nothing",
+    "test_updates.py": "the feed of releases and the version that runs",
+    "test_vision_by_setting.py": "the pipeline",
+}
+"""The test files that build a service themselves, each with what it puts in the place of the
+container's. This list may only shrink: a test that replaces nothing asks the world."""
 
 
 def differences(
@@ -137,6 +157,16 @@ def test_the_desk_of_the_world_is_the_one_of_the_rules() -> None:
     assert list(differences(world.desk(), rules._desk, "desk")) == []
 
 
+def calls_of(classes: Collection[str], path: Path) -> list[str]:
+    """Where the file at `path` calls one of `classes`, each as `file:line class`."""
+    return [
+        f"{path.name}:{call.lineno} {name}"
+        for call in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(call, ast.Call)
+        and (name := getattr(call.func, "id", getattr(call.func, "attr", ""))) in classes
+    ]
+
+
 def test_no_service_and_no_node_is_built_beside_the_composition() -> None:
     """No call of the class of a service, a node or the rules on a change in `WIRED`."""
     services = of_the_container(World())
@@ -145,11 +175,18 @@ def test_no_service_and_no_node_is_built_beside_the_composition() -> None:
     built += [services.documents._rules]
     classes = {type(item).__name__ for item in built}
     assert len(classes) >= SERVICES
-    by_hand = [
-        f"{Path(str(module.__file__)).name}:{call.lineno} {name}"
-        for module in WIRED
-        for call in ast.walk(ast.parse(inspect.getsource(module)))
-        if isinstance(call, ast.Call)
-        and (name := getattr(call.func, "id", getattr(call.func, "attr", ""))) in classes
-    ]
+    by_hand = [call for module in WIRED for call in calls_of(classes, Path(str(module.__file__)))]
     assert not by_hand, f"built by hand, not by `build_services`: {by_hand}"
+
+
+def test_a_test_builds_a_service_only_to_replace_something() -> None:
+    services = of_the_container(World())
+    classes = {type(getattr(services, field.name)).__name__ for field in fields(Services)}
+    calls = {
+        path.name: found
+        for path in python_files(Path(__file__).parent, at_least=80)
+        if (found := calls_of(classes, path))
+    }
+    unnamed = [call for name, found in calls.items() if name not in BY_HAND for call in found]
+    assert not unnamed, f"built by hand, not taken from the world: {unnamed}"
+    assert not BY_HAND.keys() - calls.keys(), "builds none any more, take it out of `BY_HAND`"

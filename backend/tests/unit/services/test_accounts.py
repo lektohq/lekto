@@ -40,7 +40,7 @@ from lekto.core.domain.users import (
     UserDeletionBlockedError,
 )
 from lekto.core.ports.repository import DocumentFilter
-from lekto.core.services.profiles import ProfileChanges, ProfileService
+from lekto.core.services.profiles import ProfileChanges
 from lekto.core.services.users import UserService
 from tests import builders
 from tests.builders import NOW, PASSWORD, incoming
@@ -437,12 +437,13 @@ async def test_a_birth_date_is_past_or_today_in_the_zone_of_tz(world: World) -> 
     """At `LATE` the 7th is today, in UTC still tomorrow."""
     alice = await world.account("alice")
     world.clock.set(builders.LATE)
-    profiles = ProfileService(world.uow, world.clock, zone=world.zone)
     today = date(2026, 10, 7)
-    changed = await profiles.update(Actor(alice.id), alice.id, ProfileChanges(birth_date=today))
+    changed = await world.profiles.update(
+        Actor(alice.id), alice.id, ProfileChanges(birth_date=today)
+    )
     assert changed.profile.birth_date == today
     with pytest.raises(ValidationError) as future:
-        await profiles.update(
+        await world.profiles.update(
             Actor(alice.id), alice.id, ProfileChanges(birth_date=today + timedelta(days=1))
         )
     assert future.value.reason.code is ReasonCode.BIRTH_DATE_IN_FUTURE
@@ -453,8 +454,7 @@ async def test_a_deleted_user_keeps_their_names_and_changes_nothing(world: World
     deletion wait until an admin restores them (409)."""
     admin = await world.account("root", Role.ADMIN)
     alice = await world.account("alice")
-    profiles = ProfileService(world.uow, world.clock, zone=world.zone)
-    await profiles.update(Actor(alice.id), alice.id, ProfileChanges(display_name="Jane Doe"))
+    await world.profiles.update(Actor(alice.id), alice.id, ProfileChanges(display_name="Jane Doe"))
     await world.users.delete_user(Actor(admin.id), alice.id)
     as_admin = Actor(admin.id)
 
@@ -467,7 +467,7 @@ async def test_a_deleted_user_keeps_their_names_and_changes_nothing(world: World
         world.users.reset_password(as_admin, alice.id, NEW_PASSWORD),
         world.users.removal(as_admin, alice.id),
         world.users.delete_user(as_admin, alice.id),
-        profiles.update(as_admin, alice.id, ProfileChanges(aliases=["Ali"])),
+        world.profiles.update(as_admin, alice.id, ProfileChanges(aliases=["Ali"])),
     ]
     for call in refused:
         with pytest.raises(ConflictError, match="restore the user first"):
