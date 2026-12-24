@@ -36,7 +36,7 @@ from lekto.core.services.calibration import (
     _step,
 )
 from lekto.core.services.classification.signals import abstained
-from lekto.core.services.classifier import ClassifierService, HeldOut
+from lekto.core.services.classifier import HOLDOUT_EVERY, HOLDOUT_FROM, ClassifierService, HeldOut
 from tests import builders
 from tests.unit.services.search_support import Meanings
 from tests.unit.services.support import World
@@ -201,7 +201,7 @@ async def test_the_search_stops_when_it_keeps_failing() -> None:
     """One failure costs one document; ten in a row stop the calibration, the index or the
     embeddings being down."""
     near = Near([None, [(A, 0.9), (A, 0.9)], *[None] * GIVE_UP])
-    with pytest.raises(NeighboursFailingError, match="10 times in a row"):
+    with pytest.raises(NeighboursFailingError, match=f"{GIVE_UP} times in a row"):
         await measure([held(A, 0.9) for _ in range(GIVE_UP + 2)], near)
 
 
@@ -351,7 +351,7 @@ async def test_the_report_suggests_the_least_similarity_of_what_the_neighbours_n
 # --- held out by the classifier service -----------------------------------------------------
 
 
-@pytest.mark.parametrize("count", [49, 60])
+@pytest.mark.parametrize("count", [HOLDOUT_FROM - 1, HOLDOUT_FROM])
 async def test_every_fifth_is_held_out_and_nothing_is_stored(world: World, count: int) -> None:
     utility = builders.contact("Muster Stadtwerke")
     bank = builders.contact("Muster Bank")
@@ -372,7 +372,7 @@ async def test_every_fifth_is_held_out_and_nothing_is_stored(world: World, count
     )
     items, examples = await classifier.held_out()
     assert examples == count
-    assert len(items) == (0 if count < 50 else 12)
+    assert len(items) == (0 if count < HOLDOUT_FROM else HOLDOUT_FROM // HOLDOUT_EVERY)
     assert all(item.prediction.contacts[0][0] == item.example.contact for item in items)
     async with world.uow() as uow:
         assert await uow.classifier_models.latest() is None

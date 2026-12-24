@@ -73,10 +73,17 @@ from lekto.core.services._rejudge import RejudgeJob, rejudge_entry
 from lekto.core.services.classification import nodes
 from lekto.core.services.classification.answers import Proposal
 from lekto.core.services.classification.nodes import (
+    ATTEMPTS,
     MOST_MODEL_CALLS,
     ModelFactsResult,
 )
-from lekto.core.services.classification.prompts import FACTS_SCHEMA, SYSTEM
+from lekto.core.services.classification.prompts import (
+    EXTRACT_SCHEMA,
+    FACTS_PROMPT,
+    FACTS_SCHEMA,
+    PROPOSE_SCHEMA,
+    SYSTEM,
+)
 from lekto.core.services.classification.signals import (
     ABSTAINED,
     FactsSignal,
@@ -156,7 +163,7 @@ async def test_the_signal_asks_for_the_proposal_and_the_facts(world: World, seed
         {"prompt": None, "completion": None, "request": "facts", "usage": {}},
     ]
     assert output(result)["facts"] == []
-    assert result.input["facts_prompt"] == "facts-4"
+    assert result.input["facts_prompt"] == FACTS_PROMPT
     assert output(result)["answer"] == proposal()
     kept = output(result)["proposal"]
     assert kept["sender"] == {"value": "Stadtwerke Musterstadt GmbH", "evidence": None}
@@ -173,7 +180,7 @@ async def test_the_signal_asks_for_the_proposal_and_the_facts(world: World, seed
     assert str(fields["Bezahlt"].id) not in kept["fields"]
 
     request, facts = fake.requests
-    assert request.schema_name == "proposal"
+    assert request.schema_name == PROPOSE_SCHEMA
     assert request.system == SYSTEM
     # The facts on the same beginning: system prompt and document.
     assert (facts.schema_name, facts.system, facts.document) == (
@@ -208,7 +215,7 @@ async def test_an_unfit_answer_is_asked_again(world: World) -> None:
     fake = model("Sure! Here is the JSON.", proposal())
     result = await signal_step(world, fake).run(await document_with(world))
     assert result.outcome is Outcome.OK
-    assert output(result)["attempts"] == 2
+    assert output(result)["attempts"] == ATTEMPTS
     first, second, _facts = fake.requests
     # Once more as before, with the note last: the two calls begin alike.
     assert (second.system, second.document, second.task) == (
@@ -229,8 +236,7 @@ async def test_two_unfit_answers_fail_the_signal(world: World) -> None:
     assert result.reasons == (
         because(ReasonCode.ANSWER_UNFIT, detail="the answer: unexpected owner, space"),
     )
-    assert output(result)["attempts"] == 2
-    assert len(output(result)["answers"]) == 2
+    assert output(result)["attempts"] == len(output(result)["answers"]) == ATTEMPTS
 
 
 @pytest.mark.usefixtures("seeded")
@@ -1529,7 +1535,7 @@ async def test_extraction_prompt_names_type_and_fields(world: World, seeded: See
     (request,) = fake.requests
     assert 'The document is of type "Rechnung".' in request.task
     assert '- a3: "Rechnungsbetrag" (object with amount' in request.task
-    assert request.schema_name == "fields"
+    assert request.schema_name == EXTRACT_SCHEMA
 
 
 async def set_by_hand(world: World, field: FieldDefinition) -> None:
@@ -1859,7 +1865,7 @@ async def test_a_verified_document_is_filed_green(world: World, seeded: Seeded) 
     assert document.title == "Stromrechnung März 2026"
     assert DocumentFiled.type in world.event_types()
     # One request for the whole document, one for its facts on the same beginning.
-    assert [request.schema_name for request in fake.requests] == ["proposal", FACTS_SCHEMA]
+    assert [request.schema_name for request in fake.requests] == [PROPOSE_SCHEMA, FACTS_SCHEMA]
     log = await world.documents.processing_log(Actor(owner.id), document.id)
     proposed = next(entry for entry in log if entry.node is Node.SIGNAL_LLM)
     assert proposed.result.output["answer"] == proposal()

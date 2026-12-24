@@ -8,6 +8,7 @@ from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import Assignment, Contact, Tag, TagScope
 from lekto.core.domain.pipeline import NodeResult, Outcome
+from lekto.core.services.classification.prompts import PROPOSE_PROMPT
 from lekto.core.services.classification.signals import FactsResult, FactsSignal
 from lekto.core.services.pipeline import MetadataResult
 from tests import builders
@@ -83,7 +84,7 @@ async def test_the_model_is_asked_for_a_topic_of_the_contacts_it_sees(world: Wor
     document = await document_with(world, PAY_SLIP)
     result = await signal_step(world, fake).run(document)
     assert result.outcome is Outcome.OK
-    assert result.input["prompt"] == "propose-8"
+    assert result.input["prompt"] == PROPOSE_PROMPT
     assert result.input["topics_listed"] == 2
     assert output(result)["proposal"]["topic"] == "Arbeit"
     request, _facts = fake.requests

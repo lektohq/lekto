@@ -39,6 +39,8 @@ from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.classifier import (
     CHECK_JOB,
+    HOLDOUT_EVERY,
+    HOLDOUT_FROM,
     TRAIN_JOB,
     ClassifierService,
 )
@@ -109,24 +111,25 @@ async def test_training_learns_from_the_confirmed_documents(world: World) -> Non
     assert predicted[1].contacts[0][0] == utility.id
 
 
-async def test_from_fifty_examples_a_fifth_held_out_measures_the_model(
+async def test_from_enough_examples_the_share_held_out_measures_the_model(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
     """Every fifth by id is held out; a model of the others names its contact (the same split
     `lekto calibrate` holds out). A model that cannot be measured is stored all the same."""
     owner, utility, bank = await corpus(world)
-    for number in range(56):
+    for number in range(HOLDOUT_FROM - 4):  # with the four of the corpus just enough
         contact = utility if number % 2 else bank
         await world.stored(
             owner, f"{contact.name} Schreiben {number}", contact=contact, confirmed=True
         )
     model = await service(world).train()
-    assert model.examples == 60
-    assert model.summary.accuracy == Accuracy(tested=12, contact=1.0, document_type=None)
+    assert model.examples == HOLDOUT_FROM
+    tested = HOLDOUT_FROM // HOLDOUT_EVERY
+    assert model.summary.accuracy == Accuracy(tested=tested, contact=1.0, document_type=None)
 
     class Unmeasurable(FakeClassifier):
         async def train(self, examples: Sequence[TrainingExample]) -> TrainedModel:
-            if len(examples) < 60:
+            if len(examples) < HOLDOUT_FROM:
                 raise ClassifierError("too few")
             return await super().train(examples)
 
