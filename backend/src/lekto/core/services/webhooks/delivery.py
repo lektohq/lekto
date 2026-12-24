@@ -73,7 +73,7 @@ from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.json_value import JsonObject, as_object
 from lekto.core.domain.links import Links
 from lekto.core.domain.permissions import edits_in_reach, in_reach
-from lekto.core.domain.push import PushKind
+from lekto.core.domain.push import PushKind, subject_params
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.tasks import (
@@ -734,7 +734,7 @@ class WebhookDeliveryService:
                             now,
                             [webhook.owner_id],
                             PushKind.WEBHOOK_DISABLED,
-                            {"webhook_id": str(webhook.id), "name": webhook.name},
+                            subject_params(PushKind.WEBHOOK_DISABLED, webhook.id, webhook.name),
                         )
                 if next_attempt is not None:
                     await uow.jobs.reschedule(

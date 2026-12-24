@@ -50,7 +50,7 @@ from lekto.core.domain.ids import DocumentId, IntakeFolderId, new_id
 from lekto.core.domain.intake import megabytes
 from lekto.core.domain.intake_folders import AfterTaking, IntakeFolder, IntakeFolderStatus
 from lekto.core.domain.json_value import JsonObject
-from lekto.core.domain.push import PushKind
+from lekto.core.domain.push import PushKind, PushParam
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import User
@@ -188,7 +188,7 @@ class FolderIntakeService(
         return count.file_failed is not None
 
     def _told(self, count: _Count, error: Reason | None) -> JsonObject:
-        return {"file": "" if error is not None else count.failed_file}
+        return {PushParam.FILE: "" if error is not None else count.failed_file}
 
     def _event(self, channel: IntakeFolder, count: _Count, now: datetime) -> IntakeFolderScanned:
         return IntakeFolderScanned(occurred_at=now, folder_id=channel.id, files=count.files)

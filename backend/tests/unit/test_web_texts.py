@@ -1,7 +1,8 @@
 """What the texts of the web UI repeat from the core: its languages, and the types some reasons
-name."""
+name, and the names of what a notification says."""
 
 import json
+import re
 from collections.abc import Collection
 from pathlib import Path
 
@@ -9,7 +10,8 @@ import pytest
 
 from lekto.core.domain import media_types
 from lekto.core.domain.fields import DATED_TYPES, SORTABLE_TYPES, SUMMED_TYPES, FieldType
-from lekto.core.domain.push import DEFAULT_LOCALE, LOCALES
+from lekto.core.domain.proposals import PROPOSAL_KIND, PROPOSED_BY, PROPOSED_NAME
+from lekto.core.domain.push import DEFAULT_LOCALE, LOCALES, WAITING_TAG, PushParam
 from lekto.core.domain.reasons import ReasonCode, because
 
 WEB = Path(__file__).resolve().parents[3] / "web"
@@ -43,6 +45,12 @@ def test_notifications_speak_the_languages_of_the_web_ui() -> None:
     settings = json.loads((WEB / "project.inlang" / "settings.json").read_text("utf-8"))
     assert set(LOCALES) == set(settings["locales"])
     assert settings["baseLocale"] == DEFAULT_LOCALE
+
+
+def test_the_service_worker_reads_what_a_notification_says() -> None:
+    read = set(re.findall(r"\bparams\.(\w+)", (WEB / "src/lib/push-text.ts").read_text("utf-8")))
+    assert read == {*PushParam, PROPOSAL_KIND, PROPOSED_NAME, PROPOSED_BY}
+    assert f"= '{WAITING_TAG}'" in (WEB / "src/lib/push-device.ts").read_text("utf-8")
 
 
 @pytest.mark.parametrize(
