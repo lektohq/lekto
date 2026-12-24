@@ -1,14 +1,6 @@
-// The rules of web/DESIGN.md that a machine can check, over every component and page: tokens
-// only (no arbitrary font sizes, radii, shadows or palette colours), one page title, one table,
-// the app's tooltips instead of the browser's, dialog widths by their size, icon buttons
-// through `IconButton`, one way to view a document (the Beam), toggle chips only where each
-// toggles on its own, one order on the master data tabs, tooltips through `ui/tooltip`, a run's
-// progress in the selection bar, fields in the API's order, short lines under fields, a document's
-// pages through `DocumentPages`, a topic chosen through the tag picker, a contact by searching, a
-// described switch as `SwitchRow`, one height for fields, dates and times through `DateInput`,
-// "Abbrechen" before the primary action, the owl only at its places, every component in
-// COMPONENTS.md. An exception needs its line in DESIGN.md ("Exceptions") and here; the lists of
-// exceptions may only shrink.
+// The rules of web/DESIGN.md that a machine can check, over every component, page and module: each
+// case is named after the rule it holds. An exception needs its line in DESIGN.md ("Exceptions")
+// where it breaks a rule of the tokens; the lists of exceptions may only shrink.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { describe, expect, it } from 'vitest';

@@ -2452,63 +2452,22 @@ LayerChart stand here without one.
 
 ## Enforcement
 
-- **Guard tests** (Vitest) fail `pnpm test` when a rule is broken:
-  - `tests/design-system.test.ts`: font sizes, radii, shadows and colours from the tokens only
-    (no arbitrary values, no Tailwind palette) outside the exceptions; `<h1>` only in
-    `PageTitle`; `<table>` only in `ui/table`; no `max-w-*` on dialog content or a `FormDialog`; icon buttons only through `IconButton`; the eye
-    `scan-eye` only where it shows a document in the Beam, a link to one document only from a
-    card of a list, the Beam and the navigation of the inbox ("Beam"); a toggled `Chip`
-    (`pressed`) only where each toggles on its own ("Tabs and switches"); a rule's switch only
-    through `RuleSwitch`, its toast and those of a mailbox and a webhook only from
-    `lib/rules/switch.ts` ("Mail rules"); every master data tab
-    in the order tabs, search, filter row, list, with no paragraph before the list, the contacts,
-    the types and the fields a page at a time through `MasterPages`, one `SortMenu` on the page,
-    a contact's and a type's row with `columns`, a tile around a type's icon only as `TypeAvatar`
-    ("Master data tabs"); no line of detail on an overview tile, the documents in the overview's
-    head, its tiles two to a row on the phone, each the way there ("Overview tiles"); tooltips only through `ui/tooltip` ("Help and tooltips"); `Progress` only in the
-    selection bars of runs on many and the upload summary ("Choosing many"); dates and times
-    through `DateInput`, no native date or time field, every search through `SearchField` at the
-    height of a field ("Fields"); "Abbrechen" before the
-    primary action, never after it ("Footers"); no height of its own on a `Button` or
-    `IconButton` ("Buttons"); a box of tone (`bg-lane-yellow`, `bg-lane-red`, `bg-note` with a
-    radius and padding) only as `Alert` ("Alerts"); a button in an alert in its variant, never in the
-    alert's tone ("Alerts"); formats only through `lib/i18n.ts` ("Formats"); no native `title`, every form `novalidate` ("Help and tooltips"); no own padding on a
-    `flush` card outside the exceptions ("Spacing and layout"); today only from the server's day
-    ("Resubmission and retention"); the owl (`Mascot`, `EmptyNote` with `mascot`) only at its
-    places ("Logo and owl"); a dashed box of muted words, and a paragraph of muted words for a card or list with nothing in it, only as `EmptyNote` ("States"); an inline
-    style and a colour as a value only in the files of "Exceptions"; a lone
-    radio only in `ChoiceCard` ("Checkboxes, radios, switches"); a contact chosen by searching,
-    never from a `Select`, a described switch only as `SwitchRow`, its line short ("Fields"); a
-    pill of a chip only as `Chip` or `TagChip` ("Chips"); the phone's editor bar only in `PhoneEditorBar` ("Dialogs, sheets,
-    editors"); every action of a selection bar with its icon ("Lists"); spins, pulses and
-    turns only `motion-safe` ("Motion"); a sticky element only
-    below the header at its offsets ("Sticky heads"); every page frame
-    `flex flex-col gap-6`, the document page `gap-4` ("Spacing and layout");
-    a pair of arrows back and forth only as `Stepper`, `Pagination` or in `DateInput`
-    ("Stepper"); what is disabled greyed only at `opacity-50`, by a variant as by a condition on
-    `disabled` ("Components"); the jobs first on the page "System", the maintenance a dialog of
-    theirs for who manages the system, no tab ("System page"); every handler asks for a shortcut of
-    `lib/shortcuts.ts`, never for a key of its own nor only for its first, and compares no key
-    itself outside the widgets with keys of their own ("Keyboard shortcuts"); every component
-    once in `COMPONENTS.md`, no line there without its component, each with a section of this
-    document ("Components");
-  - `src/lib/tips.test.ts`: one box of help at a time, the next without delay; a tooltip opens on
-    a focus Tab brought, not on one handed back;
-  - `src/lib/via-token.test.ts`: every file that has a person's API token (`via_token`, a
-    confirmation or an actor of the log) and names a person names the token through `viaToken`
-    ("Names of people");
-  - `tests/messages-tone.test.ts`: German texts without "Sie" and without a lowercase "du", and
-    "Nummer" never alone ("Fakt, Kennung, Nummer");
-  - `tests/app.test.ts`: the service worker keeps no answer of the API, only the app's own files;
-    the manifest starts below the base and names icons that exist in their sizes, one maskable;
-    the bars' colours are the tokens; every full-screen or bottom-edge surface keeps the safe
-    area free; the share target takes what an upload takes ("App");
-  - `tests/no-raw-text.test.ts`: no raw text in markup; `tests/no-raw-choice.test.ts`: no raw
+- **Guard tests** (Vitest) fail `pnpm test` when a rule is broken. Each case is named after the rule
+  it holds, so their names are the list of what is checked:
+  - `tests/design-system.test.ts`: the rules of this document that a machine can check, over every
+    component, page and module; `COMPONENTS.md` and the table of [Exceptions](#exceptions) too;
+  - `tests/no-raw-text.test.ts`, `tests/no-raw-choice.test.ts`: no raw text in markup, no raw
     checkbox or radio;
-  - `tests/own-fetch.test.ts`: no test sets `fetch` to a fake of its own that answers every
-    request, but those listed with why.
+  - `tests/messages-tone.test.ts`: how the German texts address the reader and name things
+    ("Fakt, Kennung, Nummer");
+  - `tests/app.test.ts`, `src/lib/app-cache.test.ts`: the installed app and what its service worker
+    keeps ("App");
+  - `src/lib/tips.test.ts`: one box of help at a time ("Help and tooltips");
+  - `src/lib/via-token.test.ts`: a person's API token is named through `viaToken` ("Names of
+    people").
 
-  Their lists of exceptions may only shrink.
+  A list of exceptions may only shrink: a file that no longer breaks the rule fails the test until
+  it is taken out. How the tests themselves are written stands in `README.md` ("Tests").
 
 - **Layout spec** (Playwright, `tests/e2e/layout.spec.ts`): every area at 320, 390, 1024 and 1440 px.
   No horizontal overflow, 44 px targets on the phone and 24 px wider (a larger invisible hit area
