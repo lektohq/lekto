@@ -17,10 +17,10 @@ from lekto.adapters.inbound.rest.auth import MASTER_DATA_AREA, PROTECTED, Curren
 from lekto.adapters.inbound.rest.context import ApiContext, Context
 from lekto.adapters.inbound.rest.params import (
     ADMINS_ONLY,
-    TAG_RIGHTS,
     CountAll,
     DocumentCounts,
     needs,
+    tag_rights,
 )
 from lekto.adapters.inbound.rest.paths import PREFIX
 from lekto.adapters.inbound.rest.presets import EXPORT, export
@@ -70,7 +70,7 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.master_data import MasterData, TagScope
 from lekto.core.domain.presets import PresetKind
-from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rights import CONTACTS, DOCUMENT_TYPES, Actor, TokenRight, Upkeep
 from lekto.core.domain.tag_tree import MAX_LEVELS, TagTree
 from lekto.core.ports.images import LOGO_SIZE
 from lekto.core.ports.repository import CountBy
@@ -104,8 +104,7 @@ class Kind[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut]
     get: Callable[[MasterDataService, Actor, K], Awaitable[E]]
     change: Callable[Concatenate[MasterDataService, Actor, K, ...], Awaitable[E]]
     delete: Callable[[MasterDataService, Actor, K], Awaitable[None]]
-    create_right: TokenRight  # to create one
-    maintain_right: TokenRight  # to change and delete one
+    upkeep: Upkeep
     create_in: type[C]
     patch_in: type[P]
     out: type[O]
@@ -149,7 +148,7 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
         name=f"create_{kind.name}",
         status_code=201,
         summary=f"Create a {kind.noun}",
-        description=needs(kind.create_right)
+        description=needs(kind.upkeep.create)
         + " Names are unique regardless of case. A group in `group_ids` (a topic in "
         "`topic_ids`) that does not exist is `404`, one of another scope `422`.",
         response_model=kind.out,
@@ -174,7 +173,7 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
         "/{id}",
         name=f"change_{kind.name}",
         summary=f"Change a {kind.noun}",
-        description=needs(kind.maintain_right)
+        description=needs(kind.upkeep.maintain)
         + " A group in `group_ids` (a topic in `topic_ids`) that does not exist is `404`, one "
         "of another scope `422`.",
         response_model=kind.out,
@@ -192,7 +191,7 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
         name=f"delete_{kind.name}",
         status_code=204,
         summary=f"Delete a {kind.noun}",
-        description=needs(kind.maintain_right) + " Only while no document uses it (409).",
+        description=needs(kind.upkeep.maintain) + " Only while no document uses it (409).",
         responses=problem_responses(401, 403, 404, 409, 422),
     )
     async def delete(id: UUID, user: CurrentUser, context: Context) -> None:
@@ -290,8 +289,7 @@ contacts = _simple(
         get=MasterDataService.get_contact,
         change=MasterDataService.change_contact,
         delete=MasterDataService.delete_contact,
-        create_right=TokenRight.MANAGE_CONTACTS_CREATE,
-        maintain_right=TokenRight.MANAGE_CONTACTS,
+        upkeep=CONTACTS,
         create_in=ContactCreate,
         patch_in=ContactPatch,
         out=ContactOut,
@@ -454,8 +452,7 @@ document_types = _simple(
         get=MasterDataService.get_document_type,
         change=MasterDataService.change_document_type,
         delete=MasterDataService.delete_document_type,
-        create_right=TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
-        maintain_right=TokenRight.MANAGE_DOCUMENT_TYPES,
+        upkeep=DOCUMENT_TYPES,
         create_in=DocumentTypeCreate,
         patch_in=DocumentTypePatch,
         out=DocumentTypeOut,
@@ -521,9 +518,7 @@ async def list_tags(
     "",
     status_code=201,
     summary="Create a tag",
-    description=(
-        TAG_RIGHTS.format(step="_create") + " Names are unique per scope, regardless of case."
-    ),
+    description=(tag_rights(creating=True) + " Names are unique per scope, regardless of case."),
     response_model=TagOut,
     responses=problem_responses(401, 403, 404, 409, 422),
 )
@@ -558,8 +553,7 @@ async def get_tag(id: UUID, user: CurrentUser, context: Context) -> TagOut:
     "/{id}",
     summary="Change a tag",
     description=(
-        TAG_RIGHTS.format(step="")
-        + " Name, parent (of the same scope, not below the tag itself; at most "
+        tag_rights() + " Name, parent (of the same scope, not below the tag itself; at most "
         f"{in_words(MAX_LEVELS)} levels), assignment, whether documents show it, icon and colour; "
         "`closed` closes a document tag or opens it again. The scope "
         "stays. A new name or parent brings the search index of the documents concerned up to "
@@ -590,7 +584,7 @@ async def change_tag(id: UUID, body: TagPatch, user: CurrentUser, context: Conte
     "/{id}",
     status_code=204,
     summary="Delete a tag",
-    description=TAG_RIGHTS.format(step="")
+    description=tag_rights()
     + " Only a tag without tags below it that nothing uses: no document carries it (as a "
     "tag or its topic), no contact or document type is in it, no contact enables it as a "
     "topic, no rule refers to it (409).",

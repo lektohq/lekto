@@ -50,7 +50,7 @@ from lekto.core.domain.permissions import (
 )
 from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
-from lekto.core.domain.rights import Actor, TokenRight, holds
+from lekto.core.domain.rights import CONTACTS, DOCUMENT_TYPES, FIELDS, Actor, TokenRight, holds
 from lekto.core.domain.rules import Condition, ConditionField, RuleDefinition
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
@@ -147,20 +147,19 @@ async def require_admin(
 
 def master_data_right(item: MasterData, *, create: bool = False) -> TokenRight:
     """The right of a role to maintain the kind of master data `item` is of, with `create` to
-    create it: a contact group goes with the contacts, a type group with the document types, a
-    topic with the tags."""
+    create it (`rights.Upkeep`)."""
     match item:
-        case Contact() | Tag(scope=TagScope.CONTACT):
-            pair = (TokenRight.MANAGE_CONTACTS_CREATE, TokenRight.MANAGE_CONTACTS)
-        case DocumentType() | Tag(scope=TagScope.DOCUMENT_TYPE):
-            pair = (TokenRight.MANAGE_DOCUMENT_TYPES_CREATE, TokenRight.MANAGE_DOCUMENT_TYPES)
+        case Contact():
+            kind = CONTACTS
+        case DocumentType():
+            kind = DOCUMENT_TYPES
         case Tag():
-            pair = (TokenRight.MANAGE_TAGS_CREATE, TokenRight.MANAGE_TAGS)
+            kind = item.scope.upkeep
         case FieldDefinition():
-            pair = (TokenRight.MANAGE_FIELDS_CREATE, TokenRight.MANAGE_FIELDS)
+            kind = FIELDS
         case _:
             raise TypeError(f"no master data: {item!r}")
-    return pair[0] if create else pair[1]
+    return kind.create if create else kind.maintain
 
 
 def check_right(user: User, right: TokenRight) -> None:

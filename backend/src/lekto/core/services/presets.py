@@ -44,6 +44,7 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.lenses import LensChanges
+from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.presets import (
     MAX_PRESET_BYTES,
     TAG_KINDS,
@@ -62,7 +63,7 @@ from lekto.core.domain.presets import (
     write_preset,
 )
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
-from lekto.core.domain.rights import Actor, TokenRight
+from lekto.core.domain.rights import DOCUMENT_TYPES, FIELDS, Actor, TokenRight, Upkeep
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.templates import unknown_values
 from lekto.core.domain.users import User
@@ -92,22 +93,15 @@ _MASTER_DATA = frozenset(
         PresetKind.FIELD,
     }
 )
-_MANAGES: Mapping[PresetKind, tuple[TokenRight, TokenRight]] = {
-    PresetKind.TAG: (TokenRight.MANAGE_TAGS_CREATE, TokenRight.MANAGE_TAGS),
-    PresetKind.TOPIC: (TokenRight.MANAGE_TAGS_CREATE, TokenRight.MANAGE_TAGS),
-    PresetKind.CONTACT_GROUP: (TokenRight.MANAGE_CONTACTS_CREATE, TokenRight.MANAGE_CONTACTS),
-    PresetKind.DOCUMENT_TYPE_GROUP: (
-        TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
-        TokenRight.MANAGE_DOCUMENT_TYPES,
-    ),
-    PresetKind.DOCUMENT_TYPE: (
-        TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
-        TokenRight.MANAGE_DOCUMENT_TYPES,
-    ),
-    PresetKind.FIELD: (TokenRight.MANAGE_FIELDS_CREATE, TokenRight.MANAGE_FIELDS),
+_UPKEEP: Mapping[PresetKind, Upkeep] = {
+    PresetKind.TAG: TagScope.DOCUMENT.upkeep,
+    PresetKind.TOPIC: TagScope.TOPIC.upkeep,
+    PresetKind.CONTACT_GROUP: TagScope.CONTACT.upkeep,
+    PresetKind.DOCUMENT_TYPE_GROUP: TagScope.DOCUMENT_TYPE.upkeep,
+    PresetKind.DOCUMENT_TYPE: DOCUMENT_TYPES,
+    PresetKind.FIELD: FIELDS,
 }
-"""The rights of roles to create and to maintain each kind of master data, as
-`master_data_right` has them."""
+"""The rights of roles over each kind of master data."""
 _WRITES: Mapping[PresetKind, TokenRight] = {
     **dict.fromkeys(_MASTER_DATA, TokenRight.MASTER_DATA_WRITE),
     PresetKind.RULE: TokenRight.RULES_WRITE,
@@ -1091,7 +1085,7 @@ class _Planner:
         self, item: _Planned, place: tuple[RuleScope, SpaceId | None] | None
     ) -> Reason | None:
         """Why the caller may not make or change the thing, as by hand; None: they may. Master
-        data needs the right of a role to create its kind or to maintain it (`_MANAGES`), to
+        data needs the right of a role to create its kind or to maintain it (`_UPKEEP`), to
         maintain it also for a new one with what maintaining covers (`_CREATED_LATER`: a
         retention, a title pattern, a template); a rule of a space an editor of the space
         (`place`: where it goes)."""
@@ -1100,7 +1094,7 @@ class _Planner:
             return because(ReasonCode.TOKEN_LACKS_RIGHT, right=right.value)
         try:
             if item.thing.kind in _MASTER_DATA:
-                create, maintain = _MANAGES[item.thing.kind]
+                create, maintain = _UPKEEP[item.thing.kind]
                 maintained = any(
                     key in item.read.settings for key in _CREATED_LATER.get(item.thing.kind, ())
                 )

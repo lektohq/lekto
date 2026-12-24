@@ -28,6 +28,7 @@ from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, id_reference
 from lekto.core.domain.lenses import MAX_FILTER_FACTS, MAX_FILTER_VALUES, HiddenFilter, LensSort
+from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight
@@ -44,13 +45,19 @@ def needs(right: TokenRight) -> str:
     return f"Needs `{right.value}`, from a role or as an admin (403)."
 
 
-TAG_RIGHTS = (
-    "Needs the right of its scope, from a role or as an admin (403): `manage:tags{step}` for a "
-    "document tag or topic, `manage:contacts{step}` for a contact group, "
-    "`manage:document_types{step}` for a type group."
-)
-"""The rights a tag needs by its scope; `step` is `_create` to create one, empty to change or
-delete one."""
+def tag_rights(*, creating: bool = False) -> str:
+    """The same for a tag, whose scope decides the right."""
+
+    def right(scope: TagScope) -> str:
+        return (scope.upkeep.create if creating else scope.upkeep.maintain).value
+
+    return (
+        f"Needs the right of its scope, from a role or as an admin (403): "
+        f"`{right(TagScope.DOCUMENT)}` for a document tag or topic, `{right(TagScope.CONTACT)}` "
+        f"for a contact group, `{right(TagScope.DOCUMENT_TYPE)}` for a type group."
+    )
+
+
 SESSION_ONLY_NOTE = " Needs a session; API tokens are refused (403)."
 
 MAX_IDS = MAX_FILTER_VALUES

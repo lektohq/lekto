@@ -34,6 +34,7 @@ from lekto.core.domain.identifiers import (
 )
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.rights import CONTACTS, DOCUMENT_TYPES, TAGS, Upkeep
 from lekto.core.domain.validation import (
     distinct_aliases,
     name_key,
@@ -77,6 +78,18 @@ class TagScope(StrEnum):
     CONTACT = "contact"
     DOCUMENT_TYPE = "document_type"
     TOPIC = "topic"
+
+    @property
+    def upkeep(self) -> Upkeep:
+        """The rights over its tags: a contact group goes with the contacts, a type group with
+        the document types, a topic with the tags."""
+        match self:
+            case TagScope.CONTACT:
+                return CONTACTS
+            case TagScope.DOCUMENT_TYPE:
+                return DOCUMENT_TYPES
+            case TagScope.DOCUMENT | TagScope.TOPIC:
+                return TAGS
 
     @property
     def label(self) -> str:

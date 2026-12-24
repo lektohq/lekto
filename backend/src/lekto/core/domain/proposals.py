@@ -19,7 +19,7 @@ from uuid import UUID
 from lekto.core.domain.errors import ConflictError, ValidationError
 from lekto.core.domain.ids import DocumentId, ProposalId, UserId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rights import TokenRight
+from lekto.core.domain.rights import CONTACTS, DOCUMENT_TYPES, TAGS, TokenRight
 from lekto.core.domain.validation import MAX_NAME, name_key, one_line, require_name, require_utc
 
 MAX_NOTE = 500
@@ -44,9 +44,9 @@ class ProposalKind(StrEnum):
 
 
 _RIGHTS = {
-    ProposalKind.CONTACT: TokenRight.MANAGE_CONTACTS_CREATE,
-    ProposalKind.DOCUMENT_TYPE: TokenRight.MANAGE_DOCUMENT_TYPES_CREATE,
-    ProposalKind.TAG: TokenRight.MANAGE_TAGS_CREATE,
+    ProposalKind.CONTACT: CONTACTS.create,
+    ProposalKind.DOCUMENT_TYPE: DOCUMENT_TYPES.create,
+    ProposalKind.TAG: TAGS.create,
 }
 
 
