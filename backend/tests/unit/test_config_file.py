@@ -22,6 +22,7 @@ from lekto.composition.settings import (
     read_settings_file,
 )
 from tests.repository import ROOT
+from tests.unit.settings_support import error_message
 
 EXAMPLE = ROOT / "docker" / "lekto.example.yaml"
 DEV_EXAMPLE = ROOT / ".devcontainer" / "dev.local.example.yaml"
@@ -48,10 +49,7 @@ def with_file(monkeypatch: pytest.MonkeyPatch, path: Path) -> Settings:
 
 
 def refused(monkeypatch: pytest.MonkeyPatch, path: Path) -> str:
-    monkeypatch.setenv(CONFIG_FILE_VARIABLE, str(path))
-    with pytest.raises(ConfigurationError) as info:
-        load_settings()
-    return str(info.value)
+    return error_message(monkeypatch, {CONFIG_FILE_VARIABLE: str(path)})
 
 
 @pytest.mark.parametrize("suffix", sorted(SAME))
@@ -451,10 +449,7 @@ def test_without_a_file_a_contradiction_names_the_variable_alone(
 ) -> None:
     monkeypatch.delenv("LEKTO_API_FORWARDED_ALLOW_IPS")
     monkeypatch.delenv("LEKTO_SECRET_KEY")
-    monkeypatch.setenv("LEKTO_VISION_READ", "fallback")
-    with pytest.raises(ConfigurationError) as info:
-        load_settings()
-    message = str(info.value)
+    message = error_message(monkeypatch, {"LEKTO_VISION_READ": "fallback"})
     assert "LEKTO_API_FORWARDED_ALLOW_IPS is required with LEKTO_SESSION_COOKIE_SECURE=true: " in (
         message
     )

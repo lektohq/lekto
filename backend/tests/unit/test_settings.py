@@ -35,6 +35,7 @@ from lekto.core.domain.webhooks import PrivateTargets
 from tests.builders import settings_of
 from tests.integration.e2e import POLL, TUNING
 from tests.repository import API_HISTORY, ROOT, tracked_texts
+from tests.unit.settings_support import error_message, set_env
 
 POSTGRES = {
     "LEKTO_DB_TYPE": "postgres",
@@ -50,18 +51,6 @@ S3 = {
     "LEKTO_STORAGE_S3_ACCESS_KEY_ID": "key",
     "LEKTO_STORAGE_S3_SECRET_ACCESS_KEY": "secret",
 }
-
-
-def set_env(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> None:
-    for name, value in values.items():
-        monkeypatch.setenv(name, value)
-
-
-def error_message(monkeypatch: pytest.MonkeyPatch, values: dict[str, str]) -> str:
-    set_env(monkeypatch, values)
-    with pytest.raises(ConfigurationError) as info:
-        load_settings()
-    return str(info.value)
 
 
 def test_defaults() -> None:

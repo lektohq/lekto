@@ -26,6 +26,7 @@ from lekto.composition.search_evaluation import parse_ratios, run_search_evaluat
 from lekto.composition.settings import Settings
 from tests.builders import service_settings, settings_of
 from tests.repository import EVALUATION, ROOT
+from tests.unit.evaluation_support import Closing, broken
 
 EXAMPLES = ROOT / "examples" / "documents"
 
@@ -261,22 +262,6 @@ def test_the_floor_keeps_what_a_word_or_the_meaning_finds() -> None:
     assert by_word.kept(0.8) and by_meaning.kept(0.74) and not by_meaning.kept(0.76)
     assert result.floor(0.70) == (1.0, 0.5)
     assert result.floor(0.76) == (0.5, 1.0)
-
-
-class Closing:
-    """A model client that says whether it was closed."""
-
-    model = endpoint = "stand-in"
-
-    def __init__(self) -> None:
-        self.closed = False
-
-    async def aclose(self) -> None:
-        self.closed = True
-
-
-async def broken(*args: object, **kwargs: object) -> None:
-    raise RuntimeError("the run failed")
 
 
 async def test_the_embedding_clients_are_closed_however_the_run_ends(

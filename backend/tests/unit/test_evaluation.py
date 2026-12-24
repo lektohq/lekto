@@ -54,6 +54,7 @@ from lekto.core.services.relations import Direction, DocumentRelations, Related
 from tests import builders
 from tests.builders import settings_of
 from tests.repository import EVALUATION
+from tests.unit.evaluation_support import Closing, broken
 
 if TYPE_CHECKING:
     from lekto.adapters.inbound.evaluation.runner import CaseResult, Environment
@@ -407,22 +408,6 @@ def test_the_fixed_answer_reads_the_keys_the_prompts_ask_for() -> None:
     )
     fields = fake.respond(request)["fields"]
     assert isinstance(fields, dict) and list(fields) == ["a1", "a2", "a4"]
-
-
-class Closing:
-    """A model client that says whether it was closed."""
-
-    model = endpoint = "stand-in"
-
-    def __init__(self) -> None:
-        self.closed = False
-
-    async def aclose(self) -> None:
-        self.closed = True
-
-
-async def broken(*args: object, **kwargs: object) -> None:
-    raise RuntimeError("the run failed")
 
 
 async def test_the_model_s_client_is_closed_however_the_run_ends(
