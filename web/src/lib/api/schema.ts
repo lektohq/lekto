@@ -8782,10 +8782,7 @@ export interface components {
 		};
 		/** HolderCasesOut */
 		HolderCasesOut: {
-			/**
-			 * Cases
-			 * @description At most 100.
-			 */
+			/** Cases */
 			cases: components['schemas']['HolderCaseOut'][];
 		};
 		/**
@@ -9657,7 +9654,10 @@ export interface components {
 			 */
 			red: number;
 		};
-		/** LastDocumentOut */
+		/**
+		 * LastDocumentOut
+		 * @description The latest document of a series, which has a date.
+		 */
 		LastDocumentOut: {
 			/**
 			 * Id
@@ -13931,7 +13931,7 @@ export interface components {
 			 * Rules
 			 * @description The rules switched on with the trigger `date` on `resubmission` that reach the document (global, or of its space), whatever their conditions say. Empty: the resubmission sets nothing off by itself; a rule must say what happens on the day.
 			 */
-			rules: components['schemas']['RuleRef'][];
+			rules: components['schemas']['NamedOut'][];
 		};
 		/**
 		 * ResumeNode
@@ -14635,16 +14635,6 @@ export interface components {
 		RulePatch: {
 			/** Enabled */
 			enabled: boolean;
-		};
-		/** RuleRef */
-		RuleRef: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
-			/** Name */
-			name: string;
 		};
 		/**
 		 * RuleReportOut
@@ -15629,11 +15619,8 @@ export interface components {
 			 * @description Of a series.
 			 */
 			document_type_id: string | null;
-			/**
-			 * Number
-			 * @description The contract or customer number a series follows.
-			 */
-			number: string | null;
+			/** @description The contract or customer number a series follows, if its documents show one. */
+			number: components['schemas']['IdentifierKeyOut'] | null;
 			/** @description The relation target at the start of a series (the contract); one may stand at the start of several. */
 			target: components['schemas']['StreamDocumentOut'] | null;
 			/** @description Of a series that has not ended: the document it expects next. */
@@ -16260,13 +16247,13 @@ export interface components {
 			trashed_by: string | null;
 			/** @description `deleted`: a person deleted it; `merged`: it was merged into another document (`merged_into`), which took its versions; `split`: it was split into other documents (`split_into`); `rule`: a rule's step `trash` laid it there (`trashed_by` null). */
 			reason: components['schemas']['TrashReason'];
-			/** @description With `merged` only, if the caller may read that document. */
-			merged_into: components['schemas']['TrashedInto'] | null;
+			/** @description With `merged` only, if the caller may read that document: its title now. */
+			merged_into: components['schemas']['DocumentRefOut'] | null;
 			/**
 			 * Split Into
-			 * @description With `split` only: those of the parts the caller may read.
+			 * @description With `split` only: those of the parts the caller may read, their titles now.
 			 */
-			split_into: components['schemas']['TrashedInto'][];
+			split_into: components['schemas']['DocumentRefOut'][];
 			/**
 			 * Purge At
 			 * Format: date-time
@@ -16292,22 +16279,6 @@ export interface components {
 		 * @enum {string}
 		 */
 		TrashReason: 'deleted' | 'merged' | 'split' | 'rule';
-		/**
-		 * TrashedInto
-		 * @description A document a document in the trash went into, one the caller may read.
-		 */
-		TrashedInto: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
-			/**
-			 * Title
-			 * @description Its title now.
-			 */
-			title: string;
-		};
 		/**
 		 * Trigger
 		 * @enum {string}

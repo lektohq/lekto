@@ -265,7 +265,7 @@ class HolderCaseOut(BaseModel):
 
 
 class HolderCasesOut(BaseModel):
-    cases: list[HolderCaseOut] = Field(description=f"At most {MAX_CASES}.")
+    cases: list[HolderCaseOut] = Field(max_length=MAX_CASES)
 
     @classmethod
     def of(

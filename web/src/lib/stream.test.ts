@@ -114,8 +114,18 @@ describe('the stream', () => {
 	});
 
 	it('names a series by its first document or number while the names are not at hand', () => {
-		expect(laneTitle(lane({ number: 'V-1', documents: [doc('a', '2026-07-15')] }), null)).toBe('a');
-		expect(laneTitle(lane({ number: 'V-1' }), null)).toBe('V-1');
+		expect(
+			laneTitle(
+				lane({
+					number: { kind: 'contract_number', value: 'V-1' },
+					documents: [doc('a', '2026-07-15')]
+				}),
+				null
+			)
+		).toBe('a');
+		expect(laneTitle(lane({ number: { kind: 'contract_number', value: 'V-1' } }), null)).toBe(
+			'V-1'
+		);
 	});
 
 	it('opens at the newest document or today, not at an expected date far ahead', () => {

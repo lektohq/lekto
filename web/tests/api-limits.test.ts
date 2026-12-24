@@ -114,6 +114,7 @@ const M = MASTER_LIMITS;
 const P = PROFILE_LIMITS;
 
 const PAIRS: [label: string, ours: number, path: string, key: Key][] = [
+	['HOLDER_CASES_MAX', HOLDER_CASES_MAX, 'HolderCasesOut.cases', 'maxItems'],
 	['MAX_CHOSEN', MAX_CHOSEN, 'BulkRequest.document_ids', 'maxItems'],
 	['WEBHOOK_LIMITS.name', W.name, 'WebhookCreate.name', 'maxLength'],
 	['WEBHOOK_LIMITS.name', W.name, 'WebhookPatch.name', 'maxLength'],
@@ -242,7 +243,6 @@ const FORMATS = new Set([
  * with where it is held to the API or why it is not an API limit. A new one needs its line in
  * `PAIRS`, or its entry (and the check) here. */
 const MAX_CONSTANTS: Record<string, string> = {
-	HOLDER_CASES_MAX: 'the cases of the holders, a limit the API only says in words',
 	INBOX_PAGE_MAX: 'the inbox in pages',
 	INBOX_PLACES_MAX: 'how far previous/next looks, no limit of the API',
 	LIST_PAGE_MAX: 'the list in pages',
@@ -297,10 +297,6 @@ describe('the limits of the forms', () => {
 		expect(SEARCH_PAGE_MAX).toBe(param('/api/v1/documents/search', 'post', 'limit').maximum);
 		// A search by words reaches its hits up to this offset.
 		expect(MAX_HITS).toBe(param('/api/v1/documents/search', 'post', 'offset').maximum);
-	});
-
-	it("knows how many cases of the holders' evaluation the API names", () => {
-		expect(at('HolderCasesOut.cases').description).toBe(`At most ${HOLDER_CASES_MAX}.`);
 	});
 
 	it('merges as many documents as an edit takes', () => {

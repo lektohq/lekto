@@ -2,25 +2,37 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
+import pkgutil
+from collections import defaultdict
+from collections.abc import Hashable
 from dataclasses import fields
 from datetime import date
 from decimal import Decimal
+from enum import StrEnum
+from importlib import import_module
 from typing import get_args
 
 import pytest
+from pydantic import BaseModel
 
+from lekto.adapters.inbound import schemas as shared
+from lekto.adapters.inbound.rest import schemas
 from lekto.adapters.inbound.rest.params import DocumentListSort, DocumentSort, order_of
+from lekto.adapters.inbound.rest.schemas.automation import LanesOut, VerdictsOut
 from lekto.adapters.inbound.rest.schemas.documents import ReprocessNode
 from lekto.adapters.inbound.rest.schemas.inbox import ResumeNode, Signal
+from lekto.adapters.inbound.rest.schemas.jobs import KindSummaryOut
 from lekto.adapters.inbound.rest.schemas.lenses import LensFilterBody, LensFilterOut
 from lekto.adapters.inbound.rest.schemas.push import Locale, NoticeKind, PushPreferencesBody
 from lekto.adapters.inbound.schemas import MoneyValue, PeriodValue, field_json
 from lekto.core.domain.documents import REPROCESSABLE_NODES, RESUMABLE_NODES
 from lekto.core.domain.fields import Money, Url
+from lekto.core.domain.first_runs import Verdict
 from lekto.core.domain.ids import UserId, new_id
+from lekto.core.domain.jobs import JobState
 from lekto.core.domain.lenses import JSON_NAMES, LensFilter, LensSort
 from lekto.core.domain.periods import Period
-from lekto.core.domain.pipeline import SIGNALS, Node
+from lekto.core.domain.pipeline import SIGNALS, Lane, Node
 from lekto.core.domain.push import DEFAULT_KINDS, LOCALES, PushPreferences
 
 
@@ -67,6 +79,61 @@ def test_the_enums_of_the_api_are_built_from_the_core() -> None:
     assert get_args(Locale) == LOCALES
     every = PushPreferencesBody.of(PushPreferences(id=UserId(new_id())))
     assert set(every.kinds) == {kind.value for kind in DEFAULT_KINDS}
+
+
+@pytest.mark.parametrize(
+    ("model", "beside", "counted"),
+    [
+        (LanesOut, set(), set(Lane)),
+        (VerdictsOut, set(), set(Verdict) - {Verdict.EARLY}),  # counted apart
+        (KindSummaryOut, {"kind"}, set(JobState)),
+    ],
+)
+def test_counts_in_fields_of_their_own_name_every_value(
+    model: type[BaseModel], beside: set[str], counted: set[StrEnum]
+) -> None:
+    """Counts by an enumeration whose values need a text each are fields: one for each value."""
+    assert set(model.model_fields) - beside == {value.value for value in counted}
+
+
+EQUAL = {
+    # Each says why it asks for the password.
+    ("OidcLinkBegin", "TotpBegin"),
+    # A person's identifier, of a few kinds only.
+    ("PersonIdentifierIn", "RefIn"),
+    # What webhooks send: a rule beside the things of a document.
+    ("Named", "SentRule"),
+}
+"""Models with the same fields that stay apart."""
+
+
+def test_no_two_models_have_the_same_fields() -> None:
+    """Each is a type of its own in a generated client; one model serves both."""
+    modules = [
+        shared,
+        *(
+            import_module(f"{schemas.__name__}.{m.name}")
+            for m in pkgutil.iter_modules(schemas.__path__)
+        ),
+    ]
+    found: dict[Hashable, set[str]] = defaultdict(set)
+    for module in modules:
+        for name, model in vars(module).items():
+            if (
+                isinstance(model, type)
+                and issubclass(model, BaseModel)
+                and model.__module__ == module.__name__
+                and "[" not in model.__name__  # a generic one with its types, the base of another
+                and model.model_fields
+            ):
+                shape = [
+                    (key, str(field.annotation), field.is_required(), str(field.metadata))
+                    for key, field in model.model_fields.items()
+                ]
+                strict = model.model_config.get("extra")
+                found[(strict, *sorted(shape))].add(name)
+    assert len(found) > 100
+    assert {tuple(sorted(names)) for names in found.values() if len(names) > 1} == EQUAL
 
 
 def test_the_sorts_of_list_and_search_are_a_lens_s() -> None:

@@ -46546,8 +46546,8 @@
               "$ref": "#/components/schemas/HolderCaseOut"
             },
             "type": "array",
-            "title": "Cases",
-            "description": "At most 100."
+            "maxItems": 100,
+            "title": "Cases"
           }
         },
         "type": "object",
@@ -48285,7 +48285,8 @@
           "title",
           "document_date"
         ],
-        "title": "LastDocumentOut"
+        "title": "LastDocumentOut",
+        "description": "The latest document of a series, which has a date."
       },
       "LaterIn": {
         "properties": {
@@ -56517,7 +56518,7 @@
           },
           "rules": {
             "items": {
-              "$ref": "#/components/schemas/RuleRef"
+              "$ref": "#/components/schemas/NamedOut"
             },
             "type": "array",
             "title": "Rules",
@@ -57993,25 +57994,6 @@
             "enabled": false
           }
         ]
-      },
-      "RuleRef": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name"
-        ],
-        "title": "RuleRef"
       },
       "RuleReportOut": {
         "properties": {
@@ -60099,14 +60081,13 @@
           "number": {
             "anyOf": [
               {
-                "type": "string"
+                "$ref": "#/components/schemas/IdentifierKeyOut"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Number",
-            "description": "The contract or customer number a series follows."
+            "description": "The contract or customer number a series follows, if its documents show one."
           },
           "target": {
             "anyOf": [
@@ -61451,21 +61432,21 @@
           "merged_into": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TrashedInto"
+                "$ref": "#/components/schemas/DocumentRefOut"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "With `merged` only, if the caller may read that document."
+            "description": "With `merged` only, if the caller may read that document: its title now."
           },
           "split_into": {
             "items": {
-              "$ref": "#/components/schemas/TrashedInto"
+              "$ref": "#/components/schemas/DocumentRefOut"
             },
             "type": "array",
             "title": "Split Into",
-            "description": "With `split` only: those of the parts the caller may read."
+            "description": "With `split` only: those of the parts the caller may read, their titles now."
           },
           "purge_at": {
             "type": "string",
@@ -61525,27 +61506,6 @@
           "rule"
         ],
         "title": "TrashReason"
-      },
-      "TrashedInto": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "title": {
-            "type": "string",
-            "title": "Title",
-            "description": "Its title now."
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "title"
-        ],
-        "title": "TrashedInto",
-        "description": "A document a document in the trash went into, one the caller may read."
       },
       "Trigger": {
         "type": "string",

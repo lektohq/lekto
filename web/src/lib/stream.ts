@@ -98,7 +98,7 @@ export function laneTitle(lane: StreamLane, lookup: Lookup | null): string {
 	if (lane.kind === 'series') {
 		const contact = lookup?.contacts.find((entry) => entry.id === lane.contact_id)?.name;
 		const named = [contact, typeName(lane.document_type_id)].filter(Boolean).join(' · ');
-		return named || first?.title || lane.number || '';
+		return named || first?.title || lane.number?.value || '';
 	}
 	if (!first) return m.stream_related();
 	const name = typeName(first.document_type_id) ?? first.title;

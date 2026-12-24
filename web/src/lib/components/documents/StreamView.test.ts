@@ -34,7 +34,7 @@ const series = (documents: StreamDocument[], changes: object = {}) => ({
 	documents,
 	contact_id: 'c1',
 	document_type_id: 't1',
-	number: 'V-1',
+	number: { kind: 'contract_number', value: 'V-1' },
 	target: null,
 	expected: null,
 	parent: null,

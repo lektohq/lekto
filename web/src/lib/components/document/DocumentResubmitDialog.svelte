@@ -14,7 +14,7 @@
 		components['schemas']['DocumentDetails'],
 		'id' | 'title' | 'space_id' | 'resubmission'
 	>;
-	type RuleRef = components['schemas']['RuleRef'];
+	type Named = components['schemas']['NamedOut'];
 
 	// "Wiedervorlegen" for one document: asks for the rules that react to its resubmission each
 	// time it opens (without them nothing is said of rules), sets it and says so.
@@ -29,7 +29,7 @@
 		onchanged: (set: components['schemas']['ResubmissionState']) => void;
 	} = $props();
 
-	let rules = $state<RuleRef[] | null>(null);
+	let rules = $state<Named[] | null>(null);
 	const path = $derived({ params: { path: { id: document.id } } });
 
 	const begin = latest();

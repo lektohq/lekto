@@ -17,6 +17,7 @@ from lekto.adapters.inbound.rest.schemas.document_states import (
 )
 from lekto.adapters.inbound.rest.schemas.spaces import MemberOut
 from lekto.adapters.inbound.schemas import (
+    DocumentRefOut,
     FieldJson,
     FieldValueIn,
     ReasonOut,
@@ -187,13 +188,6 @@ _DOCUMENT_EXAMPLE: dict[str, Any] = {
 }
 
 
-class TrashedInto(BaseModel):
-    """A document a document in the trash went into, one the caller may read."""
-
-    id: UUID
-    title: str = Field(description="Its title now.")
-
-
 class TrashOut(BaseModel):
     """Since when and why a document lies in the trash."""
 
@@ -209,11 +203,11 @@ class TrashOut(BaseModel):
             "(`trashed_by` null)."
         )
     )
-    merged_into: TrashedInto | None = Field(
-        description="With `merged` only, if the caller may read that document."
+    merged_into: DocumentRefOut | None = Field(
+        description="With `merged` only, if the caller may read that document: its title now."
     )
-    split_into: list[TrashedInto] = Field(
-        description="With `split` only: those of the parts the caller may read."
+    split_into: list[DocumentRefOut] = Field(
+        description="With `split` only: those of the parts the caller may read, their titles now."
     )
     purge_at: datetime = Field(
         description=(
@@ -225,7 +219,7 @@ class TrashOut(BaseModel):
     @classmethod
     def of(cls, trash: Trash, kept: timedelta, into: Mapping[DocumentId, str]) -> TrashOut:
         """`into`: the documents it went into that the caller may read (`DocumentView.into`)."""
-        named = [TrashedInto(id=id, title=title) for id, title in into.items()]
+        named = [DocumentRefOut(id=id, title=title) for id, title in into.items()]
         return cls(
             trashed_at=trash.at,
             trashed_by=trash.by,

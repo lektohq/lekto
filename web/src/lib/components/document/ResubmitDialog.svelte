@@ -23,7 +23,7 @@
 	} from '#lib/resubmission.ts';
 	import { serverDay } from '#lib/server-day.svelte.ts';
 
-	type RuleRef = components['schemas']['RuleRef'];
+	type Named = components['schemas']['NamedOut'];
 	type Schedule = components['schemas']['RuleDatesOut'];
 
 	// "Wiedervorlegen" (docs/use/documents.md, "Resubmission and retention"): when (tomorrow, in
@@ -48,7 +48,7 @@
 		/** The note it starts with. */
 		note?: string;
 		/** The rules on the resubmission that reach the document; null: not known (many). */
-		rules?: readonly RuleRef[] | null;
+		rules?: readonly Named[] | null;
 		/** The rule editor, filled in for a resubmission. */
 		ruleHref?: string | null;
 		/** How many documents it sets the day of. */
