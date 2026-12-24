@@ -15,8 +15,8 @@ from lekto.core.domain.document_facts import (
     checked_read,
     fact_tokens,
     facts_at,
+    identifier_quote_reason,
     merged,
-    quote_reason,
     read_identifiers,
     standing,
     with_read,
@@ -273,5 +273,5 @@ def test_a_quote_shows_the_value_in_the_text(
     evidence: str | None, reason: ReasonCode | None
 ) -> None:
     """What the facts and the holders a reader gives are checked by alike."""
-    found = quote_reason(normalise(TEXT), evidence, *IBAN)
+    found = identifier_quote_reason(normalise(TEXT), evidence, *IBAN)
     assert (found.code if found else None) is reason

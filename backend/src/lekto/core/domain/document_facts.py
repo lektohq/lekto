@@ -20,7 +20,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-facts.md`.
 """
 
 import re
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
@@ -299,7 +299,7 @@ def checked_read(
     where = _first(text, "", kind, value, None)
     if where is None:
         return because(ReasonCode.FACT_NOT_IN_TEXT, value=read.value)
-    quoted = quote_reason(
+    quoted = identifier_quote_reason(
         normalise(text) if normalised is None else normalised, read.evidence, kind, value
     )
     if quoted is not None:
@@ -318,20 +318,29 @@ def checked_read(
 
 
 def quote_reason(
-    normalised: str, evidence: str | None, kind: IdentifierKind, value: str
+    evidence: str | None, in_text: Callable[[str], bool], shows: Callable[[str], bool]
 ) -> Reason | None:
-    """Why the passage a reader quotes for a value of `kind` does not show it in the text
-    (`normalised`: the document's, normalised once by the caller): none given, not in the text,
-    or without the value as its kind writes it (`QUOTE_*`); None if it shows it. The facts and
-    the holders the language model read are checked by it alike."""
+    """Why the passage a reader quotes for a value (`evidence`) does not show it in the text:
+    none given, not in the text (`in_text`), or without the value (`shows`), in this order
+    (`QUOTE_*`); None if it shows it. Whatever the language model read is checked by it."""
     quote = (evidence or "").strip()
     if not quote:
         return because(ReasonCode.QUOTE_MISSING)
-    if not contains(normalised, quote):
+    if not in_text(quote):
         return because(ReasonCode.QUOTE_NOT_IN_TEXT)
-    if re.search(type_of(kind).written(value), quote, re.IGNORECASE) is None:
-        return because(ReasonCode.QUOTE_WITHOUT_VALUE)
-    return None
+    return None if shows(quote) else because(ReasonCode.QUOTE_WITHOUT_VALUE)
+
+
+def identifier_quote_reason(
+    normalised: str, evidence: str | None, kind: IdentifierKind, value: str
+) -> Reason | None:
+    """`quote_reason` for the value of an identifier, as its kind writes it, of a fact and of a
+    holder alike. `normalised`: the document's text, normalised once by the caller."""
+    return quote_reason(
+        evidence,
+        lambda quote: contains(normalised, quote),
+        lambda quote: re.search(type_of(kind).written(value), quote, re.IGNORECASE) is not None,
+    )
 
 
 def with_read(found: Iterable[DocumentFact], read: Iterable[DocumentFact]) -> list[DocumentFact]:

@@ -39,7 +39,7 @@ from lekto.core.domain.document_facts import (
     Holder,
     HolderKind,
     HolderSource,
-    quote_reason,
+    identifier_quote_reason,
 )
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import (
@@ -528,7 +528,7 @@ def checked_holder(
         kind = HolderKind(read.holder)
     except ValueError:
         return because(ReasonCode.HOLDER_KIND_UNKNOWN, holder=read.holder)
-    quoted = quote_reason(
+    quoted = identifier_quote_reason(
         normalise(text) if normalised is None else normalised, read.evidence, *key
     )
     if quoted is not None:

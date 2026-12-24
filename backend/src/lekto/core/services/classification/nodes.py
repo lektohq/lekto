@@ -37,9 +37,7 @@ from lekto.core.domain.classification import (
     field_key,
     node_reasons,
 )
-from lekto.core.domain.document_facts import (
-    ReadFact,
-)
+from lekto.core.domain.document_facts import ReadFact, quote_reason
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges, Unset
 from lekto.core.domain.errors import (
     ImagesRefusedError,
@@ -1832,12 +1830,11 @@ def _verified(
     """The check of a value read from the text: the quoted passage must appear in it, and the
     text must show the value (`shown`; why not: `unshown`). A `literal` value (an amount,
     number, date, text or link) also needs a quoted passage that shows it."""
-    if proposal.evidence is not None and not facts.contains(proposal.evidence):
-        reason = because(ReasonCode.QUOTE_NOT_IN_TEXT)
-    elif literal and common["quote_shows_value"] is None:
-        reason = because(ReasonCode.QUOTE_MISSING)
-    elif literal and not common["quote_shows_value"]:
-        reason = because(ReasonCode.QUOTE_WITHOUT_VALUE)
+    quoted = quote_reason(
+        proposal.evidence, facts.contains, lambda _: bool(common["quote_shows_value"])
+    )
+    if quoted is not None and (literal or quoted.code is ReasonCode.QUOTE_NOT_IN_TEXT):
+        reason = quoted
     elif not shown:
         reason = unshown
     else:
