@@ -7,8 +7,9 @@ a topic below it. The repository and the index take sets ("one of these") and kn
 the trees (`DocumentFilter`).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
+from typing import Any
 from uuid import UUID
 
 from lekto.core.domain.condition_tree import Group
@@ -17,11 +18,12 @@ from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, UserId
 from lekto.core.domain.master_data import Contact, DocumentType, TagScope
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.ports.repository import (
+    TAG_FIELDS,
+    TAG_SETS,
     Check,
     CountBy,
     DocumentFilter,
     FilterView,
-    TagSets,
     Within,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork
@@ -35,21 +37,16 @@ async def tag_tree(uow: UnitOfWork) -> TagTree:
 def expand(filter: DocumentFilter, tree: TagTree) -> DocumentFilter:
     """`filter` with each set of tags and groups widened by their descendants."""
 
-    def widened(sets: TagSets) -> TagSets:
-        return tuple(tree.with_descendants(tags) for tags in sets)
+    def widened(tags: Iterable[TagId]) -> frozenset[TagId]:
+        return tree.with_descendants(tags)
 
-    return replace(
-        filter,
-        tags=widened(filter.tags),
-        contact_groups=widened(filter.contact_groups),
-        document_type_groups=widened(filter.document_type_groups),
-        topics=None if filter.topics is None else tree.with_descendants(filter.topics),
-        not_tags=tree.with_descendants(filter.not_tags),
-        not_topics=tree.with_descendants(filter.not_topics),
-        not_contact_groups=tree.with_descendants(filter.not_contact_groups),
-        not_document_type_groups=tree.with_descendants(filter.not_document_type_groups),
-        checks=None if filter.checks is None else _expanded_checks(filter.checks, tree),
-    )
+    sets = {name: tuple(widened(one) for one in getattr(filter, name)) for name in TAG_SETS}
+    named = {name: getattr(filter, name) for name in TAG_FIELDS}
+    fields: dict[str, Any] = sets | {
+        name: tags if tags is None else widened(tags) for name, tags in named.items()
+    }
+    checks = None if filter.checks is None else _expanded_checks(filter.checks, tree)
+    return replace(filter, checks=checks, **fields)
 
 
 def _expanded_checks(group: Group[Check | Within], tree: TagTree) -> Group[Check | Within]:
@@ -66,17 +63,7 @@ def _expanded_checks(group: Group[Check | Within], tree: TagTree) -> Group[Check
 
 
 async def expanded(uow: UnitOfWork, filter: DocumentFilter) -> DocumentFilter:
-    if not (
-        filter.tags
-        or filter.contact_groups
-        or filter.document_type_groups
-        or filter.topics
-        or filter.not_tags
-        or filter.not_topics
-        or filter.not_contact_groups
-        or filter.not_document_type_groups
-        or filter.checks is not None
-    ):
+    if not filter.names_tags:
         return filter
     return expand(filter, await tag_tree(uow))
 

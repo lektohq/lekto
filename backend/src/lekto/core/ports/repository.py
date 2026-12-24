@@ -296,6 +296,12 @@ class Resubmitted:
         return seen is self.set
 
 
+TAG_SETS = ("tags", "contact_groups", "document_type_groups")
+"""The fields of a `DocumentFilter` that are `TagSets`."""
+TAG_FIELDS = ("topics", "not_tags", "not_topics", "not_contact_groups", "not_document_type_groups")
+"""Its fields that are one set of tags."""
+
+
 @dataclass(frozen=True, kw_only=True)
 class DocumentFilter:
     """Criteria for listing documents; all given ones must match.
@@ -364,6 +370,13 @@ class DocumentFilter:
     resubmitted: bool | None = None
     expiry: Expiry | None = None
     resubmission: Resubmitted | None = None
+
+    @property
+    def names_tags(self) -> bool:
+        """Whether it names tags, groups or topics, which the core widens by their descendants, or
+        lenses that may."""
+        named = any(getattr(self, name) for name in (*TAG_SETS, *TAG_FIELDS))
+        return named or self.checks is not None
 
     @classmethod
     def chosen(
