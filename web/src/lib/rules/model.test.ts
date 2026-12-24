@@ -15,11 +15,13 @@ import {
 	conditionsDropped,
 	conditionsOf,
 	fromApi,
+	isPlainNumber,
 	newAction,
 	newCondition,
 	newGroup,
 	newDate,
 	newModel,
+	plainNumber,
 	referencedIds,
 	toApi,
 	validate,
@@ -433,7 +435,7 @@ describe('steps of a rule', () => {
 						{
 							field: 'step',
 							op: 'gt',
-							value: 12.5,
+							value: '12.5',
 							path: 'flow.amount',
 							field_id: null,
 							case_sensitive: false
@@ -451,6 +453,52 @@ describe('steps of a rule', () => {
 		const condition = model.actions[1];
 		expect(condition.type === 'condition' && condition.conditions.kind).toBe('group');
 		expect(toApi(model)).toEqual(stepsDefinition);
+	});
+
+	it('writes the number a step condition compares with as text', () => {
+		const saved = (op: 'is' | 'in', value: number | (number | string)[]): ApiDefinition => ({
+			...stepsDefinition,
+			actions: [
+				{
+					type: 'condition',
+					conditions: {
+						all: [
+							{
+								field: 'step',
+								op,
+								value,
+								path: 'flow.amount',
+								field_id: null,
+								case_sensitive: false
+							}
+						],
+						not: false
+					}
+				}
+			]
+		});
+		const read = (definition: ApiDefinition) => {
+			const [step] = fromApi(definition).actions;
+			const [item] = step.type === 'condition' ? step.conditions.items : [];
+			return item?.kind === 'condition' ? item.value : undefined;
+		};
+		expect(read(saved('is', 12.5))).toBe('12.5');
+		expect(read(saved('in', [7, 'x']))).toEqual(['7', 'x']);
+	});
+
+	it.each([
+		['12.5', '12.5'],
+		['12.', '12'],
+		['.5', '0.5'],
+		['+3', '3'],
+		['-0.50', '-0.50'],
+		['12345678901234567.25', '12345678901234567.25'],
+		['-', ''],
+		['', ''],
+		['1e5', '']
+	])('reads the typed number %j as %j', (typed, number) => {
+		expect(plainNumber(typed)).toBe(number);
+		if (number) expect(isPlainNumber(number)).toBe(true);
 	});
 
 	it('asks for the conditions of a step an update emptied before the rule is saved again', () => {
@@ -499,10 +547,11 @@ describe('steps of a rule', () => {
 		const [first] = conditionsOf(condition.conditions);
 		first.path = `${ask.name}.total`;
 		first.op = 'is';
-		first.value = 7;
+		first.value = '7';
 		expect(validate(model, FIELDS)[first.key]).toBeUndefined();
-		// The emptied number field: still a number by its kind, and none.
-		first.value = NaN;
+		first.value = plainNumber('-');
+		expect(validate(model, FIELDS)[first.key]).toBeDefined();
+		first.op = 'gt';
 		expect(validate(model, FIELDS)[first.key]).toEqual({ code: 'number' });
 	});
 

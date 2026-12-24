@@ -16,7 +16,6 @@
 	import { session } from '#lib/session.svelte.ts';
 	import { kindOptions } from '#lib/identifiers.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
-	import { readNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		CHANNEL_LABELS,
@@ -42,6 +41,8 @@
 		changeField,
 		changeConditionField,
 		changeOperator,
+		isPlainNumber,
+		plainNumber,
 		operatorsFor,
 		takesNoValue,
 		type ConditionField,
@@ -171,36 +172,28 @@
 		true: m.rule_value_true,
 		false: m.rule_value_false
 	};
+	// The kind chosen last, or that of the field written in: a text of digits stays a text.
+	let chosen = $state<Kind | null>(null);
 	const kind = $derived.by((): Kind => {
 		const value = condition.value;
 		if (typeof value === 'boolean') return value ? 'true' : 'false';
-		if (typeof value === 'number') return 'number';
+		if (chosen && kinds.some((entry) => entry.value === chosen)) return chosen;
+		if (isPlainNumber(value) && condition.op !== 'contains') return 'number';
 		return ordered ? 'date' : 'text';
 	});
-	// What stands in the number field, as typed: the value is its number, or none while the
-	// field is empty or holds only a sign (which the check refuses), never a 0 nobody typed.
+	// What stands in the number field, as typed (`12.`): the value is its number, or none while
+	// the field is empty or holds only a sign, which the check refuses. It goes with the value.
 	let typed = $state<string | null>(null);
 	function setKind(next: string) {
 		typed = null;
-		if (next === 'true' || next === 'false') condition.value = next === 'true';
-		else if (next === 'number') condition.value = 0;
-		else condition.value = '';
+		chosen = next as Kind;
+		condition.value = next === 'true' || next === 'false' ? next === 'true' : '';
 	}
 	function stepInput(text: string) {
-		if (kind !== 'number') {
-			condition.value = text;
-			return;
-		}
-		typed = text;
-		const number = readNumber(text);
-		condition.value = number === '' ? NaN : Number(number);
+		chosen = kind;
+		typed = kind === 'number' ? text : null;
+		condition.value = kind === 'number' ? plainNumber(text) : text;
 	}
-	const shownNumber = $derived(
-		typed ??
-			(typeof condition.value === 'number' && Number.isFinite(condition.value)
-				? String(condition.value)
-				: '')
-	);
 	const operatorOptions = $derived(
 		operators.map((op) => ({
 			value: op,
@@ -456,7 +449,8 @@
 							type={kind === 'number' ? 'number' : 'text'}
 							aria-label={valueLabel}
 							aria-invalid={invalid || undefined}
-							value={kind === 'number' ? shownNumber : single}
+							step={kind === 'number' ? 'any' : undefined}
+							value={typed !== null && plainNumber(typed) === single ? typed : single}
 							oninput={(event) => stepInput(event.currentTarget.value)}
 						/>
 					{/if}

@@ -7,6 +7,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
 
 import json
 import math
+import re
 from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -165,6 +166,20 @@ def as_int(value: JsonValue) -> int | None:
 def as_number(value: JsonValue) -> float | None:
     """A whole or decimal number as a float; a truth value is none."""
     return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+_PLAIN_NUMBER = re.compile(r"-?[0-9]+(\.[0-9]+)?")
+
+
+def as_decimal(value: object) -> Decimal | None:
+    """A number as a decimal: a JSON number, or a text that writes one plainly (`84.20`). One
+    read as a float is exact up to 15 digits; a truth value is none."""
+    if isinstance(value, str):
+        return Decimal(value) if _PLAIN_NUMBER.fullmatch(value) else None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    number = Decimal(repr(value))
+    return number if number.is_finite() else None
 
 
 def as_bool(value: JsonValue) -> bool | None:

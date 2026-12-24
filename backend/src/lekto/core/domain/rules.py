@@ -33,7 +33,6 @@ into what the limit allows.
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
-import math
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, replace
@@ -52,6 +51,7 @@ from lekto.core.domain.date_trigger import DateBase, DateTrigger
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import (
+    FLOAT_REFUSED,
     FieldDefinition,
     FieldType,
     FieldValue,
@@ -76,7 +76,14 @@ from lekto.core.domain.ids import (
     WebhookId,
     new_id,
 )
-from lekto.core.domain.json_value import JsonValue, at_place, require_date, require_uuid
+from lekto.core.domain.json_value import (
+    JsonValue,
+    as_date,
+    as_decimal,
+    at_place,
+    require_date,
+    require_uuid,
+)
 from lekto.core.domain.mail_traits import MAIL_OPERATORS, check_mail_value
 from lekto.core.domain.master_data import DocumentType, TagScope
 from lekto.core.domain.progress import Progress
@@ -455,21 +462,23 @@ def validate_step_path(path: str) -> str:
 
 
 def _step_value(op: Operator, value: JsonValue) -> None:
-    """What a step condition compares with: a text, a number or true/false; `gt` and `lt` a
-    number or a date (`YYYY-MM-DD`)."""
+    """What a step condition compares with: a text (a number as one, `84.20`), a JSON number or
+    true/false; `gt` and `lt` a number or a date (`YYYY-MM-DD`)."""
     if isinstance(value, bool):
         if op in (Operator.GT, Operator.LT, Operator.CONTAINS):
             raise ValidationError(f"'{op}' does not compare with true or false")
         return
     if isinstance(value, int | float):
-        if isinstance(value, float) and not math.isfinite(value):
+        if as_decimal(value) is None:
             raise ValidationError("a number is finite")
         return
     if not isinstance(value, str):
         raise ValidationError("a step condition compares with a text, a number or true/false")
     _text(value, MAX_TEXT)
-    if op in (Operator.GT, Operator.LT):
-        require_date(value, "value")
+    if op in (Operator.GT, Operator.LT) and as_decimal(value) is None and as_date(value) is None:
+        raise ValidationError(
+            f"'{op}' compares with a number (`84.20`) or a date (YYYY-MM-DD), got {value!r}"
+        )
 
 
 # --- actions ----------------------------------------------------------------------------------
@@ -1015,8 +1024,9 @@ def check_fields(
     """Conditions and actions on fields fit the field's data type. ValidationError
     otherwise, naming the place; a missing field is a ValidationError too. `writing`: how the
     templates write values (`TemplateRenderer.writing`), by which text without markup is read.
-    `saved`: the rule is saved now, its values are given now (`field_from_input`); a rule saved
-    before keeps fitting with an amount in a currency the check of today refuses."""
+    `saved`: the rule is saved now, its values are given now (`field_from_input`), and a step
+    condition compares with no float, which would round a long number; a rule saved before keeps
+    fitting with one, and with an amount in a currency the check of today refuses."""
     places = [
         *(() if definition.conditions is None else condition_places(definition.conditions)),
         *(
@@ -1027,6 +1037,10 @@ def check_fields(
         ),
     ]
     for place, condition in places:
+        if saved and condition.field is ConditionField.STEP:
+            with at_place(place):
+                if any(isinstance(value, float) for value in condition.values):
+                    raise ValidationError(FLOAT_REFUSED)
         if condition.field is not ConditionField.FIELD:
             continue
         with at_place(place):

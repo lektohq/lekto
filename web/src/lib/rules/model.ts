@@ -479,12 +479,22 @@ function conditionFromApi(condition: ApiCondition): ConditionNode {
 		key: nextKey(),
 		field: condition.field,
 		op: condition.op,
-		value: clone(condition.value ?? null),
+		value: valueFromApi(condition),
 		fieldId: condition.field_id ?? null,
 		caseSensitive: condition.case_sensitive ?? false,
 		path: condition.path ?? null,
 		factKind: condition.fact_kind ?? null
 	};
+}
+
+/** A condition's value as the builder edits it: a number a step condition compares with is
+ * text, as the API takes it (a rule saved before may have a JSON number). */
+function valueFromApi({ field, value }: ApiCondition): Value {
+	const written = (item: string | number | boolean) =>
+		typeof item === 'number' ? String(item) : item;
+	if (field === 'step' && Array.isArray(value)) return value.map(written);
+	if (field === 'step' && typeof value === 'number') return String(value);
+	return clone(value ?? null);
 }
 
 /** Whether an update dropped every condition of the rule's head or of one of its condition
@@ -1024,16 +1034,26 @@ function checkValue(
 	}
 }
 
-/** What a step condition compares with: a text, a number or true/false; `gt` and `lt` a
- * number or a date; `contains` a text. */
+/** Whether a text writes a number plainly (`84.20`), as a step condition compares it with a
+ * number of the answer (`json_value.as_decimal`). */
+export function isPlainNumber(value: Value): value is string {
+	return typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value);
+}
+
+/** The number a number field holds, written plainly (`.5` as `0.5`); empty for none. */
+export function plainNumber(typed: string): string {
+	const [, sign, whole, fraction = ''] = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(typed.trim()) ?? [];
+	if (!whole && !fraction) return '';
+	return `${sign === '-' ? '-' : ''}${whole || '0'}${fraction && `.${fraction}`}`;
+}
+
+/** What a step condition compares with: a text (a number as one) or true/false; `gt` and `lt`
+ * a number or a date; `contains` a text. */
 function checkStepValue(op: Operator, value: Value): Problem | null {
-	// A number field that holds none (empty, or only a sign) keeps its kind and has no number.
-	if (typeof value === 'number' && !Number.isFinite(value)) return { code: 'number' };
 	if (op === 'gt' || op === 'lt') {
-		return typeof value === 'number' || isDate(value) ? null : { code: 'number' };
+		return isPlainNumber(value) || isDate(value) ? null : { code: 'number' };
 	}
-	if (op === 'contains') return checkText(value, LIMITS.text);
-	if (typeof value === 'boolean' || typeof value === 'number') return null;
+	if (op !== 'contains' && typeof value === 'boolean') return null;
 	return checkText(value, LIMITS.text);
 }
 

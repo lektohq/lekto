@@ -451,10 +451,16 @@ def field_from_input(definition: FieldDefinition, data: object) -> FieldValue:
     return value
 
 
+_FLOAT = "a JSON number with a decimal point or an exponent"
+_AS_TEXT = 'send it as text, e.g. "84.20"'
+FLOAT_REFUSED = f"{_FLOAT} is refused: {_AS_TEXT}"
+"""Why a float is refused where no field takes the value."""
+
+
 def _refused_float(definition: FieldDefinition) -> ValidationError:
     """The refusal of a float: it names the form and the way, not the float as it arrived."""
-    refusal = definition.refuses("a JSON number with a decimal point or an exponent")
-    return ValidationError(f'{refusal}: send it as text, e.g. "84.20"')
+    refusal = definition.refuses(_FLOAT)
+    return ValidationError(f"{refusal}: {_AS_TEXT}")
 
 
 def require_known_currency(definition: FieldDefinition, value: FieldValue, data: object) -> None:
