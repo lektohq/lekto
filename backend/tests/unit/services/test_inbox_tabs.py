@@ -3,12 +3,11 @@ new, who sees what, how a document leaves the inbox.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
-import itertools
 from datetime import timedelta
 
 import pytest
 
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import NotFoundError, PermissionDeniedError, ValidationError
 from lekto.core.domain.ids import DocumentId, new_id
 from lekto.core.domain.inbox import DONE_PERIOD, Departure, Done, InboxGroup, InboxTab
@@ -18,7 +17,6 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import DocumentFilter
-from lekto.core.services._executors import NodeExecutor
 from lekto.core.services.inbox import InboxItem
 from lekto.core.services.pipeline import MetadataResult
 from tests.builders import FAILED, NOW, OK, UNCERTAIN, Returns, incoming
@@ -26,18 +24,6 @@ from tests.unit.services.rules_support import Classifies
 from tests.unit.services.support import World
 
 MINUTE = timedelta(minutes=1)
-_numbers = itertools.count()
-
-
-async def arrive(
-    world: World, owner: User, executors: dict[Node, NodeExecutor] | None = None
-) -> Document:
-    """A document of `owner`, processed with `executors` (each node OK otherwise)."""
-    pipeline = world.pipeline(executors)
-    content = f"%PDF-1.7 {next(_numbers)}".encode()
-    document = await pipeline.receive(Actor(owner.id), incoming(content), filename="a.pdf")
-    await world.drain(pipeline)
-    return await world.documents.get(Actor(owner.id), document.id)
 
 
 async def contact(world: World, name: str) -> Contact:
@@ -92,7 +78,7 @@ async def test_a_document_green_by_itself_is_new_until_its_owner_sees_it(world: 
 
 async def test_seen_changes_nothing_but_the_inbox(world: World) -> None:
     owner = await world.user()
-    document = await arrive(world, owner)
+    document = await world.arrive(owner)
     world.clock.advance(MINUTE)
     await world.inbox.mark_seen(Actor(owner.id), document.id)
     after = await world.documents.get(Actor(owner.id), document.id)
@@ -102,7 +88,7 @@ async def test_seen_changes_nothing_but_the_inbox(world: World) -> None:
 
 async def test_reading_through_the_api_sets_nothing(world: World) -> None:
     owner = await world.user()
-    document = await arrive(world, owner)
+    document = await world.arrive(owner)
     await world.documents.view(Actor(owner.id), document.id)
     await world.documents.get(Actor(owner.id), document.id)
     assert tabs(await world.inbox.items(Actor(owner.id))) == [("a", InboxTab.NEW)]
@@ -113,7 +99,7 @@ async def test_reprocessing_makes_it_new_again_only_if_the_metadata_changed(
 ) -> None:
     owner = await world.user()
     acme = await contact(world, "ACME")
-    document = await arrive(world, owner)
+    document = await world.arrive(owner)
     world.clock.advance(MINUTE)
     await world.inbox.mark_seen(Actor(owner.id), document.id)
 
@@ -140,7 +126,7 @@ async def test_a_confirmed_document_is_new_for_no_one(world: World, by: Role) ->
     owner = await world.user()
     admin = await world.user(role=Role.ADMIN)
     confirming = owner if by is Role.USER else admin
-    yellow = await arrive(world, owner, {Node.JUDGE: Returns(UNCERTAIN)})
+    yellow = await world.arrive(owner, pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
     (item,) = await world.inbox.items(Actor(owner.id), tab=InboxTab.REVIEW)
     assert [open.node for open in item.open] == [Node.JUDGE]
     assert (await world.inbox.summary(Actor(owner.id))).worst_lane is Lane.YELLOW
@@ -168,8 +154,8 @@ async def test_a_retry_from_red_ending_green_by_itself(world: World) -> None:
     also with their metadata unchanged."""
     owner = await world.user()
     acme = await contact(world, "ACME")
-    filing = await arrive(world, owner, {Node.FILE: Returns(FAILED)})
-    reading = await arrive(world, owner, {Node.OCR: Returns(FAILED)})
+    filing = await world.arrive(owner, pipeline=world.pipeline({Node.FILE: Returns(FAILED)}))
+    reading = await world.arrive(owner, pipeline=world.pipeline({Node.OCR: Returns(FAILED)}))
     assert [item.state.tab for item in await world.inbox.items(Actor(owner.id))] == [
         InboxTab.INTERVENE,
         InboxTab.INTERVENE,
@@ -188,7 +174,7 @@ async def test_a_retry_from_red_ending_green_by_itself(world: World) -> None:
 
 async def test_a_yellow_document_reprocessed_green_by_itself_is_new(world: World) -> None:
     owner = await world.user()
-    yellow = await arrive(world, owner, {Node.JUDGE: Returns(UNCERTAIN)})
+    yellow = await world.arrive(owner, pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
     world.clock.advance(MINUTE)
     pipeline = world.pipeline()
     await pipeline.reprocess_from(Actor(owner.id), yellow.id, Node.JUDGE)
@@ -206,7 +192,7 @@ async def test_seen_is_per_user(world: World) -> None:
     on their own."""
     owner = await world.user()
     admin = await world.user(role=Role.ADMIN)
-    document = await arrive(world, owner)
+    document = await world.arrive(owner)
     world.clock.advance(MINUTE)
     await world.inbox.mark_seen(Actor(owner.id), document.id)
     assert await world.inbox.items(Actor(owner.id)) == []
@@ -229,10 +215,7 @@ async def test_reading_a_space_never_brings_a_document_into_an_inbox(world: Worl
     await world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
     await world.spaces.set_member(Actor(owner.id), shared.id, editor.id, SpaceRole.EDIT)
     pipeline = world.pipeline()
-    received = await pipeline.receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 s"), filename="s.pdf", space=shared.id
-    )
-    await world.drain(pipeline)
+    received = await world.arrive(owner, pipeline=pipeline, filename="s.pdf", space=shared.id)
     assert await world.documents.get(Actor(reader.id), received.id)
     await world.inbox.mark_seen(Actor(reader.id), received.id)  # nothing to see for them
     async with world.uow() as uow:
@@ -248,7 +231,7 @@ async def test_reading_a_space_never_brings_a_document_into_an_inbox(world: Worl
 async def test_seeing_it_again_keeps_when_it_left(world: World) -> None:
     """The web UI reports seen on every open: once seen since it became new, the time stays."""
     owner = await world.user()
-    document = await arrive(world, owner)
+    document = await world.arrive(owner)
     world.clock.advance(MINUTE)
     await world.inbox.mark_seen(Actor(owner.id), document.id)
     world.clock.advance(MINUTE)
@@ -280,7 +263,7 @@ async def test_metadata_a_person_sets_during_the_run_is_their_decision(world: Wo
         await world.documents.change_metadata(Actor(owner.id), received.id, change)
         by_hand.append(received.id)
     imported = MetadataResult(OK, DocumentChanges(contact_id=acme.id), confirms=True)
-    taken_over = await arrive(world, owner, {Node.JUDGE: Returns(imported)})
+    taken_over = await world.arrive(owner, pipeline=world.pipeline({Node.JUDGE: Returns(imported)}))
     await world.drain(pipeline)
     for id in (*by_hand, taken_over.id):
         document = await world.documents.get(Actor(owner.id), id)
@@ -291,7 +274,7 @@ async def test_metadata_a_person_sets_during_the_run_is_their_decision(world: Wo
 async def test_a_deleted_users_seen_marks_go(world: World) -> None:
     owner = await world.user()
     admin, other = await world.user(role=Role.ADMIN), await world.user(role=Role.ADMIN)
-    document = await arrive(world, owner)
+    document = await world.arrive(owner)
     await world.inbox.mark_seen(Actor(admin.id), document.id)
     await world.inbox.mark_seen(Actor(owner.id), document.id)
     await world.users.delete_user(Actor(other.id), admin.id)
@@ -300,7 +283,7 @@ async def test_a_deleted_users_seen_marks_go(world: World) -> None:
 
 async def test_seen_needs_read_access_and_counts_for_new_documents_only(world: World) -> None:
     owner, stranger = await world.user(), await world.user()
-    yellow = await arrive(world, owner, {Node.JUDGE: Returns(UNCERTAIN)})
+    yellow = await world.arrive(owner, pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
     for mark in (world.inbox.mark_seen, world.inbox.mark_unseen):
         with pytest.raises(NotFoundError):
             await mark(Actor(stranger.id), yellow.id)
@@ -311,7 +294,7 @@ async def test_seen_needs_read_access_and_counts_for_new_documents_only(world: W
 
 async def test_done_lasts_fourteen_days(world: World) -> None:
     owner = await world.user()
-    document = await arrive(world, owner)
+    document = await world.arrive(owner)
     await world.inbox.mark_seen(Actor(owner.id), document.id)
     world.clock.advance(DONE_PERIOD)
     assert len(await world.inbox.items(Actor(owner.id), tab=InboxTab.DONE)) == 1
@@ -323,9 +306,9 @@ async def test_done_lasts_fourteen_days(world: World) -> None:
 async def test_all_as_seen_marks_what_is_new(world: World) -> None:
     owner, other = await world.user(), await world.user()
     admin = await world.user(role=Role.ADMIN)
-    first, second = await arrive(world, owner), await arrive(world, owner)
-    await arrive(world, owner, {Node.JUDGE: Returns(UNCERTAIN)})
-    theirs = await arrive(world, other)
+    first, second = await world.arrive(owner), await world.arrive(owner)
+    await world.arrive(owner, pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
+    theirs = await world.arrive(other)
     world.clock.advance(MINUTE)
     assert await world.inbox.mark_all_seen(Actor(owner.id)) == 2
     assert [item.state.tab for item in await world.inbox.items(Actor(owner.id))] == [
@@ -349,7 +332,7 @@ async def test_every_users_inbox_is_for_admins(world: World) -> None:
 
 async def test_pages_of_the_inbox(world: World) -> None:
     owner = await world.user()
-    documents = [await arrive(world, owner) for _ in range(3)]
+    documents = [await world.arrive(owner) for _ in range(3)]
     first = await world.inbox.items(Actor(owner.id), limit=2)
     rest = await world.inbox.items(Actor(owner.id), after=first[-1].document.id, limit=2)
     assert [item.document.id for item in [*first, *rest]] == [
@@ -362,9 +345,9 @@ async def test_done_goes_by_when_documents_left(world: World) -> None:
     stay in that order. A page after a document that is no longer done cannot be told."""
     owner = await world.user()
     older, newer, confirmed = (
-        await arrive(world, owner),
-        await arrive(world, owner),
-        await arrive(world, owner, {Node.JUDGE: Returns(UNCERTAIN)}),
+        await world.arrive(owner),
+        await world.arrive(owner),
+        await world.arrive(owner, pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)})),
     )
     world.clock.advance(MINUTE)
     await world.inbox.mark_seen(Actor(owner.id), newer.id)
@@ -396,10 +379,10 @@ async def test_a_cursor_of_done_tells_nothing_about_others_documents(world: Worl
     /documents` refuses it; an admin of every inbox may name any."""
     owner, other = await world.user(), await world.user()
     admin = await world.user(role=Role.ADMIN)
-    mine = await arrive(world, owner)
+    mine = await world.arrive(owner)
     await world.inbox.mark_seen(Actor(owner.id), mine.id)
     world.clock.advance(MINUTE)
-    theirs = await arrive(world, other, {Node.JUDGE: Returns(UNCERTAIN)})
+    theirs = await world.arrive(other, pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
     await world.pipeline().confirm(Actor(other.id), theirs.id, DocumentChanges())
     await world.drain()
     for cursor in (theirs.id, DocumentId(new_id())):
@@ -420,8 +403,8 @@ async def test_lists_say_whether_a_document_stands_in_the_callers_inbox(world: W
     admin = await world.user(role=Role.ADMIN)
     shared = await world.spaces.create(Actor(owner.id), "Shared")
     await world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
-    seen, new = await arrive(world, owner), await arrive(world, owner)
-    yellow = await arrive(world, owner, {Node.JUDGE: Returns(UNCERTAIN)})
+    seen, new = await world.arrive(owner), await world.arrive(owner)
+    yellow = await world.arrive(owner, pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
     await world.documents.move(Actor(owner.id), new.id, shared.id)
     await world.inbox.mark_seen(Actor(owner.id), seen.id)
     processing = await world.pipeline().receive(
@@ -459,7 +442,7 @@ async def test_a_moved_document_is_new_for_who_could_not_read_it_before(world: W
     )
     household = await world.spaces.create(Actor(owner.id), "Household")
     await world.spaces.set_member(Actor(owner.id), household.id, partner.id, SpaceRole.EDIT)
-    seen, unseen = await arrive(world, owner), await arrive(world, owner)
+    seen, unseen = await world.arrive(owner), await world.arrive(owner)
     await world.inbox.mark_seen(Actor(owner.id), seen.id)
     world.clock.advance(MINUTE)
     for document in (seen, unseen):

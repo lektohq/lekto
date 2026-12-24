@@ -30,7 +30,6 @@ from lekto.core.services.inbox import open_nodes
 from lekto.core.services.pipeline import MetadataResult
 from lekto.core.services.rules import RuleService
 from tests import builders, person_numbers
-from tests.builders import incoming
 from tests.unit.services.classification_support import (
     INVOICE,
     classifying,
@@ -225,13 +224,7 @@ async def test_a_space_a_person_decided_is_left(world: World) -> None:
 
 async def arrive(world: World, uploader: User, answer: dict[str, Any]) -> Document:
     pipeline = classifying(world, FakeLanguageModel(responder(answer, extraction())))
-    received = await pipeline.receive(
-        Actor(uploader.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    await world.put_text(received, INVOICE)
-    await world.drain(pipeline)
-    async with world.uow() as uow:
-        return await uow.documents.get(received.id)
+    return await world.arrive(uploader, pipeline=pipeline, text=INVOICE)
 
 
 @pytest.mark.usefixtures("seeded")
@@ -250,8 +243,7 @@ async def test_accepting_the_suggestion_moves_it_and_it_is_new_for_the_others(
         Actor(john.id), document.id, DocumentChanges(), accept_suggestions=True
     )
     await world.drain(world.pipeline(keep={Node.APPLY_RULES}))
-    async with world.uow() as uow:
-        moved = await uow.documents.get(document.id)
+    moved = await world.reload(document)
     assert moved.space_id == shared.id
     assert moved.space_confirmed_at is not None
     assert moved.lane is Lane.GREEN
@@ -267,8 +259,7 @@ async def test_keeping_the_space_is_a_decision(world: World) -> None:
     await world.pipeline(keep={Node.APPLY_RULES}).confirm(
         Actor(john.id), document.id, DocumentChanges()
     )
-    async with world.uow() as uow:
-        kept = await uow.documents.get(document.id)
+    kept = await world.reload(document)
     assert kept.space_id == home.id
     assert kept.space_confirmed_at is not None  # the judge leaves it from now on
 
@@ -319,8 +310,7 @@ async def test_a_suggestion_the_confirming_editor_cannot_take_keeps_the_space(
     await world.pipeline(keep={Node.APPLY_RULES}).confirm(
         Actor(bob.id), document.id, DocumentChanges(), accept_suggestions=True
     )
-    async with world.uow() as uow:
-        kept = await uow.documents.get(document.id)
+    kept = await world.reload(document)
     assert kept.space_id == home.id
     assert kept.space_confirmed_at is not None
 

@@ -159,10 +159,7 @@ async def test_the_files_are_read_from_a_copy_not_held_in_memory(
 
 async def test_a_new_version_takes_the_original_s_place_and_runs_anew(world: World) -> None:
     owner = await world.user()
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(STACK), filename="stack.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, STACK, filename="stack.pdf")
     for key in derivative_keys(document.id, 3):
         await world.object_store.put(key, b"x", content_type="x")
     async with world.uow() as uow:
@@ -197,10 +194,7 @@ async def test_a_new_version_that_is_not_stored_leaves_the_derivatives(
 ) -> None:
     """They go only when nothing but the commit is left to fail."""
     owner = await world.user()
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(STACK), filename="stack.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, STACK, filename="stack.pdf")
     for key in derivative_keys(document.id, 1):
         await world.object_store.put(key, b"x", content_type="x")
 
@@ -223,10 +217,7 @@ async def test_a_new_version_stored_as_it_was_cancelled_keeps_its_file(world: Wo
     """Cancelled while the database answered the commit: the version is stored, its file
     stays."""
     owner = await world.user()
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(STACK), filename="stack.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, STACK, filename="stack.pdf")
     cancelled = CancelledCommit(world.uow)
     pipeline = world.pipeline(unit_of_work=cancelled)
     cancelled.armed = True
@@ -242,8 +233,7 @@ async def test_a_new_version_stored_as_it_was_cancelled_keeps_its_file(world: Wo
 async def test_a_new_version_helps_a_document_that_failed(world: World) -> None:
     owner = await world.user()
     pipeline = world.pipeline({Node.PAGES: Returns(FAILED)})
-    document = await pipeline.receive(Actor(owner.id), incoming(STACK), filename="stack.pdf")
-    await world.drain(pipeline)
+    document = await world.arrive(owner, STACK, pipeline=pipeline, filename="stack.pdf")
     assert (await world.documents.get(Actor(owner.id), document.id)).lane is Lane.RED
     view = await world.pipeline().new_version(
         Actor(owner.id), document.id, incoming(PART), filename="november.pdf"
@@ -287,8 +277,7 @@ async def test_a_new_version_must_be_a_new_file_of_a_kind_a_document_has(world: 
 async def test_a_mail_takes_no_new_version(world: World) -> None:
     owner = await world.user()
     mail = b"From: a@example.org\r\nSubject: Hi\r\n\r\nHello\r\n"
-    letter = await world.pipeline().receive(Actor(owner.id), incoming(mail), filename="m.eml")
-    await world.drain()
+    letter = await world.arrive(owner, mail, filename="m.eml")
     with pytest.raises(UnsupportedMediaTypeError) as refused:
         await world.pipeline().new_version(
             Actor(owner.id), letter.id, incoming(b"%PDF-1.7 a scan"), filename="scan.pdf"

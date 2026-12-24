@@ -29,7 +29,7 @@ from lekto.core.services._push_queue import PUSH_DELAY, PUSH_JOB, queue_push
 from lekto.core.services.inbox import in_inbox
 from lekto.core.services.push import PushService
 from tests import builders
-from tests.builders import UNCERTAIN, Returns, incoming
+from tests.builders import UNCERTAIN, Returns
 from tests.contracts.push import AUTH
 from tests.unit.services.support import World
 
@@ -55,8 +55,7 @@ async def waiting(world: World, service: PushService, owner: User) -> Document:
     """A document of `owner` that comes to wait (yellow); the push service hears of it."""
     pipeline = world.pipeline({Node.JUDGE: Returns(UNCERTAIN)})
     content = f"%PDF-1.7 {next(_numbers)}".encode()
-    received = await pipeline.receive(Actor(owner.id), incoming(content), filename="a.pdf")
-    await world.drain(pipeline)
+    received = await world.arrive(owner, content, pipeline=pipeline)
     for event in world.events():
         if isinstance(event, ReviewRequired) and event.document_id == received.id:
             await service.on_event(event)
@@ -94,10 +93,7 @@ async def test_a_green_document_a_rule_puts_up_for_review_is_told_as_waiting(
     service = push(world, sender)
     owner = await world.user()
     await with_device(world, service, owner)
-    received = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 green"), filename="a.pdf"
-    )
-    await world.drain()
+    received = await world.arrive(owner)
     async with world.uow() as uow:
         document = await uow.documents.get(received.id)
         review = RuleReview(written("check").by_rule("Audit"), RuleId(new_id()), 1, builders.NOW)
@@ -170,8 +166,7 @@ async def test_a_document_noted_while_the_notification_is_made_is_told_with_it(
     await with_device(world, service, owner)
     await waiting(world, service, owner)
     pipeline = world.pipeline({Node.JUDGE: Returns(UNCERTAIN)})
-    late = await pipeline.receive(Actor(owner.id), incoming(b"%PDF-1.7 late"), filename="b.pdf")
-    await world.drain(pipeline)
+    late = await world.arrive(owner, pipeline=pipeline, filename="b.pdf")
     (event,) = [
         item
         for item in world.events()

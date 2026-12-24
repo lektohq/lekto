@@ -24,7 +24,6 @@ from lekto.core.domain.rights import (
 )
 from lekto.core.domain.users import Role, User
 from lekto.core.services.profiles import ProfileChanges, ProfileService
-from tests.builders import incoming
 from tests.contracts.images import image
 from tests.unit.services.support import World
 
@@ -116,10 +115,7 @@ async def test_who_maintains_contacts_enables_a_topic_by_choosing_it(world: Worl
     nord = await world.master_data.create_contact(Actor(admin.id), "Nord")
 
     async def choose(user: User) -> None:
-        document = await world.pipeline().receive(
-            Actor(user.id), incoming(f"%PDF-1.7 {user.id}".encode()), filename="x.pdf"
-        )
-        await world.drain()
+        document = await world.arrive(user, f"%PDF-1.7 {user.id}".encode(), filename="x.pdf")
         changes = DocumentChanges(contact_id=nord.id, topic_id=work.id)
         await world.documents.change_metadata(Actor(user.id), document.id, changes)
 

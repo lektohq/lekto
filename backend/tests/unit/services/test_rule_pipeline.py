@@ -54,7 +54,7 @@ from lekto.core.services.rules.running import (
 )
 from lekto.core.services.rules.situation import RunInput
 from lekto.core.services.rules.steps import run_rules
-from tests.builders import TEMPLATES
+from tests.builders import TEMPLATES, incoming_pdf
 from tests.unit.services.rules_support import (
     Classifies,
     Titles,
@@ -63,7 +63,6 @@ from tests.unit.services.rules_support import (
     contact_is,
     definition,
     has_tag,
-    incoming_pdf,
     notes,
     reports,
     rule_world,
@@ -151,7 +150,7 @@ async def test_conflicting_rules_wait_in_the_inbox_until_the_owner_decides(world
     )
     await world.drain(r.pipeline())
 
-    document = await r.stored(document)
+    document = await r.world.reload(document)
     assert (document.lane, document.contact_id) == (Lane.GREEN, acme.id)
     # The rules ran again on the decided field: still in conflict, but nothing is open.
     again = (await r.rule_entries(document, RULES))[-1]
@@ -184,7 +183,7 @@ async def test_a_required_field_set_by_hand_waits_for_a_person(world: World) -> 
     )
     await world.drain(r.pipeline())
 
-    document = await r.stored(document)
+    document = await r.world.reload(document)
     assert document.lane is Lane.GREEN
     assert document.fields == {asn.id: Decimal(4711)}
 
@@ -233,7 +232,7 @@ async def test_a_rule_does_not_replace_the_models_value(world: World) -> None:
     # The owner takes the rule's value; it is not yellow again.
     await r.pipeline().confirm(Actor(owner.id), document.id, DocumentChanges(contact_id=rule.id))
     await world.drain(r.pipeline())
-    document = await r.stored(document)
+    document = await r.world.reload(document)
     assert (document.lane, document.contact_id) == (Lane.GREEN, rule.id)
     # The confirmation records the model's value the owner corrected.
     (confirmed,) = await r.rule_entries(document, PERSON)
@@ -257,7 +256,7 @@ async def test_a_forced_review_holds_the_document_once(world: World) -> None:
     await r.pipeline().confirm(Actor(owner.id), document.id, DocumentChanges())
     await world.drain(r.pipeline())
 
-    document = await r.stored(document)
+    document = await r.world.reload(document)
     assert document.lane is Lane.GREEN
     again = (await r.rule_entries(document, RULES))[-1]
     assert notes(again.result.output) == [("review", "overruled"), ("review", "overruled")]
@@ -288,7 +287,7 @@ async def test_unconfirmed_model_values_do_not_file_into_a_space_others_see(
     # Confirmed by the owner, the contact is trusted: the rule files.
     await r.pipeline().confirm(Actor(owner.id), document.id, DocumentChanges())
     await world.drain(r.pipeline())
-    document = await r.stored(document)
+    document = await r.world.reload(document)
     assert (document.lane, document.space_id) == (Lane.GREEN, shared.id)
     assert [item.id for item in await world.visible(reader.id)] == [document.id]
 
@@ -345,7 +344,7 @@ async def test_a_withdrawn_edit_right_stops_the_rule_from_filing(world: World) -
     # Keeping the space: the rule is refused again, but the document is filed.
     await r.pipeline().confirm(Actor(owner.id), document.id, DocumentChanges())
     await world.drain(r.pipeline())
-    document = await r.stored(document)
+    document = await r.world.reload(document)
     assert (document.lane, document.space_id) == (Lane.GREEN, default.id)
 
 
@@ -364,7 +363,7 @@ async def test_filing_holds_after_the_uploader_lost_the_space(world: World) -> N
 
     await world.drain(pipeline)
 
-    document = await r.stored(received)
+    document = await r.world.reload(received)
     assert (document.lane, document.space_id) == (Lane.GREEN, office.id)
     assert document.processing.outcomes[Node.FILE] is Outcome.OK
     assert DocumentFiled.type in world.event_types()
@@ -385,7 +384,7 @@ async def test_the_rules_of_a_space_run_whoever_wrote_them(world: World) -> None
 
     await world.drain(pipeline)
 
-    document = await r.stored(received)
+    document = await r.world.reload(received)
     assert document.tag_ids == {mine.id, everyone.id}
     (entry,) = await r.rule_entries(document, RULES)
     assert entry.result.input["rules"] == [
@@ -607,7 +606,7 @@ async def test_a_persons_fact_decision_runs_the_change_rules(world: World) -> No
             new_value="R-4711",
         ),
     )
-    assert (await r.stored(reminder)).fields[note.id] == "Rechnung R-4711"
+    assert (await r.world.reload(reminder)).fields[note.id] == "Rechnung R-4711"
 
 
 async def test_only_admins_write_and_apply_rules_on_a_persons_facts(world: World) -> None:

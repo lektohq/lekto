@@ -44,13 +44,13 @@ from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
 from lekto.core.services.rules.running import HIDES, TRASHES, act
 from tests import builders
+from tests.builders import incoming_pdf
 from tests.unit.services.rules_support import (
     RuleWorld,
     all_of,
     channel_api,
     contact_is,
     definition,
-    incoming_pdf,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -67,7 +67,7 @@ def in_days(days: int, base: DateBase = DateBase.RUN_DAY) -> DateTrigger:
 
 async def changed(r: RuleWorld, owner: User, document: Document, **changes: Any) -> Document:
     await r.documents.change_metadata(Actor(owner.id), document.id, DocumentChanges(**changes))
-    return await r.stored(document)
+    return await r.world.reload(document)
 
 
 async def change_notes(r: RuleWorld, document: Document) -> list[tuple[str, str]]:
@@ -284,12 +284,12 @@ async def test_later_ends_only_the_reviews_of_the_rules_by_the_resubmission(worl
     await r.documents.resubmit(Actor(owner.id), document.id, TODAY + timedelta(days=1), "n")
     await run_on(r, TODAY + timedelta(days=1))
     await changed(r, owner, document, contact_id=acme.id)
-    assert len((await r.stored(document)).reviews) == 3
+    assert len((await r.world.reload(document)).reviews) == 3
 
     world.clock.set(world.clock.now() + timedelta(days=1))
     await r.documents.later(Actor(owner.id), document.id, TODAY + timedelta(days=9))
 
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert sorted(review.reason.text for review in stored.reviews) == [
         "rule 'Andere': sonst",
         "rule 'Hinzugefügt': Hinzugefügt",
@@ -317,11 +317,11 @@ async def test_later_takes_a_new_note_and_refuses_the_past_and_a_day_not_yet_due
         await r.documents.later(Actor(owner.id), document.id, TODAY)
     assert past.value.reason is not None
     assert past.value.reason.code is ReasonCode.RESUBMISSION_IN_PAST
-    assert (await r.stored(document)).resubmission is not None
-    assert (await r.stored(document)).resubmission.day == tomorrow  # type: ignore[union-attr]
+    assert (await r.world.reload(document)).resubmission is not None
+    assert (await r.world.reload(document)).resubmission.day == tomorrow  # type: ignore[union-attr]
 
     await r.documents.later(Actor(owner.id), document.id, TODAY + timedelta(days=9), "neu")
-    renewed = (await r.stored(document)).resubmission
+    renewed = (await r.world.reload(document)).resubmission
     assert renewed is not None
     assert (renewed.day, renewed.note, renewed.by) == (TODAY + timedelta(days=9), "neu", owner.id)
 
@@ -335,11 +335,11 @@ async def test_confirming_a_review_clears_the_due_resubmission_and_keeps_a_later
     await review_rule(r, "Wiedervorlage", DateBase.RESUBMISSION)
     await r.documents.resubmit(Actor(owner.id), document.id, TODAY + timedelta(days=1), "n")
     await run_on(r, TODAY + timedelta(days=1))
-    assert (await r.stored(document)).under_review
+    assert (await r.world.reload(document)).under_review
     await r.pipeline().confirm(
         Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True
     )
-    assert (await r.stored(document)).resubmission is None
+    assert (await r.world.reload(document)).resubmission is None
 
     later = await r.arrive(owner)
     await r.documents.resubmit(Actor(owner.id), later.id, TODAY + timedelta(days=30), "n")
@@ -352,7 +352,7 @@ async def test_confirming_a_review_clears_the_due_resubmission_and_keeps_a_later
         await uow.documents.update(stored)
         await uow.commit()
     await r.pipeline().confirm(Actor(owner.id), later.id, DocumentChanges())
-    assert (await r.stored(later)).resubmission is not None
+    assert (await r.world.reload(later)).resubmission is not None
 
 
 async def test_confirming_a_yellow_document_clears_the_due_resubmission(world: World) -> None:
@@ -370,7 +370,7 @@ async def test_confirming_a_yellow_document_clears_the_due_resubmission(world: W
     )
     await world.drain(r.pipeline())
 
-    assert (await r.stored(document)).resubmission is None
+    assert (await r.world.reload(document)).resubmission is None
 
 
 @pytest.mark.parametrize("lane", [Lane.YELLOW, Lane.GREEN])
@@ -393,7 +393,7 @@ async def test_confirming_clears_a_resubmission_due_today_in_the_zone_of_tz(
             )
             await uow.documents.update(stored)
             await uow.commit()
-    document = await r.stored(document)
+    document = await r.world.reload(document)
     assert (document.lane, document.under_review) == (lane, lane is Lane.GREEN)
     await r.documents.resubmit(Actor(owner.id), document.id, date(2026, 10, 7), "n")
     world.clock.set(builders.LATE)
@@ -402,7 +402,7 @@ async def test_confirming_clears_a_resubmission_due_today_in_the_zone_of_tz(
         Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True
     )
 
-    assert (await r.stored(document)).resubmission is None
+    assert (await r.world.reload(document)).resubmission is None
 
 
 async def test_the_hint_names_the_enabled_rules_by_the_resubmission_that_reach_the_document(
@@ -448,7 +448,7 @@ async def test_a_rule_by_the_resubmission_writes_its_note_into_the_review(world:
         Actor(owner.id), document.id, TODAY + timedelta(days=1), "Angebot nachfassen"
     )
     await run_on(r, TODAY + timedelta(days=1))
-    (review,) = (await r.stored(document)).reviews
+    (review,) = (await r.world.reload(document)).reviews
     assert review.reason.text == "rule 'Wiedervorlage': Angebot nachfassen"
 
 
@@ -631,7 +631,7 @@ async def test_the_dry_run_of_a_rule_that_trashes_the_document_in_another_space_
     )
     preview = await r.applications.preview(Actor(owner.id), rule.id)
     assert [item.document.id for item in preview.items] == [document.id]
-    assert (await r.stored(document)).title != "touched in the trash"
+    assert (await r.world.reload(document)).title != "touched in the trash"
 
 
 async def test_on_arrival_a_rule_that_trashes_the_document_in_another_space_runs_no_rule_there(
@@ -711,7 +711,7 @@ async def test_on_arrival_hiding_waits_until_the_document_is_filed(world: World)
     pipeline = r.pipeline()
     await pipeline.confirm(Actor(owner.id), yellow.id, DocumentChanges(), accept_suggestions=True)
     await world.drain(pipeline)
-    assert (await r.stored(yellow)).hidden is not None
+    assert (await r.world.reload(yellow)).hidden is not None
 
 
 async def test_a_rule_by_the_retention_date_hides_on_the_day(world: World) -> None:
@@ -722,8 +722,8 @@ async def test_a_rule_by_the_retention_date_hides_on_the_day(world: World) -> No
     until = TODAY + timedelta(days=3)
     await r.documents.set_retention(Actor(owner.id), document.id, until)
     await run_on(r, until - timedelta(days=1))
-    assert (await r.stored(document)).hidden is None
+    assert (await r.world.reload(document)).hidden is None
     await run_on(r, until)
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert stored.hidden is not None and stored.retention is not None
     assert stored.retention.manual

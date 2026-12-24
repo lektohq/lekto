@@ -3,7 +3,6 @@ classification that sets values like the model, and builders for rule definition
 
 import dataclasses
 import re
-import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import Any
@@ -40,12 +39,12 @@ from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
 from lekto.core.services._executors import NodeExecutor
 from lekto.core.services.documents import DocumentService
-from lekto.core.services.pipeline import IncomingFile, MetadataResult, PipelineService
+from lekto.core.services.pipeline import MetadataResult, PipelineService
 from lekto.core.services.rules import RuleService
 from lekto.core.services.rules.retroactive import RuleApplicationService
 from lekto.core.services.users import UserService
 from tests import builders
-from tests.builders import checked, incoming, sure
+from tests.builders import checked, sure
 from tests.unit.services.support import World
 
 MAX_TEXT = builders.DEFAULT_SETTINGS.rule_max_text
@@ -255,17 +254,9 @@ class RuleWorld:
         """Upload a document, give it `text` as its parsed Markdown, process it; the stored
         document."""
         pipeline = self.pipeline(classify, fields, facts)
-        received = await pipeline.receive(
-            Actor(owner.id), incoming_pdf(), filename=filename, space=space
+        return await self.world.arrive(
+            owner, pipeline=pipeline, text=text, filename=filename, space=space
         )
-        if text is not None:
-            await self.world.put_text(received, text)
-        await self.world.drain(pipeline)
-        return await self.stored(received)
-
-    async def stored(self, document: Document) -> Document:
-        async with self.world.uow() as uow:
-            return await uow.documents.get(document.id)
 
     async def log(self, document: Document) -> list[NodeRun]:
         async with self.world.uow() as uow:
@@ -280,11 +271,6 @@ class RuleWorld:
 
     async def deactivate(self, user: User) -> None:
         await self.world.users.update(Actor(self.admin.id), user.id, active=False)
-
-
-def incoming_pdf() -> IncomingFile:
-    """A PDF file with unique content."""
-    return incoming(b"%PDF-1.7\n" + uuid.uuid4().hex.encode())
 
 
 async def rule_world(world: World) -> RuleWorld:

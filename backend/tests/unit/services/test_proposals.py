@@ -60,8 +60,7 @@ async def _stored(
 
 
 async def _document(world: World, document: Document) -> Document:
-    async with world.uow() as uow:
-        return await uow.documents.get(document.id)
+    return await world.reload(document)
 
 
 async def _pushed(world: World) -> list[tuple[str, dict[str, object]]]:

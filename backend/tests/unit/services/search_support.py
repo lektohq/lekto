@@ -15,7 +15,6 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import EmbeddingsError
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.jobs import Job
-from lekto.core.domain.rights import Actor
 from lekto.core.domain.search import EmbeddingStamp, IndexDocument
 from lekto.core.domain.users import User
 from lekto.core.ports.embeddings import EmbeddingResult
@@ -25,7 +24,6 @@ from lekto.core.services.indexing import INDEX_JOB, SUBSCRIBER, IndexingPolicy, 
 from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.pipeline import PipelineService
 from tests import builders
-from tests.builders import incoming
 from tests.unit.services.support import World
 
 
@@ -129,12 +127,9 @@ class Setup:
 
     async def document(self, owner: User, text: str = "Stromrechnung September") -> Document:
         """A document that went through the pipeline (green), with `text` as its parsed text."""
-        received = await self.world.pipeline().receive(
-            Actor(owner.id), incoming(b"%PDF-1.7 " + text.encode()), filename="strom.pdf"
-        )
-        await self.world.put_text(received, text)
+        document = await self.world.arrive(owner, text=text, filename="strom.pdf")
         await self.settle()
-        return await self.world.documents.get(Actor(owner.id), received.id)
+        return document
 
     def entry(self, id: DocumentId) -> IndexDocument:
         return self.index.documents[id]
@@ -174,10 +169,6 @@ class Meanings:
             self.embeddings,
             replace(builders.NEIGHBOURS, **{"dimensions": self.DIMENSIONS, **policy}),
         )
-
-
-async def run_due(indexing: IndexingService) -> int:
-    return await builders.drain(indexing)
 
 
 def index_jobs(world: World) -> list[Job]:

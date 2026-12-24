@@ -40,8 +40,7 @@ SCAN = fake_pdf(2, "the forgotten page and its blank back")
 async def two(world: World) -> tuple[User, Document, Document]:
     """A user's stack of three pages and their scan of two, both processed."""
     owner, stack = await received(world)
-    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan_0412.pdf")
-    await world.drain()
+    scan = await world.arrive(owner, SCAN, filename="scan_0412.pdf")
     return owner, stack, scan
 
 
@@ -55,12 +54,9 @@ async def relation(world: World, newer: Document, older: Document) -> None:
 
 async def test_a_merge_that_makes_a_document_too_long_leaves_both_as_they_are(world: World) -> None:
     owner, stack = await received(world)
-    long = await world.pipeline().receive(
-        Actor(owner.id),
-        incoming(fake_pdf(MAX_DOCUMENT_PAGES - 2, "nearly the longest")),
-        filename="long.pdf",
+    long = await world.arrive(
+        owner, fake_pdf(MAX_DOCUMENT_PAGES - 2, "nearly the longest"), filename="long.pdf"
     )
-    await world.drain()
     before = world.object_store.keys()
     every = [(1, page) for page in range(1, MAX_DOCUMENT_PAGES - 1)]
     with pytest.raises(ValidationError) as refused:
@@ -252,8 +248,7 @@ async def test_who_may_merge_and_what(world: World) -> None:
         Actor(stranger.id), incoming(fake_pdf(1, "theirs")), filename="theirs.pdf"
     )
     mail = b"From: a@example.org\r\nSubject: Hi\r\n\r\nHello\r\n"
-    letter = await world.pipeline().receive(Actor(owner.id), incoming(mail), filename="m.eml")
-    await world.drain()
+    letter = await world.arrive(owner, mail, filename="m.eml")
     merge = [part(1, (1, 1), replaces=True)]
     with pytest.raises(NotFoundError):  # every document needs the right to edit its pages
         await world.editing.edit(Actor(owner.id), stack.id, merge, documents=[theirs.id])

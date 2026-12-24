@@ -493,6 +493,11 @@ def incoming(data: bytes) -> IncomingFile:
     return IncomingFile.of(path)
 
 
+def incoming_pdf() -> IncomingFile:
+    """A PDF file with unique content."""
+    return incoming(b"%PDF-1.7\n" + new_id().hex.encode())
+
+
 def skip_classification(pipeline: PipelineService) -> PipelineService:
     """Let classification and field extraction pass as OK, for tests about other things."""
     for node in (Node.JUDGE, Node.FIELDS):

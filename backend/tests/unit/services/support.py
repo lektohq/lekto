@@ -97,7 +97,7 @@ from lekto.core.services.updates import UpdateService
 from lekto.core.services.users import UserService
 from lekto.core.services.webhooks import WebhookDeliveryService, WebhookService
 from tests import builders
-from tests.builders import SAMPLES, PlaceholderNode, incoming
+from tests.builders import SAMPLES, PlaceholderNode, incoming, incoming_pdf
 
 LINK_BASE = builders.PUBLIC_URL
 """`LEKTO_PUBLIC_URL` of the services that need it."""
@@ -577,6 +577,33 @@ class World:
         await self.put_text(document, text)
         return document
 
+    async def arrive(
+        self,
+        owner: User,
+        data: bytes | None = None,
+        *,
+        pipeline: PipelineService | None = None,
+        text: str | bytes | None = None,
+        filename: str = "a.pdf",
+        **received: Any,
+    ) -> Document:
+        """A file `owner` uploads (a PDF of its own without `data`), with `text` as its parsed
+        Markdown, processed by `pipeline`; the document as it is stored then."""
+        pipeline = pipeline or self.pipeline()
+        file = incoming_pdf() if data is None else incoming(data)
+        document = await pipeline.receive(Actor(owner.id), file, filename=filename, **received)
+        if text is not None:
+            await self.put_text(document, text)
+        await self.drain(pipeline)
+        return await self.reload(document)
+
+    async def reload(self, document: Document | DocumentId) -> Document:
+        """The document as it is stored now, whoever may read it."""
+        async with self.uow() as uow:
+            return await uow.documents.get(
+                document.id if isinstance(document, Document) else document
+            )
+
     async def visible(self, user: UserId) -> list[Document]:
         """The documents within `user`'s reach, oldest first (as the lists read them)."""
         async with self.uow() as uow:
@@ -597,10 +624,7 @@ class World:
 async def received(world: World) -> tuple[User, Document]:
     """A user and their document of three pages (`STACK`), processed."""
     owner = await world.user()
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(STACK), filename="stack.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, STACK, filename="stack.pdf")
     return owner, document
 
 
@@ -655,9 +679,8 @@ async def ingest(
     """A user's upload of a file of `SAMPLES`, processed by `service`."""
     owner = await world.user()
     data = (SAMPLES / sample).read_bytes()
-    document = await service.receive(Actor(owner.id), incoming(data), filename=sample)
-    await world.drain(service)
-    return owner, await world.documents.get(Actor(owner.id), document.id)
+    document = await world.arrive(owner, data, pipeline=service, filename=sample)
+    return owner, document
 
 
 CONFIRMED_ON = date(2022, 11, 25)
@@ -679,10 +702,7 @@ async def confirmed(world: World) -> Confirmed:
     owner = await world.user()
     admin = await world.user(role=Role.ADMIN)
     contact = await world.master_data.create_contact(Actor(admin.id), "Muster Versicherung")
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(STACK), filename="stack.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, STACK, filename="stack.pdf")
     await world.documents.change_metadata(
         Actor(owner.id),
         document.id,

@@ -76,7 +76,7 @@ async def test_a_change_rule_acts_when_it_starts_to_hold(world: World) -> None:
     assert reported(change) == [
         Note("title", NoteKind.OVERRULED, because(ReasonCode.PERSON_DECIDED_FIELD))
     ]
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert (stored.tag_ids, stored.title, stored.lane) == ({tag.id}, "Mine", Lane.GREEN)
     entry = (await r.rule_entries(document, RULES_CHANGE))[-1]
     assert entry.result.outcome is Outcome.OK
@@ -97,7 +97,7 @@ async def test_a_change_rule_acts_when_it_starts_to_hold(world: World) -> None:
         DocumentChanges(document_date=date(2026, 3, 1), tag_ids=frozenset()),
     )
     assert change.rules is not None and change.rules.plan.reports == []
-    assert (await r.stored(document)).tag_ids == set()
+    assert (await r.world.reload(document)).tag_ids == set()
 
     # Once it stops holding, it can start to hold again; the tag the person removed stays
     # removed.
@@ -111,7 +111,7 @@ async def test_a_change_rule_acts_when_it_starts_to_hold(world: World) -> None:
     assert Note(
         "tags", NoteKind.OVERRULED, because(ReasonCode.TAG_REMOVED_BY_PERSON, tag=tag.name)
     ) in reported(change)
-    assert (await r.stored(document)).tag_ids == set()
+    assert (await r.world.reload(document)).tag_ids == set()
 
 
 async def test_a_change_rule_keeps_what_the_person_decided_earlier(world: World) -> None:
@@ -132,7 +132,7 @@ async def test_a_change_rule_keeps_what_the_person_decided_earlier(world: World)
     assert reported(change) == [
         Note("title", NoteKind.OVERRULED, because(ReasonCode.PERSON_DECIDED_FIELD))
     ]
-    assert (await r.stored(document)).title == "Mine"
+    assert (await r.world.reload(document)).title == "Mine"
 
 
 async def test_nothing_turns_yellow_on_a_change(world: World) -> None:
@@ -171,7 +171,7 @@ async def test_nothing_turns_yellow_on_a_change(world: World) -> None:
         ("review", "review"),
     }
     assert applied(change) == ["tags"]
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert stored.lane is Lane.GREEN
     assert stored.processing.status is ProcessingStatus.COMPLETED
     assert stored.space_id == (await world.personal_space(owner)).id
@@ -256,7 +256,7 @@ async def test_rules_do_not_set_each_other_off(world: World) -> None:
     )
     assert change.rules is not None and change.rules.plan.reports == []
 
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert (stored.contact_id, stored.tag_ids, stored.title) == (acme.id, {flagged.id}, "X")
 
 
@@ -289,7 +289,7 @@ async def test_an_editor_sets_off_the_rules_of_the_space(world: World) -> None:
 
     assert change.rules is not None  # the rules' report is for the editors
     assert change.access is SpaceRole.EDIT
-    assert (await r.stored(document)).tag_ids == {owners.id, everyone.id}
+    assert (await r.world.reload(document)).tag_ids == {owners.id, everyone.id}
     (entry,) = await r.rule_entries(document, RULES_CHANGE)
     assert entry.result.input["actor"] == str(editor.id)
     assert entry.result.input["rules"] == [
@@ -346,7 +346,7 @@ async def test_a_dry_run_stores_nothing_and_shows_the_caller_only_their_own(
     assert tried.before is not None and tried.before.space_id == shared.id
 
     # Nothing was stored.
-    assert await r.stored(document) == document
+    assert await r.world.reload(document) == document
     assert await r.log(document) == log
     assert world.event_types() == events
 
@@ -355,7 +355,7 @@ async def test_a_dry_run_stores_nothing_and_shows_the_caller_only_their_own(
     assert changed.access is None
     with pytest.raises(NotFoundError):
         await r.documents.get(Actor(editor.id), document.id)
-    assert (await r.stored(document)).space_id == private.id
+    assert (await r.world.reload(document)).space_id == private.id
 
 
 async def test_a_rule_on_a_contact_group_acts_for_a_contact_in_a_group_below(
@@ -387,7 +387,7 @@ async def test_a_rule_on_a_contact_group_acts_for_a_contact_in_a_group_below(
         Actor(owner.id), document.id, DocumentChanges(contact_id=nord.id)
     )
     assert sorted(applied(change)) == ["tags", "title"]
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert (stored.tag_ids, stored.title) == ({tag.id}, "Nord (Health insurer)")
 
 

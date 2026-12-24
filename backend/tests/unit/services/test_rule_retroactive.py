@@ -40,6 +40,7 @@ from lekto.core.services._templates import Names, webhook_values
 from lekto.core.services.rules import retroactive, running
 from lekto.core.services.rules.running import Prepared, prepare
 from tests import builders
+from tests.builders import incoming_pdf
 from tests.unit.services.rules_support import (
     MAX_DOCUMENTS,
     Classifies,
@@ -49,7 +50,6 @@ from tests.unit.services.rules_support import (
     channel_api,
     contact_is,
     definition,
-    incoming_pdf,
     rule_world,
     text_matches,
 )
@@ -121,10 +121,10 @@ async def test_the_preview_lists_changes_and_the_job_applies_the_pinned_version(
         0,
         [],
     )
-    titles = [(await r.stored(document)).title for document in (first, second, third)]
+    titles = [(await r.world.reload(document)).title for document in (first, second, third)]
     assert titles == ["Tax First", "Mine 2", "Tax Third"]  # the conflict only where accepted
     for document in (first, second, third):
-        stored = await r.stored(document)
+        stored = await r.world.reload(document)
         assert (stored.tag_ids, stored.lane) == ({tax.id}, Lane.GREEN)  # a review without yellow
         assert [(review.rule_id, review.version) for review in stored.reviews] == [(rule.id, 1)]
     (entry,) = await r.rule_entries(first, RULES_APPLY)
@@ -241,9 +241,9 @@ async def test_the_job_checks_the_rights_again_and_a_global_rule_moves_nothing(
     done = await r.applications.get(Actor(editor.id), application.id)
     assert (done.status, done.applied) == (ProgressStatus.DONE, 1)
     assert done.skipped == [(in_shared.id, NOT_AVAILABLE), (private.id, NOT_AVAILABLE)]
-    assert (await r.stored(in_shared)).tag_ids == set()
-    assert (await r.stored(private)).tag_ids == set()
-    changed = await r.stored(own)
+    assert (await r.world.reload(in_shared)).tag_ids == set()
+    assert (await r.world.reload(private)).tag_ids == set()
+    changed = await r.world.reload(own)
     assert (changed.tag_ids, changed.lane, changed.space_id) == (
         {seen.id},
         Lane.GREEN,
@@ -270,7 +270,7 @@ async def test_a_user_rule_is_applied_by_its_owner_to_their_own_documents(world:
 
     done = await r.applications.get(Actor(owner.id), application.id)
     assert (done.applied, done.skipped) == (1, [(theirs.id, NOT_AVAILABLE)])
-    assert (await r.stored(theirs)).tag_ids == set()
+    assert (await r.world.reload(theirs)).tag_ids == set()
 
     # Nobody else applies it or reads the application, but admins do:
     # on the documents of the rule's owner only.
@@ -342,7 +342,7 @@ async def test_a_long_application_continues_in_a_new_job(world: World) -> None:
     done = await r.applications.get(Actor(owner.id), application.id)
     assert (done.status, done.applied) == (ProgressStatus.DONE, BATCH + 1)
     for document in documents:
-        assert (await r.stored(document)).tag_ids == {tax.id}
+        assert (await r.world.reload(document)).tag_ids == {tax.id}
 
 
 async def test_an_application_ends_when_its_rule_is_deleted(world: World) -> None:
@@ -363,7 +363,7 @@ async def test_an_application_ends_when_its_rule_is_deleted(world: World) -> Non
         ProgressStatus.FAILED,
         "the rule is deleted or its user is not active",
     )
-    assert (await r.stored(document)).tag_ids == set()
+    assert (await r.world.reload(document)).tag_ids == set()
     with pytest.raises(NotFoundError):
         await r.applications.preview(Actor(owner.id), rule.id)
 
@@ -388,13 +388,13 @@ async def test_filing_on_an_unconfirmed_contact_is_a_conflict_until_accepted(
 
     await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[document.id])
     await run_jobs(r)
-    assert (await r.stored(document)).space_id == document.space_id
+    assert (await r.world.reload(document)).space_id == document.space_id
 
     await r.applications.start(
         Actor(owner.id), rule.id, version=1, documents=[document.id], accept_conflicts=[document.id]
     )
     await run_jobs(r)
-    assert (await r.stored(document)).space_id == shared.id
+    assert (await r.world.reload(document)).space_id == shared.id
 
 
 async def test_a_worker_overtaken_applies_what_it_prepared_to_no_other_document(
@@ -425,9 +425,9 @@ async def test_a_worker_overtaken_applies_what_it_prepared_to_no_other_document(
     await r.applications._work.next_document(application.id)
     await run_jobs(r)
 
-    assert (await r.stored(invoice)).tag_ids == {tax.id}
+    assert (await r.world.reload(invoice)).tag_ids == {tax.id}
     for item in others:
-        assert (await r.stored(item)).tag_ids == set()
+        assert (await r.world.reload(item)).tag_ids == set()
     done = await r.applications.get(Actor(owner.id), application.id)
     assert (done.status, done.applied) == (ProgressStatus.DONE, 1)
 
@@ -550,7 +550,7 @@ async def test_an_unexpected_error_ends_the_application(world: World) -> None:
     assert not await r.applications.run_next_job()
     done = await r.applications.get(Actor(owner.id), application.id)
     assert (done.status, done.error) == (ProgressStatus.FAILED, "stopped by an internal error")
-    assert (await r.stored(document)).tag_ids == set()
+    assert (await r.world.reload(document)).tag_ids == set()
     # Given up as every job is: the admins hear of it.
     assert failed_jobs_told(world) == [{"kind": retroactive.APPLY_JOB}]
 
@@ -584,7 +584,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
     assert await applications.run_next_job()
     done = await applications.get(Actor(owner.id), application.id)
     assert (done.status, done.error) == (ProgressStatus.DONE, None)
-    assert (await r.stored(document)).tag_ids == {tax.id}
+    assert (await r.world.reload(document)).tag_ids == {tax.id}
     assert failed_jobs_told(world) == []
 
 
@@ -626,13 +626,13 @@ async def test_applying_a_rule_moves_nothing_where_the_person_could_not_move_it(
             accept_conflicts=[document.id],
         )
         await run_jobs(r)
-        assert (await r.stored(document)).space_id == home.id
+        assert (await r.world.reload(document)).space_id == home.id
     # The colleague, who edits both, applies their own rule.
     (item,) = (await r.applications.preview(Actor(colleague.id), rules[1].id)).items
     assert [effect.field for effect in item.effects] == ["space"]
     await r.applications.start(Actor(colleague.id), rules[1].id, version=1, documents=[document.id])
     await run_jobs(r)
-    assert (await r.stored(document)).space_id == closed.id
+    assert (await r.world.reload(document)).space_id == closed.id
 
 
 async def test_templates_name_a_deleted_uploader_without_more(world: World) -> None:
@@ -653,7 +653,7 @@ async def test_templates_name_a_deleted_uploader_without_more(world: World) -> N
     await r.applications.start(Actor(editor.id), rule.id, version=1, documents=[document.id])
     assert await run_jobs(r) == 1
 
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert stored.title == "Scan of alice"
     async with world.uow() as uow:
         assert (

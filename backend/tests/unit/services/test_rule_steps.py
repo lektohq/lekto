@@ -37,6 +37,7 @@ from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.rules.management import RuleService
 from lekto.core.services.rules.running import STEPS_LOG
 from tests import builders
+from tests.builders import incoming_pdf
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
 from tests.unit.services.rules_support import (
     ZONE,
@@ -44,7 +45,6 @@ from tests.unit.services.rules_support import (
     add_tags,
     channel_api,
     definition,
-    incoming_pdf,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -128,7 +128,7 @@ async def test_a_rule_asks_a_flow_and_sets_a_tag_and_a_field_from_its_answer(
     assert body["document"]["id"] == str(document.id)
 
     await s.answer(request, {"paid": True, "beleg": "B-4711"})
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.GREEN
     assert tag.id in document.tag_ids
     assert document.fields[s.beleg.id] == "B-4711"
@@ -145,7 +145,7 @@ async def test_a_condition_that_does_not_hold_ends_the_rule_there(world: World) 
     await s.rule(AskWebhook("flow", s.webhook.id), add_tags(before.id), paid(), add_tags(after.id))
     document = await s.arrive()
     await s.answer(s.asked()[0], {"paid": False})
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.GREEN
     assert before.id in document.tag_ids and after.id not in document.tag_ids
 
@@ -181,7 +181,7 @@ async def test_without_an_answer_the_step_does_what_it_says(
     document = await s.arrive()
     world.clock.advance(5 * MINUTE)
     await s.run()
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is lane
     names = {tag.name for tag in [before, after, other] if tag.id in document.tag_ids}
     expected = tagged | ({"other"} if missing is not Missing.RED else set())
@@ -201,11 +201,11 @@ async def test_two_rules_ask_side_by_side_and_are_combined_when_both_answered(
     document = await s.arrive()
     first, second = s.asked()
     await s.answer(first, {})
-    stored = await s.r.stored(document)
+    stored = await s.r.world.reload(document)
     assert stored.processing.nodes[Node.APPLY_RULES].status is NodeStatus.DELEGATED
     assert stored.tag_ids == document.tag_ids  # nothing applied while one waits
     await s.answer(second, {})
-    stored = await s.r.stored(document)
+    stored = await s.r.world.reload(document)
     assert {one.id, two.id} <= set(stored.tag_ids) and stored.lane is Lane.GREEN
 
 
@@ -215,13 +215,13 @@ async def test_confirming_without_a_change_does_not_ask_again(world: World) -> N
     await s.rule(AskWebhook("flow", s.webhook.id), paid(), add_tags(tag.id), ForceReview("look"))
     document = await s.arrive()
     await s.answer(s.asked()[0], {"paid": True})
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.YELLOW
     await s.pipeline.confirm(
         Actor(s.owner.id), document.id, DocumentChanges(), accept_suggestions=True
     )
     await s.run()
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.GREEN and tag.id in document.tag_ids
     assert len(s.asked()) == 1
 
@@ -239,14 +239,14 @@ async def test_confirming_with_a_change_does_not_ask_again(world: World) -> None
     )
     document = await s.arrive()
     await s.answer(s.asked()[0], {"paid": True, "beleg": "B-4711"})
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.YELLOW
     await s.pipeline.confirm(
         Actor(s.owner.id), document.id, DocumentChanges(title="Strom März"), accept_suggestions=True
     )
     await s.run()
     assert len(s.asked()) == 1
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.GREEN and document.title == "Strom März"
     assert tag.id in document.tag_ids and document.fields[s.beleg.id] == "B-4711"
 
@@ -260,14 +260,14 @@ async def test_after_a_confirmation_a_missing_answer_is_only_reported(world: Wor
     document = await s.arrive()
     world.clock.advance(5 * MINUTE)
     await s.run()
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.YELLOW and tag.id not in document.tag_ids
     await s.pipeline.confirm(
         Actor(s.owner.id), document.id, DocumentChanges(title="Neu"), accept_suggestions=True
     )
     await s.run()
     assert len(s.asked()) == 1
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.lane is Lane.GREEN and tag.id in document.tag_ids
 
 
@@ -279,7 +279,7 @@ async def test_reprocessing_asks_again(world: World) -> None:
     await s.pipeline.reprocess_from(Actor(s.owner.id), document.id, Node.APPLY_RULES)
     await s.run()
     assert len(s.asked()) == 2
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert document.processing.nodes[Node.APPLY_RULES].status is NodeStatus.DELEGATED
 
 
@@ -352,7 +352,7 @@ async def test_a_space_s_rule_asks_through_its_editor_s_webhook_as_a_document_co
     assert json.loads(request.body)["document"]["id"] == str(document.id)
 
     await s.answer(request, {"paid": True})
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert (document.space_id, document.lane) == (office.id, Lane.GREEN)
     assert len(document.tag_ids) == 1
 
@@ -373,7 +373,7 @@ async def test_an_ask_is_not_sent_once_its_owner_left_the_space_it_was_asked_in(
     (row,) = (await world.webhooks.deliveries(Actor(editor.id), webhook.id)).deliveries
     assert row.delivery.reason is not None
     assert row.delivery.reason.code is ReasonCode.DELIVERY_DOCUMENT_UNAVAILABLE
-    assert (await s.r.stored(received)).lane is Lane.RED
+    assert (await s.r.world.reload(received)).lane is Lane.RED
 
 
 async def test_steps_refer_only_to_steps_before_and_need_the_public_url(world: World) -> None:
@@ -419,6 +419,6 @@ async def test_moved_by_hand_a_rule_does_not_ask_and_ends_there(world: World) ->
     document = await s.arrive()
     await s.r.documents.move(Actor(s.owner.id), document.id, archive.id)
     await s.run()
-    document = await s.r.stored(document)
+    document = await s.r.world.reload(document)
     assert before.id in document.tag_ids and after.id not in document.tag_ids
     assert s.asked() == []

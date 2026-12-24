@@ -359,10 +359,9 @@ async def test_a_fallback_the_pipeline_completes_after_the_last_attempt(world: W
 async def test_skipped_pages_are_caught_up_on_without_a_new_run(world: World) -> None:
     owner, document = await receive(world)
     await world.drain()
-    red = await world.pipeline({Node.PARSE: Returns(FAILED)}).receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 red"), filename="red.pdf"
+    red = await world.arrive(
+        owner, pipeline=world.pipeline({Node.PARSE: Returns(FAILED)}), filename="red.pdf"
     )
-    await world.drain(world.pipeline({Node.PARSE: Returns(FAILED)}))
     processing = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1.7 p"), filename="p.pdf"
     )
@@ -450,10 +449,9 @@ async def test_the_text_is_read_again_beside_processing(world: World) -> None:
     not being processed; their nodes, lane and run stay, the log gets the reading."""
     owner, document = await receive(world)
     await world.drain()
-    red = await world.pipeline({Node.OCR: Returns(FAILED)}).receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 red"), filename="red.pdf"
+    red = await world.arrive(
+        owner, pipeline=world.pipeline({Node.OCR: Returns(FAILED)}), filename="red.pdf"
     )
-    await world.drain(world.pipeline({Node.OCR: Returns(FAILED)}))
     busy = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1.7 busy"), filename="b.pdf"
     )
@@ -554,10 +552,7 @@ async def test_retry_and_reprocess_are_for_the_editors(world: World) -> None:
     shared = await world.spaces.create(Actor(owner.id), "Shared")
     await world.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
     await world.spaces.set_member(Actor(owner.id), shared.id, editor.id, SpaceRole.EDIT)
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(PDF), filename="a.pdf", space=shared.id
-    )
-    await world.drain()
+    document = await world.arrive(owner, PDF, space=shared.id)
     with pytest.raises(PermissionDeniedError):
         await world.pipeline().reprocess_from(Actor(reader.id), document.id, Node.OCR)
     await world.pipeline().reprocess_from(Actor(editor.id), document.id, Node.OCR)

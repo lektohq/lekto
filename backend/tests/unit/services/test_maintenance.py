@@ -41,8 +41,7 @@ async def test_schedule_queues_one_cleanup(world: World) -> None:
 async def test_cleanup_runs_and_schedules_the_next_one(world: World) -> None:
     service = world.maintenance()
     owner = await world.user()
-    await world.pipeline().receive(Actor(owner.id), incoming(b"%PDF-1"), filename="a.pdf")
-    await world.drain()
+    await world.arrive(owner)
     step_jobs = len(world.database.jobs)
 
     await service.schedule()
@@ -141,8 +140,7 @@ async def test_deleting_a_document_removes_its_files(world: World) -> None:
     alice, bob = await world.user(), await world.user()
     again_file, own_file = b"%PDF-1.7 same", b"%PDF-1.7 alice only"
     first = await world.pipeline().receive(Actor(alice.id), incoming(again_file), filename="a.pdf")
-    gone = await world.pipeline().receive(Actor(alice.id), incoming(own_file), filename="b.pdf")
-    await world.drain()
+    gone = await world.arrive(alice, own_file, filename="b.pdf")
     for document in (first, gone):
         for key in derivative_keys(document.id, 2):
             await world.object_store.put(key, b"x", content_type="x")
@@ -173,10 +171,7 @@ async def test_deleting_a_document_removes_its_files(world: World) -> None:
 async def test_removing_files_is_retried(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     service = world.maintenance()
     owner = await world.user()
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 x"), filename="x.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, filename="x.pdf")
     await world.delete_for_good(Actor(owner.id), document.id)
 
     async def broken(key: str) -> None:

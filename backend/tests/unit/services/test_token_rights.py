@@ -49,8 +49,7 @@ def _lacks(error: pytest.ExceptionInfo[PermissionDeniedError], right: TokenRight
 
 async def _yellow(world: World, owner: User) -> None:
     """A document of `owner` waiting in their inbox."""
-    await world.pipeline().receive(Actor(owner.id), incoming(b"%PDF-1.7 a"), filename="a.pdf")
-    await world.drain(world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
+    await world.arrive(owner, pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
 
 
 async def test_counting_every_user_s_documents_opens_the_numbers_alone(world: World) -> None:

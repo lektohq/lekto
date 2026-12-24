@@ -207,10 +207,9 @@ async def test_the_parts_keep_the_space_a_person_chose(world: World) -> None:
     owner = await world.user(role=Role.ADMIN)
     space = await world.spaces.create(Actor(owner.id), "Office")
     pipeline = separating(world, sheets(5))
-    stack = await pipeline.receive(
-        Actor(owner.id), incoming(STACK), filename="scan_2026-11-10.pdf", space=space.id
+    stack = await world.arrive(
+        owner, STACK, pipeline=pipeline, filename="scan_2026-11-10.pdf", space=space.id
     )
-    await world.drain(pipeline)
     _, part = await documents(world)
     assert part.space_id == space.id and part.space_confirmed_at is not None
     async with world.uow() as uow:
@@ -384,8 +383,7 @@ async def test_pages_a_person_split_off_and_a_mail_are_not_looked_through(world:
         [EditPart((PagePick(0, 1),), replaces=True), EditPart((PagePick(0, 2), PagePick(0, 3)))],
     )
     mail = b"From: a@example.org\r\nSubject: Hi\r\n\r\nHello\r\n"
-    letter = await pipeline.receive(Actor(owner.id), incoming(mail), filename="m.eml")
-    await world.drain(pipeline)
+    letter = await world.arrive(owner, mail, pipeline=pipeline, filename="m.eml")
     assert reader.calls == []
     edited, split = result.documents
     assert await separation(world, edited.document.id) == {

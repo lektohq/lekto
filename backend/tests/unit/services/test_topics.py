@@ -11,7 +11,6 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import CountBy, DocumentFilter
 from tests import builders
-from tests.builders import incoming
 from tests.unit.services.support import World
 
 TOPIC = TagScope.TOPIC
@@ -29,10 +28,7 @@ async def _topics(world: World, admin: User) -> tuple[Tag, Tag, Tag]:
 
 
 async def _document(world: World, owner: User, name: str = "x") -> Document:
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(f"%PDF-1.7 {name}".encode()), filename=f"{name}.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(owner, f"%PDF-1.7 {name}".encode(), filename=f"{name}.pdf")
     return document
 
 

@@ -42,6 +42,7 @@ from lekto.core.services.rules.running import (
     TRASHES,
 )
 from tests import builders
+from tests.builders import incoming_pdf
 from tests.unit.services.rules_support import (
     Classifies,
     RuleWorld,
@@ -51,7 +52,6 @@ from tests.unit.services.rules_support import (
     contact_is,
     definition,
     files_into,
-    incoming_pdf,
     rule_world,
 )
 from tests.unit.services.support import World

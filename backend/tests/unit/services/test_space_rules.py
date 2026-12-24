@@ -103,7 +103,7 @@ async def test_a_person_s_move_runs_the_target_s_rules_which_leave_the_space(
     document = await rules.arrive(john)
     assert document.lane is Lane.GREEN
     await rules.documents.move(Actor(john.id), document.id, shared.id)
-    moved = await rules.stored(document)
+    moved = await rules.world.reload(document)
     assert moved.space_id == shared.id
     assert tag.id in moved.tag_ids
     assert moved.lane is Lane.GREEN
@@ -147,7 +147,7 @@ async def test_a_move_by_rules_outside_processing_chains_and_stops_going_back(
         )
         await uow.documents.update(stored)
         await uow.commit()
-    moved = await rules.stored(document)
+    moved = await rules.world.reload(document)
     assert moved.space_id == erikas.id
     first, second = await rules.rule_entries(document, RULES_CHANGE)
     assert first.result.input["space_id"] == str(shared.id)
@@ -225,7 +225,7 @@ async def test_applying_a_rule_keeps_values_set_on_unconfirmed_values_unconfirme
     await rules.applications.start(Actor(john.id), rule.id, version=1, documents=[document.id])
     await builders.drain(rules.applications)
 
-    stored = await rules.stored(document)
+    stored = await rules.world.reload(document)
     assert stored.space_id == archive.id
     assert erika.id in shared.members
 
@@ -255,7 +255,7 @@ async def test_the_loop_guard_remembers_the_chain_across_a_click(world: World) -
     pipeline = rules.pipeline()
     await pipeline.confirm(Actor(john.id), document.id, DocumentChanges())
     await world.drain(pipeline)
-    after = await rules.stored(document)
+    after = await rules.world.reload(document)
     assert after.space_id == shared.id  # not back home: it was there in this chain
     entries = await rules.rule_entries(document, RULES)
     assert entries[-1].result.input["chain"] == [str(home.id)]  # before the archive
@@ -277,7 +277,7 @@ async def test_a_chain_back_and_forth_ends_when_the_person_confirms(world: World
     pipeline = rules.pipeline()
     await pipeline.confirm(Actor(john.id), document.id, DocumentChanges())
     await world.drain(pipeline)
-    after = await rules.stored(document)
+    after = await rules.world.reload(document)
     assert (after.space_id, after.lane) == (shared.id, Lane.GREEN)  # the space John saw
     entry = (await rules.rule_entries(document, RULES))[-1]
     loops: Any = entry.result.output["back_and_forth"]
@@ -310,7 +310,7 @@ async def test_change_rules_that_file_it_run_the_target_s_rules(world: World) ->
     await rules.documents.change_metadata(
         Actor(john.id), document.id, DocumentChanges(contact_id=utility.id)
     )
-    changed = await rules.stored(document)
+    changed = await rules.world.reload(document)
     assert changed.space_id == shared.id
     assert tag.id in changed.tag_ids
     first, second = await rules.rule_entries(document, RULES_CHANGE)
@@ -336,7 +336,7 @@ async def test_deleting_a_user_runs_the_rules_of_the_space_their_documents_move_
     await rules.users.delete_user(
         Actor(rules.admin.id), erika.id, {erikas.id: Settlement(Settle.MOVE_TO, move_to=shared.id)}
     )
-    moved = await rules.stored(document)
+    moved = await rules.world.reload(document)
     assert (moved.space_id, moved.lane) == (shared.id, Lane.GREEN)
     assert tag.id in moved.tag_ids
     assert moved.space_confirmed_at is not None
@@ -374,7 +374,7 @@ async def test_the_preview_of_applying_a_rule_shows_the_chain_and_stores_nothing
     assert report.rule_id == tagging.id
     assert [(effect.field, effect.new) for effect in report.applied] == [("tags", str(tag.id))]
     assert item.accepted is None
-    stored = await rules.stored(document)  # the preview stores nothing
+    stored = await rules.world.reload(document)  # the preview stores nothing
     assert (stored.space_id, stored.tag_ids) == (home.id, set())
     assert await rules.rule_entries(document, RULES_CHANGE) == []
 

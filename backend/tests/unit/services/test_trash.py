@@ -97,10 +97,7 @@ async def _lane(world: World, document: Document) -> Lane | None:
 
 async def _other(world: World, owner: User) -> Document:
     """Another document of `owner`, processed."""
-    other = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 other"), filename="other.pdf"
-    )
-    await world.drain()
+    other = await world.arrive(owner, filename="other.pdf")
     return other
 
 
@@ -158,8 +155,7 @@ async def test_a_document_trashed_while_processed_runs_again_on_restoring(world:
 async def test_restoring_refuses_a_file_that_came_in_again(world: World) -> None:
     owner, document = await received(world)
     await world.documents.delete(Actor(owner.id), document.id)
-    held = await world.pipeline().receive(Actor(owner.id), incoming(STACK), filename="again.pdf")
-    await world.drain()
+    held = await world.arrive(owner, STACK, filename="again.pdf")
     await world.pipeline().take_in(Actor(owner.id), held.id)
     await world.drain()
     with pytest.raises(DuplicateDocumentError) as duplicate:
@@ -264,10 +260,7 @@ async def test_only_admins_delete_for_good(world: World) -> None:
 
 async def test_the_cleanup_deletes_what_lay_there_long_enough(world: World) -> None:
     owner, document = await received(world)
-    later = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 later"), filename="later.pdf"
-    )
-    await world.drain()
+    later = await world.arrive(owner, filename="later.pdf")
     await world.documents.delete(Actor(owner.id), document.id)
     world.clock.advance(timedelta(days=2))
     await world.documents.delete(Actor(owner.id), later.id)
@@ -320,8 +313,7 @@ async def test_at_zero_days_the_trash_keeps_a_document_two_hours(world: World) -
 
 async def test_a_merged_document_takes_its_versions_back(world: World) -> None:
     owner, stack = await received(world)
-    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
-    await world.drain()
+    scan = await world.arrive(owner, SCAN, filename="scan.pdf")
     await world.editing.edit(
         Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]
     )
@@ -344,8 +336,7 @@ async def test_a_merged_document_takes_its_versions_back(world: World) -> None:
 async def test_a_merged_document_waits_for_its_target_and_goes_with_it(world: World) -> None:
     owner, stack = await received(world)
     admin = await world.user(role=Role.ADMIN)
-    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
-    await world.drain()
+    scan = await world.arrive(owner, SCAN, filename="scan.pdf")
     await world.editing.edit(
         Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]
     )
@@ -366,8 +357,7 @@ async def _chain(world: World) -> tuple[User, Document, Document, Document]:
     """`scan` merged into `stack`, then `stack` into `other`: the owner and the three."""
     owner, stack = await received(world)
     scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
-    other = await world.pipeline().receive(Actor(owner.id), incoming(OTHER), filename="o.pdf")
-    await world.drain()
+    other = await world.arrive(owner, OTHER, filename="o.pdf")
     await world.editing.edit(
         Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]
     )
@@ -448,8 +438,7 @@ async def test_the_trash_names_what_a_document_went_into_to_its_readers_only(
     shared = await world.spaces.create(
         Actor(owner.id), "Shared", members={colleague.id: SpaceRole.EDIT}
     )
-    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
-    await world.drain()
+    scan = await world.arrive(owner, SCAN, filename="scan.pdf")
     await world.documents.move(Actor(owner.id), scan.id, shared.id)
     await world.editing.edit(
         Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]
@@ -485,8 +474,7 @@ async def test_restoring_a_merged_document_takes_editing_the_one_that_holds_its_
     shared = await world.spaces.create(
         Actor(owner.id), "Shared", members={colleague.id: SpaceRole.EDIT}
     )
-    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
-    await world.drain()
+    scan = await world.arrive(owner, SCAN, filename="scan.pdf")
     await world.documents.move(Actor(owner.id), scan.id, shared.id)
     await world.editing.edit(
         Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]
@@ -526,8 +514,7 @@ async def test_restoring_after_a_chain_of_merges_takes_editing_the_last_one(
         Actor(owner.id), "Shared", members={colleague.id: SpaceRole.EDIT}
     )
     scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
-    other = await world.pipeline().receive(Actor(owner.id), incoming(OTHER), filename="o.pdf")
-    await world.drain()
+    other = await world.arrive(owner, OTHER, filename="o.pdf")
     for document in (scan, stack):
         await world.documents.move(Actor(owner.id), document.id, shared.id)
     await world.editing.edit(
@@ -573,10 +560,7 @@ async def test_a_space_with_documents_in_the_trash_stays(world: World) -> None:
     owner = await world.user()
     admin = await world.user(role=Role.ADMIN)
     office = await world.spaces.create(Actor(owner.id), "Office")
-    document = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 office"), filename="a.pdf", space=office.id
-    )
-    await world.drain()
+    document = await world.arrive(owner, space=office.id)
     with pytest.raises(ConflictError, match="is not empty"):
         await world.spaces.delete(Actor(owner.id), office.id)
     await world.documents.delete(Actor(owner.id), document.id)
@@ -589,10 +573,7 @@ async def test_a_space_with_documents_in_the_trash_stays(world: World) -> None:
 async def test_a_deleted_user_s_documents_in_the_trash_move_too(world: World) -> None:
     leaving, staying = await world.user(), await world.user()
     admin = await world.user(role=Role.ADMIN)
-    document = await world.pipeline().receive(
-        Actor(leaving.id), incoming(b"%PDF-1.7 leaving"), filename="a.pdf"
-    )
-    await world.drain()
+    document = await world.arrive(leaving)
     await world.documents.delete(Actor(leaving.id), document.id)
     target = await world.personal_space(staying)
     await world.users.delete_user(
@@ -612,10 +593,7 @@ async def test_bulk_restores_and_admins_delete_for_good(world: World) -> None:
     first = await world.pipeline().receive(
         Actor(owner.id), incoming(b"%PDF-1.7 first"), filename="a.pdf"
     )
-    second = await world.pipeline().receive(
-        Actor(owner.id), incoming(b"%PDF-1.7 second"), filename="b.pdf"
-    )
-    await world.drain()
+    second = await world.arrive(owner, filename="b.pdf")
     bulk = BulkService(world.uow, world.clock, world.documents, world.pipeline(), None, world.trash)
     deleting = await bulk.start(
         Actor(owner.id), Selection(ids=(first.id, second.id)), BulkAction(BulkKind.DELETE)
@@ -651,8 +629,7 @@ async def test_bulk_skips_a_merged_document_whose_versions_lie_with_one_the_call
     shared = await world.spaces.create(
         Actor(owner.id), "Shared", members={colleague.id: SpaceRole.EDIT}
     )
-    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
-    await world.drain()
+    scan = await world.arrive(owner, SCAN, filename="scan.pdf")
     await world.documents.move(Actor(owner.id), scan.id, shared.id)
     await world.editing.edit(
         Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]

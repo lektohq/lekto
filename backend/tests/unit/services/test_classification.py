@@ -1247,8 +1247,7 @@ async def test_reprocessing_after_the_ocr_judges_the_kept_words_again(world: Wor
     )
     owner = await world.user()
     data = (SAMPLES / "scan.pdf").read_bytes()
-    document = await pipeline.receive(Actor(owner.id), incoming(data), filename="scan.pdf")
-    await world.drain(pipeline)
+    document = await world.arrive(owner, data, pipeline=pipeline, filename="scan.pdf")
 
     async def date_check() -> FieldCheck:
         log = await world.documents.processing_log(Actor(owner.id), document.id)
@@ -1826,12 +1825,8 @@ async def test_a_new_version_keeps_the_machine_s_title_a_person_confirmed(
 async def run(world: World, fake: FakeLanguageModel, text: str = INVOICE) -> tuple[Any, Document]:
     owner = await world.user()
     pipeline = classifying(world, fake)
-    document = await pipeline.receive(
-        Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    await world.put_text(document, text)
-    await world.drain(pipeline)
-    return owner, await world.documents.get(Actor(owner.id), document.id)
+    document = await world.arrive(owner, pipeline=pipeline, text=text)
+    return owner, document
 
 
 async def test_a_verified_document_is_filed_green(world: World, seeded: Seeded) -> None:

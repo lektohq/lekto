@@ -35,7 +35,6 @@ from tests.unit.services.rules_support import (
     channel_api,
     contact_is,
     definition,
-    incoming_pdf,
     notes,
     rule_world,
 )
@@ -87,7 +86,7 @@ async def test_a_change_rule_leaves_the_space_the_owner_moved_the_document_into(
     assert [note for report in change.rules.plan.reports for note in report.notes] == [
         Note("space", NoteKind.OVERRULED, because(ReasonCode.PERSON_DECIDED_FIELD))
     ]
-    assert (await r.stored(document)).space_id == mine.id
+    assert (await r.world.reload(document)).space_id == mine.id
 
 
 async def test_a_change_rule_keeps_a_tag_the_person_added_earlier(world: World) -> None:
@@ -111,7 +110,7 @@ async def test_a_change_rule_keeps_a_tag_the_person_added_earlier(world: World) 
     assert change.rules is not None
     kinds = [(n.field, n.kind) for report in change.rules.plan.reports for n in report.notes]
     assert kinds == [("tags", "overruled")]
-    assert (await r.stored(document)).tag_ids == {keep.id}
+    assert (await r.world.reload(document)).tag_ids == {keep.id}
 
 
 async def test_a_review_the_confirmation_sets_off_still_holds_the_document(
@@ -124,14 +123,13 @@ async def test_a_review_the_confirmation_sets_off_still_holds_the_document(
     acme = await r.contact("ACME")
     await r.personal_rule(owner, definition("ACME", contact_is(acme.id), ForceReview("check")))
     pipeline = r.pipeline(Returns(checked(unsure(CONTACT))))
-    received = await pipeline.receive(Actor(owner.id), incoming_pdf(), filename="a.pdf")
-    await world.drain(pipeline)
-    assert (await r.stored(received)).lane is Lane.YELLOW
+    received = await world.arrive(owner, pipeline=pipeline)
+    assert (await r.world.reload(received)).lane is Lane.YELLOW
 
     await pipeline.confirm(Actor(owner.id), received.id, DocumentChanges(contact_id=acme.id))
     await world.drain(pipeline)
 
-    document = await r.stored(received)
+    document = await r.world.reload(received)
     assert document.lane is Lane.YELLOW
     assert notes((await r.rule_entries(document, RULES))[-1].result.output) == [
         ("review", "review")
@@ -139,7 +137,7 @@ async def test_a_review_the_confirmation_sets_off_still_holds_the_document(
 
     await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges())
     await world.drain(pipeline)
-    document = await r.stored(document)
+    document = await r.world.reload(document)
     assert document.lane is Lane.GREEN
     assert notes((await r.rule_entries(document, RULES))[-1].result.output) == [
         ("review", "overruled")
@@ -167,7 +165,7 @@ async def test_a_change_rule_into_a_space_no_longer_shared_is_only_reported(
     assert change.rules is not None
     kinds = [(n.field, n.kind) for report in change.rules.plan.reports for n in report.notes]
     assert kinds == [("space", "refused")]
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert (stored.lane, stored.space_id) == (Lane.GREEN, document.space_id)
 
 

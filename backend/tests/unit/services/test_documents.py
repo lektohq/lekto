@@ -81,14 +81,9 @@ async def scene(world: World) -> Scene:
     await world.spaces.set_member(
         Actor(scene.owner.id), scene.shared.id, scene.writer.id, SpaceRole.EDIT
     )
-    received = await world.pipeline().receive(
-        Actor(scene.owner.id),
-        incoming(b"%PDF-1.7 electricity"),
-        filename="electricity.pdf",
-        space=scene.shared.id,
+    scene.document = await world.arrive(
+        scene.owner, b"%PDF-1.7 electricity", filename="electricity.pdf", space=scene.shared.id
     )
-    await world.drain()
-    scene.document = await world.documents.get(Actor(scene.owner.id), received.id)
     assert scene.document.lane is Lane.GREEN
     world.database.outbox.clear()
     return scene
@@ -342,11 +337,12 @@ async def test_a_deactivated_user_and_a_document_in_the_inbox_have_fewer_readers
     assert set(event.readers) == {scene.owner.id, scene.writer.id}
 
     world.database.outbox.clear()
-    received = await world.pipeline().receive(
-        Actor(scene.owner.id), incoming(b"%PDF-1.7 yellow"), filename="y.pdf", space=scene.shared.id
+    yellow = await world.arrive(
+        scene.owner,
+        pipeline=world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}),
+        filename="y.pdf",
+        space=scene.shared.id,
     )
-    await world.drain(world.pipeline({Node.JUDGE: Returns(UNCERTAIN)}))
-    yellow = await world.documents.get(Actor(scene.owner.id), received.id)
     assert yellow.lane is Lane.YELLOW
     world.database.outbox.clear()
     await world.documents.delete(Actor(scene.owner.id), yellow.id)

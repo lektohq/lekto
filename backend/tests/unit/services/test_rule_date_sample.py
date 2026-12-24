@@ -46,7 +46,7 @@ async def holding(
     await r.documents.change_metadata(
         Actor(owner.id), document.id, DocumentChanges(fields={field.id: value})
     )
-    return await r.stored(document)
+    return await r.world.reload(document)
 
 
 async def sample(

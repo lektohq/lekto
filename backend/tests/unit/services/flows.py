@@ -12,7 +12,7 @@ from lekto.core.ports.webhook_sender import WebhookRequest
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.tasks.service import AnswerReceipt
 from tests import builders
-from tests.unit.services.rules_support import incoming_pdf
+from tests.builders import incoming_pdf
 from tests.unit.services.support import World
 
 
@@ -27,16 +27,11 @@ async def run_due(world: World, pipeline: PipelineService) -> None:
         pass
 
 
-async def stored(world: World, document: Document) -> Document:
-    async with world.uow() as uow:
-        return await uow.documents.get(document.id)
-
-
 async def arrive(world: World, pipeline: PipelineService, by: UserId) -> Document:
     """A PDF `by` uploads, once nothing is due any more."""
     received = await pipeline.receive(Actor(by), incoming_pdf(), filename="a.pdf")
     await run_due(world, pipeline)
-    return await stored(world, received)
+    return await world.reload(received)
 
 
 def sent_to(world: World, url: str) -> list[WebhookRequest]:

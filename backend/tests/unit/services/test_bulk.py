@@ -47,12 +47,12 @@ from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.bulk import BulkService, Selection
 from lekto.core.services.search import SearchItem, SearchMode, SearchPage, SearchService
 from tests import builders
+from tests.builders import incoming_pdf
 from tests.unit.services.rules_support import (
     RuleWorld,
     channel_api,
     definition,
     has_tag,
-    incoming_pdf,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -144,8 +144,8 @@ async def test_tags_are_added_where_missing_and_the_others_are_skipped_with_why(
         (busy.id, because(ReasonCode.BEING_PROCESSED, id=str(busy.id))),
         (gone, because(ReasonCode.SKIP_NOT_AVAILABLE)),
     ]
-    assert (await r.stored(first)).tag_ids == {tax.id}
-    assert (await r.stored(read_only)).tag_ids == set()
+    assert (await r.world.reload(first)).tag_ids == {tax.id}
+    assert (await r.world.reload(read_only)).tag_ids == set()
 
 
 async def test_tags_are_removed_and_contact_type_and_topic_set_or_cleared(world: World) -> None:
@@ -168,7 +168,7 @@ async def test_tags_are_removed_and_contact_type_and_topic_set_or_cleared(world:
         await bulk_service.start(Actor(owner.id), ids(document), action)
     await builders.drain(bulk_service)
 
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert (stored.tag_ids, stored.contact_id) == ({keep.id}, None)
     again = await bulk_service.start(
         Actor(owner.id), ids(document), BulkAction(BulkKind.SET_DOCUMENT_TYPE, document_type=None)
@@ -211,7 +211,7 @@ async def test_a_field_is_set_where_its_type_has_it_and_removed_again(world: Wor
     done = await bulk_service.get(Actor(owner.id), operation.id)
     assert (done.changed, done.unchanged) == (1, 1)
     assert done.skipped == [(other.id, because(ReasonCode.FIELD_NOT_FOR_TYPE, field="Total"))]
-    assert (await r.stored(first)).fields == {total.id: Money(Decimal("12.50"), "EUR")}
+    assert (await r.world.reload(first)).fields == {total.id: Money(Decimal("12.50"), "EUR")}
 
     removed = await bulk_service.start(
         Actor(owner.id), ids(first, other), BulkAction(BulkKind.SET_FIELD, field=total.id)
@@ -219,7 +219,7 @@ async def test_a_field_is_set_where_its_type_has_it_and_removed_again(world: Wor
     await builders.drain(bulk_service)
     done = await bulk_service.get(Actor(owner.id), removed.id)
     assert (done.changed, done.unchanged, done.skipped) == (1, 1, [])
-    assert (await r.stored(first)).fields == {}
+    assert (await r.world.reload(first)).fields == {}
 
     with pytest.raises(ValidationError):
         await bulk_service.start(
@@ -505,13 +505,13 @@ async def test_confirming_ends_the_reviews_rules_asked_of_green_documents(world:
     await r.documents.change_metadata(
         Actor(owner.id), asked.id, DocumentChanges(tag_ids=frozenset({paid.id}))
     )
-    assert (await r.stored(asked)).under_review
+    assert (await r.world.reload(asked)).under_review
     bulk_service = service(r)
 
     await bulk_service.start(Actor(owner.id), ids(asked, plain), BulkAction(BulkKind.CONFIRM))
     await builders.drain(bulk_service)
 
-    stored = await r.stored(asked)
+    stored = await r.world.reload(asked)
     assert (stored.lane, stored.reviews, stored.processing.run) == (Lane.GREEN, (), 1)
 
 
@@ -526,21 +526,21 @@ async def test_move_confirm_reprocess_and_delete_go_through_the_services(world: 
 
     await bulk_service.start(Actor(owner.id), ids(waiting, filed), BulkAction(BulkKind.CONFIRM))
     await builders.drain(bulk_service)
-    assert (await r.stored(waiting)).lane is None  # processing goes on, as by hand
+    assert (await r.world.reload(waiting)).lane is None  # processing goes on, as by hand
     await world.drain(r.pipeline())
-    assert (await r.stored(waiting)).lane is Lane.GREEN
+    assert (await r.world.reload(waiting)).lane is Lane.GREEN
 
     await bulk_service.start(
         Actor(owner.id), ids(filed), BulkAction(BulkKind.MOVE, space=archive.id)
     )
     await builders.drain(bulk_service)
-    assert (await r.stored(filed)).space_id == archive.id
+    assert (await r.world.reload(filed)).space_id == archive.id
 
     await bulk_service.start(
         Actor(owner.id), ids(filed), BulkAction(BulkKind.REPROCESS, node=Node.APPLY_RULES)
     )
     await builders.drain(bulk_service)
-    assert (await r.stored(filed)).lane is None  # processing again
+    assert (await r.world.reload(filed)).lane is None  # processing again
 
     deleting = await bulk_service.start(
         Actor(owner.id), ids(waiting, filed), BulkAction(BulkKind.DELETE)
@@ -622,13 +622,13 @@ async def test_an_operation_works_with_the_rights_it_was_started_with(world: Wor
     assert await builders.drain(bulk_service) == 1
     done = await bulk_service.get(Actor(admin.id), operation.id)
     assert (done.changed, [id for id, _ in done.skipped]) == (0, [document.id])
-    assert (await r.stored(document)).tag_ids == set()
+    assert (await r.world.reload(document)).tag_ids == set()
 
     reaching = Actor(admin.id, frozenset({TokenRight.ADMIN_DOCUMENTS_ALL}))
     operation = await bulk_service.start(reaching, ids(document), action)
     assert await builders.drain(bulk_service) == 1
     assert (await bulk_service.get(Actor(admin.id), operation.id)).changed == 1
-    assert (await r.stored(document)).tag_ids == {tax.id}
+    assert (await r.world.reload(document)).tag_ids == {tax.id}
 
 
 async def test_resubmit_hide_and_unhide_go_through_the_services(world: World) -> None:
@@ -658,7 +658,7 @@ async def test_resubmit_hide_and_unhide_go_through_the_services(world: World) ->
     await builders.drain(bulk_service)
     assert (await bulk_service.get(Actor(owner.id), resubmitting.id)).changed == 2
     for document in (first, second):
-        resubmission = (await r.stored(document)).resubmission
+        resubmission = (await r.world.reload(document)).resubmission
         assert resubmission is not None and (resubmission.day, resubmission.note) == (day, "neu")
     again = await bulk_service.start(
         Actor(owner.id), ids(first, second), BulkAction(BulkKind.RESUBMIT, day=day, note="neu")
@@ -675,11 +675,11 @@ async def test_resubmit_hide_and_unhide_go_through_the_services(world: World) ->
     hiding = await bulk_service.start(Actor(owner.id), ids(first), BulkAction(BulkKind.HIDE))
     await builders.drain(bulk_service)
     assert (await bulk_service.get(Actor(owner.id), hiding.id)).changed == 1
-    assert (await r.stored(first)).hidden is not None
+    assert (await r.world.reload(first)).hidden is not None
     showing = await bulk_service.start(
         Actor(owner.id), ids(first, second), BulkAction(BulkKind.UNHIDE)
     )
     await builders.drain(bulk_service)
     done = await bulk_service.get(Actor(owner.id), showing.id)
     assert (done.changed, done.unchanged) == (1, 1)
-    assert (await r.stored(first)).hidden is None
+    assert (await r.world.reload(first)).hidden is None

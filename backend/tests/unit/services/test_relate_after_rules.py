@@ -51,9 +51,9 @@ async def test_a_rule_applied_to_existing_documents(world: World) -> None:
     await r.applications.start(Actor(owner.id), sets_title.id, version=1, documents=[titled.id])
     await builders.drain(r.applications)
 
-    assert (await r.stored(typed)).document_type_id == invoice
+    assert (await r.world.reload(typed)).document_type_id == invoice
     assert waiting_relates(r, typed) == 1
-    assert (await r.stored(titled)).title == "New"
+    assert (await r.world.reload(titled)).title == "New"
     assert waiting_relates(r, titled) == 0  # a title is nothing a relation rests on
 
 
@@ -74,7 +74,7 @@ async def test_a_change_rule_after_a_person_s_change(world: World) -> None:
         Actor(owner.id), document.id, DocumentChanges(tag_ids=frozenset({tag.id}))
     )
 
-    assert (await r.stored(document)).document_type_id == invoice
+    assert (await r.world.reload(document)).document_type_id == invoice
     assert waiting_relates(r, document) == before + 1
 
 
@@ -100,9 +100,9 @@ async def test_the_rules_of_a_space_a_document_is_moved_into(world: World) -> No
     await r.documents.move(Actor(owner.id), typed.id, office.id)
     await r.documents.move(Actor(owner.id), tagged.id, plain.id)
 
-    assert (await r.stored(typed)).document_type_id == invoice
+    assert (await r.world.reload(typed)).document_type_id == invoice
     assert waiting_relates(r, typed) == 1
-    assert (await r.stored(tagged)).tag_ids == {tag.id}
+    assert (await r.world.reload(tagged)).tag_ids == {tag.id}
     assert waiting_relates(r, tagged) == 0  # tags are nothing a relation rests on
 
 

@@ -45,7 +45,7 @@ from lekto.core.domain.users import User
 from lekto.core.services.rules import dates as dates_module
 from lekto.core.services.rules.dates import DATES, DATES_JOB, DateRules, _Due
 from tests import builders
-from tests.builders import TEMPLATES
+from tests.builders import TEMPLATES, incoming_pdf
 from tests.unit.services.rules_support import (
     MAX_TEXT,
     ZONE,
@@ -56,7 +56,6 @@ from tests.unit.services.rules_support import (
     definition,
     files_into,
     has_tag,
-    incoming_pdf,
     rule_world,
 )
 from tests.unit.services.support import World
@@ -116,12 +115,12 @@ async def dated(r: RuleWorld, owner: User, field: FieldDefinition, value: object
     await r.documents.change_metadata(
         Actor(owner.id), document.id, DocumentChanges(fields={field.id: value})
     )
-    return await r.stored(document)
+    return await r.world.reload(document)
 
 
 async def tagged(r: RuleWorld, *documents: Document) -> list[bool]:
     """Whether each document has a tag now."""
-    return [bool((await r.stored(document)).tag_ids) for document in documents]
+    return [bool((await r.world.reload(document)).tag_ids) for document in documents]
 
 
 async def date_entries(r: RuleWorld, document: Document) -> list[dict[str, object]]:
@@ -374,7 +373,7 @@ async def test_a_pending_mark_does_not_run_a_space_rule_outside_its_space(world:
     received = await pipeline.receive(Actor(alice.id), incoming_pdf(), filename="a.pdf")
     await run_on(r, date(2026, 10, 7))  # still in processing: a pending mark
     await world.drain(pipeline)  # handed over into Bob's personal space
-    assert (await r.stored(received)).space_id == theirs.id
+    assert (await r.world.reload(received)).space_id == theirs.id
 
     await run_on(r, date(2026, 10, 8))
 
@@ -415,7 +414,7 @@ async def test_a_document_moved_during_the_run_gets_no_rule_of_the_space_it_left
     monkeypatch.setattr(DateRules, "_document", moved_meanwhile)
     await run_on(r, date(2026, 10, 7))
 
-    assert (await r.stored(document)).space_id == archive.id
+    assert (await r.world.reload(document)).space_id == archive.id
     assert await tagged(r, document) == [False]
     assert await date_entries(r, document) == []
     async with world.uow() as uow:
@@ -455,7 +454,7 @@ async def test_the_templates_see_the_day_reached(world: World) -> None:
     )
     document = await dated(r, owner, notice, date(2026, 10, 21))
     await run_on(r, date(2026, 10, 7))
-    title = (await r.stored(document)).title
+    title = (await r.world.reload(document)).title
     assert title == "Cancellable by: 2026-10-21 from 2026-10-07"
 
 
@@ -583,8 +582,8 @@ async def test_the_dry_run_reaches_the_dates_that_passed_and_applying_marks_them
     }
     await r.applications.start(Actor(owner.id), rule.id, version=1, documents=[passed.id, today.id])
     await builders.drain(r.applications)
-    assert (await r.stored(passed)).title == "Cancel by 2026-10-15"
-    assert (await r.stored(today)).title == "Cancel by 2026-10-21"
+    assert (await r.world.reload(passed)).title == "Cancel by 2026-10-15"
+    assert (await r.world.reload(today)).title == "Cancel by 2026-10-21"
     async with world.uow() as uow:
         marks = await uow.rules.date_marks(rule.id, [passed.id, today.id])
     assert {(mark.document_id, mark.day) for mark in marks} == {
@@ -917,7 +916,7 @@ async def test_a_condition_that_holds_only_the_day_after_does_not_set_the_rule_o
     await run_on(r, date(2026, 10, 8))
 
     assert await date_entries(r, document) == []
-    assert (await r.stored(document)).title != "Due"
+    assert (await r.world.reload(document)).title != "Due"
 
 
 async def test_a_value_a_person_set_stays_when_the_day_comes(world: World) -> None:
@@ -932,7 +931,7 @@ async def test_a_value_a_person_set_stays_when_the_day_comes(world: World) -> No
 
     await run_on(r, date(2026, 10, 7))
 
-    assert (await r.stored(document)).title == "Our own title"
+    assert (await r.world.reload(document)).title == "Our own title"
 
 
 async def test_a_document_a_rule_files_into_a_space_meets_the_rules_of_that_space(
@@ -949,7 +948,7 @@ async def test_a_document_a_rule_files_into_a_space_meets_the_rules_of_that_spac
 
     await run_on(r, date(2026, 10, 7))
 
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert stored.space_id == archive.id
     assert stored.tag_ids == {tag.id}  # the rule of the archive ran on it
 
@@ -977,7 +976,7 @@ async def test_a_rule_that_changes_what_relations_rest_on_queues_the_relating(
 
     await run_on(r, date(2026, 10, 7))
 
-    assert (await r.stored(document)).document_type_id == invoice
+    assert (await r.world.reload(document)).document_type_id == invoice
     assert waiting_relates(r, document) == 1
 
 
@@ -1195,7 +1194,7 @@ async def test_a_forced_review_on_its_day_holds_the_green_document_for_its_edito
 
     await run_on(r, date(2026, 10, 7))
 
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert stored.lane is Lane.GREEN
     assert [review.reason.text for review in stored.reviews] == ["rule 'Notice': cancel in time"]
     waiting = [event for event in world.events()[seen:] if isinstance(event, ReviewRequired)]
@@ -1234,7 +1233,7 @@ async def test_confirming_a_review_with_a_space_is_refused(world: World) -> None
             Actor(owner.id), document.id, DocumentChanges(), space=archive.id
         )
 
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert (stored.under_review, stored.space_id) == (True, document.space_id)
 
 
@@ -1255,7 +1254,7 @@ async def test_confirming_a_review_keeps_the_verdicts_on_the_metadata(world: Wor
         await uow.documents.update(stored)
         await uow.commit()
     await run_on(r, date(2026, 10, 7))
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert (stored.under_review, stored.contact_id) == (True, contact.id)
 
     await world.pipeline().confirm(Actor(owner.id), document.id, DocumentChanges())

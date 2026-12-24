@@ -92,11 +92,7 @@ async def scene(world: World) -> Scene:
             Node.FIELDS: Returns(extracted(amount)),
         }
     )
-    document = await pipeline.receive(
-        Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    await world.drain(pipeline)
-    stored = await world.documents.get(Actor(owner.id), document.id)
+    stored = await world.arrive(owner, pipeline=pipeline)
     return Scene(owner, contact, amount, pipeline, stored)
 
 
@@ -750,10 +746,7 @@ async def test_with_another_type_the_space_the_rules_suggest_can_be_accepted(
 async def test_a_red_document_can_be_taken_over(world: World) -> None:
     owner = await world.user()
     pipeline = world.pipeline({Node.JUDGE: Returns(FAILED)})
-    document = await pipeline.receive(
-        Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    await world.drain(pipeline)
+    document = await world.arrive(owner, pipeline=pipeline)
     (item,) = await world.inbox.items(Actor(owner.id))
     assert (item.open[0].node, item.open[0].outcome, item.open[0].fields) == (
         Node.JUDGE,
@@ -794,10 +787,7 @@ async def test_a_document_nothing_was_recognised_in_is_classified_by_a_person(
     contact = builders.contact("Muster Bäckerei")
     await world.add(contact)
     pipeline = world.pipeline({Node.JUDGE: Returns(recognised_nothing())})
-    document = await pipeline.receive(
-        Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    await world.drain(pipeline)
+    document = await world.arrive(owner, pipeline=pipeline)
     (item,) = await world.inbox.items(Actor(owner.id))
     assert item.document.lane is Lane.RED
     (judged,) = item.open
@@ -852,10 +842,7 @@ async def test_the_inbox_is_the_owners(world: World) -> None:
     space = await world.spaces.create(Actor(s.owner.id), "Shared")
     await world.spaces.set_member(Actor(s.owner.id), space.id, reader.id, SpaceRole.READ)
     pipeline = world.pipeline()
-    green = await pipeline.receive(
-        Actor(s.owner.id), incoming(b"%PDF-1.7 green\n"), filename="b.pdf", space=space.id
-    )
-    await world.drain(pipeline)
+    green = await world.arrive(s.owner, pipeline=pipeline, filename="b.pdf", space=space.id)
     with pytest.raises(PermissionDeniedError):
         await world.documents.review(Actor(reader.id), green.id)
     with pytest.raises(PermissionDeniedError):
@@ -867,10 +854,7 @@ async def test_a_confirmed_document_becomes_visible_to_the_spaces_readers(world:
     reader = await world.user()
     space = await world.spaces.create(Actor(s.owner.id), "Shared")
     await world.spaces.set_member(Actor(s.owner.id), space.id, reader.id, SpaceRole.READ)
-    document = await s.pipeline.receive(
-        Actor(s.owner.id), incoming(b"%PDF-1.7 shared\n"), filename="b.pdf", space=space.id
-    )
-    await world.drain(s.pipeline)
+    document = await world.arrive(s.owner, pipeline=s.pipeline, filename="b.pdf", space=space.id)
     assert await world.visible(reader.id) == []  # yellow: the editors' only
     await s.confirm(document)
     await world.drain(s.pipeline)

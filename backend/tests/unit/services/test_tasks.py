@@ -31,7 +31,6 @@ from tests.unit.services.flows import (
     arrive,
     run_due,
     sent_to,
-    stored,
     task_of,
     token_of,
 )
@@ -101,9 +100,6 @@ class Flow:
 
     async def run(self) -> None:
         await run_due(self.world, self.pipeline)
-
-    async def stored(self, document: Document) -> Document:
-        return await stored(self.world, document)
 
     async def tasks(self, document: Document) -> list[Task]:
         async with self.world.uow() as uow:
@@ -178,7 +174,7 @@ async def test_the_node_waits_running_externally_until_the_answer_comes(world: W
 
     await answer(f, request, {"status": "ok", "producer": "flow 1", "answer": {"paid": True}})
     await f.run()
-    document = await f.stored(document)
+    document = await f.world.reload(document)
     assert document.processing.nodes[Node.APPLY_RULES].outcome is Outcome.OK
     assert document.lane is not None
     (stored,) = await f.tasks(document)
@@ -250,7 +246,7 @@ async def test_an_answer_that_is_not_taken_counts_as_none(world: World) -> None:
     await f.run()
     reasons = []
     for document in (first, second, third):
-        stored = await f.stored(document)
+        stored = await f.world.reload(document)
         assert stored.processing.nodes[Node.APPLY_RULES].outcome is Outcome.UNCERTAIN
         (task,) = await f.tasks(document)
         assert task.status is TaskStatus.FAILED and task.reason is not None
@@ -274,12 +270,12 @@ async def test_without_an_answer_the_task_ends_at_its_deadline(world: World) -> 
     document = await f.arrive()
     world.clock.advance(4 * MINUTE)
     await f.run()
-    assert (await f.stored(document)).processing.nodes[Node.APPLY_RULES].status is (
+    assert (await f.world.reload(document)).processing.nodes[Node.APPLY_RULES].status is (
         NodeStatus.DELEGATED
     )
     world.clock.advance(MINUTE)
     await f.run()
-    stored = await f.stored(document)
+    stored = await f.world.reload(document)
     assert stored.processing.nodes[Node.APPLY_RULES].outcome is Outcome.UNCERTAIN
     (task,) = await f.tasks(document)
     assert task.status is TaskStatus.EXPIRED
@@ -297,7 +293,7 @@ async def test_an_unreachable_consumer_gets_the_request_again_until_the_deadline
     for _ in range(12):
         world.clock.advance(30 * timedelta(seconds=1))
         await f.run()
-    stored = await f.stored(document)
+    stored = await f.world.reload(document)
     assert stored.processing.nodes[Node.APPLY_RULES].outcome is Outcome.UNCERTAIN
     (task,) = await f.tasks(document)
     assert task.status is TaskStatus.FAILED and task.reason is not None
@@ -323,7 +319,7 @@ async def test_more_tasks_than_the_webhook_takes_wait_their_turn(world: World) -
     first, second = await f.arrive(), await f.arrive()
     (task,) = await f.tasks(second)
     assert (task.status, task.deadline) == (TaskStatus.QUEUED, None)
-    assert (await f.stored(second)).processing.nodes[Node.APPLY_RULES].deadline is None
+    assert (await f.world.reload(second)).processing.nodes[Node.APPLY_RULES].deadline is None
     world.clock.advance(2 * MINUTE)
     (request,) = f.asked()
     await answer(f, request, {"status": "ok", "answer": "one"})
@@ -331,7 +327,7 @@ async def test_more_tasks_than_the_webhook_takes_wait_their_turn(world: World) -
     (task,) = await f.tasks(second)
     assert task.status is TaskStatus.OPEN
     assert task.deadline == builders.NOW + 7 * MINUTE  # its time starts when it is sent
-    assert (await f.stored(first)).processing.nodes[Node.APPLY_RULES].outcome is Outcome.OK
+    assert (await f.world.reload(first)).processing.nodes[Node.APPLY_RULES].outcome is Outcome.OK
 
 
 async def test_more_room_lets_waiting_tasks_go(world: World) -> None:
@@ -365,14 +361,14 @@ async def test_a_deleted_webhook_fails_the_tasks_waiting_for_it(world: World) ->
     await f.run()
     (waiting,) = await f.tasks(second)
     assert waiting.status is TaskStatus.FAILED
-    assert (await f.stored(second)).processing.nodes[Node.APPLY_RULES].outcome is (
+    assert (await f.world.reload(second)).processing.nodes[Node.APPLY_RULES].outcome is (
         Outcome.UNCERTAIN
     )
     (open_,) = await f.tasks(first)
     assert open_.status is TaskStatus.OPEN  # runs to its deadline; an answer is still taken
     await answer(f, f.asked()[0], {"status": "ok", "answer": 1})
     await f.run()
-    assert (await f.stored(first)).processing.nodes[Node.APPLY_RULES].outcome is Outcome.OK
+    assert (await f.world.reload(first)).processing.nodes[Node.APPLY_RULES].outcome is Outcome.OK
 
 
 async def test_a_template_body_sees_the_task(world: World) -> None:
@@ -394,7 +390,7 @@ async def test_a_body_that_cannot_be_made_fails_the_task_at_once(world: World) -
     document = await f.arrive()
     (task,) = await f.tasks(document)
     assert task.status is TaskStatus.FAILED and f.asked() == []
-    stored = await f.stored(document)
+    stored = await f.world.reload(document)
     assert stored.processing.nodes[Node.APPLY_RULES].outcome is Outcome.UNCERTAIN
 
 

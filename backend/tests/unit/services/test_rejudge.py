@@ -253,12 +253,12 @@ async def test_judging_again_keeps_the_answers_of_a_rule_s_webhook(world: World)
     await run_due(world, pipeline)
     assert judge.runs == {"a.pdf": 2}
     assert len(sent_to(world, url)) == 1
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert stored.processing.status is ProcessingStatus.REVIEW and tag.id in stored.tag_ids
     await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges(contact_id=made.id))
     await run_due(world, pipeline)
     assert len(sent_to(world, url)) == 1
-    stored = await r.stored(document)
+    stored = await r.world.reload(document)
     assert stored.lane is Lane.GREEN and tag.id in stored.tag_ids
 
 
@@ -359,11 +359,7 @@ async def test_only_an_open_check_of_the_judge_is_judged_again(world: World) -> 
     fields = Proposes({"a.pdf": {CONTACT: "Muster Werke"}})
     admin = await world.user(role=Role.ADMIN)
     pipeline = world.pipeline({Node.JUDGE: judge, Node.FIELDS: fields})
-    document = await pipeline.receive(
-        Actor(admin.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
-    )
-    await world.drain(pipeline)
-    stored = await world.documents.get(Actor(admin.id), document.id)
+    stored = await world.arrive(admin, pipeline=pipeline)
     assert stored.processing.status is ProcessingStatus.REVIEW
     await world.master_data.create_contact(Actor(admin.id), "Muster Werke")
     await world.drain(pipeline)

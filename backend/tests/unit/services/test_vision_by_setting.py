@@ -31,7 +31,7 @@ from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode
 from lekto.core.services.objects import reading_key
 from lekto.core.services.pipeline import PipelineService
 from tests import builders
-from tests.builders import DEFAULT_SETTINGS, SAMPLES, drain, incoming
+from tests.builders import DEFAULT_SETTINGS, SAMPLES, drain
 from tests.unit.services.support import World, ingest
 
 MODEL = {"model": "fake-vlm", "endpoint": "vlm.example:443"}
@@ -180,13 +180,13 @@ async def test_never_in_a_migration_but_in_a_later_reprocessing(world: World) ->
     ocr = FakeOcr(vision=FAKE_VISION, words=(WELL,))
     service = pipeline(world, ocr, VisionRead.PRIMARY)
     admin = await world.user(role=Role.ADMIN)
-    migrated = await service.receive(
-        Actor(admin.id),
-        incoming((SAMPLES / "scan.pdf").read_bytes()),
+    migrated = await world.arrive(
+        admin,
+        (SAMPLES / "scan.pdf").read_bytes(),
+        pipeline=service,
         filename="scan.pdf",
         channel=Channel.MIGRATION,
     )
-    await world.drain(service)
     assert not migrated.processing.vision_by_setting
     assert ocr.vision_calls == []
 
@@ -203,8 +203,7 @@ async def test_a_reprocessing_of_many_documents_follows_the_setting(world: World
     service = pipeline(world, ocr, VisionRead.PRIMARY)
     owner, first = await ingest(world, service)
     data = (SAMPLES / "photo.jpg").read_bytes()
-    second = await service.receive(Actor(owner.id), incoming(data), filename="photo.jpg")
-    await world.drain(service)
+    second = await world.arrive(owner, data, pipeline=service, filename="photo.jpg")
     assert len(ocr.vision_calls) == 2
     many = BulkService(world.uow, world.clock, world.documents, service, None)
     selection = Selection(ids=(first.id, second.id))
@@ -313,13 +312,13 @@ async def test_the_ocr_of_a_migration_holds_its_job_no_longer(world: World) -> N
     in a later reprocessing it may."""
     service, held = watched(world, VisionRead.PRIMARY)
     admin = await world.user(role=Role.ADMIN)
-    migrated = await service.receive(
-        Actor(admin.id),
-        incoming((SAMPLES / "scan.pdf").read_bytes()),
+    migrated = await world.arrive(
+        admin,
+        (SAMPLES / "scan.pdf").read_bytes(),
+        pipeline=service,
         filename="scan.pdf",
         channel=Channel.MIGRATION,
     )
-    await world.drain(service)
     await service.reprocess_from(Actor(admin.id), migrated.id, Node.OCR)
     await world.drain(service)
     assert held == list(leases(VisionRead.PRIMARY))

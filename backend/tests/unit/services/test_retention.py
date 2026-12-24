@@ -108,8 +108,7 @@ class Setup:
         return document
 
     async def kept(self, document: Document) -> Retention | None:
-        async with self.world.uow() as uow:
-            stored = await uow.documents.get(document.id)
+        stored = await self.world.reload(document)
         return stored.retention
 
     async def run(self) -> int:

@@ -97,7 +97,7 @@ async def test_a_yellow_document_sends_once_confirmed_and_only_once(world: World
     pipeline = r.pipeline()
     await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True)
     await world.drain(pipeline)
-    assert (await r.stored(document)).lane is Lane.GREEN
+    assert (await r.world.reload(document)).lane is Lane.GREEN
     assert [payload["document_id"] for payload in sent(world)] == [str(document.id)]
 
 
@@ -117,7 +117,7 @@ async def test_a_webhook_whose_owner_cannot_read_the_document_turns_it_yellow(
     pipeline = r.pipeline()
     await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True)
     await world.drain(pipeline)
-    assert (await r.stored(document)).lane is Lane.GREEN
+    assert (await r.world.reload(document)).lane is Lane.GREEN
     assert sent(world) == []
     latest = (await r.rule_entries(document, RULES))[-1]
     assert latest.result.output[SENDS_REFUSED] != []
@@ -239,7 +239,7 @@ async def test_a_move_whose_rules_change_does_not_fit_sends_nothing(world: World
     )
     document = await r.arrive(owner)
     await r.documents.move(Actor(owner.id), document.id, shared.id)
-    assert (await r.stored(document)).title == document.title
+    assert (await r.world.reload(document)).title == document.title
     assert sent(world) == []
 
 
@@ -286,7 +286,7 @@ async def test_rules_that_move_it_back_send_nothing(world: World) -> None:
         )
         await uow.documents.update(stored)
         await uow.commit()
-    assert (await r.stored(document)).space_id == theirs.id
+    assert (await r.world.reload(document)).space_id == theirs.id
     assert sent(world) == []
 
 
@@ -325,7 +325,7 @@ async def test_a_rule_whose_change_does_not_fit_waits_once_and_sends_nothing(
     pipeline = r.pipeline()
     await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges(), accept_suggestions=True)
     await world.drain(pipeline)
-    assert (await r.stored(document)).lane is Lane.GREEN
+    assert (await r.world.reload(document)).lane is Lane.GREEN
     latest = (await r.rule_entries(document, RULES))[-1]
     assert latest.result.output[CHANGES_UNFIT] != []
     assert sent(world) == []

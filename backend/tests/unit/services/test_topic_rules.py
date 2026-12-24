@@ -172,7 +172,7 @@ async def test_a_topic_the_confirmed_contact_cleared_is_no_decision_of_the_perso
     assert (document.lane, document.topic_id) == (Lane.YELLOW, health.id)
     await r.pipeline().confirm(Actor(owner.id), document.id, DocumentChanges(contact_id=sued.id))
     await world.drain(r.pipeline())
-    document = await r.stored(document)
+    document = await r.world.reload(document)
     assert (document.lane, document.contact_id, document.topic_id) == (
         Lane.GREEN,
         sued.id,

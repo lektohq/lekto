@@ -175,7 +175,7 @@ async def test_a_change_rule_sees_the_computed_value(setup: Setup) -> None:
     await setup.rules.documents.change_metadata(
         Actor(setup.owner.id), document.id, DocumentChanges(fields={keys["brutto"]: Decimal(3)})
     )
-    stored = await setup.rules.stored(document)
+    stored = await setup.rules.world.reload(document)
     assert stored.fields[double.id] == Decimal(6)
     assert tag.id in stored.tag_ids
 

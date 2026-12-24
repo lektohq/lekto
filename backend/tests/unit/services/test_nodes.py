@@ -32,7 +32,6 @@ from lekto.core.services.objects import (
     text_key,
 )
 from lekto.core.services.pipeline import PipelineService
-from tests.builders import incoming
 from tests.mails import plain_mail
 from tests.unit.services.support import World, ingest
 
@@ -282,11 +281,7 @@ async def test_a_mail_is_set_not_read(world: World) -> None:
     mail, ocr, pages = FakeMailRenderer(), FakeOcr(), FakePageRenderer(2)
     service = pipeline(world, ocr=ocr, pages=pages, mail=mail)
     owner = await world.user()
-    received = await service.receive(
-        Actor(owner.id), incoming(plain_mail()), filename="Rechnung.eml"
-    )
-    await world.drain(service)
-    document = await world.documents.get(Actor(owner.id), received.id)
+    document = await world.arrive(owner, plain_mail(), pipeline=service, filename="Rechnung.eml")
     assert document.media_type == "message/rfc822"
     assert document.lane is Lane.GREEN
     assert document.page_count == 2
@@ -309,11 +304,7 @@ async def test_the_pages_of_a_mail_take_the_archive_where_it_is_set_already(
     mail = FakeMailRenderer()
     service = pipeline(world, mail=mail)
     owner = await world.user()
-    received = await service.receive(
-        Actor(owner.id), incoming(plain_mail()), filename="Rechnung.eml"
-    )
-    await world.drain(service)
-    document = await world.documents.get(Actor(owner.id), received.id)
+    document = await world.arrive(owner, plain_mail(), pipeline=service, filename="Rechnung.eml")
     store = world.object_store
     before = len(mail.calls)
     await PagesNode(store, FakePageRenderer(1), mail).run(document)
@@ -326,9 +317,5 @@ async def test_the_pages_of_a_mail_take_the_archive_where_it_is_set_already(
 async def test_a_mail_without_a_renderer_fails(world: World) -> None:
     service = pipeline(world)
     owner = await world.user()
-    received = await service.receive(
-        Actor(owner.id), incoming(plain_mail()), filename="Rechnung.eml"
-    )
-    await world.drain(service)
-    document = await world.documents.get(Actor(owner.id), received.id)
+    document = await world.arrive(owner, plain_mail(), pipeline=service, filename="Rechnung.eml")
     assert document.lane is Lane.RED
