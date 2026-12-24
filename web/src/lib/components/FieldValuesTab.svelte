@@ -1,4 +1,5 @@
 <script lang="ts">
+	import StatTile from '#lib/components/StatTile.svelte';
 	import type { components } from '#lib/api/schema.ts';
 	import { fieldText } from '#lib/card-fields.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
@@ -46,18 +47,16 @@
 			{m.field_values_since({ days: formatNumber(days) })}
 		</span>
 	</div>
-	<dl class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+	<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
 		{#each VERDICT_KINDS as { kind, label } (kind)}
-			<div class="flex flex-col gap-0.5 rounded-lg border px-3 py-2">
-				<dt class="order-2 flex items-center gap-1.5 text-meta text-muted-foreground">
+			<StatTile value={formatNumber(verdicts[kind])} label={label()} kind="value">
+				{#snippet mark()}
 					<span aria-hidden="true" class={cn('size-2.5 shrink-0 rounded-xs', VERDICT_TONES[kind])}
 					></span>
-					{label()}
-				</dt>
-				<dd class="order-1 text-lg tabular-nums">{formatNumber(verdicts[kind])}</dd>
-			</div>
+				{/snippet}
+			</StatTile>
 		{/each}
-	</dl>
+	</div>
 	{#if decidedIn(verdicts) > 0}
 		<VerdictBar {verdicts} class="h-2" />
 	{/if}
