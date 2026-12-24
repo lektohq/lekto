@@ -26,9 +26,6 @@ class MemoryWebhookRepository(MemoryRepository[WebhookId, Webhook], WebhookRepos
     async def remove(self, id: WebhookId) -> None:
         self._remove_rows([row for row in self._all() if row.id == id])
 
-    async def remove_for_owner(self, owner: UserId) -> int:
-        return self._remove_rows([row for row in self._all() if row.owner_id == owner])
-
     async def list_for_owner(self, owner: UserId) -> list[Webhook]:
         return self._oldest_first(row for row in self._all() if row.owner_id == owner)
 

@@ -62,8 +62,7 @@ from lekto.core.services.rules.references import (
     refers_to,
 )
 from lekto.core.services.rules.running import Prepared
-from lekto.core.services.tasks.settling import drop_queued
-from lekto.core.services.webhooks.management import disable_sending_rules
+from lekto.core.services.webhooks.management import remove_webhooks
 
 log = logging.getLogger(__name__)
 
@@ -408,11 +407,7 @@ class UserService:
             await pause_intake_rules_of_person(uow, now, id)
             await drop_fallbacks_of_person(uow, now, user)
             await uow.rules.remove_applications_by(id)
-            webhooks = await uow.webhooks.list_for_owner(id)
-            await disable_sending_rules(uow, webhooks, now)
-            for webhook in webhooks:
-                await drop_queued(uow, webhook, now)
-            await uow.webhooks.remove_for_owner(id)
+            await remove_webhooks(uow, await uow.webhooks.list_for_owner(id), now)
             await uow.lenses.remove_for_owner(id)
             await uow.sessions.remove_for_user(id)
             await uow.api_tokens.remove_for_user(id)

@@ -1857,10 +1857,6 @@ class WebhookRepository(Protocol):
         """Delete the webhook with its deliveries; no-op if it does not exist."""
         ...
 
-    async def remove_for_owner(self, owner: UserId) -> int:
-        """Delete the user's webhooks with their deliveries; returns how many webhooks."""
-        ...
-
     async def list_for_owner(self, owner: UserId) -> list[Webhook]:
         """The user's webhooks, oldest first."""
         ...
