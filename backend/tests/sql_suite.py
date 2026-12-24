@@ -907,8 +907,8 @@ class MigrationSuite:
         check = {"field": f"attribute:{field}", "outcome": "ok", "reason": "attribute"}
         condition = {"field": "attribute", "op": "is", "value": "x", "attribute_id": field}
         text = {"field": "text", "op": "contains", "value": "attribute"}
-        rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+        rows: list[tuple[sa.TableClause | sa.Table, Mapping[str, Any]]] = [
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
             (t.document_types, {"id": ids["type"], "name": "Invoice", "name_key": "invoice"}),
             (_OLD["definitions"], {"id": ids["field"], "name": "Due", "name_key": "due"}),
@@ -933,12 +933,9 @@ class MigrationSuite:
                     "output": {"answer": {"attributes": {"a1": "attributes"}}, "fields": [check]},
                 },
             ),
-            (t.rules, {"id": ids["rule"], "scope": "global", "current_version": 1}),
-            (
-                t.rule_versions,
+            *_rule_rows(
+                ids["rule"],
                 {
-                    "rule_id": ids["rule"],
-                    "number": 1,
                     "conditions": {"all": [condition, text], "negate": False},
                     "actions": [
                         {"type": "set_attribute", "attribute_id": field, "value": "x"},
@@ -1009,7 +1006,7 @@ class MigrationSuite:
         ids = {name: new_id() for name in ("user", "space", "document", "webhook")}
         document = str(ids["document"])
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
             (
                 _before("0009", t.documents),
@@ -1044,15 +1041,12 @@ class MigrationSuite:
             ),
             (
                 t.webhooks,
-                {
-                    "id": ids["webhook"],
-                    "owner_id": ids["user"],
-                    "url": "https://example.org/hook",
-                    "event_types": ["document.step_completed", "document.filed"],
-                    "secret": b"s",
-                    "active": True,
-                    "failed_streak": 0,
-                },
+                _webhook(
+                    ids["webhook"],
+                    ids["user"],
+                    event_types=["document.step_completed", "document.filed"],
+                    secret=b"s",
+                ),
             ),
             (
                 t.webhook_deliveries,
@@ -1104,7 +1098,7 @@ class MigrationSuite:
             "d": ("completed", None, {**rules_ok, "file": "ok"}),
         }
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
         ]
         for name, (status, current, outcomes) in documents.items():
@@ -1225,7 +1219,7 @@ class MigrationSuite:
         later = NOW + timedelta(minutes=5)
         documents = _before("0014", t.documents)
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
         ]
         for number, name in enumerate(("inbox", "change", "title", "model")):
@@ -1322,23 +1316,20 @@ class MigrationSuite:
         await migrate(empty_database, "0015")
         ids = {name: new_id() for name in ("user", "space", "done", "parsed", "early")}
 
-        def state(status: str, outcome: str | None = None) -> dict[str, Any]:
-            return {"status": status, "outcome": outcome, "started_at": None, "finished_at": None}
-
-        ok = state("done", "ok")
+        ok = _node("done", "ok")
         before = ("receive", "ocr", "pages", "parse")
         after = ("classify", "extract_fields", "apply_rules", "file")
         graphs = {
             "done": {**dict.fromkeys(before, ok), **dict.fromkeys(after, ok)},
-            "parsed": {**dict.fromkeys(before, ok), **dict.fromkeys(after, state("waiting"))},
+            "parsed": {**dict.fromkeys(before, ok), **dict.fromkeys(after, _node("waiting"))},
             "early": {
                 "receive": ok,
                 "pages": ok,
-                **dict.fromkeys(("ocr", "parse", *after), state("waiting")),
+                **dict.fromkeys(("ocr", "parse", *after), _node("waiting")),
             },
         }
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
         ]
         for number, (name, graph) in enumerate(graphs.items()):
@@ -1432,7 +1423,7 @@ class MigrationSuite:
             {"type": "add_tags", "tag_ids": []},
         ]
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": user, "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(user)),
             (
                 t.field_definitions,
                 {"id": text, "name": "Nr", "name_key": "nr", "data_type": "text"},
@@ -1554,7 +1545,7 @@ class MigrationSuite:
         ids = {name: new_id() for name in ("user", "space", "letter", "invoice")}
         documents = _before("0023", t.documents)
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (_OLD["drawers"], {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"}),
         ]
         for number, (name, title) in enumerate(
@@ -1639,8 +1630,8 @@ class MigrationSuite:
             ),
         }
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
-            (t.users, {"id": ids["other"], "username": "b", "username_key": "b", "role": "user"}),
+            (t.users, _user(ids["user"])),
+            (t.users, _user(ids["other"], "b")),
             (_OLD["drawers"], {"id": ids["default"], "owner_id": ids["user"], "name_key": "d"}),
             (
                 _OLD["drawers"],
@@ -1811,7 +1802,7 @@ class MigrationSuite:
         ids = {name: new_id() for name in ("user", "space", "first", "second", "tax", "paid")}
         ids |= {name: new_id() for name in ("contact", "type", "group", "type_group", "child")}
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (
                 _before("0026", t.spaces),
                 {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"},
@@ -1884,7 +1875,7 @@ class MigrationSuite:
         ids = {name: new_id() for name in ("user", "space", "first", "second", "tax", "contact")}
         ids |= {name: new_id() for name in ("insurance", "health", "type")}
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "admin"}),
+            (t.users, _user(ids["user"])),
             (
                 _before("0027", t.spaces),
                 {"id": ids["space"], "owner_id": ids["user"], "name_key": "d"},
@@ -2106,7 +2097,7 @@ class MigrationSuite:
         start = await _at(empty_database, "0029")
         ids = {name: new_id() for name in ("user", "space", "green", "yellow")}
         rows: list[tuple[sa.TableClause, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "u", "username_key": "u", "role": "user"}),
+            (t.users, _user(ids["user"], "u")),
             (
                 _before("0030", t.spaces),
                 {"id": ids["space"], "owner_id": ids["user"], "name_key": "n"},
@@ -2177,13 +2168,11 @@ class MigrationSuite:
         spaces = _before("0033", t.spaces)
         documents = _before("0033", t.documents)
         rules = _before("0033", t.rules)
-        user = {"role": "user"}
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
             *(
                 (
                     t.users,
-                    {"id": ids[name], "username": name, "username_key": name, "created_at": at}
-                    | user,
+                    _user(ids[name], name) | {"created_at": at},
                 )
                 for name, at in (
                     ("alice", NOW),
@@ -2410,15 +2399,13 @@ class MigrationSuite:
         ids |= {name: new_id() for name in ("new", "old", "read_only", "foreign")}
         spaces = _before("0033", t.spaces)
         documents = _before("0033", t.documents)
-        user = {"role": "user"}
         later = {"is_default": False, "created_at": NOW + timedelta(hours=1)}
         latest = {"is_default": False, "created_at": NOW + timedelta(hours=2)}
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
             *(
                 (
                     t.users,
-                    {"id": ids[name], "username": name, "username_key": name, "created_at": at}
-                    | user,
+                    _user(ids[name], name) | {"created_at": at},
                 )
                 for name, at in (
                     ("alice", NOW),
@@ -2528,12 +2515,9 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (t.rules, {"id": rule, "scope": "global", "current_version": 1}),
-                (
-                    t.rule_versions,
+                *_rule_rows(
+                    rule,
                     {
-                        "rule_id": rule,
-                        "number": 1,
                         "name": "Away",
                         "conditions": {"all": [{"field": "channel", "op": "is", "value": "api"}]},
                         "actions": [{"type": "set_space", "space_id": str(home.id)}],
@@ -2564,10 +2548,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["user"], "username": "u", "username_key": "u", "role": "user"},
-                ),
+                (t.users, _user(ids["user"], "u")),
                 (
                     _before("0034", t.spaces),
                     {
@@ -2661,13 +2642,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                *(
-                    (
-                        _before("0035", t.users),
-                        {"id": ids[name], "username": name, "username_key": name, "role": "user"},
-                    )
-                    for name in ("erika", "bob")
-                ),
+                *((_before("0035", t.users), _user(ids[name], name)) for name in ("erika", "bob")),
                 (t.contacts, {"id": ids["contact"], "name": "Insurer", "name_key": "insurer"}),
                 (
                     t.tags,
@@ -2788,10 +2763,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["user"], "username": "u", "username_key": "u", "role": "user"},
-                ),
+                (t.users, _user(ids["user"], "u")),
                 (
                     t.spaces,
                     {
@@ -2889,13 +2861,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                *(
-                    (
-                        t.users,
-                        {"id": ids[name], "username": name, "username_key": name, "role": "user"},
-                    )
-                    for name in ("erika", "bob")
-                ),
+                *((t.users, _user(ids[name], name)) for name in ("erika", "bob")),
                 (t.contacts, {"id": ids["contact"], "name": "Insurer", "name_key": "insurer"}),
                 (before, number | {"value": "K4711", "user_id": ids["erika"]}),
                 (before, number | {"value": "K0815", "user_id": ids["bob"]}),
@@ -3321,10 +3287,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["user"], "username": "u", "username_key": "u", "role": "user"},
-                ),
+                (t.users, _user(ids["user"], "u")),
                 (
                     t.spaces,
                     {
@@ -3504,30 +3467,11 @@ class MigrationSuite:
         deliveries."""
         start = await _at(empty_database, "0042")
         ids = {name: new_id() for name in ("user", "signed", "unsigned")}
-        webhook = {
-            "owner_id": ids["user"],
-            "name": "n8n",
-            "url": "https://example.org/hook",
-            "event_types": ["*"],
-            "active": True,
-            "failed_streak": 0,
-            "created_at": NOW,
-            "updated_at": NOW,
-            "version": 1,
-        }
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {
-                        "id": ids["user"],
-                        "username": "erika",
-                        "username_key": "erika",
-                        "role": "user",
-                    },
-                ),
-                (_before("0043", t.webhooks), webhook | {"id": ids["signed"], "secret": b"s"}),
+                (t.users, _user(ids["user"], "erika")),
+                (_before("0043", t.webhooks), _webhook(ids["signed"], ids["user"], secret=b"s")),
             ],
         )
 
@@ -3554,13 +3498,9 @@ class MigrationSuite:
             [
                 (
                     webhooks,
-                    webhook
-                    | {
-                        "id": ids["unsigned"],
-                        "secret": None,
-                        "header_names": ["X"],
-                        "headers": b"h",
-                    },
+                    _webhook(
+                        ids["unsigned"], ids["user"], secret=None, header_names=["X"], headers=b"h"
+                    ),
                 ),
                 (t.webhook_deliveries, delivery | {"id": new_id(), "webhook_id": ids["signed"]}),
                 (t.webhook_deliveries, delivery | {"id": new_id(), "webhook_id": ids["unsigned"]}),
@@ -3583,30 +3523,10 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {
-                        "id": ids["user"],
-                        "username": "erika",
-                        "username_key": "erika",
-                        "role": "user",
-                    },
-                ),
+                (t.users, _user(ids["user"], "erika")),
                 (
                     _before("0044", t.webhooks),
-                    {
-                        "id": ids["webhook"],
-                        "owner_id": ids["user"],
-                        "name": "n8n",
-                        "url": "https://example.org/hook",
-                        "event_types": ["*"],
-                        "header_names": [],
-                        "active": True,
-                        "failed_streak": 0,
-                        "created_at": NOW,
-                        "updated_at": NOW,
-                        "version": 1,
-                    },
+                    _webhook(ids["webhook"], ids["user"], event_types=["*"], header_names=[]),
                 ),
             ],
         )
@@ -3627,31 +3547,12 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {
-                        "id": ids["user"],
-                        "username": "erika",
-                        "username_key": "erika",
-                        "role": "user",
-                    },
-                ),
+                (t.users, _user(ids["user"], "erika")),
                 (
                     _before("0045", t.webhooks),
-                    {
-                        "id": ids["webhook"],
-                        "owner_id": ids["user"],
-                        "name": "n8n",
-                        "url": "https://example.org/hook",
-                        "event_types": ["*"],
-                        "header_names": [],
-                        "body": "thin",
-                        "active": True,
-                        "failed_streak": 0,
-                        "created_at": NOW,
-                        "updated_at": NOW,
-                        "version": 1,
-                    },
+                    _webhook(
+                        ids["webhook"], ids["user"], event_types=["*"], header_names=[], body="thin"
+                    ),
                 ),
             ],
         )
@@ -3670,32 +3571,12 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {
-                        "id": ids["user"],
-                        "username": "erika",
-                        "username_key": "erika",
-                        "role": "user",
-                    },
-                ),
+                (t.users, _user(ids["user"], "erika")),
                 (
                     _before("0046", t.webhooks),
-                    {
-                        "id": ids["webhook"],
-                        "owner_id": ids["user"],
-                        "name": "n8n",
-                        "url": "https://example.org/hook",
-                        "event_types": [],
-                        "header_names": [],
-                        "body": "thin",
-                        "max_open_tasks": 4,
-                        "active": True,
-                        "failed_streak": 0,
-                        "created_at": NOW,
-                        "updated_at": NOW,
-                        "version": 1,
-                    },
+                    _webhook(
+                        ids["webhook"], ids["user"], header_names=[], body="thin", max_open_tasks=4
+                    ),
                 ),
                 (
                     _before("0046", t.tasks),
@@ -3737,15 +3618,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {
-                        "id": ids["user"],
-                        "username": "erika",
-                        "username_key": "erika",
-                        "role": "user",
-                    },
-                ),
+                (t.users, _user(ids["user"], "erika")),
                 (
                     t.spaces,
                     {
@@ -3810,22 +3683,19 @@ class MigrationSuite:
         await migrate(empty_database, "0049")
         ids = {name: new_id() for name in ("user", "space", "done", "waiting")}
 
-        def state(status: str, outcome: str | None = None) -> dict[str, Any]:
-            return {"status": status, "outcome": outcome, "started_at": None, "finished_at": None}
-
-        ok = state("done", "ok")
+        ok = _node("done", "ok")
         before = ("receive", "ocr", "pages", "parse", *_SIGNALS, "judge", "fields")
         graphs = {
             "done": {**dict.fromkeys(before, ok), "apply_rules": ok, "file": ok},
             "waiting": {
                 **dict.fromkeys(before, ok),
-                "apply_rules": state("waiting"),
-                "file": state("waiting"),
+                "apply_rules": _node("waiting"),
+                "file": _node("waiting"),
             },
         }
         waiting = str(ids["waiting"])
         rows: list[tuple[sa.TableClause | sa.Table, dict[str, Any]]] = [
-            (t.users, {"id": ids["user"], "username": "a", "username_key": "a", "role": "user"}),
+            (t.users, _user(ids["user"])),
             (
                 t.spaces,
                 {
@@ -3903,10 +3773,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["erika"], "username": "a", "username_key": "a", "role": "user"},
-                ),
+                (t.users, _user(ids["erika"])),
                 (t.contacts, {"id": ids["contact"], "name": "Insurer", "name_key": "insurer"}),
                 (
                     t.contact_identifiers,
@@ -3977,10 +3844,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["erika"], "username": "a", "username_key": "a", "role": "user"},
-                ),
+                (t.users, _user(ids["erika"])),
                 (
                     t.spaces,
                     {
@@ -4029,12 +3893,9 @@ class MigrationSuite:
                     _FACTS_UNTIL_0096,
                     fact | {"kind": "contract_number", "value": "444444", "state": "found"},
                 ),
-                (t.rules, {"id": ids["rule"], "scope": "global", "current_version": 1}),
-                (
-                    t.rule_versions,
+                *_rule_rows(
+                    ids["rule"],
                     {
-                        "rule_id": ids["rule"],
-                        "number": 1,
                         "triggers": [],
                         "conditions": {"all": [condition], "negate": False},
                         "actions": [],
@@ -4042,17 +3903,11 @@ class MigrationSuite:
                 ),
                 (
                     t.lenses,
-                    {
-                        "id": ids["lens"],
-                        "owner_id": ids["erika"],
-                        "name": "L",
-                        "name_key": "l",
-                        "position": 0,
-                        "filter": {"facts": [{"kind": "membership_number", "value": "333333"}]},
-                        "grouping": "none",
-                        "layout": "list",
-                        "card_field_ids": [],
-                    },
+                    _lens(
+                        ids["lens"],
+                        ids["erika"],
+                        {"facts": [{"kind": "membership_number", "value": "333333"}]},
+                    ),
                 ),
             ],
         )
@@ -4102,10 +3957,7 @@ class MigrationSuite:
         await _insert(
             empty_database,
             [
-                (
-                    t.users,
-                    {"id": ids["erika"], "username": "a", "username_key": "a", "role": "user"},
-                ),
+                (t.users, _user(ids["erika"])),
                 (
                     t.spaces,
                     {
@@ -4170,9 +4022,8 @@ class MigrationSuite:
         def condition(kind: str) -> dict[str, Any]:
             return {"field": "fact", "op": "exists", "fact_kind": kind}
 
-        def version(rule: str, *kinds: str) -> dict[str, Any]:
-            conditions = {"all": [condition(kind) for kind in kinds]}
-            return {"rule_id": ids[rule], "number": 1, "conditions": conditions, "actions": []}
+        def version(*kinds: str) -> dict[str, Any]:
+            return {"conditions": {"all": [condition(kind) for kind in kinds]}, "actions": []}
 
         def relation(newer: str, older: str, kind: str) -> dict[str, Any]:
             return {
@@ -4205,28 +4056,20 @@ class MigrationSuite:
                 (_FACTS_UNTIL_0096, fact | {"kind": "claim_number", "value": "S99"}),
                 (_FACTS_UNTIL_0096, fact | {"kind": "credit_note_number", "value": "G1"}),
                 (_FACTS_UNTIL_0096, fact | {"kind": "invoice_number", "value": "R1"}),
-                (t.rules, {"id": ids["kept"], "scope": "global", "current_version": 1}),
-                (t.rules, {"id": ids["emptied"], "scope": "global", "current_version": 1}),
-                (t.rule_versions, version("kept", "vat_id", "ticket_number")),
-                (t.rule_versions, version("emptied", "mandate_reference")),
+                *_rule_rows(ids["kept"], version("vat_id", "ticket_number")),
+                *_rule_rows(ids["emptied"], version("mandate_reference")),
                 (
                     t.lenses,
-                    {
-                        "id": ids["lens"],
-                        "owner_id": ids["erika"],
-                        "name": "L",
-                        "name_key": "l",
-                        "position": 0,
-                        "filter": {
+                    _lens(
+                        ids["lens"],
+                        ids["erika"],
+                        {
                             "facts": [
                                 {"kind": "tax_number", "value": "123"},
                                 {"kind": "ticket_number", "value": "T1"},
                             ]
                         },
-                        "grouping": "none",
-                        "layout": "list",
-                        "card_field_ids": [],
-                    },
+                    ),
                 ),
                 (t.document_relations, relation("a", "b", "mandate_reference")),
                 (t.document_relations, relation("c", "b", "claim_number")),
@@ -4300,15 +4143,10 @@ class MigrationSuite:
         names = ("erika", "space", "a", "b", "referring", "owning", "lens")
         ids = {name: new_id() for name in names}
 
-        def version(rule: str, role: str) -> dict[str, Any]:
+        def version(role: str) -> dict[str, Any]:
             condition = {"field": "fact", "op": "present", "fact_kind": "invoice_number"}
             title = {"type": "set_title", "template": "{{ facts.refers.invoice_number }}"}
-            return {
-                "rule_id": ids[rule],
-                "number": 1,
-                "conditions": {"all": [condition | {"fact_role": role}]},
-                "actions": [title],
-            }
+            return {"conditions": {"all": [condition | {"fact_role": role}]}, "actions": [title]}
 
         await _insert(
             empty_database,
@@ -4333,29 +4171,21 @@ class MigrationSuite:
                         "state": "found",
                     },
                 ),
-                (t.rules, {"id": ids["referring"], "scope": "global", "current_version": 1}),
-                (t.rules, {"id": ids["owning"], "scope": "global", "current_version": 1}),
-                (t.rule_versions, version("referring", "refers")),
-                (t.rule_versions, version("owning", "own")),
+                *_rule_rows(ids["referring"], version("refers")),
+                *_rule_rows(ids["owning"], version("own")),
                 (
                     t.lenses,
-                    {
-                        "id": ids["lens"],
-                        "owner_id": ids["erika"],
-                        "name": "L",
-                        "name_key": "l",
-                        "position": 0,
-                        "filter": {
+                    _lens(
+                        ids["lens"],
+                        ids["erika"],
+                        {
                             "facts": [
                                 {"kind": None, "value": None, "role": "person"},
                                 {"kind": "invoice_number", "value": "R1", "role": "refers"},
                                 {"kind": "invoice_number", "value": "R1", "role": "own"},
                             ]
                         },
-                        "grouping": "none",
-                        "layout": "list",
-                        "card_field_ids": [],
-                    },
+                    ),
                 ),
                 (
                     t.document_relations,
@@ -4421,16 +4251,8 @@ class MigrationSuite:
         def title(template: str) -> dict[str, Any]:
             return {"type": "set_title", "template": template}
 
-        def version(rule: str, number: int, *actions: dict[str, Any]) -> dict[str, Any]:
-            return {
-                "rule_id": ids[rule],
-                "number": number,
-                "conditions": condition,
-                "actions": list(actions),
-            }
-
-        def rule(name: str, current: int = 1, **values: Any) -> dict[str, Any]:
-            return {"id": ids[name], "scope": "global", "current_version": current} | values
+        def version(*actions: dict[str, Any]) -> dict[str, Any]:
+            return {"conditions": condition, "actions": list(actions)}
 
         notice = "Mahnung zu {{ facts.refers.invoice_number }} ({{ facts.credit_note_number }})"
         kept = "{% raw %}{{ facts.claim_number }}{% endraw %} {{ 'facts.claim_number' }}"
@@ -4438,13 +4260,10 @@ class MigrationSuite:
             empty_database,
             [
                 (t.users, _user(ids["erika"])),
-                (t.rules, rule("merged", 2)),
-                (t.rule_versions, version("merged", 1, title("G {{ facts.credit_note_number }}"))),
-                (
-                    t.rule_versions,
+                *_rule_rows(
+                    ids["merged"],
+                    version(title("G {{ facts.credit_note_number }}")),
                     version(
-                        "merged",
-                        2,
                         title("{{ facts['claim_number'] | upcase }} " + kept),
                         {"type": "force_review", "reason": "{{ facts.refers.ticket_number }}"},
                         {"type": "set_field", "field_id": str(ids["field"]), "value": "x"},
@@ -4455,40 +4274,30 @@ class MigrationSuite:
                         },
                     ),
                 ),
-                (t.rules, rule("gone")),
-                (t.rule_versions, version("gone", 1, title("{{ facts.refers.vat_id }}"))),
-                (t.rules, rule("earlier", 2)),
-                (t.rule_versions, version("earlier", 1, title("{{ facts.tax_number }}"))),
-                (t.rule_versions, version("earlier", 2, title("{{ facts.iban }}"))),
-                (t.rules, rule("off", enabled=False)),
-                (t.rule_versions, version("off", 1, title("{{ facts.vat_id }}"))),
-                (
-                    t.rules,
-                    rule(
-                        "deleted",
-                        enabled=False,
-                        deleted_at=deleted,
-                        disabled_reason="contact 'X' was deleted",
-                        disabled_reasons=reason,
-                    ),
+                *_rule_rows(ids["gone"], version(title("{{ facts.refers.vat_id }}"))),
+                *_rule_rows(
+                    ids["earlier"],
+                    version(title("{{ facts.tax_number }}")),
+                    version(title("{{ facts.iban }}")),
                 ),
-                (t.rule_versions, version("deleted", 1, title("{{ facts.vat_id }}"))),
+                *_rule_rows(ids["off"], version(title("{{ facts.vat_id }}")), enabled=False),
+                *_rule_rows(
+                    ids["deleted"],
+                    version(title("{{ facts.vat_id }}")),
+                    enabled=False,
+                    deleted_at=deleted,
+                    disabled_reason="contact 'X' was deleted",
+                    disabled_reasons=reason,
+                ),
                 (
                     t.webhooks,
-                    {
-                        "id": ids["hook"],
-                        "owner_id": ids["erika"],
-                        "name": "W",
-                        "url": "https://hooks.example.org/x",
-                        "event_types": [],
-                        "body": "template",
-                        "active": True,
-                        "failed_streak": 0,
-                        "body_template": (
-                            '{"az": "{{ facts.claim_number }}", '
-                            '"r": "{{ facts.refers.invoice_number }}", "g": "{{ facts.vat_id }}"}'
-                        ),
-                    },
+                    _webhook(
+                        ids["hook"],
+                        ids["erika"],
+                        body="template",
+                        body_template='{"az": "{{ facts.claim_number }}", '
+                        '"r": "{{ facts.refers.invoice_number }}", "g": "{{ facts.vat_id }}"}',
+                    ),
                 ),
                 *(
                     row
@@ -4506,8 +4315,7 @@ class MigrationSuite:
                                 "title_pattern": pattern,
                             },
                         ),
-                        (t.rules, rule(rule_)),
-                        (t.rule_versions, version(rule_, 1, title(pattern))),
+                        *_rule_rows(ids[rule_], version(title(pattern))),
                         (
                             t.title_pattern_rules,
                             {"document_type_id": ids[type_], "rule_id": ids[rule_]},
@@ -4602,44 +4410,29 @@ class MigrationSuite:
         def step(*items: dict[str, Any]) -> dict[str, Any]:
             return {"type": "condition", "conditions": {"all": list(items)}}
 
-        def version(rule: str, number: int, *actions: dict[str, Any]) -> dict[str, Any]:
-            return {
-                "rule_id": ids[rule],
-                "number": number,
-                "conditions": head,
-                "actions": [*actions, title],
-            }
-
-        def rule(name: str, current: int = 1, **values: Any) -> dict[str, Any]:
-            return {"id": ids[name], "scope": "global", "current_version": current} | values
+        def version(*actions: dict[str, Any]) -> dict[str, Any]:
+            return {"conditions": head, "actions": [*actions, title]}
 
         await _insert(
             empty_database,
             [
-                (t.rules, rule("merged")),
-                (
-                    t.rule_versions,
+                *_rule_rows(
+                    ids["merged"],
                     version(
-                        "merged",
-                        1,
                         step(
                             fact("claim_number", fact_role="thread"),
                             {"any": [fact("credit_note_number"), fact("iban")]},
-                        ),
+                        )
                     ),
                 ),
-                (t.rules, rule("gone")),
-                (t.rule_versions, version("gone", 1, step(fact("vat_id")))),
-                (t.rules, rule("refers")),
-                (
-                    t.rule_versions,
-                    version("refers", 1, step(fact("invoice_number", fact_role="refers"))),
+                *_rule_rows(ids["gone"], version(step(fact("vat_id")))),
+                *_rule_rows(
+                    ids["refers"], version(step(fact("invoice_number", fact_role="refers")))
                 ),
-                (t.rules, rule("earlier", 2)),
-                (t.rule_versions, version("earlier", 1, step(fact("iban"), fact("tax_number")))),
-                (t.rule_versions, version("earlier", 2)),
-                (t.rules, rule("off", enabled=False)),
-                (t.rule_versions, version("off", 1, step(fact("vat_id")))),
+                *_rule_rows(
+                    ids["earlier"], version(step(fact("iban"), fact("tax_number"))), version()
+                ),
+                *_rule_rows(ids["off"], version(step(fact("vat_id"))), enabled=False),
             ],
         )
         await migrate(empty_database, "0099")
@@ -4703,19 +4496,15 @@ class MigrationSuite:
         title = {"type": "set_title", "template": "T"}
         review = {"type": "force_review", "reason": "R"}
 
-        def version(number: int, *actions: dict[str, Any]) -> dict[str, Any]:
-            return {"rule_id": rule, "number": number, "conditions": head, "actions": list(actions)}
+        def version(*actions: dict[str, Any]) -> dict[str, Any]:
+            return {"conditions": head, "actions": list(actions)}
 
         def step(conditions: dict[str, Any] | None) -> dict[str, Any]:
             return {"type": "condition", "conditions": conditions}
 
         await _insert(
             empty_database,
-            [
-                (t.rules, {"id": rule, "scope": "global", "current_version": 2}),
-                (t.rule_versions, version(1, step(gone), review)),
-                (t.rule_versions, version(2, title, step(gone), review)),
-            ],
+            _rule_rows(rule, version(step(gone), review), version(title, step(gone), review)),
         )
         await migrate(empty_database, "0099")
 
@@ -4763,18 +4552,14 @@ class MigrationSuite:
         gone = {"all": [{"field": "fact", "op": "present", "fact_kind": "vat_id"}]}
         kept = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
 
-        def version(rule: UUID, number: int, conditions: dict[str, Any]) -> dict[str, Any]:
-            actions = [{"type": "set_title", "template": "T"}]
-            return {"rule_id": rule, "number": number, "conditions": conditions, "actions": actions}
+        def version(conditions: dict[str, Any]) -> dict[str, Any]:
+            return {"conditions": conditions, "actions": [{"type": "set_title", "template": "T"}]}
 
         await _insert(
             empty_database,
             [
-                (t.rules, {"id": earlier, "scope": "global", "current_version": 2}),
-                (t.rule_versions, version(earlier, 1, gone)),
-                (t.rule_versions, version(earlier, 2, kept)),
-                (t.rules, {"id": deleted, "scope": "global", "current_version": 1}),
-                (t.rule_versions, version(deleted, 1, gone)),
+                *_rule_rows(earlier, version(gone), version(kept)),
+                *_rule_rows(deleted, version(gone)),
             ],
         )
         await migrate(empty_database, "0099")
@@ -4826,17 +4611,8 @@ class MigrationSuite:
         failing = {"code": "webhook_failing", "params": {}}
 
         def hook(name: str, body: str | None, **values: Any) -> dict[str, Any]:
-            return {
-                "id": ids[name],
-                "owner_id": owner,
-                "name": name,
-                "url": "https://hooks.example.org/x",
-                "event_types": [],
-                "body": "thin" if body is None else "template",
-                "body_template": body,
-                "active": True,
-                "failed_streak": 0,
-            } | values
+            kind = "thin" if body is None else "template"
+            return _webhook(ids[name], owner, name=name, body=kind, body_template=body, **values)
 
         await _insert(
             empty_database,
@@ -4914,44 +4690,22 @@ class MigrationSuite:
             title = [{"type": "set_title", "template": template}]
             condition = {"all": [{"field": "title", "op": "contains", "value": "x"}]}
             rows += [
-                (t.rules, {"id": rules[path], "scope": "global", "current_version": 1}),
-                (
-                    t.rule_versions,
-                    {
-                        "rule_id": rules[path],
-                        "number": 1,
-                        "conditions": condition,
-                        "actions": steps,
-                    },
-                ),
+                *_rule_rows(rules[path], {"conditions": condition, "actions": steps}),
                 (
                     t.webhooks,
-                    {
-                        "id": new_id(),
-                        "owner_id": owner,
-                        "name": path,
-                        "url": "https://hooks.example.org/x",
-                        "event_types": [],
-                        "body": "template",
-                        "active": True,
-                        "failed_streak": 0,
-                        "body_template": f'{{"value": "{template}"}}',
-                    },
+                    _webhook(
+                        new_id(),
+                        owner,
+                        name=path,
+                        body="template",
+                        body_template=f'{{"value": "{template}"}}',
+                    ),
                 ),
                 (
                     t.document_types,
                     {"id": type_id, "name": path, "name_key": path, "title_pattern": template},
                 ),
-                (t.rules, {"id": type_rule, "scope": "global", "current_version": 1}),
-                (
-                    t.rule_versions,
-                    {
-                        "rule_id": type_rule,
-                        "number": 1,
-                        "conditions": condition,
-                        "actions": title,
-                    },
-                ),
+                *_rule_rows(type_rule, {"conditions": condition, "actions": title}),
                 (t.title_pattern_rules, {"document_type_id": type_id, "rule_id": type_rule}),
             ]
         await _insert(empty_database, rows)
@@ -5001,7 +4755,7 @@ class MigrationSuite:
                 (t.users, _user(erika)),
                 (
                     t.users,
-                    {**_user(inactive), "username": "b", "username_key": "b", "active": False},
+                    _user(inactive, "b") | {"active": False},
                 ),
             ],
         )
@@ -5083,7 +4837,7 @@ class MigrationSuite:
             empty_database,
             [
                 (t.users, _user(user)),
-                (t.users, {**_user(silent), "username": "b", "username_key": "b"}),
+                (t.users, _user(silent, "b")),
                 (old, {"user_id": user, "kinds": ["waiting"], "titles": True, "pending": []}),
                 (old, {"user_id": silent, "kinds": [], "titles": True, "pending": []}),
             ],
@@ -5155,18 +4909,15 @@ class MigrationSuite:
         names = ("user", "space", "document", "deleted", "kept")
         ids = {name: new_id() for name in names}
         day = date(2026, 10, 7)
+        nothing: dict[str, Any] = {"conditions": {"all": []}, "actions": []}
         await _insert(
             empty_database,
             [
                 (t.users, _user(ids["user"])),
                 (t.spaces, {"id": ids["space"], "name": "A", "name_key": "a"}),
                 (t.documents, {"id": ids["document"], "space_id": ids["space"]}),
-                (
-                    t.rules,
-                    {"id": ids["deleted"], "scope": "global", "current_version": 1}
-                    | {"enabled": False, "deleted_at": NOW},
-                ),
-                (t.rules, {"id": ids["kept"], "scope": "global", "current_version": 1}),
+                *_rule_rows(ids["deleted"], nothing, deleted=True),
+                *_rule_rows(ids["kept"], nothing),
                 *(
                     (
                         t.rule_date_marks,
@@ -5324,35 +5075,25 @@ class MigrationSuite:
                 ),
                 (
                     t.lenses,
-                    {
-                        "id": ids["lens"],
-                        "owner_id": ids["user"],
-                        "name": "L",
-                        "name_key": "l",
-                        "position": 0,
-                        "filter": {
+                    _lens(
+                        ids["lens"],
+                        ids["user"],
+                        {
                             "in_inbox": None,
                             "hidden": None,
                             "expired": True,
                             "resubmitted": False,
                         },
-                        "grouping": "none",
-                        "layout": "list",
-                        "card_field_ids": [],
-                    },
+                    ),
                 ),
                 (
                     t.webhooks,
-                    {
-                        "id": ids["hook"],
-                        "owner_id": ids["user"],
-                        "name": "W",
-                        "url": "https://hooks.example.org/x",
-                        "event_types": ["document.created", "document.hidden"],
-                        "body": "event",
-                        "active": True,
-                        "failed_streak": 0,
-                    },
+                    _webhook(
+                        ids["hook"],
+                        ids["user"],
+                        event_types=["document.created", "document.hidden"],
+                        body="event",
+                    ),
                 ),
                 *(
                     (
@@ -5434,18 +5175,7 @@ class MigrationSuite:
         tags = {"field": "tags", "op": "is", "value": ["invoice"]}
 
         def lens(id: UUID, name: str, conditions: Any) -> tuple[sa.TableClause, dict[str, Any]]:
-            filter = {"in_inbox": None, "conditions": conditions}
-            return t.lenses, {
-                "id": id,
-                "owner_id": user,
-                "name": name,
-                "name_key": name,
-                "position": 0,
-                "filter": filter,
-                "grouping": "none",
-                "layout": "list",
-                "card_field_ids": [],
-            }
+            return t.lenses, _lens(id, user, {"in_inbox": None, "conditions": conditions}, name)
 
         await _insert(
             empty_database,
@@ -5626,36 +5356,26 @@ class MigrationSuite:
                 ),
                 (
                     t.lenses,
-                    {
-                        "id": ids["lens"],
-                        "owner_id": ids["user"],
-                        "name": "L",
-                        "name_key": "l",
-                        "position": 0,
-                        "filter": {
+                    _lens(
+                        ids["lens"],
+                        ids["user"],
+                        {
                             "in_inbox": None,
                             "hidden": False,
                             "expired": True,
                             "resubmitted": False,
                             "conditions": {"all": [{"any": new_conditions}]},
                         },
-                        "grouping": "none",
-                        "layout": "list",
-                        "card_field_ids": [],
-                    },
+                    ),
                 ),
                 (
                     t.webhooks,
-                    {
-                        "id": ids["hook"],
-                        "owner_id": ids["user"],
-                        "name": "W",
-                        "url": "https://hooks.example.org/x",
-                        "event_types": ["document.hidden", "document.unhidden"],
-                        "body": "event",
-                        "active": True,
-                        "failed_streak": 0,
-                    },
+                    _webhook(
+                        ids["hook"],
+                        ids["user"],
+                        event_types=["document.hidden", "document.unhidden"],
+                        body="event",
+                    ),
                 ),
                 *(
                     (
@@ -5908,7 +5628,7 @@ class MigrationSuite:
             empty_database,
             [
                 (t.users, _user(user)),
-                (t.users, {**_user(silent), "username": "b", "username_key": "b"}),
+                (t.users, _user(silent, "b")),
                 *(
                     (
                         preferences,
@@ -6082,19 +5802,12 @@ class MigrationSuite:
         start = await _at(empty_database, "0074")
         user, failing, active = new_id(), new_id(), new_id()
         old = _before("0075", t.webhooks)
-        hook = {
-            "owner_id": user,
-            "name": "Hook",
-            "url": "https://example.org/hook",
-            "event_types": [],
-            "failed_streak": 0,
-        }
         await _insert(
             empty_database,
             [
-                (t.users, {"id": user, "username": "a", "username_key": "a", "role": "admin"}),
-                (old, hook | {"id": failing, "active": False, "disabled_reason": "failing"}),
-                (old, hook | {"id": active, "active": True, "disabled_reason": None}),
+                (t.users, _user(user)),
+                (old, _webhook(failing, user, active=False, disabled_reason="failing")),
+                (old, _webhook(active, user, disabled_reason=None)),
             ],
         )
         await migrate(empty_database)
@@ -6202,10 +5915,7 @@ class MigrationSuite:
         await migrate(empty_database, "0077")
         ids = {name: new_id() for name in ("user", "space", "before", "stack", "queued", "event")}
 
-        def state(status: str, outcome: str | None = None) -> dict[str, Any]:
-            return {"status": status, "outcome": outcome, "started_at": None, "finished_at": None}
-
-        ok, waiting = state("done", "ok"), state("waiting")
+        ok, waiting = _node("done", "ok"), _node("waiting")
         later = ("ocr", "pages", "parse", *_SIGNALS, "judge", "fields", "relate", "apply_rules")
         done = {"receive": ok, **dict.fromkeys(later, ok), "file": ok}
         await _insert(
@@ -6236,7 +5946,7 @@ class MigrationSuite:
                 return {id: graph for id, graph in rows.all()}
 
         await migrate(empty_database, "0078")
-        assert await nodes() == {ids["before"]: {**done, "separate": state("skipped")}}
+        assert await nodes() == {ids["before"]: {**done, "separate": _node("skipped")}}
 
         # Two stacks whose `separate` waits, one of them with its OCR queued already; what the
         # node left in the log, the jobs and the events; the versions of a split stack.
@@ -6364,7 +6074,7 @@ class MigrationSuite:
             empty_database,
             [
                 (t.users, _user(user)),
-                (t.users, {"id": admin, "username": "b", "username_key": "b", "role": "admin"}),
+                (t.users, _user(admin, "b") | {"role": "admin"}),
                 *(
                     (
                         tokens,
@@ -6454,10 +6164,7 @@ class MigrationSuite:
         names = ("user", "space", "yellow", "bare", "ruled", "green")
         ids = {name: new_id() for name in names}
 
-        def state(outcome: str) -> dict[str, Any]:
-            return {"status": "done", "outcome": outcome, "started_at": None, "finished_at": None}
-
-        ok, uncertain = state("ok"), state("uncertain")
+        ok, uncertain = _node("done", "ok"), _node("done", "uncertain")
         nodes = ("receive", "separate", "ocr", "pages", "parse", *_SIGNALS, "judge", "fields")
         graphs = {
             "yellow": {**dict.fromkeys(nodes, ok), "judge": uncertain, "fields": uncertain},
@@ -6906,24 +6613,51 @@ def _json_null_before_0067(table: sa.Table) -> sa.TableClause:
     )
 
 
-def _user(id: UUID) -> dict[str, Any]:
-    """The row of a user `a`."""
-    return {"id": id, "username": "a", "username_key": "a", "role": "user"}
+def _user(id: UUID, name: str = "a") -> dict[str, Any]:
+    """The row of a user `name`."""
+    return {"id": id, "username": name, "username_key": name, "role": "user"}
 
 
 def _rule_rows(
-    id: UUID, *versions: Mapping[str, Any], deleted: bool = False
+    id: UUID, *versions: Mapping[str, Any], deleted: bool = False, **values: Any
 ) -> list[tuple[sa.TableClause, Mapping[str, Any]]]:
-    """The rows of a rule, deleted or not, with `versions` numbered from 1 (each with at least a
-    name and its actions)."""
+    """The rows of a rule, deleted or not, with `versions` numbered from 1 (each with at least its
+    conditions and its actions)."""
     rule = {"id": id, "scope": "global", "current_version": len(versions)}
+    gone = {"enabled": False, "deleted_at": NOW} if deleted else {}
     return [
-        (t.rules, rule | ({"enabled": False, "deleted_at": NOW} if deleted else {})),
+        (t.rules, rule | gone | values),
         *(
             (t.rule_versions, {"rule_id": id, "number": number} | dict(version))
             for number, version in enumerate(versions, 1)
         ),
     ]
+
+
+def _lens(id: UUID, owner: UUID, filter: Mapping[str, Any], name: str = "L") -> dict[str, Any]:
+    """The row of a lens."""
+    return {
+        "id": id,
+        "owner_id": owner,
+        "name": name,
+        "name_key": name.lower(),
+        "position": 0,
+        "filter": filter,
+        "grouping": "none",
+        "layout": "list",
+        "card_field_ids": [],
+    }
+
+
+def _webhook(id: UUID, owner: UUID, **values: Any) -> dict[str, Any]:
+    """The row of a webhook that is on, with the columns it has always had."""
+    row = {"id": id, "owner_id": owner, "url": "https://example.org/hook", "event_types": []}
+    return row | {"active": True, "failed_streak": 0} | values
+
+
+def _node(status: str, outcome: str | None = None) -> dict[str, Any]:
+    """The state of a node in a run."""
+    return {"status": status, "outcome": outcome, "started_at": None, "finished_at": None}
 
 
 def _strings(connection: Connection) -> set[str]:
