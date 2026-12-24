@@ -59,13 +59,13 @@ from lekto.adapters.outbound.memory.database import (
     TASKS,
     USERS,
     WEBHOOKS,
+    DocumentVersionRow,
     FactsRow,
     MemoryDatabase,
     RelationRow,
     Table,
-    VersionRow,
+    document_version_row_id,
     relation_row_id,
-    version_row_id,
 )
 from lekto.adapters.outbound.memory.date_events import MemoryDateEventMarkRepository
 from lekto.adapters.outbound.memory.identity import (
@@ -1099,10 +1099,10 @@ class MemoryDocumentVersionRepository(DocumentVersionRepository):
 
     async def add(self, version: DocumentVersion) -> None:
         self._uow._check_open()
-        id = version_row_id(version.document_id, version.number)
+        id = document_version_row_id(version.document_id, version.number)
         if self._uow._row(DOCUMENT_VERSIONS, id) not in (None, _REMOVED):
             raise self._uow._violated(f"document version already exists: {version.number}")
-        self._uow._write(DOCUMENT_VERSIONS, id, VersionRow(id, copy.deepcopy(version)))
+        self._uow._write(DOCUMENT_VERSIONS, id, DocumentVersionRow(id, copy.deepcopy(version)))
 
     async def of_document(self, document: DocumentId) -> list[DocumentVersion]:
         self._uow._check_open()
@@ -1146,7 +1146,7 @@ class MemoryDocumentVersionRepository(DocumentVersionRepository):
 
     async def move(self, version: DocumentVersion, to: DocumentVersion) -> None:
         self._uow._check_open()
-        id = version_row_id(version.document_id, version.number)
+        id = document_version_row_id(version.document_id, version.number)
         if self._uow._row(DOCUMENT_VERSIONS, id) in (None, _REMOVED):
             raise NotFoundError("document version", f"{version.document_id}/{version.number}")
         self._uow._write(DOCUMENT_VERSIONS, id, _REMOVED)

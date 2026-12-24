@@ -137,7 +137,6 @@ READ_AS = {
     "title_pattern_rules.document_type_id": "managed_by",
     "user_profiles.user_id": "id",
     "user_roles.role_id": "roles",
-    "webhook_deliveries.webhook_id": "item.webhook_id",
 }
 
 # What the memory does for a key's ON DELETE. On a part, a cascade takes the entry out of the

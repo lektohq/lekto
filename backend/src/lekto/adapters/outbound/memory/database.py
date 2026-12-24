@@ -19,7 +19,7 @@ from lekto.core.domain.first_runs import FieldVerdict, FirstRun
 from lekto.core.domain.folder_intake import FolderOrigin, FolderRecord, FolderSighting
 from lekto.core.domain.folder_rules import FolderRule
 from lekto.core.domain.identity import ApiToken, ExternalIdentity, KnownDevice, Session, ViaToken
-from lekto.core.domain.ids import DocumentId, EventId, IntakeFolderId, JobId, UserId
+from lekto.core.domain.ids import DocumentId, EventId, IntakeFolderId, JobId, RuleId, UserId
 from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.intake_folders import IntakeFolder
 from lekto.core.domain.jobs import Job
@@ -52,17 +52,23 @@ class Table[E: Identified[UUID]]:
     keeps_first: bool = False
 
 
+def row_key(kind: str, *parts: object) -> UUID:
+    """The key of a row that has no id of its own: of its table's `kind`, by what makes it one
+    (`parts`), as the primary key of the SQL table."""
+    return uuid5(NAMESPACE_URL, ":".join(["lekto", kind, *map(str, parts)]))
+
+
 @dataclass
 class DateMarkRow:
     """A mark of a rule with the trigger `date` (a row keyed by `date_mark_row_id`)."""
 
     id: UUID
     mark: DateMark
-    version: int = 1
 
 
-def date_mark_row_id(rule: UUID, document: UUID, day: date) -> UUID:
-    return uuid5(rule, f"{document}:{day.isoformat()}")
+def date_mark_row_id(rule: RuleId, document: DocumentId, day: date) -> UUID:
+    """The key of the row of `rule`'s mark on `document` for `day`."""
+    return row_key("date-mark", rule, document, day)
 
 
 @dataclass
@@ -75,27 +81,27 @@ class RelationRow:
 
 
 @dataclass
-class VersionRow:
-    """A version of a document's original (a row keyed by `version_row_id`)."""
+class DocumentVersionRow:
+    """A version of a document's original (a row keyed by `document_version_row_id`)."""
 
     id: UUID
     version: DocumentVersion
     trashed: bool = False  # its document lies in the trash
 
 
-def version_row_id(document: DocumentId, number: int) -> UUID:
+def document_version_row_id(document: DocumentId, number: int) -> UUID:
     """The key of the row of version `number` of `document`."""
-    return uuid5(NAMESPACE_URL, f"lekto:version:{document}:{number}")
+    return row_key("document-version", document, number)
 
 
-def _version_keys(row: VersionRow) -> Iterable[Hashable]:
+def _version_keys(row: DocumentVersionRow) -> Iterable[Hashable]:
     # Unique among the documents in use, as the SQL schema's partial index.
     return [] if row.trashed else [("sha256", row.version.sha256)]
 
 
 def relation_row_id(newer: DocumentId, older: DocumentId) -> UUID:
     """The key of the row of the relation from `newer` to `older`."""
-    return uuid5(NAMESPACE_URL, f"lekto:relation:{newer}:{older}")
+    return row_key("relation", newer, older)
 
 
 @dataclass
@@ -109,7 +115,7 @@ class SightingRow:
 
 def sighting_row_id(folder: IntakeFolderId, path: str) -> UUID:
     """The key of the row of the sighting of `path` in `folder`."""
-    return uuid5(NAMESPACE_URL, f"lekto:sighting:{folder}:{path}")
+    return row_key("sighting", folder, path)
 
 
 @dataclass
@@ -144,7 +150,7 @@ class SeenRow:
 
 def seen_row_id(user: UserId, document: DocumentId) -> UUID:
     """The key of the row of `user`'s mark on `document`."""
-    return uuid5(NAMESPACE_URL, f"lekto:seen:{user}:{document}")
+    return row_key("seen", user, document)
 
 
 @dataclass
@@ -173,7 +179,7 @@ class VerdictRow:
 
 def verdict_row_id(document: DocumentId, field: str) -> UUID:
     """The key of the row of the verdict on `field` of `document`."""
-    return uuid5(NAMESPACE_URL, f"lekto:verdict:{document}:{field}")
+    return row_key("verdict", document, field)
 
 
 def _user_keys(user: User) -> Iterable[Hashable]:
@@ -296,7 +302,7 @@ DATE_EVENT_MARKS = Table("date event mark", _no_keys)
 BULK_OPERATIONS = Table[BulkOperation]("bulk operation", _no_keys)
 DOCUMENT_FACTS = Table[FactsRow]("document facts", _no_keys)
 DOCUMENT_RELATIONS = Table[RelationRow]("document relation", _no_keys)
-DOCUMENT_VERSIONS = Table[VersionRow]("document version", _version_keys)
+DOCUMENT_VERSIONS = Table[DocumentVersionRow]("document version", _version_keys)
 CLASSIFIER_MODELS = Table("classifier model", _classifier_model_keys)
 WEBHOOKS = Table("webhook", _no_keys)
 WEBHOOK_DELIVERIES = Table("webhook delivery", _no_keys)
