@@ -45,6 +45,10 @@ class Trash:
     def __post_init__(self) -> None:
         object.__setattr__(self, "at", require_utc(self.at, "trashed_at"))
 
+    def purged_at(self, kept: timedelta) -> datetime:
+        """When it goes for good, with a trash that keeps documents for `kept`."""
+        return self.at + kept
+
     def into(self) -> tuple[DocumentId, ...]:
         """The documents it went into, as `detail` names them for its reason: the one it was
         merged into, or the parts it was split into in their order; none if it was deleted."""

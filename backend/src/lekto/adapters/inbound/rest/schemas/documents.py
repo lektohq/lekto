@@ -224,7 +224,7 @@ class TrashOut(BaseModel):
             reason=trash.reason,
             merged_into=named[0] if trash.reason is TrashReason.MERGED and named else None,
             split_into=named if trash.reason is TrashReason.SPLIT else [],
-            purge_at=trash.at + kept,
+            purge_at=trash.purged_at(kept),
         )
 
 

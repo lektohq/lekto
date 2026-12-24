@@ -79,7 +79,7 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
         trash = (await context.services.documents.view(user, document)).document.trash
         assert trash is not None  # just laid there
         return compact(
-            DeletedOut(id=short_id(document), trashed_at=trash.at, purge_at=trash.at + kept)
+            DeletedOut(id=short_id(document), trashed_at=trash.at, purge_at=trash.purged_at(kept))
         )
 
     @tools.read(
@@ -134,5 +134,5 @@ def _item(view: DocumentView, kept: timedelta, names: Names) -> TrashItem:
         reason=trash.reason,
         into=[IntoOut(id=short_id(id), title=title) for id, title in view.into.items()],
         trashed_at=trash.at,
-        purge_at=trash.at + kept,
+        purge_at=trash.purged_at(kept),
     )
