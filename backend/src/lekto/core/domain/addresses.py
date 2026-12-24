@@ -59,6 +59,11 @@ def _public(address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     )
 
 
+def is_localhost(host: str) -> bool:
+    """Whether `host` names this machine (`localhost`, `hooks.localhost`)."""
+    return host == "localhost" or host.endswith(".localhost")
+
+
 def literal(host: str) -> str | None:
     """`host` if it is an address itself (no name to resolve), else None."""
     try:

@@ -5,6 +5,7 @@ from pydantic import SecretStr
 
 from lekto.composition.endpoints import external_endpoints, is_local_host, unguarded_search
 from lekto.composition.settings import Settings
+from lekto.core.domain.addresses import is_public
 
 
 @pytest.mark.parametrize(
@@ -35,6 +36,15 @@ def test_local_hosts(host: str) -> None:
 )
 def test_external_hosts(host: str) -> None:
     assert not is_local_host(host)
+
+
+@pytest.mark.parametrize(
+    "address",
+    ["100.64.0.7", "192.88.99.1", "224.0.0.1", "10.0.0.5", "2002:c000:204::1", "1.1.1.1"],
+)
+def test_an_address_is_local_where_it_is_not_public(address: str) -> None:
+    """One rule with webhooks and logos; 100.64.0.0/10 is also what Tailscale gives."""
+    assert is_local_host(address) is not is_public(address)
 
 
 def test_external_endpoints() -> None:

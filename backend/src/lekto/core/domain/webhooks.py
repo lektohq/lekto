@@ -36,7 +36,7 @@ from enum import StrEnum
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from lekto.core.domain.addresses import is_public, literal
+from lekto.core.domain.addresses import is_localhost, is_public, literal
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DOCUMENT_EVENT_TYPES
 from lekto.core.domain.ids import (
@@ -180,7 +180,7 @@ def names_private_address(url: str) -> bool:
     """Whether `url` names a target that is not public by its host alone: `localhost` or an
     address that is not public. A name is known only when it is resolved, before sending."""
     host = (urlsplit(url).hostname or "").rstrip(".")
-    if host == "localhost" or host.endswith(".localhost"):
+    if is_localhost(host):
         return True
     address = literal(host)
     return address is not None and not is_public(address)
