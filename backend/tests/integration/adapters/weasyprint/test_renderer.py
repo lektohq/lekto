@@ -11,7 +11,6 @@ from pathlib import Path
 import pypdfium2
 import pytest
 
-from lekto.adapters.outbound.weasyprint import WeasyPrintMailRenderer
 from lekto.adapters.outbound.weasyprint.renderer import _fetcher
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode
@@ -110,7 +109,7 @@ async def test_a_mail_that_takes_too_long_to_set_is_stopped(tmp_path: Path) -> N
     """The child process is killed after the time limit."""
     mail, target = tmp_path / "mail.eml", tmp_path / "mail.pdf"
     mail.write_bytes(plain_mail())
-    renderer = WeasyPrintMailRenderer("de", timeout=timedelta(milliseconds=20))
+    renderer = default_mail_renderer("de", mail_render_timeout=timedelta(milliseconds=20))
     with pytest.raises(UnprocessableDocumentError) as raised:
         await renderer.render(mail, target)
     assert raised.value.reason.code is ReasonCode.MAIL_TOO_COMPLEX

@@ -209,9 +209,10 @@ def default_parser() -> LayoutParser:
     return layout_parser(DEFAULT_SETTINGS)
 
 
-def default_mail_renderer(locale: str) -> WeasyPrintMailRenderer:
-    """The mail renderer as the composition builds it, in the language of `locale`."""
-    return mail_renderer(settings_of(locale_code=locale))
+def default_mail_renderer(locale: str, **values: object) -> WeasyPrintMailRenderer:
+    """The mail renderer as the composition builds it from the shipped defaults with `values`,
+    in the language of `locale`."""
+    return mail_renderer(settings_of(locale_code=locale, **values))
 
 
 # --- PDFium -------------------------------------------------------------------------------------
