@@ -30,7 +30,6 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, ProposalId, TagId, UserId
 from lekto.core.domain.jobs import Job, RetryPolicy
 from lekto.core.domain.master_data import TagScope
-from lekto.core.domain.permissions import can_read_document
 from lekto.core.domain.pipeline import Node, Outcome, ProcessingStatus
 from lekto.core.domain.proposals import (
     PROPOSAL_KIND,
@@ -43,12 +42,12 @@ from lekto.core.domain.proposals import (
 from lekto.core.domain.push import PushKind
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight, holds
-from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
 from lekto.core.domain.validation import one_line
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
+    ReadableDocuments,
     check_right,
     controllable_document,
     load_actor,
@@ -412,21 +411,18 @@ async def _deciders(uow: UnitOfWork, kind: ProposalKind, *, but: UserId) -> list
 
 
 async def _view(uow: UnitOfWork, user: User, proposal: Proposal, names: _Names) -> ProposalView:
-    spaces: dict[object, Space] = {}
+    documents = ReadableDocuments(uow, user)
     shown: list[ShownDocument] = []
     hidden = 0
     reads = user.may(TokenRight.DOCUMENTS_READ)
     for item in proposal.documents:
-        document = await uow.documents.find(item.document_id)
-        if document is None:
+        if not await documents.exists(item.document_id):
             continue
-        space = spaces.get(document.space_id)
-        if space is None:
-            space = spaces[document.space_id] = await uow.spaces.get(document.space_id)
-        if reads and can_read_document(user, document, space):
-            shown.append(ShownDocument(document.id, document.title, item))
-        else:
+        ref = await documents.ref(item.document_id) if reads else None
+        if ref is None:
             hidden += 1
+        else:
+            shown.append(ShownDocument(ref.id, ref.title, item))
     told = proposal.documents if user.may(proposal.kind.right) else [i.proposed for i in shown]
     proposers = tuple(dict.fromkeys(item.user_id for item in told))
     exists = None

@@ -122,6 +122,7 @@ from lekto.core.ports.repository import (
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
+    ReadableDocuments,
     access_to,
     admin_only,
     cached_space,
@@ -376,16 +377,13 @@ async def _origins(
 ) -> dict[DocumentId, str]:
     """The documents `versions` were split off by their title now, those `user` may read (also
     in the trash, where splitting leaves them)."""
-    found: dict[DocumentId, str] = {}
-    for version in versions:
-        named = version.detail.get("document")
-        if version.kind is not VersionKind.SPLIT or not isinstance(named, str):
-            continue
-        origin = await uow.documents.find_with_trash(DocumentId(UUID(named)))
-        space = None if origin is None else await uow.spaces.find(origin.space_id)
-        if origin is not None and space is not None and can_read_document(user, origin, space):
-            found[origin.id] = origin.title
-    return found
+    named = [
+        DocumentId(UUID(origin))
+        for version in versions
+        if version.kind is VersionKind.SPLIT
+        and isinstance(origin := version.detail.get("document"), str)
+    ]
+    return await ReadableDocuments(uow, user, with_trash=True).titles(named)
 
 
 async def _position(

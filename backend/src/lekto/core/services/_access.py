@@ -3,7 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-permissions.md`.
 """
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
@@ -70,27 +70,46 @@ class DocumentRef:
 
 class ReadableDocuments:
     """The documents `user` may read, as a list names them (the jobs, the deliveries of a
-    webhook): each document and its space read once."""
+    webhook): each document and its space read once. One in the trash is gone, unless
+    `with_trash`; `spaces`: those the request read already (`cached_space`)."""
 
-    def __init__(self, uow: UnitOfWork, user: User) -> None:
-        self._uow = uow
+    def __init__(
+        self,
+        uow: UnitOfWork,
+        user: User,
+        *,
+        with_trash: bool = False,
+        spaces: dict[SpaceId, Space] | None = None,
+    ) -> None:
         self._user = user
+        self._uow = uow
+        self._find = uow.documents.find_with_trash if with_trash else uow.documents.find
         self._documents: dict[DocumentId, Document | None] = {}
-        self._spaces: dict[SpaceId, Space] = {}
+        self._spaces = {} if spaces is None else spaces
+
+    async def _document(self, id: DocumentId) -> Document | None:
+        if id not in self._documents:
+            self._documents[id] = await self._find(id)
+        return self._documents[id]
+
+    async def exists(self, id: DocumentId) -> bool:
+        """Whether there is such a document, whoever may read it."""
+        return await self._document(id) is not None
 
     async def ref(self, id: DocumentId) -> DocumentRef | None:
         """The document, if `user` may read it; None for one they may not, or one that is
         gone."""
-        if id not in self._documents:
-            self._documents[id] = await self._uow.documents.find(id)
-        document = self._documents[id]
+        document = await self._document(id)
         if document is None:
             return None
-        if document.space_id not in self._spaces:
-            self._spaces[document.space_id] = await self._uow.spaces.get(document.space_id)
-        if not can_read_document(self._user, document, self._spaces[document.space_id]):
+        space = await cached_space(self._uow, self._spaces, document.space_id)
+        if not can_read_document(self._user, document, space):
             return None
         return DocumentRef(document.id, document.title)
+
+    async def titles(self, ids: Iterable[DocumentId]) -> dict[DocumentId, str]:
+        """The titles of those of `ids` that `user` may read."""
+        return {ref.id: ref.title for id in ids if (ref := await self.ref(id)) is not None}
 
 
 async def load_actor(uow: UnitOfWork, actor: Actor) -> User:
