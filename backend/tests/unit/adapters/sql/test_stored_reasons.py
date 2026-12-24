@@ -1,4 +1,4 @@
-"""Stored reasons this version cannot read (`repositories.read_reason`): every column that keeps
+"""Stored reasons this version cannot read (`reasons.read_reason`): every column that keeps
 one, found in the tables, and that no other module of the adapter reads reasons by itself."""
 
 import re
@@ -13,16 +13,25 @@ import sqlalchemy as sa
 from lekto.adapters.outbound import sql
 from lekto.adapters.outbound.sql import Database
 from lekto.adapters.outbound.sql import tables as t
-from lekto.adapters.outbound.sql.repositories import read_reason, stored_reason, stored_reasons
+from lekto.adapters.outbound.sql.repositories import stored_reason, stored_reasons
+from lekto.core import services
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.documents import RuleReview
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.mail import MailAction, MailStep, StepOutcome
 from lekto.core.domain.mail_rules import MailRule, MailRuleChanges
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
-from lekto.core.domain.reasons import Reason, ReasonCode, because, reasons_to_json, written
+from lekto.core.domain.reasons import (
+    Reason,
+    ReasonCode,
+    because,
+    read_reason,
+    reasons_to_json,
+    written,
+)
 from lekto.core.domain.webhooks import DeliveryOutcome
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
+from lekto.core.services.classification.signals import ABSTAINED_REASON, abstained, abstained_reason
 from tests import builders
 from tests.builders import NOW
 from tests.contracts import intake_folders, mail_records, mailboxes, rules, webhooks
@@ -269,6 +278,22 @@ def _modules() -> Iterator[tuple[str, str]]:
 def test_only_the_helpers_of_the_repositories_read_reasons() -> None:
     reading = re.compile(r"\bReason\.from_json\b|\breasons_from_json\b")
     assert [name for name, code in _modules() if reading.search(code)] == ["repositories.py"]
+
+
+def test_the_services_read_a_reason_of_the_log_with_what_a_newer_version_wrote() -> None:
+    files = sorted(Path(services.__file__).parent.rglob("*.py"))
+    assert len(files) > 50
+    assert not [
+        path.name for path in files if "Reason.from_json" in path.read_text(encoding="utf-8")
+    ]
+
+
+def test_a_signal_that_abstained_for_a_newer_reason_says_it_as_written() -> None:
+    output = abstained(a_reason("x")).output
+    newer = {**output, ABSTAINED_REASON: a_newer_code(a_reason("x").to_json())}
+    assert abstained_reason(output) == a_reason("x")
+    assert abstained_reason(newer) == written(a_reason("x").text)
+    assert abstained_reason({}) is None
 
 
 def test_none_stays_none_and_a_readable_reason_is_read() -> None:

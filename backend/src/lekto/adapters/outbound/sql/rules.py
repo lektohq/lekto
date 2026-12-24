@@ -14,7 +14,6 @@ from lekto.adapters.outbound.sql.repositories import (
     SqlRepository,
     Values,
     chunks,
-    read_reason,
     reason_column,
     rights_column,
     stored_reasons,
@@ -34,7 +33,7 @@ from lekto.core.domain.ids import (
 )
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.progress import ProgressStatus
-from lekto.core.domain.reasons import Reason, ReasonCode, because
+from lekto.core.domain.reasons import Reason, ReasonCode, because, read_reason
 from lekto.core.domain.rules import (
     Rule,
     RuleApplication,

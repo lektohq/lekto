@@ -9,7 +9,6 @@ from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import (
     SqlRepository,
     Values,
-    read_reason,
     reason_column,
     rights_column,
     stored_rights,
@@ -20,6 +19,7 @@ from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import BulkOperationId, DocumentId, UserId
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.progress import ProgressStatus
+from lekto.core.domain.reasons import read_reason
 from lekto.core.ports.repository import BulkOperationRepository
 
 

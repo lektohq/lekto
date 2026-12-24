@@ -105,7 +105,7 @@ from lekto.core.domain.pipeline import (
     ProcessingHistory,
 )
 from lekto.core.domain.profiles import Person
-from lekto.core.domain.reasons import Reason, ReasonCode, because, written
+from lekto.core.domain.reasons import Reason, ReasonCode, because, read_reason
 from lekto.core.domain.search import Visibility
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.tag_tree import TagTree
@@ -174,10 +174,7 @@ def abstained_reason(output: JsonObject) -> Reason | None:
     """Why a signal abstained, from its output; None if it did not."""
     if ABSTAINED not in output:
         return None
-    try:
-        return Reason.from_json(output.get(ABSTAINED_REASON))
-    except ValidationError:
-        return written(str(output[ABSTAINED]))
+    return read_reason(output.get(ABSTAINED_REASON), str(output[ABSTAINED]))
 
 
 async def _text(store: ObjectStore, document: Document) -> str | None:
