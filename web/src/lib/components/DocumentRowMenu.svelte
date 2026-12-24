@@ -11,19 +11,17 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import ResubmitDialog from '#lib/components/document/ResubmitDialog.svelte';
+	import DocumentResubmitDialog from '#lib/components/document/DocumentResubmitDialog.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { reportError } from '#lib/errors.ts';
 	import { quoted } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { resubmissionRuleHref, weekdayDate } from '#lib/resubmission.ts';
 	import { trashedToast, undoTrash } from '#lib/trash.ts';
 
 	type Document = Pick<
 		components['schemas']['DocumentDetails'],
 		'id' | 'title' | 'hidden' | 'space_id' | 'resubmission'
 	>;
-	type RuleRef = components['schemas']['RuleRef'];
 
 	// The menu of a row in the documents list (docs/use/documents.md, "Resubmission and
 	// retention"), for a document the caller changes: open it, resubmit it, hide it or show it
@@ -39,25 +37,8 @@
 	} = $props();
 
 	let resubmitting = $state(false);
-	let rules = $state<RuleRef[] | null>(null);
 	let busy = $state(false);
 	const path = $derived({ params: { path: { id: document.id } } });
-
-	async function startResubmit() {
-		rules = null;
-		resubmitting = true;
-		try {
-			rules = (await unwrap(api.GET('/api/v1/documents/{id}/resubmission', path))).rules;
-		} catch {
-			rules = null;
-		}
-	}
-
-	async function resubmit(day: string, note: string) {
-		await unwrap(api.PUT('/api/v1/documents/{id}/resubmission', { ...path, body: { day, note } }));
-		toast.success(m.resubmitted_one({ title: quoted(document.title), day: weekdayDate(day) }));
-		onchanged();
-	}
 
 	async function act(call: () => Promise<unknown>, done: () => void) {
 		busy = true;
@@ -116,7 +97,7 @@
 			<FileText aria-hidden="true" />
 			{m.document_open()}
 		</DropdownMenu.Item>
-		<DropdownMenu.Item disabled={busy} onSelect={startResubmit}>
+		<DropdownMenu.Item disabled={busy} onSelect={() => (resubmitting = true)}>
 			<AlarmClock aria-hidden="true" />
 			{m.document_resubmit_more()}
 		</DropdownMenu.Item>
@@ -137,12 +118,4 @@
 	</DropdownMenu.Content>
 </DropdownMenu.Root>
 
-<ResubmitDialog
-	bind:open={resubmitting}
-	title={m.document_resubmit()}
-	submitLabel={m.document_resubmit()}
-	note={document.resubmission?.note ?? ''}
-	{rules}
-	ruleHref={resubmissionRuleHref(document.space_id)}
-	action={resubmit}
-/>
+<DocumentResubmitDialog bind:open={resubmitting} {document} {onchanged} />

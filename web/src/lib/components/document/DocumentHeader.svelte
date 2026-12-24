@@ -64,8 +64,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import TrashBanner from '#lib/components/document/TrashBanner.svelte';
 	import HiddenBanner from '#lib/components/document/HiddenBanner.svelte';
-	import ResubmitDialog from '#lib/components/document/ResubmitDialog.svelte';
-	import { resubmissionRuleHref, weekdayDate } from '#lib/resubmission.ts';
+	import DocumentResubmitDialog from '#lib/components/document/DocumentResubmitDialog.svelte';
 	import { heldForTrash, trashedToast, undoTrash } from '#lib/trash.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
@@ -73,7 +72,6 @@
 
 	type Document = components['schemas']['DocumentDetails'];
 	type ReprocessNode = components['schemas']['ReprocessNode'];
-	type RuleRef = components['schemas']['RuleRef'];
 
 	// The head of the document view: the way back (to the inbox or to the document list, with
 	// the place among the documents there), title, lane and file, and what one can do with it.
@@ -125,8 +123,6 @@
 	let downloading = $state(false);
 	let upload = $state<ReturnType<typeof VersionUpload> | null>(null);
 	let resubmitting = $state(false);
-	// The rules that react to the document's resubmission, asked when the dialog opens.
-	let resubmissionRules = $state<RuleRef[] | null>(null);
 
 	const base = $derived(documentApi(document.id));
 	const user = $derived(session.user);
@@ -322,30 +318,6 @@
 		await leaveDocument(Boolean(inbox));
 	}
 
-	async function startResubmit() {
-		resubmissionRules = null;
-		resubmitting = true;
-		try {
-			const found = await unwrap(
-				api.GET('/api/v1/documents/{id}/resubmission', { params: { path: { id: document.id } } })
-			);
-			resubmissionRules = found.rules;
-		} catch {
-			resubmissionRules = null;
-		}
-	}
-
-	async function resubmit(day: string, note: string) {
-		await unwrap(
-			api.PUT('/api/v1/documents/{id}/resubmission', {
-				params: { path: { id: document.id } },
-				body: { day, note }
-			})
-		);
-		toast.success(m.resubmitted_one({ title: quoted(document.title), day: weekdayDate(day) }));
-		onchanged();
-	}
-
 	// Out of lists, the search and the counts, at once; the banner shows it again.
 	async function hide() {
 		busy = true;
@@ -485,7 +457,7 @@
 				{@render named(m.move_title(), move)}
 				{#snippet resubmitButton(props: Record<string, unknown>)}
 					<Button
-						{...mergeProps(props, { onclick: startResubmit })}
+						{...mergeProps(props, { onclick: () => (resubmitting = true) })}
 						variant="outline"
 						class="max-sm:w-11 max-sm:px-0"
 					>
@@ -597,15 +569,7 @@
 </div>
 
 {#if manageable}
-	<ResubmitDialog
-		bind:open={resubmitting}
-		title={m.document_resubmit()}
-		submitLabel={m.document_resubmit()}
-		note={document.resubmission?.note ?? ''}
-		rules={resubmissionRules}
-		ruleHref={resubmissionRuleHref(document.space_id)}
-		action={resubmit}
-	/>
+	<DocumentResubmitDialog bind:open={resubmitting} {document} {onchanged} />
 {/if}
 
 {#if manageable}
