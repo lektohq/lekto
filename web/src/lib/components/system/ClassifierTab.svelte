@@ -10,9 +10,9 @@
 	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import { fieldLabel } from '#lib/describe.ts';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import * as Chart from '#lib/components/ui/chart/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { describeError } from '#lib/errors.ts';
@@ -28,7 +28,6 @@
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
-	import Loading from '#lib/components/Loading.svelte';
 	import { type DecidedVia, viaQuery } from '#lib/decided-via.ts';
 	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
 
@@ -216,16 +215,12 @@
 
 <div class="flex flex-col gap-6">
 	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
-	{#if problem && status && !unavailable}
-		<LoadProblem {problem} onretry={load} />
+	{#if !unavailable}
+		<PanelState {problem} loading={!status} onretry={load} />
 	{/if}
 	{#if unavailable}
 		<p class="text-muted-foreground">{m.classifier_not_configured()}</p>
-	{:else if problem && !status}
-		<LoadProblem {problem} onretry={load} />
-	{:else if !status}
-		<Loading />
-	{:else}
+	{:else if status}
 		<div class="flex flex-wrap gap-6">
 			<Card.Root as="section" size="lg" class="flex min-w-0 flex-[2_1_560px] flex-col gap-[18px]">
 				<div class="flex flex-wrap items-start justify-between gap-3">

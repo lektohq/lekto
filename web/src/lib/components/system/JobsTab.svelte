@@ -6,6 +6,7 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
@@ -209,14 +210,8 @@
 
 <div class="flex flex-col gap-6">
 	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
-	{#if problem && summary}
-		<LoadProblem {problem} onretry={loadSummary} />
-	{/if}
-	{#if problem && !summary}
-		<LoadProblem {problem} onretry={loadSummary} />
-	{:else if !summary || !all}
-		<Loading />
-	{:else}
+	<PanelState {problem} loading={!summary} onretry={loadSummary} />
+	{#if summary && all}
 		<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 			<p class="flex items-center gap-2.5">
 				<span
@@ -319,10 +314,7 @@
 										{job.node ? NODE_LABELS[job.node]() : kindLabel(job.kind)}
 									</Table.Cell>
 									<Table.Cell>
-										<StatusBadge
-											tone={TONES[job.state]}
-											label={STATE_LABELS[job.state]()}
-										/>
+										<StatusBadge tone={TONES[job.state]} label={STATE_LABELS[job.state]()} />
 									</Table.Cell>
 									<Table.Cell class="max-w-[22rem]">
 										{#if job.document}

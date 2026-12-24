@@ -9,10 +9,10 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { formatDuration } from '#lib/duration.ts';
 	import { describeError } from '#lib/errors.ts';
@@ -24,7 +24,6 @@
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
-	import Loading from '#lib/components/Loading.svelte';
 
 	// The tab "Search index" of the page "System": how much of the documents
 	// the index holds, with vectors, what is still to do and how long an indexing takes; who manages the
@@ -106,16 +105,12 @@
 
 <div class="flex flex-col gap-6">
 	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
-	{#if problem && status && !missing}
-		<LoadProblem {problem} onretry={load} />
+	{#if !missing}
+		<PanelState {problem} loading={!status} onretry={load} />
 	{/if}
 	{#if missing}
 		<p class="text-muted-foreground">{m.reason_search_not_configured()}</p>
-	{:else if problem && !status}
-		<LoadProblem {problem} onretry={load} />
-	{:else if !status}
-		<Loading />
-	{:else}
+	{:else if status}
 		<div class="flex flex-wrap gap-6">
 			<Card.Root as="section" size="lg" class="flex min-w-0 flex-[2_1_520px] flex-col gap-5">
 				<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

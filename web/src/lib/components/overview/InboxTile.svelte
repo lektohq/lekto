@@ -1,11 +1,9 @@
 <script lang="ts">
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import { BASE } from '#lib/base.ts';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Figure from '#lib/components/overview/Figure.svelte';
 	import Tile from '#lib/components/overview/Tile.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { inbox } from '#lib/inbox.svelte.ts';
@@ -32,15 +30,16 @@
 	{/if}
 {/snippet}
 
-<Tile title={m.nav_inbox()} icon={InboxIcon} {href} go={m.overview_inbox_go()}>
-	{#if !summary && inbox.failure !== null}
-		<!-- Above the tile's link, as the tile "System" shows its problem. -->
-		<div class="relative z-10">
-			<LoadProblem problem={describeError(inbox.failure)} onretry={() => void inbox.refresh()} />
-		</div>
-	{:else if !summary}
-		<Skeleton class="h-9 w-24" />
-	{:else}
+<Tile
+	title={m.nav_inbox()}
+	icon={InboxIcon}
+	{href}
+	go={m.overview_inbox_go()}
+	problem={!summary && inbox.failure !== null ? describeError(inbox.failure) : null}
+	loading={!summary}
+	onretry={() => void inbox.refresh()}
+>
+	{#if summary}
 		<Figure count={summary.open} label={m.overview_open()} />
 		{#if summary.open > 0}
 			<ul class="flex flex-wrap gap-1.5">

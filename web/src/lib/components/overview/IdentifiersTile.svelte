@@ -4,8 +4,6 @@
 	import { BASE } from '#lib/base.ts';
 	import Figure from '#lib/components/overview/Figure.svelte';
 	import Tile from '#lib/components/overview/Tile.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import type { OpenCounts } from '#lib/open-identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -24,12 +22,11 @@
 	icon={IdCard}
 	href={`${BASE}/admin/master-data?tab=identifiers`}
 	go={m.overview_identifiers_go()}
+	{problem}
+	loading={!counts}
+	{onretry}
 >
-	{#if problem}
-		<div class="relative z-10"><LoadProblem {problem} {onretry} /></div>
-	{:else if !counts}
-		<Skeleton class="h-9 w-24" />
-	{:else}
+	{#if counts}
 		<Figure count={counts.suggested} label={m.overview_identifiers_suggestions()} />
 	{/if}
 </Tile>

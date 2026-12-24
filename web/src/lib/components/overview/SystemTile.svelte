@@ -7,9 +7,7 @@
 	import Figure from '#lib/components/overview/Figure.svelte';
 	import Tile from '#lib/components/overview/Tile.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import { describeError } from '#lib/errors.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { type JobsSummary, kindLabel, totals, workersStill } from '#lib/jobs.ts';
@@ -51,12 +49,11 @@
 	icon={Activity}
 	href={`${BASE}/system?tab=jobs`}
 	go={m.overview_jobs_go()}
+	{problem}
+	loading={!summary}
+	onretry={load}
 >
-	{#if problem}
-		<div class="relative z-10"><LoadProblem {problem} onretry={load} /></div>
-	{:else if !summary || !all}
-		<Skeleton class="h-9 w-24" />
-	{:else}
+	{#if all}
 		{#if all.failed > 0}
 			<Figure count={all.failed} label={m.overview_jobs_failed()} />
 			<ul class="flex flex-wrap gap-1.5">

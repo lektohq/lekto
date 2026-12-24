@@ -15,8 +15,8 @@
 	import type { components } from '#lib/api/schema.ts';
 	import { fieldLabel } from '#lib/describe.ts';
 	import LaneBadge, { LANE_LABELS } from '#lib/components/LaneBadge.svelte';
+	import PanelState from '#lib/components/PanelState.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import * as Chart from '#lib/components/ui/chart/index.ts';
 	import { formatDuration } from '#lib/duration.ts';
 	import { describeError } from '#lib/errors.ts';
@@ -37,7 +37,6 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
-	import Loading from '#lib/components/Loading.svelte';
 	import { type DecidedVia, viaQuery } from '#lib/decided-via.ts';
 	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
 
@@ -250,14 +249,8 @@
 	</div>
 
 	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
-	{#if problem && report}
-		<LoadProblem {problem} onretry={load} />
-	{/if}
-	{#if problem && !report}
-		<LoadProblem {problem} onretry={load} />
-	{:else if !report}
-		<Loading />
-	{:else}
+	<PanelState {problem} loading={!report} onretry={load} />
+	{#if report}
 		<div class="flex flex-wrap gap-6">
 			<Card.Root as="section" size="lg" class="flex min-w-0 flex-[2_1_520px] flex-col gap-4">
 				<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
