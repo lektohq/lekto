@@ -5218,7 +5218,7 @@ class MigrationSuite:
         async with empty_database.reading() as connection:
             definition = await _index_definition(connection, empty_database)
             assert "trashed_at IS NOT NULL" in definition
-            if empty_database.is_sqlite:
+            if empty_database.is_sqlite:  # Postgres plans tables this empty by their size
                 in_use = "SELECT id FROM documents WHERE trashed_at IS NULL AND "
                 plans = {
                     name: await _plan(connection, statement)
@@ -6063,7 +6063,7 @@ class MigrationSuite:
             ("read", "read", None),
             ("trash", "trash", None),
         ]
-        if empty_database.sqlite_path is None:  # SQLite keeps the default the fill needed
+        if not empty_database.is_sqlite:  # it keeps the default the fill needed
             async with empty_database.reading() as connection:
                 columns = await connection.run_sync(
                     lambda sync: {
