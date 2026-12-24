@@ -647,10 +647,10 @@ describe('the design system (web/DESIGN.md)', () => {
 			'/src/lib/components/ui/dialog/dialog-content.svelte',
 			'/src/lib/components/ui/alert-dialog/alert-dialog-content.svelte'
 		];
-		for (const path of bases) {
-			expect(sources[path]).toContain('sm:top-(--dialog-top)');
-			expect(sources[path]).toContain('sm:max-h-(--dialog-max-height)');
-		}
+		const look = scripts['/src/lib/components/ui/layer-look.ts'];
+		expect(look).toContain('sm:top-(--dialog-top)');
+		expect(look).toContain('sm:max-h-(--dialog-max-height)');
+		for (const path of bases) expect(sources[path]).toContain('DIALOG_PANEL');
 		const own = /(?<![\w:-])(?:sm:)?(?:top-|-?translate-y-|max-h-)|\d+d?vh\b/;
 		expect(
 			offenders((source, path) => {
