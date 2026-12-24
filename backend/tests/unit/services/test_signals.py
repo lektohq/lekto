@@ -1,20 +1,15 @@
 """The signals without a language model: facts in the text, the classifier, the neighbours."""
 
-from dataclasses import replace
-
 import pytest
 
 from lekto.adapters.outbound.memory import (
-    BagOfWordsEmbeddings,
     FakeClassifier,
-    MemorySearchIndex,
 )
-from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import EmbeddingsError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.master_data import Assignment
 from lekto.core.domain.pipeline import NodeUnavailableError
-from lekto.core.domain.search import EmbeddingStamp, IndexDocument
 from lekto.core.ports.embeddings import EmbeddingResult
 from lekto.core.services.classification.signals import (
     ABSTAINED,
@@ -28,6 +23,7 @@ from tests.unit.services.classification_support import (
     contacts,
     output,
 )
+from tests.unit.services.search_support import Meanings
 from tests.unit.services.support import World
 
 THEIR_IBAN = "DE89 3704 0044 0532 0130 00"
@@ -38,7 +34,6 @@ Ihr Ansprechpartner: Nord KV
 Bitte überweisen Sie auf IBAN {THEIR_IBAN}. Lastschrift von {OTHER_IBAN}.
 Kundennummer: 4711-0815
 """
-DIMENSIONS = 256
 
 
 # --- facts ------------------------------------------------------------------------------------
@@ -180,52 +175,16 @@ async def test_neighbours_are_the_confirmed_documents_the_owner_may_read(world: 
     owner, stranger = await world.user(), await world.user()
     utility = builders.contact("Stadtwerke")
     await contacts(world, utility)
-    embeddings = BagOfWordsEmbeddings(dimensions=DIMENSIONS)
-    index = MemorySearchIndex(dimensions=DIMENSIONS)
+    meanings = Meanings(world)
     text = "Stadtwerke Musterstadt Stromrechnung Zählerstand Kilowattstunden"
-
-    async def indexed(document: Document, confirmed: bool) -> None:
-        if confirmed:
-            async with world.uow() as uow:
-                current = await uow.documents.get(document.id)
-                current.mark_confirmed(builders.NOW)
-                await uow.documents.update(current)
-                await uow.commit()
-        (vector,) = (await embeddings.embed([text])).vectors
-        await index.upsert(
-            [
-                IndexDocument(
-                    id=document.id,
-                    version=1,
-                    space_id=document.space_id,
-                    lane=document.lane,
-                    title=document.title,
-                    filename="scan.pdf",
-                    created_at=builders.NOW,
-                    contact_id=document.contact_id,
-                    confirmed=confirmed,
-                    vectors=(tuple(vector),),
-                    embedding=EmbeddingStamp(embeddings.model, "x"),
-                )
-            ]
-        )
-
-    near = await world.stored(owner, text, contact=utility)
-    await indexed(near, confirmed=True)
+    near = await world.stored(owner, text, contact=utility, confirmed=True)
     unconfirmed = await world.stored(owner, text, contact=utility)
-    await indexed(unconfirmed, confirmed=False)
-    foreign = await world.stored(stranger, text, contact=utility)
-    await indexed(foreign, confirmed=True)
+    foreign = await world.stored(stranger, text, contact=utility, confirmed=True)
     document = await world.stored(owner, text)
-    await indexed(document, confirmed=False)
+    for item in (near, unconfirmed, foreign, document):
+        await meanings.add(item, text)
 
-    signal = NeighboursSignal(
-        world.uow,
-        world.object_store,
-        index,
-        embeddings,
-        replace(builders.NEIGHBOURS, dimensions=DIMENSIONS),
-    )
+    signal = meanings.signal()
     result = await signal.run(document)
     (neighbour,) = output(result)["neighbours"]
     assert neighbour["document_id"] == str(near.id)
@@ -266,19 +225,15 @@ async def test_neighbours_are_the_confirmed_documents_the_owner_may_read(world: 
     assert placed["known"]["spaces"] == [home]
 
     # A model or index that does not answer: the attempt runs again, abstaining is the fallback.
-    broken = NeighboursSignal(world.uow, world.object_store, index, Broken(), builders.NEIGHBOURS)
+    broken = NeighboursSignal(
+        world.uow, world.object_store, meanings.index, Broken(), builders.NEIGHBOURS
+    )
     with pytest.raises(NodeUnavailableError) as raised:
         await broken.run(document)
     assert ABSTAINED in raised.value.fallback.output
 
-    for unavailable in (
-        NeighboursSignal(world.uow, world.object_store, None, embeddings, builders.NEIGHBOURS),
-        NeighboursSignal(
-            world.uow,
-            world.object_store,
-            index,
-            embeddings,
-            replace(builders.NEIGHBOURS, count=0),
-        ),
-    ):
+    no_index = NeighboursSignal(
+        world.uow, world.object_store, None, meanings.embeddings, builders.NEIGHBOURS
+    )
+    for unavailable in (no_index, meanings.signal(count=0)):
         assert ABSTAINED in (await unavailable.run(document)).output

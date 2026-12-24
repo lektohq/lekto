@@ -15,16 +15,13 @@ from lekto.adapters.inbound.evaluation.calibration_report import (
     suggested_similarity,
 )
 from lekto.adapters.outbound.memory import (
-    BagOfWordsEmbeddings,
     FakeClassifier,
-    MemorySearchIndex,
 )
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, new_id
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.pipeline import NodeResult, NodeUnavailableError, Outcome
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.search import EmbeddingStamp, IndexDocument
 from lekto.core.domain.verdict import ClassifierThresholds
 from lekto.core.ports.classifier import Prediction, TrainingExample
 from lekto.core.services.calibration import (
@@ -38,12 +35,12 @@ from lekto.core.services.calibration import (
     Target,
     _step,
 )
-from lekto.core.services.classification.signals import NeighboursSignal, abstained
+from lekto.core.services.classification.signals import abstained
 from lekto.core.services.classifier import ClassifierService, HeldOut
 from tests import builders
+from tests.unit.services.search_support import Meanings
 from tests.unit.services.support import World
 
-DIMENSIONS = 256
 A, B = ContactId(new_id()), ContactId(new_id())
 INVOICE = DocumentTypeId(new_id())
 PAID, TAX = TagId(new_id()), TagId(new_id())
@@ -385,36 +382,16 @@ async def test_the_real_signal_looks_for_each_held_out_document_s_neighbours(wor
     """Sixty letters, indexed: each held-out one finds four others of its uploader; two whose
     uploader is deactivated abstain, counted by their reason."""
     owner, gone = await world.user(), await world.user()
-    space = await world.personal_space(owner)
     utility = builders.contact("Muster Stadtwerke")
     async with world.uow() as uow:
         await uow.contacts.add(utility)
         await uow.commit()
-    embeddings = BagOfWordsEmbeddings(dimensions=DIMENSIONS)
-    index = MemorySearchIndex(dimensions=DIMENSIONS)
-    letters = []
+    meanings, letters = Meanings(world), []
     for number in range(60):
         text = f"Muster Stadtwerke Abschlag Strom Zählerstand {number}"
-        document = await world.stored(owner, text, contact=utility, space=space, confirmed=True)
+        document = await world.stored(owner, text, contact=utility, confirmed=True)
         letters.append(document)
-        (vector,) = (await embeddings.embed([text])).vectors
-        await index.upsert(
-            [
-                IndexDocument(
-                    id=document.id,
-                    version=1,
-                    space_id=document.space_id,
-                    lane=document.lane,
-                    title=document.title,
-                    filename="scan.pdf",
-                    created_at=builders.NOW,
-                    contact_id=document.contact_id,
-                    confirmed=True,
-                    vectors=(tuple(vector),),
-                    embedding=EmbeddingStamp(embeddings.model, "x"),
-                )
-            ]
-        )
+        await meanings.add(document, text)
     # Two of those held out (every fifth by id), uploaded by the one deactivated.
     async with world.uow() as uow:
         for document in sorted(letters, key=lambda item: item.id)[:10:5]:
@@ -424,14 +401,7 @@ async def test_the_real_signal_looks_for_each_held_out_document_s_neighbours(wor
     classifier = ClassifierService(
         world.uow, world.object_store, world.clock, FakeClassifier(), builders.CLASSIFIER
     )
-    signal = NeighboursSignal(
-        world.uow,
-        world.object_store,
-        index,
-        embeddings,
-        replace(builders.NEIGHBOURS, dimensions=DIMENSIONS, count=4),
-    )
-    found = await CalibrationService(classifier, signal).measure()
+    found = await CalibrationService(classifier, meanings.signal(count=4)).measure()
     assert found is not None
     assert (found.searched, found.unavailable) == (12, 0)
     assert found.abstained == (("no_uploader", 2),)

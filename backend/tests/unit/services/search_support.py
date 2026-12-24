@@ -2,18 +2,25 @@
 the event bus and the jobs keep up to date."""
 
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Any
 
-from lekto.adapters.outbound.memory import FakeEmbeddings, MemoryEventBus, MemorySearchIndex
+from lekto.adapters.outbound.memory import (
+    BagOfWordsEmbeddings,
+    FakeEmbeddings,
+    MemoryEventBus,
+    MemorySearchIndex,
+)
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import EmbeddingsError
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.search import IndexDocument
+from lekto.core.domain.search import EmbeddingStamp, IndexDocument
 from lekto.core.domain.users import User
 from lekto.core.ports.embeddings import EmbeddingResult
 from lekto.core.ports.search_index import IndexBuild
+from lekto.core.services.classification.signals import NeighboursSignal
 from lekto.core.services.indexing import INDEX_JOB, SUBSCRIBER, IndexingPolicy, IndexingService
 from lekto.core.services.master_data import MasterDataService
 from lekto.core.services.pipeline import PipelineService
@@ -131,6 +138,42 @@ class Setup:
 
     def entry(self, id: DocumentId) -> IndexDocument:
         return self.index.documents[id]
+
+
+class Meanings:
+    """Documents indexed by the words of their texts, and the signal that looks for the
+    neighbours of one among them."""
+
+    DIMENSIONS = 256
+
+    def __init__(self, world: World) -> None:
+        self.world = world
+        self.embeddings = BagOfWordsEmbeddings(dimensions=self.DIMENSIONS)
+        self.index = MemorySearchIndex(dimensions=self.DIMENSIONS)
+
+    async def add(self, document: Document, text: str) -> None:
+        """Index `document` as it is, confirmed or not."""
+        (vector,) = (await self.embeddings.embed([text])).vectors
+        entry = builders.index_document(
+            id=document.id,
+            space_id=document.space_id,
+            lane=document.lane,
+            title=document.title,
+            contact_id=document.contact_id,
+            confirmed=document.confirmed_at is not None,
+            vectors=(tuple(vector),),
+            embedding=EmbeddingStamp(self.embeddings.model, "x"),
+        )
+        await self.index.upsert([entry])
+
+    def signal(self, **policy: Any) -> NeighboursSignal:
+        return NeighboursSignal(
+            self.world.uow,
+            self.world.object_store,
+            self.index,
+            self.embeddings,
+            replace(builders.NEIGHBOURS, **{"dimensions": self.DIMENSIONS, **policy}),
+        )
 
 
 async def run_due(indexing: IndexingService) -> int:
